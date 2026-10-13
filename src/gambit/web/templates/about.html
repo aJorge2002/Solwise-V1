@@ -1,9 +1,12 @@
-{% extends "_public_base.html" %}
+{% extends layout_template %}
 {% block title %}Data &amp; attribution &middot; Solwise{% endblock %}
+
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='files.css') }}">{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <div class="wrap">
+    {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>{% endif %}
     <p class="eyebrow">Transparency</p>
     <h1>Data &amp; attribution</h1>
     <p class="lead">Where Solwise's business data comes from, what it keeps, and what it deliberately leaves out.</p>
@@ -42,7 +45,7 @@
   </div>
   <div class="card">
     <h2>What this version does not do</h2>
-    <p>It does not score or rank businesses, diagnose their marketing, or contact anyone. An account is needed only for Deep research, when accounts are set up. This version runs on your own computer and is not deployed publicly.</p>
+    <p>It does not score or rank businesses, diagnose their marketing, or contact anyone. Your own uploads need an account and stay private to it. Business search is paused for now.</p>
   </div>
 </section>
 {% endblock %}

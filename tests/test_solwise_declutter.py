@@ -235,13 +235,13 @@ def sidebar_labels(html):
 
 def test_the_sidebar_offers_only_the_one_flow_with_accounts_off(env):
     labels = sidebar_labels(env.page("/workspace")[1])
-    assert labels == ["Dashboard", "Find your business", "Data &amp; attribution"]  # M5.2 (4.8)
+    assert labels == ["Home", "Find your business", "Help &amp; FAQ", "Data &amp; attribution"]
 
 
 def test_the_sidebar_offers_only_the_one_flow_when_signed_in(tmp_path):
     member = AuthEnv(tmp_path).signed_in("member@test.co")
     labels = sidebar_labels(member.get("/workspace").get_data(as_text=True))
-    assert labels == ["Dashboard", "Your analyses", "Your six areas", "Find your business", "Data &amp; attribution", "Account"]  # M5.2 (4.8); M8 adds the six areas
+    assert labels == ["Home", "My files and reports", "Your six areas", "Find your business", "Help &amp; FAQ", "What can I upload?", "Data &amp; attribution", "Account"]
 
 
 @pytest.mark.parametrize("path", ["/workspace", "/explore", "/businesses"])
@@ -291,5 +291,5 @@ def test_the_sidebar_marks_business_search_as_coming_soon_when_paused(tmp_path):
     app = create_app(db_path=str(tmp_path / "live.db"), demo_db_path=str(tmp_path / "demo.db"), environ={}, search_paused=True)
     html = app.test_client().get("/workspace").get_data(as_text=True)
     side = html.split('id="sidebar"', 1)[1].split("</aside>", 1)[0]
-    assert re.search(r'Find your business</span>\s*<span class="nav-tag">Soon</span>', side)
+    assert "Find your business" not in side
 

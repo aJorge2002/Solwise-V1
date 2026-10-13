@@ -327,7 +327,7 @@ def register_financial_routes(
     pricing: Pricing, limits: Limits, show_error: Callable[[str, str, int], Any],
     find_business: Callable[[str], Any], held: Callable[[], HeldUploads], sales: Any = None,
     upload_limit: Callable[[], UploadRateLimit] | None = None,
-    dashboard_page: Callable[[dict[str, Any] | None, int], Response],
+    dashboard_page: Callable[[dict[str, Any] | None, int], Response], home_for: Callable[..., dict[str, Any]] | None = None,
     chat_store: Callable[[], Any] | None = None, chat_limit: Callable[[], ChatRateLimit] | None = None,
     sales_store: Callable[[], Any] | None = None, balance: Any = None, pdf: Any = None, docs: Any = None,
 ) -> None:
@@ -393,8 +393,9 @@ def register_financial_routes(
         else:
             reports = service.list_reports(user.id)
             tags = label_linked(service, reports)
+        home = home_for(user.id, 50) if (home_for is not None and business is None) else None
         html = render_template(
-            "financials.html", page="financials", reports=reports, problem=problem, business=business, report_business=tags,
+            "financials.html", page="financials", home=home, reports=reports, problem=problem, business=business, report_business=tags,
             notice=notice_for(None), credits_used=usage.credits_used, credits_limit=limits.user_credits,
             max_mb=UPLOAD_LIMIT // (1024 * 1024), max_rows=EngineLimits().max_rows, ai_available=bool(groq.api_key_from(environ())),
         )

@@ -253,3 +253,13 @@ def test_trimming_keeps_refs_consistent_with_what_was_sent():
 def test_a_view_that_already_fits_is_not_changed():
     facts = pl_facts(*pl())
     assert facts.fitted(10**9) is facts
+
+
+def test_the_second_check_switch_works_when_the_server_uses_its_real_environment(monkeypatch):
+    """A live server passes no environment dict (None): the switch must read the process environment, not crash (a 500 on every check page)."""
+    from gambit.web.review_flow import second_check_required
+    monkeypatch.delenv("GAMBIT_SECOND_CHECK", raising=False)
+    assert second_check_required(None) is True
+    monkeypatch.setenv("GAMBIT_SECOND_CHECK", "off")
+    assert second_check_required(None) is False
+    assert second_check_required({}) is True and second_check_required({"GAMBIT_SECOND_CHECK": "off"}) is False

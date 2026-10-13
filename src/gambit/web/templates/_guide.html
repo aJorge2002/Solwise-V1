@@ -1,0 +1,7 @@
+{# "What this page is" and one clear next step, the same on every main page. #}
+{% macro guide(what, next_text, next_url, next_label) %}
+<div class="page-guide" role="note">
+  <p><strong>What this page is.</strong> {{ what }}</p>
+  <p><strong>What to do next.</strong> {{ next_text }} <a class="btn btn-small" href="{{ next_url }}">{{ next_label }}</a></p>
+</div>
+{% endmacro %}

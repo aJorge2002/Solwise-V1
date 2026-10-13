@@ -43,3 +43,31 @@ def test_without_waitress_installed_it_still_starts_on_the_development_server(mo
     ran = []
     monkeypatch.setattr(appmod.Flask, "run", lambda self, **kw: ran.append(kw))
     assert appmod.main(["--db", str(tmp_path / "live.db")]) == 0 and len(ran) == 1
+
+
+def test_behind_the_tunnel_waitress_keeps_the_https_address_the_visitor_used():
+    """A real Waitress server: with GAMBIT_TRUST_PROXY on, X-Forwarded-Proto/Host from the local tunnel must reach the app (the sign-in form was blocked
+    as 'not from this Solwise page' when Waitress dropped them)."""
+    import http.client
+    import threading
+
+    from waitress import create_server
+
+    def wsgi(environ, start_response):
+        body = f"{environ['wsgi.url_scheme']}://{environ.get('HTTP_HOST')}".encode()
+        start_response("200 OK", [("Content-Type", "text/plain"), ("Content-Length", str(len(body)))])
+        return [body]
+
+    def ask(env):
+        server = create_server(wsgi, host="127.0.0.1", port=0, **appmod.waitress_options(env))
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", server.effective_port, timeout=5)
+            conn.request("GET", "/", headers={"Host": "127.0.0.1:5000", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "solwise.org"})
+            return conn.getresponse().read().decode()
+        finally:
+            server.close()
+
+    assert ask({"GAMBIT_TRUST_PROXY": "1"}) == "https://solwise.org"
+    assert ask({}) == "http://127.0.0.1:5000"           # not behind a proxy: forwarded headers are never believed

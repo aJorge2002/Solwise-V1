@@ -1,0 +1,17 @@
+{# Every file and report in one list (web/home_page.py). Used by "My files and reports". #}
+<section class="card signals home-files" aria-labelledby="files-title">
+  <h2 id="files-title" class="block-title">{{ home.files|length }} file{{ "s" if home.files|length != 1 }} and report{{ "s" if home.files|length != 1 }}</h2>
+  {% if home.files %}
+  <ul class="file-list">
+    {% for f in home.files %}
+    <li class="file-row tone-{{ f.tone }}">
+      <div class="file-main"><strong>{{ f.title }}</strong>
+        <span class="quiet">{{ f.kind }} &middot; {{ f.when }}{% if f.detail %} &middot; {{ f.detail }}{% endif %}</span></div>
+      <span class="status-pill {{ 'is-ok' if f.tone == 'good' else 'is-warn' }}">{{ f.status }}</span>
+      <a class="btn btn-secondary btn-small" href="{{ f.url }}">{{ f.action }}</a>
+    </li>{% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty-state"><strong>Nothing here yet.</strong> <a class="plain-link" href="{{ url_for('workspace') }}#upload">Upload your first file</a>: it appears here, and you can come back to it any time.</p>
+  {% endif %}
+</section>

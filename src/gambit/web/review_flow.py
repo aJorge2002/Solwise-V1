@@ -5,6 +5,7 @@ the tick. A concern from either layer blocks saving until the owner decides. Dec
 from __future__ import annotations
 
 import hashlib
+import os
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
@@ -30,7 +31,8 @@ def _ready(result: Any) -> bool:
 
 def second_check_required(environ: Any) -> bool:
     """On unless the server sets GAMBIT_SECOND_CHECK=off (used by tests that predate the second layer)."""
-    return str(environ.get("GAMBIT_SECOND_CHECK", "on")).strip().lower() != "off"
+    source = environ if environ is not None else os.environ  # a live server passes no dict: use the real environment
+    return str(source.get("GAMBIT_SECOND_CHECK", "on")).strip().lower() != "off"
 
 
 class ReviewFlow:

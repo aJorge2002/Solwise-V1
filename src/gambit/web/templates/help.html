@@ -1,0 +1,78 @@
+{% extends layout_template %}
+{% import "_sol_face.html" as sol %}
+{% block title %}Help &amp; FAQ &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='files.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='sol.css') }}">{% endblock %}
+
+{% block content %}
+<section class="files-hero">
+  <div class="wrap-pub">
+    {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>{% endif %}
+    <div class="help-hero">
+      {{ sol.face("sol-face-xl") }}
+      <div>
+        <p class="eyebrow">Help &amp; FAQ</p>
+        <h1>Hi, I am Sol. How can I help?</h1>
+        <p class="lead">Quick answers to the common questions, and a friendly guide to every word Solwise uses. Tap my face in the corner to ask me anything.</p>
+        <p class="help-jump"><a class="btn btn-secondary btn-small" href="#faq">Questions people ask</a> <a class="btn btn-secondary btn-small" href="#words">Word guide</a> <a class="btn btn-secondary btn-small" href="{{ url_for('accepted_files') }}">What can I upload?</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="files-section" id="faq">
+  <div class="wrap-pub">
+    <h2>Questions people ask</h2>
+    {% for title, items in faq_groups.items() %}
+    <div class="faq-group">
+      <h3>{{ title }}</h3>
+      {% for f in items %}
+      <details class="faq-item" id="{{ f.id }}"><summary>{{ f.q }}</summary><p>{{ f.a }}</p></details>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="files-section files-last" id="words">
+  <div class="wrap-pub">
+    <h2>The word guide</h2>
+    <p class="quiet">Finance has a lot of long words. Here is what each one really means, in plain English. Written by Solwise, not by an AI.</p>
+    <label class="sr-only" for="word-filter">Search the word guide</label>
+    <input id="word-filter" class="word-filter" type="search" placeholder="Search words, like margin or revenue">
+    <div class="word-groups" id="word-groups">
+      {% for group in word_groups %}
+      <div class="word-group">
+        <h3>{{ group.title }}</h3>
+        <p>{{ group.blurb }}</p>
+        <div class="word-cards">
+          {% for w in group.words %}
+          <article class="word-card" id="{{ w.id }}" data-word="{{ w.term|lower }}"><h4>{{ w.term }}</h4><p>{{ w.text }}</p></article>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="quiet" id="word-none" hidden>No word matches that. Try asking Sol in the corner.</p>
+  </div>
+</section>
+
+{% include "_sol_widget.html" %}
+<script>
+(function () {
+  var box = document.getElementById("word-filter"), groups = document.querySelectorAll(".word-group"), none = document.getElementById("word-none");
+  if (!box) { return; }
+  box.addEventListener("input", function () {
+    var q = box.value.trim().toLowerCase(), any = false;
+    groups.forEach(function (g) {
+      var shown = 0;
+      g.querySelectorAll(".word-card").forEach(function (c) {
+        var hit = !q || c.getAttribute("data-word").indexOf(q) !== -1 || c.textContent.toLowerCase().indexOf(q) !== -1;
+        c.hidden = !hit; if (hit) { shown++; }
+      });
+      g.hidden = shown === 0; if (shown) { any = true; }
+    });
+    none.hidden = any;
+  });
+})();
+</script>
+{% endblock %}

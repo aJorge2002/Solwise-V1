@@ -314,7 +314,7 @@ def test_untrusted_redirect_is_rejected(tmp_path):
     email, password = _register_and_confirm(app, holder, client)
     csrf = _csrf(client)
     resp = client.post("/login", data={"csrf": csrf, "email": email, "password": password, "next": "https://evil.test/x"})
-    assert resp.status_code == 302 and resp.headers["Location"].endswith("/account")  # fell back to default
+    assert resp.status_code == 302 and resp.headers["Location"].endswith("/workspace")  # fell back to Home
 
 
 def test_logout_invalidates_the_session(tmp_path):

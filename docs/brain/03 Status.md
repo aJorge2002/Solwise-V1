@@ -1,6 +1,21 @@
 # Status (update on "wrap up")
 
 > **CURRENT (read this first):** as of 2026-10-12: **M11 Excel uploads, M6 sales import and M5.3 sign-in polish done**, on top of M5.2 (accepted 2026-10-11), M5.1 and M4.3 `8528aaa` (no git here). PENDING_COUNT Python passed + 1 opt-in skip; Node 10. V1 plan 2A done (below). Next: owner's decisions on D1-D5 (`.kiro/specs/solwise-v1-foundation/plan.md`); D5 (Groq plan, Waitress, privacy page) before inviting anyone. **D4 report chat: part-built by Kiro, unverified; Claude takes over (D4 below, HANDOFF.md).**
+## Help & FAQ + Sol the helper (2026-10-13, Claude; owner asked for it)
+- `/help`: FAQ (16 questions) + word guide (the glossary rewritten in simple, friendly words, grouped), searchable. Sol, a floating sun-face widget on /help and /areas (`_sol_widget.html`, `sol.js`, `sol.css`): free answers from the fixed guide via `/help/search` (`insights/help_content.py`, no AI, no credit); an optional "Ask the AI (uses 1 credit)" button posts to `/help/ask` (`insights/help_bot.py`, signed-in only, guide-only, numbers checked, purpose `help_bot`). The six-areas word list is now a folded section linking to Help.
+- Also today: info pages (/files, /about, /privacy, /help) use the app layout with the sidebar when signed in; static CSS/JS links carry a version so browsers never keep old styles; the check-page 500 on a live server (second-check switch read a None environment) is fixed; Waitress needs `waitress_options` to trust the tunnel headers.
+- Verified: full suite 3,997 passed + 1 skip, Node 10, mutations on help search/bot 6 of 6 caught. NOT verified: Sol in a real browser (screenshots time out here; `sol.js` has no JS unit test), real Groq run of the help bot.
+- Git: first commit `520b5e4` is on GitHub (aJorge2002/Solwise-V1); everything after it is uncommitted.
+
+## Home page, step 2 of 2 (2026-10-13, Claude)
+- `/financials` is now **My files and reports**: one list of every file and report (held files first), a "What this page is / What to do next" box (`_guide.html` macro), no second upload form (it stays only for a business-linked page or a refused upload). The six-areas page has the same box; "Dashboard" wording became "Home"; the About page no longer says it is not deployed. Suite 3,974 passed.
+- Lost on purpose: the old list's "for <business>" label on a report (business linking is paused). Not done: mutation checks and a screenshot pass for step 2; guide boxes on the check and report pages (they already have steppers and next-step cards).
+
+## Home page + navigation, step 1 of 2 (2026-10-13, Claude; owner approved the design)
+- `/workspace` is now **Home** and is where sign-in lands (login default was /account): progress steps (Upload, Check, Save, Explore), one "Your next step" card, upload box, one "Your files" list (held files first, then every saved report kind, readable titles), six-area tiles with what unlocks each, a help box. View-model `web/home_page.py` (pure), `HeldUploads.pending(owner)`, `static/home.css`. Sidebar: Home, My files and reports, Your six areas, What can I upload?, Data & attribution; "Find your business" hidden while paused (no "Soon" tag).
+- Step 2 DONE the same day (below). Old note: `/financials` had its own upload form and old list (turn it into "My files and reports"), a "what this page is" line and next-step button on the other pages, the stale About text ("not deployed publicly"), plain-language notes on the six-areas page. Not yet put live; not committed.
+- Found: my demo launchers wrote fake-owner rows into the real `balance.db`/`documents.db` in the app-data folder (owner `id-tester@test.co`); deleted them. Set GAMBIT_BALANCE_DB_PATH / GAMBIT_DOCUMENTS_DB_PATH in launchers.
+
 ## Waitress + live restart (2026-10-13, Claude; owner said yes)
 - `python run.py` now serves with Waitress (8 threads, 127.0.0.1, 64 MB body cap); `GAMBIT_SERVER=dev` or a missing Waitress falls back to Flask's dev server. `waitress==3.0.2` in pyproject. solwise.org restarted on the new code (all of today's work incl. wide cash flow); it runs as a background task of the session, so use `scripts/run_live.ps1` in its own window for a lasting setup. Suite 3,962 passed.
 

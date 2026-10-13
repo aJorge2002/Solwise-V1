@@ -108,7 +108,8 @@ def test_reports_are_private_deletable_and_listed_on_the_dashboard_and_the_six_a
     alice, bob = env.signed_in("alice@test.co"), env.signed_in("bob@test.co")
     urls = [post(env, alice, start(env, alice, d, n) + "/analyse").headers["Location"] for d, n in ((PIPELINE_CSV, "deals.csv"), (targets_book(), "t.xlsx"))]
     assert all(bob.get(u).status_code == 404 for u in urls) and post(env, bob, urls[0] + "/delete").status_code == 404
-    assert "Your pipelines, targets and cash flows" in text(alice.get("/workspace"))
+    home = text(alice.get("/workspace"))
+    assert all(u in home for u in urls) and "Sales pipeline" in home and "Targets and commission" in home
     areas = text(alice.get("/areas"))
     assert "Your sales team and pipeline" in areas and "never added to them" in areas and "Team attainment" in areas
     assert post(env, alice, urls[0] + "/delete").status_code == 302 and alice.get(urls[0]).status_code == 404

@@ -7,7 +7,7 @@
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Dashboard</a></p>
+    <p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>
     <p class="eyebrow">Sales overview &middot; private to your account</p>
     <h1>{% if business %}{{ business.name }}{% else %}Your sales{% endif %}</h1>
     <p class="lead">{{ upload.date_from }} to {{ upload.date_to }} &middot; {{ "Detail report (one row per sale)" if upload.kind == "detail" else "Summary report (one row per period)" }} &middot;

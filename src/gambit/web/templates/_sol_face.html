@@ -1,0 +1,17 @@
+{# Sol, the Solwise helper: a little sun with a kind face. Decorative: the words around it say everything. #}
+{% macro face(cls="") %}
+<svg class="sol-face {{ cls }}" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+  <g class="sol-rays" stroke="#f2b632" stroke-width="4" stroke-linecap="round">
+    <line x1="32" y1="3" x2="32" y2="9"/><line x1="32" y1="55" x2="32" y2="61"/>
+    <line x1="3" y1="32" x2="9" y2="32"/><line x1="55" y1="32" x2="61" y2="32"/>
+    <line x1="11.5" y1="11.5" x2="15.7" y2="15.7"/><line x1="48.3" y1="48.3" x2="52.5" y2="52.5"/>
+    <line x1="11.5" y1="52.5" x2="15.7" y2="48.3"/><line x1="48.3" y1="15.7" x2="52.5" y2="11.5"/>
+  </g>
+  <circle cx="32" cy="32" r="21" fill="#ffd45c" stroke="#e8a91f" stroke-width="2"/>
+  <ellipse cx="22.5" cy="36.5" rx="4" ry="2.6" fill="#ff9aa2" opacity=".75"/>
+  <ellipse cx="41.5" cy="36.5" rx="4" ry="2.6" fill="#ff9aa2" opacity=".75"/>
+  <g class="sol-eyes" fill="#2b2a33"><ellipse cx="25" cy="30" rx="2.6" ry="3.4"/><ellipse cx="39" cy="30" rx="2.6" ry="3.4"/></g>
+  <circle cx="26" cy="28.6" r="1" fill="#fff"/><circle cx="40" cy="28.6" r="1" fill="#fff"/>
+  <path d="M26.5 38.5 Q32 44.5 37.5 38.5" fill="none" stroke="#2b2a33" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+{% endmacro %}

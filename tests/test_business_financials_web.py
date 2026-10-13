@@ -319,8 +319,7 @@ def test_a_standalone_upload_never_lands_in_a_business_workspace(env):
     assert {(ref, name) for _, ref, name in env.workspaces()} == {(None, "My business"), (env.ids[HARBOR], HARBOR)}
     assert listed(text(env.page(alice, env.ids[HARBOR]))) == [(business_report, "Harbor books")]  # not attached to the business
     everything = text(alice.get("/financials"))
-    assert {rid for rid, _ in listed(everything)} == {business_report, standalone}
-    assert f"for <a href=\"/financials?business_id={env.ids[HARBOR]}\">{HARBOR}</a>" in everything  # the business-linked one is labelled
+    assert business_report in everything and standalone in everything  # the combined list shows both
     assert 'name="business_id"' not in everything  # the standalone form has no business field
 
 
@@ -336,7 +335,7 @@ def test_old_standalone_reports_are_not_attached_to_a_business(env):
 def test_the_standalone_page_and_upload_behave_as_before(env):
     alice = env.signed_in("alice@test.co")
     html = text(alice.get("/financials"))
-    assert "Analyze your financial statement" in html and "No analyses yet" in html and 'name="business_id"' not in html
+    assert "My files and reports" in html and "Nothing here yet" in html and 'name="business_id"' not in html
     report_id = env.report_id(env.upload_for(alice, None, SAMPLE, label="Fictional Co"))
     dashboard = text(alice.get(f"/financials/reports/{report_id}"))
     assert "All analyses and upload" in dashboard and "/financials?business_id=" not in dashboard  # no business context

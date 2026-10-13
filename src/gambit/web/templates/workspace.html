@@ -1,74 +1,80 @@
 {% extends "base.html" %}
-{% block title %}Dashboard &middot; Solwise{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
+{% block title %}Home &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}">{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <h1>Dashboard</h1>
-    <p class="lead">Upload your profit and loss, check how it was read, and see what your numbers show.</p>
+    <p class="eyebrow">Home</p>
+    <h1>{% if home and not home.empty %}Welcome back{% else %}Welcome to Solwise{% endif %}</h1>
+    <p class="lead">Here is where you are and what to do next. Solwise never saves a file until you have checked how it was read.</p>
   </div>
 </section>
 
-<section class="wrap section dash-upload" aria-label="Upload">
+<div class="wrap home">
   {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
   {% include "_upload_problem.html" %}
-  {% if auth_on %}
-  {% with return_to="dashboard", business=None %}{% include "_upload_card.html" %}{% endwith %}
-  {% else %}
+
+  {% if not auth_on or not home %}
   <div class="card signals"><p>Uploading needs sign-in, and accounts are not set up on this computer.</p></div>
-  {% endif %}
-</section>
+  {% else %}
 
-{% if auth_on and (recent or recent_sales or recent_balance or recent_docs) %}
-<section class="wrap section" aria-labelledby="areas-card-title">
-  <div class="card signals">
-    <h2 id="areas-card-title" class="block-title">Your six areas</h2>
-    <p>Retention, revenue, marketing, efficiency, demand and pricing: what your files can tell you, and what to upload to learn more.</p>
-    <p><a class="btn" href="{{ url_for('areas') }}">See your six areas</a></p>
+  <ol class="home-steps" aria-label="Your progress">
+    {% for s in home.steps %}<li class="home-step is-{{ s.state }}"{% if s.state == 'current' %} aria-current="step"{% endif %}><span class="home-step-n">{% if s.state == 'done' %}&#10003;{% else %}{{ loop.index }}{% endif %}</span><span>{{ s.label }}</span></li>{% endfor %}
+  </ol>
+
+  <section class="home-next" aria-labelledby="next-title">
+    <p class="home-next-label">Your next step</p>
+    <h2 id="next-title">{{ home.next.title }}</h2>
+    <p>{{ home.next.text }}</p>
+    <a class="btn" href="{{ home.next.url }}">{{ home.next.button }}</a>
+  </section>
+
+  <div class="home-grid">
+    <div id="upload" class="home-upload">
+      {% with return_to="dashboard", business=None %}{% include "_upload_card.html" %}{% endwith %}
+    </div>
+
+    <section class="card signals home-files" aria-labelledby="files-title">
+      <h2 id="files-title" class="block-title">Your files</h2>
+      {% if home.files %}
+      <ul class="file-list">
+        {% for f in home.files[:8] %}
+        <li class="file-row tone-{{ f.tone }}">
+          <div class="file-main"><strong>{{ f.title }}</strong>
+            <span class="quiet">{{ f.kind }} &middot; {{ f.when }}{% if f.detail %} &middot; {{ f.detail }}{% endif %}</span></div>
+          <span class="status-pill {{ 'is-ok' if f.tone == 'good' else 'is-warn' }}">{{ f.status }}</span>
+          <a class="btn btn-secondary btn-small" href="{{ f.url }}">{{ f.action }}</a>
+        </li>{% endfor %}
+      </ul>
+      {% if home.files|length > 8 %}<p><a class="plain-link" href="{{ url_for('financials') }}">See all {{ home.files|length }} files and reports</a></p>{% endif %}
+      {% else %}
+      <p class="empty-state"><strong>Nothing here yet.</strong> When you upload a file it appears here, and you can come back to it any time.</p>
+      {% endif %}
+    </section>
   </div>
-</section>
-{% endif %}
 
-{% if auth_on %}
-<section class="wrap section" aria-labelledby="recent-title">
-  <h2 id="recent-title" class="block-title">Your recent analyses</h2>
-  {% if recent %}
-  <ul class="plain-list fin-history">
-    {% for r in recent %}<li><a href="{{ url_for('financial_report', report_id=r.report_id) }}">{{ r.business_label or 'Untitled analysis' }}</a> <span class="quiet">&middot; {{ r.created_at[:16].replace('T', ' ') }} UTC</span></li>
-    {% endfor %}
-  </ul>
-  {% else %}<p class="quiet">No analyses yet. Upload a statement to create one.</p>{% endif %}
-  <p><a class="plain-link" href="{{ url_for('financials') }}">All analyses</a></p>
-  {% if recent_sales %}
-  <h3>Your sales uploads</h3>
-  <ul class="plain-list fin-history">
-    {% for u in recent_sales %}<li><a href="{{ url_for('sales_overview', sales_id=u.upload_id) }}">{{ u.layout_label or 'Sales file' }}</a> <span class="quiet">&middot; {{ u.date_from }} to {{ u.date_to }} &middot; {{ u.rows_read }} rows</span></li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% if recent_docs %}
-  <h3>Your pipelines, targets and cash flows</h3>
-  <ul class="plain-list fin-history">
-    {% for d in recent_docs %}<li><a href="{{ url_for('financial_document_report', doc_id=d.doc_id) }}">{{ d.label }}</a> <span class="quiet">&middot; {{ "sales pipeline" if d.kind == "pipeline" else "cash flow" if d.kind == "cashflow" else "targets and commission" }} &middot; saved {{ d.created_at[:10] }}</span></li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% if recent_balance %}
-  <h3>Your balance sheets</h3>
-  <ul class="plain-list fin-history">
-    {% for b in recent_balance %}<li><a href="{{ url_for('financial_balance_report', report_id=b.report_id) }}">{{ b.label }}</a> <span class="quiet">&middot; saved {{ b.created_at[:10] }}</span></li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-</section>
-{% endif %}
+  <section aria-labelledby="areas-title">
+    <h2 id="areas-title" class="block-title">Your six areas <span class="quiet">&middot; {{ home.ready_areas }} of 6 have something to show</span></h2>
+    <div class="area-tiles">
+      {% for a in home.areas %}
+      <a class="area-tile tone-{{ a.tone }}" href="{{ url_for('areas') }}">
+        <span class="status-pill {{ 'is-ok' if a.status == 'Ready' else 'is-warn' }}">{{ a.status }}</span>
+        <strong>{{ a.name }}</strong>
+        <span class="quiet">{{ a.shows }}</span>
+        {% if a.more %}<span class="area-more">{{ a.more }}</span>{% endif %}
+      </a>{% endfor %}
+    </div>
+  </section>
 
-<section class="wrap section" aria-labelledby="next-title">
-  <div class="card signals">
-    <h2 id="next-title" class="block-title">More on the way</h2>
-    <p>Today Solwise reads profit-and-loss, sales and balance sheet files as CSV or Excel (Square, Toast and QuickBooks sales reports are recognised; any other sales file can be matched by hand). Coming next: deeper retention and pricing analyses, bank statements and PDFs.</p>
-    <p>Business search is on the way too: you'll be able to find your business on the map and link it to your analyses.</p>
-  </div>
-</section>
+  <section class="card signals home-help" aria-labelledby="help-title">
+    <h2 id="help-title" class="block-title">Not sure what to do?</h2>
+    <ul class="plain-list">
+      <li><a class="plain-link" href="{{ url_for('accepted_files') }}">What files can I upload?</a> The file types Solwise reads, with what each needs.</li>
+      <li><a class="plain-link" href="{{ url_for('financials_template') }}">Download the profit and loss template</a> and copy your numbers into it.</li>
+      <li>Stuck on a file? Open it from your list and press <strong>Ask for help</strong>: Solwise explains what is stopping it in plain words.</li>
+    </ul>
+  </section>
+  {% endif %}
+</div>
 {% endblock %}

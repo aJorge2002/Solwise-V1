@@ -1,49 +1,97 @@
-{% extends "_public_base.html" %}
+{% extends layout_template %}
 {% block title %}What you can upload &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='files.css') }}">{% endblock %}
+
+{% macro doc(name, types, size, needs, more) %}
+<article class="doc-card">
+  <h3>{{ name }}</h3>
+  <p class="chips">{% for t in types %}<span class="chip">{{ t }}</span>{% endfor %}</p>
+  <p class="doc-needs">{{ needs }}</p>
+  {% if more %}<details><summary>More detail</summary><p>{{ more }}</p></details>{% endif %}
+  <p class="doc-size">Up to {{ size }}</p>
+</article>
+{% endmacro %}
 
 {% block content %}
-<section class="pub-section">
-  <div class="wrap-pub prose">
+<section class="files-hero">
+  <div class="wrap-pub">
+    {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>{% endif %}
+    <p class="eyebrow">Before you upload</p>
     <h1>What you can upload</h1>
-    <p class="lead">Solwise reads five kinds of document, as CSV, Excel or (for two of them) text PDF. If a file is not one of these, Solwise says what it looks like and what to export instead.</p>
+    <p class="lead">Solwise reads six kinds of document. If a file is not one of these, it tells you what it looks like and what to export instead, so you never hit a dead end.</p>
+    <p class="chips big"><span class="chip">CSV</span><span class="chip">TSV</span><span class="chip">Excel (.xlsx)</span><span class="chip">text PDF</span><span class="chip chip-accent">Up to 5 files at once</span></p>
+    <p><a class="btn" href="{{ url_for('workspace') }}">Upload a file</a> <a class="btn btn-secondary" href="{{ url_for('financials_template') }}">Download the profit and loss template</a></p>
+  </div>
+</section>
 
+<section class="files-section">
+  <div class="wrap-pub">
     <h2>Every file is checked twice</h2>
-    <p>Whatever you upload, Solwise checks it with <strong>Python</strong> (reading, totals, an independent re-calculation) and then with an <strong>AI second check</strong> of what Python read against the matching rows of your file. If either finds a concern, you decide before anything is saved: keep Python's reading, or fix the column or answer and check again. You can upload up to 5 files at once; each is checked and saved on its own.</p>
+    <ol class="check-flow">
+      <li><span class="flow-n">1</span><strong>You upload</strong><span>Held in memory for 15 minutes, then deleted.</span></li>
+      <li><span class="flow-n">2</span><strong>Python reads it</strong><span>Reading, totals and an independent re-calculation.</span></li>
+      <li><span class="flow-n">3</span><strong>AI second check</strong><span>Compares what Python read with the matching rows of your file.</span></li>
+      <li><span class="flow-n">4</span><strong>You decide</strong><span>If either finds a concern, you choose before anything is saved.</span></li>
+    </ol>
+    <p class="quiet">Each file is checked and saved on its own, so one problem file never blocks the others.</p>
+  </div>
+</section>
 
+<section class="files-section">
+  <div class="wrap-pub">
     <h2>Documents Solwise reads</h2>
-    <div class="fin-table check-scroll" role="region" aria-label="Documents Solwise reads" tabindex="0">
-      <table>
-        <thead><tr><th scope="col">Document</th><th scope="col">File types</th><th scope="col">Size limit</th><th scope="col">What it needs</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Profit and loss</th><td>CSV, TSV, Excel (.xlsx), text PDF</td><td>5 MB (PDF 10 MB, 20 pages)</td><td>Line items with amounts for one or more periods. Solwise asks about units, currency and any line it cannot place.</td></tr>
-          <tr><th scope="row">Sales export</th><td>CSV, TSV, Excel (.xlsx)</td><td>20 MB, 200,000 rows</td><td>One row per sale, or per customer for a period. Square, Toast and QuickBooks sales reports are recognised; any other sales file can be matched by hand.</td></tr>
-          <tr><th scope="row">Balance sheet</th><td>CSV, TSV, Excel (.xlsx), text PDF</td><td>5 MB (PDF 10 MB, 20 pages)</td><td>Assets, liabilities and equity at one or more dates. Xero-, QuickBooks- and Sage-style layouts are read. Solwise checks that it balances.</td></tr>
-          <tr><th scope="row">Sales pipeline (CRM deals export, such as HubSpot)</th><td>CSV, TSV, Excel (.xlsx)</td><td>5 MB</td><td>Deals with a stage and an amount. Read as hoped-for revenue and shown beside your sales, never added to them. Blank or "tbc" amounts are unknown, not zero; dates that can be read two ways are left unknown until you choose.</td></tr>
-          <tr><th scope="row">Sales targets and commission</th><td>CSV, TSV, Excel (.xlsx)</td><td>5 MB</td><td>One row per rep with an annual target and quarterly actuals. Solwise re-calculates the sheet's percentages, commission and team totals and flags differences. Notes and start dates are never read; staff names stay in your account. A second sheet of accelerator tiers is read too.</td></tr>
-          <tr><th scope="row">Cash flow statement</th><td>CSV, TSV, Excel (.xlsx)</td><td>5 MB</td><td>One row per cash line with a month (such as 2026-01), an account and an amount, or one column per month with the cash lines down the side: opening cash, movements, closing cash. Solwise adds each month up against its closing cash and checks each month opens where the last closed. Blank amounts are unknown, a second currency is never converted, repeated rows are counted once.</td></tr>
-        </tbody>
-      </table>
+    <div class="doc-grid" role="region" aria-label="Documents Solwise reads">
+      {{ doc("Profit and loss", ["CSV, TSV, Excel (.xlsx)", "text PDF"], "5 MB (PDF 10 MB, 20 pages)",
+             "Line items with amounts for one or more periods. Solwise asks about units, currency and any line it cannot place.", "") }}
+      {{ doc("Sales export", ["CSV, TSV, Excel (.xlsx)"], "20 MB, 200,000 rows",
+             "One row per sale, or per customer for a period.", "Square, Toast and QuickBooks sales reports are recognised; any other sales file can be matched by hand.") }}
+      {{ doc("Balance sheet", ["CSV, TSV, Excel (.xlsx)", "text PDF"], "5 MB (PDF 10 MB, 20 pages)",
+             "Assets, liabilities and equity at one or more dates. Solwise checks that it balances.", "Xero-, QuickBooks- and Sage-style layouts are read, including sheets with a Type column and no section headings.") }}
+      {{ doc("Cash flow statement", ["CSV, TSV, Excel (.xlsx)"], "5 MB",
+             "Opening cash, movements and closing cash, one row per line with a month, or one column per month.", "Solwise adds each month up against its closing cash and checks that each month opens where the last closed. Blank amounts are unknown, a second currency is never converted, and repeated rows are counted once.") }}
+      {{ doc("Sales pipeline", ["CSV, TSV, Excel (.xlsx)"], "5 MB",
+             "A CRM deals export (such as HubSpot): deals with a stage and an amount.", "Read as hoped-for revenue and shown beside your sales, never added to them. Blank or \"tbc\" amounts are unknown, not zero; dates that can be read two ways are left unknown until you choose.") }}
+      {{ doc("Sales targets and commission", ["CSV, TSV, Excel (.xlsx)"], "5 MB",
+             "One row per rep with an annual target and quarterly actuals.", "Solwise re-calculates the sheet's percentages, commission and team totals and flags differences. Notes and start dates are never read; staff names stay in your account. A second sheet of accelerator tiers is read too.") }}
     </div>
-    <p>Excel files use the first visible sheet, and you can pick another. Sales PDFs are not read: export a CSV or Excel file instead.</p>
+    <p class="quiet">Excel files use the first visible sheet, and you can pick another. Sales PDFs are not read: export a CSV or Excel file instead.</p>
+  </div>
+</section>
 
-    <h2>About PDFs</h2>
-    <p>A PDF must have selectable text (not a scan or a photo). Solwise shows you the text first, with emails, phone numbers, addresses and card numbers masked, and sends it to an AI only after you tick a box. The AI proposes the figures; Solwise keeps only those it finds word for word at the page and line shown, checks them like any other file, and you confirm before anything is saved. Your PDF itself is not saved: it is deleted within 15 minutes.</p>
+<section class="files-section">
+  <div class="wrap-pub files-two">
+    <div class="files-panel">
+      <h2>About PDFs</h2>
+      <p>A PDF must have selectable text (not a scan or a photo).</p>
+      <ul class="tick-list">
+        <li>Solwise shows you the text first, with emails, phone numbers, addresses and card numbers masked.</li>
+        <li>It goes to an AI only after you tick a box. The AI proposes figures; Solwise keeps only those it finds word for word at the page and line shown.</li>
+        <li>You confirm before anything is saved. Your PDF itself is not saved: it is deleted within 15 minutes.</li>
+      </ul>
+    </div>
+    <div class="files-panel files-panel-warn">
+      <h2>Not read</h2>
+      <ul class="cross-list">
+        <li><strong>Scanned or photographed</strong> documents, password-protected PDFs, and PDFs of more than 20 pages.</li>
+        <li><strong>Older Excel (.xls)</strong>, OpenDocument (.ods) and macro-enabled (.xlsm) files: save a copy as .xlsx or CSV UTF-8.</li>
+        <li><strong>Text (.txt)</strong> files, files with no extension, zip and other archives.</li>
+        <li><strong>Contact or lead lists</strong>, supplier bills and stock reports: these are not sales or profit.</li>
+        <li><strong>Bank statements</strong> are not supported yet.</li>
+      </ul>
+    </div>
+  </div>
+</section>
 
-    <h2>Not read</h2>
-    <ul>
-      <li>Scanned or photographed documents, password-protected PDFs, and PDFs of more than 20 pages.</li>
-      <li>Older Excel (.xls), OpenDocument (.ods) and macro-enabled Excel (.xlsm) files: save a copy as .xlsx or CSV UTF-8.</li>
-      <li>Text (.txt) files, files with no extension, zip and other archives.</li>
-      <li>Contact or lead lists, supplier bills and stock reports: these are not sales or profit. (A pipeline or targets file without the columns above is refused too.)</li>
-      <li>Bank statements and cash flow statements are not supported yet.</li>
-    </ul>
-
+<section class="files-section files-last">
+  <div class="wrap-pub">
     <h2>Tips for a good export</h2>
-    <ul>
+    <ul class="tick-list">
       <li>Choose <strong>CSV UTF-8</strong> or Excel when you export from your accounting or sales system.</li>
       <li>Not sure what a profit and loss should look like? <a href="{{ url_for('financials_template') }}">Download the template</a> and copy your numbers into it.</li>
-      <li>Files are held in memory for 15 minutes while you check them, then deleted. See <a href="{{ url_for('privacy') }}">Privacy</a>.</li>
+      <li>Stuck on a file? Upload it anyway. The check page explains what it found, and you can press <strong>Ask for help</strong>.</li>
+      <li>Files are held in memory for 15 minutes while you check them, then deleted. Only your results are saved. See <a href="{{ url_for('privacy') }}">Privacy</a>.</li>
     </ul>
+    <p><a class="btn" href="{{ url_for('workspace') }}">Upload a file</a></p>
   </div>
 </section>
 {% endblock %}

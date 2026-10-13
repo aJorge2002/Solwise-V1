@@ -169,7 +169,7 @@ def test_uploads_need_a_valid_csrf_token_and_the_same_origin(tmp_path):
 def test_the_page_states_supported_files_limits_consent_and_offers_a_template(tmp_path):
     env = FinEnv(tmp_path)
     client = env.signed_in("alice@test.co")
-    html = text(client.get("/financials"))
+    html = text(client.get("/workspace"))  # the upload form is on Home
     for expected in ("File (CSV or Excel)", "up to 5 MB", "a sales export from Square", "Download a profit-and-loss template",
                      "held for up to 15 minutes while you check it, then deleted", 'name="csrf"', 'type="file"'):
         assert expected in html, expected

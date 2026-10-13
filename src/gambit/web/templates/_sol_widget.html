@@ -1,0 +1,31 @@
+{# Sol, the helper widget: a floating character that opens a small chat. Free answers come from the fixed guide; the AI is one optional press. #}
+{% import "_sol_face.html" as sol %}
+<link rel="stylesheet" href="{{ url_for('static', filename='sol.css') }}">
+<div id="sol" class="sol" data-search-url="{{ url_for('help_search') }}" data-ask-url="{{ url_for('help_ask') }}" data-help-url="{{ url_for('help_page') }}"
+     data-csrf="{{ csrf_token }}" data-signed-in="{{ 'yes' if nav_user else 'no' }}" data-login-url="{{ url_for('login') }}">
+  <section id="sol-panel" class="sol-panel" role="dialog" aria-labelledby="sol-title" aria-modal="false" hidden>
+    <header class="sol-head">
+      {{ sol.face("sol-face-sm") }}
+      <div><strong id="sol-title">Sol</strong><span class="sol-sub">your Solwise helper</span></div>
+      <button class="sol-x" type="button" data-sol-close aria-label="Close Sol">&times;</button>
+    </header>
+    <div class="sol-log" id="sol-log" role="log" aria-live="polite">
+      <p class="sol-msg sol-bot">Hi, I am Sol! Ask me what a word means or how Solwise works. Pick one below or type your own.</p>
+    </div>
+    <div class="sol-chips" id="sol-chips">
+      {% for s in (starters if starters is defined else ["What does Ready mean?", "How do I upload a file?", "What are the two checks?", "Is my data safe and private?"]) %}<button class="sol-chip" type="button" data-sol-ask="{{ s }}">{{ s }}</button>{% endfor %}
+    </div>
+    <form class="sol-form" id="sol-form" autocomplete="off">
+      <label class="sr-only" for="sol-input">Ask Sol a question</label>
+      <input id="sol-input" type="text" maxlength="300" placeholder="Type a question">
+      <button class="sol-send" type="submit">Ask</button>
+    </form>
+    <p class="sol-note">Free answers come from my guide. If I am stuck you can ask the AI, which uses 1 credit and sees only your question, never your files.</p>
+  </section>
+  <button id="sol-open" class="sol-launcher" type="button" aria-expanded="false" aria-controls="sol-panel" aria-label="Open Sol, your helper">
+    {{ sol.face("sol-face-lg") }}
+    <span class="sol-hello" id="sol-hello">Hi! Need a hand?</span>
+  </button>
+  <noscript><a class="sol-nojs" href="{{ url_for('help_page') }}">Help &amp; FAQ</a></noscript>
+</div>
+<script src="{{ url_for('static', filename='sol.js') }}" defer></script>

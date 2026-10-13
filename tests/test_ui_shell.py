@@ -16,7 +16,7 @@ def env(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("path, label", [
-    ("/workspace", "Dashboard"), ("/explore", "Find your business"),
+    ("/workspace", "Home"), ("/explore", "Find your business"),
 ])  # M5.2: /businesses is no longer in the sidebar  # /about is a public page since Phase 2B (no sidebar); see test_public_shell
 def test_sidebar_marks_exactly_the_current_page(env, path, label):
     status, html = env.page(path)

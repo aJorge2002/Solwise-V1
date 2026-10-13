@@ -57,6 +57,8 @@ from gambit.discovery import business_types, geocoding, overpass, service, sugge
 from gambit.finance import companies as finance_companies
 from gambit.finance import demo as finance_demo
 from gambit.finance import workspace
+from gambit.web.help_flow import register_help_routes
+from gambit.web.home_page import build_home
 from gambit.web import apple_story, financials, onboarding, welcome
 from gambit.web.diagnosis import register_diagnosis_routes
 from gambit.sales_store import SalesStore
@@ -107,7 +109,7 @@ PRIVATE_ENDPOINTS = frozenset({
     "financial_check_kind", "financial_check_columns", "financial_check_ai_suggest", "financial_check_sheet",
     "financial_balance_report", "financial_balance_delete", "financial_check_help", "financial_check_pdf_read", "financial_check_review", "financial_check_review_decide", "financial_batch", "financial_batch_review", "financial_document_report", "financial_document_delete",
     "sales_overview", "sales_delete", "sales_delete_names", "areas", "areas_retention", "areas_pricing",
-    "business_diagnosis",
+    "business_diagnosis", "help_ask",
 })
 # A POST-only route returns to its page after sign-in.
 _RETURN_AFTER_LOGIN = {
@@ -356,6 +358,16 @@ def create_app(
             conn.close()
 
     app.jinja_env.globals["glossary"] = glossary.lookup  # V1 2A: fixed term explanations, also inside imported macros
+
+    @app.url_defaults
+    def version_static_files(endpoint: str, values: dict[str, Any]) -> None:
+        """Stylesheet and script links carry the file's change time, so a browser that cached an old copy (static files are cached for hours)
+        fetches the new one after an update."""
+        if endpoint == "static" and "v" not in values and str(values.get("filename", "")).endswith((".css", ".js")):  # not fonts: their preload must match the CSS
+            try:
+                values["v"] = int((Path(app.static_folder or "") / values["filename"]).stat().st_mtime)
+            except OSError:
+                pass
 
     @app.context_processor
     def template_helpers() -> dict[str, Any]:
@@ -1190,7 +1202,9 @@ def create_app(
             if stored is not None:
                 # A lightweight, non-verifying hint for the nav only (templates show email).
                 user = {"email": stored.email, "email_confirmed": stored.email_confirmed}
-        return {"auth_on": state.auth_on, "nav_user": user, "csrf_token": session.get("csrf", "")}
+        # Signed-in visitors see the info pages (files, about, privacy) inside the app, with the sidebar and a way home.
+        return {"auth_on": state.auth_on, "nav_user": user, "csrf_token": session.get("csrf", ""),
+                "layout_template": "base.html" if user is not None else "_public_base.html"}
 
     def _no_store(response: Any) -> Any:
         response.headers["Cache-Control"] = "no-store"
@@ -1344,7 +1358,7 @@ def create_app(
         if not state.auth_on:
             return _auth_disabled_page()
         _ensure_csrf()
-        nxt = auth_security.safe_redirect(request.args.get("next"))
+        nxt = auth_security.safe_redirect(request.args.get("next"), default="/workspace")
         return _no_store(make_response(render_template("login.html", page="account", error=None, email="", next=nxt,
                                                        notice=session.pop("login_notice", None))))
 
@@ -1356,7 +1370,7 @@ def create_app(
         _check_csrf_or_403()
         email = (request.form.get("email") or "").strip()[:auth_security.MAX_EMAIL_LEN]
         password = request.form.get("password") or ""
-        nxt = auth_security.safe_redirect(request.form.get("next"))
+        nxt = auth_security.safe_redirect(request.form.get("next"), default="/workspace")
         def again(message: str, status: int = 400) -> Any:
             return _no_store(make_response(render_template("login.html", page="account", error=message, email=email, next=nxt), status))
         throttle_key = email.lower()
@@ -1547,6 +1561,13 @@ def create_app(
         business = service.business_by_id(database("live"), business_id)
         return None if business is None or business.is_demo else business
 
+    def home_for(owner_id: str, limit: int = 20) -> dict[str, Any]:
+        """The Home view-model for one owner (their saved reports of every kind and their files waiting to be checked)."""
+        return build_home(reports=books_service().list_reports(owner_id)[:limit], sales=sales_store().list_uploads(owner_id)[:limit],
+                          balance=balance_store().list_reports(owner_id)[:limit], docs=documents_store().list_reports(owner_id)[:limit],
+                          held=state.held_uploads.pending(owner_id), link=lambda endpoint, **values: url_for(endpoint, **values),
+                          seconds_left=state.held_uploads.remaining_seconds)
+
     def dashboard_page(problem: dict[str, Any] | None, status: int) -> Any:
         """The dashboard (M5.2): the upload card, the latest five analyses and what is on the way. With accounts off the
         upload card says why it is not available. ``problem`` is an upload that was refused (nothing was held)."""
@@ -1555,6 +1576,7 @@ def create_app(
         recent_balance: list[Any] = []
         recent_docs: list[Any] = []
         prefill = ""
+        home: dict[str, Any] | None = None
         user = g.get("user")
         if state.auth_on and user is not None:
             _ensure_csrf()
@@ -1562,9 +1584,10 @@ def create_app(
             recent_sales = sales_store().list_uploads(user.id)[:5]
             recent_balance = balance_store().list_reports(user.id)[:5]
             recent_docs = documents_store().list_reports(user.id)[:6]
-            prefill = next((r.business_label for r in recent if r.business_label), "")
+            prefill = next((r.business_label for r in recent if r.business_label and r.business_label != "Unnamed business"), "")
+            home = home_for(user.id)
         html = render_template(
-            "workspace.html", page="workspace", recent=recent, recent_sales=recent_sales, recent_balance=recent_balance, recent_docs=recent_docs, prefill=prefill, problem=problem,
+            "workspace.html", page="workspace", home=home, recent=recent, recent_sales=recent_sales, recent_balance=recent_balance, recent_docs=recent_docs, prefill=prefill, problem=problem,
             notice=session.pop("dash_notice", None) if state.auth_on else None,
             max_mb=financials.UPLOAD_LIMIT // (1024 * 1024),
         )
@@ -1587,7 +1610,7 @@ def create_app(
         pdf=pdf_flow.PdfFlow(held=lambda: state.held_uploads, ledger=ai_ledger, client_factory=lambda: state.client_factory,
                              environ=lambda: state.environ, pricing=ai_pricing, limits=ai_limits, ensure_csrf=_ensure_csrf,
                              balance=balance_flow_obj),
-        dashboard_page=dashboard_page,
+        dashboard_page=dashboard_page, home_for=home_for,
     )
 
     sales_flow.register_sales_routes(
@@ -1595,6 +1618,9 @@ def create_app(
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, sales_store=sales_store,
         find_business=financial_business,
     )
+    register_help_routes(app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
+                         require_same_origin=_require_same_origin, ledger=ai_ledger, client_factory=lambda: state.client_factory,
+                         environ=lambda: state.environ, pricing=ai_pricing, limits=ai_limits)
     register_areas_routes(app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
                           books=books_service, sales_store=sales_store, documents=documents_store)
 
@@ -1634,6 +1660,17 @@ def create_app(
     return app
 
 
+def waitress_options(environ: Any = None) -> dict[str, Any]:
+    """Waitress settings. Behind the local tunnel (GAMBIT_TRUST_PROXY on) it believes X-Forwarded-Proto/Host from 127.0.0.1 only; otherwise
+    forwarded headers are ignored, as Flask's own server does. Waitress 3 drops them unless told to trust the proxy."""
+    options: dict[str, Any] = {"threads": 8, "max_request_body_size": 64 * 1024 * 1024, "ident": "solwise"}
+    env = environ if environ is not None else os.environ
+    if str(env.get("GAMBIT_TRUST_PROXY", "")).strip() in ("1", "true", "True", "yes", "on"):
+        options.update(trusted_proxy="127.0.0.1", trusted_proxy_count=1,
+                       trusted_proxy_headers={"x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"})
+    return options
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python run.py", description="Start Solwise discovery on this computer."
@@ -1662,5 +1699,5 @@ def main(argv: list[str] | None = None) -> int:
         app.run(host="127.0.0.1", port=args.port, debug=False)
     else:
         print("Served by Waitress (production server).")
-        server(app, host="127.0.0.1", port=args.port, threads=8, max_request_body_size=64 * 1024 * 1024, ident="solwise")
+        server(app, host="127.0.0.1", port=args.port, **waitress_options())
     return 0

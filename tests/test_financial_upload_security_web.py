@@ -443,7 +443,7 @@ def test_stored_reports_belong_to_their_owner_through_the_owner_scoped_store(tmp
         owners = dict(conn.execute("SELECT business_label, owner_id FROM reports"))
         mismatched = conn.execute("SELECT COUNT(*) FROM reports r JOIN snapshots s ON s.id = r.snapshot_id WHERE s.owner_id != r.owner_id").fetchone()[0]
     assert owners == {"A": "id-alice@test.co", "B": "id-bob@test.co"} and mismatched == 0
-    assert "A" not in text(bob.get("/financials")).split('id="fin-list-title"', 1)[1].replace('"A"', "")  # Bob's list shows only his own
+    assert "A" not in text(bob.get("/financials")).split('id="files-title"', 1)[1].replace('"A"', "")  # Bob's list shows only his own
 
 
 # ================================================================ 6. limits the importer allows but the page must also handle

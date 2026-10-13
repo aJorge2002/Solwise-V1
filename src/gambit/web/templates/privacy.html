@@ -1,9 +1,12 @@
-{% extends "_public_base.html" %}
+{% extends layout_template %}
 {% block title %}Privacy &middot; Solwise{% endblock %}
+
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='files.css') }}">{% endblock %}
 
 {% block content %}
 <section class="pub-section">
   <div class="wrap-pub prose">
+    {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>{% endif %}
     <h1>Privacy</h1>
     <p class="lead">What Solwise keeps, for how long, what it sends to others, and how to remove it. Written for the private beta, October 2026.</p>
 

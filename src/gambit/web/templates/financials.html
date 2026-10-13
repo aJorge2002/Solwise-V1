@@ -1,8 +1,25 @@
 {% extends "base.html" %}
 {% block title %}{% if business %}Financial analysis &middot; {{ business.name }}{% else %}Financial analysis{% endif %} &middot; Solwise{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}">{% endblock %}
 
+{% import "_guide.html" as g %}
 {% block content %}
+{% if home %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>
+    <p class="eyebrow">Private to your account</p>
+    <h1>My files and reports</h1>
+    {{ g.guide("Every file you have uploaded and every report you have saved, newest first. Files you have not finished checking are at the top.",
+               "Open a report to read it, or upload another file.", url_for('workspace') ~ '#upload', "Upload a file") }}
+  </div>
+</section>
+<div class="wrap section">
+  {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice.message }}</div></div>{% endif %}
+  {% include "_upload_problem.html" %}
+  {% include "_file_list.html" %}
+</div>
+{% else %}
 <section class="page-head">
   <div class="wrap">
     {% if business %}
@@ -36,4 +53,5 @@
   {% elif business %}<p class="quiet">No analyses for this business yet. Upload a statement above to create one.</p>
   {% else %}<p class="quiet">No analyses yet. Upload a statement to create one.</p>{% endif %}
 </section>
+{% endif %}
 {% endblock %}

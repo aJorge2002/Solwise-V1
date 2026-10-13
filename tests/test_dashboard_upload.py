@@ -36,37 +36,40 @@ def analyse(env, client, data=SAMPLE, label="Sample Bakery"):
 
 def test_the_upload_card_is_the_first_thing_on_the_dashboard(env, alice):
     body = main_of(text(alice.get("/workspace")))
-    assert "<h1>Dashboard</h1>" in body
-    assert body.index("Upload your profit and loss") < body.index("Your recent analyses") < body.index("More on the way")
+    assert "<h1>Welcome to Solwise</h1>" in body
+    assert body.index("Your next step") < body.index("Upload a file")
+    assert body.index("Your next step") < body.index("Your files") < body.index("Your six areas")
     form = body.split('action="/financials/upload"', 1)[1].split("</form>", 1)[0]
     assert 'name="return_to" value="dashboard"' in form and "Upload and check" in form
     assert "held for up to 15 minutes while you check it, then deleted" in form
 
 
-def test_no_analyses_yet(env, alice):
-    assert "No analyses yet. Upload a statement to create one." in text(alice.get("/workspace"))
+def test_no_files_yet_says_what_to_do_not_just_that_it_is_empty(env, alice):
+    body = text(alice.get("/workspace"))
+    assert "Upload your first file" in body and "Nothing here yet." in body and "Needs a file" in body
 
 
-def test_recent_analyses_show_the_latest_five_and_prefill_the_name(env, alice):
+def test_saved_analyses_are_listed_newest_first_with_a_readable_name_and_the_last_name_is_prefilled(env, alice):
     rows = SAMPLE.decode("utf-8").splitlines()
     for n in range(6):  # six different files (a changed amount each), six reports
         changed = "\n".join(rows[:-1] + [rows[-1].replace("0.00", f"{n}.00", 1)]) + "\n"
         assert analyse(env, alice, changed.encode(), label=f"Bakery {n}").status_code == 302
     body = text(alice.get("/workspace"))
-    recent = body.split("Your recent analyses", 1)[1].split("All analyses", 1)[0]
-    assert len(re.findall(r'href="/financials/reports/', recent)) == 5
+    listed = body.split("Your files", 1)[1].split("Your six areas", 1)[0]
+    assert len(re.findall(r'href="/financials/reports/', listed)) == 6 and all(f"Bakery {n}" in listed for n in range(6))
     assert re.search(r'name="business_label"[^>]*value="Bakery \d"', body)
 
 
-def test_more_on_the_way_names_what_is_coming(env, alice):
+def test_a_file_waiting_to_be_checked_is_the_next_step_on_home(env, alice):
+    upload(env, alice, SAMPLE, label="Waiting Cafe", units="1")
     body = text(alice.get("/workspace"))
-    assert "Coming next: deeper retention and pricing analyses" in body and "Business search is on the way too" in body
+    assert "Finish checking" in body and "Needs your attention" in body and "Continue" in body
 
 
 def test_a_refused_upload_is_explained_on_the_dashboard_and_nothing_is_held(env, alice):
     response = upload(env, alice, b"PK\x03\x04rest", name="book.xlsx")
     body = text(response)
-    assert response.status_code == 400 and "<h1>Dashboard</h1>" in body and "Excel" in body
+    assert response.status_code == 400 and "Welcome to Solwise" in body and "Excel" in body
     assert len(env.app.extensions["gambit"].held_uploads) == 0
 
 
@@ -74,21 +77,21 @@ def test_return_to_financials_explains_there(env, alice):
     form = {"csrf": env.csrf(alice), "return_to": "financials", "business_label": "",
             "file": (io.BytesIO(b"PK\x03\x04rest"), "book.xlsx")}
     response = alice.post("/financials/upload", data=form, content_type="multipart/form-data")
-    assert response.status_code == 400 and "<h1>Dashboard</h1>" not in text(response) and "Excel" in text(response)
+    assert response.status_code == 400 and "Welcome to Solwise" not in text(response) and "Excel" in text(response)
 
 
 def test_an_unknown_return_to_falls_back_to_the_dashboard(env, alice):
     form = {"csrf": env.csrf(alice), "return_to": "https://evil.example", "business_label": "",
             "file": (io.BytesIO(b""), "empty.csv")}
     response = alice.post("/financials/upload", data=form, content_type="multipart/form-data")
-    assert "<h1>Dashboard</h1>" in text(response)
+    assert "Welcome to Solwise" in text(response)
 
 
 def test_with_accounts_off_the_dashboard_says_why_uploading_is_not_available(tmp_path):
     env = FinEnv(tmp_path, accounts=False)
     body = text(env.app.test_client().get("/workspace"))
     assert "Uploading needs sign-in, and accounts are not set up on this computer." in body
-    assert 'action="/financials/upload"' not in body and "More on the way" in body
+    assert 'action="/financials/upload"' not in body
 
 
 def test_a_signed_out_upload_returns_to_the_dashboard_after_sign_in(env):

@@ -35,3 +35,15 @@ def test_every_format_the_page_promises_is_one_the_upload_really_takes(tmp_path)
     refused = (("a.xls", b"\xd0\xcf\x11\xe0" + b"0" * 50), ("a.txt", b"a,b\n1,2\n"), ("a.zip", b"PK\x03\x04" + b"0" * 50))
     for name, data in refused:
         assert post(name, data) == 400, name                       # refused
+
+
+def test_the_page_lists_all_six_documents_with_no_stale_claims(tmp_path):
+    page = text(FinEnv(tmp_path).app.test_client().get("/files"))
+    assert page.count('class="doc-card"') == 6 and "Cash flow statement" in page and "six kinds" in page
+    assert "five kinds" not in page and "cash flow statements are not supported" not in page.lower()
+    assert "Every file is checked twice" in page and "Python reads it" in page and "AI second check" in page
+
+
+def test_the_page_always_offers_a_next_step(tmp_path):
+    page = text(FinEnv(tmp_path).app.test_client().get("/files"))
+    assert page.count("Upload a file") >= 2 and "Download the profit and loss template" in page

@@ -86,9 +86,9 @@ def test_the_owner_can_delete_a_report_and_the_dashboard_lists_it(env):
     client = env.signed_in("alice@test.co")
     check = upload(env, client, "01_Xero_style_easy.csv").headers["Location"]
     report = post(env, client, check + "/analyse").headers["Location"]
-    assert "Your balance sheets" in text(client.get("/workspace"))
+    assert report in text(client.get("/workspace")) and "Balance sheet" in text(client.get("/workspace"))
     assert post(env, client, report + "/delete").status_code == 302
-    assert client.get(report).status_code == 404 and "Your balance sheets" not in text(client.get("/workspace"))
+    assert client.get(report).status_code == 404 and report not in text(client.get("/workspace"))
 
 
 def test_a_signed_out_visitor_is_sent_to_sign_in(env):

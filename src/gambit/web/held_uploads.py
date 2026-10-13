@@ -170,6 +170,12 @@ class HeldUploads:
             return sorted((r for r in self._records.values() if r.owner_id == owner_id and r.batch_id == batch_id),
                           key=lambda r: r.created_at)
 
+    def pending(self, owner_id: str) -> list[HeldUpload]:
+        """Everything this owner has waiting to be checked, oldest first. Another owner's files are never listed."""
+        with self._lock:
+            self._sweep()
+            return sorted((r for r in self._records.values() if r.owner_id == owner_id), key=lambda r: r.created_at)
+
     def discard(self, owner_id: str, upload_id: str) -> bool:
         with self._lock:
             self._sweep()

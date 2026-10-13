@@ -310,7 +310,7 @@ def test_ownership_is_unchanged_by_the_unit_choice(tmp_path):
     alice, bob = env.signed_in("alice@test.co"), env.signed_in("bob@test.co")
     report_id = env.report_id(env.upload(alice, statement(sales="40.00", cogs="15.00", rent="6.00"), units=THOUSANDS))
     assert bob.get(f"/financials/reports/{report_id}").status_code == 404
-    assert "Sample Co" not in text(bob.get("/financials")).split('id="fin-list-title"', 1)[1]
+    assert "Sample Co" not in text(bob.get("/financials"))
     forged = env.upload(bob, statement(), units=THOUSANDS, label="Bob books")
     assert env.report_id(forged) != report_id
     with sqlite3.connect(tmp_path / "books.db") as conn:

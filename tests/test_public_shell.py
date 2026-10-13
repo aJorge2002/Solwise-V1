@@ -119,7 +119,7 @@ def test_the_workspace_overview_is_the_sidebar_home(env):
     status, html = env.page("/workspace")
     assert status == 200
     current = re.findall(r'<a [^>]*aria-current="page"[^>]*>.*?<span class="nav-label">(.*?)</span>', html)
-    assert current == ["Dashboard"]  # M5.2: the overview became the dashboard
+    assert current == ["Home"]  # the overview is Home: next step, files, six areas
     assert 'href="/explore"' in html and 'href="/businesses"' not in html  # "Your businesses" is unlinked (still works by address)
 
 

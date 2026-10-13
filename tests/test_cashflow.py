@@ -138,7 +138,7 @@ def test_a_saved_cash_flow_report_shows_each_month_and_what_to_check_and_stays_p
     for expected in ("2026-01", "2026-03", "adds up", "does not add up", "could not be checked", "Latest closing cash", "Row 21", "Delete this report"):
         assert expected in page
     assert bob.get(report).status_code == 404
-    assert "Harbor" in text(alice.get("/workspace")) and "cash flow" in text(alice.get("/workspace"))
+    assert "Harbor" in text(alice.get("/workspace")) and "Cash flow" in text(alice.get("/workspace"))
 
 
 def test_the_same_account_twice_in_a_month_with_different_amounts_is_a_conflict_and_unknown_not_a_duplicate():

@@ -1,0 +1,118 @@
+"""The Home page's view-model: where the owner is, what to do next, every file in one list, and which of the six areas their files unlock.
+
+Pure: it is given what the owner already has (saved reports, held uploads) and a function that makes links. It reads nothing, calls
+nothing, and every sentence on it is fixed text written by Solwise."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+KIND_NAMES = {"pl": "Profit and loss", "sales": "Sales", "balance": "Balance sheet", "pdf": "PDF", "pipeline": "Sales pipeline",
+              "targets": "Targets and commission", "cashflow": "Cash flow"}
+GENERIC_LABELS = {"", "Unnamed business", "Untitled analysis"}
+STEPS = ("Upload", "Check", "Save", "Explore")
+AREAS = (
+    ("retention", "Customer retention", "Who keeps coming back and who is slipping away.", {"sales"}, set()),
+    ("revenue", "Revenue", "What you earned, and how it changed.", {"pl"}, {"sales"}),
+    ("marketing", "Marketing", "What you spend on marketing, against what you earn.", {"pl"}, set()),
+    ("efficiency", "Operational efficiency", "How much of each sale is left after costs.", {"pl"}, set()),
+    ("demand", "Demand forecasting", "Busy and quiet times in your sales.", {"sales"}, set()),
+    ("pricing", "Pricing", "How price changes moved your sales and margin.", {"pl"}, {"sales"}),
+)
+UNLOCK = {"pl": "a profit and loss", "sales": "a sales export (one row per sale, with dates and customer names)"}
+
+
+@dataclass(frozen=True, slots=True)
+class FileRow:
+    title: str
+    kind: str
+    status: str
+    tone: str          # "good" | "warn"
+    when: str
+    detail: str
+    url: str
+    action: str
+
+
+def _get(item: Any, key: str) -> Any:
+    return item[key] if isinstance(item, dict) else getattr(item, key)
+
+
+def _title(label: str | None, kind: str, when: str) -> str:
+    text = (label or "").strip()
+    return text if text not in GENERIC_LABELS else f"{KIND_NAMES.get(kind, kind)} from {when}"
+
+
+def _held_rows(held: list[Any], link: Callable[..., str], seconds_left: Callable[[Any], int]) -> list[FileRow]:
+    rows, seen = [], set()
+    for record in sorted(held, key=lambda r: r.created_at):
+        if record.batch_id:
+            if record.batch_id in seen:
+                continue
+            seen.add(record.batch_id)
+            count = sum(1 for r in held if r.batch_id == record.batch_id)
+            rows.append(FileRow(f"{count} files you uploaded together", "Several files", "Needs your attention", "warn", "just now",
+                                f"Held for {seconds_left(record) // 60 + 1} more minutes, then deleted", link("financial_batch", batch_id=record.batch_id), "Finish checking"))
+            continue
+        rows.append(FileRow(record.filename or "Your file", KIND_NAMES.get(record.kind, record.kind), "Needs your attention", "warn", "just now",
+                            f"Held for {seconds_left(record) // 60 + 1} more minutes, then deleted", link("financial_check", upload_id=record.upload_id), "Finish checking"))
+    return rows
+
+
+def _saved_rows(reports: list[Any], sales: list[Any], balance: list[Any], docs: list[Any], link: Callable[..., str]) -> list[FileRow]:
+    saved: list[tuple[str, FileRow]] = []
+    for r in reports:
+        when = r.created_at[:10]
+        saved.append((r.created_at, FileRow(_title(r.business_label, "pl", when), "Profit and loss", "Saved", "good", when, "",
+                                            link("financial_report", report_id=r.report_id), "Open report")))
+    for u in sales:
+        when = u.created_at[:10]
+        saved.append((u.created_at, FileRow(_title(u.layout_label, "sales", when), "Sales", "Saved", "good", when,
+                                            f"{u.date_from} to {u.date_to}, {u.rows_read} rows", link("sales_overview", sales_id=u.upload_id), "Open report")))
+    for b in balance:
+        created = _get(b, "created_at")
+        when = created[:10]
+        saved.append((created, FileRow(_title(_get(b, "label"), "balance", when), "Balance sheet", "Saved", "good", when, "",
+                                       link("financial_balance_report", report_id=_get(b, "report_id")), "Open report")))
+    for d in docs:
+        created, kind = _get(d, "created_at"), _get(d, "kind")
+        when = created[:10]
+        saved.append((created, FileRow(_title(_get(d, "label"), kind, when), KIND_NAMES.get(kind, kind), "Saved", "good", when, "",
+                                       link("financial_document_report", doc_id=_get(d, "doc_id")), "Open report")))
+    return [row for _, row in sorted(saved, key=lambda item: item[0], reverse=True)]
+
+
+def build_home(*, reports: list[Any], sales: list[Any], balance: list[Any], docs: list[Any], held: list[Any],
+               link: Callable[..., str], seconds_left: Callable[[Any], int] = lambda r: 0) -> dict[str, Any]:
+    pending = _held_rows(held, link, seconds_left)
+    saved = _saved_rows(reports, sales, balance, docs, link)
+    have = {kind for kind, items in (("pl", reports), ("sales", sales)) if items}
+    if pending:
+        step, nxt = 1, {"title": f"Finish checking {pending[0].title}", "text": "You started this file and it is waiting for you. Check how Solwise read it, then save it. "
+                        + pending[0].detail + ".", "button": "Continue", "url": pending[0].url}
+    elif not saved:
+        step, nxt = 0, {"title": "Upload your first file", "text": "Start with a profit and loss or a sales export (CSV, Excel or a text PDF). Solwise shows you how it read the file before it saves anything.",
+                        "button": "Choose a file", "url": "#upload"}
+    elif "sales" not in have:
+        step, nxt = 3, {"title": "Add a sales export to unlock more", "text": "A sales export (one row per sale, with dates and customer names) adds customer retention and demand, and goes deeper on revenue and pricing.",
+                        "button": "Upload a sales file", "url": "#upload"}
+    elif "pl" not in have:
+        step, nxt = 3, {"title": "Add a profit and loss to unlock more", "text": "A profit and loss adds marketing spend and how much of each sale is left after costs.",
+                        "button": "Upload a profit and loss", "url": "#upload"}
+    else:
+        step, nxt = 3, {"title": "See what your files say", "text": "Your six areas now have something to show. Start with the findings at the top.",
+                        "button": "Open your six areas", "url": link("areas")}
+    steps = [{"label": name, "state": "done" if i < step else "current" if i == step else "todo"} for i, name in enumerate(STEPS)]
+    areas = []
+    for key, name, shows, needs, helps in AREAS:
+        if needs <= have:
+            status, tone = ("Ready" if not helps or helps <= have else "Partly"), "good"
+            more = "" if status == "Ready" else f"Add {UNLOCK[next(iter(helps - have))]} to see more."
+        else:
+            status, tone = "Needs a file", "warn"
+            more = f"Upload {UNLOCK[next(iter(needs - have))]} to unlock it."
+        areas.append({"key": key, "name": name, "shows": shows, "status": status, "tone": tone, "more": more})
+    return {"next": nxt, "steps": steps, "files": pending + saved, "pending": len(pending), "areas": areas,
+            "empty": not (pending or saved), "ready_areas": sum(1 for a in areas if a["status"] != "Needs a file")}

@@ -91,7 +91,7 @@
   {% if analysis.unread %}<p class="hint">Columns not read: {{ analysis.unread|join(", ") }}.</p>{% endif %}
 
   <section class="card signals">
-    <p><a class="btn" href="{{ url_for('workspace') }}">Back to the dashboard</a> <a class="btn btn-secondary" href="{{ url_for('areas') }}">See your six areas</a></p>
+    <p><a class="btn" href="{{ url_for('workspace') }}">Back to Home</a> <a class="btn btn-secondary" href="{{ url_for('areas') }}">See your six areas</a></p>
     <form method="post" action="{{ url_for('financial_document_delete', doc_id=saved.doc_id) }}">
       <input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-secondary btn-small" type="submit">Delete this report</button></form>
   </section>
