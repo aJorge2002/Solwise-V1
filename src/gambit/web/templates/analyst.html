@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Analyst &middot; Solwise{% endblock %}
+
+{% block content %}
+<div class="wrap">
+  <section class="preview" aria-labelledby="analyst-title">
+    <h1 id="analyst-title">Let's find your next opportunity.</h1>
+    <p class="lead">These tools work from public information, and every result shows its evidence.</p>
+    <ul class="tool-list">
+      <li class="tool">
+        <div><h2>Explore businesses</h2><p>Search open map data for local businesses and save them to your own database.</p></div>
+        <a class="btn btn-secondary" href="{{ mode_url('explore') }}">Open Discovery</a>
+      </li>
+      <li class="tool">
+        <div><h2>Business research</h2><p>Read evidence-backed research on a saved business's public website. {{ stats.total }} saved, {{ researched }} researched.</p></div>
+        <a class="btn btn-secondary" href="{{ mode_url('businesses') }}">Saved businesses</a>
+      </li>
+      <li class="tool">
+        <div><h2>Explore Solwises</h2><p>Optional hypotheses worth testing, kept apart from evidence-supported findings.</p></div>
+        <span class="tool-status">Coming soon</span>
+      </li>
+      <li class="tool">
+        <div><h2>SmartMatch</h2><p>Resume-based recommendations are planned but not available yet. Nothing is uploaded or stored.</p></div>
+        <span class="tool-status">Planned</span>
+      </li>
+    </ul>
+    <p class="fineprint">Profiles, resume upload and skill verification come later and are not part of this version.</p>
+  </section>
+</div>
+{% endblock %}

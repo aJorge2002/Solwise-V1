@@ -1,0 +1,6 @@
+{# V1 2A: a shown label with its fixed plain-English explanation (gambit.insights.glossary). A <details> opens on tap,
+   click or Enter/Space without JavaScript; the summary's title shows the same text on hover. No AI, no network. #}
+{% macro term(label) -%}
+{%- set g = glossary(label) -%}
+{%- if g -%}<details class="term"><summary title="{{ g.text }}">{{ label }}</summary><span class="term-text">{{ g.text }}</span></details>{%- else -%}{{ label }}{%- endif -%}
+{%- endmacro %}

@@ -1,0 +1,28 @@
+Sample Studio (synthetic),,,,
+"Income statement, amounts in USD",,,,
+Account,Jan - Dec 2023,Jan - Dec 2024,Total,% Change
+Revenue,,,,
+Product sales,"$80,000.00","$90,000.00","$170,000.00",12.5%
+Service fees,"$20,000.00","$25,000.00","$45,000.00",25.0%
+Refunds and discounts,"($5,000.00)","($5,500.00)","($10,500.00)",10.0%
+Total Revenue,"$95,000.00","$109,500.00","$204,500.00",15.3%
+Cost of Sales,,,,
+Materials,"$22,000.00","$27,000.00","$49,000.00",
+Fulfilment,"$13,000.00","$14,500.00","$27,500.00",
+Total Cost of Sales,"$35,000.00","$41,500.00","$76,500.00",
+Gross Profit,"$60,000.00","$68,000.00","$128,000.00",
+Operating Expenses,,,,
+Payroll,"$15,000.00","$17,000.00","$32,000.00",
+Rent,"$6,000.00","$6,000.00","$12,000.00",
+Software,"$3,000.00","$3,500.00","$6,500.00",
+Marketing,"$4,000.00","$5,500.00","$9,500.00",
+Other operating,"$2,000.00","$2,000.00","$4,000.00",
+Total Operating Expenses,"$30,000.00","$34,000.00","$64,000.00",
+Operating Profit,"$30,000.00","$34,000.00","$64,000.00",
+Other Income,,,,
+Interest income,$0.00,$500.00,$500.00,
+Other Expenses,,,,
+Other expenses,$0.00,$0.00,$0.00,
+Taxes,,,,
+Income tax,"$6,000.00","$7,000.00","$13,000.00",
+Net Income,"$24,000.00","$27,500.00","$51,500.00",

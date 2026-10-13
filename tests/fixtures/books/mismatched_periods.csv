@@ -1,0 +1,15 @@
+period_start,period_end,account,category,subcategory,amount,currency,unit_scale,line_role,accounting_basis
+2023-01-01,2023-12-31,Sales,Revenue,Sales,"100,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Refunds,Revenue adjustments,Refunds,0.00,USD,1,detail,accrual
+2023-01-01,2023-12-31,Materials,Cost of goods sold,Materials,"40,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Operating costs,Operating expenses,Operating costs,"30,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Other income (none),Other income,,0.00,USD,1,detail,accrual
+2023-01-01,2023-12-31,Other expenses (none),Other expenses,,0.00,USD,1,detail,accrual
+2023-01-01,2023-12-31,Income tax,Taxes,,"5,000.00",USD,1,detail,accrual
+2024-01-01,2024-03-31,Sales,Revenue,Sales,"30,000.00",USD,1,detail,accrual
+2024-01-01,2024-03-31,Refunds,Revenue adjustments,Refunds,0.00,USD,1,detail,accrual
+2024-01-01,2024-03-31,Materials,Cost of goods sold,Materials,"12,000.00",USD,1,detail,accrual
+2024-01-01,2024-03-31,Operating costs,Operating expenses,Operating costs,"8,000.00",USD,1,detail,accrual
+2024-01-01,2024-03-31,Other income (none),Other income,,0.00,USD,1,detail,accrual
+2024-01-01,2024-03-31,Other expenses (none),Other expenses,,0.00,USD,1,detail,accrual
+2024-01-01,2024-03-31,Income tax,Taxes,,"1,000.00",USD,1,detail,accrual

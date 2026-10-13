@@ -1,0 +1,282 @@
+{% extends "base.html" %}
+{% from "_macros.html" import verification_badge %}
+{% set status_text = {
+  'completed': 'Completed',
+  'completed_no_hypotheses': 'Completed, no hypotheses',
+  'no_supported_hypotheses': 'Completed, no supported hypotheses',
+  'insufficient_content': 'Not enough text to analyse'} %}
+{% block title %}AI research &middot; {{ business.name }} &middot; Solwise{% endblock %}
+
+{% macro research_button(label) %}
+<form class="research-form" method="post" action="{{ url_for('research_run', business_id=business.business_id) }}">
+  <button class="btn btn-small" type="submit"><span class="btn-label">{{ label }}</span><span class="spinner" aria-hidden="true"></span></button>
+</form>
+{% endmacro %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">AI website research &middot; preliminary</p>
+    <h1>{{ business.name }}</h1>
+    <p class="lead">
+      {% if business.website_url %}<a class="head-link" href="{{ business.website_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ business.domain or business.website_url }}</a>
+      <span class="tag tag-page">{{ 'Analyst-confirmed' if business.website_source == 'analyst_confirmed' else ('Found by web search' if business.website_source == 'groq_discovery' else 'From OpenStreetMap') }}</span>
+      {{ verification_badge(business.website_verification) }}{% else %}No website listed in OpenStreetMap{% endif %}
+      {% if business.industry %}&middot; {{ business.industry }}{% endif %}
+      {% if business.location %}&middot; {{ business.location }}{% endif %}
+    </p>
+  </div>
+</section>
+
+<section class="wrap section research" aria-label="Research for {{ business.name }}">
+  <p class="quiet"><a class="plain-link" href="{{ mode_url('businesses') }}">&larr; Back to saved businesses</a></p>
+
+  {% if auth_on and business.business_id and not business.is_demo %}
+  <aside class="card fin-entry" aria-label="Financial analysis for {{ business.name }}">
+    <h2 class="block-title">Financial analysis</h2>
+    <p>Have this business's profit-and-loss statement as a CSV? Analyze it here, kept separate from the public research below and private to your account. Choosing a business does not show that you own it or give you access to its private records.</p>
+    <p><a class="btn btn-small" href="{{ url_for('financials', business_id=business.business_id) }}">Financial analysis</a> <a class="btn btn-small btn-secondary" href="{{ url_for('business_diagnosis', business_id=business.business_id) }}">Business diagnosis</a></p>
+  </aside>
+  {% endif %}
+
+  <p class="progress" id="research-status" role="status" hidden>Researching: finding the website first if none is saved (one search), then reading up to three pages and making one analysis request. This can take a few minutes. Please keep this page open.</p>
+
+  {% if notice and notice.error %}
+  <div class="alert alert-error" role="alert">
+    <span class="alert-icon" aria-hidden="true">!</span>
+    <div>
+      <strong>Research did not complete.</strong>
+      <div>{{ notice.error.message }}</div>
+      {% if report %}<div class="quiet">This new attempt failed, but the earlier report from {{ report.researched_at[:10] }} is still saved and is shown below.</div>
+      {% else %}<div class="quiet">This business has no saved report: the attempt failed before one could be made, so there is nothing to open yet.</div>{% endif %}
+    </div>
+  </div>
+  {% elif notice and notice.ok %}
+  <div class="alert alert-ok" role="status">
+    <span class="alert-icon" aria-hidden="true">&#10003;</span>
+    <div>
+      {% if notice.from_cache %}<strong>Saved report reused.</strong> The pages have not changed since the last run, so no new AI request was made.
+      {% else %}<strong>Research complete.</strong> The website was read and one analysis request was made.{% endif %}
+      {% if notice.searched %}<div>The website was not listed in OpenStreetMap, so a web search was made first (one request).</div>
+      {% elif notice.found_by_search %}<div>The website comes from an earlier saved web search; no new search was made.</div>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if problem %}
+  <div class="alert alert-warn" role="alert">
+    <span class="alert-icon" aria-hidden="true">!</span>
+    <div><strong>The saved report cannot be shown.</strong> {{ problem }}{% if can_research %} Running the research again will replace it.{% endif %}</div>
+  </div>
+  {% endif %}
+
+  {% if search and (not report or report.website_source == 'groq_discovery' or search.outcome != 'selected') %}
+  {% set level_labels = {'verified': 'Verified', 'partial': 'Partially corroborated', 'unverified': 'Not matched to this business', 'unreadable': 'Could not be read', 'in_use': 'Used by another saved business'} %}
+  <h2 class="block-title">Website search <span class="tag tag-ai">Groq web search</span></h2>
+  <div class="card signals">
+    <p><strong>{{ outcome_labels.get(search.outcome, search.outcome) }}</strong></p>
+    <p class="quiet">Searched {{ search.searched_at[:10] }} for {{ search.business_name }} in {{ search.search_place }} with {{ search.model_id }}.
+      {% if search.usage and search.usage.total_tokens %}Tokens used: {{ search.usage.total_tokens }}.{% endif %}
+      Candidates are suggestions from an AI search: each was safety-checked and compared with the saved name and place before it could be used. A suggestion alone is never marked Verified.</p>
+    {% if search.candidates %}
+    <ul class="evidence">
+      {% for c in search.candidates %}
+      <li{% if c.level not in ('verified', 'partial') %} class="skipped"{% endif %}>
+        <strong>{{ c.url }}</strong> &middot; {{ level_labels.get(c.level, c.level) }}
+        {% if c.url == search.selected_url %}<span class="tag tag-page">Used for this research</span>{% endif %}
+        {% for item in c.evidence %}<span class="src"><span class="tag tag-page">Found</span> {{ item }}</span>{% endfor %}
+        {% for item in c.missing %}<span class="src"><span class="tag tag-rule">Missing</span> {{ item }}</span>{% endfor %}
+        {% for item in c.reasons %}<span class="src"><span class="tag tag-rule">Not found</span> {{ item }}</span>{% endfor %}
+        {% if c.note %}<span class="src">{{ c.note }}</span>{% endif %}
+        {% if c.sources %}<span class="src">Reported source: {% for s in c.sources %}{{ s }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+        {% if c.level in ('verified', 'partial') %}<span class="src"><a href="{{ mode_url('website_form', business_id=business.business_id, url=c.url) }}">Review and confirm this website</a></span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if search.rejected %}<p class="quiet">Not used: {% for r in search.rejected %}{{ r.text }} ({{ r.reason }}){% if not loop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+    {% if search.outcome != 'selected' and can_research %}
+    <form class="research-form" method="post" action="{{ url_for('research_run', business_id=business.business_id) }}">
+      <input type="hidden" name="search_again" value="1">
+      <button class="btn btn-secondary btn-small" type="submit"><span class="btn-label">Search again (one Groq request)</span><span class="spinner" aria-hidden="true"></span></button>
+      <span class="quiet-inline">Or <a href="{{ mode_url('website_form', business_id=business.business_id) }}">add the website yourself</a>.</span>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if not report %}
+  <div class="card empty">
+    {% if notice and notice.error %}<h3>No report exists yet</h3>
+    <p>The attempt above failed before a report could be saved. Nothing else was changed.</p>
+    {% else %}<h3>Not researched yet</h3>{% endif %}
+    <p>Research reads this business's homepage and up to two other pages from its own website, then asks an AI for cautious, evidence-linked ideas.
+      {% if business.website_url %}It makes one AI request.{% else %}No website is saved, so it first searches the web for the official website (one Groq request), checks that the site really belongs to this business, and only then analyses it (a second, separate request). OpenStreetMap not listing a website does not mean the business has none.{% endif %}</p>
+    <p class="quiet">Research Business may use up to two Groq requests: one web search to find the website (only if none is saved) and one analysis of its pages. Saved results are reused.</p>
+    {% if can_research %}{{ research_button('Research Business') }}
+    {% elif not business.website_url %}<p>No website is saved for this business. OpenStreetMap not listing one does not mean it has none: it has not been checked. <a href="{{ mode_url('website_form', business_id=business.business_id) }}">Add or confirm its website</a> to enable research.</p>
+    {% else %}<p>This business cannot be researched: it needs a saved, real record with a public website address.</p>{% endif %}
+  </div>
+  {% else %}
+  {% set page_by_id = {} %}
+  {% for p in report.source_pages %}{% set _ = page_by_id.update({p.id: p}) %}{% endfor %}
+
+  <div class="alert alert-warn preliminary" role="note">
+    <span class="alert-icon" aria-hidden="true">i</span>
+    <div>
+      <strong>Preliminary. Not verified.</strong>
+      Ideas below were written by an AI from the text of at most three pages and checked only to confirm that each quote really appears on the page it cites. They are questions worth checking, not findings about how the business performs.
+    </div>
+  </div>
+
+  <div class="stats stats-small">
+    <div class="stat"><span class="stat-value">{{ report.source_pages|length }}</span><span class="stat-label">Pages read</span><span class="stat-note">of at most 3</span></div>
+    <div class="stat"><span class="stat-value">{{ report.hypotheses|length }}</span><span class="stat-label">Hypotheses</span><span class="stat-note">at most 3 are kept</span></div>
+    <div class="stat stat-accent"><span class="stat-value">{{ report.researched_at[:10] }}</span><span class="stat-label">Researched</span><span class="stat-note">{{ status_text.get(report.overall_research_status, report.overall_research_status) }} &middot; {{ report.model_id }}</span></div>
+  </div>
+
+  <h2 class="block-title">Potential consulting opportunities <span class="tag tag-ai">AI hypotheses</span></h2>
+  <p class="quiet">These are possible areas to look into, not proven problems. What the pages actually show is listed under "Observed on the pages", and what is not known is under "Unknowns".</p>
+  {% if report.hypotheses %}
+  <div class="hyp-list">
+    {% for h in report.hypotheses %}
+    <article class="card hyp">
+      <p class="hyp-cat"><span class="chip">{{ h.category_label }}</span> <span class="tag tag-ai">AI hypothesis</span></p>
+      <h3>{{ h.description }}</h3>
+      <p class="subhead">Evidence from the pages</p>
+      <ul class="evidence">
+        {% for e in h.evidence %}
+        {% set p = page_by_id.get(e.page_id) %}
+        <li>
+          <q>{{ e.quote }}</q>
+          <span class="src">{{ e.page_id }}{% if p %} &middot; {% if p.url.startswith(('http://', 'https://')) %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.url }}</a>{% else %}{{ p.url }}{% endif %}{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <dl class="hyp-notes">
+        <div><dt>Why it might matter</dt><dd>{{ h.why_it_might_matter }}</dd></div>
+        <div><dt>Still unverified</dt><dd>{{ h.what_is_unverified }}</dd></div>
+        <div><dt>Next research step</dt><dd>{{ h.next_research_step }}</dd></div>
+      </dl>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card empty">
+    {% if report.overall_research_status == 'insufficient_content' %}
+    <h3>Not enough readable text</h3>
+    <p>Too little text could be read from these pages to ask the AI anything, so no AI request was made. Sites built mostly with JavaScript, images or PDFs often look like this.</p>
+    {% elif report.overall_research_status == 'no_supported_hypotheses' %}
+    <h3>No hypothesis passed the evidence checks</h3>
+    <p>The AI suggested ideas, but none could be tied to exact text on the pages, so none are shown. See Details below.</p>
+    {% else %}
+    <h3>No hypotheses</h3>
+    <p>The pages did not give enough to support a cautious idea. That is a valid result, not an error.</p>
+    {% endif %}
+    <p class="quiet">A public website alone is thin evidence. Figures the owner can share &mdash; recent sales, customer retention, or day-to-day operations &mdash; would support a firmer read than this page can give on its own.</p>
+  </div>
+  {% endif %}
+
+  {% if report.suggested_service_categories %}
+  <p class="subhead">Related consulting categories</p>
+  <p>{% for c in report.suggested_service_categories %}<span class="chip">{{ c.label }}</span> {% endfor %}</p>
+  {% endif %}
+
+  <h2 class="block-title">Observed on the pages</h2>
+  {% if report.observed_signals %}
+  <div class="card signals">
+    <ul class="evidence">
+      {% for s in report.observed_signals %}
+      {% set p = page_by_id.get(s.page_id) %}
+      <li>
+        {% if s.origin == 'page_quote' %}
+        <q>{{ s.quote }}</q>
+        <span class="src"><span class="tag tag-page">Quoted from page</span> {{ s.page_id }} &middot; AI-written label: {{ s.label }}</span>
+        {% else %}
+        {{ s.label }}
+        <span class="src"><span class="tag tag-rule">Rule-based check</span> {{ s.page_id }}{% if p %} &middot; {{ p.url }}{% endif %}</span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  <p class="quiet">Nothing notable was recorded from the pages.</p>
+  {% endif %}
+
+  <h2 class="block-title">Pages inspected</h2>
+  <div class="card signals">
+    <ul class="evidence">
+      {% for p in report.source_pages %}
+      <li>
+        <strong>{{ p.id }}</strong> &middot; {{ p.topic }}{% if p.selected_as and p.selected_as != p.topic %} (chosen as {{ p.selected_as }}){% endif %} &middot;
+        {% if p.url.startswith(('http://', 'https://')) %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.url }}</a>{% else %}{{ p.url }}{% endif %}
+        <span class="src">{{ p.characters }} characters read{% if p.text_truncated %} (trimmed to the limit){% endif %} &middot; content fingerprint <span class="mono">{{ p.content_sha256[:12] }}</span></span>
+      </li>
+      {% endfor %}
+      {% for s in report.skipped_pages %}
+      <li class="skipped"><strong>Not read</strong> &middot; {{ s.topic }} &middot; {{ s.url }}<span class="src">{{ s.message }}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  {% if report.topic_coverage %}
+  <h2 class="block-title">Investigated and not investigated</h2>
+  <div class="card signals">
+    <p class="quiet">Pages are chosen for the consulting objective: services, then pricing, then booking or schedule, then FAQ, then about. "Unavailable" means no link was found on the homepage; "not investigated" means a page was linked but not read.</p>
+    <ul class="evidence">
+      {% for t in report.topic_coverage %}
+      <li{% if t.status != 'read' %} class="skipped"{% endif %}>
+        <strong>{{ t.topic|capitalize }}</strong> &middot; {{ coverage_labels.get(t.status, t.status) }}
+        {% if t.page_id %}<span class="src">{{ t.page_id }}{% if t.note %} &middot; {{ t.note }}{% endif %}</span>{% elif t.reason %}<span class="src">{{ t.reason }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if report.verification_questions %}
+  <h2 class="block-title">Questions to verify <span class="tag tag-ai">AI-written</span></h2>
+  <div class="card signals"><ul class="plain-list">{% for q in report.verification_questions %}<li>{{ q }}</li>{% endfor %}</ul></div>
+  {% endif %}
+
+  <h2 class="block-title">Unknowns</h2>
+  <div class="card signals">
+    <ul class="plain-list">
+      {% for u in report.unknowns %}<li>{{ u.text }}{% if u.origin == 'ai' %} <span class="tag tag-ai">AI-written</span>{% endif %}</li>{% endfor %}
+    </ul>
+  </div>
+
+  <details class="card details">
+    <summary>Details</summary>
+    <dl>
+      <div><dt>Model</dt><dd>{{ report.model_id }}</dd></div>
+      <div><dt>Prompt version</dt><dd>{{ report.prompt_version }}</dd></div>
+      <div><dt>Researched at</dt><dd>{{ report.researched_at }}</dd></div>
+      <div><dt>Status</dt><dd>{{ status_text.get(report.overall_research_status, report.overall_research_status) }}</dd></div>
+      <div><dt>Page text sent to AI</dt><dd>{{ 'Yes' if report.provenance.page_text_sent_to_model else 'No' }}</dd></div>
+      <div><dt>Verified by Solwise</dt><dd>No</dd></div>
+      <div><dt>Website source</dt><dd>{{ 'Analyst-confirmed' if report.website_source == 'analyst_confirmed' else ('Found by Groq web search' if report.website_source == 'groq_discovery' else ('OpenStreetMap' if report.website_source == 'openstreetmap' else 'Not recorded')) }}</dd></div>
+      <div><dt>Website identity</dt><dd>{{ verification_labels.get(report.website_verification, 'Listed in OpenStreetMap, not independently checked' if report.website_source == 'openstreetmap' else 'Not recorded') }}</dd></div>
+    </dl>
+    {% if report.rejected_items %}
+    <p class="subhead">Items the AI proposed that were rejected</p>
+    <ul class="problems">
+      {% for r in report.rejected_items %}<li>{{ r.kind|replace('_', ' ') }} {{ r.index }}: {{ r.reason }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </details>
+
+  {% if can_research %}
+  <div class="again">
+    {{ research_button('Research again') }}
+    <p class="quiet">If the pages have not changed, the saved report is reused and no AI request is made. A new run may use up to two Groq requests: a web search (only if no website is saved) and an analysis.</p>
+  </div>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% include "_research_busy.html" %}
+{% endblock %}

@@ -1,0 +1,30 @@
+{
+  "cik": 320193,
+  "entityName": "SYNTHETIC TEST CO (not a real filer)",
+  "facts": {
+    "us-gaap": {
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {
+        "label": "Revenue (synthetic)",
+        "units": {
+          "USD": [
+            {"start": "2021-01-01", "end": "2021-12-31", "val": 1000, "fy": 2021, "fp": "FY", "form": "10-K", "accn": "0000000000-22-000001", "filed": "2022-02-01", "frame": "CY2021"},
+            {"start": "2021-01-01", "end": "2021-12-31", "val": 1010, "fy": 2021, "fp": "FY", "form": "10-K/A", "accn": "0000000000-22-000005", "filed": "2022-08-01", "frame": "CY2021"},
+            {"start": "2022-01-01", "end": "2022-12-31", "val": 1200, "fy": 2022, "fp": "FY", "form": "10-K", "accn": "0000000000-23-000001", "filed": "2023-02-01", "frame": "CY2022"},
+            {"start": "2022-01-01", "end": "2022-12-31", "val": 1200, "fy": 2022, "fp": "FY", "form": "10-K", "accn": "0000000000-23-000001", "filed": "2023-02-01", "frame": "CY2022"},
+            {"start": "2022-01-01", "end": "2022-03-31", "val": 300, "fy": 2022, "fp": "Q1", "form": "10-Q", "accn": "0000000000-22-000010", "filed": "2022-04-20"},
+            {"start": "2022-04-01", "end": "2022-06-30", "val": 310, "fy": 2022, "fp": "Q2", "form": "10-Q", "accn": "0000000000-22-000011", "filed": "2022-07-20"},
+            {"start": "2022-07-01", "end": "2022-09-30", "val": 320, "fy": 2022, "fp": "Q3", "form": "10-Q", "accn": "0000000000-22-000012", "filed": "2022-10-20"}
+          ]
+        }
+      },
+      "Revenues": {
+        "label": "Revenues (synthetic, older tag)",
+        "units": {
+          "USD": [
+            {"start": "2021-01-01", "end": "2021-12-31", "val": 995, "fy": 2021, "fp": "FY", "form": "10-K/A", "accn": "0000000000-22-000002", "filed": "2022-06-01", "frame": "CY2021"}
+          ]
+        }
+      }
+    }
+  }
+}

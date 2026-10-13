@@ -1,0 +1,5 @@
+# Byte-exact financial fixtures: the golden report records the SHA-256 of these files, so they
+# must be checked out with LF on every platform (core.autocrlf would otherwise rewrite them).
+# Scoped to these paths only; user uploads are hashed as received and are never normalized.
+tests/fixtures/books/** text eol=lf
+src/gambit/books/samples/** text eol=lf

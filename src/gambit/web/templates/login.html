@@ -1,0 +1,37 @@
+{% extends "_public_base.html" %}
+{% block title %}Sign in &middot; Solwise{% endblock %}
+
+{% block content %}
+<section class="auth" aria-labelledby="login-title">
+  <div class="auth-card">
+    <h1 id="login-title" class="auth-title">Sign in</h1>
+    <p class="auth-lead">Use the email and password you registered.</p>
+    {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
+
+    {% if error %}
+    <div class="alert alert-error" role="alert" id="login-error">
+      <span class="alert-icon" aria-hidden="true">!</span>
+      <div>{{ error }}</div>
+    </div>
+    {% endif %}
+
+    <form class="auth-form" method="post" action="{{ url_for('login_submit') }}" autocomplete="on">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="field">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" value="{{ email }}" maxlength="254"
+               autocomplete="email" required{% if error %} aria-describedby="login-error"{% endif %}>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" maxlength="200"
+               autocomplete="current-password" required>
+      </div>
+      <button class="btn btn-hero btn-wide" type="submit">Sign in</button>
+    </form>
+    <p class="auth-alt"><a href="{{ url_for('forgot_password') }}">Forgot your password?</a></p>
+    <p class="auth-alt">No account yet? <a href="{{ url_for('signup') }}">Create one</a></p>
+  </div>
+</section>
+{% endblock %}

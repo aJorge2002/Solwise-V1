@@ -1,0 +1,12 @@
+period_start,period_end,account,category,subcategory,amount,currency,unit_scale,line_role,accounting_basis
+2023-01-01,2023-12-31,Product sales,Revenue,Product sales,"80,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Service fees,Revenue,Service fees,"20,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Customer refunds,Refunds and returns,Refunds,"(5,000.00)",USD,1,detail,accrual
+2023-01-01,2023-12-31,Materials and supplies,Cost of goods sold,Materials and supplies,,USD,1,detail,accrual
+2023-01-01,2023-12-31,Fulfilment and shipping,Cost of goods sold,Fulfilment and shipping,"13,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Total cost of goods sold,Cost of goods sold,,"35,000.00",USD,1,stated_subtotal,accrual
+2023-01-01,2023-12-31,Payroll,Operating expenses,Payroll,"15,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Office rent,Operating expenses,Rent,"6,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Total operating expenses,Operating expenses,,"21,000.00",USD,1,stated_subtotal,accrual
+2023-01-01,2023-12-31,Other income (none this year),Other income,,0.00,USD,1,detail,accrual
+2023-01-01,2023-12-31,Income tax,Taxes,,"6,000.00",USD,1,detail,accrual

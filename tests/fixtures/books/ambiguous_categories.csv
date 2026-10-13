@@ -1,0 +1,8 @@
+period_start,period_end,account,category,subcategory,amount,currency,unit_scale,line_role,accounting_basis
+2024-01-01,2024-12-31,Sales,Revenue,Sales,"60,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Refunds,Revenue adjustments,Refunds,0.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Materials,Cost of goods sold,Materials,"10,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Staff costs,Payroll,,"12,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Sundry items,Other,,500.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Gadget line,Widgets & Gadgets,,700.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Income tax,Taxes,,"3,000.00",USD,1,detail,accrual

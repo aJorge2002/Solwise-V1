@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% set severity_text = {'high': 'High priority', 'medium': 'Medium priority'} %}
+{% set check_labels = {'domain_match': 'Website address matches the business', 'not recorded': 'Not recorded'} %}
+{% block title %}Business diagnosis &middot; {{ business.name }} &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
+
+{% macro action_link(kind) %}
+  {%- if kind in ('upload_financials', 'complete_statement') -%}<a class="plain-link" href="{{ url_for('financials', business_id=business.business_id) }}">Open the financial analysis</a>
+  {%- elif kind == 'choose_report' -%}<a class="plain-link" href="{{ url_for('financials', business_id=business.business_id) }}">See the saved reports</a>
+  {%- elif kind == 'run_research' -%}<a class="plain-link" href="{{ url_for('research_view', business_id=business.business_id) }}">Open the research page</a>{%- endif -%}
+{% endmacro %}
+
+{% macro recommendation(r) %}
+<h4 class="dx-sub">What your statement shows <span class="tag tag-rule">Observed</span></h4>
+<ul class="plain-list dx-list">
+  {% for o in r.observed %}<li>{{ o.text }} <span class="dx-cite">{{ o.citations|join(', ') }}</span></li>{% endfor %}
+</ul>
+<p class="dx-where">{{ r.where_it_sits.text }}</p>
+{% if r.revenue_lines %}
+<div class="dx-scroll" role="region" tabindex="0" aria-label="Table: scrolls sideways on a narrow screen"><table class="dx-table">
+  <caption class="quiet">Revenue lines in your file, earlier and later period</caption>
+  <thead><tr><th scope="col">Revenue line</th><th scope="col">Earlier</th><th scope="col">Later</th><th scope="col">Direction</th><th scope="col">Rows</th></tr></thead>
+  <tbody>{% for l in r.revenue_lines %}<tr><th scope="row">{{ l.account }}</th><td class="num">{{ l.earlier }}</td><td class="num">{{ l.later }}</td><td>{{ l.direction }}</td><td>{{ [l.earlier_ref, l.later_ref]|select|join(', ') }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+
+<h4 class="dx-sub">What might explain it <span class="tag tag-ai">Not proven</span></h4>
+{% if r.hypotheses %}
+<p class="quiet">These are possibilities to check, not findings. Solwise has not established a cause, and nothing here comes from the public research.</p>
+<ul class="dx-context">
+  {% for h in r.hypotheses %}
+  <li><p>{{ h.text }} <span class="tag tag-ai">{{ h.status|capitalize }}</span></p>
+    <p class="quiet">Would be supported by: {{ h.would_support }}</p>
+    <p class="quiet">Data needed: {{ h.data_needed }}{% if not h.gambit_has_data %} <span class="tag tag-page">Solwise does not have this data</span>{% endif %}</p></li>
+  {% endfor %}
+</ul>
+{% else %}<p class="quiet">Nothing can be suggested until the revenue detail is available.</p>{% endif %}
+
+<h4 class="dx-sub">What is not known</h4>
+<p><strong>Cause established:</strong> <strong>No.</strong> {{ r.sufficiency.reason }}</p>
+<ul class="plain-list dx-list">
+  {% for g in r.gaps %}<li><span class="tag {{ 'tag-rule' if g.in_statement else 'tag-ai' }}">{{ 'In your statement' if g.in_statement else 'Solwise does not have this' }}</span> <strong>{{ g.data }}.</strong> {{ g.why }}</li>{% endfor %}
+</ul>
+<details class="dx-details"><summary>What Solwise checked before recommending</summary>
+  <ul class="plain-list dx-list">{% for c in r.sufficiency.checks %}<li>{{ c.item }}: {{ 'available' if c.available else 'not available' }}</li>{% endfor %}</ul>
+</details>
+
+<h4 class="dx-sub">Recommended next step</h4>
+<p class="dx-next"><strong>{{ r.action.headline }}</strong></p>
+<ol class="dx-steps">{% for step in r.action.steps %}<li>{{ step }}</li>{% endfor %}</ol>
+<p class="quiet">Data to bring:</p>
+<ul class="plain-list dx-list">{% for item in r.action.data_to_collect %}<li>{{ item }}</li>{% endfor %}</ul>
+
+<h4 class="dx-sub">How to measure success</h4>
+<p>{{ r.measure.success }}</p>
+<p class="quiet">Starting points, from your statement:</p>
+<ul class="plain-list dx-list">{% for b in r.measure.baseline %}<li>{{ b.label }}, {{ b.period }}: <strong>{{ b.value }}</strong></li>{% endfor %}</ul>
+<p>{{ r.measure.follow_up }}</p>
+<p class="quiet">{{ r.measure.target_note }}</p>
+{% endmacro %}
+
+{% macro finding(f, primary) %}
+<div class="dx-finding-head">
+  <span class="tag tag-rule">Rule-based finding</span>
+  <span class="tag fin-sev-{{ f.severity }}">{{ severity_text.get(f.severity, f.severity|capitalize) }}</span>
+</div>
+<p class="fin-finding-text">{{ f.text }}</p>
+
+<h4 class="dx-sub">Numbers behind it</h4>
+<div class="dx-scroll" role="region" tabindex="0" aria-label="Table: scrolls sideways on a narrow screen"><table class="dx-table">
+  <caption class="quiet">Each figure with its reporting period and formula</caption>
+  <thead><tr><th scope="col">Figure</th><th scope="col">Period</th><th scope="col">Value</th><th scope="col">Formula</th></tr></thead>
+  <tbody>{% for c in f.calculations %}<tr><th scope="row">{{ c.label }}{% if c.subject %} &middot; {{ c.subject }}{% endif %}</th><td>{{ c.period }}</td><td class="num">{{ c.value }}</td><td class="wrap">{{ c.formula }}</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<h4 class="dx-sub">Where it comes from</h4>
+<p class="quiet dx-source">Financial claim from your uploaded file &ldquo;{{ f.source.file_label }}&rdquo;, analysed on {{ f.source.analysed_on }}. {{ f.source.units }} {{ f.rule_text }}</p>
+<div class="dx-scroll" role="region" tabindex="0" aria-label="Table: scrolls sideways on a narrow screen"><table class="dx-table">
+  <caption class="quiet">Rows in your file</caption>
+  <thead><tr><th scope="col">Row</th><th scope="col">Period</th><th scope="col">Account</th><th scope="col">Category</th><th scope="col">Amount</th></tr></thead>
+  <tbody>{% for r in f.source_lines %}<tr><th scope="row">{{ r.source_ref }}</th><td>{{ r.period }}</td><td>{{ r.account }}</td><td>{{ r.category }}</td><td class="num">{{ r.amount }}</td></tr>{% endfor %}</tbody>
+</table></div>
+
+{% if f.recommendation %}{{ recommendation(f.recommendation) }}{% endif %}
+
+<h4 class="dx-sub">Assumptions and uncertainty</h4>
+<ul class="plain-list dx-list">{% for a in f.assumptions %}<li>{{ a }}</li>{% endfor %}<li>{{ f.uncertainty }}</li></ul>
+
+<h4 class="dx-sub">Public context</h4>
+{% set ctx = f.public_context %}
+<p class="quiet">{{ ctx.note }}</p>
+{% if ctx['items'] %}
+<ul class="dx-context">
+  {% for h in ctx['items'] %}
+  <li>
+    <span class="tag tag-page">{{ h.category_label }}</span> <span class="tag tag-ai">Preliminary</span>
+    <p>{{ h.description }}</p>
+    {% for q in h.quotes %}<blockquote class="dx-quote">&ldquo;{{ q.quote }}&rdquo;<footer>{{ q.url or q.page_id }}</footer></blockquote>{% endfor %}
+    <p class="quiet">Still unverified: {{ h.unverified }}</p>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+{% if not f.recommendation %}
+<h4 class="dx-sub">Next step</h4>
+<p class="dx-next">{{ f.next_action }}</p>
+{% endif %}
+{% endmacro %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Business diagnosis &middot; private to your account &middot; read-only</p>
+    <h1>{{ business.name }}</h1>
+    <p class="lead">Your financial statement and this business's public website research, side by side. Solwise states what the evidence supports, how sure that is and what is missing. Public observations are never presented as the cause of a financial result.</p>
+    <p class="quiet"><a class="plain-link" href="{{ url_for('research_view', business_id=business.business_id) }}">&larr; Back to {{ business.name }}</a> &middot; <a class="plain-link" href="{{ url_for('financials', business_id=business.business_id) }}">Financial analyses</a></p>
+  </div>
+</section>
+
+<div class="wrap fin-page dx-page">
+
+  <section aria-labelledby="dx-verdict-title">
+    <h2 id="dx-verdict-title" class="block-title">Diagnosis</h2>
+    <div class="card dx-verdict dx-{{ d.verdict.state }}">
+      <p class="dx-headline">{{ d.verdict.headline }}</p>
+      <p class="dx-next"><strong>Next step.</strong> {{ d.next_action.text }}</p>
+    </div>
+  </section>
+
+  {% if d.findings %}
+  <section aria-labelledby="dx-finding-title">
+    <h2 id="dx-finding-title" class="block-title">Main finding</h2>
+    <div class="card dx-main">{{ finding(d.findings[0], true) }}</div>
+    {% if d.findings|length > 1 %}
+    <h3 class="dx-more-title">Other findings from the same statement</h3>
+    <ol class="fin-findings" start="2">
+      {% for f in d.findings[1:] %}
+      <li class="card fin-finding"><details class="dx-details">
+        <summary><span class="tag fin-sev-{{ f.severity }}">{{ severity_text.get(f.severity, f.severity|capitalize) }}</span> {{ f.text }}</summary>
+        {{ finding(f, false) }}
+      </details></li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if d.gaps %}
+  <section aria-labelledby="dx-gaps-title">
+    <h2 id="dx-gaps-title" class="block-title">What is missing</h2>
+    <ul class="plain-list dx-gaps">
+      {% for g in d.gaps %}<li><span class="tag tag-ai">{{ 'Financial' if g.area == 'financial' else 'Public research' }}</span> {{ g.text }} {{ action_link(g.action) }}</li>{% endfor %}
+    </ul>
+    <p class="quiet">Missing evidence is not counted as zero and not counted as fine.</p>
+  </section>
+  {% endif %}
+
+  <section class="dx-evidence" aria-label="The evidence side by side">
+    <div class="card dx-col" aria-labelledby="dx-fin-title">
+      <h2 id="dx-fin-title" class="block-title">Financial evidence <span class="tag tag-rule">Your private file</span></h2>
+      {% set fin = d.financial %}
+      {% if fin.state in ('none', 'unreadable') %}
+      <p>{{ fin.problem if fin.state == 'unreadable' else 'No financial statement has been analyzed for this business.' }}</p>
+      {% elif fin.state == 'ambiguous' %}
+      <p>These reports were saved in the same second ({{ fin.saved_at }}). Nothing the store keeps says which is newer, so none is used until you choose.</p>
+      <h3 class="dx-sub">Choose the report to diagnose</h3>
+      <p class="quiet">Listed in no particular order. Your choice is used for this page only and is not saved.</p>
+      <ul class="dx-choices">
+        {% for r in fin.tied_reports %}
+        <li><strong>{{ r.label }}</strong>{% if r.generated_at %} <span class="quiet">analysed {{ r.generated_at[:10] }}</span>{% endif %}
+          <span class="dx-choice-links"><a class="btn btn-small" href="{{ url_for('business_diagnosis', business_id=business.business_id, report=r.report_id) }}">Diagnose this report</a>
+          <a class="plain-link" href="{{ url_for('financial_report', report_id=r.report_id) }}">Open it</a></span></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="quiet">From &ldquo;{{ fin.file_label }}&rdquo;, analysed on {{ fin.analysed_on }}. Periods read: {{ fin.periods|join('; ') or 'none' }}. Not audited.{% if fin.selection_note %} {{ fin.selection_note }}{% endif %}</p>
+      <p class="quiet dx-units"><span class="tag tag-rule">Reporting units</span> {{ fin.units.text }}</p>
+      {% if fin.selection_note and fin.selection_note.startswith('Chosen by you') %}<p class="quiet"><a class="plain-link" href="{{ url_for('business_diagnosis', business_id=business.business_id) }}">Back to the choice of reports</a></p>{% endif %}
+      {% if fin.latest_period %}
+      <div class="dx-scroll" role="region" tabindex="0" aria-label="Table: scrolls sideways on a narrow screen"><table class="dx-table">
+        <caption class="quiet">Headline figures for {{ fin.latest_period }}</caption>
+        <thead><tr><th scope="col">Figure</th><th scope="col">Value</th><th scope="col">Change or reason</th></tr></thead>
+        <tbody>{% for k in fin.kpis %}<tr><th scope="row">{{ k.label }}</th><td class="num">{{ k.display }}</td><td>{{ k.change if k.available else k.reason }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% endif %}
+      {% if fin.known_figures %}
+      <h3 class="dx-sub">Figures Solwise could calculate</h3>
+      <p class="quiet">The statement is partial, so the figures above are not all available. These amounts could be calculated from the rows you gave, using the formulas shown. Nothing that is missing is counted as zero.</p>
+      <div class="dx-scroll" role="region" tabindex="0" aria-label="Table: scrolls sideways on a narrow screen"><table class="dx-table">
+        <caption class="quiet">Calculated figures, each with its period, formula and source rows</caption>
+        <thead><tr><th scope="col">Figure</th><th scope="col">Period</th><th scope="col">Value</th><th scope="col">Formula</th><th scope="col">Source rows</th></tr></thead>
+        <tbody>{% for k in fin.known_figures %}<tr><th scope="row">{{ k.label }}{% if k.subject %} &middot; {{ k.subject }}{% endif %}</th><td>{{ k.period }}</td><td class="num">{{ k.value }}</td><td class="wrap">{{ k.formula }}</td><td>{% for s in k.sources %}{{ s.source_ref }} ({{ s.account }}, {{ s.amount }}){{ ', ' if not loop.last }}{% endfor %}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% endif %}
+      {% endif %}
+    </div>
+
+    <div class="card dx-col" aria-labelledby="dx-res-title">
+      <h2 id="dx-res-title" class="block-title">Public research <span class="tag tag-page">{{ d.research.kind_label or 'Not available' }}</span></h2>
+      {% set res = d.research %}
+      {% if res.state in ('none', 'unreadable') %}
+      <p>{{ res.problem if res.state == 'unreadable' else 'No public research has been saved for this business.' }}</p>
+      {% else %}
+      <div class="alert alert-warn" role="status"><div><strong>{{ res.kind_note }}</strong> {{ res.kind_detail }}</div></div>
+      <p class="quiet">Researched {{ res.researched_on }}{% if res.model_id %} with {{ res.model_id }}{% endif %}. Preliminary. Not verified by Solwise.{% if res.website_url %} Website: {{ res.website_url }}.{% endif %}</p>
+      {% if res.signals %}
+      <h3 class="dx-sub">What the pages showed</h3>
+      <ul class="dx-context">{% for s in res.signals %}<li><p>{{ s.label }}</p>{% if s.quote %}<blockquote class="dx-quote">&ldquo;{{ s.quote }}&rdquo;<footer>{{ s.url }}</footer></blockquote>{% endif %}</li>{% endfor %}</ul>
+      {% endif %}
+      {% if res.hypotheses %}
+      <h3 class="dx-sub">Hypotheses to check</h3>
+      <ul class="dx-context">{% for h in res.hypotheses %}<li><span class="tag tag-page">{{ h.category_label }}</span> <span class="tag tag-ai">Hypothesis</span>
+        <p>{{ h.description }}</p>
+        {% for q in h.quotes %}<blockquote class="dx-quote">&ldquo;{{ q.quote }}&rdquo;<footer>{{ q.url or q.page_id }}</footer></blockquote>{% endfor %}
+        <p class="quiet">Still unverified: {{ h.unverified }}</p></li>{% endfor %}</ul>
+      {% endif %}
+      {% if res.unknowns %}<h3 class="dx-sub">Not known</h3><ul class="plain-list dx-list">{% for u in res.unknowns %}<li>{{ u }}</li>{% endfor %}</ul>{% endif %}
+      {% endif %}
+    </div>
+  </section>
+
+  <section aria-labelledby="dx-read-title">
+    <h2 id="dx-read-title" class="block-title">How to read this page</h2>
+    <div class="card signals"><ul class="plain-list dx-list">{% for note in d.reading_notes %}<li>{{ note }}</li>{% endfor %}</ul></div>
+  </section>
+</div>
+{% endblock %}

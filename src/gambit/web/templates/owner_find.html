@@ -1,0 +1,56 @@
+{% extends "_public_base.html" %}
+{% from "_macros.html" import steps_bar %}
+{% block title %}Find your business &middot; Solwise{% endblock %}
+
+{% block content %}
+<div class="wrap">
+  <section class="flow" aria-labelledby="flow-title">
+    {{ steps_bar(2) }}
+    <h1 id="flow-title">{% if matches %}Is one of these your business?{% else %}We couldn't find a close match.{% endif %}</h1>
+    <p class="lead">You searched for <strong>{{ name }}</strong> in <strong>{{ location }}</strong>. These are businesses Solwise has already saved.</p>
+
+    {% if searched %}<div class="alert alert-ok" role="status">Solwise searched the public map once and saved what it found. These are the matches now.</div>{% endif %}
+    {% if search_error %}<div class="alert alert-error" role="alert"><strong>The map search did not run.</strong> {{ search_error }}</div>{% endif %}
+
+    {% if matches %}
+    <ul class="candidates">
+      {% for m in matches %}{% set b = m.row %}
+      <li class="card candidate">
+        <div>
+          <h2>{{ b.name }}</h2>
+          <p>{{ b.industry or 'Industry not listed' }} &middot; {{ b.location or 'Address not listed' }}</p>
+          <p>{% if b.website_url %}Website: {{ b.domain or b.website_url }}{% else %}No website saved{% endif %}</p>
+        </div>
+        <a class="btn btn-secondary" href="{{ mode_url('owner_confirm', business_id=b.business_id, name=name, location=location) }}" aria-label="This is my business: {{ b.name }}">This is my business</a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="card empty">
+      <h3>No saved business looks like "{{ name }}"</h3>
+      <p>Nothing Solwise has saved shares enough words with that name. Try different words, or search the public map below.</p>
+    </div>
+    {% endif %}
+
+    <h2>{% if matches %}None of these?{% else %}What next?{% endif %}</h2>
+    {% if area %}
+    <form method="post" action="{{ url_for('owner_find') }}" class="card website-form">
+      <input type="hidden" name="name" value="{{ name }}"><input type="hidden" name="location" value="{{ location }}">
+      {% if mode == 'demo' %}<input type="hidden" name="mode" value="demo">{% endif %}
+      <div class="field">
+        <label for="category">What kind of business is it?</label>
+        <select id="category" name="category">{% for c in categories %}<option value="{{ c.key }}">{{ c.label }}</option>{% endfor %}</select>
+        <p class="hint">Find my business searches OpenStreetMap's public map once for businesses of that kind in {{ area.label }} and saves what it finds. It uses no paid service.</p>
+      </div>
+      <div><button class="btn" type="submit">Find my business</button></div>
+    </form>
+    {% else %}
+    <p class="quiet">The public map search covers {% for a in areas %}{{ a.label }}{% if not loop.last %} and {% endif %}{% endfor %} only, so it can't look for "{{ location }}".</p>
+    {% endif %}
+    <div class="actions">
+      <a class="btn btn-secondary" href="{{ mode_url('owner_start', name=name, location=location) }}">Search again</a>
+      <a class="btn btn-link" href="{{ mode_url('owner_not_found', name=name, location=location) }}">I can't find my business</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

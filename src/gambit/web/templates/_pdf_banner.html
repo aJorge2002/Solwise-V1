@@ -1,0 +1,14 @@
+{# Shown on the P&L and balance sheet check pages when the figures were read from a PDF. Needs: pdf_note (PdfHeld). #}
+{% if pdf_note and pdf_note.sources %}
+<section class="card signals" aria-labelledby="pdf-banner-title">
+  <h2 id="pdf-banner-title" class="block-title">Read from a PDF by AI <span class="chip">AI-generated</span></h2>
+  <p>Every figure below was found word for word in your PDF's text at the place shown. Check them against your PDF before you save.{% if pdf_note.dropped %} {{ pdf_note.dropped }} figure{{ "s" if pdf_note.dropped != 1 }} the AI proposed could not be confirmed in the text and {{ "were" if pdf_note.dropped != 1 else "was" }} not used.{% endif %}</p>
+  <details><summary>Where each figure was found ({{ pdf_note.sources|length }})</summary>
+    <div class="fin-table check-scroll" role="region" aria-label="Where each figure was found" tabindex="0">
+      <table><thead><tr><th scope="col">Line item</th><th scope="col">Column</th><th scope="col">As printed</th><th scope="col">In the PDF</th></tr></thead><tbody>
+        {% for s in pdf_note.sources %}<tr><th scope="row">{{ s.label }}</th><td>{{ s.column }}</td><td>{{ s.amount }}</td><td>{{ s.where }}</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </details>
+</section>
+{% endif %}

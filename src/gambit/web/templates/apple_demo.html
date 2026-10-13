@@ -1,0 +1,75 @@
+{% extends "_public_base.html" %}
+{% from "_apple.html" import viz, proof, apple_fine %}
+{# The Apple example, one step per screen (web/apple_story.py). Every choice is a plain link to
+   ?step=&guess=, so the walkthrough works without JavaScript and Back works in the browser. #}
+{% block title %}{% if guess %}Answer {{ stage.number }} of 5{% else %}Step {{ stage.number }} of 5: {{ stage.question }}{% endif %} &middot; Apple example &middot; Solwise{% endblock %}
+{% block description %}Five short questions about Apple's FY2024 and FY2025 results, answered with figures from Apple's Form 10-K.{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='apple.css') }}">{% endblock %}
+{% block body_class %} pub-story{% endblock %}
+
+{% block content %}
+<section class="story" aria-labelledby="q-title">
+  <div class="wrap-pub story-wrap">
+    <header class="story-top">
+      <p class="story-badge"><span class="story-badge-dot" aria-hidden="true"></span>Apple Historical Financial Demo</p>
+      <nav class="prog" aria-label="Apple example steps">
+        <p class="prog-text">Step {{ stage.number }} of 5<span class="prog-now"> &middot; {{ stage.nav }}</span></p>
+        <ol class="prog-steps">
+          {% for s in stages %}
+          <li class="prog-step{% if s.number < stage.number %} is-done{% elif s.number == stage.number %} is-current{% endif %}" data-step="{{ s.number }}"{% if s.number == stage.number %} aria-current="step"{% endif %}>
+            {% if s.number < stage.number %}<a href="{{ url_for('apple_demo', step=s.number, guess='show') }}"><span class="prog-bar" aria-hidden="true"></span><span class="prog-label">{{ s.nav }}<span class="sr-only">, done</span></span></a>
+            {% else %}<span class="prog-bar" aria-hidden="true"></span><span class="prog-label">{{ s.nav }}</span>{% endif %}
+          </li>
+          {% endfor %}
+        </ol>
+      </nav>
+    </header>
+
+    <div class="story-card{% if guess %} is-revealed{% endif %}">
+      <h1 id="q-title" class="story-q">{{ stage.question }}</h1>
+
+      {% if not guess %}
+      <ul class="opts{% if stage.options|length > 3 %} opts-many{% endif %}">
+        {% for o in stage.options %}
+        <li><a class="opt" href="{{ url_for('apple_demo', step=stage.number, guess=o.key) }}">{{ o.label }}</a></li>
+        {% endfor %}
+        {% if stage.number > 1 %}
+        <li><a class="opt opt-show" href="{{ url_for('apple_demo', step=stage.number, guess='show') }}"><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Show me</a></li>
+        {% endif %}
+      </ul>
+      <p class="story-hint">{% if stage.number == 1 %}Pick one. Every step builds on the last.{% else %}Take a guess, or just show the answer. There's no score.{% endif %}</p>
+
+      {% else %}
+      {% if chosen %}
+      <p class="said said-{{ tone }}" role="status">
+        <span class="said-you">You said: <strong>{{ chosen.label }}</strong></span>
+        {% if note %}<span class="said-note">{{ note }}</span>{% endif %}
+      </p>
+      {% endif %}
+      <div class="answer-block">
+        <p class="answer-kicker">Answer</p>
+        <h2 class="answer-headline">{{ stage.headline }}</h2>
+        {{ viz(stage) }}
+        <p class="answer-why"><span class="why-label">Why it matters</span>{{ stage.why }}</p>
+        {{ proof(stage) }}
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="story-nav">
+      {% if stage.number > 1 %}
+      <a class="btn btn-secondary story-back" data-apple-back href="{{ url_for('apple_demo', step=stage.number - 1, guess='show') }}"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Back</a>
+      {% endif %}
+      {% if guess %}
+      <a class="btn btn-hero story-next" data-apple-next href="{{ url_for('apple_demo', step=stage.number + 1) if stage.number < last else url_for('apple_summary') }}">{{ 'Next question' if stage.number < last else 'See the summary' }}<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      {% endif %}
+    </div>
+    <p class="story-links">
+      <a href="{{ url_for('apple_summary') }}">Skip to summary</a>
+      {% if stage.number > 1 or guess %}<a href="{{ url_for('apple_demo') }}">Start over</a>{% endif %}
+    </p>
+  </div>
+</section>
+{% endblock %}
+
+{% block footer_fine %}{{ apple_fine() }}{% endblock %}

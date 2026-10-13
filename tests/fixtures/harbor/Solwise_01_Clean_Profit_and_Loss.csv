@@ -1,0 +1,73 @@
+company,statement,period,currency,account,amount
+Fictional Harbor Goods,Profit and Loss,2026-01,USD,Gross Sales,42000
+Fictional Harbor Goods,Profit and Loss,2026-01,USD,Sales Returns and Discounts,-2000
+Fictional Harbor Goods,Profit and Loss,2026-01,USD,Net Revenue,40000
+Fictional Harbor Goods,Profit and Loss,2026-01,USD,Cost of Goods Sold,17000
+Fictional Harbor Goods,Profit and Loss,2026-01,USD,Gross Profit,23000
+Fictional Harbor Goods,Profit and Loss,2026-01,USD,Marketing,4000
+Fictional Harbor Goods,Profit and Loss,2026-01,USD,Payroll,9000
+Fictional Harbor Goods,Profit and Loss,2026-01,USD,Rent,2500
+Fictional Harbor Goods,Profit and Loss,2026-01,USD,Software,450
+Fictional Harbor Goods,Profit and Loss,2026-01,USD,Payment Processing Fees,1200
+Fictional Harbor Goods,Profit and Loss,2026-01,USD,Total Operating Expenses,17150
+Fictional Harbor Goods,Profit and Loss,2026-01,USD,Net Profit,5850
+Fictional Harbor Goods,Profit and Loss,2026-02,USD,Gross Sales,46000
+Fictional Harbor Goods,Profit and Loss,2026-02,USD,Sales Returns and Discounts,-2300
+Fictional Harbor Goods,Profit and Loss,2026-02,USD,Net Revenue,43700
+Fictional Harbor Goods,Profit and Loss,2026-02,USD,Cost of Goods Sold,19200
+Fictional Harbor Goods,Profit and Loss,2026-02,USD,Gross Profit,24500
+Fictional Harbor Goods,Profit and Loss,2026-02,USD,Marketing,4900
+Fictional Harbor Goods,Profit and Loss,2026-02,USD,Payroll,9400
+Fictional Harbor Goods,Profit and Loss,2026-02,USD,Rent,2500
+Fictional Harbor Goods,Profit and Loss,2026-02,USD,Software,500
+Fictional Harbor Goods,Profit and Loss,2026-02,USD,Payment Processing Fees,1300
+Fictional Harbor Goods,Profit and Loss,2026-02,USD,Total Operating Expenses,18600
+Fictional Harbor Goods,Profit and Loss,2026-02,USD,Net Profit,5900
+Fictional Harbor Goods,Profit and Loss,2026-03,USD,Gross Sales,49000
+Fictional Harbor Goods,Profit and Loss,2026-03,USD,Sales Returns and Discounts,-2600
+Fictional Harbor Goods,Profit and Loss,2026-03,USD,Net Revenue,46400
+Fictional Harbor Goods,Profit and Loss,2026-03,USD,Cost of Goods Sold,21400
+Fictional Harbor Goods,Profit and Loss,2026-03,USD,Gross Profit,25000
+Fictional Harbor Goods,Profit and Loss,2026-03,USD,Marketing,5800
+Fictional Harbor Goods,Profit and Loss,2026-03,USD,Payroll,9800
+Fictional Harbor Goods,Profit and Loss,2026-03,USD,Rent,2500
+Fictional Harbor Goods,Profit and Loss,2026-03,USD,Software,550
+Fictional Harbor Goods,Profit and Loss,2026-03,USD,Payment Processing Fees,1400
+Fictional Harbor Goods,Profit and Loss,2026-03,USD,Total Operating Expenses,20050
+Fictional Harbor Goods,Profit and Loss,2026-03,USD,Net Profit,4950
+Fictional Harbor Goods,Profit and Loss,2026-04,USD,Gross Sales,53000
+Fictional Harbor Goods,Profit and Loss,2026-04,USD,Sales Returns and Discounts,-2900
+Fictional Harbor Goods,Profit and Loss,2026-04,USD,Net Revenue,50100
+Fictional Harbor Goods,Profit and Loss,2026-04,USD,Cost of Goods Sold,23600
+Fictional Harbor Goods,Profit and Loss,2026-04,USD,Gross Profit,26500
+Fictional Harbor Goods,Profit and Loss,2026-04,USD,Marketing,6700
+Fictional Harbor Goods,Profit and Loss,2026-04,USD,Payroll,10200
+Fictional Harbor Goods,Profit and Loss,2026-04,USD,Rent,2500
+Fictional Harbor Goods,Profit and Loss,2026-04,USD,Software,600
+Fictional Harbor Goods,Profit and Loss,2026-04,USD,Payment Processing Fees,1500
+Fictional Harbor Goods,Profit and Loss,2026-04,USD,Total Operating Expenses,21500
+Fictional Harbor Goods,Profit and Loss,2026-04,USD,Net Profit,5000
+Fictional Harbor Goods,Profit and Loss,2026-05,USD,Gross Sales,57000
+Fictional Harbor Goods,Profit and Loss,2026-05,USD,Sales Returns and Discounts,-3200
+Fictional Harbor Goods,Profit and Loss,2026-05,USD,Net Revenue,53800
+Fictional Harbor Goods,Profit and Loss,2026-05,USD,Cost of Goods Sold,25800
+Fictional Harbor Goods,Profit and Loss,2026-05,USD,Gross Profit,28000
+Fictional Harbor Goods,Profit and Loss,2026-05,USD,Marketing,7600
+Fictional Harbor Goods,Profit and Loss,2026-05,USD,Payroll,10600
+Fictional Harbor Goods,Profit and Loss,2026-05,USD,Rent,2500
+Fictional Harbor Goods,Profit and Loss,2026-05,USD,Software,650
+Fictional Harbor Goods,Profit and Loss,2026-05,USD,Payment Processing Fees,1600
+Fictional Harbor Goods,Profit and Loss,2026-05,USD,Total Operating Expenses,22950
+Fictional Harbor Goods,Profit and Loss,2026-05,USD,Net Profit,5050
+Fictional Harbor Goods,Profit and Loss,2026-06,USD,Gross Sales,62000
+Fictional Harbor Goods,Profit and Loss,2026-06,USD,Sales Returns and Discounts,-3500
+Fictional Harbor Goods,Profit and Loss,2026-06,USD,Net Revenue,58500
+Fictional Harbor Goods,Profit and Loss,2026-06,USD,Cost of Goods Sold,28000
+Fictional Harbor Goods,Profit and Loss,2026-06,USD,Gross Profit,30500
+Fictional Harbor Goods,Profit and Loss,2026-06,USD,Marketing,8500
+Fictional Harbor Goods,Profit and Loss,2026-06,USD,Payroll,11000
+Fictional Harbor Goods,Profit and Loss,2026-06,USD,Rent,2500
+Fictional Harbor Goods,Profit and Loss,2026-06,USD,Software,700
+Fictional Harbor Goods,Profit and Loss,2026-06,USD,Payment Processing Fees,1700
+Fictional Harbor Goods,Profit and Loss,2026-06,USD,Total Operating Expenses,24400
+Fictional Harbor Goods,Profit and Loss,2026-06,USD,Net Profit,6100

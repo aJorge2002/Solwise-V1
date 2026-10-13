@@ -1,0 +1,48 @@
+{% extends "_public_base.html" %}
+{% block title %}Data &amp; attribution &middot; Solwise{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Transparency</p>
+    <h1>Data &amp; attribution</h1>
+    <p class="lead">Where Solwise's business data comes from, what it keeps, and what it deliberately leaves out.</p>
+  </div>
+</section>
+
+<section class="wrap prose">
+  <div class="card">
+    <h2>Where the data comes from</h2>
+    <p>Live searches use <a href="https://wiki.openstreetmap.org/wiki/Overpass_API" target="_blank" rel="noopener noreferrer">OpenStreetMap's Overpass API</a>.
+      The data is &copy; <a href="{{ copyright_url }}" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>
+      and is available under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">Open Database License (ODbL)</a>.
+      Every saved record keeps its OpenStreetMap id, a link to its page and an attribution notice.</p>
+  </div>
+  <div class="card">
+    <h2>What Solwise saves</h2>
+    <p>The business name, its category, an address if one is listed, a website if one is listed, its coordinates, the OpenStreetMap id and the
+      original record as received. Nothing is invented: if OpenStreetMap does not list a field, Solwise shows it as not provided.
+      Phone numbers and email addresses are not collected.</p>
+  </div>
+  <div class="card">
+    <h2>How searches behave</h2>
+    <p>A search runs only when you click <strong>Discover Businesses</strong>. Each click sends one request for at most 10 businesses in one fixed
+      area, with a timeout and a size limit, and Solwise waits {{ cooldown_seconds }} seconds between live searches. There is no background crawling.</p>
+  </div>
+  <div class="card">
+    <h2>Saving, duplicates and changes</h2>
+    <p>Results are saved through Solwise's ingestion pipeline. Running the same search again does not create duplicates: businesses already saved are
+      shown as previously known. If OpenStreetMap later lists different details for a saved business, the saved record is kept as it is and the
+      difference is queued for review. Businesses that look alike are flagged, never merged automatically.</p>
+  </div>
+  <div class="card">
+    <h2>Live data and sample data</h2>
+    <p><strong>Live</strong> shows real OpenStreetMap data. <strong>Sample data</strong> shows fictional businesses created by Solwise, needs no internet
+      connection and is stored in a separate database file so it can never mix with real results.</p>
+  </div>
+  <div class="card">
+    <h2>What this version does not do</h2>
+    <p>It does not score or rank businesses, diagnose their marketing, or contact anyone. An account is needed only for Deep research, when accounts are set up. This version runs on your own computer and is not deployed publicly.</p>
+  </div>
+</section>
+{% endblock %}

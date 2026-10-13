@@ -1,0 +1,15 @@
+,Jan - Dec 2024
+Income
+Sales,"40,000.00"
+Cost of Goods Sold
+Materials,"15,000.00"
+Expenses
+<script>alert(1)</script>,"1,000.00"
+"=HYPERLINK(""http://evil.example"",""click"")","2,000.00"
+Rent,"6,000.00"
+Other Income
+Interest,0.00
+Other Expenses
+Bank fees,0.00
+Taxes
+Income tax,0.00

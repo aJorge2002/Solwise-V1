@@ -1,0 +1,32 @@
+{
+  "version": 0.6,
+  "generator": "Mock Overpass response for offline tests. Every business is fictional.",
+  "elements": [
+    {
+      "type": "node", "id": 9000001, "lat": 35.2801, "lon": -120.6601,
+      "tags": {
+        "amenity": "cafe", "name": "Test Café Alpha",
+        "website": "https://www.testcafealpha.example/menu",
+        "addr:housenumber": "100", "addr:street": "Example Street", "addr:city": "Testville",
+        "addr:state": "ZZ", "addr:postcode": "00000",
+        "phone": "+1 555 010 0101", "email": "hello@testcafealpha.example"
+      }
+    },
+    {
+      "type": "node", "id": 9000002, "lat": 35.2812, "lon": -120.6612,
+      "tags": {"amenity": "cafe", "name": "Test Café Beta"}
+    },
+    {
+      "type": "way", "id": 9000003, "center": {"lat": 35.2823, "lon": -120.6623},
+      "tags": {"amenity": "cafe", "name": "Test Café Gamma", "contact:website": "testgamma.example", "addr:street": "Sample Avenue"}
+    },
+    {
+      "type": "node", "id": 9000004, "lat": 35.2834, "lon": -120.6634,
+      "tags": {"amenity": "cafe", "name": "Test Café Delta", "website": "not a valid website"}
+    },
+    {
+      "type": "node", "id": 9000005, "lat": 35.2845, "lon": -120.6645,
+      "tags": {"amenity": "cafe"}
+    }
+  ]
+}

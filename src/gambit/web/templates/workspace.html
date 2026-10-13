@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Dashboard &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    <h1>Dashboard</h1>
+    <p class="lead">Upload your profit and loss, check how it was read, and see what your numbers show.</p>
+  </div>
+</section>
+
+<section class="wrap section dash-upload" aria-label="Upload">
+  {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
+  {% include "_upload_problem.html" %}
+  {% if auth_on %}
+  {% with return_to="dashboard", business=None %}{% include "_upload_card.html" %}{% endwith %}
+  {% else %}
+  <div class="card signals"><p>Uploading needs sign-in, and accounts are not set up on this computer.</p></div>
+  {% endif %}
+</section>
+
+{% if auth_on and (recent or recent_sales or recent_balance or recent_docs) %}
+<section class="wrap section" aria-labelledby="areas-card-title">
+  <div class="card signals">
+    <h2 id="areas-card-title" class="block-title">Your six areas</h2>
+    <p>Retention, revenue, marketing, efficiency, demand and pricing: what your files can tell you, and what to upload to learn more.</p>
+    <p><a class="btn" href="{{ url_for('areas') }}">See your six areas</a></p>
+  </div>
+</section>
+{% endif %}
+
+{% if auth_on %}
+<section class="wrap section" aria-labelledby="recent-title">
+  <h2 id="recent-title" class="block-title">Your recent analyses</h2>
+  {% if recent %}
+  <ul class="plain-list fin-history">
+    {% for r in recent %}<li><a href="{{ url_for('financial_report', report_id=r.report_id) }}">{{ r.business_label or 'Untitled analysis' }}</a> <span class="quiet">&middot; {{ r.created_at[:16].replace('T', ' ') }} UTC</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="quiet">No analyses yet. Upload a statement to create one.</p>{% endif %}
+  <p><a class="plain-link" href="{{ url_for('financials') }}">All analyses</a></p>
+  {% if recent_sales %}
+  <h3>Your sales uploads</h3>
+  <ul class="plain-list fin-history">
+    {% for u in recent_sales %}<li><a href="{{ url_for('sales_overview', sales_id=u.upload_id) }}">{{ u.layout_label or 'Sales file' }}</a> <span class="quiet">&middot; {{ u.date_from }} to {{ u.date_to }} &middot; {{ u.rows_read }} rows</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if recent_docs %}
+  <h3>Your pipelines, targets and cash flows</h3>
+  <ul class="plain-list fin-history">
+    {% for d in recent_docs %}<li><a href="{{ url_for('financial_document_report', doc_id=d.doc_id) }}">{{ d.label }}</a> <span class="quiet">&middot; {{ "sales pipeline" if d.kind == "pipeline" else "cash flow" if d.kind == "cashflow" else "targets and commission" }} &middot; saved {{ d.created_at[:10] }}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if recent_balance %}
+  <h3>Your balance sheets</h3>
+  <ul class="plain-list fin-history">
+    {% for b in recent_balance %}<li><a href="{{ url_for('financial_balance_report', report_id=b.report_id) }}">{{ b.label }}</a> <span class="quiet">&middot; saved {{ b.created_at[:10] }}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="wrap section" aria-labelledby="next-title">
+  <div class="card signals">
+    <h2 id="next-title" class="block-title">More on the way</h2>
+    <p>Today Solwise reads profit-and-loss, sales and balance sheet files as CSV or Excel (Square, Toast and QuickBooks sales reports are recognised; any other sales file can be matched by hand). Coming next: deeper retention and pricing analyses, bank statements and PDFs.</p>
+    <p>Business search is on the way too: you'll be able to find your business on the map and link it to your analyses.</p>
+  </div>
+</section>
+{% endblock %}

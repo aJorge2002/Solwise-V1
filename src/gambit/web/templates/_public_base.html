@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+{% include "_head.html" %}
+  <title>{% block title %}Solwise &middot; See what your numbers show{% endblock %}</title>
+  <meta name="description" content="{% block description %}Upload your profit and loss and see what your numbers show, with the source row behind every finding.{% endblock %}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='public.css') }}">
+  <script src="{{ url_for('static', filename='public.js') }}"></script>
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="pub{% block body_class %}{% endblock %}">
+  <a class="skip" href="#main">Skip to content</a>
+{% include "_icons.html" %}
+  {# The public site never shows the workspace sidebar. Its one way in: "Sign in" when accounts are on,
+     "Workspace" once signed in, and "Open workspace" on a local build without accounts. #}
+  {% block header %}
+  <header class="pub-nav">
+    <div class="pub-bar wrap-pub">
+      <a class="brand" href="{{ url_for('home') }}" aria-label="Solwise home">solwise<span class="dot">.</span></a>
+      <button class="icon-btn pub-menu-btn" type="button" data-pub-menu aria-controls="pub-menu" aria-expanded="false" aria-label="Open menu">
+        <svg class="icon icon-open"><use href="#i-menu"/></svg><svg class="icon icon-shut"><use href="#i-close"/></svg>
+      </button>
+      <div class="pub-menu" id="pub-menu">
+        <nav class="pub-links" aria-label="Main">
+          <a href="{{ url_for('home') }}#how">How it works</a>
+        </nav>
+        <div class="pub-actions">
+          <div class="theme-switch" role="group" aria-label="Theme">
+            <button type="button" data-theme-choice="system" aria-pressed="true" aria-label="Match device theme"><svg class="icon"><use href="#i-system"/></svg></button>
+            <button type="button" data-theme-choice="light" aria-pressed="false" aria-label="Light theme"><svg class="icon"><use href="#i-sun"/></svg></button>
+            <button type="button" data-theme-choice="dark" aria-pressed="false" aria-label="Dark theme"><svg class="icon"><use href="#i-moon"/></svg></button>
+          </div>
+          {% if auth_on and not nav_user %}<a class="pub-signin" href="{{ url_for('login') }}"{% if page == 'account' %} aria-current="page"{% endif %}>Sign in</a>
+          {% else %}<a class="pub-signin" href="{{ url_for('workspace') }}">{{ 'Workspace' if nav_user else 'Open workspace' }}</a>{% endif %}
+          <a class="btn btn-small pub-cta" href="{{ url_for('workspace') }}">Upload your statement</a>
+        </div>
+      </div>
+    </div>
+  </header>
+  {% endblock %}
+  {% if mode == 'demo' %}
+  {# Sample data stays labelled on public pages too. Leaving it goes to the flow's start: the two modes hold different records. #}
+  {% set live_path = url_for('owner_start') if (request.endpoint or '').startswith('owner_') else request.path %}
+  <div class="demo-banner pub-demo" role="note">
+    <div class="wrap-pub"><strong>Sample data.</strong> The businesses here are fictional, created by Solwise to show how the tools work. <a href="{{ live_path }}">Use real data</a></div>
+  </div>
+  {% endif %}
+
+  <main id="main">{% block content %}{% endblock %}</main>
+
+  {% block footer %}
+  <footer class="pub-footer">
+    <div class="wrap-pub pub-foot-grid">
+      <div class="pub-foot-brand">
+        <a class="brand" href="{{ url_for('home') }}" aria-label="Solwise home">solwise<span class="dot">.</span></a>
+      </div>
+      <nav class="pub-foot-links" aria-label="Footer">
+        <h2 class="foot-h">Product</h2>
+        <a href="{{ url_for('home') }}#how">How it works</a>
+        <a href="{{ url_for('about') }}">Data &amp; attribution</a>
+        <a href="{{ url_for('privacy') }}">Privacy</a>
+      </nav>
+      <div class="pub-foot-note">
+        <h2 class="foot-h">Your data</h2>
+        <p>Business listings are public. Your uploaded figures stay private to your account.</p>
+      </div>
+    </div>
+    <div class="wrap-pub pub-fine">{% block footer_fine %}<p>Local business listings come from OpenStreetMap contributors (Open Database License). See <a href="{{ url_for('about') }}">Data &amp; attribution</a>.</p>{% endblock %}</div>
+  </footer>
+  {% endblock %}
+  {% block scripts %}{% endblock %}
+</body>
+</html>

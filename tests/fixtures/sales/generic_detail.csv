@@ -1,0 +1,7 @@
+Sold On,Product,Units,Each,Total,Buyer,Buyer Email
+2024-01-05,Latte,2,4.50,9.00,Jane Doe,jane@example.test
+2024-01-05,Muffin,1,3.25,3.25,Walk-in,
+2024-02-11,Latte,1,4.50,4.50,Jane Doe,jane@example.test
+2024-02-12,Beans 1kg,1,18.00,18.00,Ann Lee,ann@example.test
+2024-02-12,Latte,1,4.50,-4.50,Jane Doe,jane@example.test
+2024-03-01,Muffin,2,3.25,,Bo Kim,

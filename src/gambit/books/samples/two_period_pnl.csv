@@ -1,0 +1,45 @@
+period_start,period_end,account,category,subcategory,amount,currency,unit_scale,line_role,accounting_basis
+2023-01-01,2023-12-31,Product sales,Revenue,Product sales,"80,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Service fees,Revenue,Service fees,20000.00,USD,1,detail,accrual
+2023-01-01,2023-12-31,Total revenue,Revenue,,"100,000.00",USD,1,stated_subtotal,accrual
+2023-01-01,2023-12-31,Customer refunds,Refunds and returns,Refunds,"(3,500.00)",USD,1,detail,accrual
+2023-01-01,2023-12-31,Promotional discounts,Discounts,Discounts,"(1,500.00)",USD,1,detail,accrual
+2023-01-01,2023-12-31,Total revenue adjustments,Revenue adjustments,,"(5,000.00)",USD,1,stated_subtotal,accrual
+2023-01-01,2023-12-31,Net revenue,Net revenue,,"95,000.00",USD,1,stated_subtotal,accrual
+2023-01-01,2023-12-31,Materials and supplies,Cost of goods sold,Materials and supplies,"22,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Fulfilment and shipping,Cost of goods sold,Fulfilment and shipping,"13,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Total cost of goods sold,Cost of goods sold,,"35,000.00",USD,1,stated_subtotal,accrual
+2023-01-01,2023-12-31,Gross profit,Gross profit,,"60,000.00",USD,1,stated_subtotal,accrual
+2023-01-01,2023-12-31,Payroll,Operating expenses,Payroll,"15,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Office rent,Operating expenses,Rent,"6,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Software subscriptions,Operating expenses,Software,"3,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Advertising,Operating expenses,Marketing,"4,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Other operating expenses,Operating expenses,Other operating,"2,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Total operating expenses,Operating expenses,,"30,000.00",USD,1,stated_subtotal,accrual
+2023-01-01,2023-12-31,Operating profit,Operating profit,,"30,000.00",USD,1,stated_subtotal,accrual
+2023-01-01,2023-12-31,Other income (none this year),Other income,,0.00,USD,1,detail,accrual
+2023-01-01,2023-12-31,Other expenses (none this year),Other expenses,,0.00,USD,1,detail,accrual
+2023-01-01,2023-12-31,Income tax,Taxes,,"6,000.00",USD,1,detail,accrual
+2023-01-01,2023-12-31,Net income,Net income,,"24,000.00",USD,1,stated_total,accrual
+2024-01-01,2024-12-31,Product sales,Revenue,Product sales,"90,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Service fees,Revenue,Service fees,25000.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Total revenue,Revenue,,"115,000.00",USD,1,stated_subtotal,accrual
+2024-01-01,2024-12-31,Customer refunds,Refunds and returns,Refunds,"4,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Promotional discounts,Discounts,Discounts,"1,500.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Total revenue adjustments,Revenue adjustments,,"5,500.00",USD,1,stated_subtotal,accrual
+2024-01-01,2024-12-31,Net revenue,Net revenue,,"109,500.00",USD,1,stated_subtotal,accrual
+2024-01-01,2024-12-31,Materials and supplies,Cost of goods sold,Materials and supplies,"27,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Fulfilment and shipping,Cost of goods sold,Fulfilment and shipping,"14,500.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Total cost of goods sold,Cost of goods sold,,"41,500.00",USD,1,stated_subtotal,accrual
+2024-01-01,2024-12-31,Gross profit,Gross profit,,"68,000.00",USD,1,stated_subtotal,accrual
+2024-01-01,2024-12-31,Payroll,Operating expenses,Payroll,"17,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Office rent,Operating expenses,Rent,"6,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Software subscriptions,Operating expenses,Software,"3,500.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Advertising,Operating expenses,Marketing,"5,500.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Other operating expenses,Operating expenses,Other operating,"2,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Total operating expenses,Operating expenses,,"34,000.00",USD,1,stated_subtotal,accrual
+2024-01-01,2024-12-31,Operating profit,Operating profit,,"34,000.00",USD,1,stated_subtotal,accrual
+2024-01-01,2024-12-31,Interest income,Other income,,500.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Other expenses (none this year),Other expenses,,0.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Income tax,Taxes,,"7,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Net income,Net income,,"27,500.00",USD,1,stated_total,accrual

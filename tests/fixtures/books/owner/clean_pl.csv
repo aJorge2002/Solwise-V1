@@ -1,0 +1,26 @@
+﻿Line Item,2024,2025
+Gross Sales,940000,1120000
+Sales Returns and Allowances,-18000,-37000
+Sales Discounts,-12000,-23000
+Net Revenue,910000,1060000
+Cost of Goods Sold - Products,307000,401000
+Cost of Goods Sold - Inbound Freight,23000,31000
+Cost of Goods Sold - Packaging,14000,19000
+Cost of Goods Sold - Payment Processing,16000,28000
+Total Cost of Goods Sold,360000,479000
+Gross Profit,550000,581000
+Operating Expenses - Paid Advertising,155000,226000
+Operating Expenses - Marketing Agency,24000,32000
+Operating Expenses - Salaries and Wages,120000,154000
+Operating Expenses - Contractors,21000,25000
+Operating Expenses - Software,18000,26000
+Operating Expenses - Rent and Utilities,26000,30000
+Operating Expenses - Customer Support,18000,23000
+Operating Expenses - Insurance and Admin,11000,15000
+Operating Expenses - Depreciation,7000,9000
+Total Operating Expenses,400000,540000
+Operating Income,150000,41000
+Interest Expense,8000,15000
+Income Before Tax,142000,26000
+Income Tax Expense,28400,5200
+Net Income,113600,20800

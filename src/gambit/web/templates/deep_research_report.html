@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% set status_text = {
+  'completed': 'Completed', 'stopped_at_limit': 'Stopped at a limit', 'insufficient_evidence': 'Insufficient evidence',
+  'failed': 'Did not complete'} %}
+{% set class_text = {
+  'verified_observation': 'Verified observation', 'supported_hypothesis': 'Supported hypothesis',
+  'requires_human_review': 'Requires human review', 'unverified_interpretation': 'Unverified interpretation'} %}
+{% block title %}Deep research &middot; {{ report.company.name }} &middot; Solwise{% endblock %}
+
+{% macro quotes(items) %}
+<ul class="plain-list">
+  {% for e in items %}<li>&ldquo;{{ e.quote }}&rdquo; <span class="quiet">&mdash; [{{ e.source_id }}] <a href="{{ e.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ e.url }}</a></span></li>{% endfor %}
+</ul>
+{% endmacro %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Deep research &middot; preliminary &middot; private to your account</p>
+    <h1>{{ report.company.name }}</h1>
+    <p class="lead">{{ report.question }}</p>
+    <p class="quiet">{{ status_text.get(report.status, report.status) }} &middot; stop reason: {{ report.stop_reason }} &middot; {{ report.rounds_completed }} round(s) &middot; {{ report.created_at[:16].replace('T', ' ') }} UTC</p>
+  </div>
+</section>
+
+<section class="wrap section">
+  <p class="quiet"><a class="plain-link" href="{{ url_for('deep_research_home') }}">&larr; All deep research</a>{% if report.company.business_id %} &middot; <a class="plain-link" href="{{ url_for('deep_research_home', business_id=report.company.business_id) }}">Ask another question about this business</a>{% endif %}</p>
+  <div class="alert" role="note"><div><strong>{{ 'Source-first research' if report.mode == 'source_first' else 'Expanded research' }}.</strong> {{ report.mode_note }}</div></div>
+  <div class="alert" role="note"><div>Every statement below was kept only because its quotes appear word for word on pages Solwise itself read. A verified observation means a source says it, not that it is proven true or explains anything. Hypotheses are possible explanations, never established causes. Neither Solwise nor a person has checked this report.</div></div>
+
+  <h2 class="block-title">What the sources say</h2>
+  <p class="quiet">Exact passages from the pages Solwise read, in the sources' own words. Each is attributed to its source and is not independently established.</p>
+  {% if report.source_statements %}{% for p in report.source_statements %}
+  <article class="card signals"><blockquote>&ldquo;{{ p.passage }}&rdquo;</blockquote>
+    <p class="quiet">[{{ p.source_id }}] <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.url }}</a> &middot; said by {{ p.attributed_to|join(', ') }}</p>
+    {% if p.restated_as %}<p><span class="tag tag-page">Verified observation</span> {{ p.restated_as }}</p>{% endif %}</article>
+  {% endfor %}{% else %}<p class="quiet">No source passage could be cited for this question.</p>{% endif %}
+
+  <h2 class="block-title">Verified observations</h2>
+  {% if report.observations %}{% for o in report.observations %}
+  <article class="card signals"><p><span class="tag tag-page">{{ class_text[o.classification] }}</span> {{ o.statement }}</p>
+    {{ quotes(o.evidence) }}<p class="quiet">{{ o.note }} Said by: {{ o.attributed_to|join(', ') }}.</p></article>
+  {% endfor %}{% else %}<p class="quiet">No statement could be verified against the sources that were read.</p>{% endif %}
+
+  <h2 class="block-title">Hypotheses</h2>
+  <p class="quiet">Shown only where the quotes clearly justify them. A hypothesis is never an established cause.</p>
+  {% if report.hypotheses %}{% for h in report.hypotheses %}
+  <article class="card signals">
+    <p><span class="tag tag-page">{{ class_text[h.classification] }}</span> {{ h.statement }}</p>
+    <p class="quiet">{{ h.status_note }}</p>
+    {% if h.review_reasons %}<p class="quiet"><strong>Not verified because:</strong> {{ h.review_reasons|join('; ') }}.</p>{% endif %}
+    <h3 class="subhead">Supporting</h3>{{ quotes(h.supporting) }}
+    {% if h.contradicting %}<h3 class="subhead">Contradicting</h3>{{ quotes(h.contradicting) }}{% endif %}
+    <p class="quiet">What would confirm it: {{ h.what_would_confirm }}</p>
+  </article>
+  {% endfor %}{% else %}<p class="quiet">None: the quotes do not clearly justify a hypothesis.</p>{% endif %}
+
+  {% if report.competing_explanations %}
+  <h2 class="block-title">Competing explanations</h2>
+  <p class="quiet">{{ report.competing_explanations.note }}</p>
+  <ol>{% for r in report.competing_explanations.ranked %}<li>{{ r.statement }} <span class="quiet">({{ r.supporting }} supporting, {{ r.contradicting }} contradicting)</span></li>{% endfor %}</ol>
+  {% endif %}
+
+  {% if report.unverified_interpretations %}
+  <h2 class="block-title">Model interpretations not relied on</h2>
+  <p class="quiet">The AI's wording below goes beyond what its quote says. The quotes are real and are listed above under &ldquo;What the sources say&rdquo;; the interpretation itself is not relied on.</p>
+  {% for u in report.unverified_interpretations %}
+  <article class="card signals"><p><span class="tag tag-page">Unverified interpretation</span> {{ u.statement }}</p>
+    <p class="quiet"><strong>Not verified because:</strong> {{ u.review_reasons|join('; ') }}.</p>
+    {{ quotes(u.evidence) }}</article>
+  {% endfor %}{% endif %}
+
+  <h2 class="block-title">What remains unresolved</h2>
+  {% if report.gaps %}<ul class="plain-list">{% for g in report.gaps %}<li>{{ g }}</li>{% endfor %}</ul>{% else %}<p class="quiet">The sources answered the question directly; see the limitations above.</p>{% endif %}
+
+  <h2 class="block-title">Sources read ({{ report.sources|length }})</h2>
+  <table class="table"><thead><tr><th scope="col">Id</th><th scope="col">Address</th><th scope="col">Found via</th><th scope="col">Read at</th></tr></thead><tbody>
+    {% for s in report.sources %}<tr><td>{{ s.id }}</td><td><a href="{{ s.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ s.url }}</a></td><td>{{ 'Company website' if s.origin == 'company_website' else 'AI web search (round ' ~ s.round ~ ')' }}</td><td>{{ s.fetched_at[:16].replace('T', ' ') }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% if report.rejected_items %}<h3 class="subhead">Statements removed by checks</h3><ul class="plain-list">{% for r in report.rejected_items %}<li>{{ r.kind }} {{ r.index }}: {{ r.reason }}</li>{% endfor %}</ul>{% endif %}
+  {% if report.skipped_sources or report.rejected_sources %}<h3 class="subhead">Pages not used</h3><ul class="plain-list">
+    {% for r in report.skipped_sources + report.rejected_sources %}<li>{{ r.url }} &mdash; {{ r.reason }}</li>{% endfor %}</ul>{% endif %}
+
+  <h2 class="block-title">Usage</h2>
+  <p class="quiet">{{ report.usage.groq_requests }} Groq request(s) ({{ report.usage.search_queries }} search, {{ report.usage.analysis_requests }} analysis, {{ report.usage.retries }} retries){% if report.usage.tokens_reported %}, {{ report.usage.total_tokens }} tokens{% endif %} &middot; {{ report.usage.company_pages_fetched }} company page(s), {{ report.usage.external_sources_fetched }} outside page(s) &middot; model {{ report.model.id }}.</p>
+</section>
+{% endblock %}

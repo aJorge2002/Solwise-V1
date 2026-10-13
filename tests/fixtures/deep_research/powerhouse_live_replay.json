@@ -1,0 +1,100 @@
+{
+ "_comment": "Captured from the one authorized live source-first run (Powerhouse Fitness, 2026-10-10). The original page text was not stored, so the replay evidence is the cited passages themselves. The model's fifth, rejected claim was not stored either. Public marketing text; no personal data.",
+ "company": "Powerhouse Fitness",
+ "question": "What does this studio publicly say about its classes and schedule?",
+ "usage": {
+  "prompt_tokens": 2256,
+  "completion_tokens": 390,
+  "total_tokens": 2646,
+  "groq_requests": 1
+ },
+ "sources": [
+  {
+   "id": "s1",
+   "url": "https://phfstudio.com/",
+   "origin": "company_website",
+   "sha256": "692377d41f7c85afc62a93e715dd07a11ea3248515bc607096ded1f3c42a3161"
+  },
+  {
+   "id": "s2",
+   "url": "https://phfstudio.com/pricing",
+   "origin": "company_website",
+   "sha256": "199a99901549e7c4d9c6ca0cabb703d1c0e91fb6419c57c30dd2242481f9612e"
+  },
+  {
+   "id": "s3",
+   "url": "https://phfstudio.com/schedule",
+   "origin": "company_website",
+   "sha256": "9df4dae603238a48fdb0ab20a4f307ec030f726ab706931ce1ea71740a229165"
+  }
+ ],
+ "passages": {
+  "s1": [
+   "Lagree & Pilates Studios in San Luis Obispo | Powerhouse Fitness SLO",
+   "We focus on individualized attention, creating an experience that helps you move with greater strength, confidence, and purpose.",
+   "Start with one week unlimited ＠ $49"
+  ],
+  "s3": [
+   "Schedule your Pilates or Lagree class at Powerhouse Fitness in San Luis Obispo. Convenient online booking for a variety of classes to meet your fitness goals."
+  ]
+ },
+ "accepted_by_the_original_validator": {
+  "observations": [
+   {
+    "statement": "The studio offers Lagree and Pilates classes.",
+    "evidence": [
+     {
+      "source_id": "s1",
+      "quote": "Lagree & Pilates Studios in San Luis Obispo | Powerhouse Fitness SLO"
+     }
+    ]
+   },
+   {
+    "statement": "The studio promotes a welcoming, supportive environment for all fitness levels.",
+    "evidence": [
+     {
+      "source_id": "s1",
+      "quote": "We focus on individualized attention, creating an experience that helps you move with greater strength, confidence, and purpose."
+     }
+    ]
+   }
+  ],
+  "hypotheses": [
+   {
+    "statement": "The studio likely offers a variety of class times throughout the week.",
+    "supporting": [
+     {
+      "source_id": "s3",
+      "quote": "Schedule your Pilates or Lagree class at Powerhouse Fitness in San Luis Obispo. Convenient online booking for a variety of classes to meet your fitness goals."
+     }
+    ],
+    "contradicting": [],
+    "what_would_confirm": "A publicly listed timetable showing specific days and times for each class type."
+   },
+   {
+    "statement": "The studio may provide unlimited weekly access for a flat fee.",
+    "supporting": [
+     {
+      "source_id": "s1",
+      "quote": "Start with one week unlimited ＠ $49"
+     }
+    ],
+    "contradicting": [],
+    "what_would_confirm": "A membership page detailing unlimited access pricing and terms."
+   }
+  ]
+ },
+ "rejected_by_the_original_validator": [
+  {
+   "kind": "observation",
+   "index": 2,
+   "reason": "has no checked quote (quote is not found in the cited source)"
+  }
+ ],
+ "gaps": [
+  "Specific class schedules (days, times, durations).",
+  "Detailed membership plans and pricing structure.",
+  "Information on class capacity or booking limits.",
+  "Research stopped after the maximum number of rounds."
+ ]
+}

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}{{ saved.label }} balance sheet &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Balance sheet &middot; private to your account</p>
+    <h1>{{ saved.label }}</h1>
+    {% set step = 3 %}{% include "_stepper.html" %}
+    {% if headline.text %}<p class="lead"><span class="status-pill {{ {'good': 'is-ok', 'warn': 'is-warn', 'bad': 'is-bad'}.get(headline.tone, '') }}">{{ headline.text }}</span></p>{% endif %}
+    <p class="hint">As at {{ dates[0].as_at if dates else "" }} &middot; {{ view.currency }}, amounts in {{ {1: "whole units", 1000: "thousands", 1000000: "millions"}.get(view.unit_scale, "") }} &middot; basis: {{ view.basis }} &middot; saved {{ saved.created_at[:10] }}</p>
+    {% if checks %}<p><span class="status-pill {{ 'is-ok' if 'and by AI' in checks else 'is-warn' }}">{{ checks }}</span></p>{% endif %}
+  </div>
+</section>
+
+<div class="wrap fin-page">
+  {% for d in dates %}
+  <section class="card signals" aria-labelledby="bs-{{ loop.index }}-title">
+    <h2 id="bs-{{ loop.index }}-title" class="block-title">As at {{ d.as_at }}</h2>
+    <p><span class="status-pill {{ d.pill[0] }}">{{ d.pill[1] }}</span></p>
+
+    <div class="tiles">
+      {% for t in d.tiles %}
+      <div class="tile {{ 'tone-' ~ t.tone if t.tone }}">
+        <div class="tile-label">{{ t.label }}</div>
+        <div class="tile-value">{{ t.value }}</div>
+        {% if t.badge %}<span class="tile-badge">{{ t.badge }}</span>{% endif %}
+        {% if t.note %}<div class="tile-note">{{ t.note }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+    {% if d.owns or d.owes %}
+    <div class="balance-bars" role="group" aria-label="What the business owns, and how it is funded">
+      {% for bar, title in ((d.owns, "What the business owns"), (d.owes, "What it owes and what is its own")) %}{% if bar %}
+      <div class="bar-row">
+        <div class="bar-title"><span>{{ title }}</span><span>{{ bar.total }}</span></div>
+        <div class="bar" role="img" aria-label="{{ title }}: {% for s in bar.segments %}{{ s.label }} {{ s.value }}{{ ', ' if not loop.last }}{% endfor %}">
+          {% for s in bar.segments %}<span class="{{ s.css }}" style="width: {{ s.pct }}%" title="{{ s.label }}: {{ s.value }}">{% if s.pct|float >= 14 %}{{ s.pct|float|round(0)|int }}%{% endif %}</span>{% endfor %}
+        </div>
+        <div class="bar-key">{% for s in bar.segments %}<span><i class="{{ s.css }}"></i>{{ s.label }}: {{ s.value }}</span>{% endfor %}</div>
+      </div>
+      {% endif %}{% endfor %}
+    </div>
+    {% endif %}
+
+    {% if d.findings %}
+    <h3>What we found</h3>
+    <div class="fcards">
+      {% for f in d.findings %}
+      <article class="fcard">
+        <h4>{{ f.finding }}</h4>
+        <dl>
+          <dt>Evidence</dt><dd>{{ f.evidence }}</dd>
+          <dt>Why it matters</dt><dd>{{ f.impact }}</dd>
+          <dt>Do this next</dt><dd class="do">{{ f.next_action }}</dd>
+          <dt>How sure</dt><dd>{{ f.uncertainty }}</dd>
+        </dl>
+      </article>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <details class="issue-group">
+      <summary>All figures and the file rows they came from <span class="count is-ok">{{ d.metrics|length }}</span></summary>
+      <div class="fin-table check-scroll" role="region" aria-label="All figures" tabindex="0" style="padding: 0 var(--s4) var(--s3)">
+        <table><thead><tr><th scope="col">Figure</th><th scope="col">Value</th><th scope="col">File rows</th></tr></thead><tbody>
+          {% for m in d.metrics %}<tr><th scope="row">{{ m.label }}</th>
+            <td>{{ m.shown }}{% if m.exact %} <span class="quiet">(exactly {{ m.exact }})</span>{% endif %}{% if m.reason %}<br><span class="quiet">{{ m.reason }}</span>{% endif %}</td>
+            <td>{% if m.rows %}{{ m.rows }}{% else %}&ndash;{% endif %}</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+    </details>
+  </section>
+  {% endfor %}
+
+  {% if changes %}
+  <section class="card signals" aria-labelledby="bs-changes-title">
+    <h2 id="bs-changes-title" class="block-title">What changed between the two dates</h2>
+    <div class="fin-table check-scroll" role="region" aria-labelledby="bs-changes-title" tabindex="0">
+      <table class="delta-table"><thead><tr><th scope="col">Figure</th><th scope="col" class="num">{{ changes[0].from }}</th><th scope="col" class="num">{{ changes[0].to }}</th><th scope="col" class="num">Change</th></tr></thead><tbody>
+        {% for c in changes %}<tr><th scope="row">{{ c.label }}</th><td class="num">{{ c.before }}</td><td class="num">{{ c.after }}</td>
+          <td class="num"><span class="delta {{ c.dir }}"><span aria-hidden="true">{{ c.arrow }}</span> {{ c.delta }}<span class="sr-only"> {{ "up" if c.dir == "up" else "down" if c.dir == "down" else "unchanged" }}</span></span></td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if view.issues %}
+  <details class="issue-group">
+    <summary>Notes on how the file was read <span class="count">{{ view.issues|length }}</span></summary>
+    <ul>{% for i in view.issues %}<li><span class="dot" aria-hidden="true">i</span><span>{{ i.message }}{% if i.row %} <span class="quiet">(row {{ i.row }})</span>{% endif %}</span></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {% if view.ignored %}
+  <details class="issue-group">
+    <summary>Rows left out, never added to a total <span class="count is-ok">{{ view.ignored|length }}</span></summary>
+    <ul>{% for i in view.ignored %}<li><span class="dot is-ok" aria-hidden="true">&ndash;</span><span>Row {{ i.row }}: {{ i.reason }}</span></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+
+  <p class="hint">{{ scope_text }}</p>
+  <section class="card signals">
+    <p><a class="btn" href="{{ url_for('workspace') }}">Back to the dashboard</a></p>
+    <form method="post" action="{{ url_for('financial_balance_delete', report_id=saved.report_id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-secondary btn-small" type="submit">Delete this report</button></form>
+  </section>
+</div>
+{% endblock %}

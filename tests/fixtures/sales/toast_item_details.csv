@@ -1,0 +1,3 @@
+Location,Order Id,Order #,Sent Date,Order Date,Check Id,Server,Table,Dining Area,Service,Dining Option,Item Selection Id,Item Id,Master Id,SKU,PLU,Menu Item,Menu Subgroup(s),Menu Group,Menu,Sales Category,Gross Price,Discount,Net Price,Qty,Tax,Void?,Deferred,Tax Exempt,Tax Inclusion Option,Dining Option Tax,Tab Name
+Main St,O1,101,3/1/2024 10:22 AM,3/1/2024 10:20 AM,K1,Sam,4,Patio,Lunch,Dine In,S1,I1,M1,,,Burger,,Mains,Lunch,Food,14.00,0.00,14.00,1,1.12,false,false,false,,,Jane Doe
+Main St,O2,102,3/1/2024 10:40 AM,3/1/2024 10:38 AM,K2,Sam,5,Patio,Lunch,Dine In,S2,I2,M2,,,Fries,,Sides,Lunch,Food,5.00,0.00,5.00,1,0.40,true,false,false,,,Ann Lee

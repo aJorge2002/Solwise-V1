@@ -1,0 +1,2863 @@
+{
+  "schema_version": "gambit.books.report.v1",
+  "business_label": "Sample Co (synthetic data)",
+  "generated_at": "2025-01-01T00:00:00+00:00",
+  "result_status": "complete",
+  "snapshot": {
+    "snapshot_id": "snap_fe41820485b98625",
+    "content_hash": "fe41820485b986257951cf260f1863a91f8fec76df030ad80517c936087ba258",
+    "schema_version": "gambit.books.snapshot.v1",
+    "validation_state": "validated",
+    "currency": "USD",
+    "unit_scale": 1
+  },
+  "reporting_periods": [
+    {
+      "period_id": "P2023-01-01_2023-12-31",
+      "start_date": "2023-01-01",
+      "end_date": "2023-12-31",
+      "label": "2023-01-01 to 2023-12-31",
+      "period_type": "year",
+      "accounting_basis": "accrual",
+      "status": "analyzed",
+      "blocked_by": []
+    },
+    {
+      "period_id": "P2024-01-01_2024-12-31",
+      "start_date": "2024-01-01",
+      "end_date": "2024-12-31",
+      "label": "2024-01-01 to 2024-12-31",
+      "period_type": "year",
+      "accounting_basis": "accrual",
+      "status": "analyzed",
+      "blocked_by": []
+    }
+  ],
+  "validation_summary": {
+    "errors": 0,
+    "warnings": 0,
+    "info": 0,
+    "blocks_confirmation": false,
+    "blocks_calculation": false,
+    "issues": []
+  },
+  "metrics": [
+    {
+      "id": "total_revenue.v1:P2023-01-01_2023-12-31",
+      "formula_id": "total_revenue.v1",
+      "label": "Total revenue (gross)",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "100000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00002",
+        "line:L00003"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "revenue_adjustments.v1:P2023-01-01_2023-12-31",
+      "formula_id": "revenue_adjustments.v1",
+      "label": "Revenue adjustments",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "5000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00005",
+        "line:L00006"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "net_revenue.v1:P2023-01-01_2023-12-31",
+      "formula_id": "net_revenue.v1",
+      "label": "Net revenue",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "95000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:total_revenue.v1:P2023-01-01_2023-12-31",
+        "metric:revenue_adjustments.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "cost_of_goods_sold.v1:P2023-01-01_2023-12-31",
+      "formula_id": "cost_of_goods_sold.v1",
+      "label": "Cost of goods sold",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "35000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00009",
+        "line:L00010"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "operating_expenses.v1:P2023-01-01_2023-12-31",
+      "formula_id": "operating_expenses.v1",
+      "label": "Operating expenses",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "30000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00013",
+        "line:L00014",
+        "line:L00015",
+        "line:L00016",
+        "line:L00017"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "other_expenses.v1:P2023-01-01_2023-12-31",
+      "formula_id": "other_expenses.v1",
+      "label": "Other expenses",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "0.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00021"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "total_expenses.v1:P2023-01-01_2023-12-31",
+      "formula_id": "total_expenses.v1",
+      "label": "Total expenses (before tax)",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "65000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:cost_of_goods_sold.v1:P2023-01-01_2023-12-31",
+        "metric:operating_expenses.v1:P2023-01-01_2023-12-31",
+        "metric:other_expenses.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "other_income.v1:P2023-01-01_2023-12-31",
+      "formula_id": "other_income.v1",
+      "label": "Other income",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "0.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00020"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "tax_expense.v1:P2023-01-01_2023-12-31",
+      "formula_id": "tax_expense.v1",
+      "label": "Tax expense",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "6000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00022"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "gross_profit.v1:P2023-01-01_2023-12-31",
+      "formula_id": "gross_profit.v1",
+      "label": "Gross profit",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "60000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:net_revenue.v1:P2023-01-01_2023-12-31",
+        "metric:cost_of_goods_sold.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "gross_margin.v1:P2023-01-01_2023-12-31",
+      "formula_id": "gross_margin.v1",
+      "label": "Gross margin",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "ratio",
+      "value": "0.631579",
+      "value_exact": "6000000/9500000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:gross_profit.v1:P2023-01-01_2023-12-31",
+        "metric:net_revenue.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "operating_profit.v1:P2023-01-01_2023-12-31",
+      "formula_id": "operating_profit.v1",
+      "label": "Operating profit",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "30000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:gross_profit.v1:P2023-01-01_2023-12-31",
+        "metric:operating_expenses.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "operating_margin.v1:P2023-01-01_2023-12-31",
+      "formula_id": "operating_margin.v1",
+      "label": "Operating margin",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "ratio",
+      "value": "0.315789",
+      "value_exact": "3000000/9500000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:operating_profit.v1:P2023-01-01_2023-12-31",
+        "metric:net_revenue.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "net_profit.v1:P2023-01-01_2023-12-31",
+      "formula_id": "net_profit.v1",
+      "label": "Net profit",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "24000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:operating_profit.v1:P2023-01-01_2023-12-31",
+        "metric:other_income.v1:P2023-01-01_2023-12-31",
+        "metric:other_expenses.v1:P2023-01-01_2023-12-31",
+        "metric:tax_expense.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "net_margin.v1:P2023-01-01_2023-12-31",
+      "formula_id": "net_margin.v1",
+      "label": "Net margin",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "ratio",
+      "value": "0.252632",
+      "value_exact": "2400000/9500000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:net_profit.v1:P2023-01-01_2023-12-31",
+        "metric:net_revenue.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2023-01-01_2023-12-31:cogs:materials-and-supplies",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Materials and supplies (cogs)",
+      "value_kind": "money",
+      "value": "22000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00009"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2023-01-01_2023-12-31:cogs:materials-and-supplies",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Materials and supplies (cogs)",
+      "value_kind": "ratio",
+      "value": "0.338462",
+      "value_exact": "2200000/6500000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:cogs:materials-and-supplies",
+        "metric:total_expenses.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2023-01-01_2023-12-31:cogs:fulfilment-and-shipping",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Fulfilment and shipping (cogs)",
+      "value_kind": "money",
+      "value": "13000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00010"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2023-01-01_2023-12-31:cogs:fulfilment-and-shipping",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Fulfilment and shipping (cogs)",
+      "value_kind": "ratio",
+      "value": "0.200000",
+      "value_exact": "1300000/6500000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:cogs:fulfilment-and-shipping",
+        "metric:total_expenses.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2023-01-01_2023-12-31:opex:payroll",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Payroll (opex)",
+      "value_kind": "money",
+      "value": "15000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00013"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2023-01-01_2023-12-31:opex:payroll",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Payroll (opex)",
+      "value_kind": "ratio",
+      "value": "0.230769",
+      "value_exact": "1500000/6500000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:opex:payroll",
+        "metric:total_expenses.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2023-01-01_2023-12-31:opex:rent",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Rent (opex)",
+      "value_kind": "money",
+      "value": "6000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00014"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2023-01-01_2023-12-31:opex:rent",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Rent (opex)",
+      "value_kind": "ratio",
+      "value": "0.092308",
+      "value_exact": "600000/6500000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:opex:rent",
+        "metric:total_expenses.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2023-01-01_2023-12-31:opex:software",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Software (opex)",
+      "value_kind": "money",
+      "value": "3000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00015"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2023-01-01_2023-12-31:opex:software",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Software (opex)",
+      "value_kind": "ratio",
+      "value": "0.046154",
+      "value_exact": "300000/6500000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:opex:software",
+        "metric:total_expenses.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2023-01-01_2023-12-31:opex:marketing",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Marketing (opex)",
+      "value_kind": "money",
+      "value": "4000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00016"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2023-01-01_2023-12-31:opex:marketing",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Marketing (opex)",
+      "value_kind": "ratio",
+      "value": "0.061538",
+      "value_exact": "400000/6500000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:opex:marketing",
+        "metric:total_expenses.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2023-01-01_2023-12-31:opex:other-operating",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Other operating (opex)",
+      "value_kind": "money",
+      "value": "2000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00017"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2023-01-01_2023-12-31:opex:other-operating",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Other operating (opex)",
+      "value_kind": "ratio",
+      "value": "0.030769",
+      "value_exact": "200000/6500000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:opex:other-operating",
+        "metric:total_expenses.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2023-01-01_2023-12-31:other_expense:other-expenses-none-this-year",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Other expenses (none this year) (other_expense)",
+      "value_kind": "money",
+      "value": "0.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00021"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2023-01-01_2023-12-31:other_expense:other-expenses-none-this-year",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": "Other expenses (none this year) (other_expense)",
+      "value_kind": "ratio",
+      "value": "0.000000",
+      "value_exact": "0/6500000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:other_expense:other-expenses-none-this-year",
+        "metric:total_expenses.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "total_revenue.v1:P2024-01-01_2024-12-31",
+      "formula_id": "total_revenue.v1",
+      "label": "Total revenue (gross)",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "115000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00024",
+        "line:L00025"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "revenue_adjustments.v1:P2024-01-01_2024-12-31",
+      "formula_id": "revenue_adjustments.v1",
+      "label": "Revenue adjustments",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "5500.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00027",
+        "line:L00028"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "net_revenue.v1:P2024-01-01_2024-12-31",
+      "formula_id": "net_revenue.v1",
+      "label": "Net revenue",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "109500.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:total_revenue.v1:P2024-01-01_2024-12-31",
+        "metric:revenue_adjustments.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "cost_of_goods_sold.v1:P2024-01-01_2024-12-31",
+      "formula_id": "cost_of_goods_sold.v1",
+      "label": "Cost of goods sold",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "41500.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00031",
+        "line:L00032"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "operating_expenses.v1:P2024-01-01_2024-12-31",
+      "formula_id": "operating_expenses.v1",
+      "label": "Operating expenses",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "34000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00035",
+        "line:L00036",
+        "line:L00037",
+        "line:L00038",
+        "line:L00039"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "other_expenses.v1:P2024-01-01_2024-12-31",
+      "formula_id": "other_expenses.v1",
+      "label": "Other expenses",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "0.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00043"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "total_expenses.v1:P2024-01-01_2024-12-31",
+      "formula_id": "total_expenses.v1",
+      "label": "Total expenses (before tax)",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "75500.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:cost_of_goods_sold.v1:P2024-01-01_2024-12-31",
+        "metric:operating_expenses.v1:P2024-01-01_2024-12-31",
+        "metric:other_expenses.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "other_income.v1:P2024-01-01_2024-12-31",
+      "formula_id": "other_income.v1",
+      "label": "Other income",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "500.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00042"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "tax_expense.v1:P2024-01-01_2024-12-31",
+      "formula_id": "tax_expense.v1",
+      "label": "Tax expense",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "7000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00044"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "gross_profit.v1:P2024-01-01_2024-12-31",
+      "formula_id": "gross_profit.v1",
+      "label": "Gross profit",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "68000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:net_revenue.v1:P2024-01-01_2024-12-31",
+        "metric:cost_of_goods_sold.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "gross_margin.v1:P2024-01-01_2024-12-31",
+      "formula_id": "gross_margin.v1",
+      "label": "Gross margin",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "ratio",
+      "value": "0.621005",
+      "value_exact": "6800000/10950000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:gross_profit.v1:P2024-01-01_2024-12-31",
+        "metric:net_revenue.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "operating_profit.v1:P2024-01-01_2024-12-31",
+      "formula_id": "operating_profit.v1",
+      "label": "Operating profit",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "34000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:gross_profit.v1:P2024-01-01_2024-12-31",
+        "metric:operating_expenses.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "operating_margin.v1:P2024-01-01_2024-12-31",
+      "formula_id": "operating_margin.v1",
+      "label": "Operating margin",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "ratio",
+      "value": "0.310502",
+      "value_exact": "3400000/10950000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:operating_profit.v1:P2024-01-01_2024-12-31",
+        "metric:net_revenue.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "net_profit.v1:P2024-01-01_2024-12-31",
+      "formula_id": "net_profit.v1",
+      "label": "Net profit",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "money",
+      "value": "27500.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:operating_profit.v1:P2024-01-01_2024-12-31",
+        "metric:other_income.v1:P2024-01-01_2024-12-31",
+        "metric:other_expenses.v1:P2024-01-01_2024-12-31",
+        "metric:tax_expense.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "net_margin.v1:P2024-01-01_2024-12-31",
+      "formula_id": "net_margin.v1",
+      "label": "Net margin",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "ratio",
+      "value": "0.251142",
+      "value_exact": "2750000/10950000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:net_profit.v1:P2024-01-01_2024-12-31",
+        "metric:net_revenue.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2024-01-01_2024-12-31:cogs:materials-and-supplies",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Materials and supplies (cogs)",
+      "value_kind": "money",
+      "value": "27000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00031"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2024-01-01_2024-12-31:cogs:materials-and-supplies",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Materials and supplies (cogs)",
+      "value_kind": "ratio",
+      "value": "0.357616",
+      "value_exact": "2700000/7550000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:cogs:materials-and-supplies",
+        "metric:total_expenses.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2024-01-01_2024-12-31:cogs:fulfilment-and-shipping",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Fulfilment and shipping (cogs)",
+      "value_kind": "money",
+      "value": "14500.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00032"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2024-01-01_2024-12-31:cogs:fulfilment-and-shipping",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Fulfilment and shipping (cogs)",
+      "value_kind": "ratio",
+      "value": "0.192053",
+      "value_exact": "1450000/7550000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:cogs:fulfilment-and-shipping",
+        "metric:total_expenses.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2024-01-01_2024-12-31:opex:payroll",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Payroll (opex)",
+      "value_kind": "money",
+      "value": "17000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00035"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2024-01-01_2024-12-31:opex:payroll",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Payroll (opex)",
+      "value_kind": "ratio",
+      "value": "0.225166",
+      "value_exact": "1700000/7550000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:opex:payroll",
+        "metric:total_expenses.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2024-01-01_2024-12-31:opex:rent",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Rent (opex)",
+      "value_kind": "money",
+      "value": "6000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00036"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2024-01-01_2024-12-31:opex:rent",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Rent (opex)",
+      "value_kind": "ratio",
+      "value": "0.079470",
+      "value_exact": "600000/7550000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:opex:rent",
+        "metric:total_expenses.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2024-01-01_2024-12-31:opex:software",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Software (opex)",
+      "value_kind": "money",
+      "value": "3500.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00037"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2024-01-01_2024-12-31:opex:software",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Software (opex)",
+      "value_kind": "ratio",
+      "value": "0.046358",
+      "value_exact": "350000/7550000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:opex:software",
+        "metric:total_expenses.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2024-01-01_2024-12-31:opex:marketing",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Marketing (opex)",
+      "value_kind": "money",
+      "value": "5500.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00038"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2024-01-01_2024-12-31:opex:marketing",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Marketing (opex)",
+      "value_kind": "ratio",
+      "value": "0.072848",
+      "value_exact": "550000/7550000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:opex:marketing",
+        "metric:total_expenses.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2024-01-01_2024-12-31:opex:other-operating",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Other operating (opex)",
+      "value_kind": "money",
+      "value": "2000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00039"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2024-01-01_2024-12-31:opex:other-operating",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Other operating (opex)",
+      "value_kind": "ratio",
+      "value": "0.026490",
+      "value_exact": "200000/7550000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:opex:other-operating",
+        "metric:total_expenses.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_total.v1:P2024-01-01_2024-12-31:other_expense:other-expenses-none-this-year",
+      "formula_id": "expense_category_total.v1",
+      "label": "Expense category total",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Other expenses (none this year) (other_expense)",
+      "value_kind": "money",
+      "value": "0.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00043"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_contribution.v1:P2024-01-01_2024-12-31:other_expense:other-expenses-none-this-year",
+      "formula_id": "expense_category_contribution.v1",
+      "label": "Expense category contribution",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": "Other expenses (none this year) (other_expense)",
+      "value_kind": "ratio",
+      "value": "0.000000",
+      "value_exact": "0/7550000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:other_expense:other-expenses-none-this-year",
+        "metric:total_expenses.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "period_comparability.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+      "formula_id": "period_comparability.v1",
+      "label": "Period comparability",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": "P2023-01-01_2023-12-31",
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "period:P2023-01-01_2023-12-31",
+        "period:P2024-01-01_2024-12-31"
+      ],
+      "reason": "Both periods are a year, in the same currency and units.",
+      "missing": []
+    },
+    {
+      "id": "revenue_absolute_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+      "formula_id": "revenue_absolute_change.v1",
+      "label": "Net revenue change",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": "P2023-01-01_2023-12-31",
+      "subject": null,
+      "value_kind": "money",
+      "value": "14500.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:period_comparability.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+        "metric:net_revenue.v1:P2024-01-01_2024-12-31",
+        "metric:net_revenue.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "revenue_percentage_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+      "formula_id": "revenue_percentage_change.v1",
+      "label": "Net revenue change (%)",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": "P2023-01-01_2023-12-31",
+      "subject": null,
+      "value_kind": "ratio",
+      "value": "0.152632",
+      "value_exact": "1450000/9500000",
+      "unit": "ratio",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:revenue_absolute_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+        "metric:net_revenue.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31:cogs:materials-and-supplies",
+      "formula_id": "expense_category_change.v1",
+      "label": "Expense category change",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": "P2023-01-01_2023-12-31",
+      "subject": "Materials and supplies (cogs)",
+      "value_kind": "money",
+      "value": "5000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:period_comparability.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:cogs:materials-and-supplies",
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:cogs:materials-and-supplies"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31:cogs:fulfilment-and-shipping",
+      "formula_id": "expense_category_change.v1",
+      "label": "Expense category change",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": "P2023-01-01_2023-12-31",
+      "subject": "Fulfilment and shipping (cogs)",
+      "value_kind": "money",
+      "value": "1500.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:period_comparability.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:cogs:fulfilment-and-shipping",
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:cogs:fulfilment-and-shipping"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31:opex:payroll",
+      "formula_id": "expense_category_change.v1",
+      "label": "Expense category change",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": "P2023-01-01_2023-12-31",
+      "subject": "Payroll (opex)",
+      "value_kind": "money",
+      "value": "2000.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:period_comparability.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:opex:payroll",
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:opex:payroll"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31:opex:rent",
+      "formula_id": "expense_category_change.v1",
+      "label": "Expense category change",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": "P2023-01-01_2023-12-31",
+      "subject": "Rent (opex)",
+      "value_kind": "money",
+      "value": "0.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:period_comparability.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:opex:rent",
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:opex:rent"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31:opex:software",
+      "formula_id": "expense_category_change.v1",
+      "label": "Expense category change",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": "P2023-01-01_2023-12-31",
+      "subject": "Software (opex)",
+      "value_kind": "money",
+      "value": "500.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:period_comparability.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:opex:software",
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:opex:software"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31:opex:marketing",
+      "formula_id": "expense_category_change.v1",
+      "label": "Expense category change",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": "P2023-01-01_2023-12-31",
+      "subject": "Marketing (opex)",
+      "value_kind": "money",
+      "value": "1500.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:period_comparability.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:opex:marketing",
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:opex:marketing"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31:opex:other-operating",
+      "formula_id": "expense_category_change.v1",
+      "label": "Expense category change",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": "P2023-01-01_2023-12-31",
+      "subject": "Other operating (opex)",
+      "value_kind": "money",
+      "value": "0.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:period_comparability.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:opex:other-operating",
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:opex:other-operating"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "expense_category_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31:other_expense:other-expenses-none-this-year",
+      "formula_id": "expense_category_change.v1",
+      "label": "Expense category change",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": "P2023-01-01_2023-12-31",
+      "subject": "Other expenses (none this year) (other_expense)",
+      "value_kind": "money",
+      "value": "0.00",
+      "value_exact": null,
+      "unit": "USD",
+      "status": "ok",
+      "evidence_refs": [
+        "metric:period_comparability.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+        "metric:expense_category_total.v1:P2024-01-01_2024-12-31:other_expense:other-expenses-none-this-year",
+        "metric:expense_category_total.v1:P2023-01-01_2023-12-31:other_expense:other-expenses-none-this-year"
+      ],
+      "reason": null,
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2023-01-01_2023-12-31:L00004",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00004",
+        "metric:total_revenue.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": "The stated total revenue (gross) equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2023-01-01_2023-12-31:L00007",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00007",
+        "metric:revenue_adjustments.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": "The stated revenue adjustments equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2023-01-01_2023-12-31:L00008",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00008",
+        "metric:net_revenue.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": "The stated net revenue equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2023-01-01_2023-12-31:L00011",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00011",
+        "metric:cost_of_goods_sold.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": "The stated cost of goods sold equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2023-01-01_2023-12-31:L00012",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00012",
+        "metric:gross_profit.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": "The stated gross profit equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2023-01-01_2023-12-31:L00018",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00018",
+        "metric:operating_expenses.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": "The stated operating expenses equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2023-01-01_2023-12-31:L00019",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00019",
+        "metric:operating_profit.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": "The stated operating profit equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2023-01-01_2023-12-31:L00023",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2023-01-01_2023-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00023",
+        "metric:net_profit.v1:P2023-01-01_2023-12-31"
+      ],
+      "reason": "The stated net profit equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2024-01-01_2024-12-31:L00026",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00026",
+        "metric:total_revenue.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": "The stated total revenue (gross) equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2024-01-01_2024-12-31:L00029",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00029",
+        "metric:revenue_adjustments.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": "The stated revenue adjustments equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2024-01-01_2024-12-31:L00030",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00030",
+        "metric:net_revenue.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": "The stated net revenue equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2024-01-01_2024-12-31:L00033",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00033",
+        "metric:cost_of_goods_sold.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": "The stated cost of goods sold equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2024-01-01_2024-12-31:L00034",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00034",
+        "metric:gross_profit.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": "The stated gross profit equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2024-01-01_2024-12-31:L00040",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00040",
+        "metric:operating_expenses.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": "The stated operating expenses equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2024-01-01_2024-12-31:L00041",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00041",
+        "metric:operating_profit.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": "The stated operating profit equals the sum of its detail lines.",
+      "missing": []
+    },
+    {
+      "id": "reconciliation_check.v1:P2024-01-01_2024-12-31:L00045",
+      "formula_id": "reconciliation_check.v1",
+      "label": "Reconciliation check",
+      "period_id": "P2024-01-01_2024-12-31",
+      "comparison_period_id": null,
+      "subject": null,
+      "value_kind": "flag",
+      "value": true,
+      "value_exact": null,
+      "unit": "boolean",
+      "status": "ok",
+      "evidence_refs": [
+        "line:L00045",
+        "metric:net_profit.v1:P2024-01-01_2024-12-31"
+      ],
+      "reason": "The stated net profit equals the sum of its detail lines.",
+      "missing": []
+    }
+  ],
+  "findings": [
+    {
+      "id": "F001",
+      "classification": "CALCULATION",
+      "status": "verified",
+      "text": "In 2023-01-01 to 2023-12-31, total revenue was $100,000.00 and revenue adjustments were $5,000.00, so net revenue was $95,000.00. Revenue is not profit.",
+      "metric_ids": [
+        "total_revenue.v1:P2023-01-01_2023-12-31",
+        "revenue_adjustments.v1:P2023-01-01_2023-12-31",
+        "net_revenue.v1:P2023-01-01_2023-12-31"
+      ],
+      "evidence_refs": [
+        "line:L00002",
+        "line:L00003",
+        "line:L00005",
+        "line:L00006",
+        "period:P2023-01-01_2023-12-31"
+      ],
+      "limitations": [
+        "Based on values supplied in the file. They have not been audited, and their completeness and authenticity have not been verified."
+      ]
+    },
+    {
+      "id": "F002",
+      "classification": "CALCULATION",
+      "status": "verified",
+      "text": "In 2023-01-01 to 2023-12-31, gross profit (net revenue less cost of goods sold) was $60,000.00, a gross margin of 63.16% of net revenue.",
+      "metric_ids": [
+        "gross_profit.v1:P2023-01-01_2023-12-31",
+        "gross_margin.v1:P2023-01-01_2023-12-31"
+      ],
+      "evidence_refs": [
+        "line:L00002",
+        "line:L00003",
+        "line:L00005",
+        "line:L00006",
+        "line:L00009",
+        "line:L00010",
+        "period:P2023-01-01_2023-12-31"
+      ],
+      "limitations": [
+        "Based on values supplied in the file. They have not been audited, and their completeness and authenticity have not been verified."
+      ]
+    },
+    {
+      "id": "F003",
+      "classification": "CALCULATION",
+      "status": "verified",
+      "text": "In 2023-01-01 to 2023-12-31, operating profit (gross profit less operating expenses) was $30,000.00, an operating margin of 31.58% of net revenue.",
+      "metric_ids": [
+        "operating_profit.v1:P2023-01-01_2023-12-31",
+        "operating_margin.v1:P2023-01-01_2023-12-31"
+      ],
+      "evidence_refs": [
+        "line:L00002",
+        "line:L00003",
+        "line:L00005",
+        "line:L00006",
+        "line:L00009",
+        "line:L00010",
+        "line:L00013",
+        "line:L00014",
+        "line:L00015",
+        "line:L00016",
+        "line:L00017",
+        "period:P2023-01-01_2023-12-31"
+      ],
+      "limitations": [
+        "Based on values supplied in the file. They have not been audited, and their completeness and authenticity have not been verified."
+      ]
+    },
+    {
+      "id": "F004",
+      "classification": "CALCULATION",
+      "status": "verified",
+      "text": "In 2023-01-01 to 2023-12-31, net profit (operating profit plus other income, less other expenses and tax) was $24,000.00, a net margin of 25.26% of net revenue.",
+      "metric_ids": [
+        "net_profit.v1:P2023-01-01_2023-12-31",
+        "net_margin.v1:P2023-01-01_2023-12-31"
+      ],
+      "evidence_refs": [
+        "line:L00002",
+        "line:L00003",
+        "line:L00005",
+        "line:L00006",
+        "line:L00009",
+        "line:L00010",
+        "line:L00013",
+        "line:L00014",
+        "line:L00015",
+        "line:L00016",
+        "line:L00017",
+        "line:L00020",
+        "line:L00021",
+        "line:L00022",
+        "period:P2023-01-01_2023-12-31"
+      ],
+      "limitations": [
+        "Based on values supplied in the file. They have not been audited, and their completeness and authenticity have not been verified."
+      ]
+    },
+    {
+      "id": "F005",
+      "classification": "VERIFIED_FACT",
+      "status": "verified",
+      "text": "In 2023-01-01 to 2023-12-31, 8 stated subtotal or total line(s) in the file match the sum of their detail lines exactly.",
+      "metric_ids": [
+        "reconciliation_check.v1:P2023-01-01_2023-12-31:L00004",
+        "reconciliation_check.v1:P2023-01-01_2023-12-31:L00007",
+        "reconciliation_check.v1:P2023-01-01_2023-12-31:L00008",
+        "reconciliation_check.v1:P2023-01-01_2023-12-31:L00011",
+        "reconciliation_check.v1:P2023-01-01_2023-12-31:L00012",
+        "reconciliation_check.v1:P2023-01-01_2023-12-31:L00018",
+        "reconciliation_check.v1:P2023-01-01_2023-12-31:L00019",
+        "reconciliation_check.v1:P2023-01-01_2023-12-31:L00023"
+      ],
+      "evidence_refs": [
+        "line:L00002",
+        "line:L00003",
+        "line:L00004",
+        "line:L00005",
+        "line:L00006",
+        "line:L00007",
+        "line:L00008",
+        "line:L00009",
+        "line:L00010",
+        "line:L00011",
+        "line:L00012",
+        "line:L00013",
+        "line:L00014",
+        "line:L00015",
+        "line:L00016",
+        "line:L00017",
+        "line:L00018",
+        "line:L00019",
+        "line:L00020",
+        "line:L00021",
+        "line:L00022",
+        "line:L00023",
+        "period:P2023-01-01_2023-12-31"
+      ],
+      "limitations": [
+        "Based on values supplied in the file. They have not been audited, and their completeness and authenticity have not been verified."
+      ]
+    },
+    {
+      "id": "F006",
+      "classification": "CALCULATION",
+      "status": "verified",
+      "text": "In 2024-01-01 to 2024-12-31, total revenue was $115,000.00 and revenue adjustments were $5,500.00, so net revenue was $109,500.00. Revenue is not profit.",
+      "metric_ids": [
+        "total_revenue.v1:P2024-01-01_2024-12-31",
+        "revenue_adjustments.v1:P2024-01-01_2024-12-31",
+        "net_revenue.v1:P2024-01-01_2024-12-31"
+      ],
+      "evidence_refs": [
+        "line:L00024",
+        "line:L00025",
+        "line:L00027",
+        "line:L00028",
+        "period:P2024-01-01_2024-12-31"
+      ],
+      "limitations": [
+        "Based on values supplied in the file. They have not been audited, and their completeness and authenticity have not been verified."
+      ]
+    },
+    {
+      "id": "F007",
+      "classification": "CALCULATION",
+      "status": "verified",
+      "text": "In 2024-01-01 to 2024-12-31, gross profit (net revenue less cost of goods sold) was $68,000.00, a gross margin of 62.10% of net revenue.",
+      "metric_ids": [
+        "gross_profit.v1:P2024-01-01_2024-12-31",
+        "gross_margin.v1:P2024-01-01_2024-12-31"
+      ],
+      "evidence_refs": [
+        "line:L00024",
+        "line:L00025",
+        "line:L00027",
+        "line:L00028",
+        "line:L00031",
+        "line:L00032",
+        "period:P2024-01-01_2024-12-31"
+      ],
+      "limitations": [
+        "Based on values supplied in the file. They have not been audited, and their completeness and authenticity have not been verified."
+      ]
+    },
+    {
+      "id": "F008",
+      "classification": "CALCULATION",
+      "status": "verified",
+      "text": "In 2024-01-01 to 2024-12-31, operating profit (gross profit less operating expenses) was $34,000.00, an operating margin of 31.05% of net revenue.",
+      "metric_ids": [
+        "operating_profit.v1:P2024-01-01_2024-12-31",
+        "operating_margin.v1:P2024-01-01_2024-12-31"
+      ],
+      "evidence_refs": [
+        "line:L00024",
+        "line:L00025",
+        "line:L00027",
+        "line:L00028",
+        "line:L00031",
+        "line:L00032",
+        "line:L00035",
+        "line:L00036",
+        "line:L00037",
+        "line:L00038",
+        "line:L00039",
+        "period:P2024-01-01_2024-12-31"
+      ],
+      "limitations": [
+        "Based on values supplied in the file. They have not been audited, and their completeness and authenticity have not been verified."
+      ]
+    },
+    {
+      "id": "F009",
+      "classification": "CALCULATION",
+      "status": "verified",
+      "text": "In 2024-01-01 to 2024-12-31, net profit (operating profit plus other income, less other expenses and tax) was $27,500.00, a net margin of 25.11% of net revenue.",
+      "metric_ids": [
+        "net_profit.v1:P2024-01-01_2024-12-31",
+        "net_margin.v1:P2024-01-01_2024-12-31"
+      ],
+      "evidence_refs": [
+        "line:L00024",
+        "line:L00025",
+        "line:L00027",
+        "line:L00028",
+        "line:L00031",
+        "line:L00032",
+        "line:L00035",
+        "line:L00036",
+        "line:L00037",
+        "line:L00038",
+        "line:L00039",
+        "line:L00042",
+        "line:L00043",
+        "line:L00044",
+        "period:P2024-01-01_2024-12-31"
+      ],
+      "limitations": [
+        "Based on values supplied in the file. They have not been audited, and their completeness and authenticity have not been verified."
+      ]
+    },
+    {
+      "id": "F010",
+      "classification": "VERIFIED_FACT",
+      "status": "verified",
+      "text": "In 2024-01-01 to 2024-12-31, 8 stated subtotal or total line(s) in the file match the sum of their detail lines exactly.",
+      "metric_ids": [
+        "reconciliation_check.v1:P2024-01-01_2024-12-31:L00026",
+        "reconciliation_check.v1:P2024-01-01_2024-12-31:L00029",
+        "reconciliation_check.v1:P2024-01-01_2024-12-31:L00030",
+        "reconciliation_check.v1:P2024-01-01_2024-12-31:L00033",
+        "reconciliation_check.v1:P2024-01-01_2024-12-31:L00034",
+        "reconciliation_check.v1:P2024-01-01_2024-12-31:L00040",
+        "reconciliation_check.v1:P2024-01-01_2024-12-31:L00041",
+        "reconciliation_check.v1:P2024-01-01_2024-12-31:L00045"
+      ],
+      "evidence_refs": [
+        "line:L00024",
+        "line:L00025",
+        "line:L00026",
+        "line:L00027",
+        "line:L00028",
+        "line:L00029",
+        "line:L00030",
+        "line:L00031",
+        "line:L00032",
+        "line:L00033",
+        "line:L00034",
+        "line:L00035",
+        "line:L00036",
+        "line:L00037",
+        "line:L00038",
+        "line:L00039",
+        "line:L00040",
+        "line:L00041",
+        "line:L00042",
+        "line:L00043",
+        "line:L00044",
+        "line:L00045",
+        "period:P2024-01-01_2024-12-31"
+      ],
+      "limitations": [
+        "Based on values supplied in the file. They have not been audited, and their completeness and authenticity have not been verified."
+      ]
+    },
+    {
+      "id": "F011",
+      "classification": "CALCULATION",
+      "status": "verified",
+      "text": "Net revenue went from $95,000.00 (2023-01-01 to 2023-12-31) to $109,500.00 (2024-01-01 to 2024-12-31), a change of +$14,500.00 (+15.26%).",
+      "metric_ids": [
+        "revenue_absolute_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31",
+        "revenue_percentage_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31"
+      ],
+      "evidence_refs": [
+        "line:L00002",
+        "line:L00003",
+        "line:L00005",
+        "line:L00006",
+        "line:L00024",
+        "line:L00025",
+        "line:L00027",
+        "line:L00028",
+        "period:P2023-01-01_2023-12-31",
+        "period:P2024-01-01_2024-12-31"
+      ],
+      "limitations": [
+        "Based on values supplied in the file. They have not been audited, and their completeness and authenticity have not been verified.",
+        "This describes what the numbers show, not why they changed."
+      ]
+    },
+    {
+      "id": "F012",
+      "classification": "HYPOTHESIS",
+      "status": "unverified",
+      "text": "Between 2023-01-01 to 2023-12-31 and 2024-01-01 to 2024-12-31, the largest increase among expense groups was Materials and supplies (cogs): up $5,000.00 (from $22,000.00 to $27,000.00). The statement shows how much it changed, not why. What drove this group's cost may be worth examining; this is a hypothesis to check, not an established cause.",
+      "metric_ids": [
+        "expense_category_change.v1:P2023-01-01_2023-12-31:P2024-01-01_2024-12-31:cogs:materials-and-supplies"
+      ],
+      "evidence_refs": [
+        "line:L00009",
+        "line:L00031",
+        "period:P2023-01-01_2023-12-31",
+        "period:P2024-01-01_2024-12-31"
+      ],
+      "limitations": [
+        "Based on values supplied in the file. They have not been audited, and their completeness and authenticity have not been verified.",
+        "This describes what the numbers show, not why they changed."
+      ]
+    }
+  ],
+  "missing_information": [],
+  "provenance_summary": {
+    "source": {
+      "kind": "csv",
+      "sha256": "3adab7f6bd5ad321eb982101dab9a7aa42570effb10d54a3b977e5f8997c5661",
+      "record_count": 44,
+      "parser_version": "gambit.books.csv.v1",
+      "owner_confirmation": "not_confirmed"
+    },
+    "formulas": {
+      "cost_of_goods_sold.v1": {
+        "label": "Cost of goods sold",
+        "expression": "sum of cogs detail lines"
+      },
+      "expense_category_change.v1": {
+        "label": "Expense category change",
+        "expression": "expense_category_total(later) - expense_category_total(earlier)"
+      },
+      "expense_category_contribution.v1": {
+        "label": "Expense category contribution",
+        "expression": "expense_category_total / total_expenses (total_expenses must be > 0)"
+      },
+      "expense_category_total.v1": {
+        "label": "Expense category total",
+        "expression": "sum of the detail lines in one expense group"
+      },
+      "gross_margin.v1": {
+        "label": "Gross margin",
+        "expression": "gross_profit / net_revenue (net_revenue must be > 0)"
+      },
+      "gross_profit.v1": {
+        "label": "Gross profit",
+        "expression": "net_revenue - cost_of_goods_sold"
+      },
+      "net_margin.v1": {
+        "label": "Net margin",
+        "expression": "net_profit / net_revenue (net_revenue must be > 0)"
+      },
+      "net_profit.v1": {
+        "label": "Net profit",
+        "expression": "operating_profit + other_income - other_expenses - tax_expense"
+      },
+      "net_revenue.v1": {
+        "label": "Net revenue",
+        "expression": "total_revenue - revenue_adjustments"
+      },
+      "operating_expenses.v1": {
+        "label": "Operating expenses",
+        "expression": "sum of opex detail lines"
+      },
+      "operating_margin.v1": {
+        "label": "Operating margin",
+        "expression": "operating_profit / net_revenue (net_revenue must be > 0)"
+      },
+      "operating_profit.v1": {
+        "label": "Operating profit",
+        "expression": "gross_profit - operating_expenses"
+      },
+      "other_expenses.v1": {
+        "label": "Other expenses",
+        "expression": "sum of other_expense detail lines"
+      },
+      "other_income.v1": {
+        "label": "Other income",
+        "expression": "sum of other_income detail lines"
+      },
+      "period_comparability.v1": {
+        "label": "Period comparability",
+        "expression": "same period type, same accounting basis, no overlap; never annualised"
+      },
+      "reconciliation_check.v1": {
+        "label": "Reconciliation check",
+        "expression": "stated subtotal/total equals the value recomputed from detail lines (exact)"
+      },
+      "revenue_absolute_change.v1": {
+        "label": "Net revenue change",
+        "expression": "net_revenue(later) - net_revenue(earlier), comparable periods only"
+      },
+      "revenue_adjustments.v1": {
+        "label": "Revenue adjustments",
+        "expression": "sum of the absolute amounts of revenue_adjustment detail lines"
+      },
+      "revenue_percentage_change.v1": {
+        "label": "Net revenue change (%)",
+        "expression": "revenue_absolute_change / net_revenue(earlier) (earlier must be > 0)"
+      },
+      "tax_expense.v1": {
+        "label": "Tax expense",
+        "expression": "sum of tax detail lines"
+      },
+      "total_expenses.v1": {
+        "label": "Total expenses (before tax)",
+        "expression": "cost_of_goods_sold + operating_expenses + other_expenses (tax excluded)"
+      },
+      "total_revenue.v1": {
+        "label": "Total revenue (gross)",
+        "expression": "sum of revenue detail lines"
+      }
+    },
+    "lines": {
+      "L00002": {
+        "source_ref": "csv:row 2",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Product sales",
+        "subcategory": "Product sales",
+        "original_category": "Revenue",
+        "category": "revenue",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "80000.00",
+        "currency": "USD"
+      },
+      "L00003": {
+        "source_ref": "csv:row 3",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Service fees",
+        "subcategory": "Service fees",
+        "original_category": "Revenue",
+        "category": "revenue",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "20000.00",
+        "currency": "USD"
+      },
+      "L00004": {
+        "source_ref": "csv:row 4",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Total revenue",
+        "subcategory": null,
+        "original_category": "Revenue",
+        "category": "revenue",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "100000.00",
+        "currency": "USD"
+      },
+      "L00005": {
+        "source_ref": "csv:row 5",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Customer refunds",
+        "subcategory": "Refunds",
+        "original_category": "Refunds and returns",
+        "category": "revenue_adjustment",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "-3500.00",
+        "currency": "USD"
+      },
+      "L00006": {
+        "source_ref": "csv:row 6",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Promotional discounts",
+        "subcategory": "Discounts",
+        "original_category": "Discounts",
+        "category": "revenue_adjustment",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "-1500.00",
+        "currency": "USD"
+      },
+      "L00007": {
+        "source_ref": "csv:row 7",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Total revenue adjustments",
+        "subcategory": null,
+        "original_category": "Revenue adjustments",
+        "category": "revenue_adjustment",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "-5000.00",
+        "currency": "USD"
+      },
+      "L00008": {
+        "source_ref": "csv:row 8",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Net revenue",
+        "subcategory": null,
+        "original_category": "Net revenue",
+        "category": "net_revenue",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "95000.00",
+        "currency": "USD"
+      },
+      "L00009": {
+        "source_ref": "csv:row 9",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Materials and supplies",
+        "subcategory": "Materials and supplies",
+        "original_category": "Cost of goods sold",
+        "category": "cogs",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "22000.00",
+        "currency": "USD"
+      },
+      "L00010": {
+        "source_ref": "csv:row 10",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Fulfilment and shipping",
+        "subcategory": "Fulfilment and shipping",
+        "original_category": "Cost of goods sold",
+        "category": "cogs",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "13000.00",
+        "currency": "USD"
+      },
+      "L00011": {
+        "source_ref": "csv:row 11",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Total cost of goods sold",
+        "subcategory": null,
+        "original_category": "Cost of goods sold",
+        "category": "cogs",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "35000.00",
+        "currency": "USD"
+      },
+      "L00012": {
+        "source_ref": "csv:row 12",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Gross profit",
+        "subcategory": null,
+        "original_category": "Gross profit",
+        "category": "gross_profit",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "60000.00",
+        "currency": "USD"
+      },
+      "L00013": {
+        "source_ref": "csv:row 13",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Payroll",
+        "subcategory": "Payroll",
+        "original_category": "Operating expenses",
+        "category": "opex",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "15000.00",
+        "currency": "USD"
+      },
+      "L00014": {
+        "source_ref": "csv:row 14",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Office rent",
+        "subcategory": "Rent",
+        "original_category": "Operating expenses",
+        "category": "opex",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "6000.00",
+        "currency": "USD"
+      },
+      "L00015": {
+        "source_ref": "csv:row 15",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Software subscriptions",
+        "subcategory": "Software",
+        "original_category": "Operating expenses",
+        "category": "opex",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "3000.00",
+        "currency": "USD"
+      },
+      "L00016": {
+        "source_ref": "csv:row 16",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Advertising",
+        "subcategory": "Marketing",
+        "original_category": "Operating expenses",
+        "category": "opex",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "4000.00",
+        "currency": "USD"
+      },
+      "L00017": {
+        "source_ref": "csv:row 17",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Other operating expenses",
+        "subcategory": "Other operating",
+        "original_category": "Operating expenses",
+        "category": "opex",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "2000.00",
+        "currency": "USD"
+      },
+      "L00018": {
+        "source_ref": "csv:row 18",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Total operating expenses",
+        "subcategory": null,
+        "original_category": "Operating expenses",
+        "category": "opex",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "30000.00",
+        "currency": "USD"
+      },
+      "L00019": {
+        "source_ref": "csv:row 19",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Operating profit",
+        "subcategory": null,
+        "original_category": "Operating profit",
+        "category": "operating_profit",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "30000.00",
+        "currency": "USD"
+      },
+      "L00020": {
+        "source_ref": "csv:row 20",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Other income (none this year)",
+        "subcategory": null,
+        "original_category": "Other income",
+        "category": "other_income",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "explicit_zero",
+        "validation_status": "valid",
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "L00021": {
+        "source_ref": "csv:row 21",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Other expenses (none this year)",
+        "subcategory": null,
+        "original_category": "Other expenses",
+        "category": "other_expense",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "explicit_zero",
+        "validation_status": "valid",
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "L00022": {
+        "source_ref": "csv:row 22",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Income tax",
+        "subcategory": null,
+        "original_category": "Taxes",
+        "category": "tax",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "6000.00",
+        "currency": "USD"
+      },
+      "L00023": {
+        "source_ref": "csv:row 23",
+        "period_id": "P2023-01-01_2023-12-31",
+        "account": "Net income",
+        "subcategory": null,
+        "original_category": "Net income",
+        "category": "net_profit",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_total",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "24000.00",
+        "currency": "USD"
+      },
+      "L00024": {
+        "source_ref": "csv:row 24",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Product sales",
+        "subcategory": "Product sales",
+        "original_category": "Revenue",
+        "category": "revenue",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "90000.00",
+        "currency": "USD"
+      },
+      "L00025": {
+        "source_ref": "csv:row 25",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Service fees",
+        "subcategory": "Service fees",
+        "original_category": "Revenue",
+        "category": "revenue",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "25000.00",
+        "currency": "USD"
+      },
+      "L00026": {
+        "source_ref": "csv:row 26",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Total revenue",
+        "subcategory": null,
+        "original_category": "Revenue",
+        "category": "revenue",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "115000.00",
+        "currency": "USD"
+      },
+      "L00027": {
+        "source_ref": "csv:row 27",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Customer refunds",
+        "subcategory": "Refunds",
+        "original_category": "Refunds and returns",
+        "category": "revenue_adjustment",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "4000.00",
+        "currency": "USD"
+      },
+      "L00028": {
+        "source_ref": "csv:row 28",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Promotional discounts",
+        "subcategory": "Discounts",
+        "original_category": "Discounts",
+        "category": "revenue_adjustment",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "1500.00",
+        "currency": "USD"
+      },
+      "L00029": {
+        "source_ref": "csv:row 29",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Total revenue adjustments",
+        "subcategory": null,
+        "original_category": "Revenue adjustments",
+        "category": "revenue_adjustment",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "5500.00",
+        "currency": "USD"
+      },
+      "L00030": {
+        "source_ref": "csv:row 30",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Net revenue",
+        "subcategory": null,
+        "original_category": "Net revenue",
+        "category": "net_revenue",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "109500.00",
+        "currency": "USD"
+      },
+      "L00031": {
+        "source_ref": "csv:row 31",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Materials and supplies",
+        "subcategory": "Materials and supplies",
+        "original_category": "Cost of goods sold",
+        "category": "cogs",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "27000.00",
+        "currency": "USD"
+      },
+      "L00032": {
+        "source_ref": "csv:row 32",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Fulfilment and shipping",
+        "subcategory": "Fulfilment and shipping",
+        "original_category": "Cost of goods sold",
+        "category": "cogs",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "14500.00",
+        "currency": "USD"
+      },
+      "L00033": {
+        "source_ref": "csv:row 33",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Total cost of goods sold",
+        "subcategory": null,
+        "original_category": "Cost of goods sold",
+        "category": "cogs",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "41500.00",
+        "currency": "USD"
+      },
+      "L00034": {
+        "source_ref": "csv:row 34",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Gross profit",
+        "subcategory": null,
+        "original_category": "Gross profit",
+        "category": "gross_profit",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "68000.00",
+        "currency": "USD"
+      },
+      "L00035": {
+        "source_ref": "csv:row 35",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Payroll",
+        "subcategory": "Payroll",
+        "original_category": "Operating expenses",
+        "category": "opex",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "17000.00",
+        "currency": "USD"
+      },
+      "L00036": {
+        "source_ref": "csv:row 36",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Office rent",
+        "subcategory": "Rent",
+        "original_category": "Operating expenses",
+        "category": "opex",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "6000.00",
+        "currency": "USD"
+      },
+      "L00037": {
+        "source_ref": "csv:row 37",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Software subscriptions",
+        "subcategory": "Software",
+        "original_category": "Operating expenses",
+        "category": "opex",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "3500.00",
+        "currency": "USD"
+      },
+      "L00038": {
+        "source_ref": "csv:row 38",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Advertising",
+        "subcategory": "Marketing",
+        "original_category": "Operating expenses",
+        "category": "opex",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "5500.00",
+        "currency": "USD"
+      },
+      "L00039": {
+        "source_ref": "csv:row 39",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Other operating expenses",
+        "subcategory": "Other operating",
+        "original_category": "Operating expenses",
+        "category": "opex",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "2000.00",
+        "currency": "USD"
+      },
+      "L00040": {
+        "source_ref": "csv:row 40",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Total operating expenses",
+        "subcategory": null,
+        "original_category": "Operating expenses",
+        "category": "opex",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "34000.00",
+        "currency": "USD"
+      },
+      "L00041": {
+        "source_ref": "csv:row 41",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Operating profit",
+        "subcategory": null,
+        "original_category": "Operating profit",
+        "category": "operating_profit",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_subtotal",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "34000.00",
+        "currency": "USD"
+      },
+      "L00042": {
+        "source_ref": "csv:row 42",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Interest income",
+        "subcategory": null,
+        "original_category": "Other income",
+        "category": "other_income",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "500.00",
+        "currency": "USD"
+      },
+      "L00043": {
+        "source_ref": "csv:row 43",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Other expenses (none this year)",
+        "subcategory": null,
+        "original_category": "Other expenses",
+        "category": "other_expense",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "explicit_zero",
+        "validation_status": "valid",
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "L00044": {
+        "source_ref": "csv:row 44",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Income tax",
+        "subcategory": null,
+        "original_category": "Taxes",
+        "category": "tax",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "detail",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "7000.00",
+        "currency": "USD"
+      },
+      "L00045": {
+        "source_ref": "csv:row 45",
+        "period_id": "P2024-01-01_2024-12-31",
+        "account": "Net income",
+        "subcategory": null,
+        "original_category": "Net income",
+        "category": "net_profit",
+        "suggested_categories": [],
+        "mapping_status": "mapped",
+        "line_role": "stated_total",
+        "value_state": "present",
+        "validation_status": "valid",
+        "amount": "27500.00",
+        "currency": "USD"
+      }
+    },
+    "counts": {
+      "lines": 44,
+      "metrics": 89,
+      "metrics_ok": 89,
+      "findings": 12
+    }
+  },
+  "explanation": [
+    "Solwise calculated these results from the file you supplied using fixed formulas. No AI model was used and no external service was contacted.",
+    "All supported calculations are available for the periods in the file.",
+    "In 2023-01-01 to 2023-12-31, total revenue was $100,000.00 and revenue adjustments were $5,000.00, so net revenue was $95,000.00. Revenue is not profit.",
+    "In 2023-01-01 to 2023-12-31, gross profit (net revenue less cost of goods sold) was $60,000.00, a gross margin of 63.16% of net revenue.",
+    "In 2023-01-01 to 2023-12-31, operating profit (gross profit less operating expenses) was $30,000.00, an operating margin of 31.58% of net revenue.",
+    "In 2023-01-01 to 2023-12-31, net profit (operating profit plus other income, less other expenses and tax) was $24,000.00, a net margin of 25.26% of net revenue.",
+    "In 2023-01-01 to 2023-12-31, 8 stated subtotal or total line(s) in the file match the sum of their detail lines exactly.",
+    "In 2024-01-01 to 2024-12-31, total revenue was $115,000.00 and revenue adjustments were $5,500.00, so net revenue was $109,500.00. Revenue is not profit.",
+    "In 2024-01-01 to 2024-12-31, gross profit (net revenue less cost of goods sold) was $68,000.00, a gross margin of 62.10% of net revenue.",
+    "In 2024-01-01 to 2024-12-31, operating profit (gross profit less operating expenses) was $34,000.00, an operating margin of 31.05% of net revenue.",
+    "In 2024-01-01 to 2024-12-31, net profit (operating profit plus other income, less other expenses and tax) was $27,500.00, a net margin of 25.11% of net revenue.",
+    "In 2024-01-01 to 2024-12-31, 8 stated subtotal or total line(s) in the file match the sum of their detail lines exactly.",
+    "Net revenue went from $95,000.00 (2023-01-01 to 2023-12-31) to $109,500.00 (2024-01-01 to 2024-12-31), a change of +$14,500.00 (+15.26%).",
+    "Possible area to examine (not a verified cause): Between 2023-01-01 to 2023-12-31 and 2024-01-01 to 2024-12-31, the largest increase among expense groups was Materials and supplies (cogs): up $5,000.00 (from $22,000.00 to $27,000.00). The statement shows how much it changed, not why. What drove this group's cost may be worth examining; this is a hypothesis to check, not an established cause.",
+    "These figures describe the statement you supplied. Solwise has not audited them or confirmed that they are complete or authentic, and a calculation does not explain why a number changed."
+  ],
+  "limitations": [
+    "Input is a single-entity CSV profit-and-loss statement in USD. XLSX, other currencies and currency conversion are not supported.",
+    "Stated subtotals and totals must reconcile exactly. Statements rounded to declared units are not yet supported.",
+    "Values are owner-supplied and unaudited. Solwise has not confirmed them with the owner or an accountant, and cannot tell whether the records are complete or authentic.",
+    "Storage, encryption, retention and owner confirmation are not part of this engine.",
+    "Results describe what the statement shows. They do not explain why a number changed."
+  ]
+}

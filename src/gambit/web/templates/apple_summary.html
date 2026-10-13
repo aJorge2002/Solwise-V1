@@ -1,0 +1,63 @@
+{% extends "_public_base.html" %}
+{% from "_apple.html" import source_link, tier, apple_fine %}
+{% block title %}Apple summary: FY2025 vs FY2024 &middot; Solwise{% endblock %}
+{% block description %}{{ summary.headline }} Every figure is from Apple's Form 10-K.{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='apple.css') }}">{% endblock %}
+{% block body_class %} pub-story{% endblock %}
+
+{% block content %}
+<section class="sum-hero" aria-labelledby="sum-title">
+  <div class="wrap-pub">
+    <p class="story-badge"><span class="story-badge-dot" aria-hidden="true"></span>Apple Historical Financial Demo &middot; Summary</p>
+    <h1 id="sum-title" class="sum-title">{{ summary.headline }}</h1>
+    <p class="sum-lead">{{ summary.lead }}</p>
+    <dl class="akpis akpis-3">
+      {% for k in summary.kpis %}
+      <div class="akpi">
+        <dt>{{ k.label }}, FY2025</dt>
+        <dd><span class="akpi-value">{{ k.value }}</span><span class="akpi-change{% if k.down %} is-down{% endif %}">{{ k.change }}<span class="sr-only"> from {{ k.before }}</span></span></dd>
+      </div>
+      {% endfor %}
+    </dl>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="findings-title">
+  <div class="wrap-pub">
+    <h2 id="findings-title" class="band-title">What the figures show</h2>
+    <ol class="sum-findings">
+      {% for f in summary.findings %}
+      <li class="finding-card">
+        {{ tier(f.tier) }}
+        <h3>{{ f.title }}</h3>
+        <p>{{ f.text }}</p>
+        <p class="finding-src">Source: {{ source_link(f.cite) }}</p>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+
+<section class="band band-alt" aria-labelledby="limits-title">
+  <div class="wrap-pub">
+    <h2 id="limits-title" class="band-title">What they can't tell us</h2>
+    <ul class="limits">
+      {% for item in summary.unsupported %}<li>{{ tier('open') }}<span>{{ item }}</span></li>{% endfor %}
+    </ul>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="next-title">
+  <div class="wrap-pub next-grid">
+    <h2 id="next-title" class="band-title">Go further</h2>
+    <div class="next-actions">
+      <a class="btn btn-hero" href="{{ url_for('apple_dashboard') }}">Open the dashboard</a>
+      <a class="btn btn-secondary" href="{{ url_for('apple_demo') }}">Walk through again</a>
+      {% if auth_on and not nav_user %}<a class="btn btn-secondary" href="{{ url_for('login') }}">Sign in</a>
+      {% else %}<a class="btn btn-secondary" href="{{ url_for('welcome') }}">Find your starting point</a>{% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block footer_fine %}{{ apple_fine() }}{% endblock %}

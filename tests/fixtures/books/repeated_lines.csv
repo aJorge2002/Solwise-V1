@@ -1,0 +1,13 @@
+period_start,period_end,account,category,subcategory,amount,currency,unit_scale,line_role,accounting_basis
+2024-01-01,2024-12-31,Sales,Revenue,Sales,"40,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Refunds,Revenue adjustments,Refunds,0.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Hosting,Cost of goods sold,Hosting,"5,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Software subscription,Operating expenses,Software,300.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Software subscription,Operating expenses,Software,300.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Software subscription,Operating expenses,Software,450.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Payroll,Operating expenses,Payroll,"10,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Total operating expenses,Operating expenses,,"11,050.00",USD,1,stated_subtotal,accrual
+2024-01-01,2024-12-31,Other income (none),Other income,,0.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Other expenses (none),Other expenses,,0.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Income tax,Taxes,,"1,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Net income,Net income,,"22,950.00",USD,1,stated_total,accrual

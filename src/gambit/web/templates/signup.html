@@ -1,0 +1,35 @@
+{% extends "_public_base.html" %}
+{% block title %}Create account &middot; Solwise{% endblock %}
+
+{% block content %}
+<section class="auth" aria-labelledby="signup-title">
+  <div class="auth-card">
+    <h1 id="signup-title" class="auth-title">Create an account</h1>
+    <p class="auth-lead">You'll confirm your email before you sign in.</p>
+
+    {% if error %}
+    <div class="alert alert-error" role="alert" id="signup-error">
+      <span class="alert-icon" aria-hidden="true">!</span>
+      <div>{{ error }}</div>
+    </div>
+    {% endif %}
+
+    <form class="auth-form" method="post" action="{{ url_for('signup_submit') }}" autocomplete="on">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" value="{{ email }}" maxlength="254"
+               autocomplete="email" required aria-describedby="{% if error %}signup-error {% endif %}signup-help">
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" minlength="8" maxlength="200"
+               autocomplete="new-password" required aria-describedby="signup-help">
+        <p class="hint" id="signup-help">At least 8 characters.</p>
+      </div>
+      <button class="btn btn-hero btn-wide" type="submit">Create account</button>
+    </form>
+    <p class="auth-alt">Already registered? <a href="{{ url_for('login') }}">Sign in</a></p>
+  </div>
+</section>
+{% endblock %}

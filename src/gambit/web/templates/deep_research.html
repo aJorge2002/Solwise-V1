@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% set status_text = {
+  'completed': 'Completed', 'stopped_at_limit': 'Stopped at a limit', 'insufficient_evidence': 'Insufficient evidence',
+  'failed': 'Did not complete'} %}
+{% block title %}Deep research &middot; Solwise{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Deep research &middot; preliminary &middot; private to your account</p>
+    <h1>Research a company question</h1>
+    <p class="lead">Choose a saved business and ask one question. Solwise reads up to 3 pages of the business's own website, makes one AI analysis request and keeps only statements whose quotes appear on the pages it read. This investigates what the company's website says; it is not independent research about the business.</p>
+  </div>
+</section>
+
+<section class="wrap section" aria-labelledby="dr-form-title">
+  <h2 id="dr-form-title" class="block-title">New question</h2>
+  {% if error %}
+  <div class="alert alert-error" role="alert"><span class="alert-icon" aria-hidden="true">!</span>
+    <div><strong>Research did not start.</strong> {{ error }}</div></div>
+  {% endif %}
+  {% if candidates %}
+  <div class="card signals"><p>Several saved businesses match. Choose one:</p>
+    <ul class="plain-list">{% for c in candidates %}<li>{{ c.name }}{% if c.location %} &middot; {{ c.location }}{% endif %}{% if c.website_url %} &middot; {{ c.website_url }}{% endif %}</li>{% endfor %}</ul></div>
+  {% endif %}
+  <form class="card signals research-form" method="post" action="{{ url_for('deep_research_start') }}" data-busy-form>
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label for="dr-company">Company (saved businesses)</label>
+    <select id="dr-company" name="business_id" required>
+      <option value="">Choose a business</option>
+      {% for b in businesses %}<option value="{{ b.business_id }}"{% if form and form.business_id == b.business_id %} selected{% endif %}>{{ b.name }}{% if b.location %} &middot; {{ b.location }}{% endif %}{% if not b.website_url %} (no website known){% endif %}</option>{% endfor %}
+    </select>
+    <label for="dr-question">Research question</label>
+    <textarea id="dr-question" name="question" rows="3" minlength="10" maxlength="400" required placeholder="For example: What public evidence describes demand for their evening classes?">{{ form.question if form else '' }}</textarea>
+    <p class="hint">Uses one Groq request. Your question, the business's public details and the text of the pages read are sent to Groq; do not include private information in the question. Nothing runs until you press the button, and a repeated question within 24 hours reuses your earlier report.</p>
+    <button class="btn" type="submit"><span class="btn-label">Run deep research</span><span class="spinner" aria-hidden="true"></span></button>
+  </form>
+</section>
+
+<section class="wrap section" aria-labelledby="dr-list-title">
+  <h2 id="dr-list-title" class="block-title">Your reports</h2>
+  {% if reports %}
+  <ul class="plain-list">
+    {% for r in reports %}
+    <li><a href="{{ url_for('deep_research_report', report_id=r.report_id) }}">{{ r.company.name }}: {{ r.question }}</a>
+      <span class="quiet">&middot; {{ status_text.get(r.status, r.status) }} &middot; {{ r.created_at[:16].replace('T', ' ') }}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="quiet">No deep research reports yet.</p>{% endif %}
+</section>
+{% endblock %}

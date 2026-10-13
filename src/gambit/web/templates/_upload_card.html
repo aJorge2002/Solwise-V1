@@ -1,0 +1,14 @@
+{# M5.2: the upload form, shared by the dashboard and /financials. The file is held for its owner while they check it. #}
+<form class="card signals fin-form" method="post" action="{{ url_for('financials_upload') }}" enctype="multipart/form-data" data-busy-form aria-labelledby="upload-title">
+  <h2 id="upload-title" class="block-title">Upload your profit and loss or sales file</h2>
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="return_to" value="{{ return_to }}">
+  {% if business %}<input type="hidden" name="business_id" value="{{ business.business_id }}">{% endif %}
+  <label for="fin-file">File (CSV or Excel)</label>
+  <input id="fin-file" type="file" name="file" multiple accept=".csv,.tsv,.xlsx,.pdf,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+  <p class="hint">You can choose up to 5 files at once; each is checked on its own. A profit and loss from QuickBooks, Xero or a spreadsheet (up to {{ max_mb }} MB), or a sales export from Square, Toast, QuickBooks or any system (up to 20 MB). A balance sheet works too, and text PDFs of a profit and loss or balance sheet. <a href="{{ url_for('financials_template') }}">Download a profit-and-loss template</a> &middot; <a href="{{ url_for('accepted_files') }}">What can I upload?</a></p>
+  <label for="fin-label">Business name (optional)</label>
+  <input id="fin-label" type="text" name="business_label" maxlength="80" autocomplete="off" value="{% if business %}{{ business.name }}{% else %}{{ prefill or '' }}{% endif %}">
+  <button class="btn" type="submit"><span class="btn-label">Upload and check</span><span class="spinner" aria-hidden="true"></span></button>
+  <p class="hint">Your file is held for up to 15 minutes while you check it, then deleted. Only the results are saved.</p>
+</form>

@@ -1,0 +1,97 @@
+{# D4: ask about this report. A plain form (post, redirect, get), so it works without JavaScript; the existing busy
+   button script only stops a double submit. Every answer was checked by Solwise: each figure in it matches a calculated
+   figure it cites, and "Figures used" is built by Solwise, not by the AI. All text is escaped; nothing is marked safe. #}
+{% import "_glossary.html" as gl %}
+<section id="chat" class="fin-chat" aria-labelledby="chat-title">
+  <h2 id="chat-title" class="block-title">Ask about this report <span class="tag tag-ai">AI-generated</span></h2>
+  <div class="card signals fin-chat-card">
+    {% if not chat.available %}
+    <p class="quiet">{{ chat.reason }}</p>
+    {% else %}
+    {% if notice and notice.kind == 'chat' %}<div class="alert alert-warn" role="status"><div>{{ notice.message }}</div></div>{% endif %}
+    {% if chat.error %}<div class="alert alert-warn" role="status"><div>{{ chat.error }}</div></div>{% endif %}
+    <p class="hint">Answers use only this report's calculated figures. Solwise checks every figure in an answer against them, and a possible reason is never presented as proven.</p>
+    {% if chat.sales %}<p class="quiet">{{ chat.sales.note }}</p>{% endif %}
+
+    {% if chat.exchanges %}
+    <ol class="fin-chat-list">
+      {% for x in chat.exchanges %}{% set a = x.answer %}
+      <li class="fin-chat-item">
+        <p class="fin-chat-q"><span class="quiet">You asked:</span> {{ x.question }}</p>
+        <div class="fin-chat-a"{% if loop.last %} id="chat-latest" tabindex="-1"{% endif %}>
+          {% if a.lead %}<p class="fin-chat-lead">{{ a.lead }}</p>{% endif %}
+          {% if a.status == 'out_of_scope' %}
+            {% if chat.starters %}<p class="quiet">You could ask:</p>
+            <ul class="plain-list fin-chat-suggest">{% for q in chat.starters %}<li>{{ q }}</li>{% endfor %}</ul>{% endif %}
+          {% else %}
+            {% for s in a.sentences %}
+            <p class="fin-chat-sentence">{% if s.reason %}<span class="tag tag-ai">Possible reason, not proven</span> {% endif %}{{ s.text }}</p>
+            {% endfor %}
+            {% if a.figures %}
+            <details class="fin-chat-figures">
+              <summary>Figures used</summary>
+              <div class="fin-table" role="region" tabindex="0" aria-label="Figures used: scrolls sideways on a narrow screen"><table>
+                <thead><tr><th scope="col">Figure</th><th scope="col">Period</th><th scope="col">Value</th><th scope="col">How calculated</th></tr></thead>
+                <tbody>{% for f in a.figures %}<tr><th scope="row">{{ gl.term(f.label) }}{% if f.subject %} &middot; {{ f.subject }}{% endif %}</th><td>{{ f.period }}</td><td class="num">{{ f.value }}</td><td>{% if f.how %}{{ f.how }} {% endif %}{% if f.formula %}<span class="quiet">Formula: {{ f.formula }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+              </table></div>
+            </details>
+            {% endif %}
+            {% if a.uncertain %}
+            <p class="fin-chat-label">What is uncertain</p>
+            <ul class="plain-list fin-chat-uncertain">{% for u in a.uncertain %}<li>{{ u }}</li>{% endfor %}</ul>
+            {% endif %}
+            {% if a.next_step and a.next_step.kind == 'upload' %}
+            <p class="fin-chat-next"><span class="fin-chat-label">What would help:</span> {{ a.next_step.text }} <a class="plain-link" href="{{ url_for('workspace') }}">Upload a file</a></p>
+            {% elif a.next_step and a.next_step.kind == 'question' %}
+              {% if loop.last and ai_available %}
+              <form method="post" action="{{ url_for('financial_chat', report_id=report_id) }}#chat" class="fin-chat-next" data-busy-form>
+                <input type="hidden" name="csrf" value="{{ csrf_token }}">
+                <span class="fin-chat-label">You could ask next:</span>
+                <button class="btn btn-secondary btn-small" type="submit" name="suggested" value="{{ a.next_step.text }}">{{ a.next_step.text }}</button>
+              </form>
+              {% else %}<p class="fin-chat-next quiet">Suggested next question: {{ a.next_step.text }}</p>{% endif %}
+            {% endif %}
+            {% if a.dropped %}<p class="hint">{{ a.dropped }} sentence{{ '' if a.dropped == 1 else 's' }} removed because {{ 'it' if a.dropped == 1 else 'they' }} did not match the calculations.</p>{% endif %}
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+
+    {% if ai_available %}
+    <form method="post" action="{{ url_for('financial_chat', report_id=report_id) }}#chat" class="fin-chat-form" data-busy-form>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label class="fin-chat-label" for="chat-question">Ask about this report</label>
+      <textarea id="chat-question" name="question" rows="3" maxlength="{{ chat.max_chars }}" aria-describedby="chat-hint">{{ chat.draft }}</textarea>
+      <p class="hint" id="chat-hint">Up to {{ chat.max_chars }} characters. Answers use only this report's calculated figures.</p>
+      {% if chat.sales and chat.sales.usable %}
+      <input type="hidden" name="sales_offered" value="1">
+      <label class="check"><input type="checkbox" name="use_sales" value="1" checked> Use my sales upload</label>
+      {% endif %}
+      {% if chat.consent_needed %}
+      <label class="check"><input type="checkbox" name="ai_consent" value="1"> Send the calculated results and my question to Groq, an AI provider, for an answer.</label>
+      <p class="hint">Asked once per conversation. Never your file, a text cell, a customer name or your email. Each question uses one credit.</p>
+      {% endif %}
+      <button class="btn" type="submit"><span class="btn-label">Ask</span><span class="spinner" aria-hidden="true"></span></button>
+      {% if chat.starters %}
+      <p class="fin-chat-label" id="chat-starters-title">Or ask one of these</p>
+      <ul class="fin-chat-starters" aria-labelledby="chat-starters-title">
+        {% for q in chat.starters %}<li><button class="btn btn-secondary btn-small" type="submit" name="starter" value="{{ loop.index0 }}">{{ q }}</button></li>{% endfor %}
+      </ul>
+      {% endif %}
+    </form>
+    {% else %}
+    <p class="quiet">AI questions are not available right now. The calculations are unaffected.</p>
+    {% endif %}
+    {% if chat.exchanges %}
+    <form method="post" action="{{ url_for('financial_chat_clear', report_id=report_id) }}" class="fin-chat-clear">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button class="btn btn-secondary btn-small" type="submit">Clear conversation</button>
+      <span class="quiet-inline">Solwise keeps your last 20 questions and answers for this report until you clear them or delete the report.</span>
+    </form>
+    {% endif %}
+    <p class="quiet">AI questions and explanations used: {{ credits_used }} of {{ credits_limit }}.</p>
+    {% endif %}
+  </div>
+</section>

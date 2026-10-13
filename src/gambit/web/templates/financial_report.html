@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% set status_text = {'complete': 'Complete', 'partial': 'Partial: some figures could not be calculated'} %}
+{% block title %}{{ d.business_label if d.business_label != 'Unnamed business' else 'Financial analysis' }} &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
+{% import "_glossary.html" as gl %}
+
+{% macro delete_form(scope, label, help) %}
+<form class="fin-delete" method="post" action="{{ url_for('financial_delete', report_id=report_id) }}">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="scope" value="{{ scope }}">
+  <button class="btn btn-secondary btn-small" type="submit">{{ label }}</button> <span class="quiet-inline">{{ help }}</span>
+</form>
+{% endmacro %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">Upload a newer statement</a></p>
+    <p class="eyebrow">Financial analysis &middot; private to your account &middot; {{ status_text.get(d.status, d.status) }}</p>
+    <h1>{{ d.business_label }}</h1>
+    <p class="lead">Calculated from the file you supplied, using fixed formulas. &ldquo;Verified&rdquo; here means parsed, checked and calculated; it is not audited and does not show that the records are complete. The latest period is {{ d.latest_period or 'not available' }}.</p>
+  </div>
+</section>
+
+<div class="wrap fin-page">
+  {% if business %}<p class="quiet"><a class="plain-link" href="{{ url_for('financials', business_id=business.business_id) }}">&larr; Financial analyses for {{ business.name }}</a> &middot; <a class="plain-link" href="{{ url_for('research_view', business_id=business.business_id) }}">Research page</a> &middot; <a class="plain-link" href="{{ url_for('business_diagnosis', business_id=business.business_id) }}">Business diagnosis</a></p>{% endif %}
+  <section class="card check-status check-status-ready report-ready" aria-labelledby="report-ready-title">
+    <h2 id="report-ready-title" class="check-status-title">Your financial report is ready</h2>
+    <p>We analysed {{ d.span or "your statement" }}.{% if d.findings %} The most important findings are below.{% endif %}{% if d.status != 'complete' %} Some figures could not be calculated; the reasons are under Missing information.{% endif %}</p>
+    <div class="check-file-actions">
+      <a class="btn btn-small" href="{{ url_for('areas', report=report_id) }}">See your six areas</a>
+      <a class="btn btn-secondary btn-small" href="#fin-findings-title">What we found</a>
+      <a class="btn btn-secondary btn-small" href="#chat">Ask about this report</a>
+      <a class="btn btn-secondary btn-small" href="{{ url_for('workspace') }}">Upload another file</a>
+    </div>
+  </section>
+  {% if notice and notice.kind == 'info' %}<div class="alert alert-ok" role="status"><div>{{ notice.message }}</div></div>{% endif %}
+  {% if d.status != 'complete' %}
+  <div class="alert alert-warn" role="status"><div><strong>Some figures are not available.</strong> They are shown as &ldquo;Not available&rdquo; with the reason, never as zero. See Missing information below.</div></div>
+  {% endif %}
+
+  <p class="quiet fin-units"><span class="tag tag-rule">Reporting units</span> {{ d.units.text }}</p>
+
+  <section aria-labelledby="fin-kpi-title">
+    <h2 id="fin-kpi-title" class="block-title">Summary <span class="quiet">{{ d.latest_period }}</span></h2>
+    <div class="kpi-strip fin-kpis">
+      {% for card in d.kpis %}
+      <div class="kpi">
+        <div class="kpi-label">{{ gl.term(card.label) }}</div>
+        {% if card.available %}<div class="kpi-value">{{ card.display }}</div>{% if card.change %}<span class="kpi-sub">{{ card.change }}</span>{% endif %}
+        {% else %}<div class="kpi-missing">Not available</div><span class="kpi-sub">{{ card.reason }}</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% include "_chat_panel.html" %}
+
+  {% if d.status != 'complete' and d.known_figures %}
+  <section aria-labelledby="fin-known-title">
+    <h2 id="fin-known-title" class="block-title">Figures Solwise could calculate</h2>
+    <p class="quiet">Some summary figures above are not available. These amounts could still be calculated from the rows you gave, using the formulas shown. Nothing that is missing is counted as zero.</p>
+    <div class="card fin-chart-card fin-known"><div class="fin-table" role="region" tabindex="0" aria-label="Table: scrolls sideways on a narrow screen"><table>
+      <thead><tr><th scope="col">Figure</th><th scope="col">Period</th><th scope="col">Value</th><th scope="col">Formula</th><th scope="col">Source rows</th></tr></thead>
+      <tbody>{% for k in d.known_figures %}<tr><th scope="row">{{ gl.term(k.label) }}{% if k.subject %} &middot; {{ k.subject }}{% endif %}<br><span class="fin-cite">{{ k.metric_id }}</span></th><td>{{ k.period }}</td><td class="num">{{ k.value }}</td><td>{{ k.formula }}</td><td>{% for s in k.sources %}{{ s.source_ref }} ({{ s.account }}, {{ s.amount }}){{ ', ' if not loop.last }}{% endfor %}</td></tr>{% endfor %}</tbody>
+    </table></div></div>
+  </section>
+  {% endif %}
+
+  {% if d.period_chart %}
+  <section class="fin-grid" aria-label="Charts">
+    <div class="card fin-chart-card">
+      <h2 class="block-title">Revenue, expenses and profit by period</h2>
+      {% set c = d.period_chart %}
+      <svg class="fin-chart" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="Net revenue, total expenses and net profit for each period. The same figures are in the table below the chart.">
+        <line class="fin-axis" x1="0" x2="{{ c.width }}" y1="{{ c.baseline }}" y2="{{ c.baseline }}"/>
+        {% for group in c.groups %}
+        {% for b in group.bars %}<rect class="fin-bar fin-bar-{{ b.css }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"><title>{{ b.series }}, {{ b.period }}: {{ b.display }}</title></rect>{% endfor %}
+        <text class="fin-tick" x="{{ group.center }}" y="{{ c.height - 14 }}" text-anchor="middle">{{ group.short }}</text>
+        {% endfor %}
+      </svg>
+      <ul class="fin-legend">{% for name, css in c.series %}<li><span class="fin-swatch fin-bar-{{ css }}" aria-hidden="true"></span>{{ name }}</li>{% endfor %}</ul>
+      <details class="fin-table">
+        <summary>View the chart as a table</summary>
+        <table><thead><tr>{% for h in c.table.header %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for row in c.table.rows %}<tr>{% for cell in row %}{% if loop.first %}<th scope="row">{{ cell }}</th>{% else %}<td class="num">{{ cell }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody></table>
+      </details>
+    </div>
+    <div class="card fin-chart-card">
+      <h2 class="block-title">Where the money went <span class="quiet">{{ d.expense_chart.period }}</span></h2>
+      {% if d.expense_chart.groups %}
+      <ul class="fin-hbars">
+        {% for g in d.expense_chart.groups %}
+        <li><div class="fin-hbar-head"><span>{{ g.label }}</span><span class="num">{{ g.display }}{% if g.share %} <span class="quiet">&middot; {{ g.share }} of expenses</span>{% endif %}</span></div>
+          <div class="fin-hbar" role="presentation"><span style="width: {{ g.percent_width }}%"></span></div></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="quiet">No expense categories with a calculated total.</p>{% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section aria-labelledby="fin-ai-title" class="fin-ai">
+    <h2 id="fin-ai-title" class="block-title">AI explanation <span class="tag tag-ai">AI-generated</span></h2>
+    {% if d.interpretation %}
+    <div class="card signals">
+      {% if d.interpretation.summary %}<p class="fin-ai-summary">{{ d.interpretation.summary }}</p>{% endif %}
+      <ul class="fin-ai-items">
+        {% for item in d.interpretation['items'] %}
+        <li>
+          <span class="tag {{ 'tag-rule' if item.certainty == 'calculated' else 'tag-ai' }}">{{ 'Calculated' if item.certainty == 'calculated' else 'Hypothesis to check' }}</span>
+          <span class="tag">{{ item.kind|capitalize }}</span>
+          <p>{{ item.text }}</p>
+          <p class="quiet fin-based-on">Based on: {% for cite in item.cites %}{{ cite.label }}{{ ', ' if not loop.last }}{% endfor %}</p>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="hint">Written by an AI from the calculations on this page and checked by Solwise: every figure matches the calculations it cites. Recommendations and explanations are hypotheses to check, not established causes, and the AI had no information beyond this statement.{% if d.interpretation.rejected_items %} {{ d.interpretation.rejected_items }} statement{{ '' if d.interpretation.rejected_items == 1 else 's' }} removed because they did not match the calculations.{% endif %}</p>
+    </div>
+    {% else %}
+    <div class="card signals">
+      {% if notice and notice.kind == 'ai' %}<div class="alert alert-warn" role="status"><div>{{ notice.message }}</div></div>{% endif %}
+      <p>The calculations above stand on their own. An AI can add a plain-language explanation of them.</p>
+      {% if ai_available %}
+      <form method="post" action="{{ url_for('financial_explain', report_id=report_id) }}" data-busy-form>
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <label class="check"><input type="checkbox" name="ai_consent" value="1"> Send the calculated results to Groq, an AI provider, for a written explanation.</label>
+        <p class="hint">Your uploaded file is never sent to the AI, and it was deleted when this analysis was saved. Only calculated totals and ratios, the names of your expense categories and a list of what is missing are sent, under Groq's terms. This uses one credit.</p>
+        <button class="btn" type="submit"><span class="btn-label">Generate AI explanation</span><span class="spinner" aria-hidden="true"></span></button>
+      </form>
+      {% else %}<p class="quiet">AI explanations are not available at the moment. The calculations are unaffected.</p>{% endif %}
+    </div>
+    {% endif %}
+    <p class="quiet">AI explanations used: {{ credits_used }} of {{ credits_limit }}.</p>
+  </section>
+
+  <section aria-labelledby="fin-findings-title">
+    <h2 id="fin-findings-title" class="block-title">Findings, most important first</h2>
+    <ol class="fin-findings">
+      {% for f in d.findings %}
+      <li class="card fin-finding">
+        <div class="fin-finding-head">
+          <span class="tag {{ 'tag-ai' if f.kind in ('pattern', 'HYPOTHESIS') else 'tag-page' }}">{{ f.class_label }}</span>
+          {% if f.severity %}<span class="tag fin-sev-{{ f.severity }}">{{ f.severity|capitalize }} priority</span>{% endif %}
+        </div>
+        <dl class="fin-parts">
+          <dt>Finding</dt><dd><p class="fin-finding-text">{{ f.text }}</p></dd>
+          <dt>Evidence</dt><dd>
+          {% if f.calculations or f.evidence %}
+          <details class="fin-evidence">
+            <summary>Evidence and calculation</summary>
+            {% if f.calculations %}
+            <table><caption class="quiet">Calculations</caption><thead><tr><th scope="col">Figure</th><th scope="col">Period</th><th scope="col">Value</th><th scope="col">Formula</th></tr></thead>
+              <tbody>{% for c in f.calculations %}<tr><th scope="row">{{ gl.term(c.label) }}{% if c.subject %} &middot; {{ c.subject }}{% endif %}</th><td>{{ c.period }}</td><td class="num">{{ c.value }}</td><td>{{ c.formula }}</td></tr>{% endfor %}</tbody></table>
+            {% endif %}
+            {% if f.evidence %}
+            <table><caption class="quiet">Rows in your file</caption><thead><tr><th scope="col">In your file</th><th scope="col">Account</th><th scope="col">Category</th><th scope="col">Amount</th></tr></thead>
+              <tbody>{% for e in f.evidence %}<tr><th scope="row">{{ e.source_ref }}</th><td>{{ e.account }}</td><td>{{ e.category }}</td><td class="num">{{ e.amount }}</td></tr>{% endfor %}</tbody></table>
+            {% endif %}
+          </details>
+          {% else %}<p class="quiet fin-note">{{ f.evidence_note }}</p>{% endif %}
+          </dd>
+          <dt>Business impact</dt><dd><p class="fin-part">{{ f.impact.text }}</p></dd>
+          <dt>Next action</dt><dd><p class="fin-part">{{ f.next_action }}</p></dd>
+          <dt>Uncertainty and limits</dt><dd><p class="quiet fin-note">{{ f.uncertainty }}</p></dd>
+        </dl>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  {% if d.warnings %}
+  <section aria-labelledby="fin-missing-title">
+    <h2 id="fin-missing-title" class="block-title">Missing information and notes</h2>
+    <ul class="plain-list fin-warnings">
+      {% for w in d.warnings %}<li><span class="tag {{ 'tag-ai' if w.level == 'missing' else 'tag-rule' }}">{{ {'missing': 'Missing', 'warning': 'Warning', 'info': 'Note'}.get(w.level, w.level) }}</span> {{ w.text }}</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if d.glossary %}
+  <section aria-labelledby="fin-words-title">
+    <h2 id="fin-words-title" class="block-title">What these words mean</h2>
+    <div class="card signals">
+      <p class="quiet">Plain-English meanings of the terms on this page. Fixed text written by Solwise, not by an AI. You can also tap a dotted term above.</p>
+      <dl class="fin-glossary">{% for g in d.glossary %}<dt>{{ g.term }}</dt><dd>{{ g.text }}</dd>{% endfor %}</dl>
+    </div>
+  </section>
+  {% endif %}
+
+  <section aria-labelledby="fin-basis-title">
+    <h2 id="fin-basis-title" class="block-title">How this was made</h2>
+    <div class="card signals">
+      <ul class="plain-list">{% for line in d.explanation %}<li>{{ line }}</li>{% endfor %}</ul>
+      <h3>Limits</h3>
+      <ul class="plain-list">{% for line in d.limitations %}<li>{{ line }}</li>{% endfor %}</ul>
+      <h3>Periods read</h3>
+      <ul class="plain-list">{% for p in d.periods %}<li>{{ p.label }} &middot; {{ p.type }} &middot; basis {{ p.basis }} &middot; {{ p.status }}{% if p.blocked_by %} ({{ p.blocked_by|join(', ') }}){% endif %}</li>{% endfor %}</ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="fin-manage-title">
+    <h2 id="fin-manage-title" class="block-title">Your data</h2>
+    <div class="card signals">
+      <p>This analysis is saved in your account only. Solwise does not keep the file you uploaded.</p>
+      <details class="fin-manage">
+        <summary>Delete this analysis</summary>
+        {{ delete_form('all', 'Delete report and analysis', 'Removes the saved analysis, its evidence and any AI explanation. The record of AI spend, which holds no financial content, is kept.') }}
+        {{ delete_form('original', 'Delete original file only', 'Solwise stores no original, so this changes nothing; it is here so the choice is explicit.') }}
+      </details>
+      <p><a class="plain-link" href="{{ url_for('financials') }}">&larr; All analyses and upload</a></p>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "_public_base.html" %}
+{% from "_macros.html" import steps_bar %}
+{% block title %}Is this your business? &middot; Solwise{% endblock %}
+
+{% block content %}
+<div class="wrap">
+  <section class="flow" aria-labelledby="flow-title">
+    {{ steps_bar(3) }}
+    <h1 id="flow-title">We found a business that may be yours.</h1>
+    <p class="lead">Check that these public details describe your business.</p>
+    <dl class="card facts">
+      <div><dt>Name</dt><dd>{{ business.name }}</dd></div>
+      <div><dt>Industry</dt><dd>{{ business.industry or 'Not listed' }}</dd></div>
+      <div><dt>Location</dt><dd>{{ business.location or 'Address not listed' }}</dd></div>
+      <div><dt>Website</dt><dd>{% if business.website_url %}<a href="{{ business.website_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ business.domain or business.website_url }}</a>{% else %}None saved{% endif %}<br><span class="quiet">{{ website_status }}</span></dd></div>
+      {% if business.source_url %}<div><dt>Public source</dt><dd><a href="{{ business.source_url }}" target="_blank" rel="noopener noreferrer">OpenStreetMap listing</a></dd></div>{% endif %}
+    </dl>
+    <div class="callout">
+      <p>Choosing this business tells Solwise which record to look at. It does not prove that you own it, and Solwise cannot verify who you are.</p>
+    </div>
+    <h2 class="block-title">Is this your business?</h2>
+    <div class="actions">
+      <a class="btn" href="{{ mode_url('owner_goals', business_id=business.business_id, name=name, location=location) }}">Yes, continue</a>
+      <a class="btn btn-secondary" href="{{ mode_url('owner_start', name=name, location=location) }}">No, search again</a>
+      <a class="btn btn-link" href="{{ mode_url('owner_not_found', name=name, location=location) }}">I can't find my business</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

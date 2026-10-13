@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{% if business %}Financial analysis &middot; {{ business.name }}{% else %}Financial analysis{% endif %} &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    {% if business %}
+    <p class="eyebrow">Financial analysis &middot; private to your account</p>
+    <h1>Financial analysis for {{ business.name }}</h1>
+    <p class="lead">Upload this business's profit-and-loss statement. The result is saved in your account, linked to this business, and no one else can see it. Choosing a business here does not show that you own it or give you access to its private records. Nothing is estimated or filled in: a figure the file does not support is shown as unavailable.</p>
+    <p class="quiet"><a class="plain-link" href="{{ url_for('research_view', business_id=business.business_id) }}">&larr; Back to {{ business.name }}</a> &middot; <a class="plain-link" href="{{ url_for('financials') }}">All your analyses</a> &middot; <a class="plain-link" href="{{ url_for('business_diagnosis', business_id=business.business_id) }}">Business diagnosis</a></p>
+    {% else %}
+    <p class="eyebrow">Financial analysis &middot; private to your account</p>
+    <h1>Analyze your financial statement</h1>
+    <p class="lead">Upload a profit-and-loss statement. Solwise calculates revenue, expenses, profit and margins with fixed formulas, points out what changed, and keeps the result private to your account. Nothing is estimated or filled in: a figure the file does not support is shown as unavailable.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="wrap section" aria-label="Upload">
+  {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice.message }}</div></div>{% endif %}
+  {% include "_upload_problem.html" %}
+  {% with return_to="financials", prefill=None %}{% include "_upload_card.html" %}{% endwith %}
+</section>
+
+<section class="wrap section" aria-labelledby="fin-list-title">
+  <h2 id="fin-list-title" class="block-title">{% if business %}Analyses for this business{% else %}Your analyses{% endif %}</h2>
+  {% if reports %}
+  <ul class="plain-list fin-history">
+    {% for r in reports %}
+    <li><a href="{{ url_for('financial_report', report_id=r.report_id) }}">{{ r.business_label or 'Untitled analysis' }}</a>
+      <span class="quiet">&middot; {{ r.result_status }} &middot; {{ r.created_at[:16].replace('T', ' ') }} UTC{% set tag = report_business.get(r.report_id) %}{% if tag %} &middot; for {% if tag.found %}<a href="{{ url_for('financials', business_id=tag.id) }}">{{ tag.name }}</a>{% else %}{{ tag.name }}{% endif %}{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+  {% elif business %}<p class="quiet">No analyses for this business yet. Upload a statement above to create one.</p>
+  {% else %}<p class="quiet">No analyses yet. Upload a statement to create one.</p>{% endif %}
+</section>
+{% endblock %}

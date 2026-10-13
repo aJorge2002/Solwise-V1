@@ -1,0 +1,62 @@
+{% extends "_public_base.html" %}
+{% block title %}For analysts &middot; Solwise{% endblock %}
+{% block description %}Find local businesses, ask a question, and get findings with quotes and links.{% endblock %}
+
+{% from "_photo.html" import photo, photo_credits %}
+{% block content %}
+{% set sign_in_first = auth_on and not nav_user %}
+<section class="hero hero-page" aria-labelledby="analysts-title">
+  <div class="wrap-pub hero-page-grid">
+  <div class="hero-page-inner">
+    {% if goal %}<p class="said-chip"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>You chose: {{ goal.label }} <a href="{{ url_for('welcome', role='analyst') }}">Change</a></p>{% endif %}
+    <p class="hero-eyebrow">For analysts</p>
+    <h1 id="analysts-title">Research you can cite<span class="dot">.</span></h1>
+    {% if goal and goal.key == 'platform' %}
+    <p class="hero-lead">Every finding carries one of four labels and links to the exact words it rests on.</p>
+    {% elif goal and goal.key == 'example' %}
+    <p class="hero-lead">See the method on real numbers first: Apple's last two fiscal years, every figure sourced.</p>
+    {% else %}
+    <p class="hero-lead">Find local businesses, ask a question, and get findings with quotes and links.</p>
+    {% endif %}
+    <div class="hero-actions">
+      {% if goal and goal.key == 'example' %}
+      <a class="btn btn-hero" href="{{ url_for('apple_demo') }}">See the Apple analysis</a>
+      {% else %}
+      <a class="btn btn-hero" href="{{ url_for('login') ~ '?next=' ~ url_for('workspace') if sign_in_first else url_for('workspace') }}">{{ 'Sign in to research' if sign_in_first else 'Open the workspace' }}</a>
+      <a class="btn btn-hero-ghost" href="{{ url_for('apple_demo') }}">See the Apple analysis</a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="hero-page-photo">{{ photo('team-review', [640, 960, 1440], (3, 2), 'A team of colleagues of different ages reviewing work on a laptop.', '(min-width: 1024px) 40vw, 92vw', eager=True) }}</div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="labels-title">
+  <div class="wrap-pub pub-split">
+    <div>
+      <p class="kicker">The method</p>
+      <h2 id="labels-title" class="band-title">Every finding says how sure it is</h2>
+      <p class="band-lead">Solwise never blends a fact with a guess. If the sources can't answer, it says so.</p>
+    </div>
+    {% include "_tiers.html" %}
+  </div>
+</section>
+
+<section class="band band-alt" aria-labelledby="tools-title">
+  <div class="wrap-pub">
+    <p class="kicker">What works today</p>
+    <h2 id="tools-title" class="band-title">The tools, honestly labelled</h2>
+    <ul class="status-list">
+      <li><span class="status-chip status-live">Available</span><span><strong>Explore</strong> local businesses in OpenStreetMap data, up to 10 per search.</span></li>
+      <li><span class="status-chip status-live">Available</span><span><strong>Website research</strong>: up to three pages and one AI analysis; every quote is checked against the page.</span></li>
+      {% if auth_on %}<li><span class="status-chip status-live">Needs an account</span><span><strong>Deep research</strong>: ask one question about a saved business and get a private, sourced report.</span></li>{% endif %}
+      <li><span class="status-chip status-live">Available</span><span><strong>Apple example</strong>: two fiscal years of reported figures from Apple's Form 10-K.</span></li>
+      <li><span class="status-chip status-soon">Coming soon</span><span><strong>Explore Solwises</strong>: hypotheses worth testing, kept apart from findings.</span></li>
+      <li><span class="status-chip status-planned">Planned</span><span><strong>SmartMatch</strong>: resume-based recommendations. Nothing is uploaded today.</span></li>
+      <li><span class="status-chip status-planned">Planned</span><span><strong>Live company financials</strong>: no live financial data source is connected.</span></li>
+    </ul>
+  </div>
+</section>
+{% endblock %}
+
+{% block footer_fine %}<p>Local business listings come from OpenStreetMap contributors (Open Database License). See <a href="{{ url_for('about') }}">Data &amp; attribution</a>.</p>{{ photo_credits() }}{% endblock %}

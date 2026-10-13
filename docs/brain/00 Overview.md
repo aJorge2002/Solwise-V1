@@ -1,0 +1,31 @@
+# Gambit overview
+
+Local Flask app that helps independent consultants find prospective clients and research them with sources. Python 3.13, Flask 3.1.3, SQLite, stdlib-heavy (no new deps without reason). Run with `python run.py` (port 5000, `--port` to change); tests with `python -m pytest -q`.
+
+## Modules (`src/gambit/`)
+| Package | Job |
+|---|---|
+| `db` | SQLite connection and schema. DB at `%LOCALAPPDATA%\Gambit\gambit.db` (`GAMBIT_DB_PATH` overrides; never inside OneDrive). |
+| `ingest` | JSON ingestion with conflict review. |
+| `discovery` | OpenStreetMap/Overpass business search, geocoding, business types, fictional demo data. |
+| `diagnostics` | Offline HTML page diagnostics. |
+| `research` | One-click website research: find site, verify identity, read up to 3 pages, Groq analysis, quote validation. Reports saved under `%LOCALAPPDATA%\Gambit\research\`. |
+| `research/deep_research` | Evidence-linked investigation of a saved company plus a question. Default `source_first`: own website, up to 3 pages, one Groq request; `expanded` (max 2 rounds) only with `GAMBIT_DEEP_RESEARCH_EXPANDED=1`. Claims checked by `claim_checks`. Owner-scoped reports. Entry point `agent.run_deep_research`. |
+| `finance` | Public-company workspace. Deterministic rules over company-facts JSON. No live data source; demo companies only. `apple_example.py` + `data/apple_fy2024_fy2025.json`: verified Apple 10-K figures for the public demo. |
+| `books`, `books_store`, `insights` | Financial engine (CSV -> verified metrics and findings, no web/AI), its owner-scoped SQLite store (`books.db`), and the AI layer (cost ledger `ai_usage.db`, patterns, evidence-checked interpretation, report chat `insights/chat.py` with its store `chat.db`, `insights/chat_store.py`). Routes: `web/financials.py` (`/financials*`, signed-in only). See `05 Financial Analysis.md`. |
+| `auth` | Optional Supabase Auth (GoTrue) email/password. Off unless `GAMBIT_AUTH_ENABLED`. Opaque server-side sessions, HttpOnly cookie. |
+| `web` | Flask app (`app.py`), onboarding, templates, `static/gambit.css`, `static/gambit.js`. |
+
+## Web routes (`web/app.py`)
+Analyst: `/explore`, `/discover`, `/businesses`, `/research/<id>`, `/website/<id>`, `/analyst`, `/companies`, `/companies/<id>`, `/deep-research` (`?business_id=` preselects), `/deep-research/<report_id>`. Deep Research needs sign-in (404 when accounts are off).
+V1 core workflow: `/businesses` "Ask a question" -> `/deep-research?business_id=` -> POST -> `/deep-research/<report_id>` -> "Your reports" / ask again (see [[03 Status]]).
+Upload (M5.2): `/workspace` (dashboard, upload card) -> POST `/financials/upload` (held in memory, `web/held_uploads.py`) -> `/financials/check/<upload_id>` (+ `/answers`, `/analyse`, `/cancel`; view model `web/check_view.py`) -> `/financials/reports/<id>`.
+Report chat (D4): POST `/financials/reports/<id>/chat` (`financial_chat`, one question, redirect to `#chat-latest`) and POST `/financials/reports/<id>/chat/clear` (`financial_chat_clear`); limits in `web/chat_limits.py`.
+Owner flow: `/owner`, `/owner/find`, `/owner/confirm/<id>`, `/owner/goals/<id>`, `/owner/preview/<id>`, `/owner/not-found`.
+Account: `/signup`, `/login`, `/logout`, `/check-email`, `/account`. Other: `/`, `/about`, `/workspace`.
+Public (top nav, no sidebar; `_public_base.html`): `/`, `/start` (welcome questions), `/for/owners`, `/for/analysts`, `/demo/apple` (`?step=1-5&guess=`), `/demo/apple/summary`, `/demo/apple/dashboard`, `/about`, owner flow, sign-in pages.
+
+## Environment
+`GROQ_API_KEY` (user env var; never saved, printed or committed), `GAMBIT_DB_PATH`, `GAMBIT_CHAT_DB_PATH` (report chat store `chat.db`, default beside the other databases), `GAMBIT_AUTH_ENABLED` (+ Supabase config in `auth/config.py`).
+
+See [[01 Architecture Rules]], [[02 Decisions]], [[03 Status]].

@@ -1,0 +1,17 @@
+Start Date,End Date,Account Name,Account Type,Amount (USD)
+01/01/2024,03/31/2024,Consulting fees,Revenue,"30,000.00"
+01/01/2024,03/31/2024,Refunds,Revenue adjustments,0
+01/01/2024,03/31/2024,Contractors,Cost of sales,"9,000.00"
+01/01/2024,03/31/2024,Office rent,Operating expenses,"3,000.00"
+01/01/2024,03/31/2024,Software,Operating expenses,"1,500.00"
+01/01/2024,03/31/2024,Interest income,Other income,25.50
+01/01/2024,03/31/2024,Bank charges,Other expenses,10.50
+01/01/2024,03/31/2024,Income tax,Taxes,"3,000.00"
+04/01/2024,06/30/2024,Consulting fees,Revenue,"36,000.00"
+04/01/2024,06/30/2024,Refunds,Revenue adjustments,"1,000.00"
+04/01/2024,06/30/2024,Contractors,Cost of sales,"10,800.00"
+04/01/2024,06/30/2024,Office rent,Operating expenses,"3,000.00"
+04/01/2024,06/30/2024,Software,Operating expenses,"1,700.00"
+04/01/2024,06/30/2024,Interest income,Other income,30.00
+04/01/2024,06/30/2024,Bank charges,Other expenses,12.25
+04/01/2024,06/30/2024,Income tax,Taxes,"3,500.00"

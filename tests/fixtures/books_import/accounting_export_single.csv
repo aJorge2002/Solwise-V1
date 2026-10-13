@@ -1,0 +1,39 @@
+Sample Bakery LLC (synthetic)
+Profit and Loss
+January - December 2023
+
+,Total
+Income
+4000 Sales,"80,000.00"
+4100 Catering,"20,000.00"
+4200 Refunds,"-5,000.00"
+Total Income,"95,000.00"
+Cost of Goods Sold
+5000 Ingredients,"22,000.00"
+5100 Packaging,"13,000.00"
+Total Cost of Goods Sold,"35,000.00"
+Gross Profit,"60,000.00"
+Expenses
+Payroll Expenses
+6010 Wages,"12,000.00"
+6020 Payroll taxes,"3,000.00"
+Total Payroll Expenses,"15,000.00"
+6100 Rent,"6,000.00"
+6200 Software,"3,000.00"
+6300 Advertising,"4,000.00"
+6400 Bank fees,"2,000.00"
+Total Expenses,"30,000.00"
+Net Operating Income,"30,000.00"
+Other Income
+7000 Interest income,0.00
+Total Other Income,0.00
+Other Expenses
+8000 Miscellaneous,0.00
+Total Other Expenses,0.00
+Taxes
+9000 Income tax,"6,000.00"
+Total Taxes,"6,000.00"
+Net Income,"24,000.00"
+
+
+"Accrual Basis Monday, January 15, 2024 09:00 AM GMT-05:00"

@@ -1,0 +1,115 @@
+{# Shared pieces of the public Apple example: source links, evidence labels, the charts and the
+   "How do we know?" panel. Charts are plain HTML and CSS; every value is also written as text, so
+   nothing depends on colour, hover or the chart itself. #}
+
+{% macro source_link(cite) -%}
+<a href="{{ cite.pdf_url }}" target="_blank" rel="noopener noreferrer">{{ cite.label }}</a> <span class="src-alt">(<a href="{{ cite.sec_url }}" target="_blank" rel="noopener noreferrer">SEC copy</a>)</span>
+{%- endmacro %}
+
+{% macro tier(kind) -%}
+{%- set labels = {'reported': ('Reported', 'i-check'), 'calculated': ('Calculated', 'i-calc'), 'interpretation': ('Worth checking', 'i-bulb'), 'open': ('Not enough evidence', 'i-question')} -%}
+<span class="tier tier-{{ kind }}"><svg class="icon" aria-hidden="true"><use href="#{{ labels[kind][1] }}"/></svg>{{ labels[kind][0] }}</span>
+{%- endmacro %}
+
+{% macro viz(stage) %}
+{% set v = stage.visual %}
+{% if v.kind == 'years' %}
+<figure class="viz viz-years" aria-labelledby="viz-cap">
+  <ol class="year-tiles">
+    {% for y in v.years %}
+    <li class="year-tile{% if loop.last %} is-key{% endif %}"><span class="year-name">{{ y.name }}</span><span class="year-meta">Ended {{ y.ended }}</span><span class="year-meta">{{ y.weeks }} weeks</span></li>
+    {% endfor %}
+  </ol>
+  <figcaption id="viz-cap">The two fiscal years compared, as Apple's annual reports define them.</figcaption>
+</figure>
+
+{% elif v.kind == 'bars' %}
+<figure class="viz viz-bars" aria-labelledby="viz-cap">
+  {% for r in v.rows %}
+  <div class="ax-row{% if r.key %} is-key{% endif %}">
+    <span class="ax-label">{{ r.label }}</span>
+    <span class="ax-track" aria-hidden="true"><span class="ax-bar" style="--w: {{ r.width }}%"></span></span>
+    <span class="ax-value">{{ r.value }}</span>
+  </div>
+  {% endfor %}
+  <figcaption id="viz-cap">{{ v.caption }}. Bars start at zero. Source: {{ v.cite.label }}.</figcaption>
+</figure>
+
+{% elif v.kind == 'stacked' %}
+<figure class="viz viz-stacked" aria-labelledby="viz-cap">
+  <p class="ax-legend" aria-hidden="true"><span class="ax-key ax-key-products"></span>Products <span class="ax-key ax-key-services"></span>Services</p>
+  {% for r in v.rows %}
+  <div class="stack-row{% if r.key %} is-key{% endif %}">
+    <span class="ax-label">{{ r.label }}</span>
+    <span class="stack" aria-hidden="true"><span class="stack-part part-products" style="--w: {{ r.products }}%"></span><span class="stack-part part-services" style="--w: {{ r.services }}%"></span></span>
+    <span class="stack-values">Products {{ r.products }}% · Services {{ r.services }}%</span>
+  </div>
+  {% endfor %}
+  {% if v.note %}<p class="viz-note">{{ v.note }}</p>{% endif %}
+  <figcaption id="viz-cap">{{ v.caption }}. Source: {{ v.cite.label }}.</figcaption>
+</figure>
+
+{% elif v.kind == 'diverging' %}
+<figure class="viz viz-diverging" aria-labelledby="viz-cap">
+  {% for r in v.rows %}
+  <div class="div-row{% if r.key %} is-key{% endif %}{% if r.down %} is-down{% endif %}">
+    <span class="div-label">{{ r.label }}</span>
+    <span class="div-track" aria-hidden="true"><span class="div-bar" style="--w: {{ r.width }}%"></span></span>
+    <span class="div-value"><strong>{{ r.pct }}</strong> <span>{{ r.amount }}</span></span>
+  </div>
+  {% endfor %}
+  <figcaption id="viz-cap">{{ v.caption }}, largest percentage change first. Source: {{ v.cite.label }}.</figcaption>
+</figure>
+
+{% elif v.kind == 'verdict' %}
+<figure class="viz viz-verdict" aria-labelledby="viz-cap">
+  <div class="verdict-col">
+    <h3 class="verdict-h">The data supports</h3>
+    <ul class="verdict-list">{% for item in v.supported %}<li>{{ tier(item.tier) }}<span>{{ item.text }}</span></li>{% endfor %}</ul>
+  </div>
+  <div class="verdict-col verdict-open">
+    <h3 class="verdict-h">It can't tell us</h3>
+    <ul class="verdict-list">{% for item in v.unsupported %}<li>{{ tier('open') }}<span>{{ item }}</span></li>{% endfor %}</ul>
+  </div>
+  <figcaption id="viz-cap" class="sr-only">What two years of reported figures can and cannot show.</figcaption>
+</figure>
+{% endif %}
+{% endmacro %}
+
+{% macro proof(stage) %}
+<details class="proof">
+  <summary><svg class="icon" aria-hidden="true"><use href="#i-quote"/></svg>How do we know?<svg class="icon proof-chev" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+  <div class="proof-body">
+    {% if stage.reported %}
+    <h3 class="proof-h">{{ tier('reported') }} What Apple reported</h3>
+    <div class="ax-scroll">
+      <table class="proof-table">
+        <caption class="sr-only">Figures as reported by Apple, in millions of US dollars</caption>
+        <thead><tr><th scope="col">Line</th><th scope="col">FY2024</th><th scope="col">FY2025</th><th scope="col">Source</th></tr></thead>
+        <tbody>{% for r in stage.reported %}<tr><th scope="row">{{ r.label }}</th><td>{{ r.before }}</td><td>{{ r.after }}</td><td>{{ source_link(r.cite) }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% endif %}
+    {% if stage.calculations %}
+    <h3 class="proof-h">{{ tier('calculated') }} Solwise's working</h3>
+    <dl class="calc">{% for c in stage.calculations %}<div class="calc-row"><dt>{{ c.label }}</dt><dd><code>{{ c.formula }}</code> <span aria-hidden="true">=</span><span class="sr-only">equals</span> <strong>{{ c.result }}</strong></dd></div>{% endfor %}</dl>
+    {% endif %}
+    {% for q in stage.quotes %}
+    <figure class="proof-quote">
+      <blockquote><p>&ldquo;{{ q.text }}&rdquo;</p></blockquote>
+      <figcaption>{{ tier('reported') }} {{ q.who }}, word for word &middot; {{ source_link(q.cite) }}</figcaption>
+    </figure>
+    {% endfor %}
+    {% if stage.checks %}
+    <h3 class="proof-h">{{ tier('interpretation') }} A possible reading, not a finding</h3>
+    <ul class="caveats">{% for c in stage.checks %}<li>{{ c }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if stage.caveats %}
+    <h3 class="proof-h">Keep in mind</h3>
+    <ul class="caveats">{% for c in stage.caveats %}<li>{{ c }}</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+</details>
+{% endmacro %}
+
+{% macro apple_fine() %}<p>Apple figures: Apple Inc. Form 10-K for fiscal 2024 and fiscal 2025, as filed. Historical figures, not a live feed. Changes and shares are calculated by Solwise. Solwise is not affiliated with Apple Inc. Not investment advice.</p>{% endmacro %}

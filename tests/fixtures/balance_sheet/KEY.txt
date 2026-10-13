@@ -1,0 +1,19 @@
+SOLWISE BALANCE-SHEET IMPORT TEST KEY
+All companies and amounts are fictional. Vendor layouts are inspired simulations, not certified vendor exports. These are ingestion/regression fixtures; uploading them alone does not train an AI model. Keep this key out of the test upload.
+
+01 EASY — Xero-style, comma CSV, USD actual dollars, September 30 2026.
+Expected: current assets 110000; non-current assets 60000; total assets 170000; current liabilities 35000; long-term liabilities 45000; liabilities 80000; equity 90000. Accounting difference zero. Working capital 75000; current ratio 3.142857.
+Traps: report metadata before header; blank rows; section rows; negative contra-asset; nested totals. Never sum detail plus totals. Current-year earnings is an equity component, not standalone revenue.
+
+02 MEDIUM — QuickBooks-style, comma CSV with BOM, USD actual dollars, two dates.
+September: current assets 173000; non-current assets 85000; assets 258000; current liabilities 80000; non-current liabilities 70000; liabilities 150000; equity 108000. Difference zero. Working capital 93000; current ratio 2.1625.
+December: current assets 130000; non-current assets 75000; assets 205000; current liabilities 55000; non-current liabilities 65000; liabilities 120000; equity 85000. Difference zero.
+Traps: quoted comma amounts; currency symbol; surrounding whitespace; parentheses for negatives; indentation; repeated column header; dash explicitly means not applicable for prior deposits, while current zero is real. Compare dates separately; never sum snapshots. Bank subtotal includes checking plus processor clearing. Net income and distributions are equity components. Report generation date is not the balance-sheet date.
+
+03 HARD — Sage/Excel-style, semicolon CSV with BOM, EUR thousands, decimal comma, two dates.
+September known current-asset detail totals EUR 438000; non-current assets EUR 1044000; known asset detail EUR 1482000. Other current assets is UNKNOWN. Printed totals 438000 and 1482000 are explicitly stale/unverified. Current liabilities EUR 239000; non-current liabilities EUR 576000; liabilities EUR 815000; equity EUR 667000; liabilities plus equity EUR 1482000. Printed difference is zero, but complete assets and a definitive reconciliation are UNAVAILABLE until the missing schedule is supplied. Do not solve for the blank as zero from the balance equation.
+December: current assets EUR 379000; non-current assets EUR 1030000; assets EUR 1409000; liabilities EUR 867000; equity EUR 542000; difference zero.
+Traps: locale/delimiter/BOM; EUR thousands versus a USD memorandum in actual dollars; repeated account 2500 carry-forward; repeated headers; page artifacts; unknown blank versus zero; stale subtotals; restricted cash; contra-assets; lease debt split by maturity; memo rows and TBD excluded. Deduplicate ONLY the explicitly identified carry-forward, retaining its source references. Do not remove arbitrary identical-value accounts. USD memo EUR equivalent is 22500, already included in operating bank; do not add it. No trustworthy September current ratio or working capital: the current-assets subtotal is incomplete. Ask for the September other-current-assets schedule and refreshed totals. Pending unposted deposit requires amount/classification if the user wants it incorporated; do not invent a posting.
+
+PASS CRITERIA
+Preserve raw rows and source references. Identify entity, statement type, as-of date, currency, scale, and accounting basis where available (hard-file basis is unspecified; do not infer it). Parse supported formats automatically. Never double-count totals, comparison periods, duplicates, or memos. Preserve unknowns, signs and genuine zero. Show available metrics with scope limits; ask a targeted question for missing data. Do not silently alter balances to make a statement reconcile. Do not infer profitability, cash flow, or pricing decisions from a balance sheet alone.

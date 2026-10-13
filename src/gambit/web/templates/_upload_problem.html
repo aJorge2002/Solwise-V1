@@ -1,0 +1,22 @@
+{% if problem %}
+<div class="alert alert-error" role="alert"><span class="alert-icon" aria-hidden="true">!</span>
+  <div><strong>{{ problem.title }}</strong> {{ problem.message }}
+    {% if problem.issues %}
+    {% if not problem.kind %}<ul class="plain-list fin-issues">
+      {% for issue in problem.issues %}<li>{{ issue.explanation }}</li>{% endfor %}
+    </ul>{% endif %}
+    <details class="check-where"><summary>Technical details</summary>
+      <ul class="plain-list fin-issues">{% for issue in problem.issues %}<li><span class="mono">{{ issue.error_code }}</span>{% if problem.kind %} {{ issue.explanation }}{% endif %}{% if issue.source_ref %} <span class="quiet">({{ issue.source_ref }})</span>{% endif %}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+    {% if problem.help %}
+    <p class="check-help"><strong>What you can do</strong></p>
+    <ul class="plain-list">
+      <li>Solwise reads a <strong>profit and loss</strong> or a <strong>sales export</strong>, as CSV or Excel (.xlsx).</li>
+      <li>In your accounting or sales system, export the report again as <strong>CSV UTF-8</strong> or Excel, and upload that file.</li>
+      <li>Not sure what to export? <a class="plain-link" href="{{ url_for('financials_template') }}">Download the profit-and-loss template</a> and copy your numbers into it, or see <a class="plain-link" href="{{ url_for('accepted_files') }}">everything Solwise can read</a>.</li>
+    </ul>
+    {% endif %}
+    {% if problem.saved is defined and not problem.saved %}<p>Nothing was saved.</p>{% endif %}
+  </div></div>
+{% endif %}

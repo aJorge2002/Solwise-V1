@@ -1,0 +1,62 @@
+﻿Northstar Commerce Group — FICTIONAL TEST DATA
+Sage-style report manually edited in Excel
+Statement of Financial Position — DRAFT v3
+"As at 30/09/2026; comparison 31/12/2025"
+"Presentation currency EUR; amounts in EUR thousands (EUR 000)"
+"Decimal comma; dot thousands separator; semicolon delimiter"
+
+Code;Description;30/09/2026;31/12/2025;Memo
+;ASSETS
+;Current assets
+1000;Bank — operating;125,5;110,0
+1010;Restricted cash;18,0;15,0;"Restricted; do not combine with unrestricted cash for liquidity"
+1100;Trade debtors;86,4;70,0
+1110;Allowance for bad debts;(4,4);(3,0)
+1200;Stock on hand;210,0;180,0
+1210;Inventory obsolescence reserve;(10,0);(8,0)
+1300;Prepayments;12,5;10,0
+1390;Other current assets;;5,0;"September schedule not supplied; blank means unknown"
+;Total current assets;438,0;379,0;"September subtotal copied from v2; not verified"
+
+Code;Description;30/09/2026;31/12/2025;Memo
+;Non-current assets
+1500;Plant and equipment;1.200,0;1.100,0
+1590;Accum. depreciation;(360,0);(300,0)
+1600;Right-of-use assets;180,0;200,0
+1690;Accum. amortisation — ROU;(36,0);(20,0)
+1700;Software development costs;75,0;60,0
+1790;Accum. amortisation — software;(15,0);(10,0)
+;Total non-current assets;1.044,0;1.030,0
+;TOTAL ASSETS;1.482,0;1.409,0;"September total copied from v2; not verified"
+
+;LIABILITIES
+;Current liabilities
+2000;Trade creditors;98,0;85,0
+2100;VAT payable;14,5;12,0
+2200;Accrued payroll;22,5;20,0
+2300;Deferred income — current;30,0;25,0
+2400;Loan due within 12 months;50,0;40,0
+2500;Lease liability — current;24,0;22,0
+;Total current liabilities;239,0;204,0
+;Page 2 of 3 — continued
+Code;Description;30/09/2026;31/12/2025;Memo
+2500;Lease liability — current;24,0;22,0;"Repeated carry-forward row; same account, not another balance"
+;Non-current liabilities
+2600;Bank loan — long term;430,0;480,0
+2700;Lease liability — non-current;126,0;158,0
+2800;Deferred income — non-current;20,0;25,0
+;Total non-current liabilities;576,0;663,0
+;TOTAL LIABILITIES;815,0;867,0
+;EQUITY
+3000;Share capital;400,0;400,0
+3100;Retained profits;180,0;130,0
+3200;Current-period result;97,0;22,0
+3300;Dividends;(10,0);(10,0)
+;TOTAL EQUITY;667,0;542,0
+;TOTAL LIABILITIES AND EQUITY;1.482,0;1.409,0
+
+;Supporting foreign-bank memo — excluded from balance sheet totals
+MEMO;USD bank balance;USD 25,000.00;;"Already translated and included in account 1000; not additive"
+MEMO;Rate used;0,90;;"EUR per USD; memorandum balance is actual USD, not thousands"
+MEMO;Pending warehouse deposit;TBD;;"Unposted; classification and amount awaiting accountant"
+;"Export is simulated; not a genuine Sage export."

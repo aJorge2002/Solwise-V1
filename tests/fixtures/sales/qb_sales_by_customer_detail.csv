@@ -1,0 +1,15 @@
+Sample Cafe LLC
+Sales by Customer Detail
+"January 1 - March 31, 2024"
+
+,Date,Transaction Type,Num,Product/Service,Memo/Description,Qty,Sales Price,Amount,Balance
+Jane Doe,,,,,,,,,
+,01/05/2024,Invoice,1001,Catering Tray,,2,45.00,90.00,90.00
+,02/11/2024,Invoice,1007,Catering Tray,,1,45.00,45.00,135.00
+Total for Jane Doe,,,,,,,,$135.00,
+Ann Lee,,,,,,,,,
+,03/01/2024,Sales Receipt,1010,Coffee Beans,,3,18.00,54.00,54.00
+Total for Ann Lee,,,,,,,,$54.00,
+TOTAL,,,,,,,,$189.00,
+
+"Accrual Basis Monday, April 1, 2024 09:00 AM GMT-07:00"

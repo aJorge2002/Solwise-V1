@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Check your PDF &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Step 2 of 3 &middot; PDF</p>
+    <h1>Check what will be sent</h1>
+    {% set step = 2 %}{% include "_stepper.html" %}
+    <p class="lead">Solwise read the text of {{ record.filename or "your PDF" }} ({{ pages }} page{{ "s" if pages != 1 }}). To turn it into figures, that text goes to an AI. Nothing is sent until you tick the box below.</p>
+    <p class="hint">Your PDF is held for about {{ (held_until // 60) + 1 }} more minutes, then deleted. Only the text below is kept while you check it, never the PDF itself.</p>
+  </div>
+</section>
+
+<div class="wrap fin-page check-page">
+  {% if error %}<div class="alert alert-error" role="alert"><span class="alert-icon" aria-hidden="true">!</span><div>{{ error }}</div></div>{% endif %}
+
+  <section class="card signals" aria-labelledby="pdf-sent-title">
+    <h2 id="pdf-sent-title" class="block-title">Exactly what is sent</h2>
+    <ul class="plain-list">
+      <li>The text below, with page and line numbers. Emails, phone numbers, street addresses and card numbers are already replaced by [email], [phone], [address] and [card].</li>
+      <li>Not your PDF file, its pictures or anything else about your computer.</li>
+      <li>It goes to Groq, an AI provider. Each PDF uses {{ credits }} credits of your allowance of 20 (shared with report questions). Most this can cost: about ${{ max_cost }}.</li>
+      <li>The AI only proposes figures. Solwise keeps a figure only if it appears word for word at the page and line the AI names, then runs the same checks as for a CSV, and you confirm before anything is saved.</li>
+    </ul>
+    <details open><summary>The text that would be sent{% if truncated %} (first part shown){% endif %}</summary>
+      <pre class="check-ai-request" tabindex="0">{{ preview }}</pre>
+    </details>
+  </section>
+
+  <section class="card signals" aria-labelledby="pdf-go-title">
+    <h2 id="pdf-go-title" class="block-title">Read the figures</h2>
+    {% if available %}
+    <form class="fin-form" method="post" action="{{ url_for('financial_check_pdf_read', upload_id=record.upload_id) }}" data-busy-form>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label class="check"><input type="checkbox" name="ai_consent" value="1"> Send this text to Groq, an AI provider, to read the figures.</label>
+      <button class="btn" type="submit"><span class="btn-label">Read the figures</span><span class="spinner" aria-hidden="true"></span></button>
+    </form>
+    {% else %}
+    <p class="hint">AI reading is switched off on this server, so this PDF cannot be read. Export a CSV or Excel file from your accounting system instead.</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('financial_check_cancel', upload_id=record.upload_id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-secondary btn-small" type="submit">Cancel and delete file</button></form>
+  </section>
+</div>
+{% endblock %}

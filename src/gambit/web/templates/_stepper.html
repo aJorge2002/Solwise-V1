@@ -1,0 +1,4 @@
+{# Three steps so people always know where they are. Set `step` (1 upload, 2 check, 3 saved) before including. #}
+<ol class="stepper" aria-label="Progress">
+  {% for name in ("Upload", "Check", "Saved") %}<li class="{{ 'is-done' if loop.index < step else 'is-now' if loop.index == step else '' }}"{% if loop.index == step %} aria-current="step"{% endif %}>{{ name }}</li>{% endfor %}
+</ol>

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Check your {{ kind_name|lower }} file &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Step 2 of 3 &middot; {{ kind_name|lower }}</p>
+    <h1>Check your {{ kind_name|lower }} file</h1>
+    {% set step = 2 %}{% include "_stepper.html" %}
+    <p class="lead">This is how Solwise read {{ record.filename or "your file" }}. Nothing is saved until you choose &ldquo;Looks right, save the report&rdquo;.</p>
+    <p class="hint">{{ scope }} Held for about {{ (held_until // 60) + 1 }} more minutes, then deleted.</p>
+  </div>
+</section>
+
+<div class="wrap fin-page check-page">
+  {% if error %}<div class="alert alert-error" role="alert"><span class="alert-icon" aria-hidden="true">!</span><div>{{ error }}</div></div>{% endif %}
+  {% include "_pdf_banner.html" %}
+
+  {% if not ready %}
+  <section class="card signals"><h2 class="block-title">This file cannot be read as a {{ kind_name|lower }}</h2><p>{{ result.reject }}</p>
+    <form method="post" action="{{ url_for('financial_check_cancel', upload_id=record.upload_id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-secondary" type="submit">Delete the file</button></form></section>
+  {% else %}
+  <div class="next-card is-ready" role="status"><span class="next-icon" aria-hidden="true"><span>&#10003;</span></span>
+    <div><strong>Your {{ kind_name|lower }} file was read</strong><p>{% if record.kind == "pipeline" %}{{ result.deals|length }} deals{% elif record.kind == "cashflow" %}{{ analysis.months|length }} months and {{ result.rows|length }} lines{% else %}{{ result.reps|length }} reps and {{ result.quarters|length }} quarters{% endif %}. Check the notes below, run the second check, then save the report.</p></div></div>
+
+  <section class="card signals" aria-labelledby="docs-read-title">
+    <h2 id="docs-read-title" class="block-title">How Solwise read your file</h2>
+    <dl class="finding-dl check-summary">
+      <div><dt>Columns read</dt><dd>{% if record.kind in ("pipeline", "cashflow") %}{{ result.columns.values()|join(", ") }}{% else %}Rep, target, quarterly actuals, rates and commission{% endif %}</dd></div>
+      <div><dt>Columns not read, on purpose</dt><dd>{% if record.kind in ("pipeline", "cashflow") %}{{ result.unread|join(", ") or "none" }}{% else %}Notes and start date (personal information){% endif %}</dd></div>
+      <div><dt>Currency</dt><dd>{{ currencies.get(record.currency, record.currency) }} <span class="quiet">(never converted)</span></dd></div>
+    </dl>
+    {% set interp = analysis.notes if record.kind == "cashflow" else result.notes %}{% if interp %}<h3>What Solwise had to interpret</h3><ul class="plain-list">{% for n in interp %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+  </section>
+
+  <form class="fin-clarify-form" method="post" action="{{ url_for('financial_check_answers', upload_id=record.upload_id) }}" id="docs-questions">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <h2 class="block-title">Questions</h2>
+    <p><label for="docs-currency">Amounts are in</label>
+      <select id="docs-currency" name="currency">{% for code, name in currencies.items() %}<option value="{{ code }}"{% if code == record.currency %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+      <span class="hint">The file does not always say. Never converted.</span></p>
+    {% for q in questions %}
+    <fieldset class="fin-consent fin-question"><legend>{{ q.prompt }} <span class="quiet">(optional)</span></legend>
+      {% for value, text in q.choices %}<label class="check"><input type="radio" name="ans:{{ q.id }}" value="{{ value }}"> <span>{{ text }}</span></label>{% endfor %}
+    </fieldset>
+    {% endfor %}
+    <p><button class="btn btn-secondary" type="submit">Save answers</button></p>
+  </form>
+
+  {% if analysis.findings %}
+  <section aria-labelledby="docs-find-title"><h2 id="docs-find-title" class="block-title">What the file already shows</h2>
+    <div class="fcards">{% for f in analysis.findings[:4] %}<article class="fcard"><h4>{{ f.finding }}</h4>
+      <dl><dt>Evidence</dt><dd>{{ f.evidence }}</dd><dt>Do this next</dt><dd class="do">{{ f.next_action }}</dd></dl></article>{% endfor %}</div>
+    <p class="hint">The full report, with every table, appears after you save.</p></section>
+  {% endif %}
+
+  {% include "_review_panel.html" %}
+
+  <section class="card signals" aria-labelledby="docs-save-title">
+    <h2 id="docs-save-title" class="block-title">Save</h2>
+    <form class="fin-form" method="post" action="{{ url_for('financial_check_analyse', upload_id=record.upload_id) }}" data-busy-form>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button class="btn" type="submit"><span class="btn-label">Looks right, save the report</span><span class="spinner" aria-hidden="true"></span></button>
+    </form>
+    <form method="post" action="{{ url_for('financial_check_cancel', upload_id=record.upload_id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-secondary btn-small" type="submit">Cancel and delete file</button></form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

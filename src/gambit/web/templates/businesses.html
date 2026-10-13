@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "_macros.html" import name_cell, industry_cell, location_cell, website_cell %}
+{% block title %}Your businesses &middot; Solwise{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Your database</p>
+    <h1>Your businesses</h1>
+    <p class="lead">{{ stats.total }} business{{ '' if stats.total == 1 else 'es' }} saved &middot; {{ stats.with_website }} with a website &middot; {{ stats.pending_review }} open review item{{ '' if stats.pending_review == 1 else 's' }}</p>
+  </div>
+</section>
+
+<section class="wrap section" aria-label="Saved businesses">
+  {% if stats.total == 0 %}
+  <div class="card empty">
+    <h3>No businesses saved yet</h3>
+    <p>Run a search on the Discover page and the businesses it finds will be saved and listed here.</p>
+    <p><a class="btn btn-small" href="{{ mode_url('explore') }}">Go to Discover</a></p>
+  </div>
+  {% else %}
+  <form class="card filters" method="get" action="{{ url_for('businesses') }}">
+    {% if mode == 'demo' %}<input type="hidden" name="mode" value="demo">{% endif %}
+    <div class="field">
+      <label for="q">Name</label>
+      <input type="search" id="q" name="q" value="{{ q }}" placeholder="Search by business name" maxlength="80">
+    </div>
+    <div class="field">
+      <label for="industry">Industry</label>
+      <select id="industry" name="industry">
+        <option value="">All industries</option>
+        {% for name in industries %}<option value="{{ name }}"{% if name == industry %} selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+    </div>
+    <label class="check"><input type="checkbox" name="website" value="1"{% if website_only %} checked{% endif %}> Has website</label>
+    <div class="filter-actions">
+      <button class="btn btn-small" type="submit">Apply</button>
+      {% if filtered %}<a class="btn btn-secondary btn-small" href="{{ mode_url('businesses') }}">Clear</a>{% endif %}
+    </div>
+  </form>
+
+  {% if rows %}
+  <p class="progress" id="research-status" role="status" hidden>Researching: finding the website first if none is saved (one search), then reading up to three pages and making one analysis request. This can take a few minutes. Please keep this page open.</p>
+  <p class="quiet">{% if filtered %}{{ rows|length }} match{{ '' if rows|length == 1 else 'es' }} your filters.{% elif stats.total > rows|length %}Showing the newest {{ rows|length }} of {{ stats.total }}.{% else %}Showing all {{ rows|length }}.{% endif %}</p>
+  <div class="card table-card">
+    <table class="results-table">
+      <thead><tr><th scope="col">Business</th><th scope="col">Industry</th><th scope="col">Location</th><th scope="col">Website</th><th scope="col">Source</th><th scope="col">Saved</th>{% if mode == 'live' %}<th scope="col">AI research</th>{% endif %}</tr></thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td data-label="Business">{{ name_cell(row) }}{% if row.review_items %}<span class="badge badge-known_changed" title="This business has an open review item.">Needs review</span>{% endif %}</td>
+          <td data-label="Industry">{{ industry_cell(row) }}</td>
+          <td data-label="Location">{{ location_cell(row) }}</td>
+          <td data-label="Website">{{ website_cell(row) }}{% if mode == 'live' and not row.is_demo and row.business_id %}<a class="plain-link website-edit" href="{{ url_for('website_form', business_id=row.business_id) }}">{{ 'Confirm or change' if row.website_url else 'Add website' }}</a>{% endif %}</td>
+          <td data-label="Source">{% if row.is_demo %}<span class="badge badge-demo">Sample (fictional)</span>{% else %}{{ row.source_label }}{% endif %}</td>
+          <td data-label="Saved">{{ row.created_at[:10] if row.created_at else '' }}</td>
+          {% if mode == 'live' %}
+          <td data-label="AI research">
+            {% if row.business_id in researched %}
+            <a class="btn btn-secondary btn-small" href="{{ url_for('research_view', business_id=row.business_id) }}">View research</a>
+            {% elif row.business_id in researchable %}
+            <form class="research-form" method="post" action="{{ url_for('research_run', business_id=row.business_id) }}">
+              <button class="btn btn-small" type="submit" title="May use up to two Groq requests: a web search to find the website (only if none is saved) and one analysis. Saved results are reused."><span class="btn-label">Research Business</span><span class="spinner" aria-hidden="true"></span></button>
+            </form>
+            {% if not row.website_url %}<span class="quiet-inline" title="OpenStreetMap lists no website. Research will search for it first with one Groq request.">Finds the website first</span>{% endif %}
+            {% else %}<span class="missing">Not available</span>{% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="attribution">
+    {% if mode == 'demo' %}Sample businesses are fictional and were created by Solwise. They are not from OpenStreetMap.
+    {% else %}OpenStreetMap-sourced rows: business data &copy; <a href="{{ copyright_url }}" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>, available under the Open Database License.{% endif %}
+  </p>
+  {% else %}
+  <div class="card empty">
+    <h3>No businesses match your filters</h3>
+    <p>Try a different name or industry, or clear the filters.</p>
+    <p><a class="btn btn-secondary btn-small" href="{{ mode_url('businesses') }}">Clear filters</a></p>
+  </div>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% include "_research_busy.html" %}
+{% endblock %}

@@ -1,0 +1,140 @@
+"""The second layer for CRM pipeline and targets files: what the AI may see, and Python's independent cross-check.
+
+Privacy (owner decision 2026-10-13): staff names become [Rep n] / [Owner n]; in a pipeline the deal name and company are [deal] and
+[company]; contact email, notes, start date and every column that was not read are [not sent]. Nothing here makes a call."""
+
+from __future__ import annotations
+
+import random
+from collections.abc import Sequence
+from decimal import Decimal
+from typing import Any
+
+from gambit.pdf_import.mask import mask_line
+from gambit.review.facts import Facts, _finish
+from gambit.review.model import Concern
+
+SAMPLE_DEALS = 120
+
+
+def _cells(grid_rows: Sequence[Sequence[str]], number: int, sent: set[int], replace: dict[int, str]) -> list[str]:
+    if not 1 <= number <= len(grid_rows):
+        return []
+    out = []
+    for index, cell in enumerate(grid_rows[number - 1]):
+        out.append(replace[index] if index in replace else mask_line(cell.strip())[:80] if index in sent else "[not sent]")
+    return out
+
+
+def pipeline_facts(result: Any, analysis: dict[str, Any], grid_rows: Sequence[Sequence[str]], seed: str, columns: dict[str, int]) -> Facts:
+    hidden = {columns[f]: tag for f, tag in (("name", "[deal]"), ("company", "[company]"), ("owner", "[owner]")) if f in columns}
+    sent = {i for f, i in columns.items() if f not in ("name", "company", "owner")}
+    deals = list(result.deals)
+    chosen = deals if len(deals) <= SAMPLE_DEALS else sorted(random.Random(seed).sample(deals, SAMPLE_DEALS), key=lambda d: d.row)
+    figures: list[dict[str, Any]] = []
+    rows: dict[str, list[str]] = {}
+    group_totals = {group: {"count": g["count"], "stated_amount": g["known_amount"]} for group, g in analysis["groups"].items()}
+    for d in chosen:
+        figures.append({"id": f"S{d.row}", "label": "deal", "category": d.group, "period": d.close.value.isoformat() if d.close.value else d.close.kind,
+                        "value": str(d.amount.value) if d.amount.kind == "number" else "unknown", "rows": [d.row]})
+        rows[str(d.row)] = _cells(grid_rows, d.row, sent, hidden)
+    checks = [{"name": q["code"], "passed": False, "detail": f"{q['label']}: {q['count']}"} for q in analysis["quality"][:12]]
+    counts = {"deals": len(deals), "ambiguous_dates_left_unknown": result.ambiguous_dates,
+              "group_totals_python_computed_over_all_deals": group_totals}
+    sampled = f"all {len(deals)} deals" if len(chosen) == len(deals) else f"a sample of {len(chosen)} of {len(deals)} deals (Python checks every deal)"
+    return _finish("sales_pipeline", figures, rows, checks, counts, sampled)
+
+
+def targets_facts(result: Any, analysis: dict[str, Any], grid_rows: Sequence[Sequence[str]], columns: dict[str, int]) -> Facts:
+    figures: list[dict[str, Any]] = []
+    rows: dict[str, list[str]] = {}
+    sent = {i for f, i in columns.items() if f != "rep"}
+    for n, (rep, out) in enumerate(zip(result.reps, analysis["reps"]), 1):
+        tag = f"[Rep {n}]"
+        for key, label in (("annual_target", "annual target"), ("actual_ytd", "year-to-date actuals"), ("attainment", "attainment"),
+                           ("commission_calculated", "commission, rate x actuals"), ("commission_stated", "commission stated")):
+            if out[key] is not None:
+                figures.append({"id": f"R{n}_{key}", "label": f"{tag} {label}", "category": "rep", "period": "", "value": out[key], "rows": [rep.row]})
+        rows[str(rep.row)] = _cells(grid_rows, rep.row, sent, {columns["rep"]: tag})
+    team_totals = {key: (value or "unknown") for key, value in analysis["team"]["calculated"].items()}
+    checks = [{"name": f["code"], "passed": False, "detail": f["text"][:160]} for f in analysis["flags"][:12]]
+    counts = {"reps": len(result.reps), "quarters": len(result.quarters), "team_total_differences": len(analysis["team"]["mismatches"]),
+              "team_totals_python_adds_the_reps": team_totals}
+    return _finish("sales_targets_and_commission", figures, rows, checks, counts, f"all {len(result.reps)} reps")
+
+
+# ---------------------------------------------------------------- Python's independent cross-check
+
+def _concern(ref: str, text: str, value: str = "") -> Concern:
+    return Concern(ref, "python_crosscheck", text[:200], "python", value)
+
+
+def pipeline_crosscheck(result: Any, analysis: dict[str, Any]) -> tuple[Concern, ...]:
+    from gambit.crm_import.pipeline import stage_group
+    found: list[Concern] = []
+    again: dict[str, int] = {}
+    totals: dict[str, Decimal] = {}
+    for d in result.deals:
+        group = stage_group(d.stage)
+        again[group] = again.get(group, 0) + 1
+        if d.amount.kind == "number" and d.amount.value is not None:
+            totals[group] = totals.get(group, Decimal(0)) + d.amount.value
+    for group, g in analysis["groups"].items():
+        if again.get(group, 0) != g["count"]:
+            found.append(_concern(f"G_{group}_count", f"{group} deals: {again.get(group, 0)} by one count and {g['count']} by the other.", str(g["count"])))
+        if totals.get(group, Decimal(0)) != Decimal(g["known_amount"]):
+            found.append(_concern(f"G_{group}_amount", f"{group} amounts add up to {totals.get(group, Decimal(0)):.2f} by one sum and {g['known_amount']} by the other.", g["known_amount"]))
+    if sum(g["count"] for g in analysis["groups"].values()) != analysis["deal_count"]:
+        found.append(_concern("G_open_count", "The deals in each group do not add up to the number of deals read."))
+    return tuple(found)
+
+
+def targets_crosscheck(result: Any, analysis: dict[str, Any]) -> tuple[Concern, ...]:
+    found: list[Concern] = []
+    for n, (rep, out) in enumerate(zip(result.reps, analysis["reps"]), 1):
+        known = [a.value for a in rep.actuals.values() if a.kind == "number" and a.value is not None]
+        total = sum(known, Decimal(0)) if known else None
+        if (total is None) != (out["actual_ytd"] is None) or (total is not None and total != Decimal(out["actual_ytd"])):
+            found.append(_concern(f"R{n}_actual_ytd", f"Rep {n}: the quarters add up to {total} by one sum and {out['actual_ytd']} by the other.", str(out["actual_ytd"])))
+        if rep.rate is not None and total is not None and out["commission_calculated"] is not None:
+            again = (rep.rate * total).quantize(Decimal("0.01"))
+            if again != Decimal(out["commission_calculated"]):
+                found.append(_concern(f"R{n}_commission_calculated", f"Rep {n}: rate x actuals is {again} by one calculation and {out['commission_calculated']} by the other."))
+    return tuple(found)
+
+
+# ---------------------------------------------------------------- cash flow statements
+
+def cashflow_facts(result: Any, analysis: dict[str, Any], grid_rows: Sequence[Sequence[str]], columns: dict[str, int]) -> Facts:
+    sent = {i for f, i in columns.items() if f != "company"}
+    replace = {columns["company"]: "[company]"} if "company" in columns else {}
+    figures: list[dict[str, Any]] = []
+    rows: dict[str, list[str]] = {}
+    for m in analysis["months"]:
+        for key in ("opening", "operating", "investing", "financing", "other", "closing", "calc_closing", "difference"):
+            if m.get(key) is not None:
+                refs = m["rows"] if key in ("calc_closing", "difference") else [r.row for r in result.rows if r.period == m["period"] and r.role == key]
+                figures.append({"id": f"M{m['period']}_{key}", "label": key.replace("_", " "), "category": "cash", "period": m["period"],
+                                "value": m[key], "rows": refs})
+        for n in m["rows"]:
+            rows.setdefault(str(n), _cells(grid_rows, n, sent, replace))
+    checks = [{"name": f["code"], "passed": False, "detail": f["text"][:160]} for f in analysis["flags"][:12]]
+    counts = {"months": len(analysis["months"]), "rows_read": len(result.rows), "notes": list(analysis["notes"])[:6]}
+    return _finish("cash_flow_statement", figures, rows, checks, counts, f"all {len(result.rows)} rows")
+
+
+def cashflow_crosscheck(result: Any, analysis: dict[str, Any]) -> tuple[Concern, ...]:
+    """Python again, by a different route: add each month's usable rows straight from the read rows and compare with the report."""
+    found: list[Concern] = []
+    for m in analysis["months"]:
+        if m["status"] not in ("balanced", "difference"):
+            continue
+        rows = {}
+        for r in result.rows:
+            if r.period == m["period"] and r.amount.kind == "number" and r.amount.value is not None:
+                rows.setdefault((r.role, " ".join(r.account.casefold().split())), r.amount.value * (r.scale or 1))
+        pick = lambda role: sum((v for (ro, _), v in rows.items() if ro == role), Decimal(0))
+        again = pick("closing") - pick("opening") - sum((pick(role) for role in ("operating", "investing", "financing", "other")), Decimal(0))
+        if again != Decimal(m["difference"]):
+            found.append(_concern(f"M{m['period']}_difference", f"{m['period']}: closing less opening less movements is {again} by one sum and {m['difference']} by the other.", m["difference"]))
+    return tuple(found)

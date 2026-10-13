@@ -1,0 +1,376 @@
+/* gambit. shell behaviour: theme choice, collapsible sidebar and the mobile navigation drawer.
+   Preferences live in localStorage; every access is guarded so private windows still work. */
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  var mobileQuery = window.matchMedia('(max-width: 900px)');
+  var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function load(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function save(key, value) {
+    try { if (value === null) { localStorage.removeItem(key); } else { localStorage.setItem(key, value); } } catch (e) {}
+  }
+
+  /* ---- theme: "system" follows the device; "light" and "dark" are explicit and persisted ---- */
+  var themeButtons = document.querySelectorAll('[data-theme-choice]');
+
+  function currentChoice() { return root.getAttribute('data-theme') || 'system'; }
+  function isDark(choice) { return choice === 'dark' || (choice === 'system' && darkQuery.matches); }
+
+  function syncThemeButtons() {
+    var choice = currentChoice();
+    themeButtons.forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.getAttribute('data-theme-choice') === choice));
+    });
+  }
+
+  function applyTheme(choice) {
+    if (choice === 'system') { root.removeAttribute('data-theme'); } else { root.setAttribute('data-theme', choice); }
+    save('gambit.theme', choice === 'system' ? null : choice);
+    syncThemeButtons();
+  }
+
+  function setTheme(choice, origin) {
+    if (choice === currentChoice()) { return; }
+    var visibleChange = isDark(choice) !== isDark(currentChoice());
+    if (!visibleChange || reducedMotion.matches) { applyTheme(choice); return; }
+    if (document.startViewTransition && origin) {
+      // A circular reveal that grows from the button that was pressed.
+      var box = origin.getBoundingClientRect();
+      var x = box.left + box.width / 2;
+      var y = box.top + box.height / 2;
+      var radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      var transition = document.startViewTransition(function () { applyTheme(choice); });
+      transition.ready.then(function () {
+        root.animate(
+          { clipPath: ['circle(0 at ' + x + 'px ' + y + 'px)', 'circle(' + radius + 'px at ' + x + 'px ' + y + 'px)'] },
+          { duration: 420, easing: 'cubic-bezier(.2,.7,.2,1)', pseudoElement: '::view-transition-new(root)' }
+        );
+      }).catch(function () {});
+      return;
+    }
+    root.classList.add('theme-fade');
+    applyTheme(choice);
+    setTimeout(function () { root.classList.remove('theme-fade'); }, 320);
+  }
+
+  var order = ['system', 'light', 'dark'];
+  themeButtons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      var choice = button.getAttribute('data-theme-choice');
+      // In the collapsed rail only the active choice is shown, so pressing it cycles.
+      if (root.getAttribute('data-sidebar') === 'collapsed' && !mobileQuery.matches && choice === currentChoice()) {
+        choice = order[(order.indexOf(choice) + 1) % order.length];
+      }
+      setTheme(choice, button);
+    });
+  });
+  syncThemeButtons();
+
+  /* ---- desktop sidebar: expanded or collapsed to an icon rail ---- */
+  var collapseButton = document.querySelector('[data-sidebar-toggle]');
+
+  function syncCollapse() {
+    if (!collapseButton) { return; }
+    var collapsed = root.getAttribute('data-sidebar') === 'collapsed';
+    collapseButton.setAttribute('aria-expanded', String(!collapsed));
+    collapseButton.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+  }
+
+  if (collapseButton) {
+    collapseButton.addEventListener('click', function () {
+      var collapse = root.getAttribute('data-sidebar') !== 'collapsed';
+      if (collapse) { root.setAttribute('data-sidebar', 'collapsed'); } else { root.removeAttribute('data-sidebar'); }
+      save('gambit.sidebar', collapse ? 'collapsed' : null);
+      syncCollapse();
+    });
+    syncCollapse();
+  }
+
+  /* ---- mobile drawer ---- */
+  var sidebar = document.getElementById('sidebar');
+  var openButton = document.querySelector('[data-nav-open]');
+  var scrim = document.querySelector('.scrim');
+
+  function drawerOpen() { return root.classList.contains('nav-open'); }
+
+  function openDrawer() {
+    root.classList.add('nav-open');
+    scrim.hidden = false;
+    openButton.setAttribute('aria-expanded', 'true');
+    var first = sidebar.querySelector('.nav a');
+    if (first) { first.focus(); }
+  }
+
+  function closeDrawer(restoreFocus) {
+    if (!drawerOpen()) { return; }
+    root.classList.remove('nav-open');
+    scrim.hidden = true;
+    openButton.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) { openButton.focus(); }
+  }
+
+  if (sidebar && openButton && scrim) {
+    openButton.addEventListener('click', openDrawer);
+    document.querySelectorAll('[data-nav-close]').forEach(function (el) {
+      el.addEventListener('click', function () { closeDrawer(true); });
+    });
+    document.addEventListener('keydown', function (event) {
+      if (!drawerOpen()) { return; }
+      if (event.key === 'Escape') { closeDrawer(true); return; }
+      if (event.key !== 'Tab') { return; }
+      // Keep keyboard focus inside the open drawer.
+      var focusable = Array.prototype.filter.call(
+        sidebar.querySelectorAll('a[href], button:not([disabled])'),
+        function (el) { return el.offsetParent !== null; }
+      );
+      if (!focusable.length) { return; }
+      var first = focusable[0];
+      var last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    });
+    var onBreakpoint = function () { if (!mobileQuery.matches) { closeDrawer(false); } };
+    if (mobileQuery.addEventListener) { mobileQuery.addEventListener('change', onBreakpoint); }
+  }
+})();
+
+/* gambit. workspace behaviour: the unified Evidence / AI panel, finding filters, and keyboard search.
+   Everything is progressive: without JavaScript, evidence links jump to the Evidence table. */
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  /* ---- "/" focuses the company search, like most analytical tools ---- */
+  var searchInput = document.querySelector('[data-search-input]');
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== '/' || !searchInput || event.ctrlKey || event.metaKey || event.altKey) { return; }
+    var active = document.activeElement;
+    var tag = (active && active.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (active && active.isContentEditable)) { return; }
+    event.preventDefault();
+    searchInput.focus();
+    searchInput.select();
+  });
+
+  /* ---- company results: arrow keys move between results; phones jump to the chosen preview ---- */
+  var resultList = document.querySelector('[data-result-list]');
+  if (resultList) {
+    resultList.addEventListener('keydown', function (event) {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') { return; }
+      var links = Array.prototype.slice.call(resultList.querySelectorAll('a'));
+      var index = links.indexOf(document.activeElement);
+      if (index < 0) { return; }
+      event.preventDefault();
+      links[Math.max(0, Math.min(links.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))].focus();
+    });
+    var preview = document.querySelector('[data-preview]');
+    if (preview && /[?&]select=/.test(location.search) && window.matchMedia('(max-width: 900px)').matches) {
+      preview.scrollIntoView({ block: 'start' });
+    }
+  }
+
+  /* ---- findings: filter by evidence classification ---- */
+  var filterGroup = document.querySelector('[data-filter-group]');
+  if (filterGroup) {
+    var findings = document.querySelectorAll('.finding[data-classification]');
+    var status = document.querySelector('[data-filter-status]');
+    filterGroup.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-filter]');
+      if (!button || button.disabled) { return; }
+      var wanted = button.getAttribute('data-filter');
+      filterGroup.querySelectorAll('[data-filter]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === button)); });
+      var shown = 0;
+      findings.forEach(function (row) {
+        var match = wanted === 'all' || row.getAttribute('data-classification') === wanted;
+        row.hidden = !match;
+        if (match) { shown += 1; }
+      });
+      if (status) { status.textContent = 'Showing ' + shown + ' finding' + (shown === 1 ? '' : 's') + '.'; }
+    });
+  }
+
+  /* ---- jump to a finding (from priorities or evidence) and open it ---- */
+  function revealFinding(id) {
+    var row = document.getElementById(id);
+    if (!row) { return false; }
+    if (row.hidden && filterGroup) { filterGroup.querySelector('[data-filter="all"]').click(); }
+    var details = row.querySelector('details');
+    if (details) { details.open = true; }
+    row.scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+    row.classList.remove('is-flash');
+    void row.offsetWidth;
+    row.classList.add('is-flash');
+    var summary = row.querySelector('summary');
+    if (summary) { summary.focus({ preventScroll: true }); }
+    return true;
+  }
+
+  // Highlight the workspace section in view.
+  var navLinks = document.querySelectorAll('.ws-nav a');
+  if (navLinks.length && 'IntersectionObserver' in window) {
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) { return; }
+        navLinks.forEach(function (a) { a.classList.toggle('is-active', a.getAttribute('href') === '#' + entry.target.id); });
+      });
+    }, { rootMargin: '-45% 0px -50% 0px' });
+    document.querySelectorAll('.ws-section').forEach(function (section) { observer.observe(section); });
+  }
+
+  // A busy state for long-running forms, so a slow request is not sent twice.
+  document.querySelectorAll('[data-busy-form]').forEach(function (form) {
+    form.addEventListener('submit', function () {
+      var button = form.querySelector('button[type="submit"]');
+      if (button) { button.classList.add('is-busy'); button.disabled = true; }
+    });
+  });
+
+  /* ---- the unified Evidence / AI panel ---- */
+  var panel = document.querySelector('[data-inspector]');
+  if (!panel) {
+    document.addEventListener('click', function (event) {
+      var link = event.target.closest('[data-open-finding]');
+      if (link && revealFinding(link.getAttribute('data-open-finding'))) { event.preventDefault(); }
+    });
+    return;
+  }
+  var toggle = document.querySelector('[data-inspector-open]');
+  var tabs = panel.querySelectorAll('[role="tab"]');
+  var contextLabel = panel.querySelector('[data-inspector-context]');
+  var aiContextLabel = panel.querySelector('[data-ai-context-label]');
+  var items = panel.querySelectorAll('[data-ev-item]');
+  var showAll = panel.querySelector('[data-evidence-all]');
+  var companyName = aiContextLabel ? aiContextLabel.textContent : '';
+  var sheetQuery = window.matchMedia('(max-width: 1279px)');  // overlay or full-screen: behave as a dialog
+  var lastTrigger = null;
+
+  function isOpen() { return !panel.hidden; }
+
+  function selectTab(name, focusTab) {
+    tabs.forEach(function (tab) {
+      var on = tab.getAttribute('data-tab') === name;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = !on;
+      if (on && focusTab) { tab.focus(); }
+    });
+  }
+
+  function showEvidence(id) {
+    var found = false;
+    items.forEach(function (item) {
+      var match = !id || item.id === id;
+      item.hidden = !match;
+      if (match && id) { found = true; }
+    });
+    if (id && !found) { items.forEach(function (item) { item.hidden = false; }); }
+    if (showAll) { showAll.hidden = !(id && found); }
+    document.querySelectorAll('[data-evidence].is-current').forEach(function (el) { el.classList.remove('is-current'); });
+    if (id && found) {
+      document.querySelectorAll('[data-evidence="' + id + '"]').forEach(function (el) { el.classList.add('is-current'); });
+    }
+    var pane = document.getElementById('pane-evidence');
+    if (pane) { pane.scrollTop = 0; }
+  }
+
+  function setContext(text) {
+    if (contextLabel) { contextLabel.textContent = text || 'All evidence'; }
+    if (aiContextLabel) { aiContextLabel.textContent = text ? companyName + ' — ' + text : companyName; }
+  }
+
+  function open(options) {
+    var wasOpen = isOpen();
+    lastTrigger = options.trigger || lastTrigger;
+    selectTab(options.tab || 'evidence', false);
+    if (options.tab !== 'ai') { showEvidence(options.evidence || null); }
+    setContext(options.context || '');
+    panel.hidden = false;
+    root.classList.add('insp-open');
+    var modal = sheetQuery.matches;
+    if (modal) { panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); }
+    else { panel.removeAttribute('role'); panel.removeAttribute('aria-modal'); }
+    if (toggle) { toggle.setAttribute('aria-expanded', 'true'); }
+    // Move focus into the panel so keyboard and screen-reader users land on what they asked for.
+    if (!wasOpen || modal) {
+      var target = panel.querySelector('[role="tab"][aria-selected="true"]');
+      if (target) { target.focus({ preventScroll: true }); }
+    }
+  }
+
+  function close() {
+    if (!isOpen()) { return; }
+    panel.hidden = true;
+    root.classList.remove('insp-open');
+    if (toggle) { toggle.setAttribute('aria-expanded', 'false'); }
+    document.querySelectorAll('[data-evidence].is-current').forEach(function (el) { el.classList.remove('is-current'); });
+    var back = lastTrigger && document.body.contains(lastTrigger) && lastTrigger.offsetParent !== null ? lastTrigger : toggle;
+    if (back) { back.focus({ preventScroll: true }); }
+  }
+
+  document.addEventListener('click', function (event) {
+    var evidence = event.target.closest('[data-evidence]');
+    if (evidence) {
+      event.preventDefault();
+      open({ tab: 'evidence', evidence: evidence.getAttribute('data-evidence'), context: evidence.getAttribute('data-context'), trigger: evidence });
+      return;
+    }
+    var ai = event.target.closest('[data-ai-context]');
+    if (ai) {
+      open({ tab: 'ai', context: ai.getAttribute('data-ai-context'), trigger: ai });
+      return;
+    }
+    var findingLink = event.target.closest('[data-open-finding]');
+    if (findingLink && revealFinding(findingLink.getAttribute('data-open-finding'))) {
+      event.preventDefault();
+      if (sheetQuery.matches && panel.contains(findingLink)) { lastTrigger = null; close(); revealFinding(findingLink.getAttribute('data-open-finding')); }
+    }
+  });
+
+  if (toggle) {
+    toggle.addEventListener('click', function () {
+      if (isOpen()) { close(); } else { open({ tab: 'evidence', trigger: toggle }); }
+    });
+  }
+  panel.querySelector('[data-inspector-close]').addEventListener('click', close);
+  if (showAll) {
+    showAll.addEventListener('click', function () { showEvidence(null); setContext(''); });
+  }
+
+  // ARIA tabs: arrow keys, Home and End move between Evidence and AI.
+  panel.querySelector('[role="tablist"]').addEventListener('keydown', function (event) {
+    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(event.key) < 0) { return; }
+    event.preventDefault();
+    var list = Array.prototype.slice.call(tabs);
+    var index = list.indexOf(document.activeElement);
+    if (event.key === 'Home') { index = 0; }
+    else if (event.key === 'End') { index = list.length - 1; }
+    else { index = (index + (event.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length; }
+    selectTab(list[index].getAttribute('data-tab'), true);
+  });
+  tabs.forEach(function (tab) {
+    tab.addEventListener('click', function () { selectTab(tab.getAttribute('data-tab'), false); });
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (!isOpen()) { return; }
+    if (event.key === 'Escape' && !root.classList.contains('nav-open')) { close(); return; }
+    if (event.key !== 'Tab' || !sheetQuery.matches) { return; }
+    // As an overlay or full-screen sheet, keep keyboard focus inside the panel.
+    var focusable = Array.prototype.filter.call(
+      panel.querySelectorAll('a[href], button:not([disabled]), [tabindex="0"]'),
+      function (el) { return el.offsetParent !== null; }
+    );
+    if (!focusable.length) { return; }
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
+
+  // Crossing the breakpoint while open: re-evaluate whether the panel is a dialog.
+  var onSheetChange = function () { if (isOpen()) { open({ tab: panel.querySelector('[aria-selected="true"]').getAttribute('data-tab') }); } };
+  if (sheetQuery.addEventListener) { sheetQuery.addEventListener('change', onSheetChange); }
+})();

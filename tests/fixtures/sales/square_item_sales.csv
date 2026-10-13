@@ -1,0 +1,4 @@
+Date,Time,Time Zone,Category,Item,Qty,Price Point Name,SKU,Modifiers Applied,Gross Sales,Discounts,Net Sales,Tax,Transaction ID,Payment ID,Device Name,Notes,Details,Event Type,Location,Dining Option,Customer ID,Customer Name,Customer Reference ID,Unit,Count,Itemization Type,Fulfillment Note,Channel,Token,Card Brand,PAN Suffix
+2024-01-05,08:12:01,Pacific Time (US & Canada),Coffee,Latte,2,Regular,,,$9.00,$0.00,$9.00,$0.72,T1,P1,Front,,,Payment,Main St,For Here,C1,Jane Doe,,,,Physical Item,,Point of Sale,tok1,Visa,4242
+2024-01-05,08:30:44,Pacific Time (US & Canada),Bakery,Muffin,1,Regular,,,$3.25,$0.00,$3.25,$0.26,T2,P2,Front,,,Payment,Main St,To Go,,,,,,Physical Item,,Point of Sale,tok2,Mastercard,1111
+2024-02-12,09:01:10,Pacific Time (US & Canada),Coffee,Latte,1,Regular,,,($4.50),$0.00,($4.50),($0.36),T3,P3,Front,,,Refund,Main St,For Here,C1,Jane Doe,,,,Physical Item,,Point of Sale,tok3,Visa,4242

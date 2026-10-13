@@ -1,0 +1,35 @@
+﻿Larkspur Bakery & Cafe (FICTIONAL DEMO DATA)
+Balance Sheet Comparison
+"As of December 31, 2025"
+Accrual Basis | USD | actual dollars
+
+Account,Dec 31 2025,Dec 31 2024
+ASSETS
+  Current Assets
+    Checking,"$48,000.00","$40,000.00"
+    Savings reserve,"$20,000.00","$15,000.00"
+    Accounts receivable,"$9,500.00","$8,000.00"
+    Inventory,"$14,500.00","$12,000.00"
+    Prepaid expenses,"$4,000.00","$3,500.00"
+  Total Current Assets,"$96,000.00","$78,500.00"
+  Fixed Assets
+    Equipment,"$120,000.00","$110,000.00"
+    Accumulated depreciation,"($48,000.00)","($35,500.00)"
+  Total Fixed Assets,"$72,000.00","$74,500.00"
+TOTAL ASSETS,"$168,000.00","$153,000.00"
+LIABILITIES AND EQUITY
+  Current Liabilities
+    Accounts payable,"$11,000.00","$9,500.00"
+    Credit card payable,"$3,000.00","$2,000.00"
+    Sales tax payable,"$2,500.00","$2,200.00"
+    Current portion of bank loan,"$8,000.00","$8,000.00"
+  Total Current Liabilities,"$24,500.00","$21,700.00"
+  Long-term bank loan,"$36,000.00","$44,000.00"
+  Total Liabilities,"$60,500.00","$65,700.00"
+  Equity
+    Owner capital,"$40,000.00","$40,000.00"
+    Retained earnings,"$47,300.00","$30,000.00"
+    Net income,"$116,800.00","$103,600.00"
+    Owner distributions,"($96,600.00)","($86,300.00)"
+  Total Equity,"$107,500.00","$87,300.00"
+TOTAL LIABILITIES AND EQUITY,"$168,000.00","$153,000.00"

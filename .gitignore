@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Local databases: never commit them, and never keep them inside OneDrive
+*.db
+*.db-journal
+*.sqlite3
+
+# Secrets
+.env
+
+# Scratch output and helper scripts left in the project root by test runs
+/*.txt
+/_*.py
+.claude/

@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}Check your data &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
+
+{% macro rows_text(rows) %}{% if rows %}{% if rows|length > 6 %} <details class="rows-more"><summary>show {{ rows|length }} rows</summary><span class="quiet">{{ rows|join(", ") }}</span></details>{% else %} <span class="quiet">(row{{ "s" if rows|length > 1 }} {{ rows|join(", ") }})</span>{% endif %}{% endif %}{% endmacro %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Step 2 of 3 &middot; sales file</p>
+    <h1>Check your data</h1>
+    {% set step = 2 %}{% include "_stepper.html" %}
+    <p class="lead">This is how Solwise read {{ record.filename or "your file" }}. Nothing is saved until you choose &ldquo;Looks right, analyse&rdquo;.</p>
+    <p class="hint">Customer names stay in your account only and you can delete them. Emails, phone numbers, addresses and card digits are dropped when you upload. No names or other text from your file are sent to AI.</p>
+  </div>
+</section>
+
+<div class="wrap fin-page check-page">
+  {% if error %}<div class="alert alert-error" role="alert"><span class="alert-icon" aria-hidden="true">!</span><div>{{ error }}</div></div>{% endif %}
+  {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
+
+  {% if not can_analyse %}
+  <div class="next-card" role="status"><span class="next-icon" aria-hidden="true"><span>!</span></span>
+    <div><strong>{{ steps[:-1]|rejectattr("done")|list|length }} step{{ "s" if steps[:-1]|rejectattr("done")|list|length != 1 }} left before you can analyse, in this order</strong>
+    <ol class="plain-list">{% for s in steps[:-1] %}<li>{% if s.done %}<span aria-hidden="true">&#10003;</span> <span class="quiet">Done: {{ s.label }}</span>{% else %}<a class="plain-link" href="{{ s.href }}">{{ s.label }}</a>{% endif %}</li>{% endfor %}</ol></div></div>
+  {% else %}
+  <div class="next-card is-ready" role="status"><span class="next-icon" aria-hidden="true"><span>&#10003;</span></span>
+    <div><strong>Your sales file was read</strong><p>Run the second check below, then press &ldquo;Looks right, analyse&rdquo;.</p></div></div>
+  {% endif %}
+
+  <section class="card signals" aria-labelledby="sales-summary-title">
+    <h2 id="sales-summary-title" class="block-title">Summary</h2>
+    <p>{% if result.layout_label %}This looks like a {{ result.layout_label }} export.{% else %}Solwise did not recognise this file's layout.{% endif %}</p>
+    <dl class="finding-dl check-summary">
+      <div><dt>Kind of file</dt><dd>{% if result.kind %}{{ "One row per sale or item (detail)" if result.kind == "detail" else "One row per customer or item for a period (summary)" }}{% else %}Not decided yet{% endif %}</dd></div>
+      {% if business %}<div><dt>Linked business</dt><dd><a class="plain-link" href="{{ url_for('research_view', business_id=business.business_id) }}">{{ business.name }}</a></dd></div>{% endif %}
+      {% if result.lines %}
+      <div><dt>Rows read</dt><dd>{{ result.counts.rows_read }}{% if result.counts.rows_left_out %} ({{ result.counts.rows_left_out }} left out, see Problems){% endif %}</dd></div>
+      <div><dt>Dates</dt><dd>{{ result.counts.date_from }} to {{ result.counts.date_to }}</dd></div>
+      <div><dt>Net sales read</dt><dd>{{ money(result.counts.net_sales) }}</dd></div>
+      <div><dt>Customers and items</dt><dd>{{ result.counts.customers }} customer{{ "s" if result.counts.customers != 1 }}, {{ result.counts.items }} item{{ "s" if result.counts.items != 1 }}</dd></div>
+      {% endif %}
+      <div><dt>Held until</dt><dd>about {{ (held_until // 60) + 1 }} more minutes</dd></div>
+    </dl>
+{% if record.sheets|length > 1 %}
+        <form class="check-actions" method="post" action="{{ url_for('financial_check_sheet', upload_id=record.upload_id) }}" id="sheet-picker">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}">
+          <label for="sheet">Sheet in this workbook</label>
+          <select id="sheet" name="sheet">{% for name, hidden in record.sheets %}<option value="{{ loop.index0 }}"{% if loop.index0 == record.sheet_index %} selected{% endif %}>{{ name }}{% if hidden %} (hidden){% endif %}</option>{% endfor %}</select>
+          <button class="btn btn-secondary btn-small" type="submit">Read this sheet</button>
+        </form>
+        {% endif %}
+    <div class="check-actions">
+      <form method="post" action="{{ url_for('financial_check_cancel', upload_id=record.upload_id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <button class="btn btn-secondary btn-small" type="submit">Cancel and delete file</button>
+      </form>
+      <form method="post" action="{{ url_for('financial_check_kind', upload_id=record.upload_id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="kind" value="pl">
+        <button class="btn btn-link btn-small" type="submit">Not a sales file? Read it as a profit and loss</button>
+      </form>
+    </div>
+  </section>
+
+  {% if hard_to_read %}
+  <section class="card signals" aria-labelledby="hard-title">
+    <h2 id="hard-title" class="block-title">This file is hard to read</h2>
+    <ul class="plain-list">{% for reason in hard_to_read %}<li>{{ reason }}</li>{% endfor %}</ul>
+    <p><a class="btn btn-secondary" href="#check-columns">Match the columns myself</a></p>
+    {% if ai_available %}
+    <form method="post" action="{{ url_for('financial_check_ai_suggest', upload_id=record.upload_id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <p class="hint">Solwise will send the column headings, the shape of each row, and sample numbers and dates. No names or other text from your file. Most this can cost: about $0.002.</p>
+      <details><summary>See exactly what will be sent</summary>
+        {% if ai_request %}<pre class="check-ai-request">{{ ai_request }}</pre>{% else %}<p>This file is too wide to describe to AI safely. Match the columns yourself.</p>{% endif %}
+      </details>
+      {% if ai_request %}<button class="btn" type="submit">Ask AI to suggest</button>{% endif %}
+    </form>
+    {% else %}
+    <p class="hint">AI suggestions are not available.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <form class="fin-clarify-form" method="post" action="{{ url_for('financial_check_answers', upload_id=record.upload_id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <section aria-labelledby="sales-questions-title">
+      <h2 id="sales-questions-title" class="block-title">{% if questions or overlaps %}Questions{% else %}Your answers{% endif %}</h2>
+      <p><label for="sales-currency">Amounts are in</label>
+        <select id="sales-currency" name="currency">{% for code, name in currency_choices.items() %}<option value="{{ code }}"{% if code == record.currency %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+        <span class="hint">Never converted.</span></p>
+      {% for q in questions %}
+      <fieldset class="fin-consent fin-question">
+        <legend>{{ q.prompt }} <span class="quiet">({{ "required" if q.blocking else "optional" }})</span></legend>
+        {% if q.examples %}<p class="hint">Found in your file: {{ q.examples|join(", ") }}</p>{% endif %}
+        {% if q.question_id == "period" %}
+        <label for="period-start">From</label><input type="date" id="period-start" name="ans:period_start">
+        <label for="period-end">To</label><input type="date" id="period-end" name="ans:period_end">
+        {% else %}
+        {% for value, label in q.options %}<label class="check"><input type="radio" name="ans:{{ q.question_id }}" value="{{ value }}"{% if q.blocking %} aria-required="true"{% endif %}> <span>{{ label }}</span></label>
+        {% endfor %}
+        {% endif %}
+      </fieldset>
+      {% endfor %}
+      {% if overlaps %}
+      <fieldset class="fin-consent fin-question">
+        <legend>The dates in this file overlap an upload you saved earlier ({% for u in overlaps %}{{ u.date_from }} to {{ u.date_to }}, saved {{ u.created_at[:10] }}{{ "; " if not loop.last }}{% endfor %}). What should happen? <span class="quiet">(required)</span></legend>
+        {% for value, label in overlap_options %}<label class="check"><input type="radio" name="ans:overlap" value="{{ value }}"{% if record.overlap_choice == value %} checked{% endif %}> <span>{{ label }}</span></label>
+        {% endfor %}
+      </fieldset>
+      {% endif %}
+      <p><button class="btn btn-secondary" type="submit">Save answers</button></p>
+    </section>
+  </form>
+
+  <form method="post" action="{{ url_for('financial_check_columns', upload_id=record.upload_id) }}" id="check-columns">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <section aria-labelledby="columns-title">
+      <h2 id="columns-title" class="block-title">How each column was read</h2>
+      {% if trial %}<p class="hint">Suggested by AI: check each column, change any that are wrong, then choose &ldquo;Use this matching&rdquo;. Nothing is used until you do.</p>{% endif %}
+      <label for="header-row">Row with the column headings</label>
+      <input type="number" id="header-row" name="header_row" min="1" max="30" value="{{ header_row }}">
+      <div class="fin-table check-scroll" role="region" aria-labelledby="columns-title" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Column</th><th scope="col">Heading</th><th scope="col">Read as</th></tr></thead>
+          <tbody>
+            {% for c in columns %}
+            <tr>
+              <td>{{ c.letter }}</td>
+              <th scope="row">{{ c.heading }}</th>
+              <td>{% if c.contact %}Dropped: contact details are never stored{% else %}
+                <label class="sr-only" for="col-{{ c.index }}">How to read {{ c.heading }}</label>
+                <select id="col-{{ c.index }}" name="col_{{ c.index }}">
+                  <option value=""{% if not c.field %} selected{% endif %}>Not used</option>
+                  {% for value, label in field_choices %}<option value="{{ value }}"{% if c.field == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>{% if c.suggested %} <span class="chip">Suggested by AI</span>{% endif %}{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p><button class="btn btn-secondary" type="submit">Use this matching</button></p>
+    </section>
+  </form>
+
+  <section aria-labelledby="sales-preview-title">
+    <h2 id="sales-preview-title" class="block-title">Your file, first {{ preview|length }} rows</h2>
+    <div class="fin-table check-scroll" role="region" aria-labelledby="sales-preview-title" tabindex="0">
+      <table>
+        <tbody>
+          {% for r in preview %}<tr><th scope="row">{{ r.number }}</th>{% for cell in r.cells %}<td>{{ cell }}</td>{% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <details class="issue-group" id="sales-problems-title" {% if shown.problems %}open{% endif %}>
+    <summary>Problems and checks <span class="count {{ 'is-ok' if not shown.problems }}">{{ shown.problems|length if shown.problems else "all clear" }}</span></summary>
+    <ul>
+      {% for p in shown.problems %}<li><span class="dot" aria-hidden="true">!</span><span>{{ p.message }}{{ rows_text(p.rows) }}</span></li>{% endfor %}
+      {% for c in shown.checks if shown.lines %}<li><span class="dot {{ 'is-ok' if c.passed }}" aria-hidden="true">{{ "&#10003;"|safe if c.passed else "!" }}</span><span>{{ "Passed" if c.passed else "Failed" }}: {{ c.detail }}{{ rows_text(c.rows) }}</span></li>{% endfor %}
+    </ul>
+  </details>
+
+  {% include "_review_panel.html" %}
+  {% include "_upload_help.html" %}
+
+  <section class="card signals" aria-labelledby="sales-analyse-title">
+    <h2 id="sales-analyse-title" class="block-title">Analyse</h2>
+    <form class="fin-form" method="post" action="{{ url_for('financial_check_analyse', upload_id=record.upload_id) }}" data-busy-form>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button class="btn" type="submit"{% if not can_analyse %} disabled{% endif %}><span class="btn-label">Looks right, analyse</span><span class="spinner" aria-hidden="true"></span></button>
+      {% if reasons %}<ul class="plain-list hint">{% for r in reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+    </form>
+  </section>
+</div>
+{% endblock %}

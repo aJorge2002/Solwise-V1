@@ -1,0 +1,29 @@
+{
+  "cik": 789019,
+  "entityName": "SYNTHETIC MESSY CO (not a real filer)",
+  "facts": {
+    "us-gaap": {
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {
+        "label": "Revenue (synthetic, messy)",
+        "units": {
+          "USD": [
+            {"start": "2022-01-01", "end": "2022-12-31", "val": null, "fy": 2022, "fp": "FY", "form": "10-K", "accn": "0000000000-23-000020", "filed": "2023-02-01"},
+            {"start": "2021-01-01", "end": "2021-12-31", "val": 0, "fy": 2021, "fp": "FY", "form": "10-K", "accn": "0000000000-22-000020", "filed": "2022-02-01"},
+            {"start": "2020-01-01", "val": 500, "fy": 2020, "fp": "FY", "form": "10-K", "accn": "0000000000-21-000020", "filed": "2021-02-01"}
+          ],
+          "EUR": [
+            {"start": "2022-01-01", "end": "2022-12-31", "val": 900, "fy": 2022, "fp": "FY", "form": "10-K", "accn": "0000000000-23-000021", "filed": "2023-02-01"}
+          ]
+        }
+      },
+      "GrossProfit": {
+        "label": "Gross profit (unsupported concept)",
+        "units": {
+          "USD": [
+            {"start": "2022-01-01", "end": "2022-12-31", "val": 400, "fy": 2022, "fp": "FY", "form": "10-K", "accn": "0000000000-23-000022", "filed": "2023-02-01"}
+          ]
+        }
+      }
+    }
+  }
+}

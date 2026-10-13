@@ -1,0 +1,432 @@
+"""Read a balance sheet file into lines, one value per as-at date. No arithmetic beyond scaling.
+
+Reuses the P&L importer's grid reader and cell parsers (read only). Reads locale, units, currency
+and basis only where the file states them; otherwise asks. A blank is unknown, never zero.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import re
+from decimal import Decimal
+
+from gambit.books_import.contracts import ImportLimits
+from gambit.books_import.grid import DELIMITERS, Grid, GridError, decode, grid_from_rows, read_grid
+from gambit.books_import.labels import is_account_code
+from gambit.books_import.values import basis_signal, infer_date_order, parse_amount_cell, parse_date, unit_signal
+
+from .model import (
+    SECTIONS,
+    BalanceOptions,
+    BalanceReject,
+    Ignored,
+    Issue,
+    Line,
+    Question,
+    Statement,
+    Value,
+)
+
+_NUMERIC_DATE = re.compile(r"\b\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}\b")
+_CURRENCY_CODES = re.compile(r"\b(USD|EUR|GBP|CAD|AUD|NZD|JPY|CHF|CNY|INR|MXN|SGD|HKD)\b")
+_THOUSANDS = re.compile(r"\bthousands?\b|\(\s*[a-z]{3}\s*000\s*\)")
+_MILLIONS = re.compile(r"\bmillions?\b")
+_ACTUAL = re.compile(r"\b(?:whole|actual|full)\s+(?:dollars?|euros?|pounds?|units?|currency)\b|\bin\s+(?:dollars|euros|pounds)\b")
+_DECIMAL_COMMA = re.compile(r"decimal comma")
+_BALANCE_SHEET_TITLE = re.compile(r"balance sheet|financial position")
+_ARTIFACT = re.compile(r"page \d+ of \d+|simulated|fictional|report generated|generated on")
+_PAGE = re.compile(r"page \d+ of \d+")
+
+_LABEL_HEADERS = frozenset({"account", "description", "name", "account name", "line item", "details", "item"})
+_CODE_HEADERS = frozenset({"code", "account code", "acct", "no", "account no", "account number"})
+
+# heading key -> (side, section); section None means "a heading that is not itself a section"
+_HEADINGS: dict[str, tuple[str, str | None]] = {
+    "assets": ("asset", None),
+    "current assets": ("asset", "current_asset"),
+    "non current assets": ("asset", "non_current_asset"),
+    "fixed assets": ("asset", "non_current_asset"),
+    "long term assets": ("asset", "non_current_asset"),
+    "liabilities": ("liability", None),
+    "liabilities and equity": ("liability", None),
+    "liabilities and shareholders equity": ("liability", None),
+    "liabilities and owners equity": ("liability", None),
+    "current liabilities": ("liability", "current_liability"),
+    "non current liabilities": ("liability", "non_current_liability"),
+    "long term liabilities": ("liability", "non_current_liability"),
+    "equity": ("equity", "equity"),
+    "shareholders equity": ("equity", "equity"),
+    "owners equity": ("equity", "equity"),
+    "stockholders equity": ("equity", "equity"),
+    "capital and reserves": ("equity", "equity"),
+}
+
+_TOTALS = {
+    "total current assets": "total_current_assets",
+    "total non current assets": "total_non_current_assets",
+    "total fixed assets": "total_non_current_assets",
+    "total long term assets": "total_non_current_assets",
+    "total assets": "total_assets",
+    "total current liabilities": "total_current_liabilities",
+    "total non current liabilities": "total_non_current_liabilities",
+    "total long term liabilities": "total_non_current_liabilities",
+    "total liabilities": "total_liabilities",
+    "total equity": "total_equity",
+    "total shareholders equity": "total_equity",
+    "total owners equity": "total_equity",
+    "total stockholders equity": "total_equity",
+    "total liabilities and equity": "total_liabilities_and_equity",
+    "total liabilities and shareholders equity": "total_liabilities_and_equity",
+}
+_SECTION_TOTALS = frozenset(
+    {"total_current_assets", "total_non_current_assets", "total_current_liabilities", "total_non_current_liabilities"}
+)
+
+
+_TYPE_HEADERS = frozenset({"type", "account type", "class", "classification", "category", "nature"})
+_TYPE_SIDE = {"asset": "asset", "assets": "asset", "contra asset": "asset", "liability": "liability", "liabilities": "liability",
+              "contra liability": "liability", "equity": "equity", "capital": "equity"}
+# Plain account names that sit in one part of every balance sheet. Used only when the file gives no heading or subtotal for the line,
+# said to the owner, and checked against the sheet's own totals. A name that is not here is asked about, never guessed.
+_NAME_RULES = (
+    ("equity", ("owner capital", "owners capital", "owner equity", "retained earnings", "common stock", "share capital", "capital stock",
+                "drawings", "owner draw", "owners draw", "current year earnings", "paid in capital", "reserves")),
+    ("current_liability", ("accounts payable", "trade payable", "trade creditors", "credit card", "sales tax payable", "vat payable", "gst payable",
+                          "payroll liabilit", "accrued", "wages payable", "income tax payable", "deferred revenue", "customer deposits")),
+    ("current_asset", ("cash", "bank", "accounts receivable", "trade debtors", "inventory", "stock on hand", "prepaid", "undeposited funds")),
+    ("non_current_asset", ("accumulated depreciation", "accumulated amortization", "equipment", "property", "vehicle", "furniture", "land",
+                           "building", "goodwill", "intangible", "leasehold", "machinery", "fixed asset")),
+)
+
+
+def _name_section(label_key: str, side: str | None) -> str | None:
+    if side == "liability" and ("non current" in label_key or "long term" in label_key or "mortgage" in label_key):
+        return "non_current_liability"
+    for section, words in _NAME_RULES:
+        if side is not None and not section.startswith(side if side != "equity" else "equity") and not (side == "liability" and section.endswith("liability")):
+            continue
+        if any(w in label_key for w in words):
+            return section
+    return None
+
+
+def _structural_sections(rows: tuple[tuple[str, ...], ...], start: int, label_col: int, date_cols: list[int]) -> dict[int, str]:
+    """Rows above a 'total current assets' row are current assets; rows between it and 'total assets' are non-current (1-based row numbers)."""
+    keys = {i: _key(rows[i][label_col]) for i in range(start, len(rows)) if label_col < len(rows[i])}
+    tca = next((i for i, k in keys.items() if k == "total current assets"), None)
+    ta = next((i for i, k in keys.items() if k in ("total assets", "total non current assets", "total fixed assets") and (tca is None or i > tca)), None)
+    found: dict[int, str] = {}
+    if tca is None:
+        return found
+    for i in range(start, tca):
+        if keys.get(i) and not keys[i].startswith("total") and any(rows[i][j].strip() for j in date_cols):
+            found[i + 1] = "current_asset"
+    if ta is not None:
+        for i in range(tca + 1, ta):
+            if keys.get(i) and not keys[i].startswith("total") and any(rows[i][j].strip() for j in date_cols):
+                found[i + 1] = "non_current_asset"
+    return found
+
+
+def _clean(text: str) -> str:
+    return re.sub(r"\s+", " ", text.replace(" ", " ")).strip()
+
+
+def _key(text: str) -> str:
+    t = _clean(text).casefold().replace("&", " and ").replace("'", "").replace("’", "")
+    t = re.sub(r"[\-‐-―:]+", " ", t)
+    t = t.replace("noncurrent", "non current")
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _unit(text: str) -> int | None:
+    lowered = text.casefold()
+    if _MILLIONS.search(lowered):
+        return 1_000_000
+    if unit_signal(text) == 1_000_000:
+        return 1_000_000
+    if _THOUSANDS.search(lowered) or unit_signal(text) == 1000:
+        return 1000
+    if _ACTUAL.search(lowered):
+        return 1
+    return None
+
+
+def _currency(text: str) -> str | None:
+    codes = set(_CURRENCY_CODES.findall(text))
+    if not codes:
+        signs = {code for sign, code in (("€", "EUR"), ("£", "GBP")) if sign in text}
+        return signs.pop() if len(signs) == 1 else None
+    return codes.pop() if len(codes) == 1 else None
+
+
+def _decomma(text: str) -> str:
+    return text.replace(".", "").replace(",", ".")
+
+
+def _find_header(rows: tuple[tuple[str, ...], ...], scan: int) -> tuple[int, list[int]] | None:
+    for index, row in enumerate(rows[:scan]):
+        columns = [j for j, cell in enumerate(row) if j >= 1 and cell.strip() and parse_date(cell) is not None]
+        if columns:
+            return index, columns
+    return None
+
+
+def _grid(data: bytes) -> Grid:
+    """The shared reader's grid; if it finds no as-at header (a decimal comma can fool its delimiter
+    guess), try the other delimiters and keep the first that does."""
+    primary = read_grid(data)
+    if _find_header(primary.rows, 30) is not None:
+        return primary
+    text, _ = decode(data, ImportLimits())
+    for delimiter in DELIMITERS:
+        if delimiter == primary.delimiter:
+            continue
+        try:
+            records = list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True))
+            candidate = grid_from_rows(records)
+        except (csv.Error, GridError):
+            continue
+        if _find_header(candidate.rows, 30) is not None:
+            return candidate
+    return primary
+
+
+def read_statement(data: bytes, options: BalanceOptions | None = None) -> Statement:
+    options = options or BalanceOptions()
+    try:
+        grid = _grid(data)
+    except GridError as exc:
+        raise BalanceReject(exc.code, exc.message) from None
+    return _read(grid, options)
+
+
+def _read(grid: Grid, options: BalanceOptions) -> Statement:
+    rows = grid.rows
+    found = _find_header(rows, 30)
+    if found is None:
+        raise BalanceReject(
+            "NO_DATES", "We could not find a column headed with an as-at date (for example 30 Sep 2026), "
+            "so this does not look like a balance sheet we can read."
+        )
+    header_index, date_cols = found
+    header = rows[header_index]
+    preamble_cells = [_clean(c) for row in rows[:header_index] for c in row if c.strip()]
+    preamble = " ".join(preamble_cells)
+    issues: list[Issue] = []
+    questions: list[Question] = []
+
+    # ---- signals the file states ----
+    decimal_comma = bool(_DECIMAL_COMMA.search(preamble.casefold()))
+    unit_scale = options.unit_scale if options.unit_scale is not None else _unit(preamble)
+    currency = options.currency or _currency(preamble)
+    basis = basis_signal(preamble) or "not recorded"
+    if unit_scale is None:
+        questions.append(Question("units", "Are the amounts in this file in whole units, thousands or millions?", ("1", "1000", "1000000")))
+    if currency is None:
+        questions.append(Question("currency", "Which currency is this balance sheet in?", ("USD", "EUR", "GBP")))
+
+    # ---- as-at dates ----
+    numeric = _NUMERIC_DATE.findall(preamble) + [header[j] for j in date_cols]
+    order = options.date_order
+    if order is None:
+        order, conflict = infer_date_order(numeric)
+        if conflict:
+            issues.append(Issue("DATE_ORDER_CONFLICT", "blocking", "The dates in this file contradict each other about day-first or month-first."))
+    dates: list[str] = []
+    asked_order = False
+    kept_cols: list[int] = []
+    for j in date_cols:
+        parsed = parse_date(header[j], order)
+        if parsed is None:
+            continue
+        if parsed.value is None:
+            asked_order = True
+            parsed_value = (parsed.by_order or {}).get("MDY")
+        else:
+            parsed_value = parsed.value
+        if parsed_value is None:
+            continue
+        iso = parsed_value.isoformat()
+        if iso in dates:
+            issues.append(Issue("DUPLICATE_DATE", "blocking", f"The date {iso} appears in more than one column.", as_at=iso))
+            continue
+        dates.append(iso)
+        kept_cols.append(j)
+    if asked_order:
+        questions.append(Question("date_order", "Are dates like 03/04/2026 written day first (3 April) or month first (4 March)?", ("DMY", "MDY")))
+    if not dates:
+        raise BalanceReject("NO_DATES", "We could not read a valid as-at date from the column headings.")
+    date_cols = kept_cols
+
+    # ---- column roles ----
+    keys = [_key(c) for c in header]
+    code_col = next((j for j, k in enumerate(keys) if j not in date_cols and k in _CODE_HEADERS), None)
+    label_col = next((j for j, k in enumerate(keys) if j not in date_cols and k in _LABEL_HEADERS), None)
+    if label_col is None:
+        label_col = next(j for j in range(grid.width) if j not in date_cols and j != code_col)
+    note_cols = [j for j in range(grid.width) if j not in date_cols and j not in (code_col, label_col)]
+    header_norm = [c.strip().casefold() for c in header]
+    scale = Decimal(unit_scale or 1)
+    type_col = next((j for j in note_cols if _key(header[j]) in _TYPE_HEADERS), None)
+    structural = _structural_sections(rows, header_index + 1, label_col, date_cols)
+    placed_from_names: list[int] = []
+
+    # ---- body ----
+    lines: list[Line] = []
+    ignored: list[Ignored] = []
+    stack: list[tuple[str, int]] = []
+    seen: dict[tuple, tuple[int, int]] = {}
+    side: str | None = None
+    section: str | None = None
+    in_memo = False
+    page_breaks = 0
+    saw_assets = saw_liabilities = False
+
+    def ignore(row_number: int, text: str, reason: str) -> None:
+        ignored.append(Ignored(row_number, _clean(text)[:80], reason))
+
+    def value_of(text: str, row_number: int) -> Value:
+        raw = text.strip()
+        if raw and decimal_comma:
+            raw = _decomma(raw)
+        cell = parse_amount_cell(raw)
+        if cell.kind == "number":
+            if cell.marker and len(cell.marker) == 3 and currency and cell.marker != currency:
+                issues.append(Issue("CURRENCY_MISMATCH", "blocking", f"Row {row_number} is in a different currency from the statement.", row_number))
+                return Value("invalid")
+            return Value("number", cell.value * scale)
+        if cell.kind == "blank":
+            return Value("unknown")
+        if cell.kind in ("dash", "not_available"):
+            return Value("not_applicable")
+        issues.append(Issue("AMOUNT_NOT_READABLE", "blocking", f"Row {row_number} has an amount that is not a readable number ({cell.reason}).", row_number))
+        return Value("invalid")
+
+    for index in range(header_index + 1, len(rows)):
+        row = rows[index]
+        number = index + 1
+        if not any(c.strip() for c in row):
+            continue
+        label = _clean(row[label_col])
+        code = _clean(row[code_col]) if code_col is not None else ""
+        if code and not label and not is_account_code(code):
+            label, code = code, ""  # a heading written in the code column
+        label_key = _key(label)
+        if [c.strip().casefold() for c in row] == header_norm:
+            ignore(number, label or "header", "repeated header")
+            page_breaks += 1
+            continue
+        has_amount = any(row[j].strip() for j in date_cols)
+        if in_memo or code.upper() == "MEMO":
+            ignore(number, label or code, "memo")
+            continue
+        if not has_amount and ("memo" in label_key and ("supporting" in label_key or "excluded" in label_key)):
+            in_memo = True
+            ignore(number, label, "memo")
+            continue
+        if not label and not code:
+            ignore(number, " ".join(_clean(c) for c in row if c.strip()), "note")
+            continue
+        if not has_amount and _ARTIFACT.search(label_key):
+            if _PAGE.search(label_key):
+                page_breaks += 1
+            ignore(number, label, "page artifact")
+            continue
+
+        notes = tuple(_clean(row[j]) for j in note_cols if row[j].strip())
+        if label_key.startswith("total"):
+            total_key = _TOTALS.get(label_key)
+            scope_rows: tuple[int, ...] | None = None
+            if total_key is None:
+                group = label_key[len("total"):].strip()
+                total_key = f"group:{group}"
+                for position in range(len(stack) - 1, -1, -1):
+                    if stack[position][0] == group:
+                        scope_rows = tuple(item.row for item in lines[stack[position][1]:] if item.role == "detail")
+                        del stack[position:]
+                        break
+            else:
+                saw_assets = saw_assets or "assets" in total_key
+                saw_liabilities = saw_liabilities or "liabilities" in total_key
+                if total_key in _SECTION_TOTALS:
+                    section = None
+            values = tuple(value_of(row[j], number) for j in date_cols)
+            lines.append(Line(number, code or None, label, "total", None, values, total_key, scope_rows, notes, (number,)))
+            continue
+
+        if not has_amount and not code:
+            heading = _HEADINGS.get(label_key)
+            if heading is None:
+                stack.append((label_key, len(lines)))  # a nested group such as "Bank Accounts"
+                # shown to the owner: a name with no amount and no account code reads as a heading, not a line
+                ignore(number, label, "heading without amounts")
+            else:
+                side, new_section = heading
+                section = new_section
+                saw_assets = saw_assets or side == "asset"
+                saw_liabilities = saw_liabilities or side == "liability"
+            continue
+
+        values = tuple(value_of(row[j], number) for j in date_cols)
+        signature = (code, label_key, tuple((v.kind, v.amount) for v in values))
+        if signature in seen and page_breaks > seen[signature][1]:
+            first_index = seen[signature][0]
+            first = lines[first_index]
+            lines[first_index] = Line(
+                first.row, first.code, first.label, first.role, first.section, first.values, first.total_key,
+                first.scope_rows,
+                first.notes + (f"Row {number} repeats this line after a page break (a carry-forward); counted once.",),
+                first.source_rows + (number,),
+            )
+            issues.append(Issue("COLLAPSED_CARRY_FORWARD", "info", f"Row {number} repeats row {first.row} after a page break; it was counted once and both rows are kept as sources.", number))
+            continue
+
+        line_section = section
+        extra_notes: tuple[str, ...] = ()
+        chosen = options.row_sections.get(number)
+        if chosen in SECTIONS:
+            line_section = chosen
+            extra_notes = ("Section chosen by you.",)
+        elif line_section is None and (inferred := structural.get(number)) is not None:
+            line_section = inferred
+            placed_from_names.append(number)
+            extra_notes = ("Placed from the subtotal rows around it; the stated totals confirm or contradict this.",)
+        elif line_section is None and not (side == "liability" and ("non current" in label_key or "long term" in label_key)) and (inferred := _name_section(label_key, _TYPE_SIDE.get(_key(row[type_col]), side) if type_col is not None else side)) is not None:
+            line_section = inferred
+            placed_from_names.append(number)
+            extra_notes = ("Placed from its name" + (" and the Type column" if type_col is not None else "") + "; the stated totals confirm or contradict this.",)
+        elif line_section is None:
+            if side == "liability" and ("non current" in label_key or "long term" in label_key):
+                line_section = "non_current_liability"
+                extra_notes = ("Classified as non-current from its label; the stated totals confirm or contradict this.",)
+                issues.append(Issue("SECTION_INFERRED", "info", f'Row {number} "{label}" was classified as non-current from its label.', number))
+            else:
+                questions.append(Question(
+                    f"section:{number}", f'Which part of the balance sheet does "{label}" (row {number}) belong to?', SECTIONS, number
+                ))
+        lines.append(Line(number, code or None, label, "detail", line_section, values, None, None, notes + extra_notes, (number,)))
+        seen.setdefault(signature, (len(lines) - 1, page_breaks))
+
+    if placed_from_names:
+        issues.append(Issue("SECTIONS_FROM_TYPE_AND_NAMES", "info",
+                            f"{len(placed_from_names)} lines were placed in a part of the balance sheet from the subtotal rows, the Type column or plain account "
+                            "names because the file has no headings. Solwise checks each against the sheet's own totals."))
+    if not any(item.role == "detail" for item in lines):
+        raise BalanceReject("NO_LINES", "We found the dates but no account lines under them.")
+    if not (_BALANCE_SHEET_TITLE.search(preamble.casefold()) or (saw_assets and saw_liabilities)):
+        raise BalanceReject("NOT_BALANCE_SHEET", "This file does not look like a balance sheet (no assets and liabilities sections).")
+
+    entity = preamble_cells[0] if preamble_cells else ""
+    return Statement(
+        entity=entity,
+        currency=currency,
+        unit_scale=unit_scale,
+        basis=basis,
+        decimal_comma=decimal_comma,
+        dates=tuple(dates),
+        lines=tuple(lines),
+        ignored=tuple(ignored),
+        issues=tuple(issues),
+        questions=tuple(questions),
+    )

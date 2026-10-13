@@ -1,0 +1,14 @@
+period_start,period_end,account,category,subcategory,amount,currency,unit_scale,line_role,accounting_basis
+2024-01-01,2024-12-31,Sales,Revenue,Sales,"60,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Total revenue,Revenue,,"60,000.00",USD,1,stated_subtotal,accrual
+2024-01-01,2024-12-31,Refunds,Revenue adjustments,Refunds,0.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Materials,Cost of goods sold,Materials,"6,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Shipping,Cost of goods sold,Shipping,"4,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Total cost of goods sold,Cost of goods sold,,"10,000.01",USD,1,stated_subtotal,accrual
+2024-01-01,2024-12-31,Rent,Operating expenses,Rent,"5,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Payroll,Operating expenses,Payroll,"15,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Total operating expenses,Operating expenses,,"20,000.00",USD,1,stated_subtotal,accrual
+2024-01-01,2024-12-31,Other income (none),Other income,,0.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Other expenses (none),Other expenses,,0.00,USD,1,detail,accrual
+2024-01-01,2024-12-31,Income tax,Taxes,,"3,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Net income,Net income,,"26,500.00",USD,1,stated_total,accrual

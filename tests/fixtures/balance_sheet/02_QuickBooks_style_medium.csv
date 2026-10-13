@@ -1,0 +1,45 @@
+﻿Cedar Online Retail Inc. — FICTIONAL TEST DATA
+Balance Sheet Comparison
+"As of September 30, 2026"
+Accrual Basis | USD | actual dollars
+
+Account,Sep 30 2026,Dec 31 2025,Notes
+ASSETS
+  Current Assets
+    Bank Accounts
+      Checking,"$54,200.00","$45,000.00"
+      Payment processor clearing," 8,300.00 ","5,000.00"
+    Total Bank Accounts,"62,500.00","50,000.00"
+    Accounts Receivable,"41,000.00","30,000.00"
+    Allowance for doubtful accounts,"(2,500.00)","(2,000.00)"
+    Inventory,"67,500.00","50,000.00"
+    Prepaid expenses,"4,500.00","2,000.00"
+    Security deposits — current,0.00,—,Prior period: not applicable
+  Total Current Assets,"173,000.00","130,000.00"
+  Fixed Assets
+    Equipment,"120,000.00","100,000.00"
+    Accumulated depreciation,"(35,000.00)","(25,000.00)"
+  Total Fixed Assets,"85,000.00","75,000.00"
+TOTAL ASSETS,"258,000.00","205,000.00"
+
+LIABILITIES AND EQUITY
+  Current Liabilities
+    Accounts payable,"39,000.00","30,000.00"
+    Sales tax payable,"6,200.00","4,000.00"
+    Credit card payable,"8,800.00","6,000.00"
+    Current portion of term loan,"14,000.00","10,000.00"
+    Customer deposits / deferred revenue,"12,000.00","5,000.00"
+  Total Current Liabilities,"80,000.00","55,000.00"
+
+Account,Sep 30 2026,Dec 31 2025,Notes
+  Long-term term loan,"70,000.00","65,000.00"
+  Total Liabilities,"150,000.00","120,000.00"
+  Equity
+    Common stock,"50,000.00","50,000.00"
+    Retained earnings,"44,000.00","30,000.00"
+    Net income,"22,000.00","10,000.00"
+    Owner distributions,"(8,000.00)","(5,000.00)"
+  Total Equity,"108,000.00","85,000.00"
+TOTAL LIABILITIES AND EQUITY,"258,000.00","205,000.00"
+Report generated October 2 2026 09:17
+Export layout is simulated; not a genuine QuickBooks export.

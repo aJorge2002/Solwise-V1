@@ -1,0 +1,12 @@
+{# A self-hosted responsive photo (static/img/<name>-<width>.webp). Width and height reserve the space,
+   so nothing shifts while it loads. Only the hero passes eager=True; everything else loads lazily.
+   Sources and licences: docs/brain/phase2b-photography-sources.md. #}
+{% macro photo(name, widths, ratio, alt, sizes, eager=False, cls='') -%}
+{%- set largest = widths[-1] -%}
+<img class="photo {{ cls }}" src="{{ url_for('static', filename='img/' ~ name ~ '-' ~ widths[1 if widths|length > 1 else 0] ~ '.webp') }}"
+     srcset="{% for w in widths %}{{ url_for('static', filename='img/' ~ name ~ '-' ~ w ~ '.webp') }} {{ w }}w{{ ', ' if not loop.last }}{% endfor %}"
+     sizes="{{ sizes }}" width="{{ largest }}" height="{{ (largest * ratio[1] / ratio[0]) | round | int }}" alt="{{ alt }}"
+     {%- if eager %} fetchpriority="high" decoding="async"{% else %} loading="lazy" decoding="async"{% endif %}>
+{%- endmacro %}
+
+{% macro photo_credits() %}<p>Photos on Pexels by Nguyễn Tiến Thịnh, Kampus Production and Andrea Piacquadio. The people pictured are not Solwise customers.</p>{% endmacro %}

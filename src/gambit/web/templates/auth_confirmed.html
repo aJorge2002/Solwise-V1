@@ -1,0 +1,26 @@
+{% extends "_public_base.html" %}
+{% block title %}Email confirmation &middot; Solwise{% endblock %}
+
+{% block content %}
+<section class="auth" aria-labelledby="confirmed-title">
+  <div class="auth-card">
+    <h1 id="confirmed-title" class="auth-title">Email confirmation</h1>
+    <div data-link-ok>
+      <p class="auth-lead"><strong>Your email is confirmed.</strong> Sign in with the email and password you chose.</p>
+      <a class="btn btn-hero btn-wide" href="{{ url_for('login') }}">Sign in</a>
+    </div>
+    <div data-link-failed>
+      <p class="auth-lead"><strong>That link has expired or was already used.</strong> Links work once, for about an hour. Ask for a new one:</p>
+      <form class="auth-form" method="post" action="{{ url_for('check_email_resend') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <div class="field">
+          <label for="resend-email">Your email</label>
+          <input type="email" id="resend-email" name="email" maxlength="254" autocomplete="email" required>
+        </div>
+        <button class="btn btn-secondary btn-wide" type="submit">Send the link again</button>
+      </form>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='auth_links.js') }}"></script>{% endblock %}

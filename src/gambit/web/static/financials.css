@@ -1,0 +1,192 @@
+/* Financial analysis pages: uses the application's tokens (see gambit.css); no colours of its own. */
+.fin-page { padding-bottom: var(--s8); }
+.fin-page section { margin-bottom: var(--s5); }
+.fin-form { display: grid; gap: var(--s3); max-width: 46rem; }
+.fin-form input[type="file"] { width: 100%; font: inherit; font-size: 0.92rem; padding: var(--s2) 0; }
+.fin-consent { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s3) var(--s4); margin: 0; }
+.fin-consent legend { font-size: 0.86rem; font-weight: 600; color: var(--text-strong); padding: 0 var(--s2); }
+.fin-issues { margin-top: var(--s2); }
+.fin-history li, .fin-warnings li { line-height: 1.5; }
+
+/* summary cards: the shared KPI strip, wrapped to fit seven figures */
+.fin-kpis { grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); }
+.fin-kpis .kpi { border-bottom: 1px solid var(--border-soft); }
+.fin-kpis .kpi-sub { line-height: 1.35; }
+.fin-kpis .kpi-value { overflow-wrap: anywhere; }  /* a very large amount wraps inside its tile instead of running over the next one */
+.fin-kpis .kpi-label { white-space: normal; padding-right: 0; }
+
+/* charts */
+.fin-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--s3); }
+.fin-chart-card { padding: var(--s3) var(--s4); min-width: 0; }
+.fin-chart { width: 100%; height: auto; display: block; }
+.fin-axis { stroke: var(--border-strong); stroke-width: 1; }
+.fin-tick { fill: var(--text-muted); font-size: 13px; }
+.fin-bar-revenue { fill: var(--accent); }
+.fin-bar-expenses { fill: var(--warn-ink); }
+.fin-bar-profit { fill: var(--text-strong); }
+.fin-legend { display: flex; flex-wrap: wrap; gap: var(--s4); list-style: none; margin: var(--s2) 0; padding: 0; font-size: 0.86rem; color: var(--text-muted); }
+.fin-swatch.fin-bar-revenue { background: var(--accent); }
+.fin-swatch.fin-bar-expenses { background: var(--warn-ink); }
+.fin-swatch.fin-bar-profit { background: var(--text-strong); }
+.fin-swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 2px; margin-right: var(--s2); vertical-align: -1px; }
+.fin-hbars { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
+.fin-hbar-head { display: flex; justify-content: space-between; gap: var(--s3); font-size: 0.88rem; flex-wrap: wrap; }
+.fin-hbar { height: 0.55rem; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-top: 4px; }
+.fin-hbar span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.fin-table summary, .fin-evidence summary, .fin-manage summary { cursor: pointer; font-size: 0.88rem; font-weight: 600; color: var(--text-strong); }
+.fin-table table, .fin-evidence table { width: 100%; border-collapse: collapse; font-size: 0.86rem; margin: var(--s2) 0; }
+.fin-table th, .fin-table td, .fin-evidence th, .fin-evidence td { text-align: left; padding: 4px var(--s2); border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+.fin-table .num, .fin-evidence .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fin-evidence, .fin-table { overflow-x: auto; }
+
+/* findings and the AI explanation */
+.fin-findings { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
+.fin-finding { padding: var(--s3) var(--s4); }
+.fin-finding-head { display: flex; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s1); }
+.fin-finding-text { margin: 0 0 var(--s1); }
+.fin-note { font-size: 0.84rem; margin: 0 0 var(--s2); }
+.fin-sev-high { color: var(--danger-ink); }
+.fin-sev-medium { color: var(--warn-ink); }
+.fin-ai-summary { font-weight: 560; margin-top: 0; }
+.fin-ai-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
+.fin-ai-items p { margin: var(--s1) 0 0; }
+.fin-based-on { font-size: 0.82rem; }
+.fin-delete { margin: var(--s3) 0; }
+
+@media (max-width: 820px) {
+  .fin-grid { grid-template-columns: minmax(0, 1fr); }
+  .fin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fin-kpis .kpi { border-right: 0; }
+}
+@media (max-width: 420px) {
+  .fin-kpis { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Option rows (units, questions, consent): the text is one block beside the control, and every row is a comfortable
+   touch target. (The shared .check row is a flex row, so separate text pieces used to wrap into columns.) */
+.fin-form .check, .fin-clarify-form .check { min-height: 44px; align-items: center; padding: var(--s1) 0; }
+.fin-form .check input, .fin-clarify-form .check input { flex: 0 0 auto; }
+
+/* A long question is a heading above its options, with a divider line: as a boxed fieldset its legend wrapped across
+   the box's top border. Buttons are a full touch target. */
+.fin-clarify-form .fin-question { border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: var(--s3) 0 0; margin: var(--s3) 0 0; }
+.fin-clarify-form .fin-question legend { padding: 0; font-size: 0.95rem; margin-bottom: var(--s2); }
+.fin-form .btn, .fin-clarify-form .btn { min-height: 44px; }
+/* A finding card is a grid item: without this it grows to the width of an opened evidence table instead of shrinking to
+   its column, which widened the whole page on a phone. The evidence box (overflow-x: auto) then scrolls by itself. */
+.fin-findings > .fin-finding { min-width: 0; }
+
+/* Business diagnosis (M4.1): a verdict, one fully evidenced finding, the gaps, and the two kinds of evidence side by side. */
+.dx-verdict { padding: var(--s4); border-left: 4px solid var(--border-strong); }
+.dx-verdict.dx-finding { border-left-color: var(--danger-ink); }
+.dx-verdict.dx-insufficient { border-left-color: var(--warn-ink); }
+.dx-verdict.dx-no_issue { border-left-color: var(--accent); }
+.dx-headline { font-weight: 600; font-size: 1.05rem; margin: 0 0 var(--s2); color: var(--text-strong); }
+.dx-next { margin: 0; }
+.dx-main { padding: var(--s4); }
+.dx-finding-head { display: flex; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s2); }
+.dx-sub { font-size: 0.86rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin: var(--s4) 0 var(--s1); }
+.dx-source { margin: 0 0 var(--s2); font-size: 0.86rem; }
+.dx-scroll { overflow-x: auto; }
+.dx-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; margin: var(--s2) 0; }
+.dx-table th, .dx-table td { text-align: left; padding: 4px var(--s2); border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+.dx-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dx-table caption { text-align: left; padding-bottom: var(--s1); }
+.dx-list { margin: 0; }
+.dx-list li { margin-bottom: var(--s1); line-height: 1.5; }
+.dx-context { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: var(--s3); }
+.dx-context p { margin: var(--s1) 0 0; }
+.dx-quote { margin: var(--s1) 0 0; padding: var(--s1) var(--s3); border-left: 3px solid var(--border-strong); font-size: 0.9rem; overflow-wrap: anywhere; }
+.dx-quote footer { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+.dx-gaps li { line-height: 1.5; margin-bottom: var(--s2); }
+.dx-more-title { font-size: 0.95rem; margin: var(--s4) 0 var(--s2); }
+.dx-details summary { cursor: pointer; font-weight: 560; line-height: 1.45; }
+.dx-evidence { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.dx-col { padding: var(--s3) var(--s4); min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .dx-evidence { grid-template-columns: minmax(0, 1fr); } .dx-main, .dx-verdict { padding: var(--s3); } }
+
+/* Recommendation (M4.2): observed facts, unproven possibilities, unknowns, the next step and how to measure it. */
+.dx-cite { display: block; font-size: 0.74rem; color: var(--text-muted); font-family: var(--mono, ui-monospace, monospace); overflow-wrap: anywhere; }
+.dx-where { font-weight: 560; margin: var(--s2) 0; }
+.dx-steps { margin: var(--s2) 0; padding-left: 1.3rem; }
+.dx-steps li { margin-bottom: var(--s2); line-height: 1.5; }
+/* Table cells keep a date range or a row reference on one line (the box scrolls sideways); only formulas wrap. */
+.dx-table th, .dx-table td { white-space: nowrap; }
+.dx-table td.wrap { white-space: normal; min-width: 13rem; }
+
+/* Evidence transparency (M4.3): reporting units, an explicit choice between tied reports, figures known in a partial statement. */
+.fin-units, .dx-units { margin: var(--s2) 0 var(--s3); line-height: 1.5; }
+.dx-choices { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: var(--s3); }
+.dx-choices li { padding: var(--s2) 0; border-top: 1px solid var(--border-soft); }
+.dx-choice-links { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; margin-top: var(--s2); }
+.dx-choice-links .btn { min-height: 44px; display: inline-flex; align-items: center; }
+.fin-known th, .fin-known td { white-space: nowrap; }
+.fin-cite { font-size: 0.74rem; color: var(--text-muted); font-family: var(--mono, ui-monospace, monospace); font-weight: 400; }
+/* M8 six-area page */
+.areas-pick { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: flex-end; padding: var(--s3) var(--s4); margin-bottom: var(--s4); }
+.areas-pick-row { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; flex: 1 1 14rem; }
+.areas-pick-row select { max-width: 100%; min-height: 44px; }
+.areas-pick .hint { flex-basis: 100%; margin: 0; }
+.areas-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+.area-title { margin: 0; font-size: 1.05rem; }
+.area-figures li { padding: var(--s1) 0; overflow-wrap: anywhere; }
+.area-ready .area-status { color: var(--accent); }
+.area-needs_file .area-status { color: var(--text-muted); }
+.area-unlock { margin: var(--s2) 0 0; }
+/* 2026-10-12: check page, one question at a time, technical details folded away */
+.check-status { padding: var(--s4); margin-bottom: var(--s4); border-left: 4px solid var(--accent); }
+.check-status-fix { border-left-color: var(--warn-ink); }
+.check-status-title { margin: 0 0 var(--s2); font-size: 1.25rem; }
+.check-plain li { padding: var(--s1) 0; }
+.check-steps { display: flex; gap: var(--s3); list-style: none; margin: var(--s3) 0 0; padding: 0; font-size: 0.85rem; color: var(--text-muted); flex-wrap: wrap; }
+.check-steps li::before { content: "\25CB  "; }
+.check-steps li.done::before { content: "\25CF  "; color: var(--accent); }
+.check-steps li.now { color: var(--text-strong); font-weight: 600; }
+.check-steps li.now::before { content: "\25D0  "; color: var(--accent); }
+.check-more, .check-technical, .check-ai, .check-where { margin: var(--s3) 0; }
+.check-more > summary, .check-technical > summary, .check-ai > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.check-technical { padding: var(--s3) var(--s4); }
+.check-where > summary { cursor: pointer; font-size: 0.85rem; color: var(--text-muted); }
+.check-file-actions { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; margin-top: var(--s3); }
+.btn-block { width: 100%; justify-content: center; }
+@media (max-width: 600px) { .check-status { padding: var(--s3); } .fin-question legend { font-size: 1rem; } }
+/* V1 2A: a finding in five labelled parts; plain-English terms open on tap, click or keyboard (no JavaScript) */
+.fin-parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; }
+.fin-parts dt { font-size: 0.74rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-top: var(--s2); }
+.fin-parts dt:first-child { margin-top: 0; }
+.fin-parts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.fin-parts p { margin: 0; }
+.fin-glossary { margin: var(--s2) 0 0; }
+.fin-glossary dt { font-weight: 600; color: var(--text-strong); margin-top: var(--s2); }
+.fin-glossary dd { margin: 2px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
+.term { display: inline; }
+.term > summary { display: inline; cursor: help; list-style: none; text-decoration: underline dotted; text-underline-offset: 3px; }
+.term > summary::-webkit-details-marker { display: none; }
+.term > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* D4: ask about this report. One column at every width; tap targets at least 44px; nothing wider than the screen */
+.fin-chat-card { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.fin-chat-card > * { margin: 0; }
+.fin-chat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s4); }
+.fin-chat-item { min-width: 0; overflow-wrap: anywhere; border-top: 1px solid var(--border); padding-top: var(--s3); }
+.fin-chat-item:first-child { border-top: 0; padding-top: 0; }
+.fin-chat-q { margin: 0 0 var(--s2); font-weight: 600; color: var(--text-strong); }
+.fin-chat-a { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.fin-chat-a > * { margin: 0; }
+.fin-chat-a:focus { outline: 2px solid var(--accent); outline-offset: 4px; }
+.fin-chat-label { font-weight: 600; color: var(--text-strong); }
+.fin-chat-figures > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.fin-chat-figures .fin-table { max-width: 100%; overflow-x: auto; }
+.fin-chat-figures table { min-width: 34rem; overflow-wrap: normal; word-break: normal; }
+.fin-chat-figures td:nth-child(2) { white-space: nowrap; }
+.fin-chat-figures td.num { white-space: nowrap; }
+.fin-chat-form { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.fin-chat-form > * { margin: 0; }
+.fin-chat-form textarea { width: 100%; max-width: 100%; box-sizing: border-box; min-height: 5.5rem; font: inherit; }
+.fin-chat-form .btn, .fin-chat-next .btn, .fin-chat-clear .btn { min-height: 44px; }
+.fin-chat-form > .btn { align-self: flex-start; }
+.fin-chat-form .check { min-height: 44px; display: flex; gap: var(--s2); align-items: center; }
+.fin-chat-starters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.fin-chat-starters .btn, .fin-chat-next .btn { white-space: normal; text-align: left; height: auto; max-width: 100%; }
+.fin-chat-next { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin: 0; }
+.fin-chat-clear { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.term-text { display: block; margin: var(--s1) 0; padding: var(--s1) var(--s2); border-left: 3px solid var(--border-strong); font-size: 0.84rem; font-weight: 400; line-height: 1.45; color: var(--text); text-transform: none; letter-spacing: 0; white-space: normal; max-width: 32rem; }

@@ -1,0 +1,22 @@
+{% extends "_public_base.html" %}
+{% block title %}Check your email &middot; Solwise{% endblock %}
+
+{% block content %}
+<section class="auth" aria-labelledby="check-title">
+  <div class="auth-card">
+    <h1 id="check-title" class="auth-title">Check your email</h1>
+    {% if resent %}<div class="alert alert-ok" role="status"><div>If that address has an account waiting for confirmation, a new link is on its way. Only the newest link works.</div></div>{% endif %}
+    <p class="auth-lead">If {% if email %}<strong>{{ email }}</strong>{% else %}that address{% endif %} is eligible, we've sent a confirmation link. Open it to activate your account.</p>
+    <p class="hint">It can take a few minutes and may land in spam. Each link works once, for about an hour.</p>
+    <a class="btn btn-hero btn-wide" href="{{ url_for('login') }}">Sign in</a>
+    <form class="auth-form" method="post" action="{{ url_for('check_email_resend') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="resend-email">No email, or the link didn't work?</label>
+        <input type="email" id="resend-email" name="email" value="{{ email }}" maxlength="254" autocomplete="email" required>
+      </div>
+      <button class="btn btn-secondary btn-wide" type="submit">Send the link again</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

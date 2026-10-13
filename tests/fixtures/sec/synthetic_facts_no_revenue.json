@@ -1,0 +1,16 @@
+{
+  "cik": 21344,
+  "entityName": "SYNTHETIC NO-REVENUE CO (not a real filer)",
+  "facts": {
+    "us-gaap": {
+      "Assets": {
+        "label": "Assets (synthetic, no revenue concept present)",
+        "units": {
+          "USD": [
+            {"end": "2022-12-31", "val": 5000, "fy": 2022, "fp": "FY", "form": "10-K", "accn": "0000000000-23-000030", "filed": "2023-02-01"}
+          ]
+        }
+      }
+    }
+  }
+}

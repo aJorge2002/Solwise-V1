@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "company": "Apple Inc.",
+  "currency": "USD",
+  "unit": "millions",
+  "verification": {
+    "verified_on": "2026-10-10",
+    "method": "Every figure and quote below was read from the official PDF of each Form 10-K (text extracted with pdftotext, table rows read in their printed order) and cross-checked: the categories sum to Products, Products plus Services equals total net sales, the segments sum to total net sales, and each computed change rounds to the percentage Apple printed. The FY2024 figures in the FY2025 report match the FY2024 report exactly.",
+    "documents_checked": {
+      "fy2025_10k": "sha256 3eb270b22acb7d8d8e9c32a43dc221dec3345f8e4bca02755fdbc1ee16c823de",
+      "fy2024_10k": "sha256 319e1217afe72f194575e63350ea6c813eaf5caf0c24e59ce8b221fc1b3ea0d4"
+    }
+  },
+  "sources": {
+    "fy2025_10k": {
+      "title": "Apple Inc. Form 10-K for the fiscal year ended September 27, 2025",
+      "short": "Apple 2025 Form 10-K",
+      "pdf_url": "https://s2.q4cdn.com/470004039/files/doc_earnings/2025/q4/filing/10K-Q4-2025-as-filed.pdf",
+      "sec_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm"
+    },
+    "fy2024_10k": {
+      "title": "Apple Inc. Form 10-K for the fiscal year ended September 28, 2024",
+      "short": "Apple 2024 Form 10-K",
+      "pdf_url": "https://s2.q4cdn.com/470004039/files/doc_earnings/2024/q4/filing/10-Q4-2024-As-Filed.pdf",
+      "sec_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm"
+    }
+  },
+  "years": {
+    "FY2024": {"ended": "2024-09-28", "ended_label": "September 28, 2024", "weeks": 52},
+    "FY2025": {"ended": "2025-09-27", "ended_label": "September 27, 2025", "weeks": 52}
+  },
+  "tables": {
+    "income": {
+      "title": "Consolidated Statements of Operations",
+      "source": "fy2025_10k", "page": 29,
+      "also_in": {"source": "fy2024_10k", "page": 29, "years": ["FY2024"]},
+      "rows": {
+        "products": {"label": "Products net sales", "FY2024": 294866, "FY2025": 307003},
+        "services": {"label": "Services net sales", "FY2024": 96169, "FY2025": 109158},
+        "total": {"label": "Total net sales", "FY2024": 391035, "FY2025": 416161},
+        "gross_margin": {"label": "Gross margin", "FY2024": 180683, "FY2025": 195201},
+        "operating_income": {"label": "Operating income", "FY2024": 123216, "FY2025": 133050},
+        "net_income": {"label": "Net income", "FY2024": 93736, "FY2025": 112010}
+      }
+    },
+    "categories": {
+      "title": "Net sales by category",
+      "source": "fy2025_10k", "page": 23,
+      "also_in": {"source": "fy2024_10k", "page": 23, "years": ["FY2024"]},
+      "rows": {
+        "iphone": {"label": "iPhone", "kind": "products", "FY2024": 201183, "FY2025": 209586, "printed_change_pct": 4},
+        "mac": {"label": "Mac", "kind": "products", "FY2024": 29984, "FY2025": 33708, "printed_change_pct": 12},
+        "ipad": {"label": "iPad", "kind": "products", "FY2024": 26694, "FY2025": 28023, "printed_change_pct": 5},
+        "wearables": {"label": "Wearables, Home and Accessories", "kind": "products", "FY2024": 37005, "FY2025": 35686, "printed_change_pct": -4},
+        "services": {"label": "Services", "kind": "services", "FY2024": 96169, "FY2025": 109158, "printed_change_pct": 14}
+      },
+      "total": {"FY2024": 391035, "FY2025": 416161, "printed_change_pct": 6}
+    },
+    "segments": {
+      "title": "Net sales by reportable segment",
+      "source": "fy2025_10k", "page": 22,
+      "also_in": {"source": "fy2024_10k", "page": 22, "years": ["FY2024"]},
+      "rows": {
+        "americas": {"label": "Americas", "FY2024": 167045, "FY2025": 178353, "printed_change_pct": 7},
+        "europe": {"label": "Europe", "FY2024": 101328, "FY2025": 111032, "printed_change_pct": 10},
+        "greater_china": {"label": "Greater China", "FY2024": 66952, "FY2025": 64377, "printed_change_pct": -4},
+        "japan": {"label": "Japan", "FY2024": 25052, "FY2025": 28703, "printed_change_pct": 15},
+        "rest_of_asia_pacific": {"label": "Rest of Asia Pacific", "FY2024": 30658, "FY2025": 33696, "printed_change_pct": 10}
+      },
+      "total": {"FY2024": 391035, "FY2025": 416161, "printed_change_pct": 6}
+    },
+    "gross_margin_pct": {
+      "title": "Gross margin percentage",
+      "source": "fy2025_10k", "page": 24,
+      "also_in": {"source": "fy2024_10k", "page": 24, "years": ["FY2024"]},
+      "rows": {
+        "products": {"label": "Products", "FY2024": 37.2, "FY2025": 36.8},
+        "services": {"label": "Services", "FY2024": 73.9, "FY2025": 75.4},
+        "total": {"label": "Total", "FY2024": 46.2, "FY2025": 46.9}
+      },
+      "gross_margin_dollars": {
+        "products": {"FY2024": 109633, "FY2025": 112887},
+        "services": {"FY2024": 71050, "FY2025": 82314}
+      }
+    }
+  },
+  "quotes": {
+    "weeks": {"source": "fy2025_10k", "page": 21, "text": "The Company's fiscal years 2025 and 2024 spanned 52 weeks each, whereas fiscal year 2023 spanned 53 weeks."},
+    "services_footnote": {"source": "fy2025_10k", "page": 23, "text": "Services net sales include amortization of the deferred value of services bundled in the sales price of certain products."},
+    "services_why": {"source": "fy2025_10k", "page": 23, "text": "Services net sales increased during 2025 compared to 2024 primarily due to higher net sales from advertising, the App Store and cloud services."},
+    "iphone_why": {"source": "fy2025_10k", "page": 23, "text": "iPhone net sales increased during 2025 compared to 2024 due to higher net sales of Pro models."},
+    "mac_why": {"source": "fy2025_10k", "page": 23, "text": "Mac net sales increased during 2025 compared to 2024 primarily due to higher net sales of laptops and desktops."},
+    "wearables_why": {"source": "fy2025_10k", "page": 23, "text": "Wearables, Home and Accessories net sales decreased during 2025 compared to 2024 primarily due to lower net sales of Accessories and Wearables."},
+    "tax_charge_2024": {"source": "fy2024_10k", "page": 25, "text": "The Company's effective tax rate for 2024 was higher compared to 2023 due primarily to a one-time income tax charge of $10.2 billion, net, related to the State Aid Decision"}
+  }
+}

@@ -1,0 +1,110 @@
+{% extends "_public_base.html" %}
+{% from "_apple.html" import source_link, tier, apple_fine %}
+{% block title %}Apple dashboard: FY2025 vs FY2024 &middot; Solwise{% endblock %}
+{% block description %}Apple's reported FY2024 and FY2025 figures by category, region and margin, each with its Form 10-K page.{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='apple.css') }}">{% endblock %}
+{% block body_class %} pub-story{% endblock %}
+
+{% block content %}
+<section class="sum-hero dash-hero" aria-labelledby="dash-title">
+  <div class="wrap-pub">
+    <p class="story-badge"><span class="story-badge-dot" aria-hidden="true"></span>Apple Historical Financial Demo &middot; Dashboard</p>
+    <h1 id="dash-title" class="sum-title">Apple at a glance: FY2025 against FY2024</h1>
+    <p class="sum-lead">Every figure is {{ tier('reported') }} in Apple's Form 10-K. Changes and shares are {{ tier('calculated') }} by Solwise.</p>
+    <dl class="akpis akpis-5">
+      {% for k in board.kpis %}
+      <div class="akpi">
+        <dt>{{ k.label }}</dt>
+        <dd><span class="akpi-value">{{ k.value }}</span><span class="akpi-change{% if k.down %} is-down{% endif %}">{{ k.change }}<span class="akpi-before"> from {{ k.before }}</span></span>
+        {% if k.note %}<span class="akpi-note"><svg class="icon" aria-hidden="true"><use href="#i-bulb"/></svg>{{ k.note }}</span>{% endif %}</dd>
+      </div>
+      {% endfor %}
+    </dl>
+    <p class="dash-cite">Source: {{ source_link(board.cites.income) }}</p>
+  </div>
+</section>
+
+<div class="wrap-pub dash">
+  <section class="dash-panel" aria-labelledby="cat-title">
+    <div class="dash-head">
+      <h2 id="cat-title">Revenue by category</h2>
+      <p class="ax-legend" aria-hidden="true"><span class="ax-key ax-key-before"></span>FY2024 <span class="ax-key ax-key-after"></span>FY2025</p>
+    </div>
+    <div class="pairs" aria-hidden="true">
+      {% for r in board.categories %}
+      <div class="pair-row"><span class="pair-label">{{ r.label }}</span>
+        <span class="pair-bars"><span class="pair-bar is-before" style="--w: {{ r.w_before }}%"></span><span class="pair-bar is-after" style="--w: {{ r.w_after }}%"></span></span>
+        <span class="pair-value{% if r.down %} is-down{% endif %}">{{ r.pct }}</span></div>
+      {% endfor %}
+    </div>
+    <div class="ax-scroll">
+      <table class="ax-table">
+        <caption>Net sales by category, FY2024 and FY2025. Source: {{ source_link(board.cites.categories) }}</caption>
+        <thead><tr><th scope="col">Category</th><th scope="col">FY2024</th><th scope="col">FY2025</th><th scope="col">Change</th><th scope="col">Share of FY2025</th></tr></thead>
+        <tbody>
+          {% for r in board.categories %}
+          <tr><th scope="row">{{ r.label }}</th><td>{{ r.before }} <span class="cell-sub">{{ r.before_exact }}</span></td><td>{{ r.after }} <span class="cell-sub">{{ r.after_exact }}</span></td><td class="{{ 'is-down' if r.down }}">{{ r.pct }} <span class="cell-sub">{{ r.diff }}</span></td><td>{{ r.share }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="dash-panel" aria-labelledby="seg-title">
+    <div class="dash-head"><h2 id="seg-title">Revenue by region</h2></div>
+    <div class="ax-scroll">
+      <table class="ax-table">
+        <caption>Net sales by reportable segment, FY2024 and FY2025. Source: {{ source_link(board.cites.segments) }}</caption>
+        <thead><tr><th scope="col">Region</th><th scope="col">FY2024</th><th scope="col">FY2025</th><th scope="col">Change</th><th scope="col">Share of FY2025</th></tr></thead>
+        <tbody>
+          {% for r in board.segments %}
+          <tr><th scope="row">{{ r.label }}</th><td>{{ r.before }} <span class="cell-sub">{{ r.before_exact }}</span></td><td>{{ r.after }} <span class="cell-sub">{{ r.after_exact }}</span></td><td class="{{ 'is-down' if r.down }}">{{ r.pct }} <span class="cell-sub">{{ r.diff }}</span></td><td>{{ r.share }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="dash-note">{{ tier('open') }} The regions show where sales were made, not why they changed.</p>
+  </section>
+
+  <section class="dash-panel" aria-labelledby="mar-title">
+    <div class="dash-head"><h2 id="mar-title">Gross margin</h2><p class="ax-legend" aria-hidden="true"><span class="ax-key ax-key-before"></span>FY2024 <span class="ax-key ax-key-after"></span>FY2025</p></div>
+    <p class="dash-lead">The share of sales left after the direct cost of what was sold. Services keep far more of each dollar than products.</p>
+    <div class="pairs pairs-pct" aria-hidden="true">
+      {% for m in board.margins %}
+      <div class="pair-row"><span class="pair-label">{{ m.label }}</span>
+        <span class="pair-bars"><span class="pair-bar is-before" style="--w: {{ m.w_before }}%"></span><span class="pair-bar is-after" style="--w: {{ m.w_after }}%"></span></span>
+        <span class="pair-value">{{ m.after }}</span></div>
+      {% endfor %}
+    </div>
+    <div class="ax-scroll">
+      <table class="ax-table">
+        <caption>Gross margin percentage. Source: {{ source_link(board.cites.gross_margin_pct) }}</caption>
+        <thead><tr><th scope="col">Line</th><th scope="col">FY2024</th><th scope="col">FY2025</th></tr></thead>
+        <tbody>{% for m in board.margins %}<tr><th scope="row">{{ m.label }}</th><td>{{ m.before }}</td><td>{{ m.after }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="dash-panel" aria-labelledby="caveat-title">
+    <div class="dash-head"><h2 id="caveat-title">Read with care</h2></div>
+    <figure class="proof-quote">
+      <blockquote><p>&ldquo;{{ board.tax.text }}&rdquo;</p></blockquote>
+      <figcaption>{{ tier('reported') }} Apple's 2024 annual report, word for word &middot; {{ source_link(board.tax.cite) }}</figcaption>
+    </figure>
+    <p class="dash-lead">That one-time charge lowered FY2024 net income, which makes the FY2025 increase look larger than the underlying change.</p>
+  </section>
+
+  <section class="dash-panel dash-sources" aria-labelledby="src-title">
+    <div class="dash-head"><h2 id="src-title">Sources and method</h2></div>
+    <ul class="src-list">
+      {% for s in board.sources %}
+      <li><strong>{{ s.title }}</strong><span><a href="{{ s.pdf_url }}" target="_blank" rel="noopener noreferrer">Apple's PDF</a> &middot; <a href="{{ s.sec_url }}" target="_blank" rel="noopener noreferrer">SEC copy</a></span></li>
+      {% endfor %}
+    </ul>
+    <p class="dash-lead">Amounts are shown in billions, rounded to one decimal place, with Apple's exact figure in millions beneath. Percentages are calculated from the reported figures and rounded half up. Verified against the filed PDFs on {{ board.verification.verified_on }}.</p>
+    <p class="next-actions"><a class="btn btn-secondary" href="{{ url_for('apple_demo') }}">Walk through the questions</a> <a class="btn btn-secondary" href="{{ url_for('apple_summary') }}">Back to the summary</a></p>
+  </section>
+</div>
+{% endblock %}
+
+{% block footer_fine %}{{ apple_fine() }}{% endblock %}

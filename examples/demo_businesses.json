@@ -1,0 +1,68 @@
+{
+  "provider": "demo_directory",
+  "retrieved_at": "2026-10-08T12:00:00Z",
+  "businesses": [
+    {
+      "external_id": "dd-001",
+      "name": "Summit Fitness Studio",
+      "primary_domain": "summitfitness.example",
+      "industry": "Fitness",
+      "location": "Springfield, ST",
+      "source_url": "https://directory.example/listing/dd-001"
+    },
+    {
+      "external_id": "dd-002",
+      "name": "Harbor Yoga",
+      "primary_domain": "harboryoga.example",
+      "industry": "Yoga",
+      "location": "Bayport, ST",
+      "source_url": "https://directory.example/listing/dd-002"
+    },
+    {
+      "external_id": "dd-003",
+      "name": "Pine Street Dental",
+      "primary_domain": "pinestreetdental.example",
+      "industry": "Dental",
+      "location": "Springfield, ST"
+    },
+    {
+      "external_id": "dd-004",
+      "name": "Brightside Bakery"
+    },
+    {
+      "external_id": "dd-005",
+      "name": "Lakeview Physical Therapy",
+      "primary_domain": "lakeviewpt.example",
+      "industry": "Physical therapy",
+      "location": "Lakeview, ST"
+    },
+    {
+      "external_id": "dd-001",
+      "name": "  SUMMIT  FITNESS STUDIO ",
+      "primary_domain": "https://SummitFitness.example/",
+      "industry": "fitness",
+      "location": "Springfield,  ST"
+    },
+    {
+      "external_id": "dd-002",
+      "name": "Harbor Yoga",
+      "primary_domain": "harboryoga.example",
+      "industry": "Yoga",
+      "location": "Port Harbor, ST"
+    },
+    {
+      "name": "Pine Street Dental Group",
+      "primary_domain": "pinestreetdental.example",
+      "industry": "Dental"
+    },
+    {
+      "external_id": "dd-009",
+      "industry": "Retail"
+    },
+    {
+      "external_id": "dd-010",
+      "name": "Granite Peak Consulting",
+      "industry": 42
+    }
+  ]
+}

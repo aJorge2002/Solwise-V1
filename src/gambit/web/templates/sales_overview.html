@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Sales overview &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
+
+{% macro evidence(rows, total) %}<details class="fin-evidence"><summary>How calculated</summary>{{ caller() }}<p class="quiet">From rows {{ rows|join(", ") }}{% if total > rows|length %} ({{ rows|length }} of {{ total }} rows shown){% endif %} of your file.</p></details>{% endmacro %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Dashboard</a></p>
+    <p class="eyebrow">Sales overview &middot; private to your account</p>
+    <h1>{% if business %}{{ business.name }}{% else %}Your sales{% endif %}</h1>
+    <p class="lead">{{ upload.date_from }} to {{ upload.date_to }} &middot; {{ "Detail report (one row per sale)" if upload.kind == "detail" else "Summary report (one row per period)" }} &middot;
+      {% if upload.layout_label %}{{ upload.layout_label }}{% elif upload.matching_source == "ai_confirmed" %}Suggested by AI, confirmed by you{% else %}Matched by you{% endif %}
+      &middot; {{ upload.rows_read }} rows read{% if upload.rows_left_out %}, {{ upload.rows_left_out }} left out{% endif %}</p>
+  </div>
+</section>
+
+<div class="wrap fin-page">
+  {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
+
+  <section aria-labelledby="totals-title">
+    <h2 id="totals-title" class="block-title">Totals</h2>
+    <ul class="plain-list fin-findings">
+      {% for f in o.totals %}
+      <li class="card fin-finding"><strong>{{ f.label }}</strong>: {{ money(f.value) }}
+        {% call evidence(f.source_rows, f.rows_total) %}<p class="mono">{{ f.formula }}</p>{% endcall %}</li>
+      {% endfor %}
+      {% if o.repeat_customers %}
+      <li class="card fin-finding"><strong>{{ o.repeat_customers.label }}</strong>: {{ o.repeat_customers.value }}
+        {% call evidence(o.repeat_customers.source_rows, o.repeat_customers.rows_total) %}<p class="mono">{{ o.repeat_customers.formula }}</p>{% endcall %}</li>
+      {% endif %}
+      {% if o.no_customer_share %}
+      <li class="card fin-finding"><strong>{{ o.no_customer_share.label }}</strong>: {{ o.no_customer_share.value }}%
+        {% call evidence(o.no_customer_share.source_rows, o.no_customer_share.rows_total) %}<p class="mono">{{ o.no_customer_share.formula }}</p>{% endcall %}</li>
+      {% endif %}
+    </ul>
+    {% for line in o.cannot_support %}<p class="hint">{{ line }}</p>{% endfor %}
+  </section>
+
+  {% for title, rows in (("Sales by month", o.by_month), ("Top items", o.top_items), ("Top customers", o.top_customers)) %}{% if rows %}
+  <section aria-label="{{ title }}">
+    <h2 class="block-title">{{ title }}</h2>
+    <div class="fin-table" role="region" aria-label="{{ title }}" tabindex="0">
+      <table>
+        <tbody>{% for r in rows %}<tr><th scope="row">{{ r.label }}</th><td class="num">{{ money(r.amount) }}</td><td class="quiet">{{ r.rows_total }} row{{ "s" if r.rows_total != 1 }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}{% endfor %}
+
+  <section class="card signals" aria-labelledby="next-title">
+    <h2 id="next-title" class="block-title">What's next</h2>
+    <p>See what this file says about retention, revenue, marketing, efficiency, demand and pricing, alongside your profit and loss.</p>
+    <p><a class="btn btn-secondary btn-small" href="{{ url_for('areas', sales=upload.upload_id) }}">See your six areas</a></p>
+  </section>
+
+  <section class="card signals fin-manage" aria-labelledby="manage-title">
+    <h2 id="manage-title" class="block-title">Your data</h2>
+    <p class="hint">Customer names are kept for your account only. Emails, phone numbers, addresses and card digits were dropped when you uploaded. Your uploaded file was deleted when this upload was saved.</p>
+    <details><summary>Delete customer names for this business</summary>
+      <form method="post" action="{{ url_for('sales_delete_names', sales_id=upload.upload_id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <p>Every customer becomes a code such as &ldquo;Customer 0042&rdquo;. Figures do not change. This cannot be undone.</p>
+        <button class="btn btn-secondary" type="submit">Delete the names</button>
+      </form>
+    </details>
+    <details><summary>Delete this upload</summary>
+      <form method="post" action="{{ url_for('sales_delete', sales_id=upload.upload_id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <p>Removes these sales rows from Solwise. This cannot be undone.</p>
+        <button class="btn btn-secondary" type="submit">Delete this upload</button>
+      </form>
+    </details>
+  </section>
+</div>
+{% endblock %}

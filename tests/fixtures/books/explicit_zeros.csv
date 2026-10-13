@@ -1,0 +1,8 @@
+period_start,period_end,account,category,subcategory,amount,currency,unit_scale,line_role,accounting_basis
+2024-01-01,2024-12-31,Consulting fees,Revenue,Consulting,"50,000.00",USD,1,detail,cash
+2024-01-01,2024-12-31,Refunds,Revenue adjustments,Refunds,(0.00),USD,1,detail,cash
+2024-01-01,2024-12-31,Direct costs (none: services only),Cost of goods sold,Direct costs,0,USD,1,detail,cash
+2024-01-01,2024-12-31,Contractor fees,Operating expenses,Contractors,"20,000.00",USD,1,detail,cash
+2024-01-01,2024-12-31,Other income (none),Other income,,0.00,USD,1,detail,cash
+2024-01-01,2024-12-31,Other expenses (none),Other expenses,,0.00,USD,1,detail,cash
+2024-01-01,2024-12-31,Income tax (none paid),Taxes,,0.00,USD,1,detail,cash

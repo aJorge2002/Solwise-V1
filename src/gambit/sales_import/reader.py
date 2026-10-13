@@ -1,0 +1,330 @@
+"""Sales file -> standard sales lines (spec sections 2 to 3). Pure and deterministic.
+
+Order of work: read the grid; choose the matching (owner's, else a recognised layout, else none: hard to read);
+drop contact columns; read each data row; build questions for anything undecided; run the checks; decide the status.
+Messages never quote a cell: they name record numbers only."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from typing import Any
+from types import MappingProxyType
+
+from gambit.books_import.contracts import ImportLimits
+from gambit.books_import.grid import Grid, GridError, read_grid
+from gambit.sales_import.contacts import contact_columns, looks_like_contact
+from gambit.sales_import.contracts import (
+    DEFAULT_PLACEHOLDERS, Check, Counts, Field, ImportStatus, Problem, Question, SalesImportResult, SalesKind,
+    SalesLimits, SalesLine, SalesOptions,
+)
+from gambit.sales_import.layouts import recognise as _recognise
+from gambit.sales_import.values import read_date, read_money
+
+_VOID = frozenset({"void", "voided", "canceled", "cancelled", "deleted", "true"})
+_REFUND = frozenset({"refund", "refunded", "return", "returned"})
+_TRUE = frozenset({"yes", "y", "true", "1", "refund", "refunded"})
+_MAX_SHOWN_ROWS = 20
+
+
+def read_sales_grid(data: bytes, limits: SalesLimits = SalesLimits()) -> Grid:
+    return read_grid(data, ImportLimits(
+        max_bytes=limits.max_bytes, max_rows=limits.max_data_rows + 100, max_columns=limits.max_columns,
+        max_field_chars=limits.max_field_chars, max_cells=(limits.max_data_rows + 100) * limits.max_columns,
+        header_scan_rows=limits.header_scan_rows,
+    ))
+
+
+def _refused(code: str, message: str) -> SalesImportResult:
+    return SalesImportResult(ImportStatus.REFUSED, None, None, None, None, MappingProxyType({}), (), (), (),
+                             (Problem(code, message),), (), (), ())
+
+
+def _cell(row: tuple[str, ...], columns: Mapping[Field, int], f: Field) -> str:
+    index = columns.get(f)
+    return row[index].strip() if index is not None and index < len(row) else ""
+
+
+def _is_subtotal(row: tuple[str, ...]) -> bool:
+    first = next((c.strip() for c in row if c.strip()), "")
+    return first.casefold().startswith("total")
+
+
+def _rate_text(text: str, whole_percent: bool = False) -> Decimal | None:
+    """'5%' -> 0.05, '0.1' -> 0.1, and with ``whole_percent`` '15' -> 0.15. None when it is not a rate."""
+    t = text.strip()
+    try:
+        value = Decimal(t[:-1].strip()) * Decimal("0.01") if t.endswith("%") else Decimal(t)
+    except (InvalidOperation, ValueError):
+        return None
+    if whole_percent and not t.endswith("%") and Decimal(1) < value <= Decimal(100) and value == value.to_integral_value():
+        value = value * Decimal("0.01")
+    return value if Decimal(0) <= value <= Decimal(1) else None
+
+
+def _rate_column(grid: Any, header_row: int | None, columns: Mapping[Field, int]) -> tuple[bool, bool]:
+    """(the Discount column is written as rates, whole numbers in it are percentages). Rates: every filled cell is a
+    percentage or a number from 0 to 1, at least one not 0. A whole number from 1 to 100 among them counts as a
+    percentage only when the rows prove it: at least one row matches quantity x price x (1 - n%) and none matches
+    quantity x price - n (2026-10-12: the owner's export mixes 0.1, 10% and 15)."""
+    if header_row is None:
+        return False, False
+    col = columns[Field.DISCOUNT]
+    rows = [row for row in grid.rows[header_row:] if col < len(row) and row[col].strip()]
+    plain = [row for row in rows if _rate_text(row[col]) is None]
+    whole = False
+    if plain and {Field.QUANTITY, Field.UNIT_PRICE, Field.AMOUNT} <= set(columns):
+        as_pct = as_money = 0
+        for row in plain:
+            try:
+                n = Decimal(row[col].strip())
+                q, p, a = (Decimal(row[columns[f]].strip()) for f in (Field.QUANTITY, Field.UNIT_PRICE, Field.AMOUNT))
+            except (InvalidOperation, ValueError, IndexError):
+                continue
+            if abs(q * p * (1 - n * Decimal("0.01")) - a) <= Decimal("0.01"):
+                as_pct += 1
+            elif abs(q * p - n - a) <= Decimal("0.01"):
+                as_money += 1
+        whole = as_pct > 0 and as_money == 0
+    rates = [_rate_text(row[col], whole) for row in rows]
+    return bool(rows) and all(r is not None for r in rates) and any(r for r in rates), whole
+
+
+def _rate_discount(text: str, quantity: Decimal | None, unit_price: Decimal | None,
+                   whole_percent: bool = False) -> Decimal | None:
+    rate = _rate_text(text, whole_percent) if text.strip() else None
+    if rate is None or quantity is None or unit_price is None:
+        return None
+    return (quantity * unit_price * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = SalesLimits()) -> SalesImportResult:
+    try:
+        grid = read_sales_grid(data, limits)
+    except GridError as error:
+        return _refused(error.code.lower(), error.message)
+
+    layout = None if options.columns is not None else _recognise(grid)
+    if options.columns is not None:
+        header_row, by_column = options.header_row, dict(options.columns)
+    elif layout is not None:
+        header_row, by_column = layout.header_row, dict(layout.columns)
+    else:
+        header_row, by_column = None, {}
+    headings = grid.rows[header_row - 1] if header_row else ()
+    first_data = header_row or 0
+    body = [grid.rows[i] for i in range(first_data, len(grid.rows))]
+    if len(body) > limits.max_data_rows:
+        return _refused("too_many_rows", f"The file has more than {limits.max_data_rows:,} rows.")
+
+    contacts = contact_columns(headings, body) if headings else ()
+    for index in contacts:
+        by_column.pop(index, None)
+    columns = {f: i for i, f in by_column.items()}
+
+    kind = options.kind or (layout.kind if layout is not None else None)
+    period = options.period or (layout.period if layout is not None else None)
+    hard: list[str] = []
+    if layout is None and options.columns is None:
+        hard.append("layout_not_recognised")
+    date_field = Field.SALE_DATE if kind is not SalesKind.SUMMARY else None
+    if options.columns is not None or layout is not None:
+        if kind is SalesKind.DETAIL and Field.SALE_DATE not in columns:
+            hard.append("no_date")
+        if Field.AMOUNT not in columns:
+            hard.append("no_amount")
+
+    questions: list[Question] = []
+    if kind is None:
+        questions.append(Question("kind", "What kind of sales file is this?", (
+            ("detail", "One row per sale or item, each with its own date"),
+            ("summary", "One row per customer or item for a whole period"))))
+
+    problems: list[Problem] = []
+    lines: list[SalesLine] = []
+    blank_rows, unreadable_rows, void_rows, subtotal_rows, skipped_rows = [], [], [], [], []
+    negative_rows, two_digit_rows, needs_order_rows, contact_name_rows = [], [], [], []
+    european = False
+    placeholders = options.placeholders if options.placeholders is not None else DEFAULT_PLACEHOLDERS
+    placeholders_found: set[str] = set()
+    # A Discount column written as rates ("5%", 0.1) rather than money (2026-10-12): each row's discount becomes money,
+    # quantity x unit price x rate, rounded to the cent. Decided for the whole column, never row by row.
+    discount_rate, whole_percent = _rate_column(grid, header_row, columns) if Field.DISCOUNT in columns else (False, False)
+    # "true" means void only in a column headed "Void?" (Toast); elsewhere it is not a status word.
+    status_heading = (headings[columns[Field.STATUS]].strip().casefold()
+                      if Field.STATUS in columns and columns[Field.STATUS] < len(headings) else "")
+    group_customer: str | None = None
+
+    for offset, row in enumerate(body):
+        number = first_data + offset + 1
+        if number in options.skip_rows or not any(c.strip() for c in row):
+            continue
+        if not columns:
+            continue
+        if layout is not None and layout.customer_from_groups:
+            first = row[0].strip()
+            rest_blank = not any(c.strip() for c in row[1:])
+            if first and rest_blank and not first.casefold().startswith("total"):
+                group_customer = " ".join(first.split())
+                continue
+        if _is_subtotal(row):
+            subtotal_rows.append(number)
+            continue
+        status = _cell(row, columns, Field.STATUS).casefold()
+        is_void = status in _VOID - {"true"} or (status_heading == "void?" and status == "true")
+        if is_void:
+            void_rows.append(number)
+            continue
+        money = read_money(_cell(row, columns, Field.AMOUNT))
+        if money.kind == "european":
+            european = True
+            continue
+        filled = sum(1 for c in row if c.strip())
+        if money.kind == "blank":
+            (skipped_rows if filled < 2 else blank_rows).append(number)
+            continue
+        if money.kind != "number":
+            (skipped_rows if filled < 2 else unreadable_rows).append(number)
+            continue
+        sale_date = None
+        if date_field is not None and Field.SALE_DATE in columns:
+            read = read_date(_cell(row, columns, Field.SALE_DATE), options.date_order, options.two_digit_years)
+            if read.kind == "two_digit":
+                two_digit_rows.append(number)
+                continue
+            if read.kind == "needs_order":
+                needs_order_rows.append(number)
+                continue
+            if read.kind != "date":
+                unreadable_rows.append(number)
+                continue
+            sale_date = read.value
+        refund = status in _REFUND or _cell(row, columns, Field.REFUND).casefold() in _TRUE
+        if money.value < 0 and not refund:
+            negative_rows.append(number)
+            if options.negatives_are_refunds is None:
+                continue
+            if not options.negatives_are_refunds:
+                continue
+            refund = True
+        name = _cell(row, columns, Field.CUSTOMER_NAME) or (group_customer or "")
+        name = " ".join(name.split()) or None
+        if name and looks_like_contact(name):
+            contact_name_rows.append(number)
+            name = None
+        if name and name.casefold() in placeholders:
+            placeholders_found.add(name)
+            if options.placeholders is not None:
+                name = None
+
+        def num(f: Field) -> Decimal | None:
+            m = read_money(_cell(row, columns, f))
+            return m.value if m.kind == "number" else None
+
+        discount = num(Field.DISCOUNT) if not discount_rate else _rate_discount(
+            _cell(row, columns, Field.DISCOUNT), num(Field.QUANTITY), num(Field.UNIT_PRICE), whole_percent)
+
+        lines.append(SalesLine(
+            source_row=number, amount=money.value, sale_date=sale_date,
+            period_start=period[0] if kind is SalesKind.SUMMARY and period else None,
+            period_end=period[1] if kind is SalesKind.SUMMARY and period else None,
+            gross_amount=num(Field.GROSS_AMOUNT), discount=discount, tax=num(Field.TAX), tip=num(Field.TIP),
+            refund=refund, quantity=num(Field.QUANTITY), unit_price=num(Field.UNIT_PRICE),
+            item=_cell(row, columns, Field.ITEM) or None, item_category=_cell(row, columns, Field.ITEM_CATEGORY) or None,
+            customer_name=name, order_id=_cell(row, columns, Field.ORDER_ID) or None,
+            channel=_cell(row, columns, Field.CHANNEL) or None, location=_cell(row, columns, Field.LOCATION) or None,
+        ))
+
+    if european:
+        return _refused("european_decimals", "Amounts are written with a decimal comma (1.234,56). Solwise reads "
+                        "US-style amounts only. Export the file with US number formatting and upload it again.")
+    if two_digit_rows:
+        questions.append(Question("two_digit_years", "Dates in this file use two-digit years (for example 3/1/24). "
+                                  "Are they years in the 2000s (24 is 2024)?", (("yes", "Yes"), ("no", "No"))))
+    if needs_order_rows and options.date_order is None:
+        questions.append(Question("date_order", "Dates such as 03/04/2024 can be read two ways. Which comes first?",
+                                  (("MDY", "Month first (March 4)"), ("DMY", "Day first (3 April)"))))
+    if negative_rows and options.negatives_are_refunds is None:
+        questions.append(Question("negatives", f"{len(negative_rows)} rows have a negative amount and no refund marker. "
+                                  "What are they?", (("yes", "Refunds"), ("no", "Leave them out"))))
+    if placeholders_found and options.placeholders is None:
+        questions.append(Question("placeholders", "These names look like placeholders, not customers. Count them as "
+                                  "\"no customer\"?", (("yes", "Yes"), ("no", "No, they are real customers")),
+                                  examples=tuple(sorted(placeholders_found))))
+    if kind is SalesKind.SUMMARY and period is None:
+        questions.append(Question("period", "Which dates does this summary cover?", ()))
+
+    def show(rows: list[int]) -> tuple[int, ...]:
+        return tuple(rows[:_MAX_SHOWN_ROWS])
+
+    # Negative rows the owner chose to leave out: counted and listed like every other row left out.
+    negatives_left_out = negative_rows if options.negatives_are_refunds is False else []
+    if blank_rows:
+        problems.append(Problem("blank_amount", f"{len(blank_rows)} rows have no amount and were left out. "
+                                "A missing amount is never counted as zero.", show(blank_rows)))
+    if unreadable_rows:
+        problems.append(Problem("unreadable", f"{len(unreadable_rows)} rows could not be read and were left out.",
+                                show(unreadable_rows)))
+    if void_rows:
+        problems.append(Problem("voided", f"{len(void_rows)} voided rows were left out.", show(void_rows)))
+    if subtotal_rows:
+        problems.append(Problem("subtotal", f"{len(subtotal_rows)} total rows were left out.", show(subtotal_rows)))
+    if skipped_rows:
+        problems.append(Problem("skipped", f"{len(skipped_rows)} rows with almost nothing in them (titles or "
+                                "footers) were left out.", show(skipped_rows)))
+    if negatives_left_out:
+        problems.append(Problem("negatives_left_out", f"{len(negatives_left_out)} rows with a negative amount were "
+                                "left out, as you chose.", show(negatives_left_out)))
+    if contact_name_rows:
+        problems.append(Problem("name_was_contact", f"{len(contact_name_rows)} customer names were an email address "
+                                "or phone number and were dropped.", show(contact_name_rows)))
+
+    data_rows = len(lines) + len(blank_rows) + len(unreadable_rows) + len(negative_rows if options.negatives_are_refunds is not True else [])
+    if data_rows and len(unreadable_rows) * 20 > data_rows:
+        hard.append("many_unreadable_rows")
+
+    checks: list[Check] = []
+    today = options.today
+    future = [l.source_row for l in lines if today and l.sale_date and l.sale_date > today]
+    checks.append(Check("no_future_dates", not future, "Dates after today." if future else "No dates after today.",
+                        show(future)))
+    mismatched = []
+    for l in lines:
+        if l.quantity is not None and l.unit_price is not None:
+            expected = l.quantity * l.unit_price - (l.discount or Decimal("0"))
+            gap = abs(abs(expected) - abs(l.amount))
+            # a unit price shown to the cent can be up to half a cent off per unit, plus a cent of rounding on the line
+            # (2026-10-12, the owner's order export); a wrongly matched column is off by far more than this
+            if gap > abs(l.quantity) * Decimal("0.005") + Decimal("0.01"):
+                mismatched.append(l.source_row)
+    has_qp = any(l.quantity is not None and l.unit_price is not None for l in lines)
+    if has_qp:
+        checks.append(Check("quantity_x_price", len(mismatched) * 20 <= len(lines),
+                            f"{len(mismatched)} rows where quantity x unit price does not equal the amount.",
+                            show(mismatched)))
+    if kind is SalesKind.SUMMARY:
+        checks.append(Check("summary_has_period", period is not None, "A summary needs the dates it covers."))
+
+    dates = [l.sale_date for l in lines if l.sale_date] + [d for l in lines for d in (l.period_start, l.period_end) if d]
+    counts = Counts(
+        records=len(grid.rows), rows_read=len(lines),
+        rows_left_out=(len(blank_rows) + len(unreadable_rows) + len(void_rows) + len(subtotal_rows)
+                       + len(skipped_rows) + len(negatives_left_out)),
+        voided=len(void_rows), subtotals=len(subtotal_rows), blank_amount=len(blank_rows),
+        unreadable=len(unreadable_rows), names_dropped_as_contact=len(contact_name_rows),
+        customers=len({l.customer_name for l in lines if l.customer_name}),
+        items=len({l.item for l in lines if l.item}),
+        net_sales=sum((l.amount for l in lines), Decimal("0")),
+        date_from=min(dates) if dates else None, date_to=max(dates) if dates else None,
+    )
+    blocking = [q for q in questions if q.blocking]
+    ready = bool(not hard and not blocking and all(c.passed for c in checks) and lines and kind is not None)
+    return SalesImportResult(
+        status=ImportStatus.READY if ready else ImportStatus.NEEDS_ANSWERS, kind=kind,
+        layout=layout.layout_id if layout is not None else None,
+        layout_label=layout.label if layout is not None else None,
+        header_row=header_row, columns=MappingProxyType(dict(by_column)), headings=tuple(headings),
+        contact_columns=contacts, lines=tuple(lines), problems=tuple(problems), questions=tuple(questions),
+        checks=tuple(checks), hard_to_read=tuple(hard), counts=counts,
+        placeholders_found=tuple(sorted(placeholders_found)),
+    )
