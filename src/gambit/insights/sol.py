@@ -144,7 +144,8 @@ def first_message(question: str, ctx: SolContext, history: Sequence[Mapping[str,
     for item in guide:
         evidence.add_text(item["a"])
     payload["guide"] = guide
-    findings = list(ctx.findings)
+    # The dashboard's findings use the engine's period labels; reworded like the figure pack's, a finding is sent once.
+    findings = [chat.owner_words(ctx.report, f) for f in ctx.findings] if ctx.report is not None else list(ctx.findings)
     if ctx.report is not None and chat.chat_available(ctx.report):
         pack = figure_pack(chat.build_chat_input(ctx.report, ctx.patterns, question, (), ctx.sales), evidence)
         findings = list(dict.fromkeys(findings + pack.pop("findings", [])))

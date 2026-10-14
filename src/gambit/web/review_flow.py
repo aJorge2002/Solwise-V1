@@ -122,7 +122,7 @@ class ReviewFlow:
     def state(self, record: Any, facts: Facts | None) -> ReviewState:
         """The AI outcome for this file as it is NOW: a review of an older reading of the file counts as not run."""
         state = record.review if isinstance(record.review, ReviewState) else ReviewState()
-        if facts is not None and state.status == "done" and state.fingerprint != self.fingerprint(facts):
+        if facts is not None and state.status in ("done", "incomplete") and state.fingerprint != self.fingerprint(facts):
             return ReviewState()
         return state
 
@@ -181,9 +181,10 @@ class ReviewFlow:
         outcome = ai_review.review(facts, owner_id=owner_id, client=self.client(), ledger=self.ledger(), pricing=self.pricing,
                                    limits=self.limits)
         old = record.review if isinstance(record.review, ReviewState) else ReviewState()
-        if outcome.state == "done":
+        if outcome.state in ("done", "incomplete"):
             new_ids = {c.id for c in outcome.concerns}
-            state = ReviewState("done", outcome.concerns, old.decided & new_ids, facts.sampled, "", self.fingerprint(facts))
+            state = ReviewState(outcome.state, outcome.concerns, old.decided & new_ids, facts.sampled, outcome.message,
+                                self.fingerprint(facts))
         else:
             status = "unavailable" if outcome.state in ("unavailable", "limit") else "failed"
             state = ReviewState(status, (), frozenset(), facts.sampled, outcome.message)

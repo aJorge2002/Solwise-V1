@@ -173,3 +173,33 @@ def test_price_history_uses_the_price_before_discounts_so_more_discounting_is_no
     h = history(build_pricing(upload(), rows.lines), "Muffin")
     assert [m.price for m in h.months] == [Decimal("3.00"), Decimal("3.00")]
     assert not any(m.changed for m in h.months)
+
+
+# ---------------------------------------------------------------- accuracy milestone (2026-10-13): no false "unchanged"
+
+
+def test_small_monthly_rises_that_add_up_are_never_called_unchanged():
+    """Five 4% rises: no single month reaches 5%, but the price ends 21.67% higher (100.00 -> 121.67). Key worked by
+    hand: 100 x 1.04^5 = 121.6653 -> 121.67 at cents (each month is rounded to cents before the next rise)."""
+    rows, price = Rows(), Decimal("100.00")
+    for m in range(1, 7):
+        rows.sell("Latte", m, 10, price)
+        price = (price * Decimal("1.04")).quantize(Decimal("0.01"))
+    view = build_pricing(upload(), rows.lines)
+    assert [mp.price for mp in history(view, "Latte").months][-1] == Decimal("121.67")
+    assert not any(m.changed for m in history(view, "Latte").months)  # the monthly flag is unchanged by design
+    assert not any(t.rule == "no_change" for t in view.worth_testing)
+    assert not any("has not changed" in t.text for t in view.worth_testing)
+
+
+def test_a_steady_price_says_what_was_measured_not_that_it_never_changed():
+    view = build_pricing(upload(), steady(Rows(), price="4.00", months=range(1, 7)).lines)
+    idea = next(t for t in view.worth_testing if t.rule == "no_change")
+    assert "has not changed" not in idea.text
+    assert "within 5%" in idea.text and "$4.00" in idea.text and "6 months" in idea.text
+
+
+def test_the_one_percent_note_states_its_cost_assumption_instead_of_claiming_no_cost():
+    view = build_pricing(upload(), steady(Rows(), price="4.00", qty=100).lines)
+    assert "adds no cost" not in view.one_percent_note
+    assert "card fees" in view.one_percent_note

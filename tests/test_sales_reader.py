@@ -142,3 +142,34 @@ def test_same_input_same_result():
     a = import_sales(GENERIC, SalesOptions(**ANSWERED))
     b = import_sales(GENERIC, SalesOptions(**ANSWERED))
     assert a == b
+
+
+# ---------------------------------------------------------------- accuracy milestone (2026-10-13): a positive refund is asked about
+
+POSITIVE_REFUND = (b"Sold On,Product,Units,Total,Buyer,Kind\n2025-06-01,Coffee beans,2,36.00,Dee Shah,Sale\n"
+                   b"2025-06-03,Coffee beans,1,18.00,Eli Ford,Sale\n2025-06-09,Coffee beans,1,18.00,Dee Shah,Refund\n")
+REFUND_COLUMNS = {0: Field.SALE_DATE, 1: Field.ITEM, 2: Field.QUANTITY, 3: Field.AMOUNT, 4: Field.CUSTOMER_NAME, 5: Field.STATUS}
+
+
+def refund_options(**extra):
+    return SalesOptions(kind=SalesKind.DETAIL, header_row=1, columns=REFUND_COLUMNS, today=TODAY, **extra)
+
+
+def test_a_refund_written_as_a_positive_amount_is_asked_about_never_added_to_sales():
+    """Found by the accuracy benchmark (S-H1): the refund was added, net sales 72.00 instead of 36.00 + 18.00 - 18.00."""
+    asked = import_sales(POSITIVE_REFUND, refund_options())
+    assert asked.status is ImportStatus.NEEDS_ANSWERS
+    assert any(q.question_id == "positive_refunds" and q.blocking for q in asked.questions)
+    assert sum((l.amount for l in asked.lines), Decimal(0)) == Decimal("54.00")  # the refund row is held back until answered
+
+
+def test_answered_take_off_a_positive_refund_reduces_sales_and_leave_out_lists_it():
+    taken = import_sales(POSITIVE_REFUND, refund_options(positive_refunds_reduce=True))
+    assert taken.status is ImportStatus.READY
+    refund = next(l for l in taken.lines if l.source_row == 4)
+    assert refund.refund is True and refund.amount == Decimal("-18.00")
+    assert sum((l.amount for l in taken.lines), Decimal(0)) == Decimal("36.00")
+    left = import_sales(POSITIVE_REFUND, refund_options(positive_refunds_reduce=False))
+    assert all(l.source_row != 4 for l in left.lines)
+    assert any(p.code == "positive_refunds_left_out" and p.rows == (4,) for p in left.problems)
+    assert left.counts.rows_left_out == 1

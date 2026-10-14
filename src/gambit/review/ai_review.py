@@ -45,9 +45,16 @@ MESSAGES = {
 }
 
 
+def incomplete_message(rejected: int) -> str:
+    """Why an AI reply with concerns Solwise could not check is not counted as agreeing with Python."""
+    some, left = ("1 concern", "it was") if rejected == 1 else (f"{rejected} concerns", "they were")
+    return (f"The AI check raised {some} that Solwise could not check against what it was sent, so {left} left out. "
+            "This is not agreement with Python: run the check again, or save with the Python check.")
+
+
 @dataclass(frozen=True, slots=True)
 class ReviewOutcome:
-    state: str  # "done" or a key of MESSAGES
+    state: str  # "done", "incomplete" (some concerns could not be checked: never agreement) or a key of MESSAGES
     concerns: tuple[Concern, ...]
     message: str
 
@@ -124,4 +131,8 @@ def review(facts: Facts, *, owner_id: str, client: Any | None, ledger: AiLedger,
             raw = None
     if not isinstance(raw, dict) or raw.get("verdict") not in ("agrees", "concerns") or not isinstance(raw.get("concerns"), list):
         return stop("failed")
-    return ReviewOutcome("done", clean_concerns(raw["concerns"], facts, prompt), "")
+    kept = clean_concerns(raw["concerns"], facts, prompt)
+    rejected = len(raw["concerns"]) - len(kept)  # dropped by the checks, or past the reading limit
+    if rejected:
+        return ReviewOutcome("incomplete", kept, incomplete_message(rejected))
+    return ReviewOutcome("done", kept, "")

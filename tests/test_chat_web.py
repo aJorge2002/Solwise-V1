@@ -335,3 +335,73 @@ def test_the_panel_template_marks_nothing_safe():
 
     source = (Path(web.__file__).parent / "templates" / "_chat_panel.html").read_text(encoding="utf-8")
     assert "|safe" not in source.replace(" ", "") and "autoescape false" not in source
+
+
+# ---------------------------------------------------------------- accuracy milestone (2026-10-13): the sales choice is kept
+
+from pathlib import Path as _Path
+
+from chat_support import COFFEE
+
+_SQUARE = (_Path(__file__).parent / "fixtures" / "sales" / "square_item_sales.csv").read_bytes()
+
+
+def _coffee_with_sales(env):
+    client = env.signed_in("alice@test.co")
+    report_id = upload_owner_file(env, client, COFFEE)
+    form = {"csrf": env.csrf(client), "return_to": "dashboard", "business_label": "", "unit_scale": "1",
+            "file": (__import__("io").BytesIO(_SQUARE), "sales.csv")}
+    check = client.post("/financials/upload", data=form, content_type="multipart/form-data").headers["Location"]
+    assert client.post(check + "/analyse", data={"csrf": env.csrf(client)}).status_code == 302
+    return client, report_id
+
+
+def _form_fields(html, marker):
+    """The fields a browser would send for the form holding ``marker``: hidden inputs, ticked boxes and the button."""
+    form = next(f for f in html.split("<form")[1:] if marker in f.split("</form>", 1)[0]).split("</form>", 1)[0]
+    fields = {}
+    for tag in re.findall(r"<(?:input|button)\b[^>]*>", form):
+        name, value = re.search(r'name="([^"]+)"', tag), re.search(r'value="([^"]*)"', tag)
+        if not name or (('type="checkbox"' in tag) and " checked" not in tag):
+            continue
+        fields[name.group(1)] = htmllib.unescape(value.group(1)) if value else ""
+    return fields
+
+
+def test_a_suggested_follow_up_keeps_the_owners_choice_not_to_use_the_sales_upload(tmp_path):
+    follow = {"kind": "question", "question": "How many sales were there and what were net sales?", "upload": "none"}
+    model = ScriptedChatModel(lambda payload: reply(status="not_in_data", next_step=follow))
+    env = make_env(tmp_path, model)
+    client, report_id = _coffee_with_sales(env)
+    assert "Also using your sales upload" in text(client.get(f"/financials/reports/{report_id}"))
+    first = ask(env, client, report_id, "What were total sales?", sales_offered="1")  # box unticked: use_sales absent
+    assert first.status_code == 303 and "sales" not in model.payload(-1)
+    page = text(client.get(f"/financials/reports/{report_id}"))
+    fields = _form_fields(page, 'name="suggested"')
+    assert fields["suggested"] == "How many sales were there and what were net sales?"
+    client.post(f"/financials/reports/{report_id}/chat", data=fields)
+    assert len(model.calls) == 2 and "sales" not in model.payload(-1)        # the follow-up did not add the sales file
+    main = _form_fields(text(client.get(f"/financials/reports/{report_id}")), 'name="question"')
+    assert "use_sales" not in main                                             # the box shows the choice the owner made
+
+
+def test_ticking_the_sales_box_again_uses_the_sales_upload(tmp_path):
+    model = ScriptedChatModel(lambda payload: reply(status="not_in_data"))
+    env = make_env(tmp_path, model)
+    client, report_id = _coffee_with_sales(env)
+    ask(env, client, report_id, "What were total sales?", sales_offered="1")
+    ask(env, client, report_id, "And the count of sales?", consent=False, sales_offered="1", use_sales="1")
+    assert "sales" not in model.payload(0) and "sales" in model.payload(-1)
+
+
+def test_a_form_without_the_sales_choice_keeps_the_choice_already_made_and_never_counts_as_a_yes(tmp_path):
+    """The route's own layer (a page loaded before the fix posts no choice at all): the remembered "no" holds, and with
+    no choice ever made a missing field is not a yes."""
+    model = ScriptedChatModel(lambda payload: reply(status="not_in_data"))
+    env = make_env(tmp_path, model)
+    client, report_id = _coffee_with_sales(env)
+    ask(env, client, report_id, "How many sales were there and what were net sales?")       # no choice made yet
+    assert "sales" not in model.payload(-1)
+    ask(env, client, report_id, "How many sales were there and what were net sales?", consent=False, sales_offered="1")
+    ask(env, client, report_id, "What were net sales in the sales file?", consent=False)       # no choice in this form
+    assert all("sales" not in model.payload(i) for i in range(len(model.calls)))

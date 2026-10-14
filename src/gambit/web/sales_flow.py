@@ -94,6 +94,7 @@ def matching_json(result: Any, options: SalesOptions, currency: str = "USD") -> 
         "columns": {str(i): f.value for i, f in sorted(result.columns.items())},
         "skip_rows": sorted(options.skip_rows), "date_order": options.date_order,
         "two_digit_years": options.two_digit_years, "negatives_are_refunds": options.negatives_are_refunds,
+        "positive_refunds_reduce": options.positive_refunds_reduce,
         "placeholders": sorted(options.placeholders or ()),
         "period": [d.isoformat() for d in options.period] if options.period else None,
     }, sort_keys=True)
@@ -268,6 +269,8 @@ class SalesFlow:
                 changes["two_digit_years"] = value == "yes"
             elif qid == "negatives":
                 changes["negatives_are_refunds"] = value == "yes"
+            elif qid == "positive_refunds":
+                changes["positive_refunds_reduce"] = value == "yes"
             elif qid == "placeholders":
                 changes["placeholders"] = (frozenset(p.casefold() for p in result.placeholders_found)
                                            if value == "yes" else frozenset())

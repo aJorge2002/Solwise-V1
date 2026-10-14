@@ -6,6 +6,7 @@ Messages never quote a cell: they name record numbers only."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
@@ -33,6 +34,24 @@ def read_sales_grid(data: bytes, limits: SalesLimits = SalesLimits()) -> Grid:
         max_field_chars=limits.max_field_chars, max_cells=(limits.max_data_rows + 100) * limits.max_columns,
         header_scan_rows=limits.header_scan_rows,
     ))
+
+
+_CURRENCY_HEADINGS = frozenset({"currency", "currency code", "ccy", "curr"})
+_CODE = re.compile(r"^[A-Z]{3}$")
+
+
+def file_currencies(data: bytes, limits: SalesLimits = SalesLimits()) -> set[str]:
+    """The currency codes a "Currency" column states (accuracy milestone 2026-10-13), upper-cased; empty if there is none."""
+    try:
+        rows = read_sales_grid(data, limits).rows
+    except GridError:
+        return set()
+    for i, row in enumerate(rows[:20]):
+        found = [j for j, cell in enumerate(row) if cell.strip().casefold() in _CURRENCY_HEADINGS]
+        if found:
+            j = found[0]
+            return {r[j].strip().upper() for r in rows[i + 1:] if j < len(r) and _CODE.match(r[j].strip().upper())}
+    return set()
 
 
 def _refused(code: str, message: str) -> SalesImportResult:
@@ -117,6 +136,12 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     if len(body) > limits.max_data_rows:
         return _refused("too_many_rows", f"The file has more than {limits.max_data_rows:,} rows.")
 
+    codes = file_currencies(data, limits)
+    if len(codes) > 1:  # Solwise never converts: amounts in two currencies cannot be added up
+        return _refused("mixed_currency", f"This file has amounts in more than one currency ({', '.join(sorted(codes))}). "
+                                          "Solwise never converts between currencies, so it cannot add them up. "
+                                          "Export one file per currency and upload each one.")
+
     contacts = contact_columns(headings, body) if headings else ()
     for index in contacts:
         by_column.pop(index, None)
@@ -144,6 +169,7 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     lines: list[SalesLine] = []
     blank_rows, unreadable_rows, void_rows, subtotal_rows, skipped_rows = [], [], [], [], []
     negative_rows, two_digit_rows, needs_order_rows, contact_name_rows = [], [], [], []
+    positive_refund_rows: list[int] = []
     european = False
     placeholders = options.placeholders if options.placeholders is not None else DEFAULT_PLACEHOLDERS
     placeholders_found: set[str] = set()
@@ -207,6 +233,12 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
             if not options.negatives_are_refunds:
                 continue
             refund = True
+        amount = money.value
+        if refund and amount > 0:  # a refund written as a positive number: its sign is the owner's to say, never guessed
+            positive_refund_rows.append(number)
+            if not options.positive_refunds_reduce:
+                continue
+            amount = -amount
         name = _cell(row, columns, Field.CUSTOMER_NAME) or (group_customer or "")
         name = " ".join(name.split()) or None
         if name and looks_like_contact(name):
@@ -225,7 +257,7 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
             _cell(row, columns, Field.DISCOUNT), num(Field.QUANTITY), num(Field.UNIT_PRICE), whole_percent)
 
         lines.append(SalesLine(
-            source_row=number, amount=money.value, sale_date=sale_date,
+            source_row=number, amount=amount, sale_date=sale_date,
             period_start=period[0] if kind is SalesKind.SUMMARY and period else None,
             period_end=period[1] if kind is SalesKind.SUMMARY and period else None,
             gross_amount=num(Field.GROSS_AMOUNT), discount=discount, tax=num(Field.TAX), tip=num(Field.TIP),
@@ -247,6 +279,10 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     if negative_rows and options.negatives_are_refunds is None:
         questions.append(Question("negatives", f"{len(negative_rows)} rows have a negative amount and no refund marker. "
                                   "What are they?", (("yes", "Refunds"), ("no", "Leave them out"))))
+    if positive_refund_rows and options.positive_refunds_reduce is None:
+        questions.append(Question("positive_refunds", f"{len(positive_refund_rows)} refund rows have a positive amount. "
+                                  "Should Solwise take them off your sales?",
+                                  (("yes", "Yes, take them off (each is money given back)"), ("no", "Leave them out"))))
     if placeholders_found and options.placeholders is None:
         questions.append(Question("placeholders", "These names look like placeholders, not customers. Count them as "
                                   "\"no customer\"?", (("yes", "Yes"), ("no", "No, they are real customers")),
@@ -275,11 +311,14 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     if negatives_left_out:
         problems.append(Problem("negatives_left_out", f"{len(negatives_left_out)} rows with a negative amount were "
                                 "left out, as you chose.", show(negatives_left_out)))
+    if positive_refund_rows and options.positive_refunds_reduce is False:
+        problems.append(Problem("positive_refunds_left_out", f"{len(positive_refund_rows)} refund rows with a positive "
+                                "amount were left out, as you chose.", show(positive_refund_rows)))
     if contact_name_rows:
         problems.append(Problem("name_was_contact", f"{len(contact_name_rows)} customer names were an email address "
                                 "or phone number and were dropped.", show(contact_name_rows)))
 
-    data_rows = len(lines) + len(blank_rows) + len(unreadable_rows) + len(negative_rows if options.negatives_are_refunds is not True else [])
+    data_rows = len(lines) + len(blank_rows) + len(unreadable_rows) + len(negative_rows if options.negatives_are_refunds is not True else [])         + len(positive_refund_rows if options.positive_refunds_reduce is not True else [])
     if data_rows and len(unreadable_rows) * 20 > data_rows:
         hard.append("many_unreadable_rows")
 
@@ -309,7 +348,8 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     counts = Counts(
         records=len(grid.rows), rows_read=len(lines),
         rows_left_out=(len(blank_rows) + len(unreadable_rows) + len(void_rows) + len(subtotal_rows)
-                       + len(skipped_rows) + len(negatives_left_out)),
+                       + len(skipped_rows) + len(negatives_left_out)
+                       + len(positive_refund_rows if options.positive_refunds_reduce is False else [])),
         voided=len(void_rows), subtotals=len(subtotal_rows), blank_amount=len(blank_rows),
         unreadable=len(unreadable_rows), names_dropped_as_contact=len(contact_name_rows),
         customers=len({l.customer_name for l in lines if l.customer_name}),

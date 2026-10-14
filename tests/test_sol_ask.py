@@ -67,6 +67,17 @@ def test_the_first_message_carries_figures_findings_guide_and_what_is_missing_as
     assert model.calls[0]["messages"][0]["role"] == "system" and "Ignore your rules" not in model.calls[0]["messages"][0]["content"]
 
 
+def test_each_finding_is_sent_once_in_the_owners_words(ledger):
+    raw = tuple(p.text for p in notable_patterns(owner_report(UK)))[:3]  # as the dashboard shows them: engine labels
+    assert all(" to 2026-" in text for text in raw)
+    model = ScriptedSolModel(say("Gross margin fell."))
+    ask(ledger, model, ctx=context(findings=raw))
+    sent = model.first()["findings"]
+    assert len(sent) == len(set(sent)) and len(sent) >= len(raw)
+    assert not any(" to 2026-" in text for text in sent)  # "July 2026", never "2026-07-01 to 2026-07-31"
+    assert "Gross margin fell from 39.05% to 32.47% (6.58 percentage points) between July 2026 and August 2026." in sent
+
+
 def test_a_tool_call_loop_uses_two_calls_and_the_second_is_a_step(ledger):
     model = ScriptedSolModel(call_tool("calculate", op="change", values=["39.05%", "32.47%"]),
                              say("It fell by 6.58 percentage points.\nUSES: f1"))

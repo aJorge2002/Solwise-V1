@@ -44,6 +44,7 @@ from gambit.insights.ledger import AiLedger, Limits, Pricing
 from gambit.insights.patterns import notable_patterns, report_currency
 from gambit.insights.sales_overview import build_overview
 from gambit.insights.viewmodel import build_dashboard
+from gambit.sales_import.reader import file_currencies
 from gambit.web.owner_refs import saved_owner_refs
 from gambit.research import groq
 from gambit.spreadsheet import xlsx
@@ -80,6 +81,9 @@ def stated_currency(data: bytes) -> str:
     declared = result.currency.value if result.currency is not None else None
     if declared in CURRENCY_CHOICES:
         return declared
+    column = file_currencies(data)  # a sales export's own Currency column, when every row agrees
+    if len(column) == 1 and next(iter(column)) in CURRENCY_CHOICES:
+        return next(iter(column))
     text = data[:200000].decode("utf-8", errors="replace")
     signs = {code for sign, code in (("£", "GBP"), ("€", "EUR")) if sign in text}
     return signs.pop() if len(signs) == 1 else IMPORT_CURRENCY
@@ -104,6 +108,11 @@ _UPLOAD_ID = re.compile(r"[A-Za-z0-9_-]{16,32}")
 MSG_FULL = "Too many files are being checked right now. Try again in a few minutes. Nothing was saved."
 DEFAULT_WORKSPACE = "My business"
 _REPORT_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
+
+
+def _sales_choice_key(report_id: str) -> str:
+    """Session key for the owner's last "Use my sales upload" choice on one report's chat."""
+    return f"chat_use_sales:{report_id}"
 
 EXCEL_MESSAGE = (
     "Older Excel files (.xls) are not supported. In Excel choose File > Save As > Excel Workbook (.xlsx) or CSV UTF-8, "
@@ -448,7 +457,7 @@ def register_financial_routes(
             "starters": chat.starter_questions(report, patterns) if available else [],
             "consent_needed": not conversation, "draft": str(draft)[:chat.MAX_QUESTION_CHARS], "error": state.get("error"),
             "sales": sales_note(report, linked_sales(report_id)) if available else None,
-            "max_chars": chat.MAX_QUESTION_CHARS,
+            "max_chars": chat.MAX_QUESTION_CHARS, "use_sales": session.get(_sales_choice_key(report_id), True),
         }
 
     def render_report(report_id: str, report: dict[str, object], status: int = 200, notice: dict[str, str] | None = None,
@@ -943,6 +952,7 @@ def register_financial_routes(
             elif ctx.get("applicable"):
                 status = "Ready" if not any(c["source"] == "python" and c["open"] for c in ctx["concerns"]) else "Python found a disagreement"
                 ai = {"done": "Done" + (f", {ctx['open_count']} open concern(s)" if ctx["open_count"] else ", no open concerns"),
+                      "incomplete": "Incomplete, not counted as agreement" + (f", {ctx['open_count']} open concern(s)" if ctx["open_count"] else ""),
                       "unavailable": "Could not run", "failed": "Could not run"}.get(ctx["status"], "Not run yet")
             else:
                 status, ai = "Needs your answers first", "Starts once ready"
@@ -1134,7 +1144,12 @@ def register_financial_routes(
         try:
             sales_context = None
             upload = linked_sales(report_id)
-            wanted = request.form.get("sales_offered") != "1" or request.form.get("use_sales") == "1"
+            # The owner's tick, remembered for this report so a suggested follow-up keeps it; a form without the
+            # choice never counts as a fresh yes to adding the sales file.
+            if request.form.get("sales_offered") == "1":
+                session[_sales_choice_key(report_id)] = wanted = request.form.get("use_sales") == "1"
+            else:
+                wanted = session.get(_sales_choice_key(report_id), False) is True
             if upload is not None and wanted and sales_store is not None:
                 sales_context = chat.SalesContext(build_overview(upload, sales_store().lines(owner, upload.upload_id)),
                                                   sales_flow.upload_currency(upload), upload.date_from, upload.date_to)

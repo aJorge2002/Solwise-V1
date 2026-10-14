@@ -33,7 +33,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any
 
 from gambit.insights import glossary
-from gambit.insights.interpret import _CAUSAL, _CONTROL, Ref, _grounded, _numbers, _percent_variants, _years, clean_label
+from gambit.insights.interpret import _CAUSAL, _CONTROL, _NUMBER, Ref, _grounded, _numbers, _percent_variants, _years, clean_label
 from gambit.insights.ledger import AiLedger, BudgetExceeded, Limits, Pricing
 from gambit.insights.patterns import Pattern, money_text, percent_text, report_currency
 from gambit.insights.sales_overview import Overview
@@ -198,6 +198,13 @@ def clean_question(text: object) -> str:
 
 def _clean(text: object) -> str:
     return re.sub(r"\s+", " ", _CONTROL.sub(" ", str(text or ""))).strip()
+
+
+def owner_words(report: dict[str, Any], text: str) -> str:
+    """A finding's engine period labels ("2026-07-01 to 2026-07-31") in the owner's words ("July 2026"), as the chat sends it."""
+    for label, words in _Book(report).label_words:
+        text = text.replace(label, words)
+    return _clean(text)
 
 
 def period_words(period: dict[str, Any]) -> str:
@@ -380,6 +387,20 @@ class SalesContext:
 
 
 @dataclass(frozen=True, slots=True)
+class Meaning:
+    """What one sent figure means, so a sentence can be checked for more than "this number was sent" (accuracy milestone,
+    2026-10-13): the metric or expense group it belongs to, its period(s), its sign and whether it is a change."""
+
+    label: str                  # normalised metric name ("net revenue change"); "" for a finding
+    subject: str = ""           # normalised expense group ("amazon fees"), or ""
+    periods: frozenset[str] = frozenset()
+    value: Decimal | None = None   # signed; None for a finding
+    change: bool = False
+    text: str = ""              # a finding's own words, normalised
+    parts: tuple[str, ...] = ()  # a finding's metric refs
+
+
+@dataclass(frozen=True, slots=True)
 class ChatInput:
     payload: dict[str, Any]
     prompt: str
@@ -390,6 +411,8 @@ class ChatInput:
     labels: tuple[str, ...]  # period labels and words, removed before numbers are checked
     estimate: int
     too_broad: bool
+    meanings: dict[str, Meaning] = field(default_factory=dict)  # ref -> what it means (bound(), below)
+    period_words: tuple[str, ...] = ()  # every period name the report uses, in the owner's words
 
 
 def day_words(day: date) -> str:
@@ -687,7 +710,22 @@ class _Selection:
         prompt = json.dumps(payload, ensure_ascii=True, separators=(",", ":"))
         labels = tuple(dict.fromkeys(book.engine_labels + tuple(book.words.values()) + tuple(
             f["period"] for f in figures.values())))
-        return ChatInput(payload, prompt, refs, tuple(ids), figures, pattern_refs, labels, _estimate(prompt), False)
+        meanings: dict[str, Meaning] = {}
+        for ref, entry in ((e["r"], e) for e in metrics_out):
+            mid = figures[ref]["id"]
+            meanings[ref] = Meaning(_norm(entry["l"]), _norm(entry.get("s", "")),
+                                    frozenset(p for p in (entry["p"], entry.get("c")) if p),
+                                    Decimal(str(book.metrics[mid]["value"])), "change" in _norm(entry["l"]))
+        words = tuple(book.words.values())
+        for entry in patterns_out:
+            own = tuple(entry["m"])
+            meanings[entry["r"]] = Meaning("", "", frozenset(w for w in words if _has_phrase(entry["t"], w)).union(
+                *(meanings[r].periods for r in own)), None, True, _norm(entry["t"]), own)
+        for engine_id, _kind, _ref, figure, entry in sales_rows:
+            meanings[entry["r"]] = Meaning(_norm(figure["label"]), "", frozenset({figure["period"]}),
+                                           _sales_value(entry["d"]), False)
+        return ChatInput(payload, prompt, refs, tuple(ids), figures, pattern_refs, labels, _estimate(prompt), False,
+                         meanings, words)
 
 
 def build_chat_input(
@@ -788,7 +826,7 @@ def build_chat_input(
         chosen.history = []
     final = chosen.assemble()
     return ChatInput(final.payload, final.prompt, final.refs, final.ids, final.figures, final.pattern_refs, final.labels,
-                     final.estimate, requested and not added_requested)
+                     final.estimate, requested and not added_requested, final.meanings, final.period_words)
 
 
 def question_key(chat_input: ChatInput, question: str, model_id: str = groq.MODEL_ID) -> str:
@@ -845,6 +883,106 @@ def _next_step(raw: object, chat_input: ChatInput, check: Callable[[str, list[Re
     return dict(_NO_STEP)
 
 
+# ---------------------------------------------------------------- binding a figure to its meaning (accuracy milestone)
+# The number check above proves only that each number was sent. These rules also refuse a true number placed beside the
+# wrong metric or expense group, a period none of its citations has, or the opposite direction of a change. They are
+# conservative word rules, not language understanding: a sentence that names no metric, period or direction is left to the
+# number check alone, and a number whose own period is ambiguous within a sentence citing two periods is not caught.
+
+_METRIC_TERMS = frozenset(
+    {" ".join(re.sub(r"\s*\([^)]*\)\s*$", "", t).casefold().split()) for t in glossary.GLOSSARY
+     if t not in ("Period comparability", "Reconciliation check", "Net sales", "Discounts", "Repeat customers",
+                  "Average price")} | {"net loss"})
+_SALES_TERMS_NAMED = frozenset({"gross sales", "net sales", "repeat customers"})  # only when sales figures were sent
+_UP = re.compile(r"\b(rose|risen|rise|rises|increased?|increases|grew|grown|up|higher|climbed|gained|more)\b")
+_DOWN = re.compile(r"\b(fell|fallen|falls?|decreased?|decreases|dropped|drops?|down|lower|declined?|shrank|less)\b")
+_NEGATIVE = re.compile(r"(\b(loss|losses|negative|deficit|minus|below zero)\b|[-−(]\s*$)")
+
+
+def _norm(text: str) -> str:
+    """Lower case, one space, without a trailing bracket ("Stock write-offs (cogs)" -> "stock write-offs")."""
+    return " ".join(re.sub(r"\s*\([^)]*\)\s*$", "", str(text or "")).casefold().split())
+
+
+def _has_phrase(text: str, phrase: str) -> bool:
+    return bool(phrase) and re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text, re.I) is not None
+
+
+def _sales_value(display: str) -> Decimal | None:
+    digits = str(display).replace(",", "").replace("−", "-")
+    match = re.search(r"-?\d+(?:\.\d+)?", re.sub(r"[^\d.\-]", " ", digits).replace(" ", "") or "")
+    return Decimal(match.group(0)) if match else None
+
+
+def bound(text: str, cited: Sequence[str], chat_input: ChatInput) -> bool:
+    """True unless the sentence ties a cited number to the wrong metric/expense group, period or direction. Pure."""
+    meanings = chat_input.meanings
+    if not meanings or not cited:
+        return True
+    mine = [meanings[c] for c in cited if c in meanings]
+    # 1. Periods: every period the sentence names must belong to something it cites.
+    known = sorted(set(chat_input.period_words).union(*(m.periods for m in meanings.values())), key=len, reverse=True)
+    allowed = set().union(*(m.periods for m in mine)) if mine else set()
+    work = text
+    for word in known:
+        pattern = re.compile(r"(?<!\w)" + re.escape(word) + r"(?!\w)", re.I)
+        if pattern.search(work):
+            if word not in allowed:
+                return False
+            work = pattern.sub(" @period@ ", work)
+    lowered = work.casefold()
+    subjects = {m.subject for m in meanings.values() if m.subject}
+    with_sales = any(c.startswith("s") for c in meanings)
+    terms = sorted(_METRIC_TERMS | subjects | (_SALES_TERMS_NAMED if with_sales else frozenset()), key=len, reverse=True)
+    expanded = []  # (ref, meaning) for the metric figures behind what is cited
+    for c in cited:
+        m = meanings.get(c)
+        if m is None:
+            continue
+        expanded.extend((p, meanings[p]) for p in m.parts if p in meanings) if m.parts else expanded.append((c, m))
+    findings = [(c, meanings[c]) for c in cited if c in meanings and meanings[c].parts]
+    tokens = list(_NUMBER.finditer(work))
+    for i, token in enumerate(tokens):
+        raw = token.group(0)
+        kind = "money" if raw[:1] in "$£€" else "percent" if raw.endswith("%") else "plain"
+        if kind == "plain":
+            continue
+        value = Decimal(raw.strip("$£€%").replace(",", ""))
+        before = lowered[tokens[i - 1].end() if i else 0:token.start()]
+        after = lowered[token.end():tokens[i + 1].start() if i + 1 < len(tokens) else len(lowered)]
+
+        def holds(ref: str) -> bool:
+            r = chat_input.refs.get(ref)
+            return r is not None and value in (r.money if kind == "money" else r.percent)
+
+        candidates = [(c, m) for c, m in expanded if holds(c)]
+        # 2. The metric or expense group named nearest before the number must be one of the cited figures holding it.
+        spots = [(match.end(), len(term), term) for term in terms
+                 for match in re.finditer(r"(?<!\w)" + re.escape(term) + r"(?!\w)", before)]
+        if spots:
+            phrase = {"net loss": "net profit"}.get(max(spots)[2], max(spots)[2])  # a loss is a negative net profit
+            fits = [(c, m) for c, m in candidates
+                    if phrase in (m.label, m.subject) or m.label.startswith(phrase + " ")]
+            if not fits and not any(phrase in f.text and holds(c) for c, f in findings):
+                return False
+            candidates = fits or candidates
+        # 3. Direction: a change must not be described the other way round; a negative level must be said as one.
+        signed = [m.value for _, m in candidates if m.value is not None]
+        if not signed or any(v == 0 for v in signed):
+            continue
+        near = before + " " + after
+        if all(m.change for _, m in candidates):
+            if all(v < 0 for v in signed) and _UP.search(near) and not _DOWN.search(near):
+                return False
+            if all(v > 0 for v in signed) and _DOWN.search(near) and not _UP.search(near):
+                return False
+        elif not any(m.change for _, m in candidates) and all(v < 0 for v in signed):
+            if not _NEGATIVE.search(before) and not _NEGATIVE.search(after):
+                return False
+    return True
+
+
+
 def validate_answer(raw: str, report: dict[str, Any], chat_input: ChatInput) -> ChatAnswer | None:
     """The checked answer, or None when nothing usable survived (design D3). Pure."""
     try:
@@ -861,8 +999,10 @@ def validate_answer(raw: str, report: dict[str, Any], chat_input: ChatInput) -> 
     years = _years(report)
     dates = tuple(sorted({p[k] for p in report["reporting_periods"] for k in ("start_date", "end_date")}))
 
+    keys = {id(r): k for k, r in chat_input.refs.items()}
+
     def grounded(text: str, cited: list[Ref]) -> bool:
-        return _grounded(text, cited, years, dates, chat_input.labels)
+        return _grounded(text, cited, years, dates, chat_input.labels)             and bound(text, [keys[id(r)] for r in cited if id(r) in keys], chat_input)
 
     refs = chat_input.refs
     sentences: list[dict[str, Any]] = []
@@ -910,7 +1050,9 @@ def validate_answer(raw: str, report: dict[str, Any], chat_input: ChatInput) -> 
                 shown.add(figure["id"])
                 figures.append(dict(figure))
     lead = NOT_IN_DATA if data["status"] == "not_in_data" else ""
-    return ChatAnswer(str(data["status"]), lead, sentences, uncertain, _next_step(data["next_step"], chat_input, grounded),
+    # A suggested question may name a period or metric the answer does not cite, so it gets the number check only.
+    numbers_only = lambda text, cited: _grounded(text, cited, years, dates, chat_input.labels)  # noqa: E731
+    return ChatAnswer(str(data["status"]), lead, sentences, uncertain, _next_step(data["next_step"], chat_input, numbers_only),
                       figures, dropped, context)
 
 

@@ -65,3 +65,28 @@ def test_the_ai_request_for_nine_months_fits_a_free_groq_plan_and_keeps_every_ci
     assert cited <= sent
     assert payload["currency"] == "GBP" and all(m["display"].startswith(("£", "-£")) for m in payload["metrics"]
                                                 if m["unit"] == "GBP")
+
+
+# ---------------------------------------------------------------- accuracy milestone (2026-10-13): a sales Currency column is read
+
+from gambit.sales_import import ImportStatus as SalesStatus, SalesKind, SalesOptions
+from gambit.sales_import.reader import import_sales
+from gambit.web.financials import stated_currency
+
+MIXED_SALES = (b"Date,Item,Qty,Amount,Currency,Customer\n2025-05-01,Sourdough,1,6.00,USD,Ana Ruiz\n"
+               b"2025-05-02,Croissant,2,7.00,EUR,Ben Okafor\n2025-05-03,Cake,1,32.00,USD,Cleo Park\n")
+EURO_SALES = (b"Date,Item,Qty,Amount,Currency,Customer\n2025-05-01,Sourdough,1,6.00,EUR,Ana Ruiz\n"
+              b"2025-05-02,Croissant,2,7.00,eur,Ben Okafor\n")
+
+
+def test_a_sales_file_whose_currency_column_mixes_currencies_is_refused_never_added_up():
+    """Found by the accuracy benchmark (S-A2): the euro row was counted as dollars, net sales 45.00."""
+    result = import_sales(MIXED_SALES, SalesOptions(kind=SalesKind.DETAIL))
+    assert result.status is SalesStatus.REFUSED and result.lines == ()
+    assert "EUR" in result.problems[0].message and "USD" in result.problems[0].message
+    assert "never converts" in result.problems[0].message
+
+
+def test_a_sales_file_whose_currency_column_says_one_currency_is_read_in_it():
+    assert stated_currency(EURO_SALES) == "EUR"
+    assert import_sales(EURO_SALES, SalesOptions(kind=SalesKind.DETAIL)).status is not SalesStatus.REFUSED

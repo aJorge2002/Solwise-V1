@@ -11,3 +11,4 @@ from __future__ import annotations
 from gambit.web.app import SEARCH_PAUSED, create_app
 
 app = create_app(search_paused=SEARCH_PAUSED, production=True)
+app.extensions["gambit"].held_uploads.start_sweeper()  # held files deleted at their deadline, even when idle

@@ -39,7 +39,8 @@ class Concern:
 
 @dataclass(frozen=True, slots=True)
 class ReviewState:
-    """What layer 2 did for one held file. ``status``: not_run | done | unavailable | failed."""
+    """What layer 2 did for one held file. ``status``: not_run | done | incomplete | unavailable | failed. ``incomplete``:
+    the AI raised concerns Solwise could not check, so it is never counted as agreeing with Python."""
 
     status: str = "not_run"
     concerns: tuple[Concern, ...] = ()
@@ -64,7 +65,7 @@ def save_blocker(state: ReviewState, python_concerns: tuple[Concern, ...], ai_po
         return f"{len(open_now)} concern{'s' if len(open_now) != 1 else ''} from the two checks still need{'s' if len(open_now) == 1 else ''} your decision."
     if state.status == "done":
         return None
-    if state.status in ("unavailable", "failed") or not ai_possible:
+    if state.status in ("incomplete", "unavailable", "failed") or not ai_possible:
         return None  # D-A: the file may be saved, labelled "Python check only"
     return "Run the second check (the AI check) first, or choose to save with the Python check only."
 
@@ -75,4 +76,9 @@ def label(state: ReviewState, ai_possible: bool) -> str:
         return "Checked by Python and by AI; no concerns." if not state.concerns else (
             f"Checked by Python and by AI; {len(state.concerns)} concern{'s' if len(state.concerns) != 1 else ''}, "
             f"{accepted} accepted by you.")
+    if state.status == "incomplete":
+        kept = len(state.concerns)
+        return ("Python check only: the AI check was incomplete (it raised concerns Solwise could not check), so it is not "
+                "counted as agreeing." + (f" {kept} concern{'s' if kept != 1 else ''} it raised could be checked, "
+                f"{len([c for c in state.concerns if c.id in state.decided])} accepted by you." if kept else ""))
     return "Python check only (the AI check was not run)."

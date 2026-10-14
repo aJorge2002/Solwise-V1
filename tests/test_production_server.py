@@ -71,3 +71,13 @@ def test_behind_the_tunnel_waitress_keeps_the_https_address_the_visitor_used():
 
     assert ask({"GAMBIT_TRUST_PROXY": "1"}) == "https://solwise.org"
     assert ask({}) == "http://127.0.0.1:5000"           # not behind a proxy: forwarded headers are never believed
+
+
+def test_both_servers_start_the_held_upload_sweeper(monkeypatch, tmp_path):
+    """Held files are deleted at their deadline even when nobody uses Solwise (privacy page: "then deleted")."""
+    from gambit.web.held_uploads import HeldUploads
+    started = []
+    monkeypatch.setattr(HeldUploads, "start_sweeper", lambda self, interval=30.0: started.append(interval))
+    run_main(monkeypatch, tmp_path)
+    run_main(monkeypatch, tmp_path, env={"GAMBIT_SERVER": "dev"})
+    assert len(started) == 2 and all(0 < i <= 60 for i in started)

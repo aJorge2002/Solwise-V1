@@ -85,6 +85,7 @@ class SalesOptions:
     two_digit_years: bool | None = None
     placeholders: frozenset[str] | None = None    # None: defaults shown, not yet confirmed
     negatives_are_refunds: bool | None = None
+    positive_refunds_reduce: bool | None = None   # a refund row written as a positive amount: take it off (True) or leave it out
     period: tuple[date, date] | None = None       # summary files without a stated period
     today: date | None = None                     # injected; dates after it fail the check
 

@@ -5,19 +5,19 @@
   <h2 id="second-check-title" class="block-title">Second check <span class="chip">AI-assisted</span></h2>
   {% set py_concerns = rv.concerns|selectattr("source", "equalto", "python")|list %}
   {% set ai_concerns = rv.concerns|selectattr("source", "equalto", "ai")|list %}
-  <p class="hint">Every file is checked twice, by two independent checks.</p>
+  <p class="hint">Python checks every row. The AI second check, when you run it, sees Python&rsquo;s figures and some of the rows behind them, so it is a second look, not an audit.</p>
   <div class="duo">
     <div class="duo-card {{ 'is-warn' if py_concerns else 'is-ok' }}">
-      <span class="mark" aria-hidden="true">{{ "!" if py_concerns else "&#10003;" }}</span>
+      <span class="mark" aria-hidden="true">{{ "!" if py_concerns else "✓" }}</span>
       <div><h3>Check 1 &middot; Python</h3><p>{{ "Two calculations disagree" if py_concerns else "Passed" }}</p></div>
     </div>
-    <div class="duo-card {{ 'is-warn' if ai_concerns else 'is-ok' if rv.status == 'done' else 'is-wait' }}">
-      <span class="mark" aria-hidden="true">{{ "!" if ai_concerns else "&#10003;" if rv.status == 'done' else "" }}</span>
-      <div><h3>Check 2 &middot; AI</h3><p>{% if rv.status == "done" %}{{ ai_concerns|length ~ " concern" ~ ("s" if ai_concerns|length != 1) if ai_concerns else "Agrees with Python" }}
+    <div class="duo-card {{ 'is-warn' if ai_concerns or rv.status == 'incomplete' else 'is-ok' if rv.status == 'done' else 'is-wait' }}">
+      <span class="mark" aria-hidden="true">{{ "!" if ai_concerns or rv.status == 'incomplete' else "✓" if rv.status == 'done' else "" }}</span>
+      <div><h3>Check 2 &middot; AI</h3><p>{% if rv.status == "incomplete" %}Incomplete: not counted as agreement{% elif rv.status == "done" %}{{ ai_concerns|length ~ " concern" ~ ("s" if ai_concerns|length != 1) if ai_concerns else "Agrees with Python" }}
         {% elif rv.status in ("unavailable", "failed") %}Could not run{% elif rv.ai_possible %}Not run yet{% else %}Switched off on this server{% endif %}</p></div>
     </div>
   </div>
-  {% if rv.status in ("unavailable", "failed") and rv.message %}<p class="hint">{{ rv.message }}</p>{% endif %}
+  {% if rv.status in ("incomplete", "unavailable", "failed") and rv.message %}<p class="hint">{{ rv.message }}</p>{% endif %}
   {% if rv.stale_note %}<p class="hint">You changed the file's answers since the AI check ran, so it needs to run again.</p>{% endif %}
 
   {% for c in rv.concerns %}

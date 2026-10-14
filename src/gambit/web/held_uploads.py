@@ -96,6 +96,23 @@ class HeldUploads:
         for upload_id in [i for i, r in self._records.items() if now >= r.expires_at]:
             del self._records[upload_id]
 
+    def sweep(self) -> None:
+        """Delete every expired file now (the store's other methods also do this on the way in)."""
+        with self._lock:
+            self._sweep()
+
+    def start_sweeper(self, interval: float = 30.0) -> threading.Event:
+        """Sweep every ``interval`` seconds on a daemon thread, so an expired file is deleted even while nobody uses
+        Solwise. Set the returned event to stop. Started by the real servers only, never by ``create_app``."""
+        stop = threading.Event()
+
+        def loop() -> None:
+            while not stop.wait(interval):
+                self.sweep()
+
+        threading.Thread(target=loop, name="held-upload-sweeper", daemon=True).start()
+        return stop
+
     def hold(self, *, owner_id: str, business_id: str | None, business_label: str, filename: str,
              data: bytes, batch_id: str | None = None) -> HeldUpload:
         with self._lock:

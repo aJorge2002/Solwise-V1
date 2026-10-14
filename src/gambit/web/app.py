@@ -1708,6 +1708,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Solwise is running at http://127.0.0.1:{args.port}  (this computer only, {sign_in})")
     print(f"Database: {paths['live']}")
     print("Press Ctrl+C to stop.")
+    app.extensions["gambit"].held_uploads.start_sweeper()  # held files deleted at their deadline, even when idle
     server = None
     if os.environ.get("GAMBIT_SERVER", "").strip().casefold() != "dev":
         try:

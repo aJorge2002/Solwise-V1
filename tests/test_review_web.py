@@ -183,3 +183,37 @@ def test_the_ai_is_told_what_it_cannot_see_and_which_choices_the_owner_made(tmp_
     review(env, client, check)
     notes = " ".join(json.loads(reviewer.calls[0])["counts"]["notes"])
     assert "Python adds up every row" in notes and "You see only some rows" in notes
+
+
+class RejectedReviewer(Reviewer):
+    """Says "concerns" but cites an id it was never sent: Solwise must not turn that into agreement."""
+
+    def generate_json(self, system, prompt, *, schema, schema_name, max_completion_tokens):
+        self.calls.append(prompt)
+        return json.dumps({"verdict": "concerns", "concerns": [{"ref": "F99999", "kind": "misread_amount",
+                                                                 "explanation": "This total looks wrong."}]})
+
+
+def test_a_review_whose_concerns_were_all_rejected_never_shows_agreement_and_saves_as_python_only(tmp_path):
+    reviewer = RejectedReviewer()
+    env = make(tmp_path, reviewer)
+    client = env.signed_in("alice@test.co")
+    check = start(env, client, BALANCE, "bs.csv")
+    review(env, client, check)
+    page = text(client.get(check))
+    assert "Agrees with Python" not in page and "Incomplete: not counted as agreement" in page
+    assert "This is not agreement with Python" in page
+    saved = save(env, client, check)
+    assert saved.status_code == 302
+    report = text(client.get(saved.headers["Location"]))
+    assert "Checked by Python and by AI" not in report and "the AI check was incomplete" in report
+
+
+def test_the_check_marks_are_drawn_not_printed_as_code(tmp_path):
+    """Found in the browser pass: the Python and AI cards showed the text "&#10003;" (an escaped entity) instead of a tick."""
+    env = make(tmp_path, Reviewer())
+    client = env.signed_in("alice@test.co")
+    check = start(env, client, BALANCE, "bs.csv")
+    review(env, client, check)
+    page = text(client.get(check))
+    assert "&amp;#10003;" not in page and "Agrees with Python" in page

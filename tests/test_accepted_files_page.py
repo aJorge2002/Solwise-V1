@@ -41,7 +41,8 @@ def test_the_page_lists_all_six_documents_with_no_stale_claims(tmp_path):
     page = text(FinEnv(tmp_path).app.test_client().get("/files"))
     assert page.count('class="doc-card"') == 6 and "Cash flow statement" in page and "six kinds" in page
     assert "five kinds" not in page and "cash flow statements are not supported" not in page.lower()
-    assert "Every file is checked twice" in page and "Python reads it" in page and "AI second check" in page
+    assert "How each file is checked" in page and "Python reads it" in page and "AI second check" in page
+    assert "not an audit" in page  # accuracy milestone: the AI sees some rows, so it is not a full second audit
 
 
 def test_the_page_always_offers_a_next_step(tmp_path):
