@@ -11,6 +11,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def isolate_private_databases(tmp_path_factory, monkeypatch):
+    monkeypatch.delenv("GAMBIT_AUTH_ENABLED", raising=False)
     folder = tmp_path_factory.mktemp("private-dbs")
     monkeypatch.setenv("GAMBIT_AI_DB_PATH", str(folder / "ai_usage.db"))
     monkeypatch.setenv("GAMBIT_BOOKS_DB_PATH", str(folder / "books.db"))

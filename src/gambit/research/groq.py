@@ -114,6 +114,29 @@ class SearchReply:
     source_urls: list[str] = field(default_factory=list)  # URLs Groq reports having searched, if it says
 
 
+@dataclass(frozen=True, slots=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: str  # the model's raw JSON text; the caller parses it
+
+
+@dataclass(frozen=True, slots=True)
+class ChatReply:
+    content: str
+    tool_calls: tuple[ToolCall, ...]
+    finish_reason: str
+
+    def assistant_message(self) -> dict[str, Any]:
+        """This reply as the assistant message to send back with the tool results."""
+        message: dict[str, Any] = {"role": "assistant", "content": self.content or None}
+        if self.tool_calls:
+            message["tool_calls"] = [
+                {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}} for c in self.tool_calls
+            ]
+        return message
+
+
 class ModelClient(Protocol):
     usage: dict[str, int] | None
 
@@ -282,6 +305,35 @@ def _extract_text(reply: Any) -> str:
     return content
 
 
+def _parse_chat(reply: Any) -> ChatReply:
+    if not isinstance(reply, dict):
+        raise GroqError("malformed", "Groq's reply was not in the expected format.")
+    choices = reply.get("choices")
+    choice = choices[0] if isinstance(choices, list) and choices else None
+    if not isinstance(choice, dict):
+        raise GroqError("malformed", "Groq's reply had no answer in it.")
+    finish = choice.get("finish_reason")
+    if finish == "length":
+        raise GroqError("truncated", "Groq's answer was cut off before it finished, so it was not used.")
+    message = choice.get("message")
+    if not isinstance(message, dict):
+        raise GroqError("malformed", "Groq's reply had no message in it.")
+    content = message.get("content")
+    content = content if isinstance(content, str) else ""
+    calls: list[ToolCall] = []
+    for item in message.get("tool_calls") or []:
+        function = item.get("function") if isinstance(item, dict) else None
+        if not isinstance(function, dict) or not isinstance(function.get("name"), str) or not isinstance(item.get("id"), str):
+            raise GroqError("malformed", "Groq's tool call was not in the expected format.")
+        arguments = function.get("arguments")
+        calls.append(ToolCall(item["id"], function["name"], arguments if isinstance(arguments, str) else json.dumps(arguments or {})))
+    if not calls and not content.strip():
+        raise GroqError("malformed", "Groq's reply had no text in it.")
+    if finish not in ("stop", "tool_calls", None):
+        raise GroqError("failed", "Groq did not complete the request.")
+    return ChatReply(content, tuple(calls), finish or "stop")
+
+
 def _collect_urls(node: Any, found: list[str], depth: int = 0) -> None:
     """Every 'url' string in a nested reply (used only to list the sources Groq says it searched)."""
     if depth > 8 or len(found) >= 20:
@@ -355,6 +407,25 @@ class GroqClient:
             self._timeout,
         )
         return _extract_text(reply)
+
+    def chat(
+        self, messages: list[dict[str, Any]], *, tools: list[dict[str, Any]] | None = None,
+        max_completion_tokens: int | None = None,
+    ) -> ChatReply:
+        """One request that may call tools (one at a time) and has no structured-output mode: Groq does not support the two
+        together. Used by Sol. No retries; the caller keeps the budget."""
+        body: dict[str, Any] = {
+            "model": self._model,
+            "messages": messages,
+            "max_completion_tokens": max_completion_tokens or MAX_OUTPUT_TOKENS,
+            "temperature": TEMPERATURE,
+            "reasoning_effort": REASONING_EFFORT,
+        }
+        if tools:
+            body["tools"] = tools
+            body["tool_choice"] = "auto"
+            body["parallel_tool_calls"] = False
+        return _parse_chat(self._post(body, self._timeout))
 
     def search_websites(self, system_instruction: str, prompt: str) -> SearchReply:
         """One browser-search request (Groq's built-in tool). No structured output, bounded output."""
