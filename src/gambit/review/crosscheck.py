@@ -54,9 +54,10 @@ def sales_crosscheck(result: Any) -> tuple[Concern, ...]:
     total = sum((line.amount for line in result.lines), Decimal(0))
     if total != result.counts.net_sales:
         found.append(_concern("T1", f"The net sales add up to {total} from the lines but {result.counts.net_sales} in the summary.", str(total)))
-    if len(result.lines) != result.counts.rows_read:
-        found.append(_concern("T2", f"{len(result.lines)} lines were kept but the summary says {result.counts.rows_read} rows were read.",
-                              str(len(result.lines))))
+    rows = len({line.source_row for line in result.lines})  # a refunded sale is a sale line and a refund line from one row
+    if rows != result.counts.rows_read:
+        found.append(_concern("T2", f"{rows} rows were kept but the summary says {result.counts.rows_read} rows were read.",
+                              str(rows)))
     dates = [d for line in result.lines for d in (line.sale_date, line.period_start, line.period_end) if d is not None]
     if dates and (min(dates) != result.counts.date_from or max(dates) != result.counts.date_to):
         found.append(_concern("T1", f"The dates in the lines run {min(dates)} to {max(dates)} but the summary says "

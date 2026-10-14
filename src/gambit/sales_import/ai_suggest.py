@@ -32,6 +32,7 @@ FIELD_MEANINGS = {
     "tax": "sales tax",
     "tip": "tip or gratuity",
     "refund": "a yes/no marker that the row is a refund",
+    "refund_amount": "how much of the sale was given back (money, not yes/no)",
     "status": "a status such as paid, void or refunded",
     "quantity": "number of units",
     "unit_price": "price of one unit",

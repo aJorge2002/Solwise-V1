@@ -119,7 +119,8 @@ def register_sol_routes(app: Any, *, auth_on: Callable[[], bool], check_csrf: Ca
             ctx = build_context(owner, request.form)  # a report or sales id that is not this owner's is a plain 404
         except NotFound:
             return reply_json({"state": "failed", "text": "I couldn't find that report. Reload the page and try again."}, 404)
-        key = sol.question_key(question, ctx)
+        history = sol.exchanges_from_rows(store.sol_history(owner))
+        key = sol.question_key(question, ctx, history=history)
         saved = store.find_sol_answer(owner, key)
         if saved is not None:  # the same question about the same figures: the saved answer, no new request
             return reply_json(json.loads(saved))
@@ -136,7 +137,7 @@ def register_sol_routes(app: Any, *, auth_on: Callable[[], bool], check_csrf: Ca
             api_key = groq.api_key_from(environ())
             factory = client_factory()
             client = factory(api_key) if api_key and factory is not None else (groq.GroqClient(api_key) if api_key else None)
-            reply = sol.ask(question=question, ctx=ctx, history=sol.exchanges_from_rows(store.sol_history(owner)), owner_id=owner,
+            reply = sol.ask(question=question, ctx=ctx, history=history, owner_id=owner,
                             client=client, ledger=ledger(), pricing=pricing, limits=limits, search=search,
                             tools_enabled=tools_enabled())
         finally:

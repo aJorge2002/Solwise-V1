@@ -34,6 +34,7 @@ class Field(StrEnum):
     TAX = "tax"
     TIP = "tip"
     REFUND = "refund"
+    REFUND_AMOUNT = "refund_amount"
     STATUS = "status"
     QUANTITY = "quantity"
     UNIT_PRICE = "unit_price"
@@ -45,7 +46,8 @@ class Field(StrEnum):
     LOCATION = "location"
 
 
-MONEY_FIELDS = frozenset({Field.AMOUNT, Field.GROSS_AMOUNT, Field.DISCOUNT, Field.TAX, Field.TIP, Field.UNIT_PRICE})
+MONEY_FIELDS = frozenset({Field.AMOUNT, Field.GROSS_AMOUNT, Field.DISCOUNT, Field.TAX, Field.TIP, Field.UNIT_PRICE,
+                          Field.REFUND_AMOUNT})
 NUMBER_FIELDS = MONEY_FIELDS | {Field.QUANTITY}
 DATE_FIELDS = frozenset({Field.SALE_DATE, Field.PERIOD_START, Field.PERIOD_END})
 TEXT_FIELDS = frozenset({Field.ITEM, Field.ITEM_CATEGORY, Field.CUSTOMER_NAME, Field.ORDER_ID, Field.CHANNEL,
@@ -54,7 +56,7 @@ TEXT_FIELDS = frozenset({Field.ITEM, Field.ITEM_CATEGORY, Field.CUSTOMER_NAME, F
 FIELD_LABELS: Mapping[Field, str] = MappingProxyType({
     Field.SALE_DATE: "Date of sale", Field.PERIOD_START: "Period start", Field.PERIOD_END: "Period end",
     Field.AMOUNT: "Amount (net sales)", Field.GROSS_AMOUNT: "Gross sales", Field.DISCOUNT: "Discount",
-    Field.TAX: "Sales tax", Field.TIP: "Tip", Field.REFUND: "Refund marker", Field.STATUS: "Status (void, refund)",
+    Field.TAX: "Sales tax", Field.TIP: "Tip", Field.REFUND: "Refund marker (yes/no)", Field.REFUND_AMOUNT: "Refund amount", Field.STATUS: "Status (void, refund)",
     Field.QUANTITY: "Quantity", Field.UNIT_PRICE: "Unit price", Field.ITEM: "Item", Field.ITEM_CATEGORY: "Item category",
     Field.CUSTOMER_NAME: "Customer name", Field.ORDER_ID: "Order number", Field.CHANNEL: "Channel",
     Field.LOCATION: "Location",
@@ -86,6 +88,9 @@ class SalesOptions:
     placeholders: frozenset[str] | None = None    # None: defaults shown, not yet confirmed
     negatives_are_refunds: bool | None = None
     positive_refunds_reduce: bool | None = None   # a refund row written as a positive amount: take it off (True) or leave it out
+    refunded_sales: bool | None = None            # True: a positive refund row is a sale later refunded in full (sale + refund)
+    refund_amounts: str | None = None             # with a Refund amount column: the amount column is "before" or "after" refunds
+    blank_refunds_are_none: bool | None = None    # a blank Refund amount beside an amount: no refund (True) or leave the row out
     period: tuple[date, date] | None = None       # summary files without a stated period
     today: date | None = None                     # injected; dates after it fail the check
 

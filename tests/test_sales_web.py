@@ -302,4 +302,7 @@ def test_an_unknown_layout_shows_its_real_headings_and_marks_contact_columns_bef
     assert "Dropped: contact details are never stored" in table.split(">Buyer Email<", 1)[1].split("</tr>", 1)[0]
     preview = page.split('id="sales-preview-title"', 1)[1].split("</table>", 1)[0]
     assert "jane@example.test" not in preview and "(dropped)" in preview
-    assert "No dates after today" not in page  # no checks shown before any row has been read
+    # step 3: "Total" is the one amount-like heading, so it is pre-filled as a labelled suggestion; "Sold On" is not on the
+    # date list, and the page says so. The checks shown are those of the suggestion, which is not applied yet.
+    assert "Suggested from the headings" in page
+    assert "no heading names it" in page

@@ -59,7 +59,7 @@ from gambit.review.ai_review import CREDITS as _REVIEW_CREDITS
 from gambit.crm_import.detect import DOC_KINDS, crm_kind
 from gambit.web import pdf_flow, review_flow
 from gambit.insights.upload_help import fact_sheet
-from gambit.web.file_kind import BALANCE_SHEET_MESSAGE, is_balance_sheet, looks_like
+from gambit.web.file_kind import BALANCE_SHEET_MESSAGE, TRANSACTION_LIST_MESSAGE, is_balance_sheet, is_transaction_list, looks_like
 
 log = logging.getLogger(__name__)
 
@@ -559,6 +559,9 @@ def register_financial_routes(
             kind = crm or ("sales" if sales is not None and sales_flow.is_sales_file(data) else "pl")
             if kind == "pl" and balance is not None and is_balance_sheet(data):  # BS-2: a balance sheet has its own check page
                 kind = "balance"
+            if kind == "pl" and is_transaction_list(data):   # step 4: never asked category by category, never held
+                return None, {"title": "This looks like a list of transactions", "kind": True,
+                              "message": TRANSACTION_LIST_MESSAGE}, 422
             if kind == "pl":
                 reason = check_upload(csv_name, data)  # a profit and loss keeps its 5 MB limit
                 if reason:
@@ -736,6 +739,8 @@ def register_financial_routes(
             return balance.answers(record)
         if record.kind == "sales" and sales is not None:
             return sales.answers(record)
+        if is_transaction_list(record.data):
+            return rerender(record, 400, TRANSACTION_LIST_MESSAGE)
         form = request.form
         raw_currency = form.get("currency", "")
         if raw_currency:
@@ -809,6 +814,8 @@ def register_financial_routes(
             return balance.save(record, checks=review.label_for(record) if review.required() else None)
         if record.kind == "sales" and sales is not None:
             return sales.analyse(record)
+        if is_transaction_list(record.data):
+            return rerender(record, 400, TRANSACTION_LIST_MESSAGE)
         result, _applied, _, _asked = settle(record)
         if blockers(record, result) or result.status is not ImportStatus.READY or result.canonical_csv is None:
             return render_check(record, 400)  # the server repeats the page's checks: a disabled button is not the rule
@@ -857,6 +864,8 @@ def register_financial_routes(
         if record is None or sales is None:
             return unavailable()
         if action == "kind":
+            if request.form.get("kind") == "pl" and is_transaction_list(record.data):
+                return rerender(record, 400, TRANSACTION_LIST_MESSAGE)   # a list of transactions is not read as a P&L
             return sales.kind(record)
         if record.kind != "sales":
             abort(400)
@@ -884,6 +893,8 @@ def register_financial_routes(
             kind = crm
         if kind == "pl" and balance is not None and is_balance_sheet(data):
             kind = "balance"
+        if kind == "pl" and is_transaction_list(data):   # the old sheet stays; nothing about it changes
+            return rerender(record, 400, TRANSACTION_LIST_MESSAGE)
         held().switch_sheet(g.user.id, upload_id, data=data, sheet_index=int(choice), kind=kind)
         if kind == "balance":
             balance.hold_options(g.user.id, upload_id)

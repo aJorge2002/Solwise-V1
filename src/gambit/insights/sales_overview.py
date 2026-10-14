@@ -46,7 +46,7 @@ class Overview:
 
 
 def _rows(lines: Sequence[StoredLine]) -> tuple[tuple[int, ...], int]:
-    rows = [l.source_row for l in lines]
+    rows = list(dict.fromkeys(l.source_row for l in lines))  # a refunded sale is two lines from one row: listed once
     return tuple(rows[:MAX_EVIDENCE_ROWS]), len(rows)
 
 

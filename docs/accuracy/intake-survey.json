@@ -1,0 +1,272 @@
+[
+ {
+  "file": "qbo_profit_and_loss.csv",
+  "what": "QuickBooks P&L (year)",
+  "expect": "pl",
+  "outcome": "saved",
+  "read_as": "pl",
+  "questions": 0,
+  "asked": [],
+  "why": "",
+  "location": "/financials/reports/6ddb709a8760cb2d114e540496fc19bf"
+ },
+ {
+  "file": "qbo_profit_and_loss_by_month.csv",
+  "what": "QuickBooks P&L by month",
+  "expect": "pl",
+  "outcome": "saved",
+  "read_as": "pl",
+  "questions": 0,
+  "asked": [],
+  "why": "",
+  "location": "/financials/reports/512fe17c22698ce6ddaf13647409380b"
+ },
+ {
+  "file": "qbo_profit_and_loss.xlsx",
+  "what": "QuickBooks P&L, Excel",
+  "expect": "pl",
+  "outcome": "saved",
+  "read_as": "pl",
+  "questions": 0,
+  "asked": [],
+  "why": "",
+  "location": "/financials/reports/2ca5822f0e9cd8e1491ef6eda4aff8c3"
+ },
+ {
+  "file": "xero_profit_and_loss.csv",
+  "what": "Xero P&L, two years",
+  "expect": "pl",
+  "outcome": "blocked",
+  "read_as": "",
+  "questions": 10,
+  "asked": [
+   "Which dates does \u201c31 Dec 2025\u201d cover? (a single date does not say how  -> 1 Jan 2025 to 31 Dec 2025",
+   "Which dates does \u201c31 Dec 2024\u201d cover? (a single date does not say how  -> 1 Jan 2024 to 31 Dec 2024",
+   "Which dates does \u201c31 Dec 2025\u201d cover? (a single date does not say how  -> 1 Jan 2025 to 31 Dec 2025",
+   "Which dates does \u201c31 Dec 2024\u201d cover? (a single date does not say how  -> 1 Jan 2024 to 31 Dec 2024",
+   "Which dates does \u201c31 Dec 2025\u201d cover? (a single date does not say how  -> 1 Jan 2025 to 31 Dec 2025",
+   "Which dates does \u201c31 Dec 2024\u201d cover? (a single date does not say how  -> 1 Jan 2024 to 31 Dec 2024",
+   "Which dates does \u201c31 Dec 2025\u201d cover? (a single date does not say how  -> 1 Jan 2025 to 31 Dec 2025",
+   "Which dates does \u201c31 Dec 2024\u201d cover? (a single date does not say how  -> 1 Jan 2024 to 31 Dec 2024",
+   "Which dates does \u201c31 Dec 2025\u201d cover? (a single date does not say how  -> 1 Jan 2025 to 31 Dec 2025",
+   "Which dates does \u201c31 Dec 2024\u201d cover? (a single date does not say how  -> 1 Jan 2024 to 31 Dec 2024"
+  ],
+  "why": "id=\"main\"> Step 2 of 3 \u00b7 xero_profit_and_loss.csv Check your data Upload Check Saved Nothing is saved until you choose \u201cLooks right, analyse\u201d. 2 quick questions We read your file. Answer these and we can analyse it. Upload Check Results 2 questions before analysis Which dates does \u201c31 Dec 2025\u201d cove",
+  "location": ""
+ },
+ {
+  "file": "wave_profit_and_loss.csv",
+  "what": "Wave P&L",
+  "expect": "pl",
+  "outcome": "saved",
+  "read_as": "pl",
+  "questions": 0,
+  "asked": [],
+  "why": "",
+  "location": "/financials/reports/16dfaea3d5e15d2304f962c223ec76bc"
+ },
+ {
+  "file": "my_pl.csv",
+  "what": "hand-made P&L, one year column",
+  "expect": "pl",
+  "outcome": "saved",
+  "read_as": "pl",
+  "questions": 2,
+  "asked": [
+   "Are these calendar periods? (2023 would mean 1 January to 31 December  -> yes",
+   "Which category is \u201cProfit\u201d?  (required) -> net_profit"
+  ],
+  "why": "",
+  "location": "/financials/reports/1520e36f5c9868020c2bb5a31a859fe6"
+ },
+ {
+  "file": "pl_jan_mar.csv",
+  "what": "hand-made P&L, month names without a year, \u00a3",
+  "expect": "pl",
+  "outcome": "refused",
+  "read_as": "",
+  "questions": 0,
+  "asked": [],
+  "why": "id=\"main\"> Home Welcome back Here is where you are and what to do next. Solwise never saves a file until you have checked how it was read. ! This file could not be analyzed Fix the problems below and upload again. Solwise does not guess or fill in values. The ",
+  "location": ""
+ },
+ {
+  "file": "monthly_summary.csv",
+  "what": "hand-made: one row per month (Revenue, Expenses, Profit)",
+  "expect": "pl",
+  "outcome": "saved",
+  "read_as": "pl",
+  "questions": 2,
+  "asked": [
+   "Which category is \u201cExpenses\u201d? It could be operating expenses or cost o -> opex",
+   "Which category is \u201cProfit\u201d?  (required) -> net_profit"
+  ],
+  "why": "",
+  "location": "/financials/reports/67c5c22ca9064ecba16ee25d6388e633"
+ },
+ {
+  "file": "money_in_out.csv",
+  "what": "hand-made income and expense log (one row per transaction)",
+  "expect": "pl",
+  "outcome": "refused",
+  "read_as": "",
+  "questions": 0,
+  "asked": [],
+  "why": "id=\"main\"> Home Welcome back Here is where you are and what to do next. Solwise never saves a file until you have checked how it was read. ! This looks like a list of transactions This looks like a list of transactions (one row for each payment or bank entry),",
+  "location": ""
+ },
+ {
+  "file": "accounts.xlsx",
+  "what": "hand-made workbook, P&L on sheet 2",
+  "expect": "pl",
+  "outcome": "saved",
+  "read_as": "pl",
+  "questions": 1,
+  "asked": [
+   "Are these calendar periods? (2023 would mean 1 January to 31 December  -> yes"
+  ],
+  "why": "",
+  "location": "/financials/reports/07585e3b35cea02600653109c6df49cb"
+ },
+ {
+  "file": "orders_export.csv",
+  "what": "Shopify orders export",
+  "expect": "sales",
+  "outcome": "blocked",
+  "read_as": "",
+  "questions": 1,
+  "asked": [
+   "What kind of sales file is this?  (required) -> detail"
+  ],
+  "why": "id=\"main\"> Step 2 of 3 \u00b7 sales file Check your data Upload Check Saved This is how Solwise read orders_export.csv. Nothing is saved until you choose \u201cLooks right, analyse\u201d. Customer names stay in your account only and you can delete them. Emails, phone numbers, addresses and card digits are dropped ",
+  "location": ""
+ },
+ {
+  "file": "square_transactions.csv",
+  "what": "Square transactions",
+  "expect": "sales",
+  "outcome": "saved",
+  "read_as": "sales",
+  "questions": 0,
+  "asked": [],
+  "why": "",
+  "location": "/sales/3pEuZSB6zLqqRtRl258NQA"
+ },
+ {
+  "file": "stripe_payments.csv",
+  "what": "Stripe payments",
+  "expect": "sales",
+  "outcome": "blocked",
+  "read_as": "",
+  "questions": 1,
+  "asked": [
+   "What kind of sales file is this?  (required) -> detail"
+  ],
+  "why": "id=\"main\"> Step 2 of 3 \u00b7 sales file Check your data Upload Check Saved This is how Solwise read stripe_payments.csv. Nothing is saved until you choose \u201cLooks right, analyse\u201d. Customer names stay in your account only and you can delete them. Emails, phone numbers, addresses and card digits are droppe",
+  "location": ""
+ },
+ {
+  "file": "paypal_activity.csv",
+  "what": "PayPal activity download",
+  "expect": "sales",
+  "outcome": "refused",
+  "read_as": "",
+  "questions": 0,
+  "asked": [],
+  "why": "id=\"main\"> Home Welcome back Here is where you are and what to do next. Solwise never saves a file until you have checked how it was read. ! This looks like a list of transactions This looks like a list of transactions (one row for each payment or bank entry),",
+  "location": ""
+ },
+ {
+  "file": "EtsySoldOrders2025-3.csv",
+  "what": "Etsy sold orders",
+  "expect": "sales",
+  "outcome": "blocked",
+  "read_as": "",
+  "questions": 1,
+  "asked": [
+   "What kind of sales file is this?  (required) -> detail"
+  ],
+  "why": "id=\"main\"> Step 2 of 3 \u00b7 sales file Check your data Upload Check Saved This is how Solwise read EtsySoldOrders2025-3.csv. Nothing is saved until you choose \u201cLooks right, analyse\u201d. Customer names stay in your account only and you can delete them. Emails, phone numbers, addresses and card digits are d",
+  "location": ""
+ },
+ {
+  "file": "woocommerce_orders.csv",
+  "what": "WooCommerce orders",
+  "expect": "sales",
+  "outcome": "blocked",
+  "read_as": "",
+  "questions": 1,
+  "asked": [
+   "What kind of sales file is this?  (required) -> detail"
+  ],
+  "why": "id=\"main\"> Step 2 of 3 \u00b7 sales file Check your data Upload Check Saved This is how Solwise read woocommerce_orders.csv. Nothing is saved until you choose \u201cLooks right, analyse\u201d. Customer names stay in your account only and you can delete them. Emails, phone numbers, addresses and card digits are dro",
+  "location": ""
+ },
+ {
+  "file": "sales.csv",
+  "what": "hand-made sales list",
+  "expect": "sales",
+  "outcome": "saved",
+  "read_as": "sales",
+  "questions": 5,
+  "asked": [
+   "The dates in this file overlap an upload you saved earlier (2025-03-01 -> replace",
+   "The dates in this file overlap an upload you saved earlier (2025-03-01 -> replace",
+   "The dates in this file overlap an upload you saved earlier (2025-03-01 -> replace",
+   "The dates in this file overlap an upload you saved earlier (2025-03-01 -> replace",
+   "The dates in this file overlap an upload you saved earlier (2025-03-01 -> replace"
+  ],
+  "why": "",
+  "location": "/sales/hJV2hlut0BX2azZEOsYdAQ"
+ },
+ {
+  "file": "invoice_list.csv",
+  "what": "QuickBooks invoice list",
+  "expect": "sales",
+  "outcome": "saved",
+  "read_as": "sales",
+  "questions": 5,
+  "asked": [
+   "Dates such as 03/04/2024 can be read two ways. Which comes first?  (re -> MDY",
+   "The dates in this file overlap an upload you saved earlier (2025-03-01 -> replace",
+   "The dates in this file overlap an upload you saved earlier (2025-03-01 -> replace",
+   "The dates in this file overlap an upload you saved earlier (2025-03-01 -> replace",
+   "The dates in this file overlap an upload you saved earlier (2025-03-01 -> replace"
+  ],
+  "why": "",
+  "location": "/sales/1-NBwBTI_6UfBtWxKbsrCQ"
+ },
+ {
+  "file": "qbo_balance_sheet.csv",
+  "what": "QuickBooks balance sheet",
+  "expect": "balance",
+  "outcome": "blocked",
+  "read_as": "",
+  "questions": 0,
+  "asked": [],
+  "why": "id=\"main\"> Step 2 of 3 \u00b7 balance sheet Check your balance sheet Upload Check Saved This is how Solwise read qbo_balance_sheet.csv. Nothing is saved until you choose \u201cLooks right, save the report\u201d. A balance sheet shows what you own and owe on one day. Your file is held for about 15 more minutes, the",
+  "location": ""
+ },
+ {
+  "file": "xero_balance_sheet.csv",
+  "what": "Xero balance sheet",
+  "expect": "balance",
+  "outcome": "blocked",
+  "read_as": "",
+  "questions": 0,
+  "asked": [],
+  "why": "id=\"main\"> Step 2 of 3 \u00b7 balance sheet Check your balance sheet Upload Check Saved This is how Solwise read xero_balance_sheet.csv. Nothing is saved until you choose \u201cLooks right, save the report\u201d. A balance sheet shows what you own and owe on one day. Your file is held for about 15 more minutes, th",
+  "location": ""
+ },
+ {
+  "file": "chase_activity.csv",
+  "what": "bank statement (Chase-style)",
+  "expect": "bank (not supported)",
+  "outcome": "refused",
+  "read_as": "",
+  "questions": 0,
+  "asked": [],
+  "why": "id=\"main\"> Home Welcome back Here is where you are and what to do next. Solwise never saves a file until you have checked how it was read. ! This looks like a list of transactions This looks like a list of transactions (one row for each payment or bank entry),",
+  "location": ""
+ }
+]

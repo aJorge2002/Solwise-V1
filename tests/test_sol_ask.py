@@ -44,7 +44,8 @@ def test_one_call_answer_is_checked_and_cites_figures(ledger):
     model = ScriptedSolModel(say("Gross margin fell from 39.05% to 32.47%.\nUSES: f1\nNEXT: Check what was written off."))
     out = ask(ledger, model)
     assert out.state == "answered" and out.text == "Gross margin fell from 39.05% to 32.47%."
-    assert out.next_step == "Check what was written off." and len(out.figures) == 1 and out.cacheable and out.reserved
+    assert out.next_step == "Check what was written off." and out.cacheable and out.reserved
+    assert {'39.05%', '32.47%'} <= {f['value'] for f in out.figures}
     assert out.links == ()  # already on the dashboard: no link back to it
     assert len(model.calls) == 1 and model.calls[0]["tools"] is not None
     row = rows(ledger)
@@ -79,13 +80,14 @@ def test_each_finding_is_sent_once_in_the_owners_words(ledger):
 
 
 def test_a_tool_call_loop_uses_two_calls_and_the_second_is_a_step(ledger):
-    model = ScriptedSolModel(call_tool("calculate", op="change", values=["39.05%", "32.47%"]),
-                             say("It fell by 6.58 percentage points.\nUSES: f1"))
+    model = ScriptedSolModel(call_tool("calculate", op="share", figures=["f5", "f1"]),
+                             say("Gross profit as a share of Net revenue for August 2026: 32.47%."))
     out = ask(ledger, model)
-    assert out.state == "answered" and "6.58" in out.text
+    assert out.state == "answered" and "32.47%" in out.text
+    assert any(f['id'].startswith('calculation:') and f['formula'] for f in out.figures)
     assert [r[0] for r in rows(ledger)] == ["sol_question", "sol_step"] and {r[2] for r in rows(ledger)} == {0}
     tool_message = model.calls[1]["messages"][-1]
-    assert tool_message["role"] == "tool" and tool_message["tool_call_id"] == "call-1" and "-6.58 percentage points" in tool_message["content"]
+    assert tool_message["role"] == "tool" and tool_message["tool_call_id"] == "call-1" and "32.47%" in tool_message["content"]
     assert model.calls[1]["messages"][-2]["tool_calls"][0]["function"]["name"] == "calculate"
 
 
@@ -99,7 +101,8 @@ def test_the_last_allowed_call_has_no_tools(ledger):
 
 def test_an_invented_number_is_refused_and_still_charged(ledger):
     out = ask(ledger, ScriptedSolModel(say("Revenue was $99,999.00 last month.")))
-    assert out.state == "rejected" and out.text == sol.MESSAGES["rejected"] and out.figures == ()
+    assert out.state == "rejected" and out.text == sol.MESSAGES["rejected"]
+    assert out.figures and '$99,999.00' not in str(out.figures)
     assert rows(ledger)[0][1] == "settled" and rows(ledger)[0][3] > 0
 
 

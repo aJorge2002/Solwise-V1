@@ -118,7 +118,10 @@
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <section aria-labelledby="columns-title">
       <h2 id="columns-title" class="block-title">How each column was read</h2>
-      {% if trial %}<p class="hint">Suggested by AI: check each column, change any that are wrong, then choose &ldquo;Use this matching&rdquo;. Nothing is used until you do.</p>{% endif %}
+      {% if trial and suggested_by == "AI" %}<p class="hint">Suggested by AI: check each column, change any that are wrong, then choose &ldquo;Use this matching&rdquo;. Nothing is used until you do.</p>{% endif %}
+      {% if trial and suggested_by == "headings" %}<p class="hint">Suggested from the headings (no AI, no credit): only headings that clearly name one role are filled in. Check each column, change any that are wrong, then choose &ldquo;Use this matching&rdquo;. Nothing is used until you do.</p>{% endif %}
+      {% if not_guessed %}<div class="hint" role="note"><p><strong>Not guessed</strong>, because the headings do not say which one is meant. Choose below:</p>
+        <ul class="plain-list">{% for n in not_guessed %}<li>{{ n.role }}: {% if n.candidates %}could be {{ n.candidates|join(" or ") }}{% else %}no heading names it{% endif %}</li>{% endfor %}</ul></div>{% endif %}
       <label for="header-row">Row with the column headings</label>
       <input type="number" id="header-row" name="header_row" min="1" max="30" value="{{ header_row }}">
       <div class="fin-table check-scroll" role="region" aria-labelledby="columns-title" tabindex="0">
@@ -134,7 +137,7 @@
                 <select id="col-{{ c.index }}" name="col_{{ c.index }}">
                   <option value=""{% if not c.field %} selected{% endif %}>Not used</option>
                   {% for value, label in field_choices %}<option value="{{ value }}"{% if c.field == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-                </select>{% if c.suggested %} <span class="chip">Suggested by AI</span>{% endif %}{% endif %}</td>
+                </select>{% if c.suggested %} <span class="chip">{{ "Suggested by AI" if suggested_by == "AI" else "Suggested from heading" }}</span>{% endif %}{% endif %}</td>
             </tr>
             {% endfor %}
           </tbody>
@@ -158,6 +161,7 @@
 
   <details class="issue-group" id="sales-problems-title" {% if shown.problems %}open{% endif %}>
     <summary>Problems and checks <span class="count {{ 'is-ok' if not shown.problems }}">{{ shown.problems|length if shown.problems else "all clear" }}</span></summary>
+    {% if trial %}<p class="hint"><strong>Preview checks using these unconfirmed suggestions.</strong> Confirm or change the matching above before relying on these results.</p>{% endif %}
     <ul>
       {% for p in shown.problems %}<li><span class="dot" aria-hidden="true">!</span><span>{{ p.message }}{{ rows_text(p.rows) }}</span></li>{% endfor %}
       {% for c in shown.checks if shown.lines %}<li><span class="dot {{ 'is-ok' if c.passed }}" aria-hidden="true">{{ "&#10003;"|safe if c.passed else "!" }}</span><span>{{ "Passed" if c.passed else "Failed" }}: {{ c.detail }}{{ rows_text(c.rows) }}</span></li>{% endfor %}

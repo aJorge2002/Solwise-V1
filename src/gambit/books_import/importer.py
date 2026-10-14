@@ -138,6 +138,7 @@ def options_with_answers(
         "costs_are_negative": base.costs_are_negative, "dash_is_zero": base.dash_is_zero,
         "category_overrides": dict(base.category_overrides), "period_overrides": dict(base.period_overrides),
         "row_roles": dict(base.row_roles), "declared_zero_categories": set(base.declared_zero_categories),
+        "statement_complete": base.statement_complete,
     }
     for question in clarifications:
         if question.id not in answers:
@@ -159,7 +160,7 @@ def options_with_answers(
                 data[field].discard(question.answer_key)
             else:
                 raise ValueError(f"{question.id}: answer zero or missing.")
-        elif field in ("calendar_periods", "costs_are_negative", "dash_is_zero"):
+        elif field in ("calendar_periods", "costs_are_negative", "dash_is_zero", "statement_complete"):
             data[field] = parse_yes_no(value, field)
         elif field == "unit_scale":
             if not value.isdigit():

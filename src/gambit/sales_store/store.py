@@ -152,7 +152,7 @@ class SalesStore:
                     "matching_source, source_sha256, matching_json, date_from, date_to, rows_read, rows_left_out, "
                     "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (upload_id, owner_id, business_ref, str(kind), layout, layout_label, matching_source, source_sha256,
-                     matching_json, min(days).isoformat(), max(days).isoformat(), len(lines), rows_left_out,
+                     matching_json, min(days).isoformat(), max(days).isoformat(), len({l.source_row for l in lines}), rows_left_out,
                      self._clock()))
                 for number, l in enumerate(lines, 1):
                     customer = self._customer(conn, owner_id, business_ref, l.customer_name) if l.customer_name else None

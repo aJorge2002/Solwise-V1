@@ -47,6 +47,8 @@ class Evidence:
         self._figures: dict[str, dict[str, str]] = {}
         self._handles: dict[str, str] = {}
         self._source: Ref | None = None
+        self._bindings: list[tuple[object, dict[str, str]]] = []
+        self.calculations: list[dict] = []
 
     def add_text(self, text: object) -> None:
         if text:
@@ -63,8 +65,73 @@ class Evidence:
         return handle
 
     def figures_for(self, handles: Iterable[str]) -> list[dict[str, str]]:
+        from gambit.insights.calculations import public_figure
         found = [self._figures[h] for h in dict.fromkeys(handles) if h in self._figures]
-        return [dict(f) for f in found[:MAX_FIGURES_SHOWN]]
+        return [public_figure(f) for f in found[:MAX_FIGURES_SHOWN]]
+
+    def bind_input(self, chat_input: object, handles: dict[str, str]) -> None:
+        self._bindings.append((chat_input, handles))
+
+    def bound_text(self, text: str) -> bool:
+        from gambit.insights import chat
+        from dataclasses import replace
+        for calculation in self.calculations:
+            text = text.replace(calculation['text'], '')  # exact code-written sentences need no model binding
+        refs, meanings, figures = {}, {}, {}
+        for index, (inp, _) in enumerate(self._bindings):
+            for ref in inp.refs:
+                handle = f'{ref}@{index}'
+                refs[handle] = inp.refs[ref]
+                if ref in inp.meanings:
+                    meanings[handle] = replace(inp.meanings[ref], parts=tuple(f'{p}@{index}' for p in inp.meanings[ref].parts))
+                if ref in inp.figures:
+                    figures[handle] = inp.figures[ref]
+        for calculation in self.calculations:
+            figure = calculation['figure']
+            handle = calculation['handle']
+            value = Decimal(figure['_amount'])
+            parsed = [(kind, abs(v)) for kind, v in _numbers(figure['value'])]
+            refs[handle] = Ref('metric', figure['label'], figure['id'], None,
+                               frozenset(v for kind, v in parsed if kind == 'money'),
+                               frozenset(v for kind, v in parsed if kind == 'percent'), frozenset(v for _, v in parsed))
+            meanings[handle] = chat.Meaning(chat._norm(figure['label']), '', frozenset({figure['period']}), value,
+                                            figure['id'].startswith(('calculation:change:', 'calculation:percent_change:')))
+            figures[handle] = figure
+        if refs:
+            combined = chat.ChatInput({}, '', refs, (), figures, {}, self.labels, 0, False, meanings,
+                                      tuple(dict.fromkeys(p for inp, _ in self._bindings for p in inp.period_words)))
+            if not chat.bound(text, list(refs), combined):
+                return False
+        if self._bindings and any(kind in ('money', 'percent') for kind, _ in _numbers(text, self.labels)):
+            periods = [p.casefold() for inp, _ in self._bindings for p in inp.period_words]
+            for mention in chat._MONTH_MENTION.finditer(text):
+                month = mention.group(1).lower()[:3]
+                year = mention.group(2)
+                if not any(p.startswith(month) and (not year or year in p) for p in periods):
+                    return False
+        return True
+
+    def operand_figures(self) -> dict[str, dict]:
+        return self._figures
+
+    def figures_used(self, text: str, handles: Iterable[str]) -> list[dict]:
+        values = {(kind, abs(value)) for kind, value in _numbers(text, self.labels + self.dates)}
+        chosen = list(handles)
+        for h, figure in self._figures.items():
+            if any((kind, abs(value)) in values for kind, value in _numbers(figure.get('value', ''))):
+                chosen.append(h)
+        for result in self.calculations:
+            chosen.extend(result['operands'])
+            chosen.append(result['handle'])
+        out = self.figures_for(chosen)
+        from gambit.insights.calculations import public_figure
+        # A finding can quote a comparison figure beyond the small model figure pack. Show its actual source too.
+        seen = {f['id'] for f in out}
+        for inp, _ in self._bindings:
+            for figure in inp.figures.values():
+                if figure['id'] not in seen and any((kind, abs(value)) in values for kind, value in _numbers(figure.get('value', ''))):
+                    out.append(public_figure(figure)); seen.add(figure['id'])
+        return out[:MAX_FIGURES_SHOWN]
 
     def source(self) -> Ref:
         if self._source is None:
@@ -95,6 +162,8 @@ def check_text(text: str, evidence: Evidence) -> str | None:
     if not cleaned or len(cleaned) > MAX_ANSWER_CHARS or _LINKISH.search(cleaned):
         return None
     if not _grounded(cleaned, [evidence.source()], evidence.years, evidence.dates, evidence.labels):
+        return None
+    if not evidence.bound_text(cleaned):
         return None
     if _CAUSAL.search(cleaned) and "not proven" not in cleaned.casefold():
         cleaned = f"{REASON_LABEL} {cleaned}"

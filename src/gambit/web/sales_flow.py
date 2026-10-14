@@ -28,7 +28,8 @@ from gambit.insights.patterns import currency_context, money_text
 from gambit.insights.sales_overview import build_overview
 from gambit.research import groq
 from gambit.sales_import import Field, ImportStatus, SalesKind, SalesOptions
-from gambit.sales_import.ai_suggest import request_body, suggest
+from gambit.sales_import.ai_suggest import Suggestion, request_body, suggest
+from gambit.sales_import.suggest_columns import propose
 from gambit.sales_import.column_profile import profile
 from gambit.sales_import.contacts import contact_columns
 from gambit.sales_import.contracts import FIELD_LABELS
@@ -47,6 +48,8 @@ HARD_TO_READ_WORDS = {
     "no_date": "Solwise could not find the date of each sale.",
     "no_amount": "Solwise could not find the amount of each sale.",
     "many_unreadable_rows": "More than 1 row in 20 could not be read.",
+    "refund_marker_has_amounts": "The column matched as the refund marker (yes/no) holds money amounts. Match it as "
+                                 "Refund amount instead.",
 }
 OVERLAP_OPTIONS = (("replace", "Replace the earlier upload"), ("keep_both", "Keep both (for example, two locations)"))
 
@@ -97,6 +100,9 @@ def matching_json(result: Any, options: SalesOptions, currency: str = "USD") -> 
         "positive_refunds_reduce": options.positive_refunds_reduce,
         "placeholders": sorted(options.placeholders or ()),
         "period": [d.isoformat() for d in options.period] if options.period else None,
+        # refund slice (2026-10-14): only when used, so earlier matchings keep the same text
+        **{k: v for k, v in (("refunded_sales", options.refunded_sales), ("refund_amounts", options.refund_amounts),
+                             ("blank_refunds_are_none", options.blank_refunds_are_none)) if v is not None},
     }, sort_keys=True)
 
 
@@ -155,6 +161,14 @@ class SalesFlow:
         result = self.result(record, options)
         grid = self.grid(record)
         suggestion = record.ai_suggestion if options.columns is None else None
+        proposal = None
+        if suggestion is None and options.columns is None and result.layout is None and grid is not None:
+            # step 3: headings that are unmistakable are proposed (free, no AI); the owner must still confirm the table
+            found = propose(grid, guess_header_row(grid))
+            if found.columns or found.unresolved:
+                proposal = found
+            if found.columns:
+                suggestion = Suggestion(found.header_row, frozenset(), found.columns, None, False)
         trial = None
         if suggestion is not None:  # what the suggestion WOULD give, checked, never applied until the owner confirms
             trial = self.result(record, replace(options, columns=MappingProxyType(dict(suggestion.columns)),
@@ -194,11 +208,12 @@ class SalesFlow:
         with currency_context(record.currency):
             html = self._render_check(record, result, shown, trial, columns, preview, questions, overlaps, overlap_open,
                                       duplicate, can_analyse, reasons, error, notice, key, grid_profile, suggestion,
-                                      guess, steps)
+                                      guess, steps, proposal)
         return make_response(html, status)
 
     def _render_check(self, record, result, shown, trial, columns, preview, questions, overlaps, overlap_open,
-                      duplicate, can_analyse, reasons, error, notice, key, grid_profile, suggestion, guess, steps) -> str:
+                      duplicate, can_analyse, reasons, error, notice, key, grid_profile, suggestion, guess, steps,
+                      proposal=None) -> str:
         business = self.find_business(record.business_id) if record.business_id else None
         return render_template(
             "check_sales.html", page="financials", record=record, result=result, shown=shown, trial=trial,
@@ -212,6 +227,9 @@ class SalesFlow:
                         result.header_row or guess),
             held_until=self.held().remaining_seconds(record), money=money_text, steps=steps,
             help_answer=record.help, help_available=bool(key),
+            suggested_by="AI" if record.ai_suggestion is not None else "headings",
+            not_guessed=[{"role": FIELD_LABELS[u.role], "candidates": u.candidates}
+                         for u in (proposal.unresolved if proposal is not None else ())],
         )
 
     def refused(self, record: Any, reason: str) -> Any:
@@ -270,7 +288,12 @@ class SalesFlow:
             elif qid == "negatives":
                 changes["negatives_are_refunds"] = value == "yes"
             elif qid == "positive_refunds":
-                changes["positive_refunds_reduce"] = value == "yes"
+                changes["positive_refunds_reduce"] = None if value == "sold_and_refunded" else value == "yes"
+                changes["refunded_sales"] = True if value == "sold_and_refunded" else None
+            elif qid == "refund_amounts":
+                changes["refund_amounts"] = value
+            elif qid == "blank_refunds":
+                changes["blank_refunds_are_none"] = value == "yes"
             elif qid == "placeholders":
                 changes["placeholders"] = (frozenset(p.casefold() for p in result.placeholders_found)
                                            if value == "yes" else frozenset())

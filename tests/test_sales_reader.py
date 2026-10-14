@@ -173,3 +173,20 @@ def test_answered_take_off_a_positive_refund_reduces_sales_and_leave_out_lists_i
     assert all(l.source_row != 4 for l in left.lines)
     assert any(p.code == "positive_refunds_left_out" and p.rows == (4,) for p in left.problems)
     assert left.counts.rows_left_out == 1
+
+
+FAILED_PAYMENT = (b"Date,Amount,Customer,Status\n"
+                  b"2025-06-01,250.00,Ana,Paid\n"
+                  b"2025-06-02,40.00,Cy,Failed\n"
+                  b"2025-06-03,30.00,Dee,Declined\n")
+
+
+def test_failed_and_declined_payment_rows_are_excluded_and_disclosed():
+    columns = {0: Field.SALE_DATE, 1: Field.AMOUNT, 2: Field.CUSTOMER_NAME, 3: Field.STATUS}
+    result = import_sales(FAILED_PAYMENT, SalesOptions(kind=SalesKind.DETAIL, header_row=1, columns=columns,
+                                                        today=TODAY, placeholders=frozenset()))
+    assert result.status is ImportStatus.READY
+    assert [line.source_row for line in result.lines] == [2]
+    assert result.counts.net_sales == Decimal("250.00")
+    assert result.counts.rows_left_out == 2
+    assert any(p.code == "failed_payment" and p.rows == (3, 4) for p in result.problems)

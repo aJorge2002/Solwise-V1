@@ -51,3 +51,24 @@
 .word-card { padding: var(--s4); background: var(--surface); border: 1px solid var(--border); border-left: 4px solid #f2b632; border-radius: var(--radius); line-height: 1.55; }
 .word-card h4 { margin: 0 0 var(--s1); } .word-card p { margin: 0; }
 .word-card[hidden], .word-group[hidden] { display: none; }
+
+
+/* Sol v2: AI answers, figures, consent */
+.sol-head .sol-clear { margin-left: auto; margin-right: var(--s2); background: none; border: 0; color: var(--text-muted); font-size: var(--t-xs); cursor: pointer; text-decoration: underline; min-height: 44px; }
+.sol-text { margin: 0 0 var(--s2); }
+.sol-q { display: block; margin-bottom: var(--s1); }
+.sol-next { margin: var(--s2) 0 0; color: var(--text-muted); font-size: var(--t-sm); }
+.sol-figs { margin-top: var(--s2); font-size: var(--t-sm); }
+.sol-figs summary { cursor: pointer; color: var(--accent); min-height: 44px; display: flex; align-items: center; }
+.sol-figlist { margin: var(--s1) 0 0; padding-left: var(--s4); }
+.sol-how { display: block; color: var(--text-muted); overflow-wrap: anywhere; }
+.sol-consent { margin: 0 var(--s3) var(--s3); padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--t-sm); }
+.sol-consent p { margin: 0 0 var(--s2); }
+
+.sol-panel { grid-template-rows: auto minmax(4rem, 1fr) auto auto auto auto; }
+.sol-msg { overflow-wrap: anywhere; }
+.sol-chip, .sol-send, .sol-x, .sol-clear { min-height: 44px; }
+.sol-figlist { padding-left: 1rem; }
+.sol-send:disabled, .sol-clear:disabled { opacity: .6; cursor: wait; }
+.sol-consent { padding: .7rem; border-radius: .7rem; }
+@media (max-width: 520px) { .sol-panel { max-height: calc(100dvh - 7rem); } .site-footer, .pub-footer { padding-bottom: 6rem; } }

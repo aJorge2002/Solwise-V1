@@ -316,6 +316,21 @@ def import_gambit_long(data: bytes, grid: Grid, options: ImportOptions, *, sha: 
     )
 
 
+def complete_question(categories: list[str]) -> Clarification:
+    """One question instead of one per category: does the file list everything? Optional; never assumed."""
+    names = ", ".join(DISPLAY_NAMES[c].lower() for c in categories[:6])
+    return Clarification(
+        id="complete:all", kind="statement_complete",
+        question=(f"Does this file list all your income and costs? It has no lines for: {names}. If you answer yes, those "
+                  "are counted as zero and the report says so. If you answer no, nothing is assumed and the figures that "
+                  "need them stay unavailable."),
+        subject=None,
+        options=(ClarificationOption("yes", "Yes, it lists everything: count the rest as zero"),
+                 ClarificationOption("no", "No, or I do not know: leave them missing")),
+        answer_field="statement_complete", answer_key=None, locations=(), blocking=False,
+    )
+
+
 def missing_question(category: str, absent: list[str]) -> Clarification:
     shown = ", ".join(pid[1:].replace("_", " to ") for pid in absent[:6])
     return Clarification(

@@ -1,0 +1,21 @@
+period_start,period_end,account,category,subcategory,amount,currency,unit_scale,line_role,accounting_basis
+2024-01-01,2024-12-31,Sales,Revenue,Sales,"230,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Refunds,Refunds and returns,Refunds,"(6,000.00)",USD,1,detail,accrual
+2024-01-01,2024-12-31,Bank interest,Other income,Bank interest,"900.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Materials,Cost of goods sold,Materials,"92,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Freight in,Cost of goods sold,Freight in,"3,900.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Payroll,Operating expenses,Payroll,"58,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Rent,Operating expenses,Rent,"18,000.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Software,Operating expenses,Software,"2,400.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Loan interest,Other expenses,Loan interest,"1,300.00",USD,1,detail,accrual
+2024-01-01,2024-12-31,Income tax,Tax,Income tax,"10,500.00",USD,1,detail,accrual
+2025-01-01,2025-12-31,Sales,Revenue,Sales,"250,000.00",USD,1,detail,accrual
+2025-01-01,2025-12-31,Refunds,Refunds and returns,Refunds,"(7,500.00)",USD,1,detail,accrual
+2025-01-01,2025-12-31,Bank interest,Other income,Bank interest,"1,200.00",USD,1,detail,accrual
+2025-01-01,2025-12-31,Materials,Cost of goods sold,Materials,"98,000.00",USD,1,detail,accrual
+2025-01-01,2025-12-31,Freight in,Cost of goods sold,Freight in,"4,250.50",USD,1,detail,accrual
+2025-01-01,2025-12-31,Payroll,Operating expenses,Payroll,"61,000.00",USD,1,detail,accrual
+2025-01-01,2025-12-31,Rent,Operating expenses,Rent,"18,000.00",USD,1,detail,accrual
+2025-01-01,2025-12-31,Software,Operating expenses,Software,"2,499.99",USD,1,detail,accrual
+2025-01-01,2025-12-31,Loan interest,Other expenses,Loan interest,"1,100.00",USD,1,detail,accrual
+2025-01-01,2025-12-31,Income tax,Tax,Income tax,"12,000.00",USD,1,detail,accrual

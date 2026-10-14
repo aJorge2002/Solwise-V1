@@ -13,10 +13,8 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation, getcontext
 from typing import Any
 
 from gambit.insights import chat
@@ -30,10 +28,8 @@ log = logging.getLogger(__name__)
 MAX_ROWS = 12
 MAX_FINDINGS = 3
 MAX_EXAMPLES = 5
-MAX_VALUES = 12
-OPERATIONS = ("change", "percent_change", "ratio", "share", "sum", "average")
-_CENT = Decimal("0.01")
-_VALUE = re.compile(r"\s*(-)?\s*([$£€])?\s*(\d[\d,]*(?:\.\d+)?)\s*(%)?\s*")
+from gambit.insights.calculations import OPERATIONS
+
 
 
 def _tool(name: str, description: str, properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -45,11 +41,12 @@ TOOLS: list[dict[str, Any]] = [
     _tool("get_figures", "Fetch more of the owner's calculated figures. Describe what you need in plain words, for example "
           "'revenue for August and September' or 'gross margin trend'.",
           {"need": {"type": "string", "maxLength": 200}}, ["need"]),
-    _tool("calculate", "Exact arithmetic on numbers you were already shown. Pass each value exactly as shown, for example "
-          "'$53,125.00' or '4.52%'. change = second minus first; percent_change = change as a percent of the first; ratio = "
+    _tool("calculate", "Exact arithmetic on source figures you were already shown. Pass figure ids, for example f1 and f2. "
+          "Solwise computes the result, writes its sentence and supplies the source working. Quote that sentence exactly. "
+          "Use same-period money. change = second minus first; percent_change = change as a percent of the first; ratio = "
           "first divided by second; share = first as a percent of second; sum and average use every value.",
           {"op": {"type": "string", "enum": list(OPERATIONS)},
-           "values": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": MAX_VALUES}}, ["op", "values"]),
+           "figures": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 6}}, ["op", "figures"]),
     _tool("search_businesses", "Search public listings of local businesses (OpenStreetMap), for example plumbers in Austin. "
           "At most one search per question.",
           {"type": {"type": "string", "maxLength": 60}, "place": {"type": "string", "maxLength": 80}}, ["type", "place"]),
@@ -83,16 +80,19 @@ def figure_pack(chat_input: chat.ChatInput, evidence: Evidence) -> dict[str, Any
     """The part of a chat input Sol uses: figure rows with citable handles, findings, what is missing, sales totals."""
     pack: dict[str, Any] = {}
     rows = []
+    handles = {}
     for entry in chat_input.payload.get("metrics", [])[:MAX_ROWS]:
         figure = chat_input.figures.get(entry["r"])
         if figure is None:
             continue
         handle = evidence.add_figure(figure["id"], figure)
+        handles[entry['r']] = handle
         what = f"{entry['l']}" + (f" - {entry['s']}" if "s" in entry else "") + f" ({entry['p']})" \
             + (f" compared with {entry['c']}" if "c" in entry else "")
         rows.append({"id": handle, "what": what, "value": entry["d"]})
     if rows:
         pack["figures"] = rows
+        evidence.bind_input(chat_input, handles)
     findings = [p["t"] for p in chat_input.payload.get("patterns", [])[:MAX_FINDINGS]]
     if findings:
         pack["findings"] = findings
@@ -118,85 +118,6 @@ def _get_figures(args: Mapping[str, Any], env: ToolEnv) -> dict[str, Any]:
         return {"error": "Say what you need, for example 'revenue for August'."}
     built = chat.build_chat_input(env.report, env.patterns, need, (), env.sales)
     return figure_pack(built, env.evidence) or {"error": "Nothing in the report matches that."}
-
-
-def _parse_value(raw: object) -> tuple[str, Decimal, str] | None:
-    found = _VALUE.fullmatch(str(raw))
-    if found is None:
-        return None
-    sign, symbol, digits, percent = found.groups()
-    try:
-        number = Decimal(digits.replace(",", ""))
-    except InvalidOperation:
-        return None
-    return ("money" if symbol else "percent" if percent else "plain"), (-number if sign else number), symbol or ""
-
-
-def _divide(a: Decimal, b: Decimal) -> Decimal:
-    return getcontext().divide(a, b)
-
-
-def _round(value: Decimal) -> Decimal:
-    return value.quantize(_CENT, rounding=ROUND_HALF_EVEN)
-
-
-def _show(kind: str, value: Decimal, symbol: str) -> str:
-    rounded = _round(value)
-    sign = "-" if rounded < 0 else ""
-    if kind == "money":
-        return f"{sign}{symbol}{abs(rounded):,.2f}"
-    return f"{sign}{abs(rounded):,.2f}%" if kind == "percent" else f"{sign}{abs(rounded):,.2f}"
-
-
-def calculate(op: object, values: object, evidence: Evidence) -> dict[str, Any]:
-    if op not in OPERATIONS:
-        return {"error": "Unknown operation. Use one of: " + ", ".join(OPERATIONS) + "."}
-    if not isinstance(values, list) or not 2 <= len(values) <= MAX_VALUES:
-        return {"error": f"Give between 2 and {MAX_VALUES} values."}
-    parsed = []
-    for raw in values:
-        item = _parse_value(raw)
-        if item is None:
-            return {"error": "Give each value as one number exactly as it was shown, for example $53,125.00 or 4.52%."}
-        if not evidence.has_number(item[0], item[1]):
-            return {"error": "Use only numbers from your figures or earlier results."}
-        parsed.append(item)
-    kinds = {kind for kind, _, _ in parsed}
-    if len(kinds) != 1:
-        return {"error": "Compare like with like: all money, all percentages or all plain numbers."}
-    kind = parsed[0][0]
-    symbol = next((s for _, _, s in parsed if s), "")
-    numbers = [n for _, n, _ in parsed]
-    first, last = numbers[0], numbers[-1]
-    try:
-        if op == "change":
-            delta = last - first
-            text = (f"{'-' if _round(delta) < 0 else ''}{abs(_round(delta)):,.2f} percentage points" if kind == "percent"
-                    else _show(kind, delta, symbol))
-            how = "second value minus first value"
-        elif op == "percent_change":
-            if first == 0:
-                return {"error": "The first value is zero, so a percentage change is not defined."}
-            text = _show("percent", _divide(last - first, abs(first)) * 100, "")
-            how = "(second - first) / first"
-        elif op == "ratio":
-            if last == 0:
-                return {"error": "The second value is zero, so a ratio is not defined."}
-            text = _show("plain", _divide(first, last), "")
-            how = "first / second"
-        elif op == "share":
-            if last == 0:
-                return {"error": "The second value is zero, so a share is not defined."}
-            text = _show("percent", _divide(first, last) * 100, "")
-            how = "first / second, as a percent"
-        else:
-            total = sum(numbers, Decimal(0))
-            text = _show(kind, total if op == "sum" else _divide(total, Decimal(len(numbers))), symbol)
-            how = "sum of the values" if op == "sum" else "sum of the values / how many"
-    except ArithmeticError:
-        return {"error": "That calculation could not be done."}
-    evidence.add_text(text)
-    return {"op": op, "inputs": [str(v) for v in values], "result": text, "how": how}
 
 
 def summarise_search(outcome: Mapping[str, Any], limit: int = MAX_EXAMPLES) -> dict[str, Any]:
@@ -255,7 +176,20 @@ def run_tool(name: str, arguments: str, env: ToolEnv) -> str:
     if not isinstance(args, dict):
         result: dict[str, Any] = {"error": "The tool arguments were not valid JSON."}
     elif name == "calculate":
-        result = calculate(args.get("op"), args.get("values"), env.evidence)
+        from gambit.insights.calculations import calculate as calculate_refs
+        figures = args.get('figures')
+        if figures is not None:
+            computed = calculate_refs(args.get('op'), figures, env.evidence.operand_figures())
+            if 'error' in computed:
+                result = computed
+            else:
+                figure = computed['figure']
+                handle = env.evidence.add_figure(figure['id'], figure)
+                env.evidence.calculations.append({**computed, 'handle': handle})
+                result = {'id': handle, 'op': args.get('op'), 'operands': figures, 'result': figure['value'],
+                          'how': figure['formula'], 'text': computed['text']}
+        else:
+            result = {'error': 'Choose the source figure ids for this calculation, not new values.'}
     elif name in _SIMPLE:
         result = _SIMPLE[name](args, env)
     else:

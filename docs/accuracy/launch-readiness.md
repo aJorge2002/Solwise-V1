@@ -72,3 +72,16 @@ The benchmark is finite: passing it shows these 31 cases are right, not that eve
 
 **Recommendation:** the numerical core is ready for a small invited pilot **after gates 1-5**. Gate 6 can be met by
 hiding the Sol AI button. More dashboard features should wait.
+
+## 2026-10-14 continuation: current local status
+
+This addendum supersedes the chat, Sol and intake rows above for the uncommitted checkout on base `bd9c064`. The older numbers and launch recommendation describe the prior accuracy milestone. No new live deployment occurred.
+
+| Area | Current evidence | Launch status |
+|---|---|---|
+| Follow-up calculations | Shared reference-bound Decimal calculations now produce sums, changes, averages and ratios/percentages with formulas and cited source figures. Same-period/currency, missing amount, overlap and denominator guards have regressions; 9 targeted mutations caught. | **Local pass, live model untested** |
+| Chat claims and Sol | Report chat and Sol now check metric, period, direction, sign and currency binding. One Sol widget is in both public and private page bases; explicit AI consent and source working passed synthetic browser checks at 1280 and 375. Word-based semantic checks have known limits. | **Local pass, live model untested** |
+| Independent checks | Python 3.13: 4,293 passed, 1 skipped after the transaction-list refusal review; Node: 14/14 and benchmark: 32/32 tests covering the earlier 31 cases and 122 keyed figures from the prior chat/Sol verification; `git diff --check` clean. The current review did not rerun browser, Node, benchmark or mutation checks because this slice changed only deterministic Python upload classification and route guards. | **Pass for these local tests** |
+| Import accuracy on common exports | The latest offline [21-export intake survey](intake-survey.md) still saves 10/21 without help. Failed/declined payments and explicit refunds are repaired; unfamiliar sales headings receive owner-confirmed deterministic suggestions. High-confidence expense, PayPal and bank transaction lists are now refused clearly instead of entering P&L category questions. Weakly labeled transaction lists may still reach the checker by design. Empty saved P&Ls and balance-sheet interpretation remain open. | **Block invited pilot until empty reports are prevented and the remaining saved-report errors are repaired** |
+
+The current pilot gate is to resolve the remaining intake failures with independent keys and actual upload/save/reopen checks, then complete D11 saved provenance, live auth/provider/spending checks and the operations minimum above. The 12-period P&L limit and volume/mix unit policy also need a clear pilot decision. A finite passing benchmark does not establish 100% correctness for unfamiliar files.

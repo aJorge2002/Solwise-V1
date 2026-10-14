@@ -23,6 +23,7 @@ from gambit.sales_import.layouts import recognise as _recognise
 from gambit.sales_import.values import read_date, read_money
 
 _VOID = frozenset({"void", "voided", "canceled", "cancelled", "deleted", "true"})
+_FAILED_PAYMENT = frozenset({"failed", "declined"})
 _REFUND = frozenset({"refund", "refunded", "return", "returned"})
 _TRUE = frozenset({"yes", "y", "true", "1", "refund", "refunded"})
 _MAX_SHOWN_ROWS = 20
@@ -167,9 +168,15 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
 
     problems: list[Problem] = []
     lines: list[SalesLine] = []
-    blank_rows, unreadable_rows, void_rows, subtotal_rows, skipped_rows = [], [], [], [], []
+    blank_rows, unreadable_rows, void_rows, failed_payment_rows, subtotal_rows, skipped_rows = [], [], [], [], [], []
     negative_rows, two_digit_rows, needs_order_rows, contact_name_rows = [], [], [], []
     positive_refund_rows: list[int] = []
+    # Refund slice (2026-10-14): a Refund amount column says how much of each sale was given back. The sale and the
+    # refund then become two lines from the same source row, so each counts exactly once and both keep provenance.
+    refund_column = Field.REFUND_AMOUNT in columns
+    held_refund_rows, blank_refund_rows, refund_plus_rows, refund_minus_rows = [], [], [], []
+    refund_too_big_rows, refund_status_rows, partial_refund_rows = [], [], []
+    refunds_by_order: dict[tuple[str, Decimal], list[int]] = {}
     european = False
     placeholders = options.placeholders if options.placeholders is not None else DEFAULT_PLACEHOLDERS
     placeholders_found: set[str] = set()
@@ -180,6 +187,10 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     status_heading = (headings[columns[Field.STATUS]].strip().casefold()
                       if Field.STATUS in columns and columns[Field.STATUS] < len(headings) else "")
     group_customer: str | None = None
+    if Field.REFUND in columns and header_row is not None:
+        marks = [read_money(row[columns[Field.REFUND]]) for row in grid.rows[header_row:] if columns[Field.REFUND] < len(row)]
+        if any(m.kind == "number" and m.value not in (0, 1) for m in marks):
+            hard.append("refund_marker_has_amounts")
 
     for offset, row in enumerate(body):
         number = first_data + offset + 1
@@ -197,9 +208,17 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
             subtotal_rows.append(number)
             continue
         status = _cell(row, columns, Field.STATUS).casefold()
+        normal_status = " ".join(re.sub(r"[_-]+", " ", status).split())
+        is_partial_refund = normal_status in {"partial refund", "partially refunded"}
+        if status in _FAILED_PAYMENT:
+            failed_payment_rows.append(number)
+            continue
         is_void = status in _VOID - {"true"} or (status_heading == "void?" and status == "true")
         if is_void:
             void_rows.append(number)
+            continue
+        if is_partial_refund and not refund_column:
+            partial_refund_rows.append(number)
             continue
         money = read_money(_cell(row, columns, Field.AMOUNT))
         if money.kind == "european":
@@ -225,8 +244,31 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
                 unreadable_rows.append(number)
                 continue
             sale_date = read.value
-        refund = status in _REFUND or _cell(row, columns, Field.REFUND).casefold() in _TRUE
-        if money.value < 0 and not refund:
+        refund_given = None
+        if refund_column:
+            stated = read_money(_cell(row, columns, Field.REFUND_AMOUNT))
+            if stated.kind == "blank":
+                if not options.blank_refunds_are_none:  # never read as zero until the owner says so
+                    blank_refund_rows.append(number)
+                    continue
+                refund_given = Decimal("0")
+            elif stated.kind != "number":
+                unreadable_rows.append(number)
+                continue
+            else:
+                if stated.value > 0:
+                    refund_plus_rows.append(number)
+                elif stated.value < 0:
+                    refund_minus_rows.append(number)
+                refund_given = abs(stated.value)
+            if (status in _REFUND or is_partial_refund) and refund_given == 0:
+                refund_status_rows.append(number)
+            if refund_given and options.refund_amounts is None:
+                held_refund_rows.append(number)
+                continue
+        # With a refund amount read, a "refunded" status describes the sale; it never turns the sale into a refund.
+        refund = not refund_column and (status in _REFUND or _cell(row, columns, Field.REFUND).casefold() in _TRUE)
+        if money.value < 0 and not refund and not refund_given:
             negative_rows.append(number)
             if options.negatives_are_refunds is None:
                 continue
@@ -234,7 +276,20 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
                 continue
             refund = True
         amount = money.value
-        if refund and amount > 0:  # a refund written as a positive number: its sign is the owner's to say, never guessed
+        sold = None   # (sale amount, refund amount): one row that becomes a sale line and a refund line
+        if refund_given:
+            if options.refund_amounts == "before":
+                sold = (amount, refund_given)
+            else:  # "after": the amount already has the refund taken off; the sale before it is amount + refund
+                sold = (amount + refund_given, refund_given)
+            if refund_given > sold[0]:
+                refund_too_big_rows.append(number)
+            order = _cell(row, columns, Field.ORDER_ID)
+            if order:
+                refunds_by_order.setdefault((order, refund_given), []).append(number)
+        elif refund and amount > 0 and options.refunded_sales:  # a sale later refunded in full: sold, then given back
+            sold = (amount, amount)
+        elif refund and amount > 0:  # a refund written as a positive number: its sign is the owner's to say, never guessed
             positive_refund_rows.append(number)
             if not options.positive_refunds_reduce:
                 continue
@@ -256,16 +311,21 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         discount = num(Field.DISCOUNT) if not discount_rate else _rate_discount(
             _cell(row, columns, Field.DISCOUNT), num(Field.QUANTITY), num(Field.UNIT_PRICE), whole_percent)
 
-        lines.append(SalesLine(
-            source_row=number, amount=amount, sale_date=sale_date,
+        common = dict(
+            source_row=number, sale_date=sale_date,
             period_start=period[0] if kind is SalesKind.SUMMARY and period else None,
             period_end=period[1] if kind is SalesKind.SUMMARY and period else None,
-            gross_amount=num(Field.GROSS_AMOUNT), discount=discount, tax=num(Field.TAX), tip=num(Field.TIP),
-            refund=refund, quantity=num(Field.QUANTITY), unit_price=num(Field.UNIT_PRICE),
             item=_cell(row, columns, Field.ITEM) or None, item_category=_cell(row, columns, Field.ITEM_CATEGORY) or None,
             customer_name=name, order_id=_cell(row, columns, Field.ORDER_ID) or None,
             channel=_cell(row, columns, Field.CHANNEL) or None, location=_cell(row, columns, Field.LOCATION) or None,
-        ))
+        )
+        details = dict(gross_amount=num(Field.GROSS_AMOUNT), discount=discount, tax=num(Field.TAX), tip=num(Field.TIP),
+                       quantity=num(Field.QUANTITY), unit_price=num(Field.UNIT_PRICE))
+        if sold is None:
+            lines.append(SalesLine(amount=amount, refund=refund, **common, **details))
+        else:  # tax, tips and quantities stay on the sale line, so only the money given back is on the refund line
+            lines.append(SalesLine(amount=sold[0], refund=False, **common, **details))
+            lines.append(SalesLine(amount=-sold[1], refund=True, **common))
 
     if european:
         return _refused("european_decimals", "Amounts are written with a decimal comma (1.234,56). Solwise reads "
@@ -281,8 +341,22 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
                                   "What are they?", (("yes", "Refunds"), ("no", "Leave them out"))))
     if positive_refund_rows and options.positive_refunds_reduce is None:
         questions.append(Question("positive_refunds", f"{len(positive_refund_rows)} refund rows have a positive amount. "
-                                  "Should Solwise take them off your sales?",
-                                  (("yes", "Yes, take them off (each is money given back)"), ("no", "Leave them out"))))
+                                  "What are they?",
+                                  (("yes", "Refunds: each is money given back, take it off your sales"),
+                                   ("sold_and_refunded", "Sales that were later refunded in full: count the sale and "
+                                                         "the refund (together they add nothing)"),
+                                   ("no", "Leave them out"))))
+    if held_refund_rows:
+        questions.append(Question("refund_amounts", f"{len(held_refund_rows)} rows have a refund amount. If the amount "
+                                  "and refund columns cover the same parts of each sale (including tax and shipping), "
+                                  "is the amount before refunds or after refunds?",
+                                  (("before", "Before refunds: Solwise takes each refund off once"),
+                                   ("after", "After refunds: the refund is already taken off, so Solwise only shows it "
+                                             "separately"))))
+    if blank_refund_rows and options.blank_refunds_are_none is None:
+        questions.append(Question("blank_refunds", f"{len(blank_refund_rows)} rows have an amount but no refund amount. "
+                                  "Does a blank mean no refund?",
+                                  (("yes", "Yes, no refund"), ("no", "No, leave those rows out"))))
     if placeholders_found and options.placeholders is None:
         questions.append(Question("placeholders", "These names look like placeholders, not customers. Count them as "
                                   "\"no customer\"?", (("yes", "Yes"), ("no", "No, they are real customers")),
@@ -303,6 +377,9 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
                                 show(unreadable_rows)))
     if void_rows:
         problems.append(Problem("voided", f"{len(void_rows)} voided rows were left out.", show(void_rows)))
+    if failed_payment_rows:
+        problems.append(Problem("failed_payment", f"{len(failed_payment_rows)} failed or declined payment rows were left out.",
+                                show(failed_payment_rows)))
     if subtotal_rows:
         problems.append(Problem("subtotal", f"{len(subtotal_rows)} total rows were left out.", show(subtotal_rows)))
     if skipped_rows:
@@ -314,11 +391,14 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     if positive_refund_rows and options.positive_refunds_reduce is False:
         problems.append(Problem("positive_refunds_left_out", f"{len(positive_refund_rows)} refund rows with a positive "
                                 "amount were left out, as you chose.", show(positive_refund_rows)))
+    if blank_refund_rows and options.blank_refunds_are_none is False:
+        problems.append(Problem("blank_refund_left_out", f"{len(blank_refund_rows)} rows with no refund amount were "
+                                "left out, as you chose.", show(blank_refund_rows)))
     if contact_name_rows:
         problems.append(Problem("name_was_contact", f"{len(contact_name_rows)} customer names were an email address "
                                 "or phone number and were dropped.", show(contact_name_rows)))
 
-    data_rows = len(lines) + len(blank_rows) + len(unreadable_rows) + len(negative_rows if options.negatives_are_refunds is not True else [])         + len(positive_refund_rows if options.positive_refunds_reduce is not True else [])
+    data_rows = len({l.source_row for l in lines}) + len(blank_rows) + len(unreadable_rows) + len(negative_rows if options.negatives_are_refunds is not True else [])         + len(positive_refund_rows if options.positive_refunds_reduce is not True else [])
     if data_rows and len(unreadable_rows) * 20 > data_rows:
         hard.append("many_unreadable_rows")
 
@@ -341,15 +421,32 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         checks.append(Check("quantity_x_price", len(mismatched) * 20 <= len(lines),
                             f"{len(mismatched)} rows where quantity x unit price does not equal the amount.",
                             show(mismatched)))
+    if refund_plus_rows and refund_minus_rows:
+        checks.append(Check("refund_signs", False, "Refund amounts are written both as positive and as negative "
+                            "numbers, so what each sign means is unclear.", show(sorted(refund_plus_rows + refund_minus_rows))))
+    if refund_too_big_rows:
+        checks.append(Check("refund_within_sale", False, f"{len(refund_too_big_rows)} rows give back more than the "
+                            "sale on the same row.", show(refund_too_big_rows)))
+    if refund_status_rows:
+        checks.append(Check("refund_status_has_amount", False, f"{len(refund_status_rows)} rows say refunded but have "
+                            "a refund amount of 0.", show(refund_status_rows)))
+    if partial_refund_rows:
+        checks.append(Check("partial_refund_needs_amount", False, f"{len(partial_refund_rows)} rows say partially "
+                            "refunded, but no refund amount column was matched.", show(partial_refund_rows)))
+    repeated = sorted(n for rows in refunds_by_order.values() if len(rows) > 1 for n in rows)
+    if repeated:
+        checks.append(Check("refund_once_per_order", False, "The same refund amount is on more than one row of one "
+                            "order: it may be one refund repeated, or several.", show(repeated)))
     if kind is SalesKind.SUMMARY:
         checks.append(Check("summary_has_period", period is not None, "A summary needs the dates it covers."))
 
     dates = [l.sale_date for l in lines if l.sale_date] + [d for l in lines for d in (l.period_start, l.period_end) if d]
     counts = Counts(
-        records=len(grid.rows), rows_read=len(lines),
-        rows_left_out=(len(blank_rows) + len(unreadable_rows) + len(void_rows) + len(subtotal_rows)
+        records=len(grid.rows), rows_read=len({l.source_row for l in lines}),  # a refunded sale is two lines, one row
+        rows_left_out=(len(blank_rows) + len(unreadable_rows) + len(void_rows) + len(failed_payment_rows) + len(subtotal_rows)
                        + len(skipped_rows) + len(negatives_left_out)
-                       + len(positive_refund_rows if options.positive_refunds_reduce is False else [])),
+                       + len(positive_refund_rows if options.positive_refunds_reduce is False else [])
+                       + len(blank_refund_rows if options.blank_refunds_are_none is False else [])),
         voided=len(void_rows), subtotals=len(subtotal_rows), blank_amount=len(blank_rows),
         unreadable=len(unreadable_rows), names_dropped_as_contact=len(contact_name_rows),
         customers=len({l.customer_name for l in lines if l.customer_name}),

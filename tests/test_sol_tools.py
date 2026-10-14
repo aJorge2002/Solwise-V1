@@ -43,34 +43,44 @@ def test_get_figures_needs_a_need():
     assert "error" in run(env, "get_figures", need="  ")
 
 
-def test_calculate_does_exact_arithmetic_on_numbers_it_has_seen():
+def add_amount(evidence, name, amount, *, currency='USD', kind='money'):
+    value = '$' + amount if kind == 'money' else amount + '%'
+    return evidence.add_figure(name, {'id': name, 'label': name, 'subject': '', 'period': '2025', 'value': value,
+                                     'formula': '', '_amount': amount, '_kind': kind, '_currency': currency, '_sources': [name]})
+
+
+def test_calculate_does_exact_arithmetic_on_bound_source_figures():
     env, evidence = env_for()
-    evidence.add_text("Net revenue was $55,640.00 then $53,125.00.")
-    assert run(env, "calculate", op="change", values=["$55,640.00", "$53,125.00"])["result"] == "-$2,515.00"
-    assert run(env, "calculate", op="percent_change", values=["$55,640.00", "$53,125.00"])["result"] == "-4.52%"
-    assert run(env, "calculate", op="sum", values=["$55,640.00", "$53,125.00"])["result"] == "$108,765.00"
-    assert run(env, "calculate", op="average", values=["$55,640.00", "$53,125.00"])["result"] == "$54,382.50"
-    assert run(env, "calculate", op="share", values=["$53,125.00", "$108,765.00"])["result"] == "48.84%"
-    assert run(env, "calculate", op="ratio", values=["$53,125.00", "$55,640.00"])["result"] == "0.95"
-    assert evidence.has_number("money", Decimal("2515"))  # a result becomes something Sol may say
+    first = add_amount(evidence, 'First', '55640.00')
+    second = add_amount(evidence, 'Second', '53125.00')
+    for op, expected in [('change', '-$2,515.00'), ('percent_change', '-4.52%'), ('sum', '$108,765.00'),
+                         ('average', '$54,382.50'), ('ratio', '1.05')]:
+        result = run(env, 'calculate', op=op, figures=[first, second])
+        assert result['result'] == expected and result['operands'] == [first, second] and result['how']
+    result = run(env, 'calculate', op='sum', figures=[first, second])
+    assert run(env, 'calculate', op='share', figures=[second, result['id']])['result'] == '48.84%'
+    assert evidence.has_number('money', Decimal('2515'))
 
 
-def test_calculate_refuses_numbers_it_was_not_given_and_bad_input():
+def test_calculate_refuses_unbound_values_duplicate_sources_and_bad_inputs():
     env, evidence = env_for()
-    evidence.add_text("Net revenue was $55,640.00 then $53,125.00.")
-    assert "Use only numbers" in run(env, "calculate", op="change", values=["$1.00", "$2.00"])["error"]
-    assert "error" in run(env, "calculate", op="nonsense", values=["$55,640.00", "$53,125.00"])
-    assert "error" in run(env, "calculate", op="change", values=["$55,640.00"])
-    assert "error" in run(env, "calculate", op="change", values=["lots", "$53,125.00"])
-    evidence.add_text("Net revenue fell 4.52%. A zero of $0.00 appeared.")
-    assert "like with like" in run(env, "calculate", op="change", values=["$55,640.00", "4.52%"])["error"]
-    assert "zero" in run(env, "calculate", op="ratio", values=["$55,640.00", "$0.00"])["error"]
+    first = add_amount(evidence, 'First', '55640.00')
+    second = add_amount(evidence, 'Second', '53125.00')
+    for args in ({'op': 'change', 'values': ['$1.00', '$2.00']}, {'op': 'nonsense', 'figures': [first, second]},
+                 {'op': 'sum', 'figures': [first, first]}, {'op': 'sum', 'figures': [first, 'unknown']},
+                 {'op': 'sum', 'figures': [first]}, {'op': 'sum', 'figures': [first, []]}):
+        assert 'error' in run(env, 'calculate', **args)
+    zero = add_amount(evidence, 'Zero', '0.00')
+    assert 'denominator' in run(env, 'calculate', op='ratio', figures=[first, zero])['error']
+    euro = add_amount(evidence, 'Euro', '10.00', currency='EUR')
+    assert 'currency' in run(env, 'calculate', op='sum', figures=[first, euro])['error']
 
 
-def test_calculate_on_percentages_reports_points():
+def test_percentages_are_not_averaged_without_weighting():
     env, evidence = env_for()
-    evidence.add_text("Gross margin fell from 39.05% to 32.47%.")
-    assert run(env, "calculate", op="change", values=["39.05%", "32.47%"])["result"] == "-6.58 percentage points"
+    first = add_amount(evidence, 'Margin one', '39.05', kind='ratio')
+    second = add_amount(evidence, 'Margin two', '32.47', kind='ratio')
+    assert 'error' in run(env, 'calculate', op='average', figures=[first, second])
 
 
 def test_search_is_summarised_limited_to_one_and_names_are_cleaned():

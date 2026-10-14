@@ -1,0 +1,34 @@
+Fictional Pier Nine Chandlery (synthetic)
+Balance Sheet
+As at 30 June 2026
+Currency: USD; accrual basis; amounts in whole dollars
+
+Account,30 Jun 2026
+ASSETS
+Current Assets
+Cash at bank,18500
+Accounts Receivable,7200
+Inventory,24300
+Total Current Assets,50000
+Non-current Assets
+Fit-out,30000
+Less: Accumulated Depreciation,-6000
+Total Non-current Assets,24000
+TOTAL ASSETS,74000
+
+LIABILITIES
+Current Liabilities
+Accounts Payable,9800
+Credit card,1200
+Total Current Liabilities,11000
+Non-current Liabilities
+Bank loan,20000
+Total Non-current Liabilities,20000
+TOTAL LIABILITIES,31000
+
+EQUITY
+Owner capital,25000
+Retained earnings,17999
+TOTAL EQUITY,42999
+
+TOTAL LIABILITIES AND EQUITY,73999

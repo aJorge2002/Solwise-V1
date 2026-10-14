@@ -450,6 +450,7 @@ class ImportOptions:
     period_overrides: Mapping[str, object] = field(default_factory=dict)
     row_roles: Mapping[int, str] = field(default_factory=dict)
     declared_zero_categories: frozenset[str] = frozenset()
+    statement_complete: bool | None = None  # the owner says the file lists all income and costs: unmentioned categories are zero
 
     def __post_init__(self) -> None:
         if self.currency is not None:
@@ -507,7 +508,7 @@ class ImportOptions:
         known = {
             "currency", "unit_scale", "accounting_basis", "date_order", "calendar_periods",
             "costs_are_negative", "dash_is_zero", "category_overrides", "period_overrides",
-            "row_roles", "declared_zero_categories",
+            "row_roles", "declared_zero_categories", "statement_complete",
         }
         unknown = set(data) - known
         if unknown:
@@ -521,7 +522,7 @@ class ImportOptions:
             if not text.isdigit():
                 raise ValueError("unit_scale must be 1, 1000 or 1000000.")
             values["unit_scale"] = int(text)
-        for name in ("calendar_periods", "costs_are_negative", "dash_is_zero"):
+        for name in ("calendar_periods", "costs_are_negative", "dash_is_zero", "statement_complete"):
             values[name] = parse_yes_no(data.get(name), name)
         values["category_overrides"] = dict(data.get("category_overrides") or {})
         periods: dict[str, object] = {}

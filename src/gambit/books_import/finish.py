@@ -61,7 +61,7 @@ from gambit.books_import.contracts import (
 )
 from gambit.books_import.draft import Draft, DraftLine, DraftTotal
 from gambit.books_import.labels import classify_label
-from gambit.books_import.long_layouts import category_options, missing_question, stated_role, total_row_question
+from gambit.books_import.long_layouts import category_options, complete_question, missing_question, stated_role, total_row_question
 from gambit.books_import.values import AmountCell, decimal_text, fiscal_year
 
 ENGINE_MAX_ROWS = EngineLimits().max_rows
@@ -790,6 +790,10 @@ class _Finisher:
             if span and line.role is LineRole.DETAIL and isinstance(line.target, Category):
                 present[period_id_for(*span)].add(line.target)
         proved = self._net_profit_proves_nothing_else(periods)
+        gaps = [str(c) for c in Category if any(c not in present[pid] and pid not in proved for pid in periods)
+                and str(c) not in self.o.declared_zero_categories]
+        if gaps and self.o.statement_complete is None:
+            self.questions.append(complete_question(gaps))
         for category in Category:
             absent = sorted(pid for pid in periods if category not in present[pid])
             if not absent:
@@ -809,7 +813,7 @@ class _Finisher:
                     f"{DISPLAY_NAMES[value]}: none in your file, and your net profit equals revenue minus the costs "
                     "listed, so it is counted as zero."))
                 continue
-            if value not in self.o.declared_zero_categories:
+            if value not in self.o.declared_zero_categories and self.o.statement_complete is not True:
                 self.questions.append(missing_question(value, absent))
                 continue
             for pid in absent:

@@ -437,13 +437,22 @@ def test_no_secret_or_credential_appears_in_any_financial_page_or_cookie(alice):
 def test_stored_reports_belong_to_their_owner_through_the_owner_scoped_store(tmp_path):
     env = FinEnv(tmp_path)
     alice, bob = env.signed_in("alice@test.co"), env.signed_in("bob@test.co")
-    for client, label in ((alice, "A"), (bob, "B")):
+    labels = ("Alice private statement", "Bob private statement")
+    report_ids = [
         env.report_id(env.upload(client, SAMPLE, label=label))
+        for client, label in ((alice, labels[0]), (bob, labels[1]))
+    ]
     with sqlite3.connect(tmp_path / "books.db") as conn:
         owners = dict(conn.execute("SELECT business_label, owner_id FROM reports"))
         mismatched = conn.execute("SELECT COUNT(*) FROM reports r JOIN snapshots s ON s.id = r.snapshot_id WHERE s.owner_id != r.owner_id").fetchone()[0]
-    assert owners == {"A": "id-alice@test.co", "B": "id-bob@test.co"} and mismatched == 0
-    assert "A" not in text(bob.get("/financials")).split('id="files-title"', 1)[1].replace('"A"', "")  # Bob's list shows only his own
+    assert owners == {labels[0]: "id-alice@test.co", labels[1]: "id-bob@test.co"} and mismatched == 0
+    for client, own, foreign, own_id, foreign_id in (
+        (alice, labels[0], labels[1], report_ids[0], report_ids[1]),
+        (bob, labels[1], labels[0], report_ids[1], report_ids[0]),
+    ):
+        file_rows = "".join(re.findall(r'<li class="file-row\b.*?</li>', text(client.get("/financials")), re.S))
+        assert own in file_rows and foreign not in file_rows
+        assert own_id in file_rows and foreign_id not in file_rows
 
 
 # ================================================================ 6. limits the importer allows but the page must also handle
