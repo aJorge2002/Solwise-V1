@@ -73,7 +73,7 @@ def test_every_connection_has_secure_delete_on(path):
     conn = store._open()
     try:
         assert conn.execute("PRAGMA secure_delete").fetchone()[0] == 1
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
     finally:
         conn.close()
 
