@@ -98,9 +98,12 @@ def find(question: str, limit: int = 3) -> list[dict[str, str]]:
     if not text:
         return []
     wanted = set(_tokens(text))
+    exact = re.sub(r"[^a-z0-9%]+", " ", text).strip()
     scored: list[tuple[int, int, dict[str, str]]] = []
     for position, entry in enumerate(entries()):
         score = 0
+        if re.sub(r"[^a-z0-9%]+", " ", entry["q"].lower()).strip() == exact:  # the guide's own question always finds itself
+            score += 100
         term = entry.get("term")
         if term:
             phrase = re.sub(r"\s*\(%\)", "", term.lower()).strip()
