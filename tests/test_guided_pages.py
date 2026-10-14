@@ -120,21 +120,3 @@ def test_sols_free_search_answers_from_the_guide_for_anyone_and_calls_no_model(t
     assert response.status_code == 200 and data["matches"][0]["id"] == "word-gross-margin" and data["ai"] is False
     assert _json.loads(env.app.test_client().get("/help/search?q=zxqv blorp").get_data(as_text=True))["matches"] == []
     assert env.model.calls == []
-
-
-def test_the_ai_question_needs_an_account_a_token_and_costs_one_credit(tmp_path):
-    from test_review_web import Reviewer
-    class Bot(Reviewer):
-        def generate_json(self, system, prompt, *, schema, schema_name, max_completion_tokens):
-            self.calls.append(prompt)
-            return _json.dumps({"answer": "Profit is smaller because costs come off your sales."})
-    bot = Bot()
-    env = FinEnv(tmp_path, model=bot)
-    assert env.app.test_client().post("/help/ask", data={"question": "why"}).status_code in (302, 401, 403)   # signed out: sent to sign-in
-    client = env.signed_in("alice@test.co")
-    assert client.post("/help/ask", data={"question": "why is profit smaller"}).status_code == 403            # no token
-    assert bot.calls == []
-    answer = client.post("/help/ask", data={"csrf": env.csrf(client), "question": "why is my profit smaller than my sales"})
-    data = _json.loads(answer.get_data(as_text=True))
-    assert answer.status_code == 200 and data["state"] == "answered" and "costs" in data["text"] and len(bot.calls) == 1
-    assert env.ledger_rows()[-1][-1] == 1

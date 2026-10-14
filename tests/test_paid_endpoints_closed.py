@@ -70,6 +70,9 @@ def test_a_signed_out_visitor_cannot_cause_any_paid_call_from_any_post_route(tmp
         "/financials/reports/anything/delete": {"csrf": "x"},
         "/financials/reports/anything/chat": {"csrf": "x", "question": "Why did margin fall?", "ai_consent": "1"},
         "/financials/reports/anything/chat/clear": {"csrf": "x"},
+        "/sol/ask": {"csrf": "x", "question": "What does my data mean?", "path": "/dashboard"},
+        "/sol/consent": {"csrf": "x"},
+        "/sol/clear": {"csrf": "x"},
     }
     for path, data in forms.items():
         response = anonymous.post(path, data=data)

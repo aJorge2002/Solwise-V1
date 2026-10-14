@@ -58,6 +58,8 @@ from gambit.finance import companies as finance_companies
 from gambit.finance import demo as finance_demo
 from gambit.finance import workspace
 from gambit.web.help_flow import register_help_routes
+from gambit.web import sol_limits
+from gambit.web.sol_routes import register_sol_routes
 from gambit.web.home_page import build_home
 from gambit.web import apple_story, financials, onboarding, welcome
 from gambit.web.diagnosis import register_diagnosis_routes
@@ -109,7 +111,7 @@ PRIVATE_ENDPOINTS = frozenset({
     "financial_check_kind", "financial_check_columns", "financial_check_ai_suggest", "financial_check_sheet",
     "financial_balance_report", "financial_balance_delete", "financial_check_help", "financial_check_pdf_read", "financial_check_review", "financial_check_review_decide", "financial_batch", "financial_batch_review", "financial_document_report", "financial_document_delete",
     "sales_overview", "sales_delete", "sales_delete_names", "areas", "areas_retention", "areas_pricing",
-    "business_diagnosis", "help_ask",
+    "business_diagnosis", "sol_panel", "sol_ask", "sol_consent", "sol_clear",
 })
 # A POST-only route returns to its page after sign-in.
 _RETURN_AFTER_LOGIN = {
@@ -118,6 +120,7 @@ _RETURN_AFTER_LOGIN = {
     "financial_check_answers": "/workspace", "financial_check_analyse": "/workspace", "financial_check_cancel": "/workspace",
     "financial_check_kind": "/workspace", "financial_check_sheet": "/workspace", "financial_check_columns": "/workspace", "financial_check_ai_suggest": "/workspace",
     "sales_delete": "/workspace", "sales_delete_names": "/workspace",
+    "sol_ask": "/workspace", "sol_consent": "/workspace", "sol_clear": "/workspace",
 }
 
 
@@ -307,8 +310,10 @@ def create_app(
     # the app rather than leaving spending unlimited or unpriced.
     try:
         ai_pricing, ai_limits, ai_search_fee = pricing_from_env(environ), limits_from_env(environ), tool_fee_micro_from_env(environ)
+        sol_daily = sol_limits.daily_questions_from_env(environ)
     except ValueError as error:
         raise AiConfigurationError(str(error)) from None
+    state.sol_limit = sol_limits.make_limit(sol_daily)  # Sol: per-account daily questions, memory only
 
     app = Flask(__name__)
     app.extensions["gambit"] = state
@@ -1203,7 +1208,7 @@ def create_app(
                 # A lightweight, non-verifying hint for the nav only (templates show email).
                 user = {"email": stored.email, "email_confirmed": stored.email_confirmed}
         # Signed-in visitors see the info pages (files, about, privacy) inside the app, with the sidebar and a way home.
-        return {"auth_on": state.auth_on, "nav_user": user, "csrf_token": session.get("csrf", ""),
+        return {"auth_on": state.auth_on, "nav_user": user, "csrf_token": _ensure_csrf() if user is not None else session.get("csrf", ""),
                 "layout_template": "base.html" if user is not None else "_public_base.html"}
 
     def _no_store(response: Any) -> Any:
@@ -1618,9 +1623,23 @@ def create_app(
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, sales_store=sales_store,
         find_business=financial_business,
     )
-    register_help_routes(app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
-                         require_same_origin=_require_same_origin, ledger=ai_ledger, client_factory=lambda: state.client_factory,
-                         environ=lambda: state.environ, pricing=ai_pricing, limits=ai_limits)
+    register_help_routes(app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf)
+
+    def sol_search(type_text: str, place_text: str) -> dict[str, Any]:
+        """Sol's business search: the same search as Discover, for one typed kind and one typed place."""
+        if state.search_paused:
+            return {"error": {"code": "paused", "message": "Business search is switched off right now."}}
+        return search_by_type_and_location("live", type_text, place_text)
+
+    def sol_tools_enabled() -> bool:
+        source = state.environ if state.environ is not None else os.environ
+        return str(source.get("GAMBIT_SOL_TOOLS", "1")).strip() != "0"  # set to 0 to fall back to one call with code-built context
+
+    register_sol_routes(
+        app, auth_on=lambda: state.auth_on, check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin,
+        ledger=ai_ledger, client_factory=lambda: state.client_factory, environ=lambda: state.environ, pricing=ai_pricing,
+        limits=ai_limits, books=books_service, sales_store=sales_store, chat_store=chat_store, sol_limit=lambda: state.sol_limit,
+        tools_enabled=sol_tools_enabled, search=sol_search)
     register_areas_routes(app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
                           books=books_service, sales_store=sales_store, documents=documents_store)
 

@@ -1,7 +1,7 @@
 {# Sol, the helper widget: a floating character that opens a small chat. Free answers come from the fixed guide; the AI is one optional press. #}
 {% import "_sol_face.html" as sol %}
 <link rel="stylesheet" href="{{ url_for('static', filename='sol.css') }}">
-<div id="sol" class="sol" data-search-url="{{ url_for('help_search') }}" data-ask-url="{{ url_for('help_ask') }}" data-help-url="{{ url_for('help_page') }}"
+<div id="sol" class="sol" data-search-url="{{ url_for('help_search') }}" data-ask-url="{{ url_for('sol_ask') }}" data-help-url="{{ url_for('help_page') }}"
      data-csrf="{{ csrf_token }}" data-signed-in="{{ 'yes' if nav_user else 'no' }}" data-login-url="{{ url_for('login') }}">
   <section id="sol-panel" class="sol-panel" role="dialog" aria-labelledby="sol-title" aria-modal="false" hidden>
     <header class="sol-head">

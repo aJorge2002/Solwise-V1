@@ -4,6 +4,7 @@ owner picks, or none), and shows what each of the six areas can say. Read only: 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import Any, Callable
 
 from flask import abort, g, make_response, render_template, request
@@ -47,6 +48,33 @@ def latest_crm(documents: Callable[[], Any], owner: str) -> list[dict[str, Any]]
     return cards
 
 
+@dataclass(frozen=True, slots=True)
+class OwnerData:
+    reports: list[Any]
+    uploads: list[Any]
+    summary: Any | None
+    upload: Any | None
+    report: dict[str, Any] | None
+    lines: list[Any]
+    view: Any
+
+
+def load_owner_data(owner: str, report_arg: str | None, sales_arg: str | None, *, books: Callable[[], Any],
+                    sales_store: Callable[[], Any]) -> OwnerData:
+    """The owner's saved reports and uploads, the ones picked (the latest by default, "none" for nothing, anything else that is not
+    theirs is a 404) and the six-area view model built from them."""
+    reports = books().list_reports(owner)
+    uploads = sales_store().list_uploads(owner)
+    summary = _pick(report_arg, reports, lambda r: r.report_id)
+    upload = _pick(sales_arg, uploads, lambda u: u.upload_id)
+    report = books().get_report(owner, summary.report_id) if summary is not None else None
+    refs = saved_owner_refs(report, books().line_sources(owner, summary.report_id)) if report is not None else None
+    lines = sales_store().lines(owner, upload.upload_id) if upload is not None else []
+    view = build_areas(report, summary.report_id if summary else None, upload, lines,
+                       upload_currency(upload) if upload is not None else "USD", refs)
+    return OwnerData(reports, uploads, summary, upload, report, lines, view)
+
+
 def register_areas_routes(app: Any, *, auth_on: Callable[[], bool], disabled_page: Callable[[], Any],
                           ensure_csrf: Callable[[], str], books: Callable[[], Any], sales_store: Callable[[], Any],
                           documents: Callable[[], Any] | None = None) -> None:
@@ -55,19 +83,10 @@ def register_areas_routes(app: Any, *, auth_on: Callable[[], bool], disabled_pag
         if not auth_on():
             return disabled_page()
         ensure_csrf()
-        owner = g.user.id
-        reports = books().list_reports(owner)
-        uploads = sales_store().list_uploads(owner)
-        summary = _pick(request.args.get("report"), reports, lambda r: r.report_id)
-        upload = _pick(request.args.get("sales"), uploads, lambda u: u.upload_id)
-        report = books().get_report(owner, summary.report_id) if summary is not None else None
-        refs = saved_owner_refs(report, books().line_sources(owner, summary.report_id)) if report is not None else None
-        lines = sales_store().lines(owner, upload.upload_id) if upload is not None else []
-        view = build_areas(report, summary.report_id if summary else None, upload, lines,
-                           upload_currency(upload) if upload is not None else "USD", refs)
-        crm = latest_crm(documents, owner) if documents is not None else []
-        html = render_template("areas.html", page="areas", v=view, reports=reports, uploads=uploads, crm=crm,
-                               chosen_report=summary, chosen_upload=upload,
+        data = load_owner_data(g.user.id, request.args.get("report"), request.args.get("sales"), books=books, sales_store=sales_store)
+        crm = latest_crm(documents, g.user.id) if documents is not None else []
+        html = render_template("areas.html", page="areas", v=data.view, reports=data.reports, uploads=data.uploads, crm=crm,
+                               chosen_report=data.summary, chosen_upload=data.upload,
                                report_arg=request.args.get("report", ""), sales_arg=request.args.get("sales", ""))
         response = make_response(html)
         response.headers["Cache-Control"] = "no-store"
