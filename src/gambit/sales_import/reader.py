@@ -12,11 +12,11 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 from types import MappingProxyType
 
-from gambit.books_import.contracts import ImportLimits
+from gambit.books_import.contracts import ImportLimits, column_letter
 from gambit.books_import.grid import Grid, GridError, read_grid
 from gambit.sales_import.contacts import contact_columns, looks_like_contact
 from gambit.sales_import.contracts import (
-    DEFAULT_PLACEHOLDERS, Check, Counts, Field, ImportStatus, Problem, Question, SalesImportResult, SalesKind,
+    DEFAULT_PLACEHOLDERS, FIELD_LABELS, Check, Counts, Field, ImportStatus, Problem, Question, SalesImportResult, SalesKind,
     SalesLimits, SalesLine, SalesOptions,
 )
 from gambit.sales_import.layouts import recognise as _recognise
@@ -27,6 +27,11 @@ _FAILED_PAYMENT = frozenset({"failed", "declined"})
 _REFUND = frozenset({"refund", "refunded", "return", "returned"})
 _TRUE = frozenset({"yes", "y", "true", "1", "refund", "refunded"})
 _MAX_SHOWN_ROWS = 20
+_PICK_PROMPTS = {
+    Field.AMOUNT: "More than one column could be the amount of each sale. Which one is the total of each sale after discounts?",
+    Field.SALE_DATE: "More than one column could be the date of each sale. Which one is when the sale was made?",
+    Field.REFUND_AMOUNT: "More than one column could be the refund amount. Which one is the money given back?",
+}
 
 
 def read_sales_grid(data: bytes, limits: SalesLimits = SalesLimits()) -> Grid:
@@ -165,6 +170,13 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     else:
         header_row, by_column = None, {}
     headings = grid.rows[header_row - 1] if header_row else ()
+    # A role two headings named equally (2026-10-15): the owner's pick is used only if it is one of the candidates offered.
+    ambiguous = dict(layout.ambiguous) if layout is not None else {}
+    for role, candidates in list(ambiguous.items()):
+        picked = (options.picks or {}).get(role)
+        if picked in candidates and picked not in by_column:
+            by_column[picked] = role
+            del ambiguous[role]
     first_data = header_row or 0
     body = [grid.rows[i] for i in range(first_data, len(grid.rows))]
     if len(body) > limits.max_data_rows:
@@ -181,16 +193,18 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         by_column.pop(index, None)
     columns = {f: i for i, f in by_column.items()}
 
-    kind = options.kind or (layout.kind if layout is not None else None)
+    # The owner matched a date-of-sale column: by definition one row per sale, so the kind is not asked as well (2026-10-15)
+    kind = options.kind or (layout.kind if layout is not None else None) or (
+        SalesKind.DETAIL if options.columns is not None and Field.SALE_DATE in options.columns.values() else None)
     period = options.period or (layout.period if layout is not None else None)
     hard: list[str] = []
     if layout is None and options.columns is None:
         hard.append("layout_not_recognised")
     date_field = Field.SALE_DATE if kind is not SalesKind.SUMMARY else None
     if options.columns is not None or layout is not None:
-        if kind is SalesKind.DETAIL and Field.SALE_DATE not in columns:
+        if kind is SalesKind.DETAIL and Field.SALE_DATE not in columns and Field.SALE_DATE not in ambiguous:
             hard.append("no_date")
-        if Field.AMOUNT not in columns:
+        if Field.AMOUNT not in columns and Field.AMOUNT not in ambiguous:
             hard.append("no_amount")
 
     questions: list[Question] = []
@@ -198,6 +212,10 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         questions.append(Question("kind", "What kind of sales file is this?", (
             ("detail", "One row per sale or item, each with its own date"),
             ("summary", "One row per customer or item for a whole period"))))
+    for role, candidates in ambiguous.items():
+        questions.append(Question(f"pick_{role.value}", _PICK_PROMPTS.get(role, f"Which column is the {FIELD_LABELS[role].lower()}?"),
+                                  tuple((str(i), f"{headings[i].strip()} (column {column_letter(i + 1)})")
+                                        for i in candidates)))
 
     problems: list[Problem] = []
     lines: list[SalesLine] = []
@@ -222,6 +240,10 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     status_heading = (headings[columns[Field.STATUS]].strip().casefold()
                       if Field.STATUS in columns and columns[Field.STATUS] < len(headings) else "")
     group_customer: str | None = None
+    # Exact copies (2026-10-15): a row identical in every cell to an earlier row may be one sale exported twice. Lines of one
+    # order (same order id, another item or amount) are never copies. Held until the owner says, never counted twice silently.
+    first_seen: dict[tuple[str, ...], int] = {}
+    copy_rows: list[int] = []
     if Field.REFUND in columns and header_row is not None:
         marks = [read_money(row[columns[Field.REFUND]]) for row in grid.rows[header_row:] if columns[Field.REFUND] < len(row)]
         if any(m.kind == "number" and m.value not in (0, 1) for m in marks):
@@ -231,8 +253,8 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         number = first_data + offset + 1
         if number in options.skip_rows or not any(c.strip() for c in row):
             continue
-        if not columns:
-            continue
+        if not columns or Field.AMOUNT not in columns:
+            continue  # no amount column matched yet: the rows are not missing an amount, the matching is (hard_to_read)
         if layout is not None and layout.customer_from_groups:
             first = row[0].strip()
             rest_blank = not any(c.strip() for c in row[1:])
@@ -266,6 +288,11 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         if money.kind != "number":
             (skipped_rows if filled < 2 else unreadable_rows).append(number)
             continue
+        copy_key = tuple(c.strip() for c in row) + ((group_customer or ""),)
+        if copy_key in first_seen and options.exact_copies != "each":
+            copy_rows.append(number)
+            continue
+        first_seen.setdefault(copy_key, number)
         sale_date = None
         if date_field is not None and Field.SALE_DATE in columns:
             read = read_date(_cell(row, columns, Field.SALE_DATE), options.date_order, options.two_digit_years)
@@ -392,6 +419,13 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         questions.append(Question("blank_refunds", f"{len(blank_refund_rows)} rows have an amount but no refund amount. "
                                   "Does a blank mean no refund?",
                                   (("yes", "Yes, no refund"), ("no", "No, leave those rows out"))))
+    if copy_rows and options.exact_copies is None:
+        questions.append(Question("exact_copies", f"{len(copy_rows)} row{'s are exact copies' if len(copy_rows) != 1 else ' is an exact copy'} "
+                                  "of an earlier row (same date, order, item and amounts in every column). "
+                                  + ("What are they?" if len(copy_rows) != 1 else "What is it?"),
+                                  (("once", "The same sale exported twice: count it once"),
+                                   ("each", "Separate sales that happen to match: count each one")),
+                                  examples=tuple(f"row {n}" for n in copy_rows[:5])))
     if placeholders_found and options.placeholders is None:
         questions.append(Question("placeholders", "These names look like placeholders, not customers. Count them as "
                                   "\"no customer\"?", (("yes", "Yes"), ("no", "No, they are real customers")),
@@ -429,6 +463,9 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     if blank_refund_rows and options.blank_refunds_are_none is False:
         problems.append(Problem("blank_refund_left_out", f"{len(blank_refund_rows)} rows with no refund amount were "
                                 "left out, as you chose.", show(blank_refund_rows)))
+    if copy_rows and options.exact_copies == "once":
+        problems.append(Problem("exact_copies_left_out", f"{len(copy_rows)} rows that copy an earlier row exactly were "
+                                "counted once, as you chose.", show(copy_rows)))
     if contact_name_rows:
         problems.append(Problem("name_was_contact", f"{len(contact_name_rows)} customer names were an email address "
                                 "or phone number and were dropped.", show(contact_name_rows)))
@@ -486,7 +523,7 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     counts = Counts(
         records=len(grid.rows), rows_read=len({l.source_row for l in lines}),  # a refunded sale is two lines, one row
         rows_left_out=(len(blank_rows) + len(unreadable_rows) + len(void_rows) + len(failed_payment_rows) + len(subtotal_rows)
-                       + len(skipped_rows) + len(negatives_left_out)
+                       + len(skipped_rows) + len(negatives_left_out) + len(copy_rows if options.exact_copies == "once" else [])
                        + len(positive_refund_rows if options.positive_refunds_reduce is False else [])
                        + len(blank_refund_rows if options.blank_refunds_are_none is False else [])),
         voided=len(void_rows), subtotals=len(subtotal_rows), blank_amount=len(blank_rows),

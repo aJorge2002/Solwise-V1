@@ -94,7 +94,8 @@ def test_each_owner_statement_reaches_a_report_with_five_parts_glossary_and_owne
 def test_the_owner_sales_orders_reach_the_overview_and_the_six_areas(env):
     alice = env.signed_in("alice@test.co")
     url = held_upload(env, alice, "uk_sales_orders.xlsx")
-    answer_all(env, alice, url, [{"currency": "GBP", "ans:date_order": "DMY", "ans:negatives": "yes"}])
+    answer_all(env, alice, url, [{"currency": "GBP", "ans:date_order": "DMY", "ans:negatives": "yes",
+                                    "ans:exact_copies": "once"}])  # the file repeats 7 rows exactly (2026-10-15)
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})
     assert done.status_code == 302 and "/sales/" in done.headers["Location"], text(done)[-500:]
     overview = text(alice.get(done.headers["Location"]))

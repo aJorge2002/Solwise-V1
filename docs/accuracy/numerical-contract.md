@@ -56,7 +56,7 @@ source on branch `feat/sol-everywhere-dashboard` (base `99709cb` plus this miles
 - **Wording (new):** "price stayed within 5%" now requires both every monthly move and the first-to-last change to be
   under 5%. The "1% more" note states that item costs and sales-linked charges (card fees, commission) are assumed
   unchanged.
-- **Known limit:** an exact repeated sale is added up, because a sales export has no control total (benchmark S-P1).
+- A row identical in every cell to an earlier row is asked about ("count it once" or "count each"), never added twice silently (benchmark S-P1; was a known limit until 2026-10-15). Several lines of one order are not copies.
 
 ## Balance sheet
 

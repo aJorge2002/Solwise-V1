@@ -27,7 +27,7 @@ def proposal(data: bytes, header_row: int = 1):
 
 def test_stripe_proposes_four_roles_but_leaves_created_timestamp_to_the_owner():
     p = proposal(STRIPE)
-    assert dict(p.columns) == {0: F.ORDER_ID, 3: F.AMOUNT, 4: F.REFUND_AMOUNT, 9: F.STATUS}
+    assert dict(p.columns) == {0: F.ORDER_ID, 3: F.AMOUNT, 4: F.REFUND_AMOUNT, 9: F.STATUS, 10: F.CUSTOMER_NAME}  # Customer ID (2026-10-15)
     assert [(u.role, u.candidates) for u in p.unresolved] == [(F.SALE_DATE, ("Created (UTC)",))]
 
 

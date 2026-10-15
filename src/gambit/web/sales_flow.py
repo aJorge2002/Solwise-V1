@@ -85,6 +85,19 @@ def guess_header_row(grid: Grid) -> int:
     return 1
 
 
+def found_fields(result: Any, columns: list[dict[str, Any]]) -> dict[str, list[str]] | None:
+    """The short review (2026-10-15): each role Solwise reads and the heading it reads it from, then the headings it does not
+    use. Only for a matching in use (a recognised layout or the owner's), never for an unconfirmed suggestion."""
+    if not result.columns:
+        return None
+    order = {f: n for n, f in enumerate(Field)}
+    used = [f"{FIELD_LABELS[f]}: {columns[i]['heading']}" for i, f in sorted(result.columns.items(), key=lambda c: order[c[1]])
+            if i < len(columns)]
+    unused = [c["heading"] for c in columns if c["index"] not in result.columns and not c["contact"]]
+    dropped = [c["heading"] for c in columns if c["contact"]]
+    return {"used": used, "unused": unused, "dropped": dropped}
+
+
 def _cut(text: str) -> str:
     return text if len(text) <= PREVIEW_CELL_CHARS else text[: PREVIEW_CELL_CHARS - 1] + "…"
 
@@ -230,6 +243,7 @@ class SalesFlow:
             suggested_by="AI" if record.ai_suggestion is not None else "headings",
             not_guessed=[{"role": FIELD_LABELS[u.role], "candidates": u.candidates}
                          for u in (proposal.unresolved if proposal is not None else ())],
+            found_fields=found_fields(result, columns),
         )
 
     def refused(self, record: Any, reason: str) -> Any:
@@ -294,6 +308,12 @@ class SalesFlow:
                 changes["refund_amounts"] = value
             elif qid == "blank_refunds":
                 changes["blank_refunds_are_none"] = value == "yes"
+            elif qid.startswith("pick_"):  # the value was checked against the candidates offered just above
+                picks = dict(changes.get("picks") or options.picks or {})
+                picks[Field(qid[len("pick_"):])] = int(value)
+                changes["picks"] = MappingProxyType(picks)
+            elif qid == "exact_copies":
+                changes["exact_copies"] = value
             elif qid == "placeholders":
                 changes["placeholders"] = (frozenset(p.casefold() for p in result.placeholders_found)
                                            if value == "yes" else frozenset())

@@ -27,9 +27,11 @@ def sales_steps(result: Any, overlap_open: bool) -> list[CheckStep]:
     asked = {q.question_id: q for q in result.questions if q.blocking}
     steps.append(CheckStep("Say what kind of sales file this is (one row per sale, or per customer for a period)",
                            "kind" not in asked, KIND_HREF))
-    if result.kind is not SalesKind.SUMMARY:
+    # a role two headings named equally is one question below ("Answer: Which column..."), not a whole matching step
+    if result.kind is not SalesKind.SUMMARY and "pick_sale_date" not in asked:
         steps.append(CheckStep("Match the column with the date of each sale", Field.SALE_DATE in mapped, COLUMNS_HREF))
-    steps.append(CheckStep("Match the column with the amount of each sale", Field.AMOUNT in mapped, COLUMNS_HREF))
+    if "pick_amount" not in asked:
+        steps.append(CheckStep("Match the column with the amount of each sale", Field.AMOUNT in mapped, COLUMNS_HREF))
     if "many_unreadable_rows" in result.hard_to_read:
         steps.append(CheckStep(f"Check the {result.counts.unreadable} rows that could not be read (usually a wrong date or "
                                "amount column, or a different date order)", False, PROBLEMS_HREF))

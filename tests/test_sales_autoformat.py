@@ -53,8 +53,11 @@ def test_more_ordinary_amount_headings_are_known(heading):
 
 
 def test_two_headings_that_both_name_the_amount_are_still_ambiguous():
+    # 2026-10-15: still not guessed; the file is recognised and the owner is asked which of the two it is
     data = build(extra_heading="Amount", extra_value="9.99")
-    assert recognise(read_sales_grid(data)) is None
+    match = recognise(read_sales_grid(data))
+    assert match is not None and F.AMOUNT not in match.columns.values() and dict(match.ambiguous) == {F.AMOUNT: (5, 6)}
+    assert "pick_amount" in {q.question_id for q in read(data).questions}
 
 
 # ---------------------------------------------------------------- the amount proved by arithmetic

@@ -58,7 +58,7 @@ FIELD_LABELS: Mapping[Field, str] = MappingProxyType({
     Field.AMOUNT: "Amount (net sales)", Field.GROSS_AMOUNT: "Gross sales", Field.DISCOUNT: "Discount",
     Field.TAX: "Sales tax", Field.TIP: "Tip", Field.REFUND: "Refund marker (yes/no)", Field.REFUND_AMOUNT: "Refund amount", Field.STATUS: "Status (void, refund)",
     Field.QUANTITY: "Quantity", Field.UNIT_PRICE: "Unit price", Field.ITEM: "Item", Field.ITEM_CATEGORY: "Item category",
-    Field.CUSTOMER_NAME: "Customer name", Field.ORDER_ID: "Order number", Field.CHANNEL: "Channel",
+    Field.CUSTOMER_NAME: "Customer (name or ID)", Field.ORDER_ID: "Order number", Field.CHANNEL: "Channel",
     Field.LOCATION: "Location",
 })
 
@@ -92,6 +92,8 @@ class SalesOptions:
     refund_amounts: str | None = None             # with a Refund amount column: the amount column is "before" or "after" refunds
     blank_refunds_are_none: bool | None = None    # a blank Refund amount beside an amount: no refund (True) or leave the row out
     period: tuple[date, date] | None = None       # summary files without a stated period
+    picks: Mapping[Field, int] | None = None      # role -> column the owner picked where two headings named it equally
+    exact_copies: str | None = None               # rows identical to an earlier row: "once" (repeats) or "each" (real sales)
     today: date | None = None                     # injected; dates after it fail the check
 
 

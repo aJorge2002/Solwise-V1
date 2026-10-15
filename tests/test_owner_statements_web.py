@@ -155,7 +155,7 @@ def test_uk_sales_orders_are_recognised_and_shown_in_pounds_once_the_owner_says_
     page = text(alice.get(url))
     assert "standard sales export" in page and '<option value="USD" selected>' in page  # no sign in the file: asked
     r = alice.post(url + "/answers", data={"csrf": env.csrf(alice), "currency": "GBP", "ans:date_order": "DMY",
-                                           "ans:negatives": "yes"})
+                                           "ans:negatives": "yes", "ans:exact_copies": "once"})  # 7 repeated rows (2026-10-15)
     assert r.status_code == 302, text(r)[-500:]
     assert '<option value="GBP" selected>' in text(alice.get(url))
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})

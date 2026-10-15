@@ -42,6 +42,9 @@ class LayoutMatch:
     columns: Mapping[int, Field]
     customer_from_groups: bool
     period: tuple[date, date] | None
+    # 2026-10-15: a role two or more headings name equally (Total and Net Sales); none of them is used until the owner
+    # picks one, and only these candidates are offered
+    ambiguous: Mapping[Field, tuple[int, ...]] = MappingProxyType({})
 
 
 def _spec(layout_id, label, kind, headings, required, **flags) -> LayoutSpec:
@@ -112,6 +115,10 @@ def recognise(grid: Grid) -> LayoutMatch | None:
     return _from_plain_headings(grid)
 
 
+ASK_WHEN_AMBIGUOUS = frozenset({F.SALE_DATE, F.AMOUNT, F.GROSS_AMOUNT, F.DISCOUNT, F.REFUND_AMOUNT, F.QUANTITY,
+                                F.UNIT_PRICE, F.STATUS})
+_CUSTOMER_IDS = ("customer id", "customer number", "customer no", "client id")
+
 # 2026-10-12: a sales export from any system, recognised from ordinary column headings (the owner still confirms every
 # column on the check page). Only exact headings, one field each; a "Discount" written as rates is turned into money
 # off per row by the reader (quantity x unit price x rate). Pipeline, bill and lead files have no sale date heading here ("Close Date", "Inv Date",
@@ -121,24 +128,55 @@ PLAIN_HEADINGS: Mapping[str, Field] = MappingProxyType({
     **dict.fromkeys(("order #", "order no", "order no.", "order number", "order id", "invoice #", "invoice number",
                      "receipt no", "receipt number", "transaction id"), F.ORDER_ID),
     **dict.fromkeys(("customer", "customer name", "client", "client name"), F.CUSTOMER_NAME),
-    **dict.fromkeys(("sku", "item", "item name", "product", "product name", "product/service"), F.ITEM),
-    **dict.fromkeys(("category", "product category", "item category"), F.ITEM_CATEGORY),
-    **dict.fromkeys(("qty", "quantity", "units", "units sold"), F.QUANTITY),
-    **dict.fromkeys(("unit price", "price each", "sales price"), F.UNIT_PRICE),
-    **dict.fromkeys(("line total", "net amount", "net sales", "line amount", "amount", "total", "sale amount", "total sales",
-                     "sales total", "total amount", "sale total", "sales amount"), F.AMOUNT),
-    **dict.fromkeys(("gross amount", "gross sales"), F.GROSS_AMOUNT),
-    **dict.fromkeys(("discount", "discounts", "discount amount"), F.DISCOUNT),  # a rate column is read as money off
-    **dict.fromkeys(("refund amount", "refunded amount", "amount refunded"), F.REFUND_AMOUNT),
+    # 2026-10-15: an id identifies the customer as well as a name does (repeat customers); a name wins when both are there
+    **dict.fromkeys(_CUSTOMER_IDS, F.CUSTOMER_NAME),
+    **dict.fromkeys(("sku", "item", "item name", "product", "product name", "product title", "product/service"), F.ITEM),
+    **dict.fromkeys(("category", "product category", "item category", "product type"), F.ITEM_CATEGORY),
+    **dict.fromkeys(("qty", "quantity", "units", "units sold", "quantity sold"), F.QUANTITY),
+    **dict.fromkeys(("unit price", "price each", "sales price", "price per unit", "item price"), F.UNIT_PRICE),
+    # "net revenue" is net sales; plain "revenue" is not listed: it could be before or after discounts and refunds
+    **dict.fromkeys(("line total", "net amount", "net sales", "net revenue", "net total", "line amount", "amount", "total",
+                     "sale amount", "total sales", "sales total", "total amount", "sale total", "sales amount"), F.AMOUNT),
+    **dict.fromkeys(("gross amount", "gross sales", "gross revenue"), F.GROSS_AMOUNT),
+    **dict.fromkeys(("discount", "discounts", "discount amount", "total discounts", "discount total"), F.DISCOUNT),  # a rate column is read as money off
+    # "refund" and "refunded" alone are left out: they are often a yes/no marker, not money
+    **dict.fromkeys(("refund amount", "refunded amount", "amount refunded", "refunds", "total refunds", "refund total"),
+                    F.REFUND_AMOUNT),
     **dict.fromkeys(("status", "order status", "payment status", "financial status"), F.STATUS),
     **dict.fromkeys(("channel", "sales channel"), F.CHANNEL),
     **dict.fromkeys(("region", "location", "store", "branch"), F.LOCATION),
 })
 
 
+# A currency mark on a heading says what the amounts are written in, not what they are: "Net Sales ($)", "NET SALES (USD)",
+# "Net Sales £" and "Net Sales [€]" all name net sales (2026-10-15, owner's e-commerce export). Only a currency sign or code
+# is removed; any other bracketed word ("Created (UTC)") stays, so it can never turn into a known heading.
+_CURRENCY_MARK = re.compile(r"[(\[]\s*(?:[$£€]|usd|gbp|eur|cad|aud)\s*[)\]]|(?:^|\s)[$£€](?=\s|$)|\s(?:usd|gbp|eur)$")
+
+
 def _plain_heading(text: str) -> str:
-    """Normalise separators commonly emitted by CSV exporters, without fuzzy matching."""
-    return " ".join(re.sub(r"[_-]+", " ", text.casefold()).split())
+    """Normalise separators and currency marks commonly emitted by exporters, without fuzzy matching."""
+    return " ".join(re.sub(r"[_-]+", " ", _CURRENCY_MARK.sub(" ", text.casefold().strip())).split())
+
+
+plain_heading = _plain_heading
+
+# When two headings name one role, the one that names it more plainly is used and the other is left unused, never a guess
+# between equals: a product name over its SKU code, a customer name over a customer id (2026-10-15).
+_SECONDARY: Mapping[Field, frozenset[str]] = MappingProxyType({
+    F.ITEM: frozenset({"sku"}), F.CUSTOMER_NAME: frozenset(_CUSTOMER_IDS),
+})
+
+
+def prefer_plain(normalised: list[str], fields: list[Field | None]) -> list[Field | None]:
+    """``fields`` with a secondary heading (SKU, customer id) unset when exactly one primary heading names the same role."""
+    out = list(fields)
+    for role, secondary in _SECONDARY.items():
+        claim = [i for i, f in enumerate(out) if f is role]
+        primary = [i for i in claim if normalised[i] not in secondary]
+        if len(claim) > 1 and len(primary) == 1:
+            out = [None if i in claim and i != primary[0] else f for i, f in enumerate(out)]
+    return out
 
 
 _PROOF_MIN_ROWS = 3
@@ -176,23 +214,25 @@ def _from_plain_headings(grid: Grid) -> LayoutMatch | None:
     for index, row in enumerate(grid.rows[:30]):
         columns: dict[int, Field] = {}
         normalised = [_plain_heading(cell) for cell in row]
-        fields = [PLAIN_HEADINGS.get(cell) for cell in normalised]
-        # Product Name identifies what was sold more clearly than SKU. When both are present, retain the name and
-        # leave SKU unused; with SKU alone, it remains the item. Other duplicate roles are still ambiguous.
-        item_columns = [i for i, field in enumerate(fields) if field is F.ITEM]
-        named_items = [i for i in item_columns if normalised[i] != "sku"]
-        if len(item_columns) > 1 and len(named_items) == 1:
-            fields = [None if i in item_columns and i != named_items[0] else field for i, field in enumerate(fields)]
-        if len([f for f in fields if f]) != len({f for f in fields if f}):
-            continue  # two columns claim one field: not a heading row Solwise can read alone
-        columns = {i: f for i, f in enumerate(fields) if f is not None}
-        found = set(columns.values())
+        # Product Name identifies what was sold more clearly than SKU (and a customer name more than an id). When both are
+        # present, retain the name and leave the code unused; alone, it is used. Other duplicate roles are still ambiguous.
+        fields = prefer_plain(normalised, [PLAIN_HEADINGS.get(cell) for cell in normalised])
+        claims: dict[Field, list[int]] = {}
+        for i, f in enumerate(fields):
+            if f is not None:
+                claims.setdefault(f, []).append(i)
+        # Two columns that claim one role: neither is used. A material role (money, date, quantity, status) is asked
+        # about with only those columns offered; any other (two category columns) is simply left unused.
+        columns = {c[0]: f for f, c in claims.items() if len(c) == 1}
+        ambiguous = {f: tuple(c) for f, c in claims.items() if len(c) > 1 and f in ASK_WHEN_AMBIGUOUS}
+        found = set(columns.values()) | set(ambiguous)
         if F.SALE_DATE in found and F.AMOUNT in found and found & {F.ITEM, F.CUSTOMER_NAME}:
             return LayoutMatch("generic_headings", "standard sales", SalesKind.DETAIL, index + 1,
-                               MappingProxyType(columns), False, None)
+                               MappingProxyType(columns), False, None, MappingProxyType(ambiguous))
         if F.SALE_DATE in found and found & {F.ITEM, F.CUSTOMER_NAME} and F.AMOUNT not in found:
             proved = _amount_column_proved(grid, index, columns)
             if proved is not None:
                 return LayoutMatch("generic_headings_proved", "standard sales (amount proved by quantity x unit price)",
-                                   SalesKind.DETAIL, index + 1, MappingProxyType({**columns, proved: F.AMOUNT}), False, None)
+                                   SalesKind.DETAIL, index + 1, MappingProxyType({**columns, proved: F.AMOUNT}), False, None,
+                                   MappingProxyType(ambiguous))
     return None

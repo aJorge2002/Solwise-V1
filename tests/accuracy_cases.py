@@ -374,7 +374,7 @@ SALES_DUP = csv(
     "2025-07-01,Sourdough,1,6.00,0.00,6.00,Ana Ruiz,Sale",
     "2025-07-02,Cake,1,32.00,0.00,32.00,Ben Okafor,Sale",
 )
-SALES_DUP_KEY = {"net_sales": total("6.00", "6.00", "32.00")}
+SALES_DUP_KEY = {"net_sales": total("6.00", "32.00")}   # 2026-10-15: the repeated row is asked about; the owner says "once"
 
 # Held out: two misclassified lines that offset (inventory 1,000 too high, receivables 1,000 too low). Every total still
 # reconciles, so no check can see it: the key is the file's own arithmetic, and the case documents the limit.
@@ -428,9 +428,10 @@ CASES: tuple[Case, ...] = (
          note="The owner chose exact amounts; the file says thousands."),
     Case("PL-X1", "pl", "held_out", "pnl_two_years.xlsx", b"XLSX:PL_N1", "saved", PL_N1_KEY,
          note="The PL-N1 figures as an Excel workbook (built by tests/xlsx_support)."),
-    Case("S-P1", "sales", "planted", "sales_dup_order.csv", SALES_DUP, "saved", SALES_DUP_KEY, answers={"kind": "detail"},
+    Case("S-P1", "sales", "planted", "sales_dup_order.csv", SALES_DUP, "saved", SALES_DUP_KEY,
+         answers={"kind": "detail", "exact_copies": "once"},
          columns=("sale_date", "item", "quantity", "gross_amount", "discount", "amount", "customer_name", "status"),
-         note="LIMIT: an exact repeated sale is summed (no control total in a sales export)."),
+         note="Was a LIMIT (an exact repeated sale was summed); since 2026-10-15 the repeat is asked about and counted once."),
     Case("B-H1", "balance", "held_out", "pier_nine_offsetting.csv", BS_OFFSETTING, "saved", BS_OFFSETTING_KEY,
          note="LIMIT: offsetting misclassifications that still balance cannot be detected by any arithmetic check."),
 )

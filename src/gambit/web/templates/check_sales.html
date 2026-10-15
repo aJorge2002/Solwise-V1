@@ -42,6 +42,15 @@
       {% endif %}
       <div><dt>Held until</dt><dd>about {{ (held_until // 60) + 1 }} more minutes</dd></div>
     </dl>
+    {% if found_fields %}
+    <section class="check-found" id="sales-fields" aria-labelledby="sales-fields-title">
+      <h3 id="sales-fields-title">What Solwise reads from each column</h3>
+      <ul class="check-found-list">{% for f in found_fields.used %}<li>{{ f }}</li>{% endfor %}</ul>
+      {% if found_fields.unused %}<p class="hint">Not used ({{ found_fields.unused|length }}): {{ found_fields.unused|join(", ") }}. Costs, fees and profit columns are never read as sales.</p>{% endif %}
+      {% if found_fields.dropped %}<p class="hint">Dropped, contact details are never stored: {{ found_fields.dropped|join(", ") }}.</p>{% endif %}
+      <p class="hint">Wrong? <a class="plain-link" href="#check-columns-more">Change how the columns are read</a>.</p>
+    </section>
+    {% endif %}
 {% if record.sheets|length > 1 %}
         <form class="check-actions" method="post" action="{{ url_for('financial_check_sheet', upload_id=record.upload_id) }}" id="sheet-picker">
           <input type="hidden" name="csrf" value="{{ csrf_token }}">
@@ -114,50 +123,7 @@
     </section>
   </form>
 
-  <form method="post" action="{{ url_for('financial_check_columns', upload_id=record.upload_id) }}" id="check-columns">
-    <input type="hidden" name="csrf" value="{{ csrf_token }}">
-    <section aria-labelledby="columns-title">
-      <h2 id="columns-title" class="block-title">How each column was read</h2>
-      {% if trial and suggested_by == "AI" %}<p class="hint">Suggested by AI: check each column, change any that are wrong, then choose &ldquo;Use this matching&rdquo;. Nothing is used until you do.</p>{% endif %}
-      {% if trial and suggested_by == "headings" %}<p class="hint">Suggested from the headings (no AI, no credit): only headings that clearly name one role are filled in. Check each column, change any that are wrong, then choose &ldquo;Use this matching&rdquo;. Nothing is used until you do.</p>{% endif %}
-      {% if not_guessed %}<div class="hint" role="note"><p><strong>Not guessed</strong>, because the headings do not say which one is meant. Choose below:</p>
-        <ul class="plain-list">{% for n in not_guessed %}<li>{{ n.role }}: {% if n.candidates %}could be {{ n.candidates|join(" or ") }}{% else %}no heading names it{% endif %}</li>{% endfor %}</ul></div>{% endif %}
-      <label for="header-row">Row with the column headings</label>
-      <input type="number" id="header-row" name="header_row" min="1" max="30" value="{{ header_row }}">
-      <div class="fin-table check-scroll" role="region" aria-labelledby="columns-title" tabindex="0">
-        <table>
-          <thead><tr><th scope="col">Column</th><th scope="col">Heading</th><th scope="col">Read as</th></tr></thead>
-          <tbody>
-            {% for c in columns %}
-            <tr>
-              <td>{{ c.letter }}</td>
-              <th scope="row">{{ c.heading }}</th>
-              <td>{% if c.contact %}Dropped: contact details are never stored{% else %}
-                <label class="sr-only" for="col-{{ c.index }}">How to read {{ c.heading }}</label>
-                <select id="col-{{ c.index }}" name="col_{{ c.index }}">
-                  <option value=""{% if not c.field %} selected{% endif %}>Not used</option>
-                  {% for value, label in field_choices %}<option value="{{ value }}"{% if c.field == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-                </select>{% if c.suggested %} <span class="chip">{{ "Suggested by AI" if suggested_by == "AI" else "Suggested from heading" }}</span>{% endif %}{% endif %}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      <p><button class="btn btn-secondary" type="submit">Use this matching</button></p>
-    </section>
-  </form>
 
-  <section aria-labelledby="sales-preview-title">
-    <h2 id="sales-preview-title" class="block-title">Your file, first {{ preview|length }} rows</h2>
-    <div class="fin-table check-scroll" role="region" aria-labelledby="sales-preview-title" tabindex="0">
-      <table>
-        <tbody>
-          {% for r in preview %}<tr><th scope="row">{{ r.number }}</th>{% for cell in r.cells %}<td>{{ cell }}</td>{% endfor %}</tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
 
   <details class="issue-group" id="sales-problems-title" {% if shown.problems %}open{% endif %}>
     <summary>Problems and checks <span class="count {{ 'is-ok' if not shown.problems }}">{{ shown.problems|length if shown.problems else "all clear" }}</span></summary>
@@ -169,7 +135,6 @@
   </details>
 
   {% include "_review_panel.html" %}
-  {% include "_upload_help.html" %}
 
   <section class="card signals" aria-labelledby="sales-analyse-title">
     <h2 id="sales-analyse-title" class="block-title">Analyse</h2>
@@ -179,5 +144,54 @@
       {% if reasons %}<ul class="plain-list hint">{% for r in reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
     </form>
   </section>
+
+  <details class="issue-group check-more" id="check-columns-more"{% if hard_to_read or trial or not result.columns %} open{% endif %}>
+    <summary id="columns-title">{% if result.columns and not hard_to_read %}Change how the columns are read{% else %}How each column was read{% endif %} <span class="count">{{ columns|length }} columns</span></summary>
+    <form method="post" action="{{ url_for('financial_check_columns', upload_id=record.upload_id) }}" id="check-columns">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <section aria-label="How each column was read">
+        {% if trial and suggested_by == "AI" %}<p class="hint">Suggested by AI: check each column, change any that are wrong, then choose &ldquo;Use this matching&rdquo;. Nothing is used until you do.</p>{% endif %}
+        {% if trial and suggested_by == "headings" %}<p class="hint">Suggested from the headings (no AI, no credit): only headings that clearly name one role are filled in. Check each column, change any that are wrong, then choose &ldquo;Use this matching&rdquo;. Nothing is used until you do.</p>{% endif %}
+        {% if not_guessed %}<div class="hint" role="note"><p><strong>Not guessed</strong>, because the headings do not say which one is meant. Choose below:</p>
+          <ul class="plain-list">{% for n in not_guessed %}<li>{{ n.role }}: {% if n.candidates %}could be {{ n.candidates|join(" or ") }}{% else %}no heading names it{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+        <label for="header-row">Row with the column headings</label>
+        <input type="number" id="header-row" name="header_row" min="1" max="30" value="{{ header_row }}">
+        <div class="fin-table check-scroll" role="region" aria-labelledby="columns-title" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Column</th><th scope="col">Heading</th><th scope="col">Read as</th></tr></thead>
+            <tbody>
+              {% for c in columns %}
+              <tr>
+                <td>{{ c.letter }}</td>
+                <th scope="row">{{ c.heading }}</th>
+                <td>{% if c.contact %}Dropped: contact details are never stored{% else %}
+                  <label class="sr-only" for="col-{{ c.index }}">How to read {{ c.heading }}</label>
+                  <select id="col-{{ c.index }}" name="col_{{ c.index }}">
+                    <option value=""{% if not c.field %} selected{% endif %}>Not used</option>
+                    {% for value, label in field_choices %}<option value="{{ value }}"{% if c.field == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                  </select>{% if c.suggested %} <span class="chip">{{ "Suggested by AI" if suggested_by == "AI" else "Suggested from heading" }}</span>{% endif %}{% endif %}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p><button class="btn btn-secondary" type="submit">Use this matching</button></p>
+      </section>
+    </form>
+  </details>
+
+  <details class="issue-group check-more" id="sales-preview">
+    <summary id="sales-preview-title">See the first {{ preview|length }} rows of your file</summary>
+    <div class="fin-table check-scroll" role="region" aria-labelledby="sales-preview-title" tabindex="0">
+      <table>
+        <tbody>
+          {% for r in preview %}<tr><th scope="row">{{ r.number }}</th>{% for cell in r.cells %}<td>{{ cell }}</td>{% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  {% include "_upload_help.html" %}
 </div>
 {% endblock %}
