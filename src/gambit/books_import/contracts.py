@@ -550,14 +550,28 @@ def parse_yes_no(value: object, name: str) -> bool | None:
     raise ValueError(f"{name} must be yes or no.")
 
 
+_PERIOD_EXAMPLE = "Write the dates like 1 Jan 2025 to 31 Dec 2025 (or 2025-01-01/2025-12-31)."
+_ISO_RANGE = re.compile(r"\s*(\d{4}-\d{2}-\d{2})\s*/\s*(\d{4}-\d{2}-\d{2})\s*")
+
+
 def parse_period_answer(value: object) -> object:
-    """``"ignore"``, ``"YYYY-MM-DD/YYYY-MM-DD"``, ``[start, end]`` or a ``(date, date)`` pair."""
+    """``"ignore"``, ``"YYYY-MM-DD/YYYY-MM-DD"``, a written range such as ``"1 Jan 2025 to 31 Dec 2025"`` or
+    ``"Year ended 31 Dec 2025"``, ``[start, end]`` or a ``(date, date)`` pair. A written range is accepted only when the
+    heading parser reads it with exactly one meaning (an explicit start and end); a single date, a bare year, a quarter
+    or numeric dates that read two ways are refused."""
     if value == IGNORE:
         return IGNORE
     if isinstance(value, tuple) and len(value) == 2 and all(isinstance(d, date) for d in value):
         return value
     if isinstance(value, str):
-        parts = value.split("/")
+        if (m := _ISO_RANGE.fullmatch(value)) is None:
+            from gambit.books_import.values import parse_period  # the same reader the column headings use
+
+            read = parse_period(value)
+            if read is None or read.kind != "exact":
+                raise ValueError("That is not a period with a clear start and end. " + _PERIOD_EXAMPLE)
+            return (read.start, read.end)
+        parts = [m[1], m[2]]
     elif isinstance(value, (list, tuple)):
         parts = list(value)
     else:
@@ -567,7 +581,7 @@ def parse_period_answer(value: object) -> object:
     try:
         start, end = (date.fromisoformat(str(p).strip()) for p in parts)
     except ValueError:
-        raise ValueError("Period dates must be written YYYY-MM-DD.") from None
+        raise ValueError("That is not a real date. " + _PERIOD_EXAMPLE) from None
     if end < start:
         raise ValueError("A period cannot end before it starts.")
     return (start, end)

@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+from dataclasses import replace
 from decimal import Decimal
 
 from gambit.books_import.contracts import ImportLimits
@@ -172,6 +173,36 @@ def _find_header(rows: tuple[tuple[str, ...], ...], scan: int) -> tuple[int, lis
     return None
 
 
+_AS_OF = re.compile(r"(?i)^\s*as\s+(?:of|at)\s+(.+?)\s*$")
+_GENERIC_VALUE_HEADINGS = frozenset({"total", "amount", "balance", "value", "amount (usd)"})
+
+
+def _title_dated(rows: tuple[tuple[str, ...], ...]) -> tuple[tuple[tuple[str, ...], ...], str] | None:
+    """Step 7 (2026-10-14): no column is headed with a date, but exactly one line above the table says "As of <date>"
+    (one unambiguous date) and the table has exactly one value column headed with a generic word such as "Total". Then
+    that column is at that date: its heading is replaced by the title's date text. Anything less certain returns None."""
+    found: list[tuple[int, str]] = []
+    for index, row in enumerate(rows[:30]):
+        for cell in row:
+            if (m := _AS_OF.match(cell)) is not None:
+                found.append((index, m[1]))
+    dates = {parsed.value for _, text in found if (parsed := parse_date(text)) is not None and parsed.value is not None}
+    if len(found) != 1 or len(dates) != 1:
+        return None
+    title_row, title_text = found[0]
+    for index in range(title_row + 1, min(len(rows), 30)):
+        cells = [(j, c.strip()) for j, c in enumerate(rows[index]) if j >= 1 and c.strip()]
+        if not cells:
+            continue
+        if len(cells) == 1 and cells[0][1].casefold() in _GENERIC_VALUE_HEADINGS:
+            j = cells[0][0]
+            changed = list(rows[index])
+            changed[j] = title_text
+            return rows[:index] + (tuple(changed),) + rows[index + 1:], title_text
+        return None   # the first row of cells after the title is not a single generic heading: do not guess
+    return None
+
+
 def _grid(data: bytes) -> Grid:
     """The shared reader's grid; if it finds no as-at header (a decimal comma can fool its delimiter
     guess), try the other delimiters and keep the first that does."""
@@ -198,7 +229,15 @@ def read_statement(data: bytes, options: BalanceOptions | None = None) -> Statem
         grid = _grid(data)
     except GridError as exc:
         raise BalanceReject(exc.code, exc.message) from None
-    return _read(grid, options)
+    titled = None
+    if _find_header(grid.rows, 30) is None and (titled := _title_dated(grid.rows)) is not None:
+        grid = replace(grid, rows=titled[0])
+    statement = _read(grid, options)
+    if titled is not None:
+        note = Issue("DATE_FROM_TITLE", "info", f"No column is headed with a date, so the date was taken from the title "
+                     f"“As of {titled[1]}” and applied to the one value column.")
+        statement = replace(statement, issues=statement.issues + (note,))
+    return statement
 
 
 def _read(grid: Grid, options: BalanceOptions) -> Statement:

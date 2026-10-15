@@ -1,0 +1,5 @@
+id,Description,Created (UTC),Amount,Amount Refunded,Currency,Captured,Fee,Mode,Status,Customer ID,Customer Email
+ch_3A,Invoice 0001,2025-03-01 14:22:10,250.00,0.00,usd,true,7.55,Live,Paid,cus_A,ana@example.com
+ch_3B,Invoice 0002,2025-03-04 09:10:00,120.00,0.00,usd,true,3.78,Live,Paid,cus_B,ben@example.com
+ch_3C,Invoice 0003,2025-03-08 16:45:31,80.00,80.00,usd,true,2.62,Live,Refunded,cus_A,ana@example.com
+ch_3D,Subscription,2025-03-09 11:00:00,40.00,0.00,usd,false,0.00,Live,Failed,cus_C,cy@example.com

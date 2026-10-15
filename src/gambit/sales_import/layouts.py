@@ -6,6 +6,7 @@ owner's real samples (spec D8)."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -124,16 +125,31 @@ PLAIN_HEADINGS: Mapping[str, Field] = MappingProxyType({
     **dict.fromkeys(("qty", "quantity", "units", "units sold"), F.QUANTITY),
     **dict.fromkeys(("unit price", "price each", "sales price"), F.UNIT_PRICE),
     **dict.fromkeys(("line total", "net amount", "net sales", "line amount", "amount", "total", "sale amount"), F.AMOUNT),
+    **dict.fromkeys(("gross amount", "gross sales"), F.GROSS_AMOUNT),
     **dict.fromkeys(("discount", "discounts", "discount amount"), F.DISCOUNT),  # a rate column is read as money off
+    **dict.fromkeys(("refund amount", "refunded amount", "amount refunded"), F.REFUND_AMOUNT),
+    **dict.fromkeys(("status", "order status", "payment status", "financial status"), F.STATUS),
     **dict.fromkeys(("channel", "sales channel"), F.CHANNEL),
     **dict.fromkeys(("region", "location", "store", "branch"), F.LOCATION),
 })
 
 
+def _plain_heading(text: str) -> str:
+    """Normalise separators commonly emitted by CSV exporters, without fuzzy matching."""
+    return " ".join(re.sub(r"[_-]+", " ", text.casefold()).split())
+
+
 def _from_plain_headings(grid: Grid) -> LayoutMatch | None:
     for index, row in enumerate(grid.rows[:30]):
         columns: dict[int, Field] = {}
-        fields = [PLAIN_HEADINGS.get(cell.strip().casefold()) for cell in row]
+        normalised = [_plain_heading(cell) for cell in row]
+        fields = [PLAIN_HEADINGS.get(cell) for cell in normalised]
+        # Product Name identifies what was sold more clearly than SKU. When both are present, retain the name and
+        # leave SKU unused; with SKU alone, it remains the item. Other duplicate roles are still ambiguous.
+        item_columns = [i for i, field in enumerate(fields) if field is F.ITEM]
+        named_items = [i for i in item_columns if normalised[i] != "sku"]
+        if len(item_columns) > 1 and len(named_items) == 1:
+            fields = [None if i in item_columns and i != named_items[0] else field for i, field in enumerate(fields)]
         if len([f for f in fields if f]) != len({f for f in fields if f}):
             continue  # two columns claim one field: not a heading row Solwise can read alone
         columns = {i: f for i, f in enumerate(fields) if f is not None}

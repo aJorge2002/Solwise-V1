@@ -118,6 +118,39 @@ def _rate_discount(text: str, quantity: Decimal | None, unit_price: Decimal | No
     return (quantity * unit_price * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def _proved_refund_basis(rows: list[tuple[str, ...]], columns: dict[Field, int]) -> tuple[str | None, int]:
+    """Return before/after only when the file's own columns prove exactly one interpretation.
+
+    Gross - discount is the amount before refunds; subtracting the refund gives the amount after. Blank or
+    unreadable cells are never treated as zero, and zero-refund rows provide no evidence because both identities hold.
+    """
+    needed = (Field.AMOUNT, Field.GROSS_AMOUNT, Field.DISCOUNT, Field.REFUND_AMOUNT)
+    if any(field not in columns for field in needed):
+        return None, 0
+    evidence: list[tuple[bool, bool]] = []
+    for row in rows:
+        refund_value = read_money(_cell(row, columns, Field.REFUND_AMOUNT))
+        if refund_value.kind != "number" or refund_value.value == 0:
+            continue
+        values = {field: read_money(_cell(row, columns, field)) for field in needed}
+        if any(value.kind != "number" for value in values.values()):
+            return None, len(evidence)
+        refund = abs(refund_value.value)
+        before_amount = values[Field.GROSS_AMOUNT].value - values[Field.DISCOUNT].value
+        stated = values[Field.AMOUNT].value
+        tolerance = Decimal("0.01")
+        proof = (abs(stated - before_amount) <= tolerance,
+                 abs(stated - (before_amount - refund)) <= tolerance)
+        if proof not in ((True, False), (False, True)):
+            return None, len(evidence)
+        evidence.append(proof)
+    if evidence and all(before and not after for before, after in evidence):
+        return "before", len(evidence)
+    if evidence and all(after and not before for before, after in evidence):
+        return "after", len(evidence)
+    return None, len(evidence)
+
+
 def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = SalesLimits()) -> SalesImportResult:
     try:
         grid = read_sales_grid(data, limits)
@@ -174,6 +207,8 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     # Refund slice (2026-10-14): a Refund amount column says how much of each sale was given back. The sale and the
     # refund then become two lines from the same source row, so each counts exactly once and both keep provenance.
     refund_column = Field.REFUND_AMOUNT in columns
+    proved_refund_basis, proved_refund_rows = _proved_refund_basis(body, columns) if refund_column else (None, 0)
+    refund_basis = options.refund_amounts or proved_refund_basis
     held_refund_rows, blank_refund_rows, refund_plus_rows, refund_minus_rows = [], [], [], []
     refund_too_big_rows, refund_status_rows, partial_refund_rows = [], [], []
     refunds_by_order: dict[tuple[str, Decimal], list[int]] = {}
@@ -263,7 +298,7 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
                 refund_given = abs(stated.value)
             if (status in _REFUND or is_partial_refund) and refund_given == 0:
                 refund_status_rows.append(number)
-            if refund_given and options.refund_amounts is None:
+            if refund_given and refund_basis is None:
                 held_refund_rows.append(number)
                 continue
         # With a refund amount read, a "refunded" status describes the sale; it never turns the sale into a refund.
@@ -278,7 +313,7 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         amount = money.value
         sold = None   # (sale amount, refund amount): one row that becomes a sale line and a refund line
         if refund_given:
-            if options.refund_amounts == "before":
+            if refund_basis == "before":
                 sold = (amount, refund_given)
             else:  # "after": the amount already has the refund taken off; the sale before it is amount + refund
                 sold = (amount + refund_given, refund_given)
@@ -421,6 +456,10 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         checks.append(Check("quantity_x_price", len(mismatched) * 20 <= len(lines),
                             f"{len(mismatched)} rows where quantity x unit price does not equal the amount.",
                             show(mismatched)))
+    if proved_refund_basis and options.refund_amounts is None:
+        checks.append(Check("refund_basis", True,
+                            f"The gross, discount, refund and net columns agree on {proved_refund_rows} refunded "
+                            f"row(s): the amount is {proved_refund_basis} refunds."))
     if refund_plus_rows and refund_minus_rows:
         checks.append(Check("refund_signs", False, "Refund amounts are written both as positive and as negative "
                             "numbers, so what each sign means is unclear.", show(sorted(refund_plus_rows + refund_minus_rows))))

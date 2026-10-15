@@ -251,6 +251,16 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
     for text, ref in preamble:
         text_signals(draft, text, ref)
 
+    # a title that states one exact period (hint only: it is never applied to a column that does not carry its own period)
+    titles: dict[tuple, str] = {}
+    for text, _ref in preamble:
+        stated = find_period_in_text(text, options.date_order)
+        if stated is not None and stated.kind == "exact":
+            titles.setdefault((stated.start, stated.end), text)
+    if len(titles) == 1:
+        (t_start, t_end), t_text = next(iter(titles.items()))
+        draft.title_period = (t_start, t_end, t_text)
+
     # one period reference per amount column
     for c in period_cols:
         label = header_cells[c].strip()

@@ -1,0 +1,28 @@
+Balance Sheet
+Harbor Design Ltd
+As at 31 December 2025
+
+Account,31 Dec 2025
+Assets
+Bank
+Business Bank Account,"12,500.00"
+Total Bank,"12,500.00"
+Current Assets
+Accounts Receivable,"8,000.00"
+Total Current Assets,"8,000.00"
+Fixed Assets
+Office Equipment,"5,000.00"
+Less Accumulated Depreciation on Office Equipment,"-1,000.00"
+Total Fixed Assets,"4,000.00"
+Total Assets,"24,500.00"
+Liabilities
+Current Liabilities
+Accounts Payable,"3,000.00"
+VAT,"1,500.00"
+Total Current Liabilities,"4,500.00"
+Total Liabilities,"4,500.00"
+Net Assets,"20,000.00"
+Equity
+Current Year Earnings,"15,000.00"
+Retained Earnings,"5,000.00"
+Total Equity,"20,000.00"

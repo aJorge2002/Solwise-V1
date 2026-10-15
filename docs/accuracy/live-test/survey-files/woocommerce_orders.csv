@@ -1,0 +1,4 @@
+Order Number,Order Status,Order Date,First Name (Billing),Last Name (Billing),Email (Billing),Payment Method Title,Cart Discount Amount,Order Subtotal Amount,Order Shipping Amount,Order Total Tax Amount,Order Total Amount,Order Refund Amount
+1201,completed,2025-03-01 10:00,Ana,Diaz,ana@example.com,Credit Card,0.00,35.00,5.00,2.80,42.80,0.00
+1202,completed,2025-03-02 11:30,Ben,Ode,ben@example.com,PayPal,3.00,60.00,0.00,4.56,61.56,0.00
+1203,refunded,2025-03-03 09:15,Ana,Diaz,ana@example.com,Credit Card,0.00,20.00,5.00,1.60,26.60,26.60

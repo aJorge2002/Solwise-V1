@@ -50,6 +50,10 @@ Update 2026-10-14 (step 5): a simple P&L with no profit line now asks "Does this
 Yes counts the unmentioned categories as zero and says so; no or no answer saves a partial report. See
 `tests/test_pl_completeness_question.py` and BUSINESS-THREAD S033.
 
+Update 2026-10-14 (steps 6-7): typed period answers accept written ranges ("1 Jan 2025 to 31 Dec 2025"); a balance sheet
+dated only in its title ("As of December 31, 2025" over one "Total" column) is now read and says so.
+See `tests/test_period_answer_formats.py`, `tests/test_balance_title_date.py`, BUSINESS-THREAD S035-S036.
+
 ## Not tested
 
 Genuine vendor files, PDFs (they need paid model calls), CRM/targets/cash-flow files, Excel quirks (merged cells,

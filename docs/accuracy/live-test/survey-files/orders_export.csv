@@ -1,0 +1,5 @@
+Name,Email,Financial Status,Paid at,Fulfillment Status,Fulfilled at,Accepts Marketing,Currency,Subtotal,Shipping,Taxes,Total,Discount Code,Discount Amount,Shipping Method,Created at,Lineitem quantity,Lineitem name,Lineitem price,Lineitem sku,Billing Name,Refunded Amount,Id
+#1001,ana@example.com,paid,2025-03-01 10:15:22 -0800,fulfilled,2025-03-02 09:00:00 -0800,yes,USD,40.00,5.00,3.20,48.20,,0.00,Standard,2025-03-01 10:15:20 -0800,2,Mug,20.00,MUG-1,Ana Diaz,0.00,5001
+#1002,ben@example.com,paid,2025-03-02 12:01:00 -0800,fulfilled,2025-03-03 09:00:00 -0800,no,USD,55.00,5.00,4.40,64.40,SPRING10,5.50,Standard,2025-03-02 12:00:58 -0800,1,Tote,25.00,TOTE-1,Ben Ode,0.00,5002
+#1002,ben@example.com,,,,,,,,,,,,,,2025-03-02 12:00:58 -0800,1,Print,30.00,PRINT-1,,,5002
+#1003,ana@example.com,refunded,2025-03-05 08:30:00 -0800,unfulfilled,,yes,USD,20.00,5.00,1.60,26.60,,0.00,Standard,2025-03-05 08:29:50 -0800,1,Mug,20.00,MUG-1,Ana Diaz,26.60,5003

@@ -1,0 +1,5 @@
+Date,Time,Time Zone,Gross Sales,Discounts,Service Charges,Net Sales,Gift Card Sales,Tax,Tip,Partial Refunds,Total Collected,Source,Card,Cash,Fees,Net Total,Transaction ID,Payment ID,Device Name,Staff Name,Description,Event Type,Location,Customer ID,Customer Name
+2025-03-01,08:12:45,Pacific Time (US & Canada),$12.50,$0.00,$0.00,$12.50,$0.00,$1.09,$2.00,$0.00,$15.59,Square Point of Sale,$15.59,$0.00,($0.45),$15.14,T1,P1,Counter,Sam,Latte x2,Payment,Harbor Cafe,C1,Ana Diaz
+2025-03-01,09:40:10,Pacific Time (US & Canada),$8.00,($1.00),$0.00,$7.00,$0.00,$0.61,$0.00,$0.00,$7.61,Square Point of Sale,$0.00,$7.61,$0.00,$7.61,T2,P2,Counter,Sam,Muffin x2,Payment,Harbor Cafe,,
+2025-03-02,07:55:00,Pacific Time (US & Canada),$5.00,$0.00,$0.00,$5.00,$0.00,$0.44,$1.00,$0.00,$6.44,Square Point of Sale,$6.44,$0.00,($0.19),$6.25,T3,P3,Counter,Lee,Drip coffee,Payment,Harbor Cafe,C1,Ana Diaz
+2025-03-02,10:05:00,Pacific Time (US & Canada),($5.00),$0.00,$0.00,($5.00),$0.00,($0.44),$0.00,$0.00,($5.44),Square Point of Sale,($5.44),$0.00,$0.19,($5.25),T4,P4,Counter,Lee,Refund drip coffee,Refund,Harbor Cafe,C1,Ana Diaz

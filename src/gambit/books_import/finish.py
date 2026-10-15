@@ -62,7 +62,7 @@ from gambit.books_import.contracts import (
 from gambit.books_import.draft import Draft, DraftLine, DraftTotal
 from gambit.books_import.labels import classify_label
 from gambit.books_import.long_layouts import category_options, complete_question, missing_question, stated_role, total_row_question
-from gambit.books_import.values import AmountCell, decimal_text, fiscal_year
+from gambit.books_import.values import AmountCell, _add_months, _month_end, decimal_text, fiscal_year, parse_date
 
 ENGINE_MAX_ROWS = EngineLimits().max_rows
 _EXACT = decimal.Context(prec=80)
@@ -204,9 +204,9 @@ class _Finisher:
         for key, items in unresolved.items():
             ref, reason = items[0]
             self.questions.append(Clarification(
-                id=f"period:{key}", kind="period",
+                id=f"period:{key}", kind="period", suggestion=self._period_hint(ref),
                 question=f"Which dates does \u201c{ref.label}\u201d cover? ({reason}.) Answer with a start and end date, "
-                         "or leave it out.",
+                         "for example 1 Jan 2025 to 31 Dec 2025, or leave it out.",
                 subject=ref.label, options=(ClarificationOption(IGNORE, "Leave this period out"),),
                 answer_field="period_overrides", answer_key=key,
                 locations=tuple(r for item, _ in items for r in item.refs)[:_MAX_LOCATIONS],
@@ -773,6 +773,25 @@ class _Finisher:
                 self.issue("AMOUNT_OUT_OF_RANGE", f"Cell {line.source.ref if line.source else ''} is too large.", line.source)
 
     # ------------------------------------------------------------------ 10. missing categories
+
+    def _period_hint(self, ref) -> str | None:
+        """A hint, never an answer: a bare month-end date under a title that states one period length (for example "For
+        the year ended 31 December 2025") would be the same length ending that day, if the column has the title's length."""
+        title = self.d.title_period
+        if title is None or ref.parse is None or ref.parse.kind != "ambiguous" or "single date" not in ref.parse.reason:
+            return None
+        read = parse_date(ref.label, self.o.date_order)
+        if read is None or read.value is None or read.value != _month_end(read.value.year, read.value.month):
+            return None
+        t_start, t_end, t_text = title
+        months = (t_end.year - t_start.year) * 12 + t_end.month - t_start.month + 1
+        if t_start.day != 1 or t_end != _month_end(t_end.year, t_end.month) or not 1 <= months <= 12:
+            return None
+        year, month = _add_months(read.value.year, read.value.month, -(months - 1))
+        start = date(year, month, 1)
+        shown = lambda d: f"{d.day} {d.strftime('%b')} {d.year}"  # noqa: E731
+        return (f"The title says “{t_text}” ({months} months). If this column is also {months} months long, it is "
+                f"{shown(start)} to {shown(read.value)}. Check it, then type it below.")
 
     def missing(self) -> None:
         if any(q.kind in ("category", "period", "calendar_periods", "date_order") for q in self.questions):

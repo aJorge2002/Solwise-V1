@@ -117,6 +117,8 @@ class Draft:
     signals: Signals = field(default_factory=Signals)
     distinct_periods: bool = True  # two period columns/rows may not be the same period
     date_order_pending: bool = False
+    # the one period (start, end, title text) the statement's title states, month-aligned and unique; used for hints only
+    title_period: tuple[date, date, str] | None = None
     # result rows Solwise does not calculate (EBITDA, EBIT): kept only as evidence for the lines above them
     result_rows: list[tuple[int, str, dict[str, object]]] = field(default_factory=list)
     next_order: int = 0

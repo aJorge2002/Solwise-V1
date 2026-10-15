@@ -138,6 +138,41 @@ def test_a_refund_larger_than_the_sale_it_belongs_to_blocks():
     assert not check.passed and check.rows == (2,)
 
 
+@pytest.mark.parametrize(("amount", "basis", "net"), [("18.00", "before", "13.00"),
+                                                         ("13.00", "after", "13.00")])
+def test_gross_discount_refund_and_net_columns_prove_the_refund_basis(amount, basis, net):
+    data = (b"Date,Item,Qty,Unit Price,Gross Sales,Discount,Refund Amount,Net Sales\n"
+            + f"2026-01-02,Cap,2,10.00,20.00,2.00,5.00,{amount}\n".encode())
+    columns = {0: F.SALE_DATE, 1: F.ITEM, 2: F.QUANTITY, 3: F.UNIT_PRICE, 4: F.GROSS_AMOUNT,
+               5: F.DISCOUNT, 6: F.REFUND_AMOUNT, 7: F.AMOUNT}
+    result = read(data, columns)
+    assert result.status is ImportStatus.READY
+    assert result.counts.net_sales == Decimal(net)
+    assert not any(q.question_id == "refund_amounts" for q in result.questions)
+    assert any(c.name == "refund_basis" and basis in c.detail for c in result.checks)
+
+
+def test_inconsistent_gross_discount_refund_and_net_columns_still_ask_instead_of_guessing():
+    data = (b"Date,Item,Gross Sales,Discount,Refund Amount,Net Sales\n"
+            b"2026-01-02,Cap,20.00,2.00,5.00,12.00\n")
+    columns = {0: F.SALE_DATE, 1: F.ITEM, 2: F.GROSS_AMOUNT, 3: F.DISCOUNT,
+               4: F.REFUND_AMOUNT, 5: F.AMOUNT}
+    result = read(data, columns)
+    assert any(q.question_id == "refund_amounts" for q in result.questions)
+    assert not any(c.name == "refund_basis" for c in result.checks)
+
+
+def test_every_refunded_row_must_prove_the_same_basis_before_it_is_inferred():
+    data = (b"Date,Item,Gross Sales,Discount,Refund Amount,Net Sales\n"
+            b"2026-01-02,Cap,10.00,0.00,2.00,8.00\n"
+            b"2026-01-03,Hat,,0.00,2.00,10.00\n")
+    columns = {0: F.SALE_DATE, 1: F.ITEM, 2: F.GROSS_AMOUNT, 3: F.DISCOUNT,
+               4: F.REFUND_AMOUNT, 5: F.AMOUNT}
+    result = read(data, columns)
+    assert any(q.question_id == "refund_amounts" for q in result.questions)
+    assert not any(c.name == "refund_basis" for c in result.checks)
+
+
 def test_a_negative_amount_after_refunds_blocks_because_the_refund_exceeds_the_reconstructed_sale():
     negative_net = PARTIAL.replace(b"100.00,30.00", b"-10.00,30.00")
     result = read(negative_net, PARTIAL_COLUMNS, refund_amounts="after", negatives_are_refunds=False)
