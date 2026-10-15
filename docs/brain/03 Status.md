@@ -1,6 +1,13 @@
 # Status (update on "wrap up")
 
 > **CURRENT (read this first):** as of 2026-10-12: **M11 Excel uploads, M6 sales import and M5.3 sign-in polish done**, on top of M5.2 (accepted 2026-10-11), M5.1 and M4.3 `8528aaa` (no git here). PENDING_COUNT Python passed + 1 opt-in skip; Node 10. V1 plan 2A done (below). Next: owner's decisions on D1-D5 (`.kiro/specs/solwise-v1-foundation/plan.md`); D5 (Groq plan, Waitress, privacy page) before inviting anyone. **D4 report chat: part-built by Kiro, unverified; Claude takes over (D4 below, HANDOFF.md).**
+## Sales recognition fix (2026-10-15, Claude; owner's live test file, committed 0e89db0, pushed to Solwise-V2)
+- Ordinary e-commerce export (1,513 rows) now reads with no questions: currency marks stripped from headings ("Net Sales ($)"), Refunds/Net Revenue/Customer ID known, Product wins over SKU; no false "N rows have no amount" when the amount column is just unmatched.
+- New: two headings for one money/date/status role -> one question offering only those columns; a row identical to an earlier row is asked about (once/each). Check page: "What Solwise reads" list, column table + preview folded, Sol static at page end on phones.
+- Verified: 4,567 passed + 1 skip, Node 10, mutations 10/10, browser 375/1280 end to end ($81,557.95 matches independent key). solwise.org restarted on it.
+- Half done: owner's phone test on the live site (results pending). Stray branch on Solwise-V1 to delete (harmless). SKU not stored (needs schema).
+- Next: owner's live test results, then fix anything found.
+
 ## Accuracy milestone (2026-10-13, Claude; owner request via BUSINESS-THREAD S019; ALL UNCOMMITTED)
 - Independent benchmark: `tests/accuracy_cases.py` (hand keys, no gambit import) + `tests/test_accuracy_benchmark.py` drive 31 synthetic cases through the real routes (upload, answers, save, reopen, restart, chat, PDF). Run `python scripts/accuracy_benchmark.py`; results in `docs/accuracy/results.md`. 31/31, 122 keyed figures.
 - Fixed (test-first, mutations 22/22 caught): pricing "unchanged" after cumulative drift; 1%-more cost claim; rejected AI concerns shown as agreement (new `incomplete`); follow-up re-adding sales after opt-out; chat numbers bound to metric/period/direction/sign (`chat.bound`); stale privacy/check promises + idle-server upload sweeper; found by benchmark: sales mixed-currency column added up, positive refunds added to sales, unbalanced balance sheet still showing ratios/verdicts, PDF year swap accepted.
