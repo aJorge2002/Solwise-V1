@@ -22,6 +22,7 @@ import secrets
 import sqlite3
 import sys
 import threading
+import urllib.parse
 import time
 from collections.abc import Callable
 from datetime import timedelta
@@ -132,6 +133,24 @@ class DeploymentConfigurationError(RuntimeError):
     """GAMBIT_ENV is not 'local' or 'production', or production was asked for with accounts off (launch gate D3)."""
 
 
+PUBLIC_URL_VAR = "GAMBIT_PUBLIC_URL"  # e.g. https://solwise.org: the address every emailed link (confirm, reset) points to
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]", "0.0.0.0"})
+
+
+def public_base_url(environ: Any) -> str | None:
+    """GAMBIT_PUBLIC_URL as scheme://host[:port], or None when unset. Only https, except a loopback address for local work;
+    no path, query or credentials. A wrong value stops the app rather than emailing people a broken link (2026-10-15)."""
+    raw = str((environ if environ is not None else os.environ).get(PUBLIC_URL_VAR, "") or "").strip().rstrip("/")
+    if not raw:
+        return None
+    parts = urllib.parse.urlsplit(raw)
+    host = (parts.hostname or "").lower()
+    if (parts.scheme not in ("https", "http") or not host or parts.path or parts.query or parts.fragment or parts.username
+            or (parts.scheme == "http" and host not in _LOOPBACK_HOSTS)):
+        raise DeploymentConfigurationError(f"{PUBLIC_URL_VAR} must look like https://solwise.org (no path).")
+    return f"{parts.scheme}://{parts.netloc.lower()}"
+
+
 ENV_VAR = "GAMBIT_ENV"  # "local" (the default) or "production"; production is also the gambit.web.wsgi entry
 
 
@@ -188,6 +207,7 @@ class _State:
         # disabled: the auth routes show a "not configured" page and the app is the local
         # single-person tool. Asking for auth with bad settings stops create_app instead.
         self.auth_config: Any = None
+        self.public_url: str | None = None  # GAMBIT_PUBLIC_URL, for emailed links
         self.auth_client_factory: Callable[[Any], Any] | None = None
         self.sessions: Any = None
         self.login_throttle: Any = None
@@ -291,6 +311,11 @@ def create_app(
             "GAMBIT_FLASK_SECRET_KEY (at least 32 characters) are not all set correctly."
         )
     state.production = production
+    state.public_url = public_base_url(deploy_env)
+    if production and state.public_url and urllib.parse.urlsplit(state.public_url).hostname in _LOOPBACK_HOSTS:
+        raise DeploymentConfigurationError(f"In production {PUBLIC_URL_VAR} cannot be this computer's own address.")
+    if production and state.auth_config is not None and not state.public_url:
+        log.warning("%s is not set: email links will use the address each request came in on.", PUBLIC_URL_VAR)
     if production and state.auth_config is None:
         # Without accounts every private page is open to anyone who can reach the server.
         raise DeploymentConfigurationError(
@@ -1227,6 +1252,16 @@ def create_app(
             404,
         )
 
+    def _email_link(endpoint: str) -> str | None:
+        """Where a Supabase email (confirm, resend, reset) sends the owner back to. 2026-10-15 (tester: "Access to 127.0.0.1
+        was denied"): the canonical GAMBIT_PUBLIC_URL when set, else this request's own address. In production a link to
+        this computer is never emailed: None leaves Supabase to use its Site URL instead."""
+        link = (state.public_url + url_for(endpoint)) if state.public_url else url_for(endpoint, _external=True)
+        if state.production and (urllib.parse.urlsplit(link).hostname or "") in _LOOPBACK_HOSTS:
+            log.error("An email link would point to this computer (%s); none was sent. Set %s.", endpoint, PUBLIC_URL_VAR)
+            return None
+        return link
+
     def _check_csrf_or_403() -> None:
         if not auth_security.csrf_ok(session.get("csrf"), request.form.get("csrf")):
             abort(403)
@@ -1270,7 +1305,7 @@ def create_app(
         if not auth_security.password_acceptable(password):
             return again(f"Choose a password of at least {auth_security.MIN_PASSWORD_LEN} characters.")
         try:
-            result = _auth_client().sign_up(email, password, redirect_to=url_for("auth_confirmed", _external=True))
+            result = _auth_client().sign_up(email, password, redirect_to=_email_link("auth_confirmed"))
         except auth_client.AuthError as error:
             # Generic: do not reveal whether the email is already registered when avoidable.
             return again(error.message if error.code in ("invalid_input", "rate_limited") else
@@ -1306,7 +1341,7 @@ def create_app(
         if auth_security.looks_like_email(email) and not state.login_throttle.blocked(key):
             state.login_throttle.record(key)
             try:
-                _auth_client().resend_confirmation(email, redirect_to=url_for("auth_confirmed", _external=True))
+                _auth_client().resend_confirmation(email, redirect_to=_email_link("auth_confirmed"))
             except auth_client.AuthError:
                 pass  # unknown, already confirmed or rate-limited: the answer is the same
         return redirect(url_for("check_email", email=email, sent="1"))
@@ -1336,7 +1371,7 @@ def create_app(
         if auth_security.looks_like_email(email) and not state.login_throttle.blocked(key):
             state.login_throttle.record(key)
             try:
-                _auth_client().recover(email, redirect_to=url_for("reset_password", _external=True))
+                _auth_client().recover(email, redirect_to=_email_link("reset_password"))
             except auth_client.AuthError:
                 pass  # the same answer either way
         return _no_store(make_response(render_template("forgot_password.html", page="account", sent=True, email="")))
