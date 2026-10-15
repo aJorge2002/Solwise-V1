@@ -76,10 +76,13 @@
       {% endif %}
       <button class="btn" type="submit"><span class="btn-label">Ask</span><span class="spinner" aria-hidden="true"></span></button>
       {% if chat.starters %}
-      <p class="fin-chat-label" id="chat-starters-title">Or ask one of these</p>
+      {# once a conversation has started the suggestions fold away, so they never crowd the answers (2026-10-15) #}
+      {% if chat.exchanges %}<details class="check-more fin-chat-more"><summary id="chat-starters-title">More questions you could ask</summary>{% else %}
+      <p class="fin-chat-label" id="chat-starters-title">Or ask one of these</p>{% endif %}
       <ul class="fin-chat-starters" aria-labelledby="chat-starters-title">
         {% for q in chat.starters %}<li><button class="btn btn-secondary btn-small" type="submit" name="starter" value="{{ loop.index0 }}">{{ q }}</button></li>{% endfor %}
       </ul>
+      {% if chat.exchanges %}</details>{% endif %}
       {% endif %}
     </form>
     {% else %}

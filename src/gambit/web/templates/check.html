@@ -5,6 +5,7 @@
 {% macro question(q) %}
       <fieldset class="fin-consent fin-question{% if q.answered %} is-answered{% endif %}">
         <legend>{{ q.question }} <span class="quiet">({% if q.answered %}answered, you can change it{% elif q.blocking %}required{% else %}optional{% endif %})</span></legend>
+        {% if q.blocking and not q.answered and q.why %}<p class="hint check-why"><strong>Why we ask:</strong> {{ q.why }}</p>{% endif %}
         {% if q.recommended %}<p class="hint"><strong>Usually:</strong> {% for o in q.options if o.value == q.recommended[0] %}{{ o.label }}{% endfor %}. {{ q.recommended[1] }}</p>{% endif %}
         {% if q.suggestion %}<p class="hint">Hint (not applied for you): {{ q.suggestion }}</p>{% endif %}
         {% for o in q.options %}<label class="check"><input type="radio" name="ans:{{ q.id }}" value="{{ o.value }}"{% if q.chosen == o.value %} checked{% endif %}{% if q.blocking and not q.answered %} aria-required="true"{% endif %}> <span>{{ o.label }}</span></label>
@@ -68,6 +69,20 @@
 
 <div class="wrap fin-page check-page">
   {% if v.error %}<div class="alert alert-error" role="alert"><span class="alert-icon" aria-hidden="true">!</span><div>{{ v.error }}</div></div>{% endif %}
+  {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
+
+  {% if v.looks_like_kind and not v.can_analyse %}
+  <section class="card signals check-kind" aria-labelledby="check-kind-title">
+    <h2 id="check-kind-title" class="check-status-title">This looks like {{ "a sales file" if v.looks_like_kind == "sales" else "a balance sheet" }}, not a profit and loss</h2>
+    <p>Read as a profit and loss, every {{ "column" if v.looks_like_kind == "sales" else "account" }} becomes a question. {% if v.looks_like_kind == "sales" %}Read as sales, Solwise matches the columns itself.{% else %}Upload it again and Solwise opens it as a balance sheet.{% endif %}</p>
+    {% if v.looks_like_kind == "sales" %}
+    <form method="post" action="{{ url_for('financial_check_kind', upload_id=v.upload_id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="kind" value="sales">
+      <button class="btn" type="submit">Read it as a sales file</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
 
   <section class="card check-status check-status-{{ 'ready' if v.can_analyse else ('fix' if v.plain_problems else 'ask') }}" aria-live="polite">
     {% if v.can_analyse %}
@@ -77,10 +92,11 @@
     <h2 class="check-status-title">We need to fix something first</h2>
     <ul class="plain-list check-plain">{% for p in v.plain_problems %}<li>{{ p }}</li>{% endfor %}</ul>
     {% else %}
-    <h2 class="check-status-title">{{ n }} quick question{{ "s" if n != 1 }}</h2>
-    <p>We read {% if v.span %}{{ v.span }} from {% endif %}your file. Answer {{ "these" if n != 1 else "this" }} and we can analyse it.</p>
+    <h2 class="check-status-title">Before we analyse, we need to confirm {{ n }} detail{{ "s" if n != 1 }}</h2>
+    <p>We read {% if v.span %}{{ v.span }} from {% endif %}your file. Only the details below change your figures; optional questions never stop the analysis.</p>
+    <p class="check-progress-text"><strong>{{ v.required_done }} of {{ v.required_total }}</strong> required answers done</p>
+    <progress class="check-progress" max="{{ v.required_total }}" value="{{ v.required_done }}" aria-label="Required answers done">{{ v.required_done }} of {{ v.required_total }}</progress>
     {% endif %}
-    <ol class="check-steps" aria-label="Progress"><li class="done">Upload</li><li class="{{ 'done' if v.can_analyse else 'now' }}">Check</li><li>Results</li></ol>
   </section>
 
   {% if v.can_analyse %}{{ analyse_section() }}{% endif %}
@@ -88,18 +104,23 @@
   <form class="fin-clarify-form" method="post" action="{{ url_for('financial_check_answers', upload_id=v.upload_id) }}">
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <section aria-labelledby="check-questions-title">
-      <h2 id="check-questions-title" class="block-title">{% if n %}{{ n }} question{{ "s" if n != 1 }} before analysis{% else %}No questions before analysis{% endif %}</h2>
+      <h2 id="check-questions-title" class="block-title">{% if n %}{{ n }} required question{{ "s" if n != 1 }} left{% else %}No questions before analysis{% endif %}</h2>
       {% if v.current == "units" %}{{ units_question() }}{% endif %}
       {% for q in open_qs if q.id == v.current %}{{ question(q) }}{% endfor %}
       {% set later = open_qs|rejectattr("id", "equalto", v.current)|list %}
       {% if v.current and later %}
-      <details class="check-more"><summary>Answer the other {{ later|length }} now</summary>
-        {% for q in later %}{{ question(q) }}{% endfor %}
+      <details class="check-more check-remaining" id="check-remaining">
+        <summary><span>Review remaining required questions</span> <span class="count">{{ later|length }}</span></summary>
+        <p class="hint">You can answer these now, all together, then press &ldquo;Save answers&rdquo; once.</p>
+        {% for group, title in v.group_titles.items() %}{% set in_group = later|selectattr("group", "equalto", group)|list %}{% if in_group %}
+        <h3 class="check-group-title">{{ title }} <span class="quiet">({{ in_group|length }})</span></h3>
+        {% for q in in_group %}{{ question(q) }}{% endfor %}
+        {% endif %}{% endfor %}
       </details>
       {% endif %}
       {% if v.current %}<p><button class="btn" type="submit">Save answers</button></p>{% endif %}
       {% if optional_qs %}
-      <details class="check-more"><summary>Optional ({{ optional_qs|length }})</summary>
+      <details class="check-more"><summary><span>Optional questions: not needed for your analysis</span> <span class="count">{{ optional_qs|length }}</span></summary>
         {% for q in optional_qs %}{{ question(q) }}{% endfor %}
       </details>
       {% endif %}
@@ -199,6 +220,7 @@
         <button class="btn btn-link btn-small" type="submit">A sales file, not a profit and loss? Read it as sales</button>
       </form>
     </div>
+    {% set upload_id = v.upload_id %}{% include "_replace_file.html" %}
   </section>
 
   {% if not v.can_analyse %}{{ analyse_section() }}{% endif %}

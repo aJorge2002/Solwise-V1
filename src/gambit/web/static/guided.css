@@ -136,3 +136,7 @@
   .check-page select, .check-page input[type="number"] { min-height: 44px; max-width: 100%; }
   .check-page .fin-question .check { min-height: 44px; align-items: center; }
 }
+.stepper a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.check-back { display: inline-flex; align-items: center; min-height: 44px; margin-top: var(--s2); }
+.check-back-row { margin: var(--s2) 0 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s3); }
+.check-back-row .quiet { font-size: .85rem; }

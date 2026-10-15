@@ -181,6 +181,33 @@ _MISMATCH = re.compile(r"The stated (?P<what>.+?) is (?P<stated>\S+) but the det
 _RECOMMENDED = {"periods:calendar": ("yes", "Most statements headed 2024 cover January to December.")}
 
 
+# Why a required question matters and the subject it is grouped under (tester feedback 2026-10-15: owners did not know
+# why so many questions were asked). Keyed by the start of the importer's question id; plain business words only.
+_WHY: dict[str, tuple[str, str]] = {
+    "category": ("lines", "Decides whether this line counts as sales, a cost of sales or an expense, so it changes your profit."),
+    "row_role": ("lines", "Decides whether this row is a line to add up or a total that is only checked."),
+    "duplicate": ("lines", "Decides whether this line is counted once or twice."),
+    "missing": ("lines", "A figure the file leaves blank is never treated as zero, so Solwise needs to know what it is."),
+    "netprofit": ("lines", "Decides which line is your bottom line, so profit is not counted twice."),
+    "declared": ("lines", "Decides whether a line that says 0 really is zero."),
+    "complete": ("lines", "Decides whether costs your file does not list can be treated as zero."),
+    "period": ("dates", "Decides which months or year these figures belong to, so periods are compared correctly."),
+    "periods": ("dates", "Decides which months or year these figures belong to, so periods are compared correctly."),
+    "dates": ("dates", "Dates such as 03/04 can be read two ways; the wrong way puts figures in the wrong month."),
+    "currency": ("money", "Decides the currency every figure is shown in. Solwise never converts."),
+    "values": ("money", "Decides how the amounts are written, so no figure is off by a factor of 1,000."),
+    "signs": ("money", "Decides whether costs written as negative numbers are taken away once, not twice."),
+}
+GROUP_TITLES = {"lines": "Which line is which", "dates": "Dates and periods", "money": "Amounts and currency",
+                "other": "Other details"}
+_WHY_DEFAULT = ("other", "Solwise cannot calculate your results correctly until this is settled.")
+
+
+def why(question_id: str) -> tuple[str, str]:
+    """(group, reason) for a question id such as "category:rent" or "periods:calendar"."""
+    return _WHY.get(question_id.split(":", 1)[0], _WHY_DEFAULT)
+
+
 def plain_problems(result: ImportResult, engine_issues: Iterable[Mapping[str, Any]]) -> list[str]:
     """What stops the analysis, in an owner's words, without cell references (those stay in the technical details).
     One line per kind of problem, so ten mismatches do not become ten messages."""
@@ -230,7 +257,7 @@ def blockers(held: HeldUpload, result: ImportResult, engine_issues: Iterable[Map
 def build_check_view(*, held: HeldUpload, result: ImportResult, grid: Grid | None, remaining_seconds: int,
                      now_wall: datetime, error: str | None = None,
                      engine_issues: Iterable[Mapping[str, Any]] = (),
-                     asked: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                     asked: Mapping[str, Any] | None = None, looks_like_kind: str | None = None) -> dict[str, Any]:
     """``asked``: every question asked while settling the owner's answers (answered ones included), so an answer can
     be seen and changed. Without it, only the questions still open are shown."""
     engine_issues = list(engine_issues)
@@ -262,7 +289,14 @@ def build_check_view(*, held: HeldUpload, result: ImportResult, grid: Grid | Non
         "questions": [{"id": q.id, "question": q.question, "options": q.options, "free_text": q.free_text,
                        "blocking": q.blocking, "locations": list(q.locations[:5]), "suggestion": q.suggestion,
                        "chosen": held.answers.get(q.id), "answered": q.id not in open_now,
-                       "recommended": _RECOMMENDED.get(q.id)} for q in questions],
+                       "recommended": _RECOMMENDED.get(q.id), "group": why(q.id)[0], "why": why(q.id)[1]}
+                      for q in questions],
+        "group_titles": GROUP_TITLES,
+        # progress counts only what is required: optional questions never make the owner look further behind
+        "required_total": sum(1 for q in questions if q.blocking) + 1,   # + how the amounts are written
+        "required_done": sum(1 for q in questions if q.blocking and q.id not in open_now) + (held.unit_scale is not None),
+        # a sales file or balance sheet read as a profit and loss turns every column or account into a question
+        "looks_like_kind": looks_like_kind,
         "current": current,
         "currency": {"chosen": held.currency, "choices": CURRENCY_CHOICES,
                      "symbol": {"USD": "$", "GBP": "£", "EUR": "€"}.get(held.currency, "$")},

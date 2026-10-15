@@ -41,7 +41,13 @@
     return hints;
   }
 
-  var api = { blocksFor: blocksFor, pageHints: pageHints };
+  // Suggestions help only before a conversation starts: never while the owner is typing, never once a question is
+  // asked (tester feedback 2026-10-15: they covered the conversation and the box on a phone).
+  function chipsVisible(typed, asked) {
+    return !asked && !String(typed || "").trim();
+  }
+
+  var api = { blocksFor: blocksFor, pageHints: pageHints, chipsVisible: chipsVisible };
   if (typeof module !== "undefined" && module.exports) { module.exports = api; }
   var root = typeof document !== "undefined" ? document.getElementById("sol") : null;
   if (!root) { return; }
@@ -62,6 +68,8 @@
   var pending = "";
   var loading = null;
   var busy = false;
+  var asked = false;
+  function updateChips() { chipsBox.hidden = !chipsVisible(input.value, asked); }
   function setBusy(value) {
     busy = value;
     form.querySelector("button").disabled = value;
@@ -184,6 +192,8 @@
       .then(function (data) {
         consented = !!data.consented;
         setChips(data.chips || []);
+        if ((data.history || []).length) { asked = true; }
+        updateChips();
         (data.history || []).forEach(function (item) {
           if (item.role === "me") { say(item.text, "me"); } else { log.appendChild(answerNode(item)); }
         });
@@ -246,6 +256,8 @@
   function ask(question, kind) {
     question = (question || "").trim();
     if (!question) { return; }
+    asked = true;
+    updateChips();
     if (!signedIn) { askGuide(question, false); return; }
     if (loading) { loading.then(function () { if (loaded) { ask(question, kind); } else { input.value = question; } }); return; }
     if (busy) { return; }
@@ -279,11 +291,14 @@
         var keep = log.firstElementChild;
         log.textContent = "";
         if (keep) { log.appendChild(keep); }
+        asked = false;
+        updateChips();
       }).catch(function () { say("I could not clear our chat. Try again in a moment.", "bot"); })
         .finally(function () { setBusy(false); });
     });
   }
 
+  input.addEventListener("input", updateChips);
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     if (busy && !loading) { return; }

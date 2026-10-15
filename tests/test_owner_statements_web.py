@@ -43,7 +43,7 @@ def test_the_clean_statement_asks_two_questions_one_at_a_time_and_reaches_the_re
     alice = env.signed_in("alice@test.co")
     url = upload(env, alice, "clean_pl.csv")
     page = text(alice.get(url))
-    assert "2 quick questions" in page
+    assert "we need to confirm 2 details" in page
     shown = visible(page)
     assert 'id="check-units"' in shown and "Are these calendar periods?" not in shown  # one question at a time
     assert "Which category is" not in page  # the 13 questions that caused the false mismatches are gone
@@ -62,7 +62,7 @@ def test_the_messy_statement_is_cleaned_and_analysed_with_2025_limits_explained(
     alice = env.signed_in("alice@test.co")
     url = upload(env, alice, "messy_pl.csv")
     page = text(alice.get(url))
-    assert "2 quick questions" in page and "Which category is" not in page
+    assert "we need to confirm 2 details" in page and "Which category is" not in page
     answer(env, alice, url, unit_scale="1")
     page = answer(env, alice, url, **{"ans:periods:fiscal_year_end": "12"})
     assert "Your statement is ready to analyse" in page
@@ -113,7 +113,7 @@ def test_the_monthly_coffee_table_reaches_a_report_with_one_tap(env, path):
     assert r.status_code == 302 and "/financials/check/" in r.headers["Location"], text(r)[:400]
     url = r.headers["Location"]
     page = text(alice.get(url))
-    assert "1 quick question" in page and "UNRECOGNIZED_LAYOUT" not in page
+    assert "we need to confirm 1 detail<" in page and "UNRECOGNIZED_LAYOUT" not in page
     page = answer(env, alice, url, unit_scale="1")
     assert "Your statement is ready to analyse" in page
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})

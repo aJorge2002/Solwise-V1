@@ -1,0 +1,10 @@
+{# Replace a wrongly chosen file (tester feedback 2026-10-15). Set `upload_id` and `answer_count` before including.
+   Folded so it is never pressed by accident; it says what will be lost before the button. #}
+<details class="check-more check-replace">
+  <summary><span>Wrong file? Upload a different one</span></summary>
+  <p class="hint">This deletes the file you uploaded{% if answer_count %} and the {{ answer_count }} answer{{ "s" if answer_count != 1 }} you gave for it{% endif %}. Nothing has been saved yet, so no report is lost. You then choose the right file.</p>
+  <form method="post" action="{{ url_for('financial_check_cancel', upload_id=upload_id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="upload">
+    <button class="btn btn-secondary btn-small" type="submit">Delete this file and choose another</button>
+  </form>
+</details>

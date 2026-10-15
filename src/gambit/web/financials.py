@@ -583,6 +583,17 @@ def register_financial_routes(
             label = re.sub(r"\s+", " ", request.form.get("business_label", "")).strip()[:80]
             if business is not None and not label:
                 label = re.sub(r"\s+", " ", business.name).strip()[:80]
+            if batch_id is None:  # the same file uploaded again while it is still held: open it, answers kept, no second copy
+                digest = hashlib.sha256(data).hexdigest()
+                same = next((r for r in held().pending(user.id) if r.sha256 == digest and r.batch_id is None), None)
+                if same is not None:
+                    units = UNIT_CHOICES.get(request.form.get("unit_scale", ""))
+                    if units is not None and same.kind == "pl":   # a units choice sent with this upload is still applied
+                        held().update(user.id, same.upload_id, unit_scale=units, answers=same.answers,
+                                      category_changes=same.category_changes)
+                    held().update_fields(user.id, same.upload_id, notice="You had already uploaded this file. It is "
+                                         "opened again with your answers so far.")
+                    return same, None, 0
             try:
                 record = held().hold(owner_id=user.id, business_id=business.business_id if business is not None else None,
                                      business_label=label, filename=upload.filename, data=data, batch_id=batch_id)
@@ -670,9 +681,21 @@ def register_financial_routes(
             return result, applied, None, asked
         return result, applied, "The answers could not be settled. Cancel and upload the file again.", asked
 
+    def other_kind(data: bytes) -> str | None:
+        """A file held as a profit and loss that reads as a sales file or a balance sheet (the owner may have switched it,
+        or the routing missed it): the check page offers the switch first instead of asking about every column."""
+        if sales is not None and sales_flow.is_sales_file(data):
+            return "sales"
+        if balance is not None and is_balance_sheet(data):
+            return "balance"
+        return None
+
     def render_check(record: HeldUpload, status: int = 200, error: str | None = None,
                      engine_issues: list[dict[str, Any]] | None = None) -> Response:
         ensure_csrf()
+        notice = record.notice
+        if notice:  # shown once
+            record = held().update_fields(g.user.id, record.upload_id, notice=None) or record
         result, applied, settle_error, asked = settle(record)
         if applied != dict(record.answers):  # stored answers that stopped being asked are dropped from the record
             record = held().update(g.user.id, record.upload_id, unit_scale=record.unit_scale, answers=applied,
@@ -683,10 +706,11 @@ def register_financial_routes(
             grid = None
         view = build_check_view(held=record, result=result, grid=grid, remaining_seconds=held().remaining_seconds(record),
                                 now_wall=datetime.now(), error=error or settle_error, engine_issues=engine_issues or (),
-                                asked=asked)
+                                asked=asked, looks_like_kind=other_kind(record.data))
         usage = ledger().usage_for(g.user.id)
         business = find_business(record.business_id) if record.business_id else None
-        html = render_template("check.html", page="financials", v=view, business=business, record=record,
+        html = render_template("check.html", page="financials", v=view, business=business, record=record, notice=notice,
+                               answer_count=len(record.answers) + (record.unit_scale is not None),
                                credits_used=usage.credits_used,
                                credits_limit=limits.user_credits, ai_available=bool(groq.api_key_from(environ())),
                                help_answer=record.help, help_available=bool(groq.api_key_from(environ())), pdf_note=record.pdf)
@@ -1057,6 +1081,9 @@ def register_financial_routes(
         if owned_record(upload_id) is None:
             return unavailable()
         held().discard(g.user.id, upload_id)
+        if request.form.get("next") == "upload":  # "Wrong file? Upload a different one": straight back to the upload box
+            session["dash_notice"] = "That file was deleted. Nothing was saved. Choose the right file below."
+            return redirect(url_for("workspace") + "#upload")
         session["dash_notice"] = "Your file was deleted. Nothing was saved."
         return redirect(url_for("workspace"))
 

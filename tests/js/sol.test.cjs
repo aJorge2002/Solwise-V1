@@ -29,3 +29,11 @@ test('the current report and sales route override unrelated picker hints', () =>
 test('malformed identifiers do not become hints', () => {
   assert.deepEqual(api.pageHints({pathname: '/help', search: '?report=../../other&sales=<x>&tab=bad%20tab'}), {path: '/help'});
 });
+
+test('suggestions show only for an empty box before anything is asked (tester feedback 2026-10-15)', () => {
+  assert.equal(api.chipsVisible('', false), true);
+  assert.equal(api.chipsVisible('   ', false), true);
+  assert.equal(api.chipsVisible('w', false), false);          // hidden as soon as the owner types
+  assert.equal(api.chipsVisible('', true), false);            // hidden once a question was asked
+  assert.equal(api.chipsVisible(undefined, false), true);
+});

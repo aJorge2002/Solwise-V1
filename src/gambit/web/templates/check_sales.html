@@ -70,6 +70,7 @@
         <button class="btn btn-link btn-small" type="submit">Not a sales file? Read it as a profit and loss</button>
       </form>
     </div>
+    {% set upload_id = record.upload_id %}{% set answer_count = 0 %}{% include "_replace_file.html" %}
   </section>
 
   {% if hard_to_read %}

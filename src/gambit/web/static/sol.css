@@ -21,7 +21,7 @@
 .sol-me { background: var(--accent, #20a36b); color: #fff; justify-self: end; border-bottom-right-radius: .25rem; }
 .sol-msg strong { display: block; margin-bottom: .15rem; }
 .sol-action { justify-self: start; }
-.sol-chips { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0 .9rem .6rem; }
+.sol-chips { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0 .9rem .6rem; } .sol-chips[hidden] { display: none; }
 .sol-chip { border: 1px solid var(--border-strong, var(--border)); background: var(--surface); color: var(--text); border-radius: 999px; padding: .25rem .7rem; font-size: .8rem; cursor: pointer; }
 .sol-chip:hover, .sol-chip:focus-visible { border-color: var(--accent, #20a36b); }
 .sol-form { display: flex; gap: .4rem; padding: .6rem .9rem; border-top: 1px solid var(--border); }
