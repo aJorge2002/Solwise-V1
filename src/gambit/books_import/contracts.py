@@ -150,6 +150,7 @@ ISSUE_SPECS: dict[str, tuple[Severity, bool]] = {
     "DECLARED_ZERO": (Severity.INFO, False),
     "PLACED_BY_PRINTED_TOTAL": (Severity.INFO, False),
     "NOT_AVAILABLE_AS_BLANK": (Severity.INFO, False),
+    "CELL_SET_ASIDE": (Severity.WARNING, False),   # a cell that is not an amount: kept as unknown, never zero
     "DASH_RESOLVED": (Severity.INFO, False),
     "PASSED_THROUGH": (Severity.INFO, False),
 }
@@ -421,6 +422,7 @@ class ImportLimits:
 
 _DATE_ORDERS = ("MDY", "DMY")
 _ROW_ROLES = ("detail", "subtotal")
+_DUPLICATE_ANSWERS = ("once", "both")
 _BASES = ("cash", "accrual")
 
 
@@ -452,6 +454,9 @@ class ImportOptions:
     row_roles: Mapping[int, str] = field(default_factory=dict)
     declared_zero_categories: frozenset[str] = frozenset()
     statement_complete: bool | None = None  # the owner says the file lists all income and costs: unmentioned categories are zero
+    # an identical row directly below its twin that no printed total settles: the later row's number -> "once" (count it
+    # once) or "both" (two real lines)
+    duplicate_rows: Mapping[int, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.currency is not None:
@@ -493,9 +498,15 @@ class ImportOptions:
             if isinstance(key, bool) or not isinstance(key, int) or key < 1 or value not in _ROW_ROLES:
                 raise ValueError("row_roles maps a row number to 'detail' or 'subtotal'.")
             roles[key] = value
+        duplicates: dict[int, str] = {}
+        for key, value in dict(self.duplicate_rows).items():
+            if isinstance(key, bool) or not isinstance(key, int) or key < 1 or value not in _DUPLICATE_ANSWERS:
+                raise ValueError("duplicate_rows maps a row number to 'once' or 'both'.")
+            duplicates[key] = value
         zeros = frozenset(self.declared_zero_categories)
         if not zeros <= set(CATEGORY_VALUES):
             raise ValueError("declared_zero_categories must be categories.")
+        object.__setattr__(self, "duplicate_rows", MappingProxyType(duplicates))
         object.__setattr__(self, "category_overrides", MappingProxyType(categories))
         object.__setattr__(self, "period_overrides", MappingProxyType(periods))
         object.__setattr__(self, "row_roles", MappingProxyType(roles))
@@ -509,7 +520,7 @@ class ImportOptions:
         known = {
             "currency", "unit_scale", "accounting_basis", "date_order", "calendar_periods",
             "costs_are_negative", "dash_is_zero", "category_overrides", "period_overrides",
-            "row_roles", "declared_zero_categories", "statement_complete",
+            "row_roles", "declared_zero_categories", "statement_complete", "duplicate_rows",
         }
         unknown = set(data) - known
         if unknown:
@@ -536,6 +547,12 @@ class ImportOptions:
                 raise ValueError("row_roles keys must be row numbers.")
             roles[int(key)] = str(value)
         values["row_roles"] = roles
+        duplicates: dict[int, str] = {}
+        for key, value in dict(data.get("duplicate_rows") or {}).items():
+            if not str(key).isdigit():
+                raise ValueError("duplicate_rows keys must be row numbers.")
+            duplicates[int(key)] = str(value)
+        values["duplicate_rows"] = duplicates
         values["declared_zero_categories"] = frozenset(str(v) for v in data.get("declared_zero_categories") or ())
         return cls(**values)
 

@@ -138,7 +138,7 @@ def options_with_answers(
         "costs_are_negative": base.costs_are_negative, "dash_is_zero": base.dash_is_zero,
         "category_overrides": dict(base.category_overrides), "period_overrides": dict(base.period_overrides),
         "row_roles": dict(base.row_roles), "declared_zero_categories": set(base.declared_zero_categories),
-        "statement_complete": base.statement_complete,
+        "statement_complete": base.statement_complete, "duplicate_rows": dict(base.duplicate_rows),
     }
     for question in clarifications:
         if question.id not in answers:
@@ -152,6 +152,10 @@ def options_with_answers(
         elif field == "period_overrides":
             data[field][question.answer_key] = parse_period_answer(value)
         elif field == "row_roles":
+            data[field][int(question.answer_key)] = value
+        elif field == "duplicate_rows":
+            if value not in ("once", "both"):
+                raise ValueError(f"{question.id}: answer once or both.")
             data[field][int(question.answer_key)] = value
         elif field == "declared_zero_categories":
             if value == "zero":

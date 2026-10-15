@@ -536,15 +536,16 @@ def test_an_explicit_detail_role_on_a_total_row_is_asked_then_kept():
     assert minor(engine(kept), "total_revenue", Y2024) == 200_00  # the owner confirmed three lines
 
 
-def test_a_total_cell_that_is_not_an_amount_is_an_error_not_a_missing_value():
+def test_a_total_cell_that_is_not_an_amount_is_set_aside_and_said_not_a_missing_value():
+    """Since 2026-10-14 the file is not rejected: the broken total is set aside (unknown, never zero) and said."""
     data = build([["", "Jan - Dec 2024"], ["Income", ""], ["Sales", "500"], ["Expenses", ""],
                   ["Payroll Expenses", ""], ["Wages", "100"], ["Payroll taxes", "50"],
                   ["Total Payroll Expenses", "#REF!"], ["Rent", "10"]])
     result = import_statement(data, USD)
-    assert result.status is ImportStatus.REJECTED
-    issue = next(i for i in result.issues if i.code == "INVALID_AMOUNT")
-    assert issue.blocking and "B8" in issue.message
-    assert "TOTAL_NOT_CHECKED" not in codes(result)
+    assert result.status is not ImportStatus.REJECTED
+    issue = next(i for i in result.issues if i.code == "CELL_SET_ASIDE")
+    assert not issue.blocking and "B8" in issue.message and "#REF" not in issue.message
+    assert "INVALID_AMOUNT" not in codes(result) and "TOTAL_NOT_CHECKED" not in codes(result)
 
 
 # ---------------------------------------------------------------- native format: "Total ..." rows

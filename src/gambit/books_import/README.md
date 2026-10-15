@@ -134,7 +134,8 @@ Results the engine does not calculate (`EBITDA`, `Profit before tax`, `Net Other
 
 ## Totals and validation
 
-- **Repeated account rows** are legitimate. They are kept and summed, never flagged as duplicates.
+- **Repeated account rows** are legitimate and are kept and summed, with one exception (2026-10-14): a row identical to the row directly below its twin (same name, same amount in every period, no total between) is asked about (`duplicate_rows`: count it once, or count both), unless a printed total settles it (a total that adds up with both counts both; a category total that only adds up without the copy counts it once). Never counted twice in silence.
+- **A cell that is not an amount** (`abc`, `see note 3`, `3k`, `15%`, `52.000,00`, a formula) is set aside (`CELL_SET_ASIDE`, a warning, not blocking): unknown, never zero, named on the check page under "Worth knowing", and the rest of the file is read. Formula-like text is never repeated in the message. A total whose cell is set aside is simply not checked.
 - **Section totals:** a section total becomes an engine *stated* line only when it covers exactly one engine measure. Examples: income with refunds is `net_revenue`; COGS is `cogs`. The engine then reconciles it exactly.
 - **Other totals** are checked here against their own lines and left out, so nothing is counted twice. This covers nested groups (`Total Payroll Expenses`) and sections that mix categories. A mismatch is `CONFLICTING_TOTAL` and rejects the file.
 - **A category name repeated after its own section's lines** (for example `Revenue` again) is asked about (`row_roles`): another line, or the total.

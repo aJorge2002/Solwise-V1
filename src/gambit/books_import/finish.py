@@ -101,12 +101,24 @@ class _Finisher:
         self.totals: list[DraftTotal] = list(draft.totals)
         self.dash_seen = False
         self.not_available = 0
+        self.kept_duplicates: set[int] = set()   # repeated rows a printed total proves are real lines (see evidence)
 
     # ------------------------------------------------------------------ helpers
 
     def issue(self, code: str, message: str, source=None) -> None:
         self.issues.append(make_issue(
             code, message, row=source.row if source else None, column=source.column if source else None))
+
+    def set_aside(self, source, reason: str | None, consequence: str) -> None:
+        """A cell that is not an amount is kept as unknown, never zero, and said plainly; the rest of the file is read
+        (owner, 2026-10-14). It used to reject the whole file."""
+        shown = (source.text or "").strip()
+        shown = shown if len(shown) <= 30 else shown[:30] + "…"
+        # only plain text is echoed back: a formula-like cell (=, +, @, # ...) is never repeated in a message
+        quoted = f" (“{shown}”)" if shown and shown[0].isalnum() and shown.isprintable() else ""
+        self.issue("CELL_SET_ASIDE",
+                   f"Cell {source.ref}{quoted} is not an amount ({reason}). It was set aside and counts as "
+                   f"unknown, not zero. {consequence}", source)
 
     def value(self, cell: AmountCell | None) -> tuple[Decimal | None, str]:
         if cell is None:
@@ -305,19 +317,15 @@ class _Finisher:
             if not known and len(open_rows) < 2:   # step 16: no known anchor needs at least two lines and the exact sum below
                 continue
             duplicates = [b for a, b in zip(above, above[1:]) if self._same_row(rows[a], rows[b])]
+            if duplicates:
+                with_all, against_all = self._block_adds_up(totals, above, rows)
+                if with_all and not against_all:   # the printed total includes both copies: two real lines, no question
+                    self.kept_duplicates.update(duplicates)
+                    duplicates = []
             if not open_rows and not duplicates:
                 continue
             counted = [r for r in above if r not in duplicates]
-            proved, contradicted = False, False
-            for total in totals:
-                stated, _ = self.value(total.cell)
-                parts = [self.value(l.cell)[0] for r in counted for l in rows[r] if l.period_key == total.period_key]
-                if stated is None or any(p is None for p in parts):
-                    continue
-                if sum(parts, Decimal(0)) == stated:
-                    proved = True
-                else:
-                    contradicted = True
+            proved, contradicted = self._block_adds_up(totals, counted, rows)
             if not proved or contradicted:
                 continue
             name = DISPLAY_NAMES[target].lower()
@@ -337,6 +345,83 @@ class _Finisher:
                 self.excluded.append(ExcludedItem(ref, rows[r][0].label,
                                                   f"an exact duplicate of the row above; counted once because "
                                                   f"“{totals[0].label}” only adds up that way"))
+
+    def _block_adds_up(self, totals: list[DraftTotal], counted: list[int],
+                       rows: dict[int, list[DraftLine]]) -> tuple[bool, bool]:
+        """(proved, contradicted): whether the rows in ``counted`` add up exactly to a stated total in at least one period,
+        and whether some period with every amount present does not add up."""
+        proved = contradicted = False
+        for total in totals:
+            stated, _ = self.value(total.cell)
+            parts = [self.value(l.cell)[0] for r in counted for l in rows[r] if l.period_key == total.period_key]
+            if stated is None or any(p is None for p in parts):
+                continue
+            if sum(parts, Decimal(0)) == stated:
+                proved = True
+            else:
+                contradicted = True
+        return proved, contradicted
+
+    def _a_total_includes_both(self, pair: list[DraftLine]) -> bool:
+        """True when a printed total (a group subtotal, for example) lists both rows among its lines and adds up exactly
+        with both counted in at least one period, with no period that has every amount present disagreeing."""
+        proved = contradicted = False
+        for total in self.totals:
+            mine = {id(l) for l in pair if l.period_key == total.period_key}
+            kids = [c for c in total.children if not c.excluded]
+            if not mine or not mine <= {id(c) for c in kids}:
+                continue
+            stated, _ = self.value(total.cell)
+            parts = [self.value(c.cell)[0] for c in kids]
+            if stated is None or any(p is None for p in parts):
+                continue
+            if sum(parts, Decimal(0)) == stated:
+                proved = True
+            else:
+                contradicted = True
+        return proved and not contradicted
+
+    def duplicates(self) -> None:
+        """An exact duplicate row (same label, same amounts in every period, directly below its twin, no total between)
+        that no printed total settled is never counted twice in silence: the owner says whether the second is a repeat.
+        Real statements do repeat a label, so this asks; it does not guess (owner, 2026-10-14)."""
+        live = {id(l) for l in self.active()}
+        rows = {r: [l for l in ls if id(l) in live and l.role is LineRole.DETAIL and not isinstance(l.target, StatedMeasure)]
+                for r, ls in self._rows().items()}
+        rows = {r: ls for r, ls in rows.items() if ls}
+        total_rows = {t.source.row for t in self.totals if t.source is not None}
+        ordered = sorted(rows)
+        for above, row in zip(ordered, ordered[1:]):
+            if any(above < t < row for t in total_rows) or row in self.kept_duplicates:
+                continue
+            if not self._same_row(rows[above], rows[row]) or rows[above][0].label.strip().casefold() != \
+                    rows[row][0].label.strip().casefold():
+                continue   # the long layout matches on category, so two accounts in one category must also share a name
+            if self._a_total_includes_both(rows[above] + rows[row]):
+                continue   # a printed group total adds up with both copies: two real lines
+            if all(v in (None, 0) for v in (self.value(l.cell)[0] for l in rows[row])):
+                continue   # a repeated line that is zero (or unknown) everywhere changes nothing
+            first = rows[row][0]
+            answer = self.o.duplicate_rows.get(row)
+            if answer == "once":
+                for l in rows[row]:
+                    l.excluded, l.basis = True, "duplicate_row"
+                self.excluded.append(ExcludedItem(first.source.ref, first.label,
+                                                  "an exact duplicate of the row above; counted once, as you chose"))
+            elif answer == "both":
+                for l in rows[row]:
+                    l.notes.append("Listed twice with the same amounts; counted twice, as the owner chose.")
+            else:
+                self.questions.append(Clarification(
+                    id=f"duplicate:{row}", kind="duplicate_row",
+                    question=(f"“{first.label}” is listed twice in a row with the same amount in every "
+                              "period. Is the second one a repeat by mistake, or are they two real lines?"),
+                    subject=first.label,
+                    options=(ClarificationOption("once", "A repeat: count it once"),
+                             ClarificationOption("both", "Two real lines: count both")),
+                    answer_field="duplicate_rows", answer_key=str(row),
+                    locations=(rows[above][0].source.ref, first.source.ref), blocking=True,
+                ))
 
     def _between_results(self, rows: dict[int, list[DraftLine]]) -> None:
         """Lines between two stated results: Total Revenue ... Gross Profit holds cost of goods sold, Gross Profit ...
@@ -564,8 +649,7 @@ class _Finisher:
         if total.cell.kind == "blank":
             pass
         elif total.cell.kind in ("invalid", "percent"):
-            self.issue("INVALID_AMOUNT",
-                       f"Cell {total.source.ref} is a total but not an amount ({total.cell.reason}).", total.source)
+            self.set_aside(total.source, total.cell.reason, "The total was not checked.")
         elif stated is None or any(part is None for part in parts):
             self.issue("TOTAL_NOT_CHECKED",
                        f"Cell {total.source.ref}: the total could not be checked because a value is missing.", total.source)
@@ -638,7 +722,8 @@ class _Finisher:
                 continue
             kind = line.cell.kind
             if kind in ("invalid", "percent"):
-                self.issue("INVALID_AMOUNT", f"Cell {line.source.ref} is not an amount ({line.cell.reason}).", line.source)
+                self.set_aside(line.source, line.cell.reason,
+                               "Results that need it are unavailable until it is fixed.")
             elif kind == "not_available":
                 self.not_available += 1
                 line.notes.append("Written as not available; kept as a missing value.")
@@ -665,7 +750,7 @@ class _Finisher:
         unchecked = 0
         for check in self.d.checks:
             if check.total.kind in ("invalid", "percent"):
-                self.issue("INVALID_AMOUNT", f"Cell {check.source.ref} is not an amount.", check.source)
+                self.set_aside(check.source, check.total.reason, "The total was not checked.")
                 continue
             stated, _ = self.value(check.total)
             parts = [self.value(part)[0] for part in check.parts]
@@ -980,6 +1065,7 @@ def finish(draft: Draft, options: ImportOptions, limits: ImportLimits, *, sha: s
     f.childless_totals()
     f.categories()
     f.total_rows()
+    f.duplicates()
     f.resolve_totals()
     f.values()
     f.cross_totals()

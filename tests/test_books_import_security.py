@@ -98,7 +98,8 @@ def test_cell_text_is_never_evaluated():
             "\"=cmd|' /C calc'!A0\",100\n"
             "Rent,=SUM(B1:B2)\n").encode()
     result = import_statement(data, USD)
-    assert result.status is ImportStatus.REJECTED and "INVALID_AMOUNT" in codes(result)
+    assert result.status is not ImportStatus.READY and "CELL_SET_ASIDE" in codes(result)   # the formula cell is set aside
+    assert not any("=SUM" in issue.message or "=cmd" in issue.message for issue in result.issues)   # and never repeated
     assert any(q.subject == "=cmd|' /C calc'!A0" for q in result.clarifications)  # kept as plain text
 
 
@@ -110,7 +111,7 @@ def test_control_characters_in_labels_are_refused():
 def test_issue_messages_do_not_quote_rows():
     data = f",Jan - Dec 2024\nIncome,\nConsulting,100\n{CANARY} sales,not-a-number\n".encode()
     result = import_statement(data, USD)
-    assert "INVALID_AMOUNT" in codes(result)
+    assert "CELL_SET_ASIDE" in codes(result)
     assert all(CANARY not in issue.message for issue in result.issues)
 
 
