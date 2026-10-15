@@ -57,7 +57,7 @@
 </section>
 
 
-<script>
+<script nonce="{{ csp_nonce }}">
 (function () {
   var box = document.getElementById("word-filter"), groups = document.querySelectorAll(".word-group"), none = document.getElementById("word-none");
   if (!box) { return; }

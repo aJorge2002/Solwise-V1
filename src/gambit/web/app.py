@@ -417,6 +417,7 @@ def create_app(
             "copyright_url": overpass.COPYRIGHT_URL,
             "cooldown_seconds": COOLDOWN_SECONDS,
             "verification_labels": websites.METHODS,
+            "csp_nonce": _csp_nonce(),
         }
 
     @app.before_request
@@ -431,6 +432,32 @@ def create_app(
                     else _RETURN_AFTER_LOGIN.get(request.endpoint, request.path))
             return redirect(url_for("login", next=back))
         return None
+
+    def _csp_nonce() -> str:
+        """One random value per response; only inline scripts carrying it may run (2026-10-15 security review)."""
+        if "csp_nonce" not in g:
+            g.csp_nonce = secrets.token_urlsafe(16)
+        return g.csp_nonce
+
+    @app.after_request
+    def security_headers(response: Any) -> Any:
+        """2026-10-15 (tester saw a fake "13 viruses" notification; nothing in Solwise caused it): the browser is told to
+        run only Solwise's own scripts and Cloudflare's analytics beacon (added at Cloudflare's edge), never to frame
+        Solwise inside another site, never to guess a file's type, and to send other sites no full addresses."""
+        headers = response.headers
+        headers.setdefault("Content-Security-Policy", "; ".join((
+            "default-src 'self'",
+            f"script-src 'self' 'nonce-{_csp_nonce()}' https://static.cloudflareinsights.com",
+            "style-src 'self' 'unsafe-inline'",   # style attributes only; no stylesheet comes from elsewhere
+            "img-src 'self' data:", "font-src 'self'",
+            "connect-src 'self' https://cloudflareinsights.com",
+            "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+        )))
+        headers.setdefault("X-Frame-Options", "DENY")
+        headers.setdefault("X-Content-Type-Options", "nosniff")
+        headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+        return response
 
     @app.after_request
     def private_pages_not_cached(response: Any) -> Any:

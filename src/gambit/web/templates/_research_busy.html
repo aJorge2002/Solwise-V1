@@ -1,5 +1,5 @@
 {# Shows progress while a research request runs. It can take up to a couple of minutes. #}
-<script>
+<script nonce="{{ csp_nonce }}">
   (function () {
     var forms = document.querySelectorAll('.research-form');
     if (!forms.length) { return; }

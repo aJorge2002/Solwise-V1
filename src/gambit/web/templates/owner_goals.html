@@ -30,7 +30,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
   (function () {
     var form = document.getElementById('goals-form');
     if (!form) { return; }
