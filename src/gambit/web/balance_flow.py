@@ -43,6 +43,13 @@ def money(value: str | None, currency: str) -> str:
 
 AS_READ = ("total_assets", "total_liabilities", "equity")  # shown as read even when a date does not balance
 BLOCKED_REASON = "This date does not balance, so it is not worked out."
+TOTAL_REASON = "A printed total on this date does not match its lines, so it is not worked out."
+
+
+def why_blocked(date: dict[str, Any]) -> str:
+    """"balance" when assets differ from liabilities plus equity; otherwise "total" (a printed total disagrees with its
+    lines): the words follow the real blocker, never the other one."""
+    return "balance" if date.get("balance_check") == "not_balanced" else "total"
 
 
 def unconcluded(date: dict[str, Any]) -> dict[str, Any]:
@@ -51,7 +58,8 @@ def unconcluded(date: dict[str, Any]) -> dict[str, Any]:
     if date.get("state") != "blocked":
         return date
     metrics = {key: (metric if key in AS_READ else {"status": "unavailable", "value": None, "exact": None,
-                                                     "reason": BLOCKED_REASON, "evidence": []})
+                                                     "reason": BLOCKED_REASON if why_blocked(date) == "balance" else TOTAL_REASON,
+                                                     "evidence": []})
                for key, metric in date["metrics"].items()}
     return {**date, "metrics": metrics}
 
@@ -91,12 +99,13 @@ def _shown(key: str, value: Any, currency: str) -> str:
     return f"{number:.2f}" if _is_ratio(key) else money(str(number), currency)
 
 
-def _tile(label: str, key: str, metric: dict[str, Any], currency: str, verdicts: bool = True) -> dict[str, Any]:
+def _tile(label: str, key: str, metric: dict[str, Any], currency: str, verdicts: bool = True, why: str = "balance") -> dict[str, Any]:
     number = _dec(metric["value"]) if metric["status"] == "ok" else None
     tone, badge, note = "", "", metric["reason"] or ""
     if not verdicts:
         return {"label": label, "value": _shown(key, metric["value"], currency), "tone": "", "badge": "",
-                "note": "As read; this date does not balance." if number is not None else note}
+                "note": ("As read; this date does not balance." if why == "balance" else "As read; a printed total on this date does not match its lines.")
+                if number is not None else note}
     if number is not None:
         if key == "working_capital":
             tone, badge = ("good", "Short-term assets exceed short-term bills") if number > 0 else ("bad", "Short-term bills exceed short-term assets") if number < 0 else ("warn", "Exactly even")
@@ -120,9 +129,10 @@ def _bar(parts: list[tuple[str, str, Decimal | None]], currency: str) -> dict[st
 
 def date_view(date: dict[str, Any], currency: str) -> dict[str, Any]:
     blocked = date.get("state") == "blocked"
+    why = why_blocked(date)
     date = unconcluded(date)
     m, sec = date["metrics"], {k: _dec(v) for k, v in date["sections"].items()}
-    tiles = [_tile(label, key, m[key], currency, not blocked) for label, key in (
+    tiles = [_tile(label, key, m[key], currency, not blocked, why) for label, key in (
         ("Total assets", "total_assets"), ("Total liabilities", "total_liabilities"), ("Equity", "equity"),
         ("Working capital", "working_capital"), ("Current ratio", "current_ratio"), ("Cash", "cash_position")) if key in m]
     state = date["balance_check"]
@@ -131,7 +141,7 @@ def date_view(date: dict[str, Any], currency: str) -> dict[str, Any]:
         "pill": {"balanced": ("is-ok", "✓ Balanced: assets equal liabilities plus equity"),
                  "not_balanced": ("is-bad", "! Does not balance" + (f" (difference {money(date['difference'], currency)})" if date["difference"] else "")),
                  }.get(state, ("is-warn", "? Cannot be confirmed: a line is unknown")),
-        "blocked": blocked,
+        "blocked": blocked, "why": why,
         "owns": None if blocked else _bar([("seg-a1", "Current assets", sec.get("current_asset")), ("seg-a2", "Non-current assets", sec.get("non_current_asset"))], currency),
         "owes": None if blocked else _bar([("seg-l1", "Current liabilities", sec.get("current_liability")), ("seg-l2", "Non-current liabilities", sec.get("non_current_liability")),
                       ("seg-e", "Equity", sec.get("equity"))], currency),
@@ -165,7 +175,9 @@ def headline(dates: list[dict[str, Any]], view: dict[str, Any]) -> dict[str, Any
         return {"text": "", "tone": ""}
     last = dates[0]  # the newest date comes first
     if last.get("blocked"):
-        return {"text": "The latest date does not balance, so Solwise draws no conclusion from it.", "tone": "bad",
+        reason = ("does not balance" if last.get("why", "balance") == "balance"
+                  else "has a printed total that does not match its lines")
+        return {"text": f"The latest date {reason}, so Solwise draws no conclusion from it.", "tone": "bad",
                 "as_at": last["as_at"]}
     tones = [t["tone"] for t in last["tiles"] if t["tone"]]
     tone = "bad" if "bad" in tones else "warn" if "warn" in tones else "good" if tones else ""

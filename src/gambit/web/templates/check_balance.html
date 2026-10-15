@@ -30,7 +30,7 @@
   {% elif blocking %}
   <div class="next-card" role="status"><span class="next-icon" aria-hidden="true"><span>!</span></span>
     <div><strong>Read, but {{ blocking|length }} figure{{ "s do" if blocking|length != 1 else " does" }} not add up</strong>
-      <p>{% for i in blocking %}{{ i.message }}{{ " " if not loop.last }}{% endfor %} You can still save it: the report will say so and works nothing out from a date that does not balance.</p></div></div>
+      <p>{% for i in blocking %}{{ i.message }}{{ " " if not loop.last }}{% endfor %} You can still save it: the report will say so and works nothing out from a date whose figures do not add up.</p></div></div>
   {% else %}
   <div class="next-card is-ready" role="status"><span class="next-icon" aria-hidden="true"><span>&#10003;</span></span>
     <div><strong>Your balance sheet was read{% if view.issues %} (with {{ view.issues|length }} note{{ "s" if view.issues|length != 1 }}){% endif %}</strong>
