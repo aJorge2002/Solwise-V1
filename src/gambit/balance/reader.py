@@ -16,8 +16,10 @@ from gambit.books_import.grid import DELIMITERS, Grid, GridError, decode, grid_f
 from gambit.books_import.labels import is_account_code
 from gambit.books_import.values import basis_signal, infer_date_order, parse_amount_cell, parse_date, unit_signal
 
+from .engine import _STATED_SECTION
 from .model import (
     ROW_CHOICES,
+    SECTION_LABELS,
     SECTIONS,
     BalanceOptions,
     BalanceReject,
@@ -460,6 +462,22 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
     if not (_BALANCE_SHEET_TITLE.search(preamble.casefold()) or (saw_assets and saw_liabilities)):
         raise BalanceReject("NOT_BALANCE_SHEET", "This file does not look like a balance sheet (no assets and liabilities sections).")
 
+    # Step 12: parts with no lines and no printed total. Optional question; "yes" adds explicit zeros, never over a part with lines.
+    covered = {item.section for item in lines if item.role == "detail" and item.section}
+    covered |= {_STATED_SECTION[item.total_key] for item in lines if item.role == "total" and item.total_key in _STATED_SECTION}
+    empty = [section for section in SECTIONS if section not in covered]
+    optional: list[Question] = []
+    if empty and options.sections_complete is True:
+        for section in empty:
+            lines.append(Line(0, None, f"{SECTION_LABELS[section].capitalize()} (none, declared by you)", "detail", section,
+                              tuple(Value("number", Decimal(0)) for _ in dates), None, None,
+                              ("Zero because you said this sheet lists everything; it is not in the file.",), ()))
+        issues.append(Issue("SECTIONS_DECLARED_ZERO", "info", "You said this sheet lists everything, so " + ", ".join(
+            SECTION_LABELS[s] for s in empty) + " (no lines in the file) are counted as zero."))
+    elif empty and options.sections_complete is None and not questions:
+        optional.append(Question("complete", "Does this balance sheet list everything you own and owe? It has no lines for: "
+                                 + ", ".join(SECTION_LABELS[s] for s in empty) + ". If you answer yes, those are counted as zero and the "
+                                 "report says so; if you answer no, they stay unknown.", ("yes", "no")))
     entity = preamble_cells[0] if preamble_cells else ""
     return Statement(
         entity=entity,
@@ -472,4 +490,5 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
         ignored=tuple(ignored),
         issues=tuple(issues),
         questions=tuple(questions),
+        optional_questions=tuple(optional),
     )

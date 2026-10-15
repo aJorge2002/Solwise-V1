@@ -74,7 +74,7 @@ def metric_rows(date: dict[str, Any], currency: str) -> list[dict[str, Any]]:
             shown = "Not available"
         rows.append({"label": METRIC_LABELS.get(key, key.replace("_", " ").capitalize()), "shown": shown,
                      "exact": metric["exact"] if ratio else None, "reason": metric["reason"],
-                     "rows": ", ".join(str(n) for n in metric["evidence"])})
+                     "rows": ", ".join(str(n) for n in metric["evidence"] if n > 0)})
     return rows
 
 
@@ -214,7 +214,7 @@ class BalanceFlow:
     def answers(self, record: Any) -> Any:
         options = self.options(record)
         view = to_dict(analyze_balance_sheet(record.data, options))
-        asked = {q["id"]: q for q in view["questions"]}
+        asked = {q["id"]: q for q in view["questions"] + view["optional_questions"]}
         changes: dict[str, Any] = {}
         sections = dict(options.row_sections)
         for key in request.form.keys():
@@ -232,6 +232,8 @@ class BalanceFlow:
                 changes["currency"] = value
             elif qid == "date_order":
                 changes["date_order"] = value
+            elif qid == "complete":
+                changes["sections_complete"] = value == "yes"
             elif qid.startswith("section:"):
                 sections[int(qid.split(":", 1)[1])] = value
         if not changes and sections == dict(options.row_sections):

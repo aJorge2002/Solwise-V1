@@ -37,6 +37,8 @@ class BalanceOptions:
     currency: str | None = None
     date_order: str | None = None  # "DMY" or "MDY"
     row_sections: Mapping[int, str] = field(default_factory=lambda: MappingProxyType({}))
+    # the owner says the sheet lists everything: parts with no lines and no printed total are counted as zero (None: not asked)
+    sections_complete: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +99,7 @@ class Statement:
     ignored: tuple[Ignored, ...]
     issues: tuple[Issue, ...]
     questions: tuple[Question, ...]
+    optional_questions: tuple[Question, ...] = ()   # never block saving; the report is the same without an answer
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,3 +152,4 @@ class BalanceResult:
     ignored: tuple[Ignored, ...]
     changes: tuple[Change, ...] = ()
     reject_reason: str | None = None
+    optional_questions: tuple[Question, ...] = ()

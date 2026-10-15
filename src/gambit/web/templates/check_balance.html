@@ -62,6 +62,20 @@
   </form>
   {% endif %}
 
+  {% if view.optional_questions %}
+  <form class="fin-clarify-form" method="post" action="{{ url_for('financial_check_answers', upload_id=record.upload_id) }}" id="balance-optional">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <h2 class="block-title">One more question</h2>
+    {% for q in view.optional_questions %}
+    <fieldset class="fin-consent fin-question"><legend>{{ q.prompt }} <span class="quiet">(optional)</span></legend>
+      {% for choice in q.choices %}<label class="check"><input type="radio" name="ans:{{ q.id }}" value="{{ choice }}"> <span>{{ {"yes": "Yes, it lists everything: count the missing parts as zero", "no": "No, or I do not know: leave them unknown"}.get(choice, choice) }}</span></label>
+      {% endfor %}
+    </fieldset>
+    {% endfor %}
+    <p><button class="btn btn-secondary" type="submit">Save answer</button> <span class="hint">You can save the report without answering.</span></p>
+  </form>
+  {% endif %}
+
   {% if view.issues %}
   <details class="issue-group" id="bs-issues-title" open>
     <summary>Notes on how your file was read <span class="count">{{ view.issues|length }}</span></summary>

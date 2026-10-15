@@ -28,7 +28,7 @@ def analyze_balance_sheet(data: bytes, options: BalanceOptions | None = None) ->
     findings = build_findings(evaluation.dates, issues, changes)
     dates = tuple(replace(d, findings=findings[d.as_at]) for d in evaluation.dates)
     return BalanceResult("ready", dates=dates, questions=(), issues=issues, ignored=statement.ignored,
-                         changes=changes, **common)
+                         changes=changes, optional_questions=statement.optional_questions, **common)
 
 
 _CENTS = Decimal("0.01")
@@ -79,6 +79,7 @@ def to_dict(result: BalanceResult) -> dict[str, Any]:
             for c in result.changes
         ],
         "questions": [{"id": q.id, "prompt": q.prompt, "choices": list(q.choices), "row": q.row} for q in result.questions],
+        "optional_questions": [{"id": q.id, "prompt": q.prompt, "choices": list(q.choices), "row": q.row} for q in result.optional_questions],
         "issues": [
             {"code": i.code, "severity": i.severity, "message": i.message, "row": i.row, "as_at": i.as_at}
             for i in result.issues
