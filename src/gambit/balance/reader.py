@@ -17,6 +17,7 @@ from gambit.books_import.labels import is_account_code
 from gambit.books_import.values import basis_signal, infer_date_order, parse_amount_cell, parse_date, unit_signal
 
 from .model import (
+    ROW_CHOICES,
     SECTIONS,
     BalanceOptions,
     BalanceReject,
@@ -424,6 +425,9 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
         line_section = section
         extra_notes: tuple[str, ...] = ()
         chosen = options.row_sections.get(number)
+        if chosen == "total":   # the owner says this row is a total or subtotal: it is listed as left out, never summed
+            ignore(number, label, "a total or subtotal you identified")
+            continue
         if chosen in SECTIONS:
             line_section = chosen
             extra_notes = ("Section chosen by you.",)
@@ -442,7 +446,7 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
                 issues.append(Issue("SECTION_INFERRED", "info", f'Row {number} "{label}" was classified as non-current from its label.', number))
             else:
                 questions.append(Question(
-                    f"section:{number}", f'Which part of the balance sheet does "{label}" (row {number}) belong to?', SECTIONS, number
+                    f"section:{number}", f'Which part of the balance sheet does "{label}" (row {number}) belong to?', ROW_CHOICES, number
                 ))
         lines.append(Line(number, code or None, label, "detail", line_section, values, None, None, notes + extra_notes, (number,)))
         seen.setdefault(signature, (len(lines) - 1, page_breaks))

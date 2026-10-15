@@ -12,9 +12,10 @@ the units or a sign convention; ``finish`` does that with the owner's answers.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
-from gambit.books.contracts import Category, LineRole, StatedMeasure
+from gambit.books.contracts import SUPPORTED_CURRENCIES, Category, LineRole, StatedMeasure
 from gambit.books.mapping import normalize_label
 from gambit.books_import.contracts import (
     Clarification,
@@ -87,6 +88,8 @@ class _Group:
 
 
 # A column headed "Unit" whose every row says "dollars" (or "millions") states the scale as plainly as a title would.
+_CURRENCY_HEADERS = frozenset({"currency", "currency code", "ccy"})
+_BARE_CODE = re.compile(r"[A-Za-z]{3}")
 _UNIT_HEADERS = frozenset({"unit", "units", "scale", "unit of measure", "amounts in"})
 _UNIT_WORDS = {**dict.fromkeys(("dollars", "us dollars", "usd", "units", "exact", "ones", "actual", "1"), 1),
                **dict.fromkeys(("thousands", "thousand", "000s", "000", "thousands of dollars"), 1_000),
@@ -210,13 +213,18 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
     # Several text columns before the amounts: one that says the same thing on every row (company, currency,
     # statement name) describes the file, not the lines, so the line names come from the columns that vary.
     region = list(range(0, first_amount))
-    constant = _constant_columns(grid, region, h + 1)
+    # A Currency-headed column is read by its own stricter rule below (every amount row must carry the same bare code), so it
+    # is not a label column and not the looser "same text on every filled row" title-like column.
+    currency_cols = [c for c in range(grid.width) if h >= 0 and c not in period_cols and c not in total_cols
+                     and normalize_label(header_cells[c]) in _CURRENCY_HEADERS]
+    region = [c for c in region if c not in currency_cols]
+    constant = {c: v for c, v in _constant_columns(grid, region, h + 1).items() if c not in currency_cols}
     if constant and len(constant) < len(region):
         region = [c for c in region if c not in constant]
     else:
         constant = {}
     for c in range(0, first_amount):
-        if c in constant:
+        if c in constant or c in currency_cols:
             draft.columns.append(DetectedColumn(c + 1, header_cells[c].strip(), "ignored"))
         elif h >= 0 and header_cells[c].strip():
             draft.columns.append(DetectedColumn(c + 1, header_cells[c].strip(), "label"))
@@ -242,6 +250,15 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
     value_rows = [r for r in body if any(parse_amount_cell(grid.rows[r][c]).kind != "blank" for c in amount_cols)]
     if not value_rows:
         return None
+    for c in currency_cols:   # step 9: one bare code on every row that has an amount declares the currency
+        stated = [grid.rows[r][c].strip() for r in value_rows]
+        if all(_BARE_CODE.fullmatch(t) for t in stated):
+            codes = {t.upper() for t in stated}
+            if len(codes) > 1:   # mixed: every code is recorded, so the importer refuses it
+                for code in sorted(codes):
+                    draft.signals.currencies.setdefault(code, cell_ref(h + 1, c + 1))
+            elif next(iter(codes)) in SUPPORTED_CURRENCIES:
+                draft.signals.currencies.setdefault(next(iter(codes)), cell_ref(h + 1, c + 1))
     first_value, last_value = value_rows[0], value_rows[-1]
     for r in body:
         if r < first_value or r > last_value:

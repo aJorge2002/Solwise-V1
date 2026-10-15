@@ -13,7 +13,10 @@ SECTION_LABELS = {
     "current_liability": "current liabilities",
     "non_current_liability": "non-current liabilities",
     "equity": "equity",
+    "total": "None of these: it is a total or subtotal (leave it out of the sums)",
 }
+# A row can also be marked a total or subtotal by the owner (for example Xero's "Net Assets"): it is then not a line at all.
+ROW_CHOICES = SECTIONS + ("total",)
 UNIT_SCALES = (1, 1000, 1000000)
 
 

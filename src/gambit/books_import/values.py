@@ -460,12 +460,19 @@ _CURRENCY_DECLARED = re.compile(
 _SYMBOL_CODES = {"us$": "USD", "c$": "CAD", "a$": "AUD", "nz$": "NZD", "€": "EUR", "£": "GBP"}
 
 
+# "in actual dollars" (and pounds, euros) states whole units. Only that exact phrase: "actual" alone ("Actual vs Budget",
+# "Actuals") says nothing about scale, and a text that also says thousands or millions is not read as whole units.
+_ACTUAL_UNITS = re.compile(r"(?<![a-z])actual\s+(?:us\s+)?(?:dollars|pounds|euros)(?![a-z])")
+
+
 def unit_signal(text: str) -> int | None:
     t = text.casefold()
     if _MILLIONS.search(t):
         return 1_000_000
     if _THOUSANDS.search(t):
         return 1_000
+    if _ACTUAL_UNITS.search(t):
+        return 1
     return None
 
 
