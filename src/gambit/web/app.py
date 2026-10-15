@@ -1174,6 +1174,11 @@ def create_app(
         if not token:
             token = auth_security.new_csrf_token()
             session["csrf"] = token
+            # 2026-10-15 (tester's "Request blocked" at signup): a browser-session cookie is thrown away when iPhone Safari is
+            # closed in the background while the signup tab stays open, so the form came back with a token nothing matched.
+            # The cookie holds only this token (and an opaque id once signed in); keeping it for the session lifetime lets
+            # an open form still work. HttpOnly, SameSite=Lax and Secure are unchanged.
+            session.permanent = True
         return token
 
     def _current_session() -> Any:
@@ -1226,6 +1231,22 @@ def create_app(
         if not auth_security.csrf_ok(session.get("csrf"), request.form.get("csrf")):
             abort(403)
 
+    def _expired_form_message() -> str | None:
+        """For the sign-up and sign-in forms, AFTER the same-origin check: None when the form's token matches. Otherwise
+        nothing is done with the form and the owner gets the form back (with a fresh token) and a message that says
+        what happened, instead of a dead-end "Request blocked" page. A cross-site post never gets here."""
+        if auth_security.csrf_ok(session.get("csrf"), request.form.get("csrf")):
+            return None
+        had_cookie = app.config["SESSION_COOKIE_NAME"] in request.cookies
+        session.pop("csrf", None)
+        _ensure_csrf()
+        if had_cookie:
+            return ("This page had been open for a while, so for your security nothing was sent. Check your details and "
+                    "press the button again.")
+        return ("Your browser did not keep Solwise's security cookie, so nothing was sent. Allow cookies for this site "
+                "(on an iPhone: Settings, Safari, turn off Block All Cookies), or open the page in Safari or Chrome rather "
+                "than an app's built-in browser, then press the button again.")
+
     @app.get("/signup")
     def signup() -> Any:
         if not state.auth_on:
@@ -1238,11 +1259,12 @@ def create_app(
         if not state.auth_on:
             return _auth_disabled_page()
         _require_same_origin()
-        _check_csrf_or_403()
         email = (request.form.get("email") or "").strip()[:auth_security.MAX_EMAIL_LEN]
         password = request.form.get("password") or ""
         def again(message: str, status: int = 400) -> Any:
             return _no_store(make_response(render_template("signup.html", page="account", error=message, email=email), status))
+        if (expired := _expired_form_message()) is not None:
+            return again(expired, 403)
         if not auth_security.looks_like_email(email):
             return again("Enter a valid email address.")
         if not auth_security.password_acceptable(password):
@@ -1372,12 +1394,13 @@ def create_app(
         if not state.auth_on:
             return _auth_disabled_page()
         _require_same_origin()
-        _check_csrf_or_403()
         email = (request.form.get("email") or "").strip()[:auth_security.MAX_EMAIL_LEN]
         password = request.form.get("password") or ""
         nxt = auth_security.safe_redirect(request.form.get("next"), default="/workspace")
         def again(message: str, status: int = 400) -> Any:
             return _no_store(make_response(render_template("login.html", page="account", error=message, email=email, next=nxt), status))
+        if (expired := _expired_form_message()) is not None:
+            return again(expired, 403)
         throttle_key = email.lower()
         if state.login_throttle.blocked(throttle_key):
             return again("Too many attempts. Please wait a minute and try again.", 429)
@@ -1662,7 +1685,10 @@ def create_app(
 
     @app.errorhandler(403)
     def forbidden(_error: Exception) -> tuple[str, int]:
-        return show_error("Request blocked", "That request did not come from this Solwise page.", 403)
+        return show_error("This form could not be accepted",
+                          "For your security, Solwise only accepts a form sent from its own pages while they are fresh. Nothing "
+                          "was saved or sent. Go back, reload the page and try again. If it keeps happening, make sure cookies "
+                          "are allowed for this site.", 403)
 
     @app.errorhandler(404)
     def not_found(_error: Exception) -> tuple[str, int]:

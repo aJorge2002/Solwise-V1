@@ -75,6 +75,14 @@ def load_owner_data(owner: str, report_arg: str | None, sales_arg: str | None, *
     return OwnerData(reports, uploads, summary, upload, report, lines, view)
 
 
+def _named_report(books: Callable[[], Any], owner: str) -> Any | None:
+    """The report the owner came from (``?report=<id>``), only if it is theirs; never the "latest" fallback (2026-10-15)."""
+    wanted = request.args.get("report", "")
+    if not wanted or wanted == "none":
+        return None
+    return next((r for r in books().list_reports(owner) if r.report_id == wanted), None)
+
+
 def register_areas_routes(app: Any, *, auth_on: Callable[[], bool], disabled_page: Callable[[], Any],
                           ensure_csrf: Callable[[], str], books: Callable[[], Any], sales_store: Callable[[], Any],
                           documents: Callable[[], Any] | None = None) -> None:
@@ -104,7 +112,8 @@ def register_areas_routes(app: Any, *, auth_on: Callable[[], bool], disabled_pag
         lines = sales_store().lines(owner, upload.upload_id) if upload is not None else []
         with currency_context(upload_currency(upload) if upload is not None else "USD"):
             html = render_template("retention.html", page="areas", r=build_retention(upload, lines), uploads=uploads,
-                                   chosen_upload=upload, sales_arg=request.args.get("sales", ""), money=money_text)
+                                   chosen_upload=upload, sales_arg=request.args.get("sales", ""), money=money_text,
+                                   back_report=_named_report(books, owner))
         response = make_response(html)
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -121,7 +130,8 @@ def register_areas_routes(app: Any, *, auth_on: Callable[[], bool], disabled_pag
         lines = sales_store().lines(owner, upload.upload_id) if upload is not None else []
         with currency_context(upload_currency(upload) if upload is not None else "USD"):
             html = render_template("pricing.html", page="areas", p=build_pricing(upload, lines), uploads=uploads,
-                                   chosen_upload=upload, sales_arg=request.args.get("sales", ""), money=money_text)
+                                   chosen_upload=upload, sales_arg=request.args.get("sales", ""), money=money_text,
+                                   back_report=_named_report(books, owner))
         response = make_response(html)
         response.headers["Cache-Control"] = "no-store"
         return response

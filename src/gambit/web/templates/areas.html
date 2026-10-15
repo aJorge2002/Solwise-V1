@@ -4,13 +4,15 @@
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='sol.css') }}">{% endblock %}
 {% import "_glossary.html" as gl %}
 {% import "_guide.html" as g %}
+{% import "_crumbs.html" as nav %}
 
 {% macro how(formula, source) %}<details class="fin-evidence"><summary>How calculated</summary><p class="mono">{{ formula }}</p><p class="quiet">{{ source }}.</p></details>{% endmacro %}
 
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>
+    {{ nav.crumbs(chosen_report if chosen_report and chosen_report.report_id == report_arg else None, [], "Your six areas") }}
+    {% if chosen_upload and sales_arg and sales_arg != 'none' and not (chosen_report and chosen_report.report_id == report_arg) %}<p class="crumbs-back"><a class="btn btn-secondary btn-small" href="{{ url_for('sales_overview', sales_id=chosen_upload.upload_id) }}">&larr; Back to your sales overview</a></p>{% endif %}
     <p class="eyebrow">Your six areas &middot; private to your account</p>
     <h1>What your files can tell you</h1>
     <p class="lead">Every number here comes from your own files, using fixed formulas. Where Solwise cannot say something yet, it says which file would answer it.</p>
@@ -85,8 +87,8 @@
         {% endif %}
         {% for c in a.cannot %}<p class="hint">{{ c }}</p>{% endfor %}
         {% if a.unlock %}<p class="area-unlock"><strong>To see more:</strong> {{ a.unlock }}</p>{% endif %}
-        {% if a.key in ('pricing', 'revenue') and v.has_sales %}<p><a class="btn btn-secondary btn-small" href="{{ url_for('areas_pricing', sales=sales_arg) }}">See the full pricing analysis</a></p>{% endif %}
-        {% if a.key == 'customer_retention' and v.has_sales %}<p><a class="btn btn-secondary btn-small" href="{{ url_for('areas_retention', sales=sales_arg) }}">See the full retention analysis</a></p>{% endif %}
+        {% if a.key in ('pricing', 'revenue') and v.has_sales %}<p><a class="btn btn-secondary btn-small" href="{{ url_for('areas_pricing', sales=sales_arg, report=report_arg or None) }}">See the full pricing analysis</a></p>{% endif %}
+        {% if a.key == 'customer_retention' and v.has_sales %}<p><a class="btn btn-secondary btn-small" href="{{ url_for('areas_retention', sales=sales_arg, report=report_arg or None) }}">See the full retention analysis</a></p>{% endif %}
       </li>
       {% endfor %}
     </ul>

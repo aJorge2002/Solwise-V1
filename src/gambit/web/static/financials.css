@@ -203,3 +203,19 @@
 .check-progress { width: 100%; height: 10px; accent-color: var(--accent, #20a36b); }
 .check-progress-text { margin-bottom: var(--s1); }
 .check-kind { border: 2px solid var(--accent, #20a36b); }
+
+/* Where am I, and the way back (tester feedback 2026-10-15) */
+.crumbs ol { list-style: none; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); margin: 0 0 var(--s2); padding: 0; font-size: .9rem; color: var(--text-muted); }
+.crumbs li { display: inline-flex; align-items: center; }
+.crumbs li + li::before { content: "\203A"; margin-right: var(--s2); color: var(--text-muted); }
+.crumbs a { color: inherit; display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+.crumbs [aria-current="page"] { color: var(--text-strong); font-weight: 600; }
+.crumbs-back { margin: 0 0 var(--s3); }
+.crumbs-back .btn { min-height: 44px; }
+/* The report's two ways in, each with a one-line description */
+.report-paths { list-style: none; margin: var(--s3) 0; padding: 0; display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.report-path { display: grid; gap: var(--s1); height: 100%; padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); text-decoration: none; }
+.report-path strong { color: var(--accent-ink, var(--text-strong)); font-size: 1rem; }
+.report-path span { font-size: .9rem; color: var(--text-muted); }
+.report-path:hover, .report-path:focus-visible { border-color: var(--accent, #20a36b); outline: none; box-shadow: 0 0 0 3px var(--accent-soft, rgba(32,163,107,.2)); }
+#report-actions { scroll-margin-top: 80px; }

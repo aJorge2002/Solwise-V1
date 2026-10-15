@@ -5,10 +5,12 @@
 
 {% macro how(formula, source) %}<details class="fin-evidence"><summary>How calculated</summary><p class="mono">{{ formula }}</p><p class="quiet">{{ source }}.</p></details>{% endmacro %}
 
+{% import "_crumbs.html" as nav %}
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <p class="quiet"><a class="plain-link" href="{{ url_for('areas', sales=sales_arg) }}">&larr; Your six areas</a></p>
+    {{ nav.crumbs(back_report, [("Your six areas", url_for('areas', sales=sales_arg or None, report=back_report.report_id if back_report else None))], "Customer retention") }}
+    <p class="quiet"><a class="plain-link" href="{{ url_for('areas', sales=sales_arg or None, report=back_report.report_id if back_report else None) }}">&larr; Your six areas</a></p>
     <p class="eyebrow">Customer retention &middot; private to your account</p>
     <h1>Who keeps coming back</h1>
     <p class="lead">From your sales file{% if r.as_of %}, as of its last sale on {{ r.as_of }}{% endif %}. What happened, not a prediction.</p>

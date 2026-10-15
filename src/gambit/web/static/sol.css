@@ -72,5 +72,5 @@
 .sol-send:disabled, .sol-clear:disabled { opacity: .6; cursor: wait; }
 .sol-consent { padding: .7rem; border-radius: .7rem; }
 @media (max-width: 520px) { .sol-panel { max-height: calc(100dvh - 7rem); } .site-footer, .pub-footer { padding-bottom: 6rem; } }
-/* On a phone, a check page is a long form: Sol sits at the end of the page instead of floating over its controls */
-@media (max-width: 640px) { body:has(.check-page) .sol { position: static; justify-items: center; margin: var(--s5, 1.5rem) auto var(--s4, 1rem); } }
+/* On a phone, a check page, report or six-areas page is long and full of controls: Sol sits at the end of the page instead of floating over its controls */
+@media (max-width: 640px) { body:has(.check-page) .sol, body:has(.fin-page) .sol { position: static; justify-items: center; margin: var(--s5, 1.5rem) auto var(--s4, 1rem); } }

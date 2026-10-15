@@ -50,7 +50,8 @@ def test_the_six_areas_page_explains_itself_and_points_home(tmp_path):
     env = FinEnv(tmp_path)
     client = env.signed_in("alice@test.co")
     page = text(client.get("/areas"))
-    assert "What this page is" in page and "&larr; Home" in page and "Dashboard" not in page
+    assert "What this page is" in page and "Dashboard" not in page
+    assert '<li><a href="/workspace">Home</a></li>' in page.split('class="crumbs"', 1)[1]   # breadcrumb home (2026-10-15)
 
 
 def test_the_about_page_no_longer_says_it_is_not_deployed(tmp_path):
