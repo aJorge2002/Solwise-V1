@@ -301,7 +301,8 @@ def test_every_failure_is_explained_creates_nothing_and_the_journey_still_comple
     declared = statement(title="Sample Co (in thousands)", sales="40", cogs="15", rent="6")
     assert "Fix the problems marked Must fix." in no_traceback(first_upload(world, alice, declared, units="1", extra={"business_id": biz}))
     csrf = world.csrf(alice)
-    held = alice.post("/financials/upload", data={"csrf": csrf, "business_id": biz, "file": (io.BytesIO(declared), "s.csv")},
+    undeclared = statement(sales="40", cogs="15", rent="6")   # step 18: a file that declares units no longer needs the choice
+    held = alice.post("/financials/upload", data={"csrf": csrf, "business_id": biz, "file": (io.BytesIO(undeclared), "s.csv")},
                       content_type="multipart/form-data")
     assert "Choose how the amounts are written" in no_traceback(finish_upload(alice, held, csrf))
     # 3. an upload over the size limit

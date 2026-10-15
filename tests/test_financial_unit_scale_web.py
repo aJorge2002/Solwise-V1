@@ -116,7 +116,8 @@ def test_the_unit_choice_is_also_on_a_business_upload_form(tmp_path):
 
 def test_a_missing_unit_choice_blocks_the_upload_and_saves_nothing(alice):
     env, client, tmp_path = alice
-    for data in (SAMPLE, statement()):
+    # step 18: a file that declares its own units (SAMPLE does) no longer needs the choice; one that declares none still does
+    for data in (statement(),):
         response = env.upload(client, data, units=None)
         html = text(response)
         assert response.status_code == 400 and "Choose how the amounts are written" in html

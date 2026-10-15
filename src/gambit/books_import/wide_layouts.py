@@ -250,6 +250,21 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
     value_rows = [r for r in body if any(parse_amount_cell(grid.rows[r][c]).kind != "blank" for c in amount_cols)]
     if not value_rows:
         return None
+    # Step 15: descriptive rows above the first number ("Company, <name>", "Report, Profit and Loss") are the
+    # title block, not amounts: one non-blank amount cell holding text with no digit, beside a label Solwise does not know.
+    real_rows = [r for r in value_rows if any(parse_amount_cell(grid.rows[r][c]).kind not in ("blank", "invalid") for c in amount_cols)]
+    metadata_rows: set[int] = set()
+    if real_rows:
+        for r in value_rows:
+            if r > real_rows[0]:   # only the title block ABOVE the first number: text after it could be a mistyped amount
+                continue
+            filled = [c for c in amount_cols if parse_amount_cell(grid.rows[r][c]).kind != "blank"]
+            label = _row_label(grid.rows[r], region)[0]
+            if (len(filled) == 1 and parse_amount_cell(grid.rows[r][filled[0]]).kind == "invalid"
+                    and not re.search(r"\d", grid.rows[r][filled[0]]) and label
+                    and classify_label(label).kind == "unknown" and section_heading(label) is None):
+                metadata_rows.add(r)
+        value_rows = [r for r in value_rows if r not in metadata_rows]
     for c in currency_cols:   # step 9: one bare code on every row that has an amount declares the currency
         stated = [grid.rows[r][c].strip() for r in value_rows]
         if all(_BARE_CODE.fullmatch(t) for t in stated):
@@ -325,6 +340,8 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
         if not ok:
             draft.issues.append(make_issue(
                 "INVALID_CHARACTERS", f"Row {number} contains control or invisible characters.", row=number))
+            continue
+        if r in metadata_rows:
             continue
         period_cells = {c: _cell(grid, r, c) for c in period_cols}
         total_cells = {c: _cell(grid, r, c) for c in total_cols}

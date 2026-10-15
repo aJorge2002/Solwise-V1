@@ -49,7 +49,7 @@ from gambit.web.owner_refs import saved_owner_refs
 from gambit.research import groq
 from gambit.spreadsheet import xlsx
 from gambit.web import sales_flow
-from gambit.web.check_view import CURRENCY_CHOICES, blockers, build_check_view
+from gambit.web.check_view import CURRENCY_CHOICES, blockers, build_check_view, declared_units
 from gambit.web.held_uploads import HeldUpload, HeldUploads, HeldUploadsFull
 from gambit.web.upload_limits import UploadRateLimit, limit_message
 from gambit.web.chat_limits import ChatRateLimit, limit_message as chat_limit_message
@@ -597,6 +597,9 @@ def register_financial_routes(
             units = UNIT_CHOICES.get(request.form.get("unit_scale", ""))
             if units is not None and kind == "pl":  # chosen with the upload (the /financials form): kept, still shown on the check page
                 held().update(user.id, record.upload_id, unit_scale=units, answers={}, category_changes={})
+            elif kind == "pl" and (declared := declared_units(first_look)) in UNIT_CHOICES.values():
+                # step 18: the file states its own units ("USD actual dollars", "in thousands"): used, not asked
+                held().update(user.id, record.upload_id, unit_scale=declared, answers={}, category_changes={})
             return record, None, 0
 
 

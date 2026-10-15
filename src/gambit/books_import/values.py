@@ -481,11 +481,18 @@ def basis_signal(text: str) -> str | None:
     return (m[1] or m[2]) if m else None
 
 
+# "USD actual dollars" / "GBP whole pounds": a code written directly in front of the "actual dollars" phrase states the
+# currency and the unit together (step 15). The code alone, or "actual dollars" alone, never declares a currency.
+_CODE_ACTUAL = re.compile(r"(?<![a-z])(usd|gbp|eur)\s+(?:actual|whole)\s+(?:dollars|pounds|euros)(?![a-z])", re.IGNORECASE)
+
+
 def currency_signal(text: str) -> str | None:
     """A currency declared in a title or header, e.g. "Amount (USD)" or "amounts in EUR".
 
     A bare "$" is never a declaration (it is written for several currencies).
     """
+    if (named := _CODE_ACTUAL.search(text)) is not None:
+        return named[1].upper()
     m = _CURRENCY_DECLARED.search(text)
     if not m:
         # a pound or euro sign in a title ("All figures in £", "£ unless stated") is unambiguous (2026-10-12)

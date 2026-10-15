@@ -76,7 +76,8 @@ CONTAINER_HEADINGS = _keys("ordinary income/expense", "other income/expense", "p
                            "trading account")
 
 _EXTRA_CATEGORIES: dict[str, Category | StatedMeasure] = {
-    **dict.fromkeys(_keys("sales revenue", "turnover", "revenue from sales", "sales income"), Category.REVENUE),
+    **dict.fromkeys(_keys("sales revenue", "turnover", "revenue from sales", "sales income", "gross product sales", "product sales",
+                          "product revenue", "service sales"), Category.REVENUE),
     **dict.fromkeys(_keys("returns", "sales returns", "sales refunds", "returns and discounts", "sales returns and discounts",
                           "returns and credits", "credits", "credit notes", "returns and refunds",
                           "discounts and returns", "allowances", "sales allowances", "returns and refunds"),

@@ -300,7 +300,9 @@ class _Finisher:
             open_rows = [r for r in above if all(l.target is None and l.mapping_key not in self.o.category_overrides
                                                   for l in rows[r])]
             known = [r for r in above if r not in open_rows]
-            if not known or any(l.target is not target for r in known for l in rows[r]):
+            if any(l.target is not target for r in known for l in rows[r]):
+                continue
+            if not known and len(open_rows) < 2:   # step 16: no known anchor needs at least two lines and the exact sum below
                 continue
             duplicates = [b for a, b in zip(above, above[1:]) if self._same_row(rows[a], rows[b])]
             if not open_rows and not duplicates:
@@ -856,8 +858,11 @@ class _Finisher:
             if not absent:
                 continue
             value = str(category)
-            if value not in self.o.declared_zero_categories and all(pid in proved for pid in absent):
-                for pid in absent:
+            proved_here = [pid for pid in absent if pid in proved]
+            # step 17: with no contradicting period, the periods whose printed net profit proves it; the rest are asked
+            if (value not in self.o.declared_zero_categories and proved_here
+                    and (len(proved_here) == len(absent) or not self._np_contradicted)):
+                for pid in proved_here:
                     self.lines.append(DraftLine(
                         order=10**9 + len(self.lines), period_key=keys[pid],
                         label=f"{DISPLAY_NAMES[value]} (none, per your net profit)", mapping_key="", mapping_label="",
@@ -868,7 +873,11 @@ class _Finisher:
                 self.issues.append(make_issue(
                     "ZERO_FROM_NET_PROFIT",
                     f"{DISPLAY_NAMES[value]}: none in your file, and your net profit equals revenue minus the costs "
-                    "listed, so it is counted as zero."))
+                    "listed, so it is counted as zero" + ("" if len(proved_here) == len(absent) else " in the periods where it does")
+                    + "."))
+                rest = [pid for pid in absent if pid not in proved]
+                if rest:
+                    self.questions.append(missing_question(value, rest))
                 continue
             if value not in self.o.declared_zero_categories and self.o.statement_complete is not True:
                 self.questions.append(missing_question(value, absent))
@@ -888,6 +897,7 @@ class _Finisher:
         """Periods whose stated net profit equals revenue - refunds + other income - every cost line, exactly, with
         every amount present: the statement itself then says it has no other items (owner, 2026-10-12)."""
         proved = set()
+        self._np_contradicted = False   # a period with a printed net profit and every amount present that does NOT add up
         for pid, span in periods.items():
             here = [l for l in self.active() if self.period_of(l.period_key) == span]
             stated = [l.amount for l in here if l.target is StatedMeasure.NET_PROFIT and l.role is not LineRole.DETAIL]
@@ -904,6 +914,8 @@ class _Finisher:
                     total -= l.amount
             if total == stated[0]:
                 proved.add(pid)
+            else:
+                self._np_contradicted = True
         return proved
 
     # ------------------------------------------------------------------ result
