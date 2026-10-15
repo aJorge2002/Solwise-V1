@@ -392,6 +392,43 @@ class _Finisher:
                 rows.setdefault(line.source.row, []).append(line)
         return rows
 
+    _SWAPPABLE = frozenset({Category.OPEX, Category.OTHER_EXPENSE})
+
+    def _place_by_printed_total(self) -> None:
+        """Step 13: a line whose name says one expense kind but which the file lists under the other (Interest Expense under
+        Operating Expenses) is placed by the file's own grouping, only when in EVERY period the section's printed total equals
+        its lines with the line and does not without it. Only operating versus other expense; the owner's answer still wins."""
+        groups: dict[str, list[DraftLine]] = {}
+        for line in self.lines:
+            if line.conflict and len(line.candidates) == 2 and line.mapping_key not in self.o.category_overrides:
+                groups.setdefault(line.mapping_key, []).append(line)
+        for key, lines in groups.items():
+            label_cat, section_cat = (target_from_value(c) for c in lines[0].candidates)
+            if label_cat not in self._SWAPPABLE or section_cat not in self._SWAPPABLE or label_cat is section_cat:
+                continue
+            distinguishing = False
+            proven = True
+            for line in lines:
+                total = next((t for t in self.totals if t.kind == "group" and t.is_section and t.target == section_cat
+                              and t.period_key == line.period_key and any(c is line for c in t.children)), None)
+                stated = self.value(total.cell)[0] if total is not None else None
+                parts = [self.value(c.cell)[0] for c in total.children] if total is not None else []
+                if stated is None or any(p is None for p in parts) or sum(parts, Decimal(0)) != stated:
+                    proven = False
+                    break
+                mine = self.value(line.cell)[0]
+                distinguishing = distinguishing or bool(mine)
+            if not proven or not distinguishing:
+                continue
+            for line in lines:
+                line.target, line.basis, line.conflict = section_cat, "section_total", False
+                line.notes.append("Placed by the file's own grouping: its printed total includes this line.")
+            self.issues.append(make_issue(
+                "PLACED_BY_PRINTED_TOTAL",
+                f"“{lines[0].mapping_label}” sounds like {DISPLAY_NAMES[str(label_cat)].lower()} but your file lists it under "
+                f"{DISPLAY_NAMES[str(section_cat)].lower()}, and that section's printed total includes it in every period, so it is "
+                "counted there. You can change it."))
+
     def _same_row(self, a: list[DraftLine], b: list[DraftLine]) -> bool:
         if not a or len(a) != len(b) or a[0].mapping_key != b[0].mapping_key:
             return False
@@ -403,6 +440,7 @@ class _Finisher:
         self.evidence()
         self._between_results(self._rows())
         pending: dict[str, list[DraftLine]] = {}
+        self._place_by_printed_total()
         for line in self.lines:
             answer = self.o.category_overrides.get(line.mapping_key)
             if answer == IGNORE:

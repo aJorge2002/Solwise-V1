@@ -148,6 +148,7 @@ ISSUE_SPECS: dict[str, tuple[Severity, bool]] = {
     "ZERO_FROM_NET_PROFIT": (Severity.INFO, False),
     "SIGNS_REVERSED": (Severity.INFO, False),
     "DECLARED_ZERO": (Severity.INFO, False),
+    "PLACED_BY_PRINTED_TOTAL": (Severity.INFO, False),
     "NOT_AVAILABLE_AS_BLANK": (Severity.INFO, False),
     "DASH_RESOLVED": (Severity.INFO, False),
     "PASSED_THROUGH": (Severity.INFO, False),
