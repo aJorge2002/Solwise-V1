@@ -14,6 +14,7 @@ from typing import Mapping
 from gambit.books_import.grid import Grid
 from gambit.sales_import.contacts import contact_columns
 from gambit.sales_import.contracts import Field
+from gambit.sales_import.layouts import PLAIN_HEADINGS
 
 _WORDS: Mapping[Field, frozenset[str]] = MappingProxyType({
     Field.SALE_DATE: frozenset({"date", "order date", "sale date", "transaction date", "payment date", "paid at", "paid date",
@@ -25,6 +26,9 @@ _WORDS: Mapping[Field, frozenset[str]] = MappingProxyType({
     Field.STATUS: frozenset({"status", "financial status", "order status", "payment status"}),
     Field.ORDER_ID: frozenset({"order id", "order number", "order no", "order #", "id", "transaction id", "charge id",
                                "payment id", "receipt number"}),
+    # the plain headings the layout recogniser already knows, so a file that misses the layout still gets them filled in
+    **{role: frozenset(h for h, f in PLAIN_HEADINGS.items() if f is role)
+       for role in (Field.CUSTOMER_NAME, Field.ITEM, Field.QUANTITY, Field.UNIT_PRICE)},
 })
 # These headings identify a timestamp, but not when money became a sale. Keep them visible as candidates for the owner
 # instead of preselecting a reporting date that may put revenue in the wrong period.
@@ -33,7 +37,8 @@ _OWNER_ONLY: Mapping[Field, frozenset[str]] = MappingProxyType({
 })
 # Roles worth telling the owner about when nothing at all matched (the others are simply optional).
 _REPORT_WHEN_MISSING = (Field.AMOUNT, Field.SALE_DATE, Field.REFUND_AMOUNT)
-_ORDER = (Field.SALE_DATE, Field.AMOUNT, Field.REFUND_AMOUNT, Field.STATUS, Field.ORDER_ID)
+_ORDER = (Field.SALE_DATE, Field.AMOUNT, Field.REFUND_AMOUNT, Field.STATUS, Field.ORDER_ID, Field.CUSTOMER_NAME, Field.ITEM,
+          Field.QUANTITY, Field.UNIT_PRICE)
 
 
 @dataclass(frozen=True, slots=True)

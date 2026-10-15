@@ -15,6 +15,7 @@ from types import MappingProxyType
 from gambit.books_import.grid import Grid
 from gambit.books_import.values import parse_period
 from gambit.sales_import.contracts import Field, SalesKind
+from gambit.sales_import.values import read_money
 
 F = Field
 
@@ -124,7 +125,8 @@ PLAIN_HEADINGS: Mapping[str, Field] = MappingProxyType({
     **dict.fromkeys(("category", "product category", "item category"), F.ITEM_CATEGORY),
     **dict.fromkeys(("qty", "quantity", "units", "units sold"), F.QUANTITY),
     **dict.fromkeys(("unit price", "price each", "sales price"), F.UNIT_PRICE),
-    **dict.fromkeys(("line total", "net amount", "net sales", "line amount", "amount", "total", "sale amount"), F.AMOUNT),
+    **dict.fromkeys(("line total", "net amount", "net sales", "line amount", "amount", "total", "sale amount", "total sales",
+                     "sales total", "total amount", "sale total", "sales amount"), F.AMOUNT),
     **dict.fromkeys(("gross amount", "gross sales"), F.GROSS_AMOUNT),
     **dict.fromkeys(("discount", "discounts", "discount amount"), F.DISCOUNT),  # a rate column is read as money off
     **dict.fromkeys(("refund amount", "refunded amount", "amount refunded"), F.REFUND_AMOUNT),
@@ -137,6 +139,37 @@ PLAIN_HEADINGS: Mapping[str, Field] = MappingProxyType({
 def _plain_heading(text: str) -> str:
     """Normalise separators commonly emitted by CSV exporters, without fuzzy matching."""
     return " ".join(re.sub(r"[_-]+", " ", text.casefold()).split())
+
+
+_PROOF_MIN_ROWS = 3
+
+
+def _amount_column_proved(grid: Grid, header_index: int, columns: Mapping[int, Field]) -> int | None:
+    """Step 14: with quantity and unit price named and no discount, refund or amount column, the one other column whose value
+    equals quantity x unit price (to the cent) on EVERY filled row, over at least three rows, is the amount. Two such
+    columns, a blank or a disagreeing row, or a competing money column means no proof (the owner chooses)."""
+    named = set(columns.values())
+    if F.QUANTITY not in named or F.UNIT_PRICE not in named or named & {F.AMOUNT, F.DISCOUNT, F.REFUND_AMOUNT, F.GROSS_AMOUNT}:
+        return None
+    q_col = next(i for i, f in columns.items() if f is F.QUANTITY)
+    p_col = next(i for i, f in columns.items() if f is F.UNIT_PRICE)
+    body = [r for r in grid.rows[header_index + 1:] if any(c.strip() for c in r)]
+    if len(body) < _PROOF_MIN_ROWS:
+        return None
+    expected = []
+    for row in body:
+        q, price = read_money(row[q_col]), read_money(row[p_col])
+        if q.kind != "number" or price.kind != "number":
+            return None
+        expected.append(q.value * price.value)
+    proved = []
+    for c in range(grid.width):
+        if c in columns:
+            continue
+        values = [read_money(row[c]) if c < len(row) else None for row in body]
+        if all(v is not None and v.kind == "number" and abs(v.value - e) <= 0.01 for v, e in zip(values, expected)):
+            proved.append(c)
+    return proved[0] if len(proved) == 1 else None
 
 
 def _from_plain_headings(grid: Grid) -> LayoutMatch | None:
@@ -157,4 +190,9 @@ def _from_plain_headings(grid: Grid) -> LayoutMatch | None:
         if F.SALE_DATE in found and F.AMOUNT in found and found & {F.ITEM, F.CUSTOMER_NAME}:
             return LayoutMatch("generic_headings", "standard sales", SalesKind.DETAIL, index + 1,
                                MappingProxyType(columns), False, None)
+        if F.SALE_DATE in found and found & {F.ITEM, F.CUSTOMER_NAME} and F.AMOUNT not in found:
+            proved = _amount_column_proved(grid, index, columns)
+            if proved is not None:
+                return LayoutMatch("generic_headings_proved", "standard sales (amount proved by quantity x unit price)",
+                                   SalesKind.DETAIL, index + 1, MappingProxyType({**columns, proved: F.AMOUNT}), False, None)
     return None

@@ -456,6 +456,9 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         checks.append(Check("quantity_x_price", len(mismatched) * 20 <= len(lines),
                             f"{len(mismatched)} rows where quantity x unit price does not equal the amount.",
                             show(mismatched)))
+    if layout is not None and layout.layout_id == "generic_headings_proved" and options.columns is None:
+        checks.append(Check("amount_proved", True, "No heading names the amount, but one column equals quantity x unit price on "
+                            "every row, so it is read as the amount of each sale."))
     if proved_refund_basis and options.refund_amounts is None:
         checks.append(Check("refund_basis", True,
                             f"The gross, discount, refund and net columns agree on {proved_refund_rows} refunded "
