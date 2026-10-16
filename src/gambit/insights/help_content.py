@@ -1,7 +1,7 @@
 """The help guide behind the Help page and Sol, the helper character: fixed friendly text (no AI), searched in code.
 
 Every entry is a question and a short plain answer. The word guide reuses the glossary text, so a word is explained the same way
-on the report, the six-area page and here. ``find`` scores entries by the words in the question; when nothing matches well it
+on the report, the dashboard and here. ``find`` scores entries by the words in the question; when nothing matches well it
 returns nothing, so Sol says "not sure" instead of guessing."""
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ FAQ: tuple[dict[str, str], ...] = (
      "a": "Open the report from My files and reports and press Delete this report at the bottom. It is gone for good.",
      "kw": "delete remove report erase"},
     {"id": "faq-areas", "group": "Your reports", "q": "What are the six areas?",
-     "a": "Six questions your files can help answer: Customer retention, Revenue, Marketing, Operational efficiency, Demand forecasting and Pricing. Each card says what it found, or which file would unlock it.",
+     "a": "Six questions your files can help answer: Customer retention, Revenue, Marketing, Operational efficiency, Demand forecasting and Pricing. On your Dashboard each one has its own tab that says what it found, or which file would unlock it.",
      "kw": "six areas retention revenue marketing efficiency demand pricing"},
     {"id": "faq-ready", "group": "Your reports", "q": "What do Ready, Partly and Needs a file mean?",
      "a": "Ready means your files cover that area. Partly means there is something to see, but another file would add more. Needs a file means Solwise has nothing to say yet, and the card tells you which file to upload.",

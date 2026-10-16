@@ -254,3 +254,9 @@ def test_the_upload_next_card_has_its_upload_button(env):
     env.report_id(env.upload(alice, DECLINING))  # a profit and loss but no sales file: the card asks for one
     card = text(alice.get("/dashboard")).split('id="next-title"', 1)[1].split("</section>", 1)[0]
     assert "A sales export" in card and 'href="/workspace#upload"' in card and "Upload a file" in card
+
+
+def test_the_areas_redirect_drops_an_unknown_tab(env):
+    alice = env.signed_in("alice@test.co")
+    response = alice.get("/areas?tab=junk")
+    assert response.status_code == 302 and "tab=" not in response.headers["Location"]

@@ -28,3 +28,10 @@ def test_a_flat_series_does_not_divide_by_zero():
 def test_labels_are_escaped():
     svg = str(line_chart([("<script>x</script>", Decimal(1), "$1"), ("b", Decimal(2), "$2")], title="<b>"))
     assert "<script>" not in svg and "&lt;script&gt;" in svg and "<b>" not in svg
+
+
+def test_a_flat_series_is_drawn_mid_height_not_on_the_bottom_edge():
+    from decimal import Decimal
+    from gambit.web.charts import HEIGHT, line_chart
+    svg = str(line_chart([("A", Decimal(5), "5"), ("B", Decimal(5), "5")], title="t"))
+    assert f'cy="{HEIGHT - 36}.0"' not in svg and 'cy="75.0"' in svg

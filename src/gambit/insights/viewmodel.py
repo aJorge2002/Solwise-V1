@@ -95,7 +95,7 @@ def _impact(metrics, labels, metric_id: str | None) -> dict[str, object]:
 
 
 def pattern_parts(report: dict[str, object], pattern: Pattern) -> dict[str, object]:
-    """Impact, next action and uncertainty of one rule-based pattern (shared by the report and /areas)."""
+    """Impact, next action and uncertainty of one rule-based pattern (shared by the report and the dashboard)."""
     with currency_context(report_currency(report)):
         metrics = {m["id"]: m for m in report["metrics"]}  # type: ignore[index, union-attr]
         labels = {p["period_id"]: p["label"] for p in report["reporting_periods"]}  # type: ignore[union-attr, index]

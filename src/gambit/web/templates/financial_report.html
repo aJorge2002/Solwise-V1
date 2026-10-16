@@ -49,7 +49,7 @@
   <section class="card check-status check-status-ready report-ready" aria-labelledby="report-ready-title">
     <h2 id="report-ready-title" class="check-status-title">Your financial report is ready</h2>
     <p>We analysed {{ d.span or "your statement" }}.{% if d.findings %} The most important findings are below.{% endif %}{% if d.status != 'complete' %} Some figures could not be calculated; the reasons are under Missing information.{% endif %}</p>
-    {# Two ways in, each saying what it is (tester feedback 2026-10-15: "What we found" and "See your six areas" looked alike) #}
+    {# Two ways in, each saying what it is (tester feedback 2026-10-15: "What we found" and "See your dashboard" looked alike) #}
     <ul class="report-paths" id="report-actions">
       <li><a class="report-path" href="#fin-findings-title"><strong>What we found in this report</strong>
         <span>The findings from this statement, the figures and rows behind each one, and what is missing. Further down this page.</span></a></li>

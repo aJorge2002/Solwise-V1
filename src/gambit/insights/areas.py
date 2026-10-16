@@ -1,4 +1,4 @@
-"""The six-area page (M8): what a saved P&L report and a saved sales upload can say in each of the owner's six areas,
+"""The six areas behind the dashboard (M8): what a saved P&L report and a saved sales upload can say in each of the owner's six areas,
 what they cannot, and which file would answer the rest. Pure: nothing is stored, nothing is sent anywhere.
 
 Every figure comes from a number the engine or the sales overview already calculated, except two small ones (owner
@@ -390,7 +390,7 @@ def build_areas(report: dict[str, object] | None, report_id: str | None, upload:
     findings = _rank(findings)
     shown = findings[:MAX_FINDINGS]
     texts: list[object] = [next_upload]
-    for f in findings:  # every finding: the dashboard's area tabs show more than the top few
+    for f in shown:
         texts += [f.text, f.formula, f.source, f.impact, f.next_action]
     for a in areas:
         texts += [a.title, a.unlock, *a.cannot] + [x for fig in a.figures for x in (fig.label, fig.formula)]

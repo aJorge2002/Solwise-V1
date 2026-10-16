@@ -123,7 +123,9 @@ def register_areas_routes(app: Any, *, auth_on: Callable[[], bool], disabled_pag
         """The old six-areas page now lives on the dashboard; links and bookmarks keep working."""
         if not auth_on():
             return disabled_page()
-        kept = {key: request.args[key] for key in ("tab", "report", "sales") if request.args.get(key)}  # never url_for's own _options
+        kept = {key: request.args[key] for key in ("report", "sales") if request.args.get(key)}  # never url_for's own _options
+        if request.args.get("tab") and dash.tab_for(request.args["tab"]) is not None:  # an unknown old tab falls back to the overview, not a 404
+            kept["tab"] = request.args["tab"]
         return redirect(url_for("dashboard", **kept))
 
     @app.get("/dashboard", endpoint="dashboard")

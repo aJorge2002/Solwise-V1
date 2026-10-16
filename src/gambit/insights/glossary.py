@@ -1,4 +1,4 @@
-"""Plain-English explanations of the terms on the financial report and the six-area page (V1 2A, 2026-10-12).
+"""Plain-English explanations of the terms on the financial report and the dashboard (V1 2A, 2026-10-12).
 
 Fixed written text: no AI, no network, no figures. Each term is a label those pages actually show (a summary card, a
 calculation row, a known figure or an area figure); a label is matched to the longest term it starts with, so
@@ -36,7 +36,7 @@ GLOSSARY: dict[str, str] = {
     "Expense category change": "How much one expense group went up or down between two periods, in money.",
     "Period comparability": "Whether two periods can fairly sit side by side: the same kind of period, the same accounting basis (cash or accrual) and no overlap. Solwise never stretches a period to make it fit.",
     "Reconciliation check": "Solwise adding up the lines in your file to see whether they match the total your file states, down to the cent.",
-    # the six-area page
+    # the dashboard
     "Marketing spend": "All the marketing and advertising lines in your profit and loss added together.",
     "Net sales": "What you sold according to your sales file, after refunds. Discounts are already off, and tax and tips are not counted.",
     "Discounts": "Money taken off the price when the sale happened. Net sales already has it taken off.",
