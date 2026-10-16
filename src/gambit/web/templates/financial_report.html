@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% set status_text = {'complete': 'Complete', 'partial': 'Partial: some figures could not be calculated'} %}
 {% block title %}{{ d.business_label if d.business_label != 'Unnamed business' else 'Financial analysis' }} &middot; Solwise{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}?v=20261016">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
 {% import "_glossary.html" as gl %}
 
 {% macro delete_form(scope, label, help) %}

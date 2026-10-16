@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Sales overview &middot; Solwise{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}?v=20261016">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
 
 {% macro evidence(rows, total) %}<details class="fin-evidence"><summary>How calculated</summary>{{ caller() }}<p class="quiet">From rows {{ rows|join(", ") }}{% if total > rows|length %} ({{ rows|length }} of {{ total }} rows shown){% endif %} of your file.</p></details>{% endmacro %}
 
