@@ -140,3 +140,60 @@
 .check-back { display: inline-flex; align-items: center; min-height: 44px; margin-top: var(--s2); }
 .check-back-row { margin: var(--s2) 0 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s3); }
 .check-back-row .quiet { font-size: .85rem; }
+
+/* ==== 2026-10-16 MVP polish: one look for check pages, reports and the six areas (matches Home) ==== */
+.page-head h1 { letter-spacing: -0.02em; }
+.fin-page .card, .fin-page .tile, .fin-page .fin-finding { border-radius: var(--r-lg); }
+.fin-page > .card, .fin-page section > .card, .fin-finding { box-shadow: 0 1px 2px rgba(11, 31, 58, .03), 0 10px 26px -22px rgba(11, 31, 58, .3); }
+
+/* figure tiles: a thin top accent by tone, the number sized to its tile and kept on one line */
+.tiles { gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr)); }
+.tile { container-type: inline-size; padding: var(--s4); border-radius: var(--r-lg);
+  box-shadow: 0 1px 2px rgba(11, 31, 58, .04), 0 8px 24px -18px rgba(11, 31, 58, .25); }
+.tile::before { inset: 0 0 auto 0; width: auto; height: 3px; background: var(--border); }
+.tile.tone-good::before { background: var(--brand-green); }
+.tile .tile-value { font-size: clamp(1.1rem, 12.5cqi, 1.8rem); white-space: nowrap; overflow-wrap: normal; font-variant-numeric: tabular-nums; margin: var(--s1) 0 2px; }
+.tile .tile-note { display: block; margin-top: 2px; }
+
+/* the stepper on a saved report is a quiet trail, not a call to action */
+.stepper li { border-radius: var(--r-pill); }
+
+/* findings: label column muted, the finding itself first and strongest */
+.fin-finding { padding: var(--s4) var(--s5); }
+.fin-finding-text { font-weight: 600; color: var(--text-strong); }
+.fin-parts dt { color: var(--text-subtle); }
+
+/* the six areas: each figure as a label over a large value */
+.areas-grid { gap: var(--s4); }
+.area-card { display: grid; align-content: start; gap: var(--s2); }
+.area-card .fin-finding-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
+.area-title { margin: 0; font-size: var(--t-lg); }
+.area-card.area-ready .area-status { background: var(--accent-soft); color: var(--accent-ink); }
+.area-figures { display: grid; gap: var(--s3); margin: var(--s1) 0 0; }
+.area-figure { display: grid; gap: 2px; padding-top: var(--s3); border-top: 1px solid var(--border-soft); }
+.area-figure:first-child { border-top: 0; padding-top: 0; }
+.area-label, .area-label strong { font-size: var(--t-sm); font-weight: 600; color: var(--text-muted); }
+.area-value { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.015em; color: var(--text-strong); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.area-figure .fin-evidence summary { font-size: var(--t-xs); color: var(--text-muted); }
+.areas-pick { border-radius: var(--r-lg); }
+
+/* check pages: the status card and the questions read as one calm panel */
+.check-status { border-radius: var(--r-lg); }
+.next-card { border-radius: var(--r-lg); }
+@media (max-width: 520px) { .fin-finding { padding: var(--s3) var(--s4); } }
+.check-questions { padding: var(--s4) var(--s5); border-radius: var(--r-lg); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.check-questions .block-title { margin-top: 0; }
+.check-questions .fin-question { border-radius: var(--r-md); }
+.steps-done { margin-top: var(--s2); font-size: var(--t-sm); }
+.steps-done summary { cursor: pointer; color: var(--text-muted); }
+/* every check page: the questions are the one thing to do, so they read as a single highlighted panel */
+.fin-clarify-form:has(fieldset.fin-question), .fin-clarify-form:has(.fin-question) {
+  padding: var(--s4) var(--s5); border: 1px solid var(--accent); border-radius: var(--r-lg); background: var(--surface);
+  box-shadow: 0 0 0 3px var(--accent-soft); }
+.fin-clarify-form .block-title { margin-top: 0; }
+.fin-question { border-radius: var(--r-md); }
+.fin-question label.check { padding: 6px var(--s2); border-radius: var(--r-sm); }
+.fin-question label.check:hover { background: var(--surface-2); }
+.check-status, .check-kind { box-shadow: 0 1px 2px rgba(11, 31, 58, .03), 0 10px 26px -22px rgba(11, 31, 58, .3); }
+.area-figures { padding-left: 0; list-style: none; }
+.privacy-fold summary { cursor: pointer; } .privacy-fold p { margin: var(--s1) 0 0; }

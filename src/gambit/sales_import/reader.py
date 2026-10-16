@@ -438,8 +438,9 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         questions.append(Question("date_order", "Dates such as 03/04/2024 can be read two ways. Which comes first?",
                                   (("MDY", "Month first (March 4)"), ("DMY", "Day first (3 April)"))))
     if negative_rows and options.negatives_are_refunds is None:
-        questions.append(Question("negatives", f"{len(negative_rows)} rows have a negative amount and no refund marker. "
-                                  "What are they?", (("yes", "Refunds"), ("no", "Leave them out"))))
+        one = len(negative_rows) == 1
+        questions.append(Question("negatives", f"{len(negative_rows)} {'row has' if one else 'rows have'} a negative amount and no "
+                                  f"refund marker. {'What is it' if one else 'What are they'}?", (("yes", "Refunds"), ("no", "Leave them out"))))
     if positive_refund_rows and options.positive_refunds_reduce is None:
         questions.append(Question("positive_refunds", f"{len(positive_refund_rows)} refund rows have a positive amount. "
                                   "What are they?",

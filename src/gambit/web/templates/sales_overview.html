@@ -22,17 +22,18 @@
 
   <section aria-labelledby="totals-title">
     <h2 id="totals-title" class="block-title">Totals</h2>
-    <ul class="plain-list fin-findings">
+    {# 2026-10-16: the totals as a grid of figures; each keeps its formula and source rows one click away #}
+    <ul class="plain-list sales-kpis">
       {% for f in o.totals %}
-      <li class="card fin-finding"><strong>{{ f.label }}</strong>: {{ money(f.value) }}
+      <li class="card fin-finding sales-kpi{% if f.figure_id == 'net_sales' %} is-lead{% endif %}"><strong>{{ f.label }}</strong><span class="sr-only">:</span> <span class="sales-kpi-value">{{ money(f.value) }}</span>
         {% call evidence(f.source_rows, f.rows_total) %}<p class="mono">{{ f.formula }}</p>{% endcall %}</li>
       {% endfor %}
       {% if o.repeat_customers %}
-      <li class="card fin-finding"><strong>{{ o.repeat_customers.label }}</strong>: {{ o.repeat_customers.value }}
+      <li class="card fin-finding sales-kpi"><strong>{{ o.repeat_customers.label }}</strong><span class="sr-only">:</span> <span class="sales-kpi-value">{{ o.repeat_customers.value }}</span>
         {% call evidence(o.repeat_customers.source_rows, o.repeat_customers.rows_total) %}<p class="mono">{{ o.repeat_customers.formula }}</p>{% endcall %}</li>
       {% endif %}
       {% if o.no_customer_share %}
-      <li class="card fin-finding"><strong>{{ o.no_customer_share.label }}</strong>: {{ o.no_customer_share.value }}%
+      <li class="card fin-finding sales-kpi"><strong>{{ o.no_customer_share.label }}</strong><span class="sr-only">:</span> <span class="sales-kpi-value">{{ o.no_customer_share.value }}%</span>
         {% call evidence(o.no_customer_share.source_rows, o.no_customer_share.rows_total) %}<p class="mono">{{ o.no_customer_share.formula }}</p>{% endcall %}</li>
       {% endif %}
     </ul>
@@ -40,11 +41,12 @@
   </section>
 
   {% for title, rows in (("Sales by month", o.by_month), ("Top items", o.top_items), ("Top customers", o.top_customers)) %}{% if rows %}
-  <section aria-label="{{ title }}">
+  {% set top = rows|map(attribute="amount")|max %}
+  <section aria-label="{{ title }}" class="sales-ranked">
     <h2 class="block-title">{{ title }}</h2>
-    <div class="fin-table" role="region" aria-label="{{ title }}" tabindex="0">
+    <div class="card fin-table bar-table" role="region" aria-label="{{ title }}" tabindex="0">
       <table>
-        <tbody>{% for r in rows %}<tr><th scope="row">{{ r.label }}</th><td class="num">{{ money(r.amount) }}</td><td class="quiet">{{ r.rows_total }} row{{ "s" if r.rows_total != 1 }}</td></tr>{% endfor %}</tbody>
+        <tbody>{% for r in rows %}<tr><th scope="row">{{ r.label }}</th><td class="bar-cell" aria-hidden="true"><span class="bar" style="--w: {{ ((r.amount / top * 100) if top > 0 and r.amount > 0 else 0)|round(1) }}%"></span></td><td class="num">{{ money(r.amount) }}</td><td class="quiet">{{ r.rows_total }} row{{ "s" if r.rows_total != 1 }}</td></tr>{% endfor %}</tbody>
       </table>
     </div>
   </section>

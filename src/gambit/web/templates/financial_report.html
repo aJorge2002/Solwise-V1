@@ -12,18 +12,40 @@
 {% endmacro %}
 
 {% block content %}
-<section class="page-head">
+<section class="page-head report-head">
   <div class="wrap">
-    <p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">Upload a newer statement</a></p>
+    <p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a> &middot; <a class="plain-link" href="{{ url_for('workspace') }}#upload">Upload a newer statement</a></p>
     <p class="eyebrow">Financial analysis &middot; private to your account &middot; {{ status_text.get(d.status, d.status) }}</p>
-    <h1>{{ d.business_label }}</h1>
-    <p class="lead">Calculated from the file you supplied, using fixed formulas. &ldquo;Verified&rdquo; here means parsed, checked and calculated; it is not audited and does not show that the records are complete. The latest period is {{ d.latest_period or 'not available' }}.</p>
+    <h1>{{ d.business_label if d.business_label != 'Unnamed business' else 'Profit and loss' }}</h1>
+    <p class="lead">{% if d.span %}{{ d.span[:1]|upper }}{{ d.span[1:] }}. {% endif %}The latest period is {{ d.latest_period or 'not available' }}.</p>
   </div>
 </section>
 
-<div class="wrap fin-page">
+<div class="wrap fin-page report-page">
   {% include "_read_strip.html" %}
   {% if business %}<p class="quiet"><a class="plain-link" href="{{ url_for('financials', business_id=business.business_id) }}">&larr; Financial analyses for {{ business.name }}</a> &middot; <a class="plain-link" href="{{ url_for('research_view', business_id=business.business_id) }}">Research page</a> &middot; <a class="plain-link" href="{{ url_for('business_diagnosis', business_id=business.business_id) }}">Business diagnosis</a></p>{% endif %}
+  {% if notice and notice.kind == 'info' %}<div class="alert alert-ok" role="status"><div>{{ notice.message }}</div></div>{% endif %}
+
+  {# 2026-10-16 MVP polish: the figures first; what the report is and where to go next right under them #}
+  <section aria-labelledby="fin-kpi-title">
+    <h2 id="fin-kpi-title" class="block-title">Summary <span class="quiet">{{ d.latest_period }}</span></h2>
+    <div class="kpi-strip fin-kpis">
+      {% for card in d.kpis %}
+      <div class="kpi">
+        <div class="kpi-label">{{ gl.term(card.label) }}</div>
+        {% if card.available %}<div class="kpi-value">{{ card.display }}</div>{% if card.change %}<span class="kpi-sub">{{ card.change }}</span>{% endif %}
+        {% else %}<div class="kpi-missing">Not available</div><span class="kpi-sub">{{ card.reason }}</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+
+  <p class="hint fin-method">Calculated from the file you supplied, using fixed formulas. &ldquo;Verified&rdquo; here means parsed, checked and calculated; it is not audited and does not show that the records are complete.</p>
+  {% if d.status != 'complete' %}
+  <div class="alert alert-warn" role="status"><div><strong>Some figures are not available.</strong> They are shown as &ldquo;Not available&rdquo; with the reason, never as zero. See Missing information below.</div></div>
+  {% endif %}
+
   <section class="card check-status check-status-ready report-ready" aria-labelledby="report-ready-title">
     <h2 id="report-ready-title" class="check-status-title">Your financial report is ready</h2>
     <p>We analysed {{ d.span or "your statement" }}.{% if d.findings %} The most important findings are below.{% endif %}{% if d.status != 'complete' %} Some figures could not be calculated; the reasons are under Missing information.{% endif %}</p>
@@ -39,25 +61,8 @@
       <a class="btn btn-secondary btn-small" href="{{ url_for('workspace') }}">Upload another file</a>
     </div>
   </section>
-  {% if notice and notice.kind == 'info' %}<div class="alert alert-ok" role="status"><div>{{ notice.message }}</div></div>{% endif %}
-  {% if d.status != 'complete' %}
-  <div class="alert alert-warn" role="status"><div><strong>Some figures are not available.</strong> They are shown as &ldquo;Not available&rdquo; with the reason, never as zero. See Missing information below.</div></div>
-  {% endif %}
 
   <p class="quiet fin-units"><span class="tag tag-rule">Reporting units</span> {{ d.units.text }}</p>
-
-  <section aria-labelledby="fin-kpi-title">
-    <h2 id="fin-kpi-title" class="block-title">Summary <span class="quiet">{{ d.latest_period }}</span></h2>
-    <div class="kpi-strip fin-kpis">
-      {% for card in d.kpis %}
-      <div class="kpi">
-        <div class="kpi-label">{{ gl.term(card.label) }}</div>
-        {% if card.available %}<div class="kpi-value">{{ card.display }}</div>{% if card.change %}<span class="kpi-sub">{{ card.change }}</span>{% endif %}
-        {% else %}<div class="kpi-missing">Not available</div><span class="kpi-sub">{{ card.reason }}</span>{% endif %}
-      </div>
-      {% endfor %}
-    </div>
-  </section>
 
   {% include "_chat_panel.html" %}
 

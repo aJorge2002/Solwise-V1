@@ -41,7 +41,7 @@
     </div>
     <button class="btn btn-secondary btn-small" type="submit">Show</button>
     <p class="hint">
-      {% if chosen_report %}Using <a class="plain-link" href="{{ url_for('financial_report', report_id=chosen_report.report_id) }}">your profit and loss report ({{ chosen_report.business_label or 'Unnamed business' }})</a>{% else %}No profit and loss chosen{% endif %}
+      {% if chosen_report %}Using <a class="plain-link" href="{{ url_for('financial_report', report_id=chosen_report.report_id) }}">your profit and loss report ({{ (chosen_report.business_label if chosen_report.business_label != 'Unnamed business' else '') or 'saved ' ~ chosen_report.created_at[:10] }})</a>{% else %}No profit and loss chosen{% endif %}
       &middot;
       {% if chosen_upload %}<a class="plain-link" href="{{ url_for('sales_overview', sales_id=chosen_upload.upload_id) }}">your sales file ({{ chosen_upload.date_from }} to {{ chosen_upload.date_to }})</a>{% else %}no sales file chosen{% endif %}.
     </p>
@@ -81,7 +81,7 @@
         {% if a.figures %}
         <ul class="plain-list area-figures">
           {% for f in a.figures %}
-          <li>{% if glossary(f.label) %}{{ gl.term(f.label) }}{% else %}<strong>{{ f.label }}</strong>{% endif %}: {{ f.value }}{{ how(f.formula, f.source) }}</li>
+          <li class="area-figure"><span class="area-label">{% if glossary(f.label) %}{{ gl.term(f.label) }}{% else %}<strong>{{ f.label }}</strong>{% endif %}</span><span class="sr-only">: </span><span class="area-value">{{ f.value }}</span>{{ how(f.formula, f.source) }}</li>
           {% endfor %}
         </ul>
         {% endif %}

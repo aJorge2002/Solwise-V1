@@ -9,6 +9,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from gambit.web.home_glance import date_text, month_span
+
 KIND_NAMES = {"pl": "Profit and loss", "sales": "Sales", "balance": "Balance sheet", "pdf": "PDF", "pipeline": "Sales pipeline",
               "targets": "Targets and commission", "cashflow": "Cash flow"}
 GENERIC_LABELS = {"", "Unnamed business", "Untitled analysis"}
@@ -42,7 +44,11 @@ def _get(item: Any, key: str) -> Any:
 
 def _title(label: str | None, kind: str, when: str) -> str:
     text = (label or "").strip()
-    return text if text not in GENERIC_LABELS else f"{KIND_NAMES.get(kind, kind)} from {when}"
+    if text.casefold() == "standard sales":   # a layout's internal name, not something the owner wrote
+        text = "Sales export"
+    if text in GENERIC_LABELS:
+        return f"{KIND_NAMES.get(kind, kind)} · saved {date_text(when)}"
+    return text[:1].upper() + text[1:]
 
 
 def _held_rows(held: list[Any], link: Callable[..., str], seconds_left: Callable[[Any], int]) -> list[FileRow]:
@@ -65,21 +71,21 @@ def _saved_rows(reports: list[Any], sales: list[Any], balance: list[Any], docs: 
     saved: list[tuple[str, FileRow]] = []
     for r in reports:
         when = r.created_at[:10]
-        saved.append((r.created_at, FileRow(_title(r.business_label, "pl", when), "Profit and loss", "Saved", "good", when, "",
+        saved.append((r.created_at, FileRow(_title(r.business_label, "pl", when), "Profit and loss", "Saved", "good", date_text(when), "",
                                             link("financial_report", report_id=r.report_id), "Open report")))
     for u in sales:
         when = u.created_at[:10]
-        saved.append((u.created_at, FileRow(_title(u.layout_label, "sales", when), "Sales", "Saved", "good", when,
-                                            f"{u.date_from} to {u.date_to}, {u.rows_read} rows", link("sales_overview", sales_id=u.upload_id), "Open report")))
+        saved.append((u.created_at, FileRow(_title(u.layout_label, "sales", when), "Sales", "Saved", "good", date_text(when),
+                                            f"{month_span(str(u.date_from)[:7], str(u.date_to)[:7])} · {u.rows_read:,} rows", link("sales_overview", sales_id=u.upload_id), "Open report")))
     for b in balance:
         created = _get(b, "created_at")
         when = created[:10]
-        saved.append((created, FileRow(_title(_get(b, "label"), "balance", when), "Balance sheet", "Saved", "good", when, "",
+        saved.append((created, FileRow(_title(_get(b, "label"), "balance", when), "Balance sheet", "Saved", "good", date_text(when), "",
                                        link("financial_balance_report", report_id=_get(b, "report_id")), "Open report")))
     for d in docs:
         created, kind = _get(d, "created_at"), _get(d, "kind")
         when = created[:10]
-        saved.append((created, FileRow(_title(_get(d, "label"), kind, when), KIND_NAMES.get(kind, kind), "Saved", "good", when, "",
+        saved.append((created, FileRow(_title(_get(d, "label"), kind, when), KIND_NAMES.get(kind, kind), "Saved", "good", date_text(when), "",
                                        link("financial_document_report", doc_id=_get(d, "doc_id")), "Open report")))
     return [row for _, row in sorted(saved, key=lambda item: item[0], reverse=True)]
 
@@ -93,7 +99,7 @@ def build_home(*, reports: list[Any], sales: list[Any], balance: list[Any], docs
         step, nxt = 1, {"title": f"Finish checking {pending[0].title}", "text": "You started this file and it is waiting for you. Check how Solwise read it, then save it. "
                         + pending[0].detail + ".", "button": "Continue", "url": pending[0].url}
     elif not saved:
-        step, nxt = 0, {"title": "Upload your first file", "text": "Start with a profit and loss or a sales export (CSV, Excel or a text PDF). You can inspect how Solwise read each file and change the reading.",
+        step, nxt = 0, {"title": "Upload your first file", "text": "Most owners start with a profit and loss or a sales export, straight from their accounting or sales system. Solwise does the rest.",
                         "button": "Choose a file", "url": "#upload"}
     elif "sales" not in have:
         step, nxt = 3, {"title": "Add a sales export to unlock more", "text": "A sales export (one row per sale, with dates and customer names) adds customer retention and demand, and goes deeper on revenue and pricing.",

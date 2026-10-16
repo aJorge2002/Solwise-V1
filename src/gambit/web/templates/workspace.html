@@ -3,15 +3,17 @@
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}">{% endblock %}
 
 {% block content %}
-<section class="page-head">
+{# 2026-10-16 MVP polish: a new account sees one thing (the drop zone); a returning one sees its business first (the
+   glance), then its files. Every figure comes from a saved report; nothing on this page is calculated here. #}
+<section class="page-head home-head">
   <div class="wrap">
     <p class="eyebrow">Home</p>
     <h1>{% if home and not home.empty %}Welcome back{% else %}Welcome to Solwise{% endif %}</h1>
-    <p class="lead">Here is where you are and what to do next. {% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Solwise never saves a file until you have checked how it was read.{% endif %}</p>
+    <p class="lead">{% if home and not home.empty %}Here is your business, from the files you gave Solwise.{% else %}Drop in a profit and loss, a sales export or a balance sheet. Solwise reads it, checks the arithmetic and shows you what it says.{% endif %}{% if not auto_save_on %} Solwise never saves a file until you have checked how it was read.{% endif %}</p>
   </div>
 </section>
 
-<div class="wrap home">
+<div class="wrap home{% if home and home.empty %} is-empty{% endif %}">
   {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
   {% include "_upload_problem.html" %}
 
@@ -19,29 +21,58 @@
   <div class="card signals"><p>Uploading needs sign-in, and accounts are not set up on this computer.</p></div>
   {% else %}
 
-  <ol class="home-steps" aria-label="Your progress">
-    {% for s in home.steps %}<li class="home-step is-{{ s.state }}"{% if s.state == 'current' %} aria-current="step"{% endif %}><span class="home-step-n">{% if s.state == 'done' %}&#10003;{% else %}{{ loop.index }}{% endif %}</span><span>{{ s.label }}</span></li>{% endfor %}
-  </ol>
-
-  <section class="home-next" aria-labelledby="next-title">
-    <p class="home-next-label">Your next step</p>
-    <h2 id="next-title">{{ home.next.title }}</h2>
-    <p>{{ home.next.text }}</p>
-    <a class="btn" href="{{ home.next.url }}">{{ home.next.button }}</a>
+  {% if home.glance %}
+  <section class="glance" aria-labelledby="glance-title">
+    <h2 id="glance-title" class="block-title">Your business at a glance</h2>
+    <div class="glance-grid">
+      {% for t in home.glance %}
+      <a class="glance-tile kind-{{ t.kind }}{% if t.tone %} tone-{{ t.tone }}{% endif %}" href="{{ t.url }}">
+        <span class="glance-label">{{ t.label }}</span>
+        <span class="glance-value">{{ t.value }}</span>
+        {% if t.bars %}<span class="glance-bars" aria-hidden="true">{% for h in t.bars %}<span style="--h: {{ [h, 4]|max }}%"></span>{% endfor %}</span>{% endif %}
+        <span class="glance-note">{{ t.note }}</span>
+      </a>
+      {% endfor %}
+    </div>
   </section>
+  {% endif %}
 
-  <div class="home-grid">
+  {% if home.empty %}
+  <section class="home-start" aria-labelledby="next-title">
+    <div class="home-start-copy">
+      <p class="home-next-label">Your next step</p>
+      <h2 id="next-title">{{ home.next.title }}</h2>
+      <p>{{ home.next.text }}</p>
+      <ol class="home-how" aria-label="How it works">
+        <li><span>1</span><div><strong>Drop a file</strong> straight from QuickBooks, Xero, Shopify, Square or a spreadsheet.</div></li>
+        <li><span>2</span><div><strong>Solwise reads it</strong> and proves the columns against the file's own totals.</div></li>
+        <li><span>3</span><div><strong>See your report</strong>, with every figure traced to the rows behind it.</div></li>
+      </ol>
+    </div>
     <div id="upload" class="home-upload">
       {% with return_to="dashboard", business=None %}{% include "_upload_card.html" %}{% endwith %}
     </div>
+  </section>
+  {% else %}
+  <section class="home-next" aria-labelledby="next-title">
+    <div>
+      <p class="home-next-label">Your next step</p>
+      <h2 id="next-title">{{ home.next.title }}</h2>
+      <p>{{ home.next.text }}</p>
+    </div>
+    <a class="btn" href="{{ home.next.url }}">{{ home.next.button }}</a>
+  </section>
+  {% endif %}
 
+  <div class="home-grid{% if home.empty %} is-empty{% endif %}">
     <section class="card signals home-files" aria-labelledby="files-title">
-      <h2 id="files-title" class="block-title">Your files</h2>
+      <h2 id="files-title" class="block-title">Your files{% if home.files %} <span class="quiet">&middot; {{ home.files|length }}</span>{% endif %}</h2>
       {% if home.files %}
       <ul class="file-list">
         {% for f in home.files[:8] %}
         <li class="file-row tone-{{ f.tone }}">
-          <div class="file-main"><strong>{{ f.title }}</strong>
+          <span class="file-badge" aria-hidden="true">{{ f.kind[:1] }}</span>
+          <div class="file-main"><strong class="file-title">{{ f.title }}</strong>
             <span class="quiet">{{ f.kind }} &middot; {{ f.when }}{% if f.detail %} &middot; {{ f.detail }}{% endif %}</span></div>
           <span class="status-pill {{ 'is-ok' if f.tone == 'good' else 'is-warn' }}">{{ f.status }}</span>
           <a class="btn btn-secondary btn-small" href="{{ f.url }}">{{ f.action }}</a>
@@ -52,14 +83,27 @@
       <p class="empty-state"><strong>Nothing here yet.</strong> When you upload a file it appears here, and you can come back to it any time.</p>
       {% endif %}
     </section>
+
+    {% if not home.empty %}
+    <div id="upload" class="home-upload">
+      {% with return_to="dashboard", business=None, compact=True, upload_title="Add more files" %}{% include "_upload_card.html" %}{% endwith %}
+    </div>
+    {% endif %}
   </div>
 
-  <section aria-labelledby="areas-title">
+  {% set area_icons = {
+  "retention": '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  "revenue": '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+  "marketing": '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  "efficiency": '<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  "demand": '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  "pricing": '<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/>'} %}
+<section aria-labelledby="areas-title">
     <h2 id="areas-title" class="block-title">Your six areas <span class="quiet">&middot; {{ home.ready_areas }} of 6 have something to show</span></h2>
     <div class="area-tiles">
       {% for a in home.areas %}
-      <a class="area-tile tone-{{ a.tone }}" href="{{ url_for('areas') }}">
-        <span class="status-pill {{ 'is-ok' if a.status == 'Ready' else 'is-warn' }}">{{ a.status }}</span>
+      <a class="area-tile tone-{{ a.tone }} area-{{ a.key }}" href="{{ url_for('areas') }}">
+        <span class="area-top"><span class="area-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ area_icons[a.key]|safe }}</svg></span><span class="status-pill {{ 'is-ok' if a.status == 'Ready' else 'is-quiet' if a.status == 'Needs a file' else 'is-warn' }}">{{ a.status }}</span></span>
         <strong>{{ a.name }}</strong>
         <span class="quiet">{{ a.shows }}</span>
         {% if a.more %}<span class="area-more">{{ a.more }}</span>{% endif %}
@@ -67,12 +111,12 @@
     </div>
   </section>
 
-  <section class="card signals home-help" aria-labelledby="help-title">
+  <section class="home-help" aria-labelledby="help-title">
     <h2 id="help-title" class="block-title">Not sure what to do?</h2>
-    <ul class="plain-list">
-      <li><a class="plain-link" href="{{ url_for('accepted_files') }}">What files can I upload?</a> The file types Solwise reads, with what each needs.</li>
-      <li><a class="plain-link" href="{{ url_for('financials_template') }}">Download the profit and loss template</a> and copy your numbers into it.</li>
-      <li>Stuck on a file? Open it from your list and press <strong>Ask for help</strong>: Solwise explains what is stopping it in plain words.</li>
+    <ul class="help-links">
+      <li><a class="plain-link" href="{{ url_for('accepted_files') }}">What files can I upload?</a><span class="quiet">The file types Solwise reads, with what each needs.</span></li>
+      <li><a class="plain-link" href="{{ url_for('financials_template') }}">Download the profit and loss template</a><span class="quiet">Copy your numbers into it.</span></li>
+      <li><strong>Stuck on a file?</strong><span class="quiet">Open it from your list and press <strong>Ask for help</strong>: Solwise explains what is stopping it in plain words.</span></li>
     </ul>
   </section>
   {% endif %}

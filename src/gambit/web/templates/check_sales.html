@@ -17,7 +17,7 @@
     <h1>Check your data</h1>
     {% set step = 2 %}{% include "_stepper.html" %}
     <p class="lead">This is how Solwise read {{ record.filename or "your file" }}. {% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Nothing is saved until you choose &ldquo;Looks right, analyse&rdquo;.{% endif %}</p>
-    <p class="hint">Customer names stay in your account only and you can delete them. Emails, phone numbers, addresses and card digits are dropped when you upload. No names or other text from your file are sent to AI.</p>
+    <details class="hint privacy-fold"><summary>How your customers' details are handled</summary><p>Customer names stay in your account only and you can delete them. Emails, phone numbers, addresses and card digits are dropped when you upload. No names or other text from your file are sent to AI.</p></details>
   </div>
 </section>
 
@@ -28,11 +28,44 @@
   {% if not can_analyse %}
   <div class="next-card" role="status"><span class="next-icon" aria-hidden="true"><span>!</span></span>
     <div><strong>{{ steps[:-1]|rejectattr("done")|list|length }} step{{ "s" if steps[:-1]|rejectattr("done")|list|length != 1 }} left before you can analyse, in this order</strong>
-    <ol class="plain-list">{% for s in steps[:-1] %}<li>{% if s.done %}<span aria-hidden="true">&#10003;</span> <span class="quiet">Done: {{ s.label }}</span>{% else %}<a class="plain-link" href="{{ s.href }}">{{ s.label }}</a>{% endif %}</li>{% endfor %}</ol></div></div>
+    <ol class="plain-list">{% for s in steps[:-1] if not s.done %}<li><a class="plain-link" href="{{ s.href }}">{{ s.label }}</a></li>{% endfor %}</ol>
+    {% set done_steps = steps[:-1]|selectattr("done")|list %}{% if done_steps %}<details class="steps-done"><summary>{{ done_steps|length }} already done</summary><ol class="plain-list">{% for s in done_steps %}<li><span aria-hidden="true">&#10003;</span> <span class="quiet">Done: {{ s.label }}</span></li>{% endfor %}</ol></details>{% endif %}</div></div>
   {% else %}
   <div class="next-card is-ready" role="status"><span class="next-icon" aria-hidden="true"><span>&#10003;</span></span>
     <div><strong>Your sales file was read</strong><p>You can run the optional second check below, or press &ldquo;Looks right, analyse&rdquo;: it then says &ldquo;Python check only&rdquo;.</p></div></div>
   {% endif %}
+
+  {# 2026-10-16: the questions come straight after the status card, before the summary and the column table #}
+  <form class="fin-clarify-form card signals check-questions" method="post" action="{{ url_for('financial_check_answers', upload_id=record.upload_id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <section aria-labelledby="sales-questions-title">
+      <h2 id="sales-questions-title" class="block-title">{% if questions or overlaps %}Questions{% else %}Your answers{% endif %}</h2>
+      <p><label for="sales-currency">Amounts are in</label>
+        <select id="sales-currency" name="currency">{% for code, name in currency_choices.items() %}<option value="{{ code }}"{% if code == record.currency %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+        <span class="hint">Never converted.</span></p>
+      {% for q in questions %}
+      <fieldset class="fin-consent fin-question">
+        <legend>{{ q.prompt }} <span class="quiet">({{ "required" if q.blocking else "optional" }})</span></legend>
+        {% if q.examples %}<p class="hint">Found in your file: {{ q.examples|join(", ") }}</p>{% endif %}
+        {% if q.question_id == "period" %}
+        <label for="period-start">From</label><input type="date" id="period-start" name="ans:period_start">
+        <label for="period-end">To</label><input type="date" id="period-end" name="ans:period_end">
+        {% else %}
+        {% for value, label in q.options %}<label class="check"><input type="radio" name="ans:{{ q.question_id }}" value="{{ value }}"{% if q.blocking %} aria-required="true"{% endif %}> <span>{{ label }}</span></label>
+        {% endfor %}
+        {% endif %}
+      </fieldset>
+      {% endfor %}
+      {% if overlaps %}
+      <fieldset class="fin-consent fin-question">
+        <legend>The dates in this file overlap an upload you saved earlier ({% for u in overlaps %}{{ u.date_from }} to {{ u.date_to }}, saved {{ u.created_at[:10] }}{{ "; " if not loop.last }}{% endfor %}). What should happen? <span class="quiet">(required)</span></legend>
+        {% for value, label in overlap_options %}<label class="check"><input type="radio" name="ans:overlap" value="{{ value }}"{% if record.overlap_choice == value %} checked{% endif %}> <span>{{ label }}</span></label>
+        {% endfor %}
+      </fieldset>
+      {% endif %}
+      <p><button class="btn btn-secondary" type="submit">Save answers</button></p>
+    </section>
+  </form>
 
   <section class="card signals" aria-labelledby="sales-summary-title">
     <h2 id="sales-summary-title" class="block-title">Summary</h2>
@@ -100,36 +133,6 @@
   </section>
   {% endif %}
 
-  <form class="fin-clarify-form" method="post" action="{{ url_for('financial_check_answers', upload_id=record.upload_id) }}">
-    <input type="hidden" name="csrf" value="{{ csrf_token }}">
-    <section aria-labelledby="sales-questions-title">
-      <h2 id="sales-questions-title" class="block-title">{% if questions or overlaps %}Questions{% else %}Your answers{% endif %}</h2>
-      <p><label for="sales-currency">Amounts are in</label>
-        <select id="sales-currency" name="currency">{% for code, name in currency_choices.items() %}<option value="{{ code }}"{% if code == record.currency %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
-        <span class="hint">Never converted.</span></p>
-      {% for q in questions %}
-      <fieldset class="fin-consent fin-question">
-        <legend>{{ q.prompt }} <span class="quiet">({{ "required" if q.blocking else "optional" }})</span></legend>
-        {% if q.examples %}<p class="hint">Found in your file: {{ q.examples|join(", ") }}</p>{% endif %}
-        {% if q.question_id == "period" %}
-        <label for="period-start">From</label><input type="date" id="period-start" name="ans:period_start">
-        <label for="period-end">To</label><input type="date" id="period-end" name="ans:period_end">
-        {% else %}
-        {% for value, label in q.options %}<label class="check"><input type="radio" name="ans:{{ q.question_id }}" value="{{ value }}"{% if q.blocking %} aria-required="true"{% endif %}> <span>{{ label }}</span></label>
-        {% endfor %}
-        {% endif %}
-      </fieldset>
-      {% endfor %}
-      {% if overlaps %}
-      <fieldset class="fin-consent fin-question">
-        <legend>The dates in this file overlap an upload you saved earlier ({% for u in overlaps %}{{ u.date_from }} to {{ u.date_to }}, saved {{ u.created_at[:10] }}{{ "; " if not loop.last }}{% endfor %}). What should happen? <span class="quiet">(required)</span></legend>
-        {% for value, label in overlap_options %}<label class="check"><input type="radio" name="ans:overlap" value="{{ value }}"{% if record.overlap_choice == value %} checked{% endif %}> <span>{{ label }}</span></label>
-        {% endfor %}
-      </fieldset>
-      {% endif %}
-      <p><button class="btn btn-secondary" type="submit">Save answers</button></p>
-    </section>
-  </form>
 
 
 

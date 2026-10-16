@@ -220,6 +220,40 @@
     document.querySelectorAll('.ws-section').forEach(function (section) { observer.observe(section); });
   }
 
+  // 2026-10-16: the upload drop zone. Dropping or choosing files names them and, when Solwise saves on its own, sends them
+  // straight away (the submit button stays for forms without data-auto-submit and when scripts are off).
+  document.querySelectorAll('[data-dropzone]').forEach(function (form) {
+    var zone = form.querySelector('.dropzone');
+    var input = form.querySelector('input[type="file"]');
+    var chosen = form.querySelector('[data-dropzone-chosen]');
+    if (!zone || !input) { return; }
+    form.classList.add('is-enhanced');
+    var send = function () {
+      var files = Array.prototype.map.call(input.files || [], function (f) { return f.name; });
+      if (!files.length) { return; }
+      if (chosen) { chosen.textContent = files.length === 1 ? files[0] : files.length + ' files: ' + files.join(', '); }
+      if (form.hasAttribute('data-auto-submit')) {
+        zone.classList.add('is-sending');
+        if (chosen) { chosen.textContent = 'Reading ' + chosen.textContent + '…'; }
+        if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }
+      }
+    };
+    ['dragenter', 'dragover'].forEach(function (name) {
+      zone.addEventListener(name, function (event) { event.preventDefault(); zone.classList.add('is-over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (name) {
+      zone.addEventListener(name, function () { zone.classList.remove('is-over'); });
+    });
+    zone.addEventListener('drop', function (event) {
+      event.preventDefault();
+      if (event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length) {
+        input.files = event.dataTransfer.files;
+        send();
+      }
+    });
+    input.addEventListener('change', send);
+  });
+
   // A busy state for long-running forms, so a slow request is not sent twice.
   document.querySelectorAll('[data-busy-form]').forEach(function (form) {
     form.addEventListener('submit', function () {

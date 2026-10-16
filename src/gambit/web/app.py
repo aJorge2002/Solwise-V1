@@ -63,6 +63,10 @@ from gambit.web.help_flow import register_help_routes
 from gambit.web import sol_limits
 from gambit.web.sol_routes import register_sol_routes
 from gambit.web.home_page import build_home
+from gambit.web import home_glance
+from gambit.insights.patterns import notable_patterns
+from gambit.insights.sales_overview import build_overview
+from gambit.insights.viewmodel import build_dashboard
 from gambit.web import apple_story, financials, onboarding, welcome
 from gambit.web.diagnosis import register_diagnosis_routes
 from gambit.sales_store import SalesStore
@@ -1690,6 +1694,12 @@ def create_app(
             recent_docs = documents_store().list_reports(user.id)[:6]
             prefill = next((r.business_label for r in recent if r.business_label and r.business_label != "Unnamed business"), "")
             home = home_for(user.id)
+            if not home["empty"]:   # 2026-10-16: lead with the owner's headline figures
+                home["glance"] = home_glance.collect(
+                    user.id, sales=sales_store(), lines=lambda o, i: sales_store().lines(o, i), overview=build_overview,
+                    sales_currency=sales_flow.upload_currency, books=books_service(),
+                    dashboard=lambda report: build_dashboard(report, notable_patterns(report)), balance=balance_store(),
+                    docs=documents_store(), link=lambda endpoint, **values: url_for(endpoint, **values))
         html = render_template(
             "workspace.html", page="workspace", home=home, recent=recent, recent_sales=recent_sales, recent_balance=recent_balance, recent_docs=recent_docs, prefill=prefill, problem=problem,
             notice=session.pop("dash_notice", None) if state.auth_on else None,
