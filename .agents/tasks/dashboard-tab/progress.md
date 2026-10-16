@@ -11,6 +11,8 @@
 After each plan step: tick it below, change NEXT, add one line to the log (date, who, what, test result). Update BEFORE starting the next step, so a cut-off at any second loses at most one step.
 
 ## NEXT
+2026-10-16 evening: re-review fixes pushed as 9bcd171; solwise.org on 9bcd171. Next is the owner's pick (stock browser pass; new tabs).
+
 Nothing. Review fixes 1-3 committed (see git log). Findings 4-7 left on purpose (owner). Pushed 17ffe4f to both Solwise-V2 (backup, tracked) and Solwise-V1 (origin). solwise.org restarted on 17ffe4f (owner said yes); app runs in a Terminal-panel tab.
 
 ## Steps
