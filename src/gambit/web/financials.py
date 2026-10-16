@@ -29,11 +29,12 @@ import secrets
 import logging
 import re
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from flask import Response, abort, g, make_response, redirect, render_template, request, session, url_for
 
+from gambit.assumptions import units_assumption
 from gambit.books.csv_reader import Limits as EngineLimits
 from gambit.books_import import ImportLimits, ImportOptions, ImportResult, ImportStatus, import_statement, options_with_answers
 from gambit.books_import.contracts import IGNORE, OVERRIDE_VALUES
@@ -48,7 +49,7 @@ from gambit.sales_import.reader import file_currencies
 from gambit.web.owner_refs import saved_owner_refs
 from gambit.research import groq
 from gambit.spreadsheet import xlsx
-from gambit.web import sales_flow
+from gambit.web import sales_flow, sheet_pick
 from gambit.web.check_view import CURRENCY_CHOICES, blockers, build_check_view, declared_units
 from gambit.web.cleaned_data import csv_bytes, sales_data, statement_data, xlsx_bytes
 from gambit.web.held_uploads import HeldUpload, HeldUploads, HeldUploadsFull
@@ -122,26 +123,26 @@ EXCEL_MESSAGE = (
 ODS_MESSAGE = "OpenDocument spreadsheets (.ods) are not supported. Save the sheet as .xlsx or CSV UTF-8 and upload that."
 
 
-def read_spreadsheet(filename: str, raw: bytes) -> tuple[bytes, bytes | None, tuple[tuple[str, bool], ...], int, str | None]:
-    """M11: (data as CSV bytes, the workbook or None, its sheets, the sheet read, a refusal or None). A CSV passes through
-    unchanged; an .xlsx (decided from the bytes) becomes its first visible sheet as CSV."""
+def read_spreadsheet(filename: str, raw: bytes) -> tuple[bytes, bytes | None, tuple[tuple[str, bool], ...], int, str | None, tuple[int, ...]]:
+    """M11: (data as CSV bytes, the workbook or None, its sheets, the sheet read, a refusal or None, other sheets). A CSV
+    passes through unchanged; an .xlsx (decided from the bytes) becomes its best data sheet as CSV (a sheet is scored by
+    what can be read from it, not by its position); other data sheets of another kind are listed."""
     name = (filename or "").lower()
     if name.endswith(".ods"):
-        return raw, None, (), 0, ODS_MESSAGE
+        return raw, None, (), 0, ODS_MESSAGE, ()
     if name.endswith(".xls") or raw.startswith(b"\xd0\xcf\x11\xe0"):
-        return raw, None, (), 0, EXCEL_MESSAGE
+        return raw, None, (), 0, EXCEL_MESSAGE, ()
     if not (name.endswith((".xlsx", ".xlsm")) or raw.startswith(b"PK\x03\x04")):
-        return raw, None, (), 0, None
+        return raw, None, (), 0, None, ()
     try:
         sheets = tuple(xlsx.sheet_names(raw))
         visible = [i for i, (_n, hidden) in enumerate(sheets) if not hidden] or [0]
-        for index in visible:  # the first visible sheet that reads as a sales file or a profit and loss
-            data = xlsx.sheet_to_csv(raw, index)
-            if sales_flow.is_sales_file(data) or import_statement(data, ImportOptions(currency=stated_currency(data))).status                     is not ImportStatus.REJECTED:
-                return data, raw, sheets, index, None
-        return xlsx.sheet_to_csv(raw, visible[0]), raw, sheets, visible[0], None
+        csvs = {i: xlsx.sheet_to_csv(raw, i) for i in visible}
+        today = date.today()
+        best, extra = sheet_pick.pick_sheets([(i, sheet_pick.score_sheet(csvs[i], today)) for i in visible])
+        return csvs[best], raw, sheets, best, None, extra
     except xlsx.XlsxError as error:
-        return raw, None, (), 0, error.message
+        return raw, None, (), 0, error.message, ()
 
 _TEMPLATE_PERIODS = (
     ("2023-01-01", "2023-12-31", ("120000.00", "0.00", "46000.00", "21000.00", "14500.00", "6000.00", "0.00", "0.00", "7500.00")),
@@ -328,6 +329,11 @@ def _import_problem(result: ImportResult) -> dict[str, Any]:
         "issues": rows,
         "message": "Fix the problems below and upload again. Solwise does not guess or fill in values.",
     }
+
+
+def _auto_on(env: Any) -> bool:
+    """2026-10-15: zero-input import is on unless GAMBIT_AUTO_SAVE=off (Task 8 replaces this with the full switch)."""
+    return str(env.get("GAMBIT_AUTO_SAVE", "on")).strip().lower() != "off"
 
 
 def register_financial_routes(
@@ -548,7 +554,7 @@ def register_financial_routes(
                     return None, {"title": "Please try again shortly", "message": MSG_FULL}, 503
                 pdf.hold(user.id, record.upload_id, pdf_text)
                 return record, None, 0
-            data, workbook, sheets, sheet_index, refusal = read_spreadsheet(upload.filename, raw)
+            data, workbook, sheets, sheet_index, refusal, extra_sheets = read_spreadsheet(upload.filename, raw)
             if refusal:
                 return None, {"title": "This file was not accepted", "message": refusal}, 400
             csv_name = upload.filename if workbook is None else "sheet.csv"
@@ -612,6 +618,10 @@ def register_financial_routes(
             elif kind == "pl" and (declared := declared_units(first_look)) in UNIT_CHOICES.values():
                 # step 18: the file states its own units ("USD actual dollars", "in thousands"): used, not asked
                 held().update(user.id, record.upload_id, unit_scale=declared, answers={}, category_changes={})
+            elif kind == "pl" and _auto_on(environ()):   # 2026-10-15: not stated -> whole units, shown on the report (never asked)
+                held().update(user.id, record.upload_id, unit_scale=1, answers={}, category_changes={})
+                held().update_fields(user.id, record.upload_id, assumptions=(
+                    units_assumption(1, "the file does not say thousands or millions"),))
             return record, None, 0
 
 

@@ -58,10 +58,11 @@ def test_sage_signals_thousands_decimal_comma_basis_not_recorded():
     assert s.dates == ("2026-09-30", "2025-12-31")  # 30/09/2026 is day-first because 30 > 12
 
 
-def test_unstated_units_and_currency_are_asked_then_answered():
+def test_unstated_currency_is_asked_and_units_default_to_an_assumption():
     text = csv("Balance Sheet\nAs at 30 September 2026\nAccount,30 Sep 2026\nASSETS\nCurrent Assets\nCash,100\nTotal Current Assets,100\n")
     s = read_statement(text)
-    assert {q.id for q in s.questions} == {"units", "currency"}
+    assert {q.id for q in s.questions} == {"currency"}
+    assert [a.id for a in s.assumptions] == ["units"] and s.unit_scale == 1
     s = read_statement(text, BalanceOptions(unit_scale=1, currency="USD"))
     assert not s.questions and (s.unit_scale, s.currency) == (1, "USD")
 

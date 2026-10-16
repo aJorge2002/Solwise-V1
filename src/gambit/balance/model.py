@@ -6,6 +6,8 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Mapping
 
+from gambit.assumptions import Assumption
+
 SECTIONS = ("current_asset", "non_current_asset", "current_liability", "non_current_liability", "equity")
 SECTION_LABELS = {
     "current_asset": "current assets",
@@ -100,6 +102,7 @@ class Statement:
     issues: tuple[Issue, ...]
     questions: tuple[Question, ...]
     optional_questions: tuple[Question, ...] = ()   # never block saving; the report is the same without an answer
+    assumptions: tuple[Assumption, ...] = ()        # 2026-10-15: defaults used because the file did not say
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,3 +156,4 @@ class BalanceResult:
     changes: tuple[Change, ...] = ()
     reject_reason: str | None = None
     optional_questions: tuple[Question, ...] = ()
+    assumptions: tuple[Assumption, ...] = ()

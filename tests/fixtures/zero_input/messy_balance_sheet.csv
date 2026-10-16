@@ -1,0 +1,22 @@
+Fictional Harbor Goods - Balance Sheet Export,,,,
+Basis: accrual; amounts in USD; parentheses are negatives,,,,
+Account, Jan 31 2026 ,02/28/2026,"March 31, 2026",Type
+Cash and Bank,"$18,000.00","19,500","USD 21,000",Asset
+ Accounts Receivable ,"7,500.00","$8,000.00",8500,Asset
+Inventory,"22,000",23500,"$25,000",Asset
+Prepaid expenses,"1,500","1,500.00",1500,Asset
+TOTAL CURRENT ASSETS,"49,000","52,500","56,000",Subtotal
+Equipment at cost,"30,000","$30,000",30000,Asset
+Accumulated depreciation,"(5,000.00)","(5,500)","(6,000)",Contra asset
+Total Assets,"$74,000","77,000.00","80,000",Total
+,,,,
+Accounts payable,"12,000",12500,"$13,000",Liability
+Credit card payable,"3,000.00",3500,"4,000",Liability
+Sales tax payable,"1,000","1,000",1000,Liability
+Long-term loan,"25,000","24,000","23,000",Liability
+Total Liabilities,"41,000","41,000","41,000",Total
+Owner capital,"25,000",25000,"$25,000",Equity
+Retained earnings,"8,000",11000,"14,000.00",Equity
+Total Equity,"33,000","36,000","39,000",Total
+Total Liabilities and Equity,"74,000",77000,"80,000",Total
+Export footer: synthetic testing data,,,,

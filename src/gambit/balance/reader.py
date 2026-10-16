@@ -11,6 +11,7 @@ import re
 from dataclasses import replace
 from decimal import Decimal
 
+from gambit.assumptions import Assumption, units_assumption
 from gambit.books_import.contracts import ImportLimits
 from gambit.books_import.grid import DELIMITERS, Grid, GridError, decode, grid_from_rows, read_grid
 from gambit.books_import.labels import is_account_code
@@ -263,8 +264,14 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
     unit_scale = options.unit_scale if options.unit_scale is not None else _unit(preamble)
     currency = options.currency or _currency(preamble)
     basis = basis_signal(preamble) or "not recorded"
-    if unit_scale is None:
-        questions.append(Question("units", "Are the amounts in this file in whole units, thousands or millions?", ("1", "1000", "1000000")))
+    assumed: list[Assumption] = []
+    if unit_scale is None:   # 2026-10-15: whole units unless the file says otherwise; shown on the report, never asked
+        body = " ".join(c for row in rows[header_index + 1:] for c in row)
+        evidence = ("amounts are written with cents" if re.search(r"\d\.\d\d\b", body)
+                    else "amounts have a currency sign" if re.search(r"[$£€]", body)
+                    else "the file does not say thousands or millions")
+        unit_scale = 1
+        assumed.append(units_assumption(1, evidence))
     if currency is None:
         questions.append(Question("currency", "Which currency is this balance sheet in?", ("USD", "EUR", "GBP")))
 
@@ -491,4 +498,5 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
         issues=tuple(issues),
         questions=tuple(questions),
         optional_questions=tuple(optional),
+        assumptions=tuple(assumed),
     )

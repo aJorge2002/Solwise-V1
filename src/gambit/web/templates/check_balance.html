@@ -43,10 +43,21 @@
       <div><dt>Business named in the file</dt><dd>{{ view.entity or "Not stated" }}</dd></div>
       <div><dt>As-at dates</dt><dd>{% if view.dates %}{{ view.dates|map(attribute="as_at")|join(", ") }}{% else %}Not read yet{% endif %}</dd></div>
       <div><dt>Currency</dt><dd>{{ view.currency or "Not stated: answer below" }}</dd></div>
-      <div><dt>Amounts are in</dt><dd>{{ {1: "whole units", 1000: "thousands", 1000000: "millions"}.get(view.unit_scale, "Not stated: answer below") }}</dd></div>
+      <div><dt>Amounts are in</dt><dd>{% if units_assumed %}Whole units (assumed: {{ units_assumed.evidence }}){% else %}{{ {1: "whole units", 1000: "thousands", 1000000: "millions"}.get(view.unit_scale, "Not stated: answer below") }}{% endif %}</dd></div>
       <div><dt>Accounting basis</dt><dd>{{ view.basis }}</dd></div>
     </dl>
   </section>
+
+  {% if units_assumed %}
+  <form class="fin-clarify-form" method="post" action="{{ url_for('financial_check_answers', upload_id=record.upload_id) }}" id="balance-units">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <fieldset class="fin-consent fin-question"><legend>The file does not say what its amounts are in, so they are read as whole units. Change this if that is wrong.</legend>
+      {% for value, label in units_assumed.choices %}<label class="check"><input type="radio" name="ans:units" value="{{ value }}"{% if value == units_assumed.value %} checked{% endif %}> <span>{{ label }}</span></label>
+      {% endfor %}
+    </fieldset>
+    <p><button class="btn btn-secondary" type="submit">Save units</button></p>
+  </form>
+  {% endif %}
 
   {% if view.questions %}
   <form class="fin-clarify-form" method="post" action="{{ url_for('financial_check_answers', upload_id=record.upload_id) }}" id="balance-questions">

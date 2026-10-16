@@ -130,6 +130,9 @@ _CUSTOMER_IDS = ("customer id", "customer number", "customer no", "client id")
 # "Scan Time" are deliberately absent), so they are never read as sales.
 PLAIN_HEADINGS: Mapping[str, Field] = MappingProxyType({
     **dict.fromkeys(("date", "order date", "sale date", "sales date", "transaction date", "invoice date"), F.SALE_DATE),
+    # 2026-10-15: a month column names the period of a summary row ("2026-01", "Jan 2026"; read by read_month). Only used
+    # when the row has no sale date heading: in a detail export ("Order Date", "Month", ...) Month stays unused.
+    **dict.fromkeys(("month", "period", "sales month"), F.PERIOD_START),
     **dict.fromkeys(("order #", "order no", "order no.", "order number", "order id", "invoice #", "invoice number",
                      "receipt no", "receipt number", "transaction id"), F.ORDER_ID),
     **dict.fromkeys(("customer", "customer name", "client", "client name"), F.CUSTOMER_NAME),
@@ -160,8 +163,10 @@ _CURRENCY_MARK = re.compile(r"[(\[]\s*(?:[$£€]|usd|gbp|eur|cad|aud)\s*[)\]]|(
 
 
 def _plain_heading(text: str) -> str:
-    """Normalise separators and currency marks commonly emitted by exporters, without fuzzy matching."""
-    return " ".join(re.sub(r"[_-]+", " ", _CURRENCY_MARK.sub(" ", text.casefold().strip())).split())
+    """Normalise separators and currency marks commonly emitted by exporters, without fuzzy matching. Separators become
+    spaces FIRST, so "net_sales_usd" loses its currency code the same way "Net Sales (USD)" does (2026-10-15)."""
+    spaced = re.sub(r"[_-]+", " ", text.casefold().strip())
+    return " ".join(_CURRENCY_MARK.sub(" ", spaced).split())
 
 
 plain_heading = _plain_heading
@@ -222,6 +227,8 @@ def _from_plain_headings(grid: Grid) -> LayoutMatch | None:
         # Product Name identifies what was sold more clearly than SKU (and a customer name more than an id). When both are
         # present, retain the name and leave the code unused; alone, it is used. Other duplicate roles are still ambiguous.
         fields = prefer_plain(normalised, [PLAIN_HEADINGS.get(cell) for cell in normalised])
+        if F.SALE_DATE in fields:   # a month beside a sale date describes the sale, it is not the period (2026-10-15)
+            fields = [None if f is F.PERIOD_START else f for f in fields]
         claims: dict[Field, list[int]] = {}
         for i, f in enumerate(fields):
             if f is not None:
@@ -240,4 +247,10 @@ def _from_plain_headings(grid: Grid) -> LayoutMatch | None:
                 return LayoutMatch("generic_headings_proved", "standard sales (amount proved by quantity x unit price)",
                                    SalesKind.DETAIL, index + 1, MappingProxyType({**columns, proved: F.AMOUNT}), False, None,
                                    MappingProxyType(ambiguous))
+        # 2026-10-15: one row per month. Needs a sales-shaped column beside the amount, so a long-format profit and loss
+        # (period, account, amount) is never taken for a sales summary.
+        if (F.PERIOD_START in found and F.SALE_DATE not in found and F.AMOUNT in found
+                and found & {F.GROSS_AMOUNT, F.DISCOUNT, F.REFUND_AMOUNT, F.ITEM, F.CUSTOMER_NAME, F.QUANTITY, F.UNIT_PRICE}):
+            return LayoutMatch("generic_monthly_summary", "monthly sales summary", SalesKind.SUMMARY, index + 1,
+                               MappingProxyType(columns), False, None, MappingProxyType(ambiguous))
     return None

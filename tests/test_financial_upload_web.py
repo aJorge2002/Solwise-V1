@@ -39,7 +39,7 @@ class FinEnv:
     def __init__(self, tmp_path, *, model=None, extra_env=None, accounts=True):
         self.tmp_path = tmp_path
         self.model = model or FakeInsightModel(grounded_reply)
-        self.extra_env = extra_env or {}
+        self.extra_env = {"GAMBIT_AUTO_SAVE": "off", **(extra_env or {})}
         self.accounts = accounts
         self.build()
 

@@ -76,7 +76,7 @@ class World:
             discovery_dir=str(tmp_path / "discovery"), deep_research_dir=str(tmp_path / "deep"),
             fetch=lambda category, area: LISTINGS, clock=itertools.count(0, 60).__next__,
             site_fetcher_factory=self.network.factory(), client_factory=lambda key: self.model, auth_client_factory=auth_factory,
-            environ={**AUTH_ENV, "GROQ_API_KEY": "gsk_FAKE_TEST_KEY"},
+            environ={**AUTH_ENV, "GROQ_API_KEY": "gsk_FAKE_TEST_KEY", "GAMBIT_AUTO_SAVE": "off"},
         )
         self.app.testing = True
 

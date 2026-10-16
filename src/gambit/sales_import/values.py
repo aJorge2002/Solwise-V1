@@ -65,3 +65,24 @@ def read_date(text: str, order: str | None, two_digit_years: bool | None) -> Dat
     if parsed.by_order:
         return DateRead("needs_order")
     return DateRead("invalid")
+
+
+_MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+
+
+def read_month(text: str) -> tuple[date, date] | None:
+    """A whole calendar month written as "2026-01", "2026/01", "Jan 2026" or "January 2026": (first day, last day).
+    Anything else (a full date, "2026-13", a word) is None, so a real date column is never read as a month."""
+    import calendar
+    t = text.strip()
+    m = re.fullmatch(r"(\d{4})[-/](\d{1,2})", t)
+    if m:
+        year, month = int(m.group(1)), int(m.group(2))
+    else:
+        m = re.fullmatch(r"([A-Za-z]{3,9})\.?\s+(\d{4})", t)
+        if not m or m.group(1)[:3].casefold() not in _MONTHS:
+            return None
+        year, month = int(m.group(2)), _MONTHS[m.group(1)[:3].casefold()]
+    if not 1 <= month <= 12:
+        return None
+    return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])

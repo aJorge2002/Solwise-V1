@@ -1,0 +1,21 @@
+company,statement,period,currency,units,account,amount
+Fictional Harbor Goods,Cash Flow,2026-01,USD,dollars,Opening Cash,12000
+Fictional Harbor Goods,Cash Flow,2026-01,USD,dollars,Net Cash from Operations,9000
+Fictional Harbor Goods,Cash Flow,2026-01,USD,dollars,Equipment Purchases,-5000
+Fictional Harbor Goods,Cash Flow,2026-01,USD,dollars,Loan Repayments,-1000
+Fictional Harbor Goods,Cash Flow,2026-01,USD,dollars,Owner Contributions,3000
+Fictional Harbor Goods,Cash Flow,2026-01,USD,dollars,Closing Cash,18000
+Fictional Harbor Goods,Cash Flow,2026-02,USD,dollars,Opening Cash,18000
+Fictional Harbor Goods,Cash Flow,2026-02,USD,dollars,Net Cash from Operations,10000
+Fictional Harbor Goods,Cash Flow,2026-02,USD,dollars,Net Cash from Operations,10000
+Fictional Harbor Goods,Cash Flow,2026-02,USD,dollars,Equipment Purchases,
+Fictional Harbor Goods,Cash Flow,2026-02,EUR,dollars,Loan Repayments,-1000
+Fictional Harbor Goods,Cash Flow,2026-02,USD,dollars,Owner Contributions,0
+Fictional Harbor Goods,Cash Flow,2026-02,USD,dollars,Closing Cash,19500
+Fictional Harbor Goods,Cash Flow,2026-03,USD,dollars,Opening Cash,19000
+Fictional Harbor Goods,Cash Flow,2026-03,USD,thousands,Net Cash from Operations,11
+Fictional Harbor Goods,Cash Flow,2026-03,USD,dollars,Equipment Purchases,-8500
+Fictional Harbor Goods,Cash Flow,2026-03,USD,dollars,Loan Repayments,-1000
+Fictional Harbor Goods,Cash Flow,2026-03,USD,dollars,Owner Contributions,0
+Fictional Harbor Goods,Cash Flow,2026-03,USD,dollars,Closing Cash,21000
+Fictional Harbor Goods,Cash Flow,2026-13,USD,dollars,Net Cash from Operations,1200

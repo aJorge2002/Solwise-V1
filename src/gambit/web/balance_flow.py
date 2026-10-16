@@ -208,6 +208,7 @@ class BalanceFlow:
             "check_balance.html", page="financials", record=record, view=view, can_save=can_save, error=error,
             section_labels=SECTION_LABELS, held_until=self.held().remaining_seconds(record),
             blocking=[i for i in view["issues"] if i["severity"] == "blocking"], pdf_note=record.pdf,
+            units_assumed=next((a for a in result.assumptions if a.id == "units"), None),
         )
         return make_response(html, status)
 
@@ -224,6 +225,11 @@ class BalanceFlow:
             if not value:
                 continue
             question = asked.get(qid)
+            # Units are no longer a question: whole units are an assumption shown on the page, which the owner may
+            # change. So "units" is accepted without being asked, but only as one of the three offered values.
+            if qid == "units" and question is None and value in ("1", "1000", "1000000"):
+                changes["unit_scale"] = int(value)   # 2026-10-15: units are no longer asked, but the owner may still set them
+                continue
             if question is None or value not in question["choices"]:
                 return self.render_check(record, 400, "That answer could not be used. Choose one of the options shown. Nothing was changed.")
             if qid == "units":

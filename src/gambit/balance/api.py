@@ -21,14 +21,15 @@ def analyze_balance_sheet(data: bytes, options: BalanceOptions | None = None) ->
     common = dict(entity=statement.entity, currency=statement.currency, unit_scale=statement.unit_scale, basis=statement.basis)
     if statement.questions:
         return BalanceResult("needs_clarification", dates=(), questions=statement.questions, issues=statement.issues,
-                             ignored=statement.ignored, **common)
+                             ignored=statement.ignored, assumptions=statement.assumptions, **common)
     evaluation = evaluate(statement)
     changes = compare(evaluation)
     issues = statement.issues + evaluation.issues
     findings = build_findings(evaluation.dates, issues, changes)
     dates = tuple(replace(d, findings=findings[d.as_at]) for d in evaluation.dates)
     return BalanceResult("ready", dates=dates, questions=(), issues=issues, ignored=statement.ignored,
-                         changes=changes, optional_questions=statement.optional_questions, **common)
+                         changes=changes, optional_questions=statement.optional_questions,
+                         assumptions=statement.assumptions, **common)
 
 
 _CENTS = Decimal("0.01")

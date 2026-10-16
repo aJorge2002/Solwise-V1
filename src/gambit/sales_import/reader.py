@@ -20,7 +20,7 @@ from gambit.sales_import.contracts import (
     SalesLimits, SalesLine, SalesOptions,
 )
 from gambit.sales_import.layouts import recognise as _recognise
-from gambit.sales_import.values import read_date, read_money
+from gambit.sales_import.values import read_date, read_money, read_month
 
 _VOID = frozenset({"void", "voided", "canceled", "cancelled", "deleted", "true"})
 _FAILED_PAYMENT = frozenset({"failed", "declined"})
@@ -252,6 +252,10 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     status_heading = (headings[columns[Field.STATUS]].strip().casefold()
                       if Field.STATUS in columns and columns[Field.STATUS] < len(headings) else "")
     group_customer: str | None = None
+    # 2026-10-15: a summary with a Month column and no period end: each row covers its own whole month.
+    month_periods = (kind is SalesKind.SUMMARY and period is None and Field.PERIOD_START in columns
+                     and Field.PERIOD_END not in columns
+                     and any(read_month(_cell(r, columns, Field.PERIOD_START)) for r in body))
     # Exact copies (2026-10-15): a row identical in every cell to an earlier row may be one sale exported twice. Lines of one
     # order (same order id, another item or amount) are never copies. Held until the owner says, never counted twice silently.
     first_seen: dict[tuple[str, ...], int] = {}
@@ -318,6 +322,12 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
                 unreadable_rows.append(number)
                 continue
             sale_date = read.value
+        row_period = None
+        if month_periods:   # a month in the row is its period; a cell that is not a month is a row we cannot place
+            row_period = read_month(_cell(row, columns, Field.PERIOD_START))
+            if row_period is None:
+                unreadable_rows.append(number)
+                continue
         refund_given = None
         if refund_column:
             stated = read_money(_cell(row, columns, Field.REFUND_AMOUNT))
@@ -387,8 +397,8 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
 
         common = dict(
             source_row=number, sale_date=sale_date,
-            period_start=period[0] if kind is SalesKind.SUMMARY and period else None,
-            period_end=period[1] if kind is SalesKind.SUMMARY and period else None,
+            period_start=(row_period or period or (None, None))[0] if kind is SalesKind.SUMMARY else None,
+            period_end=(row_period or period or (None, None))[1] if kind is SalesKind.SUMMARY else None,
             item=_cell(row, columns, Field.ITEM) or None, item_category=_cell(row, columns, Field.ITEM_CATEGORY) or None,
             customer_name=name, order_id=_cell(row, columns, Field.ORDER_ID) or None,
             channel=_cell(row, columns, Field.CHANNEL) or None, location=_cell(row, columns, Field.LOCATION) or None,
@@ -442,7 +452,7 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         questions.append(Question("placeholders", "These names look like placeholders, not customers. Count them as "
                                   "\"no customer\"?", (("yes", "Yes"), ("no", "No, they are real customers")),
                                   examples=tuple(sorted(placeholders_found))))
-    if kind is SalesKind.SUMMARY and period is None:
+    if kind is SalesKind.SUMMARY and period is None and not month_periods:
         questions.append(Question("period", "Which dates does this summary cover?", ()))
 
     def show(rows: list[int]) -> tuple[int, ...]:
@@ -529,7 +539,9 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         checks.append(Check("refund_once_per_order", False, "The same refund amount is on more than one row of one "
                             "order: it may be one refund repeated, or several.", show(repeated)))
     if kind is SalesKind.SUMMARY:
-        checks.append(Check("summary_has_period", period is not None, "A summary needs the dates it covers."))
+        checks.append(Check("summary_has_period",
+                            period is not None or (month_periods and bool(lines) and all(l.period_start and l.period_end for l in lines)),
+                            "A summary needs the dates it covers."))
 
     dates = [l.sale_date for l in lines if l.sale_date] + [d for l in lines for d in (l.period_start, l.period_end) if d]
     counts = Counts(

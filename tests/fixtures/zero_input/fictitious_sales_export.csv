@@ -1,0 +1,31 @@
+Date,Customer Name,Product,Quantity,Unit Price,Total Sales
+2026-01-03,Alex Johnson,Premium Service,1,150.00,150.00
+2026-01-05,Jordan Lee,Standard Service,2,75.00,150.00
+2026-01-08,Taylor Smith,Consultation,1,95.00,95.00
+2026-01-12,Morgan Davis,Premium Service,1,150.00,150.00
+2026-01-15,Casey Wilson,Product Package,1,225.00,225.00
+2026-01-19,Riley Brown,Standard Service,3,75.00,225.00
+2026-01-23,Jamie Garcia,Consultation,2,95.00,190.00
+2026-01-28,Alex Johnson,Product Package,1,225.00,225.00
+2026-02-02,Jordan Lee,Premium Service,1,150.00,150.00
+2026-02-06,Sam Martinez,Standard Service,1,75.00,75.00
+2026-02-10,Taylor Smith,Premium Service,1,150.00,150.00
+2026-02-14,Morgan Davis,Consultation,1,95.00,95.00
+2026-02-18,Casey Wilson,Standard Service,2,75.00,150.00
+2026-02-22,Riley Brown,Product Package,1,225.00,225.00
+2026-02-26,Jamie Garcia,Premium Service,1,150.00,150.00
+2026-03-01,Alex Johnson,Standard Service,2,75.00,150.00
+2026-03-05,Jordan Lee,Consultation,1,95.00,95.00
+2026-03-09,Sam Martinez,Premium Service,1,150.00,150.00
+2026-03-13,Taylor Smith,Product Package,1,225.00,225.00
+2026-03-17,Morgan Davis,Standard Service,1,75.00,75.00
+2026-03-21,Casey Wilson,Premium Service,2,150.00,300.00
+2026-03-25,Riley Brown,Consultation,1,95.00,95.00
+2026-03-29,Jamie Garcia,Standard Service,2,75.00,150.00
+2026-04-02,Alex Johnson,Consultation,1,95.00,95.00
+2026-04-06,Jordan Lee,Product Package,1,225.00,225.00
+2026-04-10,Sam Martinez,Standard Service,2,75.00,150.00
+2026-04-14,Taylor Smith,Premium Service,1,150.00,150.00
+2026-04-18,Morgan Davis,Product Package,1,225.00,225.00
+2026-04-22,Casey Wilson,Consultation,2,95.00,190.00
+2026-04-26,Riley Brown,Premium Service,1,150.00,150.00

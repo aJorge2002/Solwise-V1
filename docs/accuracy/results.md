@@ -26,7 +26,7 @@
 | PL-A3 | pl | ambiguous | saved | saved | PASS |  |
 | PL-A4 | pl | ambiguous | blocked | blocked | PASS | The owner chose exact amounts; the file says thousands. |
 | PL-X1 | pl | held_out | saved | saved | PASS | The PL-N1 figures as an Excel workbook (built by tests/xlsx_support). |
-| S-P1 | sales | planted | saved | saved | PASS | LIMIT: an exact repeated sale is summed (no control total in a sales export). |
+| S-P1 | sales | planted | saved | saved | PASS | Was a LIMIT (an exact repeated sale was summed); since 2026-10-15 the repeat is asked about and counted once. |
 | B-H1 | balance | held_out | saved | saved | PASS | LIMIT: offsetting misclassifications that still balance cannot be detected by any arithmetic check. |
 | PDF-clean | pdf | normal | saved (key) or asks | saved | PASS | clean read |
 | PDF-line | pdf | planted | saved (key) or asks | saved | PASS | AI cites an amount from another line |

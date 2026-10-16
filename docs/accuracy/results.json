@@ -293,7 +293,7 @@
     "outcome": "saved",
     "pass": true,
     "problems": [],
-    "note": "LIMIT: an exact repeated sale is summed (no control total in a sales export).",
+    "note": "Was a LIMIT (an exact repeated sale was summed); since 2026-10-15 the repeat is asked about and counted once.",
     "figures_checked": 1
   },
   {

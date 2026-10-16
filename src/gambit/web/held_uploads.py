@@ -22,7 +22,7 @@ HOLD_SECONDS = 15 * 60
 MAX_HELD = 20
 MAX_HELD_BYTES = 200 * 1024 * 1024  # M6: sales files can be 20 MB; all held files together stay under this
 SALES_FIELDS = frozenset({"kind", "sales_options", "ai_suggestion", "matching_source", "overlap_choice", "notice",
-                          "workbook", "sheets", "sheet_index", "currency", "help", "pdf", "review"})
+                          "workbook", "sheets", "sheet_index", "currency", "help", "pdf", "review", "assumptions"})
 MAX_DISPLAY_CHARS = 80
 
 
@@ -73,6 +73,7 @@ class HeldUpload:
     pdf: Any = None
     # Two-layer check: layer 2 (AI) outcome and the owner's decisions (review.model.ReviewState), and the batch this file came in
     review: Any = None
+    assumptions: tuple = ()  # 2026-10-15: assumptions.Assumption items, defaults used because the file did not say
     batch_id: str | None = None
 
     @property
