@@ -22,10 +22,6 @@ _KINDS = (
 )
 
 
-BALANCE_SHEET_MESSAGE = ("A balance sheet shows what you own and owe on one day, not profit. Solwise cannot analyse balance "
-                         "sheets from this page yet; upload a profit and loss or a sales export instead.")
-
-
 def is_balance_sheet(data: bytes) -> bool:
     """A balance sheet (any accounting package's style), told by its own total lines: it has both "total assets" and
     "total liabilities" (or "total equity"). The words "balance sheet" alone are not enough. Quotes nothing."""

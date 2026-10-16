@@ -1,5 +1,7 @@
 # Zero-input import ("Drop, read, scroll") Implementation Plan
 
+> **Status 2026-10-16: built.** Tasks 1-3 in `197a378`, Tasks 4-12 and the Task 13 checks in `76d6f9f` (reviewed and fixed on the way); the checkboxes below were not ticked as work went along. Not done from Task 13: the summary-sheet cross-check (deferred, see the spec coverage table) and a live Groq run.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** An owner drops a file and lands on a saved report with no column matching, no units box and no check page, whenever the file's own arithmetic proves how it was read.

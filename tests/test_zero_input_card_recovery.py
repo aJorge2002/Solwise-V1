@@ -41,7 +41,7 @@ def test_material_source_failure_returns_the_same_held_reading_to_check(env, mon
         raise OSError("sensitive error detail")
 
     monkeypatch.setattr(SourceStore if failure == "source_write" else AutoSave,
-                        "save" if failure == "source_write" else "_options_json", broken)
+                        "save" if failure == "source_write" else "saved_options", broken)
     client = env.signed_in("alice@test.co")
     response = upload(env, client, "ambiguous.csv", AMBIGUOUS)
     location = response.headers["Location"]

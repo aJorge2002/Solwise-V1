@@ -1,7 +1,7 @@
 # Status (update on "wrap up")
 
-> **CURRENT (read this first):** as of 2026-10-12: **M11 Excel uploads, M6 sales import and M5.3 sign-in polish done**, on top of M5.2 (accepted 2026-10-11), M5.1 and M4.3 `8528aaa` (no git here). PENDING_COUNT Python passed + 1 opt-in skip; Node 10. V1 plan 2A done (below). Next: owner's decisions on D1-D5 (`.kiro/specs/solwise-v1-foundation/plan.md`); D5 (Groq plan, Waitress, privacy page) before inviting anyone. **D4 report chat: part-built by Kiro, unverified; Claude takes over (D4 below, HANDOFF.md).**
-## Stock report (2026-10-16, Claude side session; design `.kiro/specs/solwise-stock-report/design.md`, owner approved A-D; UNCOMMITTED)
+> **CURRENT (read this first), 2026-10-16:** branch `feat/sol-everywhere-dashboard`; latest commits: zero-input import (`197a378`, `76d6f9f`), post-login UI polish (`c646852`), stock report (`9187e40`), then a code clean-up. Nothing is pushed; solwise.org still runs `d2e8409`. Full suite 4,964 passed + 1 skip; Node 10; accuracy benchmark 31/31 with auto-save off and on. Next: owner reviews and pushes; restart solwise.org; real Groq run of the automatic column suggestion; browser pass of the stock pages. Sections below are newest first; their commit notes are as of when each was written.
+## Stock report (2026-10-16, Claude side session; design `.kiro/specs/solwise-stock-report/design.md`, owner approved A-D; committed 9187e40)
 - Built: `crm_import/stock.py` (reader + analysis), kind `stock` in `documents.db` v3 / `sources.db` v2 (in-place upgrade), flow in `docs_flow`, auto-save, strip assumptions (repeated lines, two-way dates, currency), second check facts + cross-check, privacy and /files text. Tests: `test_stock.py`, `test_stock_storage.py`, `test_stock_web.py`.
 - Real file (isolated store) saves with no question: value 177,015.20 (16 of 20 lines), 1 below reorder, 1 negative, 6 stale counts, 3 two-way dates unknown, repeat counted once, total row is #VALUE!. Full suite 4,962 passed + 1 skip; reader mutations 12/12 caught.
 - Not done: browser pass at 375/1280; cell comments in the workbook (e.g. "recounted 61") are not read; stock not on `/areas`.
@@ -11,7 +11,7 @@
 - Upload card is a drop zone (`_upload_card.html`, `gambit.js` data-dropzone): dropping or choosing files sends them when auto-save is on; limits and business name folded away.
 - Sales overview: totals as a figure grid (net sales first), ranked months/items/customers with bars. P&L report: the Summary figures come first, "Not available" tiles muted, method note under them.
 - Round 2 (same day): one shared polish layer at the end of `static/guided.css` (tiles with a top accent and numbers sized to the tile, findings, question panels, six-areas figures as label over value); sales check page asks its questions straight under the status card, done steps folded, privacy note folded; "1 row has a negative amount" grammar; areas page no longer says "Unnamed business".
-- Verified: full suite 4,964 passed + 1 skip; Node 10; browser 1280/375, light and dark (Home, check, P&L, sales, balance, pipeline, cash flow, six areas), isolated stores. Nothing committed; stock session's files share the working tree.
+- Verified: full suite 4,964 passed + 1 skip; Node 10; browser 1280/375, light and dark (Home, check, P&L, sales, balance, pipeline, cash flow, six areas), isolated stores. Committed c646852.
 
 ## Real-file pass: HubSpot, Targets, Sales Orders, Stock (2026-10-16, Claude; owner's 4 real files, run in isolated stores only)
 - Cause of the "Python is correct but nothing happens" loop: with a Groq key the save was blocked until the AI check ran, and no button saved without it. Now the AI check is optional ("Python check only"). Check pages no longer say to run it first.
@@ -19,7 +19,7 @@
 - Stock Report: now reads (see the Stock report section above).
 - Verified: full suite 4,919 passed + 1 skip; Node 10; benchmark 31/31 auto off and on. Not verified: real Groq run, solwise.org (still d2e8409), a month-first date in a mostly day-first file. All uncommitted.
 
-## Zero-input import (2026-10-16, Claude; spec `.kiro/specs/solwise-zero-input-import/`; Tasks 1-13, Codex-assisted; ONLY Task 1-3 committed, 197a378)
+## Zero-input import (2026-10-16, Claude; spec `.kiro/specs/solwise-zero-input-import/`; Tasks 1-13, Codex-assisted; committed 197a378 and 76d6f9f)
 - Built: proof of a column matching, sales defaults, `auto_read`, `sources.db` (`sources_store.py`), auto-save (`web/auto_save.py`), "How we read your file" strip + change-and-recalculate (`web/source_routes.py`, `_read_strip.html`), batch/multi-sheet upload, one question card (overlap, rival amounts).
 - Verified: full suite 4,901 passed + 1 skip; Node 10; benchmark 31/31 auto-save off and on (17 cases straight to a report); mutations 5/5 (`auto_on`, open concerns, contact blanking, any-value change, confirm card); all 7 owner files land on a report with no extra tap, both keyed files show 81,557.95; browser 1280/375 on a balance sheet (units change recalculates to 80,000,000).
 - Fixed on review: 404 page crashed in the new context processor; "N things to confirm" count and plural; refused amount change left a held upload.
@@ -47,7 +47,7 @@
 - Half done: owner's phone test on the live site (results pending). Stray branch on Solwise-V1 to delete (harmless). SKU not stored (needs schema).
 - Next: owner's live test results, then fix anything found.
 
-## Accuracy milestone (2026-10-13, Claude; owner request via BUSINESS-THREAD S019; ALL UNCOMMITTED)
+## Accuracy milestone (2026-10-13, Claude; owner request via BUSINESS-THREAD S019; now in git)
 - Independent benchmark: `tests/accuracy_cases.py` (hand keys, no gambit import) + `tests/test_accuracy_benchmark.py` drive 31 synthetic cases through the real routes (upload, answers, save, reopen, restart, chat, PDF). Run `python scripts/accuracy_benchmark.py`; results in `docs/accuracy/results.md`. 31/31, 122 keyed figures.
 - Fixed (test-first, mutations 22/22 caught): pricing "unchanged" after cumulative drift; 1%-more cost claim; rejected AI concerns shown as agreement (new `incomplete`); follow-up re-adding sales after opt-out; chat numbers bound to metric/period/direction/sign (`chat.bound`); stale privacy/check promises + idle-server upload sweeper; found by benchmark: sales mixed-currency column added up, positive refunds added to sales, unbalanced balance sheet still showing ratios/verdicts, PDF year swap accepted.
 - Builder results: full suite 4,189 passed, 1 skipped; Node 10; browser 1280/375 with synthetic DBs (upload -> check -> AI check -> save -> chat; unbalanced balance sheet). Verifier agent: see 04 Agent Community.
@@ -58,7 +58,7 @@
 - `/help`: FAQ (16 questions) + word guide (the glossary rewritten in simple, friendly words, grouped), searchable. Sol, a floating sun-face widget on /help and /areas (`_sol_widget.html`, `sol.js`, `sol.css`): free answers from the fixed guide via `/help/search` (`insights/help_content.py`, no AI, no credit); an optional "Ask the AI (uses 1 credit)" button posts to `/help/ask` (`insights/help_bot.py`, signed-in only, guide-only, numbers checked, purpose `help_bot`). The six-areas word list is now a folded section linking to Help.
 - Also today: info pages (/files, /about, /privacy, /help) use the app layout with the sidebar when signed in; static CSS/JS links carry a version so browsers never keep old styles; the check-page 500 on a live server (second-check switch read a None environment) is fixed; Waitress needs `waitress_options` to trust the tunnel headers.
 - Verified: full suite 3,997 passed + 1 skip, Node 10, mutations on help search/bot 6 of 6 caught. NOT verified: Sol in a real browser (screenshots time out here; `sol.js` has no JS unit test), real Groq run of the help bot.
-- Git: first commit `520b5e4` is on GitHub (aJorge2002/Solwise-V1); everything after it is uncommitted.
+- Git: first commit `520b5e4` is on GitHub (aJorge2002/Solwise-V1); everything after it was uncommitted at the time (all in git now).
 
 ## Home page, step 2 of 2 (2026-10-13, Claude)
 - `/financials` is now **My files and reports**: one list of every file and report (held files first), a "What this page is / What to do next" box (`_guide.html` macro), no second upload form (it stays only for a business-linked page or a refused upload). The six-areas page has the same box; "Dashboard" wording became "Home"; the About page no longer says it is not deployed. Suite 3,974 passed.
@@ -169,14 +169,14 @@
 
 **Date:** 2026-10-11. **Checkpoint:** M1.1-M1.4 (name, ZIP/radius, service categories, ranking/suggestions) committed locally as `cf4459e` on `feat/v1-integration`, not pushed (its commit message says 328 new tests; the correct number is 344). **Branch:** `feat/v1-integration` (worktree `gambit-v1-integration`), merge `015bf59` = Phase 2B (`40034fb`) + Phase 3 engine and `books_store` (`6afac3b`). Not pushed. The old branch `feat/ui-redesign` is at `40034fb`.
 
-## Latest: M2.2B business financial workspace (2026-10-11, UNCOMMITTED with M2.2A on top of 8bd165e; 2,301 Python passed + 1 opt-in skip; 10 Node tests)
+## Earlier: M2.2B business financial workspace (2026-10-11, written uncommitted, now in git with M2.2A on top of 8bd165e; 2,301 Python passed + 1 opt-in skip; 10 Node tests)
 - Workflow: search -> select -> research page -> "Financial analysis" panel (accounts on, real businesses only) -> `GET /financials?business_id=` -> existing strict-CSV upload (hidden `business_id`) -> that owner's workspace linked by `business_ref` (found, or created once on upload) -> existing dashboard, with links back to the business page and research page. No new routes, tables or migration; calculations untouched.
 - `business_id` is untrusted: shape-checked, looked up in the LIVE gambit.db, sample/demo rows refused; unknown/malformed = plain 404 and nothing is created. Only the signed-in owner's workspace is ever selected (a forged `business_id`, `workspace_id` or `owner_id` cannot reach anyone else's). Viewing a page never creates a workspace; the first upload does (same as the old default workspace). Standalone `/financials` is unchanged, but its upload now uses the first UNLINKED workspace (it used `workspaces[0]`, which could have become a business workspace); old standalone reports are never auto-attached; the all-analyses list tags business-linked ones; deleting a business report returns to that business.
 - Copy states that choosing a business does not show you own it or give access to its private records.
 - 33 new tests (`tests/test_business_financials_web.py`): two accounts same business, two businesses one account, forgery, unknown ids, refresh/restart, concurrent uploads (6 simultaneous, one workspace), engine figures equal to standalone. Browser run (fake auth, synthetic data): $104,000.00 net revenue, 30.00% net margin; Bob sees none of Alice's.
 - Remaining M2 gaps: no per-business link on the `/businesses` list (entry is the research page only); linking an existing standalone report to a business is not possible by design; no combined research+finance view (M4); flexible CSV import (Kiro's `books_import`) is M3; AI explanation on a business report unchanged and untested here with a real provider.
 
-## Earlier: M2.2A books.db v1 -> v2 migration (2026-10-11, UNCOMMITTED on top of 8bd165e; 2,268 Python passed + 1 opt-in skip; 10 Node tests)
+## Earlier: M2.2A books.db v1 -> v2 migration (2026-10-11, written uncommitted, now in git on top of 8bd165e; 2,268 Python passed + 1 opt-in skip; 10 Node tests)
 - `workspaces.business_ref` (nullable) links a financial workspace to a saved business id; `UNIQUE (owner_id, business_ref) WHERE NOT NULL` (one workspace per owner and business; two owners may link the same business); a trigger makes the link permanent. Storage only: NO UI, routes or uploads changed. No new table.
 - v1 file -> v2 is automatic on first open: one `BEGIN IMMEDIATE` transaction (version bump inside it; version re-read under the lock), additive, nothing rewritten. A failed step or a mid-upgrade crash leaves the v1 file exactly as it was; a non-v1 file is refused untouched. `schema_v1.sql` stays frozen; `schema_v2.sql` makes fresh files; a test proves migrated == fresh.
 - ONE-WAY and no hidden backup (a backup would keep deleted financial data alive): copy `books.db` before first running this version on real data. No real books.db exists on this machine yet (checked; not opened), so the first run creates a fresh v2 file.
@@ -184,7 +184,7 @@
 - Only existing test changed: `test_books_store.py` pinned `user_version == 1` and 9 triggers; now 2 and 10. 40 new tests in `tests/test_books_migration_v2.py` (synthetic v1 files from the frozen schema with real engine data).
 - Next (not started): M2.2B business financial workspace (`/financials?business_id=`, upload into the linked workspace, link from the research page).
 
-## Earlier: M1.6 end-to-end public research verification (2026-10-11, UNCOMMITTED with M1.5A; 2,228 Python passed + 1 opt-in skip; 10 Node tests)
+## Earlier: M1.6 end-to-end public research verification (2026-10-11, written uncommitted, now in git with M1.5A; 2,228 Python passed + 1 opt-in skip; 10 Node tests)
 - Result: PASS for the local V1 checkpoint (mocked providers + scratch-server browser runs). No product code changed; no blocker needed a fix. `tests/test_m1_6_end_to_end.py` (13 tests) covers name, category and ZIP/radius journeys -> choose the right lookalike -> research -> report -> reopen (also after an app restart), failures, and account isolation.
 - Traceability is asserted per claim: every observed signal and hypothesis names a page that was read, every quote is on that page, each hypothesis states what is unverified, unknowns include what was not read, and the page says "Preliminary. Not verified." A quote that is not on the page is dropped and never shown.
 - Browser (fake providers): name search lists both lookalikes with their own streets; research page is read-only until the click; failure pages say why and show nothing invented; ZIP search lists 0.8/2.5/4.0 mi nearest-first and drops the 40-mile gym; signed-out visitors go to sign-in; Bob sees "Not researched yet" for Alice's report.
@@ -192,7 +192,7 @@
 - RELEASE BLOCKERS for PUBLIC launch (not for local V1): website research has no per-person spend cap (M1.5B); website/discovery caches and the business DB are shared across accounts; token prices and search fee unverified.
 - Deferred UX: the search form remembers the last search so typed text appends; a name search then a category search of the same business flags a pending "industry differs" review item (Gym vs Fitness facility).
 
-## Earlier: M1.5A Deep Research cost tracking + security audit (2026-10-11, UNCOMMITTED on top of c155bcb; 2,210 Python passed + 1 opt-in skip; 10 Node tests)
+## Earlier: M1.5A Deep Research cost tracking + security audit (2026-10-11, written uncommitted, now in git on top of c155bcb; 2,210 Python passed + 1 opt-in skip; 10 Node tests)
 - Deep Research (both modes) now records every Groq request in the EXISTING `AiLedger` via `insights/metering.py` `RunMeter` (reserve -> settle/fail). No new table, no migration, ledger contract unchanged. One row per provider request, owned by the session account, with `report_id` = the saved report.
 - Actual tokens when the provider reports them; otherwise the reserved estimate with `tokens_reported=0`. timeout/network/malformed/interrupted keep the reserved cost (unknown is never 0); provider-rejected (auth etc.) costs 0. One credit per investigation, returned on failure. Search requests add a fee ESTIMATE (`GAMBIT_AI_SEARCH_TOOL_USD`, default $0.005, purpose `deep_research_search+tool_fee_estimated`).
 - Behaviour change: Deep Research now ENFORCES the ledger limits (default $0.10/day per person); a limit gives a failed report with stop reason `ai_budget:<scope>` and no provider call.
@@ -250,7 +250,7 @@
 - Still open (not P0 code): in-memory sessions (single process), no `Secure` cookie flag, no CSRF token on discover/research/website forms (same-origin + SameSite=Lax only), shared business DB and website/discovery files across accounts, public `POST /owner/find` (free OSM search). Real Supabase pass still not done.
 - Next: founder review; then real signed-in browser pass with Supabase configured.
 
-## In progress: Phase 2B redesign (uncommitted; 1,268 passed + 1 opt-in skip; 10 Node tests)
+## Earlier: Phase 2B redesign (now in git; 1,268 passed + 1 opt-in skip; 10 Node tests)
 - DONE + browser-checked: public layout everywhere public (no sidebar): `/`, `/start`, `/for/owners`, `/for/analysts`, `/demo/apple*`, `/about`, `/owner*`, sign-in pages, errors. Home = "Get started" + "Explore Apple" + live Apple question card; no auto-redirect ("Welcome back" line from `gambit.visitor`).
 - DONE: `/start` questionnaire (`web/welcome.py`, plain links, Back/Skip, works without JS); Apple Historical Financial Demo, 5 steps (`web/apple_story.py`, `?step=&guess=`), summary, dashboard; `apple.css`. `/analyst` -> `/for/analysts`.
 - Apple data: `finance/data/apple_fy2024_fy2025.json` + `finance/apple_example.py`, read from both 10-K PDFs (Apple IR) and cross-checked; re-verify with `GAMBIT_APPLE_10K_DIR=<dir with fy2024-10k.pdf, fy2025-10k.pdf>`.
@@ -274,5 +274,5 @@
 - Also uncommitted from before: UI redesign (`base.html`, `home.html`, `gambit.css`, `gambit.js`, company templates); finance `workspace.py`/`demo.py` (SEC client/store removed); auth client and Groq module changes.
 
 ## Not yet done
-- Commit the uncommitted work in logical pieces (needs approval).
+- Commit the uncommitted work in logical pieces (needs approval). (Done since: all in git.)
 - Research-quality classification split and SmartMatch remain unstarted.

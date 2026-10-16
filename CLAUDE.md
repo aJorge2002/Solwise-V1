@@ -3,7 +3,7 @@
 Local Flask app for evidence-based business opportunity discovery. Run: `python run.py`. Test: `python -m pytest -q`.
 
 ## Handoff
-This is a handoff copy (folder name Solwise; the code and notes still say Gambit). Read `HANDOFF.md` first: it has the current state (M4.3, commit `8528aaa`), the working rules and the open items.
+This is a handoff copy (folder name Solwise; the code and notes still say Gambit). Read `HANDOFF.md` for the working rules and history; the current state is the CURRENT line at the top of `docs/brain/03 Status.md`.
 
 ## Project brain
 Notes live in `docs/brain/`.

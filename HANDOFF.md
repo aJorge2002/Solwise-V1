@@ -1,10 +1,8 @@
 # Handoff: Solwise (code name in the repository: Gambit)
 
-> **UPDATE 2026-10-13 (Claude): D4 chat is now verified with a fake model** (tests plus browser at 1280 and 375; see `docs/brain/03 Status.md`). Not yet run against real Groq or restarted on solwise.org. **Balance sheet BS-1 (pure engine + importer) is also done**: `src/gambit/balance/`, spec and plan in `.kiro/specs/solwise-balance-sheet/`; BS-2 (storage, upload kind, report page) waits for the owner. The note below is the older state.
->
-> **HANDOFF TO CLAUDE (2026-10-12, about 23:00, from Kiro): D4 grounded AI chat is part-built and NOT verified.** Start from the section "D4 report chat: where Kiro stopped" just below, then `.kiro/specs/solwise-ai-chat/` (requirements.md, design.md, tasks.md). The older notes below still apply.
+> **Current state lives in `docs/brain/03 Status.md` (its CURRENT line, 2026-10-16).** This file is the original handoff and its history: the D4 chat section below was finished and verified on 2026-10-13, and everything after it has its own section in the status file.
 
-## D4 report chat: where Kiro stopped (2026-10-12)
+## History: D4 report chat, where Kiro stopped (2026-10-12; finished 2026-10-13)
 - Spec written by Kiro in `.kiro/specs/solwise-ai-chat/` after a matching baseline (3,570 passed, 1 skipped; Node 10). The owner approved all 13 decisions exactly as recommended (list at the end of design.md), including the new storage `chat.db` (last 20 messages per report, owner-only, deleted with the report, on the privacy page), the plain form panel with no new JavaScript, the shared 20-credit allowance, one consent tick per conversation and saved answers for identical repeat questions.
 - Build: one Kiro agent implemented tasks.md in order; the owner stopped it on purpose at about 23:00, before it reported and before the separate verification step ran. Kiro has no test results from it, and no task in tasks.md is ticked. The files on disk are the only record.
 - New files (written 22:08 to 22:49): `src/gambit/insights/chat.py`, `src/gambit/insights/chat_store.py`, `src/gambit/web/chat_limits.py`, `src/gambit/web/templates/_chat_panel.html`, `tests/chat_support.py`, `tests/test_chat_validate.py`, `test_chat_starters.py`, `test_chat_input.py`, `test_chat_store.py`, `test_chat_ask.py`, `test_chat_limits.py`, `test_chat_web.py`.

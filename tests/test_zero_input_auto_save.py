@@ -349,9 +349,9 @@ def test_sales_source_snapshot_preserves_choices_omitted_from_duplicate_identity
             runner = auto_save.AutoSave(environ=lambda: {}, held=lambda: None, sales=flow, balance=None,
                                        docs=None, review=None, save_pl=None, pl_ready=lambda _: True,
                                        sources=lambda: None, set_notice=lambda *a: None)
-            matching = json.loads(json.loads(runner._options_json(record))["matching"])
+            matching = json.loads(json.loads(runner.saved_options(record))["matching"])
             assert matching["kind"] == "detail" and matching["exact_copies"] == "each"
             assert matching["picks"] == {"amount": 5} and matching["placeholders"] == []
-            assert json.loads(json.loads(runner._options_json(replace(record, sales_options=SalesOptions())))["matching"])["placeholders"] is None
+            assert json.loads(json.loads(runner.saved_options(replace(record, sales_options=SalesOptions())))["matching"])["placeholders"] is None
         finally:
             flow.matching_for = old

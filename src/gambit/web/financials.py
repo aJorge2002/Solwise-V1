@@ -66,7 +66,7 @@ from gambit.review.ai_review import CREDITS as _REVIEW_CREDITS
 from gambit.crm_import.detect import DOC_KINDS, crm_kind
 from gambit.web import pdf_flow, review_flow
 from gambit.insights.upload_help import fact_sheet
-from gambit.web.file_kind import BALANCE_SHEET_MESSAGE, TRANSACTION_LIST_MESSAGE, is_balance_sheet, is_transaction_list, looks_like
+from gambit.web.file_kind import TRANSACTION_LIST_MESSAGE, is_balance_sheet, is_transaction_list, looks_like
 
 log = logging.getLogger(__name__)
 
@@ -363,14 +363,14 @@ def register_financial_routes(
         chat_limit = lambda: shared_chat_limit  # noqa: E731
 
     def notice_for(report_id: str | None) -> dict[str, str] | None:
-        stored = session.get("fin_notice")
+        stored = session.get(auto_save.NOTICE_KEY)
         if stored and stored.get("report_id") == report_id:
-            session.pop("fin_notice", None)
+            session.pop(auto_save.NOTICE_KEY, None)
             return stored
         return None
 
     def set_notice(report_id: str | None, kind: str, message: str) -> None:
-        session["fin_notice"] = {"report_id": report_id, "kind": kind, "message": message}
+        session[auto_save.NOTICE_KEY] = {"report_id": report_id, "kind": kind, "message": message}
 
     def requested_business(raw: str | None) -> Any | None:
         """The saved business a client asked for, or None when it asked for none. The id is untrusted: one that

@@ -14,7 +14,7 @@ from gambit.balance.model import BalanceOptions
 from gambit.sales_import import Field, SalesKind, SalesOptions
 from gambit.sales_import.contracts import DEFAULT_PLACEHOLDERS
 from gambit.sources_store import KINDS
-from gambit.web.auto_save import _report_id, source_cells
+from gambit.web.auto_save import NOTICE_KEY, report_id_from, source_cells
 from gambit.web.held_uploads import HeldUploadsFull
 
 log = logging.getLogger(__name__)
@@ -127,9 +127,22 @@ def rehold(source, *, held, auto_save, assumption=None, value=None, business=Non
     return held().update_fields(owner, record.upload_id, **changes)
 
 
+def report_url(kind, report_id):
+    """The saved report page of any kind."""
+    endpoint, key = {"sales": ("sales_overview", "sales_id"), "pl": ("financial_report", "report_id"),
+                     "balance": ("financial_balance_report", "report_id")}.get(kind, ("financial_document_report", "doc_id"))
+    return url_for(endpoint, **{key: report_id})
+
+
+# What the strip may change for each kind; anything else goes through the check page.
+CHANGEABLE = {"pl": {"units", "currency"}, "balance": {"units", "currency", "date_order"},
+              "sales": {"kind", "date_order", "exact_copies", "two_digit_years", "placeholders", "currency", "amount"},
+              "stock": {"currency", "duplicates", "date_order"}}
+
+
 def finish_replacement(record, response, *, sources, auto_save, deleters):
     """Save editable provenance before removing the previous report, including saves from check pages."""
-    new_id = _report_id(response)
+    new_id = report_id_from(response)
     if not record.replaces or new_id is None:
         return response
     kind, old_id = record.replaces
@@ -150,7 +163,7 @@ def finish_replacement(record, response, *, sources, auto_save, deleters):
                         for a in record.assumptions)
     # AutoSave has already stored its review label. Manual check-page saves have not;
     # rebuilding option provenance must not erase a label that was just recorded.
-    options = json.loads(auto_save._options_json(record))
+    options = json.loads(auto_save.saved_options(record))
     contact = frozenset(auto_save.sales.result(record).contact_columns) if record.kind == "sales" else frozenset()
     try:
         existing = sources().get(g.user.id, record.kind, new_id)
@@ -163,12 +176,9 @@ def finish_replacement(record, response, *, sources, auto_save, deleters):
                        assumptions_json=to_json(assumptions))
     except Exception:
         log.warning("Saving a replacement reading failed; keeping the previous report")
-        session["fin_notice"] = {"report_id": old_id, "kind": "info", "message":
+        session[NOTICE_KEY] = {"report_id": old_id, "kind": "info", "message":
             "We could not save how the file was read, so nothing was replaced. Your previous report is still saved."}
-        endpoint, key = ({"sales": ("sales_overview", "sales_id"), "pl": ("financial_report", "report_id"),
-                          "balance": ("financial_balance_report", "report_id")}.get(kind,
-                          ("financial_document_report", "doc_id")))
-        fallback = redirect(url_for(endpoint, **{key: old_id}))
+        fallback = redirect(report_url(kind, old_id))
         fallback.headers["X-Solwise-Replacement"] = "kept"
         return fallback
     if kind == record.kind and old_id == new_id:
@@ -188,24 +198,10 @@ def register_source_routes(app, *, auth_on, disabled_page, check_csrf, require_s
             abort(404)
         return source
 
-    def prepare(kind, report_id, change=False):
-        source = owned(kind, report_id)
-        assumption, value = None, None
-        if change:
-            assumption = next((a for a in from_json(source.assumptions_json)
-                               if a.id == request.form.get("assumption")), None)
-            value = request.form.get("value")
-            if assumption is None or value not in dict(assumption.choices):
-                abort(400, "Choose one of the options shown. Nothing was changed.")
-            supported = ({"units", "currency"} if kind == "pl" else
-                         {"units", "currency", "date_order"} if kind == "balance" else
-                         {"kind", "date_order", "exact_copies", "two_digit_years", "placeholders", "currency", "amount"}
-                         if kind == "sales" else {"currency", "duplicates", "date_order"} if kind == "stock" else {"currency"})
-            if assumption.id not in supported:
-                abort(400)
-        business = business_for(kind, report_id) if business_for else None
-        record = rehold(source, held=held, auto_save=auto_save, assumption=assumption, value=value, business=business)
-        return record, assumption, value
+    def prepare(source, assumption=None, value=None):
+        """Re-hold a saved report's cells (with one validated change, or none) as a fresh upload."""
+        business = business_for(source.report_kind, source.report_id) if business_for else None
+        return rehold(source, held=held, auto_save=auto_save, assumption=assumption, value=value, business=business)
 
     @app.post("/financials/source/<kind>/<report_id>/change", endpoint="source_change")
     def change(kind, report_id):
@@ -236,15 +232,15 @@ def register_source_routes(app, *, auth_on, disabled_page, check_csrf, require_s
             updated = tuple(replace(a, value=value, evidence="your choice", confirm=False)
                             if a.id == assumption.id else a for a in assumptions)
             sources().set_assumptions(g.user.id, kind, report_id, to_json(updated))
-            endpoint = {"sales": "sales_overview", "pl": "financial_report", "balance": "financial_balance_report"}.get(kind, "financial_document_report")
-            key = "sales_id" if kind == "sales" else "report_id" if kind in ("pl", "balance") else "doc_id"
-            return redirect(url_for(endpoint, **{key: report_id}))
-        record, assumption, value = prepare(kind, report_id, True)
+            return redirect(report_url(kind, report_id))
+        if assumption.id not in CHANGEABLE.get(kind, {"currency"}):
+            abort(400)
+        record = prepare(source, assumption, value)
         response = auto_save.run(record)
         if response is not None:
             response = finish_replacement(record, response, sources=sources, auto_save=auto_save, deleters=deleters)
             if response.headers.get("X-Solwise-Replacement") != "kept":
-                set_notice(_report_id(response), "info", f"Updated: {assumption.label} is now {dict(assumption.choices)[value]}.")
+                set_notice(report_id_from(response), "info", f"Updated: {assumption.label} is now {dict(assumption.choices)[value]}.")
             return response
         held().update_fields(g.user.id, record.upload_id, notice=(
             "With that change the file no longer adds up, so nothing was replaced. "
@@ -257,5 +253,5 @@ def register_source_routes(app, *, auth_on, disabled_page, check_csrf, require_s
             return disabled_page()
         require_same_origin()
         check_csrf()
-        record, _, _ = prepare(kind, report_id)
+        record = prepare(owned(kind, report_id))
         return redirect(url_for("financial_check", upload_id=record.upload_id))

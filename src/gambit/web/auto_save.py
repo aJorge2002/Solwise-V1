@@ -110,7 +110,7 @@ def _material_doubt(record: Any) -> bool:
     return any(getattr(a, "confirm", False) for a in record.assumptions)
 
 
-def _report_id(response: Any) -> str | None:
+def report_id_from(response: Any) -> str | None:
     """The report id a save path redirected to, or None when it did not redirect to a report (a check page re-rendered)."""
     if getattr(response, "status_code", 0) not in (302, 303):
         return None
@@ -174,7 +174,7 @@ class AutoSave:
             return None
         checks = label(state, self.review.ai_possible()) if self.review.required() else None
         response = self._save(record, checks)
-        report_id = _report_id(response)
+        report_id = report_id_from(response)
         if report_id is None:
             return None
         try:
@@ -184,7 +184,7 @@ class AutoSave:
                 self.held().discard(g.user.id, record.upload_id)
                 return response
             self.sources().save(g.user.id, record.kind, report_id, filename=record.filename or "", sheet_index=record.sheet_index,
-                                data=source_cells(record, contact), options_json=self._options_json(record, label(state, self.review.ai_possible())),
+                                data=source_cells(record, contact), options_json=self.saved_options(record, label(state, self.review.ai_possible())),
                                 assumptions_json=to_json(record.assumptions))
         except Exception:
             log.warning("Keeping the cells behind an automatically saved report failed")   # no file content in the log
@@ -229,7 +229,8 @@ class AutoSave:
             return self.docs.save(record, checks=checks)
         return self.save_pl(record, checks=checks)
 
-    def _options_json(self, record: Any, checks: str | None = None) -> str:
+    def saved_options(self, record: Any, checks: str | None = None) -> str:
+        """The options JSON kept with a saved report (sources.db), with the check label it was saved under."""
         options = self._options(record)
         options["checks"] = checks
         return json.dumps(options)
