@@ -11,7 +11,7 @@
 After each plan step: tick it below, change NEXT, add one line to the log (date, who, what, test result). Update BEFORE starting the next step, so a cut-off at any second loses at most one step.
 
 ## NEXT
-Nothing. Review fixes 1-3 committed (see git log). Findings 4-7 left on purpose (owner). Pushed 17ffe4f to both Solwise-V2 (backup, tracked) and Solwise-V1 (origin). solwise.org restart needs the owner's yes.
+Nothing. Review fixes 1-3 committed (see git log). Findings 4-7 left on purpose (owner). Pushed 17ffe4f to both Solwise-V2 (backup, tracked) and Solwise-V1 (origin). solwise.org restarted on 17ffe4f (owner said yes); app runs in a Terminal-panel tab.
 
 ## Steps
 - [x] T1 rank findings (steps 1-4; step 5 commit waits for the owner)
@@ -35,3 +35,4 @@ Nothing. Review fixes 1-3 committed (see git log). Findings 4-7 left on purpose 
 - 2026-10-16 · Claude · Review of 08f557a (inline, high effort), 7 findings, NO code changed: (1) `/areas?_method=PUT` -> BuildError 500 (redirect splats query into url_for; reproduced); (2) word guide lists terms from all tabs under 'terms on this page'; (3) Overview 'What to upload next' lost its Upload button; (4-5) Overview recomputes patterns and sales overview; (6) `_impact_amount` linear scan vs `pl.idx.metrics`; (7) `home_page.DASHBOARD_TABS` duplicates the tab mapping.
 - 2026-10-16 · Claude · Fixes 1-3, tests first (all 3 failed, now pass): /areas redirect keeps only tab/report/sales; per-tab word guide (`dashboard.tab_glossary`); Upload button in the overview's 'What to upload next'. `test_v1_glossary` helper now allows a tab with no glossary word (dashboard as a whole must have some). 57 related tests pass.
 - 2026-10-16 · Claude · Full suite 4,990 passed + 1 skip; Node 16/16. Committed fixes 1-3.
+- 2026-10-16 · Claude · Restarted solwise.org on 17ffe4f: stopped old `python run.py` (pid 48664); a detached window did not survive the tool, so started `run_with_signin.ps1` (-ExecutionPolicy Bypass, production env) in a Terminal-panel tab. Live checks: home 200, /dashboard -> login, dashboard.css 200. Site was down ~2 min. Tunnel untouched.
