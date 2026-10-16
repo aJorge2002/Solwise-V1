@@ -93,7 +93,7 @@ def build_home(*, reports: list[Any], sales: list[Any], balance: list[Any], docs
         step, nxt = 1, {"title": f"Finish checking {pending[0].title}", "text": "You started this file and it is waiting for you. Check how Solwise read it, then save it. "
                         + pending[0].detail + ".", "button": "Continue", "url": pending[0].url}
     elif not saved:
-        step, nxt = 0, {"title": "Upload your first file", "text": "Start with a profit and loss or a sales export (CSV, Excel or a text PDF). Solwise shows you how it read the file before it saves anything.",
+        step, nxt = 0, {"title": "Upload your first file", "text": "Start with a profit and loss or a sales export (CSV, Excel or a text PDF). You can inspect how Solwise read each file and change the reading.",
                         "button": "Choose a file", "url": "#upload"}
     elif "sales" not in have:
         step, nxt = 3, {"title": "Add a sales export to unlock more", "text": "A sales export (one row per sale, with dates and customer names) adds customer retention and demand, and goes deeper on revenue and pricing.",

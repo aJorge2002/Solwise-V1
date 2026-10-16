@@ -20,6 +20,7 @@ from gambit.crm_import.pipeline import PipelineOptions, analyze_pipeline, read_p
 from gambit.crm_import.targets import analyze_targets, read_targets, read_tiers
 from gambit.documents_store import DocumentLimitReached
 from gambit.spreadsheet import xlsx
+from gambit.web.auto_save import take_notice
 from gambit.web.balance_flow import money
 
 CURRENCIES = {"USD": "US dollars (USD)", "GBP": "British pounds (GBP)", "EUR": "Euros (EUR)"}
@@ -138,7 +139,7 @@ class DocsFlow:
                 "owners": owner_rows(analysis, currency) if kind == "pipeline" else [], "team": team_rows(analysis, currency) if kind == "targets" else []}
         return make_response(render_template("document_report.html", page="financials", saved=saved, report=report, analysis=analysis, kind_name=DOC_NAMES[kind],
                                              scope=SCOPE[kind], v=view, money=lambda v: money(v, currency), checks=(report.get("checks") or {}).get("label"),
-                                             notice=session.pop("fin_notice", None)))
+                                             notice=take_notice(doc_id)))
 
     def delete(self, doc_id: str) -> Any:
         self.loaded(doc_id)

@@ -426,7 +426,7 @@ def test_a_reply_that_fails_the_evidence_checks_is_not_shown(tmp_path):
 
 def test_a_missing_provider_key_means_no_ai_and_no_cost(tmp_path):
     env = FinEnv(tmp_path)
-    env.extra_env = {"GROQ_API_KEY": ""}
+    env.extra_env = {**env.extra_env, "GROQ_API_KEY": ""}   # keeps FinEnv's GAMBIT_AUTO_SAVE=off
     env.build()
     client = env.signed_in("alice@test.co")
     html = text(client.get(f"/financials/reports/{env.report_id(env.upload(client, DECLINING, consent=True))}"))

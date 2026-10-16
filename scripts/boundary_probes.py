@@ -14,7 +14,7 @@ os.chdir(ROOT)
 sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "src")]
 os.environ.pop("GAMBIT_AUTH_ENABLED", None)
 BASE = Path(tempfile.mkdtemp(prefix="solwise-boundary-"))
-for k in ("AI", "BOOKS", "SALES", "SESSIONS", "CHAT", "BALANCE", "DOCUMENTS"):
+for k in ("AI", "BOOKS", "SALES", "SESSIONS", "CHAT", "BALANCE", "DOCUMENTS", "SOURCES"):
     os.environ[f"GAMBIT_{k}_DB_PATH"] = str(BASE / f"{k.lower()}.db")
 
 import test_accuracy_benchmark as tb  # noqa: E402

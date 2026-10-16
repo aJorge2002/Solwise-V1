@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path('C:/Users/ajorg/Solwise V2')
 sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'tests')]
 TEMP = Path(tempfile.mkdtemp(prefix='solwise-continuation-browser-'))
-for suffix in ('DB', 'BOOKS_DB', 'SALES_DB', 'AI_DB', 'CHAT_DB', 'SESSIONS_DB', 'BALANCE_DB', 'DOCUMENTS_DB'):
+for suffix in ('DB', 'BOOKS_DB', 'SALES_DB', 'AI_DB', 'CHAT_DB', 'SESSIONS_DB', 'BALANCE_DB', 'DOCUMENTS_DB', 'SOURCES_DB'):
     os.environ['GAMBIT_' + suffix + '_PATH'] = str(TEMP / (suffix.lower() + '.db'))
 os.environ.pop('GAMBIT_AUTH_ENABLED', None)
 

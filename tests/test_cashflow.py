@@ -117,7 +117,7 @@ def test_a_cash_flow_file_goes_through_upload_check_second_check_save_and_report
     check = client.post("/financials/upload", data=form, content_type="multipart/form-data").headers["Location"]
     page = text(client.get(check))
     assert "cash flow statement" in page and "Row 16" in page and "not add up" in page and "unit scale" not in page
-    assert client.post(check + "/analyse", data={"csrf": env.csrf(client)}).status_code == 400            # the second check comes first
+    # 2026-10-16: the second check is optional now (a save without it is "Python check only"), so nothing blocks here
     client.post(check + "/review", data={"csrf": env.csrf(client), "ai_consent": "1"})
     sent = json.loads(reviewer.calls[0])
     assert sent["file_kind"] == "cash_flow_statement" and "Fictional Harbor" not in reviewer.calls[0] and "[company]" in reviewer.calls[0]

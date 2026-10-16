@@ -3,12 +3,18 @@
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
 
 {% block content %}
+{% if record.replaces %}
+<div class="wrap">
+  {% if record.notice %}<p class="alert" role="status">{{ record.notice }}</p>{% endif %}
+  <p><a href="{{ url_for('sales_overview', sales_id=record.replaces[1]) if record.replaces[0] == 'sales' else url_for('financial_balance_report', report_id=record.replaces[1]) if record.replaces[0] == 'balance' else url_for('financial_report', report_id=record.replaces[1]) if record.replaces[0] == 'pl' else url_for('financial_document_report', doc_id=record.replaces[1]) }}">Back to your saved report</a>. It stays saved until this reading is saved.</p>
+</div>
+{% endif %}
 <section class="page-head">
   <div class="wrap">
     <p class="eyebrow">Step 2 of 3 &middot; balance sheet</p>
     <h1>Check your balance sheet</h1>
     {% set step = 2 %}{% include "_stepper.html" %}
-    <p class="lead">This is how Solwise read {{ record.filename or "your file" }}. Nothing is saved until you choose &ldquo;Looks right, save the report&rdquo;.</p>
+    <p class="lead">This is how Solwise read {{ record.filename or "your file" }}. {% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Nothing is saved until you choose &ldquo;Looks right, save the report&rdquo;.{% endif %}</p>
     <p class="hint">A balance sheet shows what you own and owe on one day. Your file is held for about {{ (held_until // 60) + 1 }} more minutes, then deleted. It goes to an AI only if you run the second check below.</p>
   </div>
 </section>
@@ -34,7 +40,7 @@
   {% else %}
   <div class="next-card is-ready" role="status"><span class="next-icon" aria-hidden="true"><span>&#10003;</span></span>
     <div><strong>Your balance sheet was read{% if view.issues %} (with {{ view.issues|length }} note{{ "s" if view.issues|length != 1 }}){% endif %}</strong>
-      <p>Run the second check below, then save the report.</p></div></div>
+      <p>You can run the optional second check below, or press save: it then says &ldquo;Python check only&rdquo;.</p></div></div>
   {% endif %}
 
   <section class="card signals" aria-labelledby="bs-summary-title">

@@ -9,6 +9,6 @@
   <p class="hint">You can choose up to 5 files at once; each is checked on its own. A profit and loss from QuickBooks, Xero or a spreadsheet (up to {{ max_mb }} MB), or a sales export from Square, Toast, QuickBooks or any system (up to 20 MB). A balance sheet works too, and text PDFs of a profit and loss or balance sheet. <a href="{{ url_for('financials_template') }}">Download a profit-and-loss template</a> &middot; <a href="{{ url_for('accepted_files') }}">What can I upload?</a></p>
   <label for="fin-label">Business name (optional)</label>
   <input id="fin-label" type="text" name="business_label" maxlength="80" autocomplete="off" value="{% if business %}{{ business.name }}{% else %}{{ prefill or '' }}{% endif %}">
-  <button class="btn" type="submit"><span class="btn-label">Upload and check</span><span class="spinner" aria-hidden="true"></span></button>
-  <p class="hint">Your file is held for up to 15 minutes while you check it, then deleted. Only the results are saved.</p>
+  <button class="btn" type="submit"><span class="btn-label">{% if auto_save_on %}Upload a file{% else %}Upload and check{% endif %}</span><span class="spinner" aria-hidden="true"></span></button>
+  <p class="hint">{% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Your file is held for up to 15 minutes while you check it, then deleted. Only the results are saved.{% endif %}</p>
 </form>

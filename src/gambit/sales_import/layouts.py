@@ -220,6 +220,24 @@ def _amount_column_proved(grid: Grid, header_index: int, columns: Mapping[int, F
     return proved[0] if len(proved) == 1 else None
 
 
+_AMBIGUOUS_REFUND = frozenset({"refund", "refunded"})
+
+
+def _refund_column_is_money(grid: Grid, header_index: int, col: int) -> bool:
+    """2026-10-15: plain "refund"/"refunded" is often a yes/no marker, so it names the refund amount only when every filled
+    cell below the heading reads as money, at least 3 are filled, and it is not a 0/1 flag column (some value is not 0 or 1)."""
+    values = []
+    for row in grid.rows[header_index + 1:]:
+        cell = row[col].strip() if col < len(row) else ""
+        if not cell:
+            continue
+        money = read_money(cell)
+        if money.kind != "number":
+            return False
+        values.append(money.value)
+    return len(values) >= 3 and any(v not in (0, 1) for v in values)
+
+
 def _from_plain_headings(grid: Grid) -> LayoutMatch | None:
     for index, row in enumerate(grid.rows[:30]):
         columns: dict[int, Field] = {}
@@ -227,6 +245,8 @@ def _from_plain_headings(grid: Grid) -> LayoutMatch | None:
         # Product Name identifies what was sold more clearly than SKU (and a customer name more than an id). When both are
         # present, retain the name and leave the code unused; alone, it is used. Other duplicate roles are still ambiguous.
         fields = prefer_plain(normalised, [PLAIN_HEADINGS.get(cell) for cell in normalised])
+        fields = [F.REFUND_AMOUNT if cell in _AMBIGUOUS_REFUND and _refund_column_is_money(grid, index, i) else f
+                  for i, (cell, f) in enumerate(zip(normalised, fields))]
         if F.SALE_DATE in fields:   # a month beside a sale date describes the sale, it is not the period (2026-10-15)
             fields = [None if f is F.PERIOD_START else f for f in fields]
         claims: dict[Field, list[int]] = {}

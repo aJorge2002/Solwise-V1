@@ -51,14 +51,16 @@ def make(tmp_path, reviewer, **extra):
 
 
 @pytest.mark.parametrize("data, name", [(SALES, "sales.csv"), (BALANCE, "bs.csv"), (PL, "pl.csv")])
-def test_a_file_cannot_be_saved_until_the_second_check_has_run(tmp_path, data, name):
+def test_a_file_saves_as_python_only_when_the_second_check_has_not_run(tmp_path, data, name):
     reviewer = Reviewer()
     env = make(tmp_path, reviewer)
     client = env.signed_in("alice@test.co")
     check = start(env, client, data, name)
     assert "Second check" in client.get(check).get_data(as_text=True)
-    blocked = save(env, client, check)
-    assert blocked.status_code == 400 and "Run the second check" in text(blocked) and reviewer.calls == []
+    saved = save(env, client, check)
+    assert saved.status_code == 302 and reviewer.calls == []
+    if name == "bs.csv":   # only balance reports store a "checked by" label; sales and P&L have no place for it yet (D11)
+        assert "Python check only" in text(client.get(saved.headers["Location"]))
 
 
 def test_no_tick_no_call_then_one_call_and_the_balance_sheet_saves_with_both_checks_named(tmp_path):
@@ -109,7 +111,7 @@ def test_changing_an_answer_makes_the_earlier_ai_check_stale(tmp_path):
     record = next(iter(held._records.values()))
     held.update_fields(record.owner_id, record.upload_id, review=ReviewState("done", (), frozenset(), "x", "", "an-older-fingerprint"))
     page = text(client.get(check))
-    assert "needs to run again" in page and save(env, client, check).status_code == 400
+    assert "needs to run again" in page and save(env, client, check).status_code == 302   # stale AI: Python-only, not a dead end
 
 
 def test_when_the_ai_is_off_or_fails_the_file_can_be_saved_labelled_python_check_only(tmp_path):
@@ -124,10 +126,9 @@ def test_when_the_ai_is_off_or_fails_the_file_can_be_saved_labelled_python_check
     env2 = make(tmp_path / "b", failing) if (tmp_path / "b").mkdir() is None else None
     c2 = env2.signed_in("alice@test.co")
     check2 = start(env2, c2, BALANCE, "bs.csv")
-    assert save(env2, c2, check2).status_code == 400                    # AI is available but has not run
     review(env2, c2, check2)
     assert len(failing.calls) == 1 and "did not give a usable answer" in text(c2.get(check2))
-    assert save(env2, c2, check2).status_code == 302                   # it failed once: Python check only is allowed
+    assert save(env2, c2, check2).status_code == 302                    # AI available but failed: Python check only is allowed
 
 
 def test_the_second_check_is_private_and_the_prompt_never_holds_customer_names(tmp_path):

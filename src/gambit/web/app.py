@@ -43,6 +43,7 @@ from gambit.books_store.sqlite_repository import SQLiteBooksRepository
 from gambit.insights import glossary
 from gambit.balance_store import BalanceStore
 from gambit.documents_store import DocumentStore
+from gambit.sources_store import SourceStore
 from gambit.insights.chat_store import ChatStore
 from gambit.insights.ledger import AiLedger, limits_from_env, pricing_from_env
 from gambit.insights.metering import RunMeter, tool_fee_micro_from_env
@@ -67,6 +68,7 @@ from gambit.web.diagnosis import register_diagnosis_routes
 from gambit.sales_store import SalesStore
 from gambit.web import balance_flow, docs_flow, pdf_flow, sales_flow
 from gambit.web.held_uploads import HeldUploads
+from gambit.web.auto_save import auto_on
 from gambit.web.upload_limits import UploadRateLimit
 from gambit.web.chat_limits import ChatRateLimit
 from gambit.web.waitlist import Waitlist, clean_email
@@ -107,6 +109,7 @@ PRIVATE_ENDPOINTS = frozenset({
     "workspace", "explore", "discover", "businesses", "research_run", "research_view",
     "website_form", "website_submit", "companies", "company",
     "financials", "financials_template", "financials_upload", "financial_report", "financial_explain", "financial_delete",
+    "source_change", "source_check",
     "financial_chat", "financial_chat_clear",
     "financial_check", "financial_check_download", "financial_check_answers", "financial_check_analyse", "financial_check_cancel",
     "financial_check_kind", "financial_check_columns", "financial_check_ai_suggest", "financial_check_sheet",
@@ -116,6 +119,7 @@ PRIVATE_ENDPOINTS = frozenset({
 })
 # A POST-only route returns to its page after sign-in.
 _RETURN_AFTER_LOGIN = {
+    "source_change": "/workspace", "source_check": "/workspace",
     "discover": "/explore", "financials_upload": "/workspace", "financial_explain": "/financials", "financial_delete": "/financials",
     "financial_chat": "/financials", "financial_chat_clear": "/financials", "financial_balance_delete": "/workspace", "financial_check_help": "/workspace", "financial_check_pdf_read": "/workspace", "financial_check_review": "/workspace", "financial_check_review_decide": "/workspace", "financial_batch_review": "/workspace", "financial_document_delete": "/workspace",
     "financial_check_answers": "/workspace", "financial_check_analyse": "/workspace", "financial_check_cancel": "/workspace",
@@ -260,6 +264,7 @@ def create_app(
     chat_db_path: str | None = None,
     balance_db_path: str | None = None,
     documents_db_path: str | None = None,
+    sources_db_path: str | None = None,
     environ: Any = None,
     search_paused: bool = False,
     held_uploads: HeldUploads | None = None,
@@ -412,6 +417,7 @@ def create_app(
             "mode": mode,
             "mode_url": mode_url,
             "search_paused": state.search_paused,
+            "auto_save_on": auto_on(state.environ),
             "status_labels": service.STATUS_LABELS,
             "attribution": overpass.ATTRIBUTION,
             "copyright_url": overpass.COPYRIGHT_URL,
@@ -1643,6 +1649,14 @@ def create_app(
                 lazy["documents"] = DocumentStore(documents_db_path)  # documents.db: saved pipeline and targets reports
             return lazy["documents"]
 
+    def sources_store() -> SourceStore:
+        with lazy_lock:
+            if "sources" not in lazy:
+                lazy["sources"] = SourceStore(sources_db_path)  # sources.db: the cells behind each saved report
+            return lazy["sources"]
+
+    state.sources_store = sources_store
+
     def financial_business(business_id: str) -> service.BusinessRow | None:
         """A saved, real business for the financial pages, or None. The id comes from the client: only the
         saved-id shape is looked up, always in the live database, and a sample business never qualifies."""
@@ -1684,6 +1698,10 @@ def create_app(
         return make_response(html, status)
 
     balance_flow_obj = balance_flow.BalanceFlow(held=lambda: state.held_uploads, store=balance_store, ensure_csrf=_ensure_csrf)
+    state.sales_flow = sales_flow.SalesFlow(
+        held=lambda: state.held_uploads, sales_store=sales_store, ledger=ai_ledger,
+        client_factory=lambda: state.client_factory, environ=lambda: state.environ, pricing=ai_pricing,
+        limits=ai_limits, find_business=financial_business, ensure_csrf=_ensure_csrf, sources_store=sources_store)
     financials.register_financial_routes(
         app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, books=books_service, ledger=ai_ledger,
@@ -1691,22 +1709,19 @@ def create_app(
         show_error=show_error, find_business=financial_business, held=lambda: state.held_uploads,
         upload_limit=lambda: state.upload_limit,
         chat_store=chat_store, chat_limit=lambda: state.chat_limit, sales_store=sales_store,
-        sales=sales_flow.SalesFlow(
-            held=lambda: state.held_uploads, sales_store=sales_store, ledger=ai_ledger,
-            client_factory=lambda: state.client_factory, environ=lambda: state.environ, pricing=ai_pricing,
-            limits=ai_limits, find_business=financial_business, ensure_csrf=_ensure_csrf),
+        sales=state.sales_flow,
         balance=balance_flow_obj,
         docs=docs_flow.DocsFlow(held=lambda: state.held_uploads, store=documents_store, ensure_csrf=_ensure_csrf),
         pdf=pdf_flow.PdfFlow(held=lambda: state.held_uploads, ledger=ai_ledger, client_factory=lambda: state.client_factory,
                              environ=lambda: state.environ, pricing=ai_pricing, limits=ai_limits, ensure_csrf=_ensure_csrf,
                              balance=balance_flow_obj),
-        dashboard_page=dashboard_page, home_for=home_for,
+        dashboard_page=dashboard_page, home_for=home_for, sources_store=sources_store,
     )
 
     sales_flow.register_sales_routes(
         app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, sales_store=sales_store,
-        find_business=financial_business,
+        find_business=financial_business, sources_store=sources_store,
     )
     register_help_routes(app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf)
 

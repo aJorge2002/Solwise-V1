@@ -6,7 +6,7 @@ from xlsx_support import make_xlsx
 
 from gambit.spreadsheet import xlsx
 from gambit.web.financials import read_spreadsheet
-from gambit.web.sheet_pick import pick_sheets, score_sheet
+from gambit.web.sheet_pick import SheetScore, pick_sheets, score_sheet
 
 TODAY = date(2026, 10, 15)
 DASH = [["NORTHSTAR | SALES HEALTH"], [], ["NET SALES", "", "ORDERS"], ["$81,557.95", "", "1,513"]]
@@ -50,3 +50,21 @@ def test_a_summary_of_the_same_kind_is_not_read_twice():
     best, extra = pick_sheets([(0, score_sheet(xlsx.sheet_to_csv(make_xlsx({"M": MONTHLY}), 0), TODAY)),
                                (1, score_sheet(xlsx.sheet_to_csv(make_xlsx({"S": DATA}), 0), TODAY))])
     assert best == 1 and extra == ()
+
+
+PIVOT = [["pivot broke after upgrade - ignore"], [], ["Region", "Sum of Line Total"], ["North", 182340], ["South", 201220],
+         ["Scotland", 88410]]
+
+
+def test_a_junk_pivot_sheet_is_not_offered_as_a_second_file():
+    # 2026-10-16: the owner's order workbook has a stale pivot beside the orders; it read as a "profit and loss" that
+    # needed answers and turned one upload into a two-file batch.
+    best, extra = pick_sheets([(0, score_sheet(xlsx.sheet_to_csv(make_xlsx({"S": DATA}), 0), TODAY)),
+                               (1, score_sheet(xlsx.sheet_to_csv(make_xlsx({"Pivot (old)": PIVOT}), 0), TODAY))])
+    assert best == 0 and extra == ()
+
+
+def test_an_extra_sheet_is_offered_only_when_it_reads_with_no_question():
+    unready = SheetScore("pl", False, 4)
+    best, extra = pick_sheets([(0, SheetScore("sales", True, 20)), (1, unready)])
+    assert best == 0 and extra == ()

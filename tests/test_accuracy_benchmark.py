@@ -3,7 +3,9 @@ owner's answers -> save -> reopen), and each saved figure is compared with its h
 owner sees. A second test carries one report on through a restart and the report chat.
 
 MOCKED: fake Supabase, a scripted chat model, temporary databases. No provider or network is reached.
-Set GAMBIT_ACCURACY_REPORT=<folder> to write results.json and results.md there (``scripts/accuracy_benchmark.py`` does)."""
+Set GAMBIT_ACCURACY_REPORT=<folder> to write results.json and results.md there (``scripts/accuracy_benchmark.py`` does).
+Set GAMBIT_ACCURACY_AUTO=1 (``scripts/accuracy_benchmark.py --auto``) to run every case with zero-input auto-save on: a file
+that reads with nothing left to ask goes straight to its report, and must give the same keyed figures."""
 
 from __future__ import annotations
 
@@ -13,6 +15,7 @@ import io
 import json
 import os
 import re
+from dataclasses import replace
 from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 
@@ -30,6 +33,8 @@ from gambit.sales_store.store import SalesStore
 
 OWNER = "owner@accuracy.test"
 RESULTS: list[dict] = []
+AUTO = os.environ.get("GAMBIT_ACCURACY_AUTO") == "1"
+EXTRA_ENV = {"GAMBIT_AUTO_SAVE": "on"} if AUTO else None
 
 
 # ---------------------------------------------------------------- driving the real routes
@@ -64,6 +69,8 @@ def run_case(env: FinEnv, client, case: Case) -> dict:
     if up.status_code != 302:
         return {"outcome": "refused", "status": up.status_code, "why": _words(text(up))[:300]}
     check = up.headers["Location"]
+    if "/financials/check/" not in check:   # auto-save: read with nothing left to ask, saved and opened straight away
+        return {"outcome": "saved", "answered": [], "location": check.split("?")[0], "direct": True}
     if case.columns:  # the owner matches each column on the sales check page
         client.post(check + "/columns", data={"csrf": env.csrf(client), "header_row": "1",
                                               **{f"col_{i}": f for i, f in enumerate(case.columns)}})
@@ -257,7 +264,11 @@ def write_results():
 
 @pytest.mark.parametrize("case", CASES, ids=[c.id for c in CASES])
 def test_accuracy_case(tmp_path, case):
-    env = FinEnv(tmp_path)
+    if AUTO and case.id == "S-A1":
+        # Explicit default: month first. Hand key is 6 + 7 + 32 = 45 across March, May and August.
+        case = replace(case, expect="saved", key={"net_sales": "45.00", "month:2025-03": "6.00",
+                                                 "month:2025-05": "7.00", "month:2025-08": "32.00"})
+    env = FinEnv(tmp_path, extra_env=EXTRA_ENV)
     client = env.signed_in(OWNER)
     got = run_case(env, client, case)
     problems: list[str] = []
@@ -267,9 +278,19 @@ def test_accuracy_case(tmp_path, case):
         problems.append(f"asked {got['questions']}, not about {case.must_ask}")
     elif case.expect == "saved":
         problems = CHECKS[case.kind](env, client, case, got["location"])
+    if AUTO and case.id == "S-A1" and got["outcome"] == "saved":
+        from gambit.assumptions import from_json
+        from gambit.sources_store import SourceStore
+        source = SourceStore(os.environ["GAMBIT_SOURCES_DB_PATH"]).get("id-" + OWNER, "sales", got["location"].rsplit("/", 1)[1])
+        if source is None or not any(a.id == "date_order" and a.value == "MDY" and a.confirm
+                                     for a in from_json(source.assumptions_json)):
+            problems.append("ambiguous dates must record the month-first default with a confirmation card")
+        if "1 thing to confirm" not in text(client.get(got["location"])):
+            problems.append("the saved report has no confirmation card")
     RESULTS.append({"id": case.id, "kind": case.kind, "purpose": case.purpose, "expect": case.expect, "outcome": got["outcome"],
                     "pass": not problems, "problems": problems, "note": case.note,
-                    "figures_checked": len(case.key) if got["outcome"] == "saved" else 0})
+                    "figures_checked": len(case.key) if got["outcome"] == "saved" else 0,
+                    **({"direct": bool(got.get("direct"))} if AUTO else {})})
     assert not problems, problems
 
 
@@ -286,7 +307,7 @@ def test_one_report_survives_a_restart_and_the_chat_keeps_figures_bound_to_their
                              ("Gross profit was $46,849.51 in 2025.", "fact", [np_])])
 
     model = ScriptedChatModel(answer)
-    env = FinEnv(tmp_path, model=model)
+    env = FinEnv(tmp_path, model=model, extra_env=EXTRA_ENV)
     client = env.signed_in(OWNER)
     got = run_case(env, client, case)
     assert got["outcome"] == "saved"
@@ -348,7 +369,7 @@ class PdfReader:
 def test_pdf_case(tmp_path, mistake):
     from pdf_support import make_pdf
     model = PdfReader(mistake)
-    env = FinEnv(tmp_path, model=model)
+    env = FinEnv(tmp_path, model=model, extra_env=EXTRA_ENV)
     client = env.signed_in(OWNER)
     form = {"csrf": env.csrf(client), "return_to": "dashboard", "business_label": "", "file": (io.BytesIO(make_pdf([PDF_LINES])), "pnl.pdf")}
     check = client.post("/financials/upload", data=form, content_type="multipart/form-data").headers["Location"]

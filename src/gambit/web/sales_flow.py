@@ -12,15 +12,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date
+from decimal import Decimal
 from types import MappingProxyType
 from typing import Any
 
 from flask import Response, abort, g, make_response, redirect, render_template, request, url_for
 
+from gambit.assumptions import Assumption
 from gambit.books_import.contracts import column_letter
 from gambit.books_import.grid import Grid, GridError
 from gambit.insights.upload_help import fact_sheet
@@ -29,11 +32,14 @@ from gambit.insights.sales_overview import build_overview
 from gambit.research import groq
 from gambit.sales_import import Field, ImportStatus, SalesKind, SalesOptions
 from gambit.sales_import.ai_suggest import Suggestion, request_body, suggest
+from gambit.sales_import.defaults import apply_defaults
+from gambit.sales_import.proof import Candidate, arithmetic_checks, prove
 from gambit.sales_import.suggest_columns import propose
 from gambit.sales_import.column_profile import profile
 from gambit.sales_import.contacts import contact_columns
 from gambit.sales_import.contracts import FIELD_LABELS
 from gambit.sales_import.layouts import recognise
+from gambit.web.auto_save import blank_columns, take_notice
 from gambit.web.check_steps import sales_steps
 from gambit.web.check_view import CURRENCY_CHOICES
 from gambit.web.cleaned_data import csv_bytes, saved_sales_data, sales_data, xlsx_bytes
@@ -41,6 +47,7 @@ from gambit.sales_import.reader import import_sales, read_sales_grid
 from gambit.sales_store import UploadLimitReached
 
 PREVIEW_ROWS = 10
+log = logging.getLogger(__name__)
 PREVIEW_CELL_CHARS = 40
 _SALES_ID = re.compile(r"[A-Za-z0-9_-]{16,32}")
 FIELD_CHOICES = tuple((f.value, FIELD_LABELS[f]) for f in Field)
@@ -117,7 +124,7 @@ def matching_json(result: Any, options: SalesOptions, currency: str = "USD") -> 
         "period": [d.isoformat() for d in options.period] if options.period else None,
         # refund slice (2026-10-14): only when used, so earlier matchings keep the same text
         **{k: v for k, v in (("refunded_sales", options.refunded_sales), ("refund_amounts", options.refund_amounts),
-                             ("blank_refunds_are_none", options.blank_refunds_are_none)) if v is not None},
+                             ("blank_refunds_are_none", options.blank_refunds_are_none), ("exact_copies", options.exact_copies)) if v is not None},
     }, sort_keys=True)
 
 
@@ -129,16 +136,28 @@ def upload_currency(upload: Any) -> str:
         return "USD"
 
 
+@dataclass(frozen=True)
+class AutoRead:
+    ready: bool
+    record: Any
+    doubt: tuple[tuple[str, Decimal], ...] = ()
+
+
+# The sales store's CHECK allows only these; the true source ("auto_proved", "ai_proved") stays in the assumptions.
+STORED_SOURCE = {"auto_proved": "owner", "ai_proved": "ai_confirmed"}
+
+
 class SalesFlow:
     """The sales check page and its actions. Collaborators are injected, as in ``financials.register_financial_routes``."""
 
     def __init__(self, *, held: Callable[[], Any], sales_store: Callable[[], Any], ledger: Callable[[], Any],
                  client_factory: Callable[[], Any], environ: Callable[[], Any], pricing: Any, limits: Any,
                  find_business: Callable[[str], Any], ensure_csrf: Callable[[], str],
-                 today: Callable[[], date] = date.today) -> None:
+                 today: Callable[[], date] = date.today, sources_store: Callable[[], Any] | None = None) -> None:
         self.held, self.store, self.ledger = held, sales_store, ledger
         self.client_factory, self.environ, self.pricing, self.limits = client_factory, environ, pricing, limits
         self.find_business, self.ensure_csrf, self.today = find_business, ensure_csrf, today
+        self.sources_store = sources_store
 
     # ---------------------------------------------------------------- reading the held file
 
@@ -391,7 +410,111 @@ class SalesFlow:
         self.held().update_fields(g.user.id, record.upload_id, ai_suggestion=outcome.suggestion, notice=outcome.message)
         return redirect(url_for("financial_check", upload_id=record.upload_id))
 
-    def analyse(self, record: Any) -> Any:
+    def auto_read(self, record: Any) -> AutoRead:
+        """Zero-input (2026-10-15): read the held file with no owner input. Known layout first; else the plain-heading
+        proposal; else (only then) the AI suggestion, automatically. Every candidate must pass the proof (proof.py);
+        open questions get recorded defaults (defaults.py). Not ready -> the check page, as before."""
+        if record.matching_source in ("owner", "ai_confirmed"):
+            return AutoRead(self.result(record).status is ImportStatus.READY, record)   # the owner's own matching stands
+        options = self.options(record)
+        result = self.result(record, options)
+        if (record.matching_source in ("layout", "auto_proved", "ai_proved") and result.status is ImportStatus.READY
+                and any(a.id == "columns" for a in record.assumptions)):
+            return AutoRead(True, record)   # already read and defaulted: no second proof, no second AI call
+        grid = self.grid(record)
+        candidates: list[Candidate] = []
+        if result.layout is not None:
+            candidates.append(Candidate("layout", Suggestion(result.header_row, frozenset(), result.columns, None, False)))
+        elif grid is not None:
+            found = propose(grid, guess_header_row(grid))
+            if found.columns:
+                candidates.append(Candidate("headings", Suggestion(found.header_row, frozenset(), found.columns, None, False)))
+
+        def prepare(data: bytes, opts: SalesOptions, first: Any) -> SalesOptions:
+            return apply_defaults(data, opts, first)[0]
+
+        outcome = prove(record.data, options, candidates, prepare=prepare)
+        if outcome.status == "none" and result.layout is None and grid is not None:
+            ai = self._ai_suggestion(record, grid)
+            if ai is not None:
+                candidates.append(Candidate("ai", ai))
+                outcome = prove(record.data, options, candidates, prepare=prepare)
+        chosen_candidate, shortfall = (outcome.chosen if outcome.status != "none" else None), ""
+        if outcome.status == "assumed" and chosen_candidate.source == "ai":
+            # No sum in the file checks the AI's columns: it stays a suggestion the owner confirms on the check page.
+            kept = self.held().update_fields(g.user.id, record.upload_id, ai_suggestion=chosen_candidate.suggestion)
+            return AutoRead(False, kept or record)
+        if chosen_candidate is None and candidates and candidates[0].source == "layout":
+            # A recognised layout is a known set of headings, not a guess: a quantity x price that fails on a few rows is
+            # a fact about the data (shown on the check page), not doubt about the columns. Any other failure is not.
+            first = self.result(record, options)
+            late = self.result(record, prepare(record.data, options, first))
+            failed = {c.name for c in arithmetic_checks(record.data, late) if not c.passed}
+            if late.lines and failed == {"quantity_x_price"}:
+                chosen_candidate, shortfall = candidates[0], "the file's arithmetic did not agree on every row"
+        if chosen_candidate is None:
+            return AutoRead(False, record)
+        s = chosen_candidate.suggestion
+        if chosen_candidate.source == "layout":
+            base = options   # a recognised layout reads itself; keep columns=None so the layout path is used
+        else:
+            base = replace(options, columns=MappingProxyType(dict(s.columns)), header_row=s.header_row or 1,
+                           skip_rows=s.skip_rows, date_order=options.date_order or s.date_order)
+        chosen, assumed = apply_defaults(record.data, base, self.result(record, base))
+        final = self.result(record, chosen)
+        ready = final.status is ImportStatus.READY
+        if not ready and not final.lines:
+            return AutoRead(False, record)
+        passed = ", ".join(sorted(c.name for c in arithmetic_checks(record.data, final) if c.passed))
+        unproved = "not proved: no sum in the file checks these columns"
+        confirm = False
+        if shortfall:
+            evidence = f"recognised layout; {shortfall}"
+        elif passed and outcome.status in ("proved", "doubt"):
+            evidence = f"proved by: {passed}"
+        else:
+            evidence = unproved
+            confirm = chosen_candidate.source == "headings"
+        assumed = assumed + (Assumption("columns", "Columns read", chosen_candidate.source, evidence,
+                                         ((chosen_candidate.source, "Keep this reading"),) if confirm else (), confirm=confirm),)
+        doubt = tuple((c.source, total) for c, total in outcome.rivals) if outcome.status == "doubt" else ()
+        rivals = tuple((c.source, tuple((i, f.value) for i, f in c.suggestion.columns.items()))
+                       for c, _ in outcome.rivals) if doubt else ()
+        if doubt:
+            choices = tuple((c.source, f"{c.source.capitalize()} columns: {money_text(total, record.currency)} net sales")
+                            for c, total in outcome.rivals)
+            assumed += (Assumption("amount", "Which sales amount should we use?", chosen_candidate.source,
+                                   "Both readings passed the checks but give different sales totals.", choices, confirm=True),)
+        source = {"layout": "layout", "headings": "auto_proved", "ai": "ai_proved"}[chosen_candidate.source]
+        merged = {a.id: a for a in record.assumptions}
+        merged.update({a.id: a for a in assumed})
+        if not ready and (confirm or doubt):
+            return AutoRead(False, record)   # an unproved reading or rival columns plus an open question: the owner decides
+        # 2026-10-16: a proven reading with its safe defaults is kept even when a real money question (negative amounts
+        # with no refund marker) stays open, so the check page asks only that question, not every default again.
+        updated = self.held().update_fields(g.user.id, record.upload_id, sales_options=chosen, matching_source=source,
+                                            assumptions=tuple(merged.values()), rivals=rivals) or record
+        return AutoRead(ready, updated, doubt)
+
+    def _ai_suggestion(self, record: Any, grid: Grid) -> Suggestion | None:
+        key = groq.api_key_from(self.environ())
+        if not key:
+            return None
+        try:
+            factory = self.client_factory()
+            client = factory(key) if factory is not None else groq.GroqClient(key)
+            outcome = suggest(profile(grid), owner_id=g.user.id, client=client, ledger=self.ledger(),
+                              pricing=self.pricing, limits=self.limits)
+        except Exception:   # any AI trouble: carry on without it (the check page still works)
+            log.warning("Automatic column suggestion failed")   # no file content in the log
+            return None
+        return outcome.suggestion
+
+    def matching_for(self, record: Any) -> str:
+        """How the held file is read now, as the saved upload stores it (``matching_json``)."""
+        return matching_json(self.result(record), self.options(record), record.currency)
+
+    def analyse(self, record: Any, *, auto: bool = False) -> Any:
         options = self.options(record)
         result = self.result(record, options)
         if result.status is not ImportStatus.READY:
@@ -399,27 +522,31 @@ class SalesFlow:
         duplicate, overlaps = self.saved_state(record, result)
         store, owner = self.store(), g.user.id
         if duplicate:
-            self.held().discard(owner, record.upload_id)
+            if not auto:  # automatic saving keeps the held file until its provenance is safe
+                self.held().discard(owner, record.upload_id)
             return redirect(url_for("sales_overview", sales_id=duplicate, again="1"))
-        if overlaps and record.overlap_choice is None:
+        if overlaps and record.overlap_choice is None and not auto:
             return self.render(record, 409)
         try:
             sales_id = store.save_upload(
                 owner, record.business_id, kind=result.kind, layout=result.layout, layout_label=result.layout_label,
-                matching_source=record.matching_source if result.layout is None else "layout",
+                matching_source=STORED_SOURCE.get(record.matching_source, record.matching_source) if result.layout is None else "layout",
                 source_sha256=record.sha256, matching_json=matching_json(result, options, record.currency),
                 rows_left_out=result.counts.rows_left_out, lines=result.lines,
                 replace_upload_id=overlaps[-1].upload_id if overlaps and record.overlap_choice == "replace" else None)
         except UploadLimitReached as full:
             return self.render(record, 400, str(full))
-        self.held().discard(owner, record.upload_id)
+        if overlaps and record.overlap_choice == "replace" and self.sources_store is not None:
+            self.sources_store().delete(owner, "sales", overlaps[-1].upload_id)
+        if not auto:
+            self.held().discard(owner, record.upload_id)
         return redirect(url_for("sales_overview", sales_id=sales_id))
 
 
 def register_sales_routes(app: Any, *, auth_on: Callable[[], bool], disabled_page: Callable[[], Any],
                           ensure_csrf: Callable[[], str], check_csrf: Callable[[], None],
                           require_same_origin: Callable[[], None], sales_store: Callable[[], Any],
-                          find_business: Callable[[str], Any]) -> None:
+                          find_business: Callable[[str], Any], sources_store: Callable[[], Any] | None = None) -> None:
     """The saved sales upload: overview, delete the upload, delete customer names. All private and owner-only."""
 
     def owned(sales_id: str) -> Any:
@@ -441,6 +568,8 @@ def register_sales_routes(app: Any, *, auth_on: Callable[[], bool], disabled_pag
             notice = "You have already analysed this exact file, so the saved overview is shown."
         elif request.args.get("names") == "deleted":
             notice = "Customer names for this business were deleted. Customers now show as codes; every figure is unchanged."
+        elif saved := take_notice(sales_id):   # e.g. saved on its own straight after the upload (zero-input)
+            notice = saved.get("message")
         with currency_context(upload_currency(upload)):
             response = make_response(render_template("sales_overview.html", page="financials", upload=upload,
                                                      o=overview, business=business, money=money_text, notice=notice))
@@ -474,6 +603,8 @@ def register_sales_routes(app: Any, *, auth_on: Callable[[], bool], disabled_pag
         check_csrf()
         owned(sales_id)
         sales_store().delete_upload(g.user.id, sales_id)
+        if sources_store is not None:   # the cells behind the overview go with it
+            sources_store().delete(g.user.id, "sales", sales_id)
         return redirect(url_for("workspace"))
 
     @app.post("/sales/<sales_id>/delete-names", endpoint="sales_delete_names")
@@ -483,5 +614,27 @@ def register_sales_routes(app: Any, *, auth_on: Callable[[], bool], disabled_pag
         require_same_origin()
         check_csrf()
         upload = owned(sales_id)
+        if sources_store is not None:
+            sources = sources_store()
+            for linked in sales_store().list_uploads(g.user.id):
+                if linked.business_ref != upload.business_ref:
+                    continue
+                saved = sources.get(g.user.id, "sales", linked.upload_id)
+                if saved is None:
+                    continue
+                try:
+                    columns = json.loads(linked.matching_json)["columns"]
+                    names = frozenset(int(i) for i, role in columns.items() if role == "customer_name")
+                    # A missing match cannot prove that names are absent from retained cells.
+                    if not names:
+                        sources.delete(g.user.id, "sales", linked.upload_id)
+                        continue
+                    data = blank_columns(saved.data, names)
+                except (ValueError, TypeError, KeyError, AttributeError, GridError):
+                    sources.delete(g.user.id, "sales", linked.upload_id)
+                    continue
+                sources.save(g.user.id, "sales", linked.upload_id, filename=saved.filename,
+                             sheet_index=saved.sheet_index, data=data, options_json=saved.options_json,
+                             assumptions_json=saved.assumptions_json)
         sales_store().delete_customer_names(g.user.id, upload.business_ref)
         return redirect(url_for("sales_overview", sales_id=sales_id, names="deleted"))

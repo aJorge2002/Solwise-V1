@@ -7,7 +7,7 @@
   <div class="wrap">
     <p class="eyebrow">Home</p>
     <h1>{% if home and not home.empty %}Welcome back{% else %}Welcome to Solwise{% endif %}</h1>
-    <p class="lead">Here is where you are and what to do next. Solwise never saves a file until you have checked how it was read.</p>
+    <p class="lead">Here is where you are and what to do next. {% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Solwise never saves a file until you have checked how it was read.{% endif %}</p>
   </div>
 </section>
 

@@ -63,11 +63,9 @@ def save_blocker(state: ReviewState, python_concerns: tuple[Concern, ...], ai_po
     open_now = open_concerns(state, python_concerns)
     if open_now:
         return f"{len(open_now)} concern{'s' if len(open_now) != 1 else ''} from the two checks still need{'s' if len(open_now) == 1 else ''} your decision."
-    if state.status == "done":
-        return None
-    if state.status in ("incomplete", "unavailable", "failed") or not ai_possible:
-        return None  # D-A: the file may be saved, labelled "Python check only"
-    return "Run the second check (the AI check) first, or choose to save with the Python check only."
+    # 2026-10-16: the AI check is a button, never a gate. With no open concern the file saves, labelled "Python check
+    # only" unless the AI check ran. (The old rule refused the save and offered no way round it.)
+    return None
 
 
 def label(state: ReviewState, ai_possible: bool) -> str:

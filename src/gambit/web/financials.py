@@ -25,6 +25,7 @@ What the routes guarantee:
 from __future__ import annotations
 
 import hashlib
+import io
 import secrets
 import logging
 import re
@@ -32,9 +33,12 @@ from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any
 
+from werkzeug.datastructures import FileStorage
+from werkzeug.exceptions import NotFound
+
 from flask import Response, abort, g, make_response, redirect, render_template, request, session, url_for
 
-from gambit.assumptions import units_assumption
+from gambit.assumptions import Assumption, units_assumption
 from gambit.books.csv_reader import Limits as EngineLimits
 from gambit.books_import import ImportLimits, ImportOptions, ImportResult, ImportStatus, import_statement, options_with_answers
 from gambit.books_import.contracts import IGNORE, OVERRIDE_VALUES
@@ -49,7 +53,8 @@ from gambit.sales_import.reader import file_currencies
 from gambit.web.owner_refs import saved_owner_refs
 from gambit.research import groq
 from gambit.spreadsheet import xlsx
-from gambit.web import sales_flow, sheet_pick
+from gambit.web import auto_save, sales_flow, sheet_pick
+from gambit.web.source_routes import register_source_routes, strip_view, finish_replacement
 from gambit.web.check_view import CURRENCY_CHOICES, blockers, build_check_view, declared_units
 from gambit.web.cleaned_data import csv_bytes, sales_data, statement_data, xlsx_bytes
 from gambit.web.held_uploads import HeldUpload, HeldUploads, HeldUploadsFull
@@ -79,6 +84,11 @@ IMPORT_CURRENCY = "USD"  # when a file states no currency (the owner can change 
 
 def stated_currency(data: bytes) -> str:
     """The currency a file states (a £ or € sign, "GBP", "(in EUR)"...), else USD. Read, never guessed."""
+    return declared_currency(data) or IMPORT_CURRENCY
+
+
+def declared_currency(data: bytes) -> str | None:
+    """The currency a file states, or None when it says nothing (so a caller can record the USD default as an assumption)."""
     result = import_statement(data, ImportOptions())
     declared = result.currency.value if result.currency is not None else None
     if declared in CURRENCY_CHOICES:
@@ -88,7 +98,7 @@ def stated_currency(data: bytes) -> str:
         return next(iter(column))
     text = data[:200000].decode("utf-8", errors="replace")
     signs = {code for sign, code in (("£", "GBP"), ("€", "EUR")) if sign in text}
-    return signs.pop() if len(signs) == 1 else IMPORT_CURRENCY
+    return signs.pop() if len(signs) == 1 else None
 UNIT_CHOICES = {"1": 1, "1000": 1_000, "1000000": 1_000_000}
 UNIT_WORDS = {1: "exact amounts", 1_000: "thousands", 1_000_000: "millions"}
 # Answers to the importer's questions (M3.2B, held since M5.2). The file is held in memory for its owner
@@ -331,11 +341,6 @@ def _import_problem(result: ImportResult) -> dict[str, Any]:
     }
 
 
-def _auto_on(env: Any) -> bool:
-    """2026-10-15: zero-input import is on unless GAMBIT_AUTO_SAVE=off (Task 8 replaces this with the full switch)."""
-    return str(env.get("GAMBIT_AUTO_SAVE", "on")).strip().lower() != "off"
-
-
 def register_financial_routes(
     app: Any, *, auth_on: Callable[[], bool], disabled_page: Callable[[], Any], ensure_csrf: Callable[[], str],
     check_csrf: Callable[[], None], require_same_origin: Callable[[], None], books: Callable[[], Any],
@@ -346,6 +351,7 @@ def register_financial_routes(
     dashboard_page: Callable[[dict[str, Any] | None, int], Response], home_for: Callable[..., dict[str, Any]] | None = None,
     chat_store: Callable[[], Any] | None = None, chat_limit: Callable[[], ChatRateLimit] | None = None,
     sales_store: Callable[[], Any] | None = None, balance: Any = None, pdf: Any = None, docs: Any = None,
+    sources_store: Callable[[], Any] | None = None,
 ) -> None:
     """Add the /financials routes. Each is listed in PRIVATE_ENDPOINTS, so a signed-out request is
     redirected to sign-in before any handler (and any upload parsing) runs."""
@@ -534,7 +540,7 @@ def register_financial_routes(
             response.headers["Retry-After"] = str(wait)
             return response
         limits.record(user.id)
-        def intake(upload: Any, batch_id: str | None) -> tuple[HeldUpload | None, dict[str, Any] | None, int]:
+        def intake(upload: Any, batch_id: str | None, selected_sheet: int | None = None) -> tuple[HeldUpload | None, dict[str, Any] | None, int]:
             """One file: held for checking (record, None, 0) or refused in plain words (None, problem, status)."""
             raw = upload.stream.read(SALES_UPLOAD_LIMIT + 1)  # in memory only; never written to disk
             if len(raw) > SALES_UPLOAD_LIMIT:
@@ -557,6 +563,9 @@ def register_financial_routes(
             data, workbook, sheets, sheet_index, refusal, extra_sheets = read_spreadsheet(upload.filename, raw)
             if refusal:
                 return None, {"title": "This file was not accepted", "message": refusal}, 400
+            if selected_sheet is not None and workbook is not None:
+                data = xlsx.sheet_to_csv(workbook, selected_sheet)
+                sheet_index = selected_sheet
             csv_name = upload.filename if workbook is None else "sheet.csv"
             reason = check_upload(csv_name, data, SALES_UPLOAD_LIMIT)
             if reason:
@@ -612,13 +621,19 @@ def register_financial_routes(
                 balance.hold_options(user.id, record.upload_id)
             if kind in DOC_KINDS:
                 docs.hold_options(user.id, record.upload_id, kind)
+                if auto_save.auto_on(environ()) and declared_currency(data) is None:
+                    # 2026-10-16: a CRM or cash-flow file that names no currency is read as USD and says so on the report
+                    # (changeable there); the check page no longer has to ask before it saves.
+                    held().update_fields(user.id, record.upload_id, assumptions=(Assumption(
+                        "currency", "Amounts are in", IMPORT_CURRENCY, "the file does not say which currency",
+                        tuple(CURRENCY_CHOICES.items())),))
             units = UNIT_CHOICES.get(request.form.get("unit_scale", ""))
             if units is not None and kind == "pl":  # chosen with the upload (the /financials form): kept, still shown on the check page
                 held().update(user.id, record.upload_id, unit_scale=units, answers={}, category_changes={})
             elif kind == "pl" and (declared := declared_units(first_look)) in UNIT_CHOICES.values():
                 # step 18: the file states its own units ("USD actual dollars", "in thousands"): used, not asked
                 held().update(user.id, record.upload_id, unit_scale=declared, answers={}, category_changes={})
-            elif kind == "pl" and _auto_on(environ()):   # 2026-10-15: not stated -> whole units, shown on the report (never asked)
+            elif kind == "pl" and auto_save.auto_on(environ()):   # 2026-10-15: not stated -> whole units, shown on the report (never asked)
                 held().update(user.id, record.upload_id, unit_scale=1, answers={}, category_changes={})
                 held().update_fields(user.id, record.upload_id, assumptions=(
                     units_assumption(1, "the file does not say thousands or millions"),))
@@ -630,25 +645,73 @@ def register_financial_routes(
             return render_back(return_to, {"title": "No file chosen", "message": "Choose a CSV, Excel or PDF file to upload."}, 400, business)
         if len(files) > MAX_BATCH_FILES:
             return render_back(return_to, {"title": "Too many files", "message": f"Choose up to {MAX_BATCH_FILES} files at a time."}, 400, business)
-        if len(files) == 1:
-            record, problem, status = intake(files[0], None)
-            return redirect(url_for("financial_check", upload_id=record.upload_id)) if record else render_back(return_to, problem, status, business)
+        automatic = auto_save.auto_on(environ())
+        expanded = []
+        for upload in files:
+            # Inspect the bounded workbook once to find other readable kinds. Each selected
+            # sheet then follows the same intake, size, classification and save checks.
+            raw = upload.stream.read(SALES_UPLOAD_LIMIT + 1)
+            upload.stream.seek(0)
+            extra = ()
+            if automatic and len(raw) <= SALES_UPLOAD_LIMIT:
+                _data, workbook, _sheets, best, refusal, extra = read_spreadsheet(upload.filename, raw)
+                if workbook is not None and not refusal and extra:
+                    for index in (best, *extra):
+                        expanded.append((FileStorage(stream=io.BytesIO(raw), filename=upload.filename), index))
+                    continue
+            expanded.append((upload, None))
+        if len(expanded) > 20:
+            return render_back(return_to, {"title": "Too many data sheets", "message":
+                "Upload fewer files or sheets at once (at most 20 data sheets). Nothing was saved."}, 400, business)
+
+        def try_save(record: HeldUpload) -> Any:
+            current = held().get(user.id, record.upload_id)
+            if auto is None or current is None or current.notice:
+                return None
+            try:
+                return auto.run(current)
+            except Exception:
+                log.warning("Automatic save failed; the check page is shown instead")
+                return None
+
+        if len(expanded) == 1:
+            upload, index = expanded[0]
+            record, problem, status = intake(upload, None, index)
+            if record is None:
+                return render_back(return_to, problem, status, business)
+            return try_save(record) or redirect(url_for("financial_check", upload_id=record.upload_id))
         for _ in files[1:]:
-            limits.record(user.id)  # each file counts toward the upload limit
+            limits.record(user.id)
         batch_id = secrets.token_urlsafe(9)
         refused: list[dict[str, str]] = []
+        saved_reports = []
+        seen_digests = set()
         accepted = 0
-        for upload in files:
-            record, problem, status = intake(upload, batch_id)
+        for upload, index in expanded:
+            record, problem, status = intake(upload, batch_id, index)
             if record:
+                if automatic and record.sha256 in seen_digests:
+                    held().discard(user.id, record.upload_id)
+                    refused.append({"name": record.filename, "title": "Repeated file", "message":
+                        "This file repeats another file in this upload batch, so it was not saved again.", "status": "400"})
+                    continue
+                seen_digests.add(record.sha256)
                 accepted += 1
+                response = try_save(record)
+                if response is not None:
+                    name = record.filename
+                    if index is not None:
+                        name += " (" + str(index + 1) + ")"
+                    saved_reports.append({"name": name, "report_url": response.headers["Location"]})
             else:
                 refused.append({"name": re.sub(r"\s+", " ", upload.filename or "")[:80], "title": str(problem.get("title", "")),
                                 "message": str(problem.get("message", "")), "status": str(status)})
         if not accepted:
             return render_back(return_to, {"title": "None of these files could be used", "message": " ".join(
                 f"{r['name']}: {r['message']}" for r in refused)[:600]}, 400, business)
-        session["batch_refused"] = {"id": batch_id, "files": refused}
+        session["batch_summary"] = {"id": batch_id, "owner": user.id, "files": refused, "saved": saved_reports}
+        if len(saved_reports) == 1 and not refused and not held().batch(user.id, batch_id):
+            return redirect(saved_reports[0]["report_url"])
         return redirect(url_for("financial_batch", batch_id=batch_id))
 
     # ---------------------------------------------------------------- M5.2: check the held file, then analyse
@@ -860,24 +923,10 @@ def register_financial_routes(
         held().update(g.user.id, upload_id, unit_scale=units, answers=answers, category_changes=changes)
         return redirect(url_for("financial_check", upload_id=upload_id))
 
-    @app.post("/financials/check/<upload_id>/analyse", endpoint="financial_check_analyse")
-    def financial_check_analyse(upload_id: str) -> Any:
-        if not auth_on():
-            return disabled_page()
-        require_same_origin()
-        check_csrf()
-        record = owned_record(upload_id)
-        if record is None:
-            return unavailable()
-        blocked = review.gate(record)
-        if blocked:
-            return rerender(record, 400, blocked)
-        if record.kind in DOC_KINDS and docs is not None:
-            return docs.save(record, checks=review.label_for(record) if review.required() else None)
-        if record.kind == "balance" and balance is not None:
-            return balance.save(record, checks=review.label_for(record) if review.required() else None)
-        if record.kind == "sales" and sales is not None:
-            return sales.analyse(record)
+    def save_pl(record: HeldUpload, checks: str | None = None) -> Response:
+        """Save a held profit and loss that reads READY and open its report; anything else re-renders the check page.
+        ``checks`` (the review label) is accepted for the same shape as the other kinds' save; a P&L report does not
+        store it."""
         if is_transaction_list(record.data):
             return rerender(record, 400, TRANSACTION_LIST_MESSAGE)
         result, _applied, _, _asked = settle(record)
@@ -912,12 +961,97 @@ def register_financial_routes(
             return render_check(record, 422, engine_issues=issues, error=(
                 "This file could not be analyzed. Fix the problems marked Must fix: change how a line was read below, "
                 "or correct the file and upload it again. Nothing was saved."))
-        held().discard(g.user.id, upload_id)
+        held().discard(g.user.id, record.upload_id)
         if outcome.duplicate:
             set_notice(outcome.report_id, "info", "You have already analyzed this exact file, so the saved report is shown.")
         if request.form.get("ai_consent") == "1":
             explain(outcome.report_id, outcome.report)
         return redirect(url_for("financial_report", report_id=outcome.report_id))
+
+    def pl_ready(record: HeldUpload) -> bool:
+        """A held profit and loss reads READY with nothing left to answer (the same rule as the analyse button)."""
+        if is_transaction_list(record.data):
+            return False
+        result, *_ = settle(record)
+        return result.status is ImportStatus.READY and result.canonical_csv is not None and not blockers(record, result)
+
+    auto = auto_save.AutoSave(environ=environ, held=held, sales=sales, balance=balance, docs=docs, review=review, save_pl=save_pl,
+                              pl_ready=pl_ready, sources=sources_store, set_notice=set_notice) if sources_store is not None else None
+
+    def delete_source_report(owner, kind, report_id):
+        if kind == "pl":
+            result = books().delete_report(owner, report_id, DeletionScope.ORIGINAL_AND_DERIVED)
+            ledger().delete_interpretations(owner, report_id)
+            if chat_store is not None:
+                chat_store().delete_for_report(owner, report_id)
+            return result.found
+        if kind == "sales":
+            return sales_store().delete_upload(owner, report_id)
+        if kind == "balance":
+            return balance.store().delete(owner, report_id)
+        return docs.store().delete(owner, report_id)
+
+    source_deleters = {kind: (lambda owner, report_id, k=kind: delete_source_report(owner, k, report_id))
+                       for kind in ("pl", "sales", "balance", "pipeline", "targets", "cashflow")}
+
+    def source_business(kind, report_id):
+        if kind == "pl":
+            return business_for_report(report_id)
+        if kind == "sales":
+            upload = sales_store().get_upload(g.user.id, report_id)
+            return find_business(upload.business_ref) if upload and upload.business_ref else None
+        return None
+
+    if auto is not None:
+        register_source_routes(app, auth_on=auth_on, disabled_page=disabled_page, check_csrf=check_csrf,
+                               require_same_origin=require_same_origin, held=held, sources=sources_store,
+                               auto_save=auto, deleters=source_deleters, set_notice=set_notice, business_for=source_business)
+
+    @app.context_processor
+    def report_source_context():
+        # Rendering a report only reads its owner-scoped source; no provider or parsing work on GET.
+        if sources_store is None or g.get("user") is None:
+            return {}
+        endpoint = request.endpoint
+        args = request.view_args or {}
+        kinds = {"financial_report": ("pl", "report_id"), "sales_overview": ("sales", "sales_id"),
+                 "financial_balance_report": ("balance", "report_id")}
+        if endpoint == "financial_document_report" and docs is not None:
+            try:
+                saved = docs.loaded(args["doc_id"])
+            except NotFound:  # another owner's or missing report: let the 404 page render without a strip
+                return {}
+            kind, report_id = saved["kind"], args["doc_id"]
+        elif endpoint in kinds:
+            kind, key = kinds[endpoint]
+            report_id = args[key]
+        else:
+            return {}
+        return {"read_strip": strip_view(sources_store().get(g.user.id, kind, report_id))}
+
+    @app.post("/financials/check/<upload_id>/analyse", endpoint="financial_check_analyse")
+    def financial_check_analyse(upload_id: str) -> Any:
+        if not auth_on():
+            return disabled_page()
+        require_same_origin()
+        check_csrf()
+        record = owned_record(upload_id)
+        if record is None:
+            return unavailable()
+        blocked = review.gate(record)
+        if blocked:
+            return rerender(record, 400, blocked)
+        if record.kind in DOC_KINDS and docs is not None:
+            response = docs.save(record, checks=review.label_for(record) if review.required() else None)
+        elif record.kind == "balance" and balance is not None:
+            response = balance.save(record, checks=review.label_for(record) if review.required() else None)
+        elif record.kind == "sales" and sales is not None:
+            response = sales.analyse(record)
+        else:
+            response = save_pl(record)
+        if record.replaces and auto is not None:
+            return finish_replacement(record, response, sources=sources_store, auto_save=auto, deleters=source_deleters)
+        return response
 
     def sales_action(upload_id: str, action: str) -> Any:
         if not auth_on():
@@ -1015,9 +1149,10 @@ def register_financial_routes(
             return unavailable()
         ensure_csrf()
         records = held().batch(g.user.id, batch_id)
-        refused = session.get("batch_refused") or {}
-        refused = refused.get("files", []) if refused.get("id") == batch_id else []
-        if not records and not refused:
+        summary = session.get("batch_summary") or session.get("batch_refused") or {}
+        summary = summary if summary.get("id") == batch_id and summary.get("owner", g.user.id) == g.user.id else {}
+        refused, saved_reports = summary.get("files", []), summary.get("saved", [])
+        if not records and not refused and not saved_reports:
             return unavailable()
         rows = []
         for record in records:
@@ -1034,7 +1169,7 @@ def register_financial_routes(
             rows.append({"record": record, "kind": {"pl": "Profit and loss", "sales": "Sales", "balance": "Balance sheet", "pdf": "PDF", "pipeline": "Sales pipeline", "targets": "Targets and commission", "cashflow": "Cash flow"}.get(record.kind, record.kind),
                          "status": status, "ai": ai, "can_review": bool(ctx.get("applicable")) and ctx.get("status") != "done" and ctx.get("ai_possible")})
         runnable = [r for r in rows if r["can_review"]]
-        return make_response(render_template("batch.html", page="financials", rows=rows, refused=refused, batch_id=batch_id,
+        return make_response(render_template("batch.html", page="financials", rows=rows, refused=refused, saved_reports=saved_reports, batch_id=batch_id,
                                              runnable=len(runnable), credits=review_credits(), ai_possible=review.ai_possible(),
                                              notice=session.pop("batch_notice", None)))
 
@@ -1137,7 +1272,11 @@ def register_financial_routes(
             return disabled_page()
         require_same_origin()
         check_csrf()
-        return docs.delete(doc_id)
+        kind = docs.loaded(doc_id)["kind"]   # 404 unless it is this account's
+        response = docs.delete(doc_id)
+        if sources_store is not None:   # the cells behind the report go with it
+            sources_store().delete(g.user.id, kind, doc_id)
+        return response
 
     @app.get("/financials/balance/<report_id>", endpoint="financial_balance_report")
     def financial_balance_report(report_id: str) -> Any:
@@ -1151,7 +1290,10 @@ def register_financial_routes(
             return disabled_page()
         require_same_origin()
         check_csrf()
-        return balance.delete(report_id)
+        response = balance.delete(report_id)
+        if sources_store is not None:   # the cells behind the report go with it
+            sources_store().delete(g.user.id, "balance", report_id)
+        return response
 
     @app.get("/financials/reports/<report_id>", endpoint="financial_report")
     def financial_report(report_id: str) -> Any:
@@ -1284,6 +1426,8 @@ def register_financial_routes(
         ledger().delete_interpretations(g.user.id, report_id)  # the cost record stays: it holds no financial content
         if chat_store is not None:
             chat_store().delete_for_report(g.user.id, report_id)  # D6: the conversation goes with its report
+        if sources_store is not None:
+            sources_store().delete(g.user.id, "pl", report_id)  # the cells behind the report go with it
         set_notice(None, "info", "Report and analysis deleted. The record of AI spend, which holds no financial content, is kept.")
         if business is not None:
             return redirect(url_for("financials", business_id=business.business_id))

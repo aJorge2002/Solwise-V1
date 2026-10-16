@@ -92,12 +92,11 @@ def test_the_second_check_sees_rep_numbers_never_names_or_notes_and_never_compan
     assert "[deal]" in sent and "[company]" in sent and "[owner]" in sent
 
 
-def test_both_need_the_second_check_before_saving_and_save_with_both_checks_named(tmp_path):
+def test_both_can_run_the_optional_second_check_and_save_with_both_checks_named(tmp_path):
     env = make(tmp_path, Reviewer(), **ON)
     client = env.signed_in("alice@test.co")
     for data, name in ((PIPELINE_CSV, "deals.csv"), (targets_book(), "t.xlsx")):
         check = start(env, client, data, name)
-        assert post(env, client, check + "/analyse").status_code == 400
         post(env, client, check + "/review", ai_consent="1")
         done = post(env, client, check + "/analyse")
         assert done.status_code == 302 and "Checked by Python and by AI; no concerns." in text(client.get(done.headers["Location"]))

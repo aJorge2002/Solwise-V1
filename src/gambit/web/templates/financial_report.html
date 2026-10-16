@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% set status_text = {'complete': 'Complete', 'partial': 'Partial: some figures could not be calculated'} %}
 {% block title %}{{ d.business_label if d.business_label != 'Unnamed business' else 'Financial analysis' }} &middot; Solwise{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}?v=20261016">{% endblock %}
 {% import "_glossary.html" as gl %}
 
 {% macro delete_form(scope, label, help) %}
@@ -22,6 +22,7 @@
 </section>
 
 <div class="wrap fin-page">
+  {% include "_read_strip.html" %}
   {% if business %}<p class="quiet"><a class="plain-link" href="{{ url_for('financials', business_id=business.business_id) }}">&larr; Financial analyses for {{ business.name }}</a> &middot; <a class="plain-link" href="{{ url_for('research_view', business_id=business.business_id) }}">Research page</a> &middot; <a class="plain-link" href="{{ url_for('business_diagnosis', business_id=business.business_id) }}">Business diagnosis</a></p>{% endif %}
   <section class="card check-status check-status-ready report-ready" aria-labelledby="report-ready-title">
     <h2 id="report-ready-title" class="check-status-title">Your financial report is ready</h2>

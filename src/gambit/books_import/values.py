@@ -278,9 +278,9 @@ def _month_span(t: str) -> tuple[date, date] | None:
         if year:
             month = _MONTHS[m[1]]
             return date(year, month, 1), _month_end(year, month)
-    if (m := _YEAR_MONTH_NUM.fullmatch(t)) and 1 <= int(m[2]) <= 12:
+    if (m := _YEAR_MONTH_NUM.fullmatch(t)) and 1 <= int(m[1]) <= 9999 and 1 <= int(m[2]) <= 12:
         return date(int(m[1]), int(m[2]), 1), _month_end(int(m[1]), int(m[2]))
-    if (m := _MONTH_NUM_YEAR.fullmatch(t)) and 1 <= int(m[1]) <= 12:
+    if (m := _MONTH_NUM_YEAR.fullmatch(t)) and 1 <= int(m[2]) <= 9999 and 1 <= int(m[1]) <= 12:
         return date(int(m[2]), int(m[1]), 1), _month_end(int(m[2]), int(m[1]))
     return None
 
@@ -392,16 +392,20 @@ def parse_period(text: str, order: str | None = None) -> PeriodParse | None:
         return PeriodParse("ambiguous", reason="a fiscal period does not say which months it covers")
     if span := _month_span(t):
         return PeriodParse("exact", *span)
-    if m := _CALENDAR_YEAR.fullmatch(t):
+    if (m := _CALENDAR_YEAR.fullmatch(t)) and 1 <= int(m[1]) <= 9999:
         year = int(m[1])
         return PeriodParse("exact", date(year, 1, 1), date(year, 12, 31))
     if m := _QUARTER.fullmatch(t):
         quarter, year = (int(m[1]), int(m[2])) if m[1] else (int(m[4]), int(m[3]))
+        if not 1 <= year <= 9999:
+            return None
         first = 3 * (quarter - 1) + 1
         return PeriodParse("calendar", date(year, first, 1), _month_end(year, first + 2),
                            reason="a quarter may be a calendar or a fiscal quarter")
     if m := _HALF.fullmatch(t):
         half, year = (int(m[1]), int(m[2])) if m[1] else (int(m[4]), int(m[3]))
+        if not 1 <= year <= 9999:
+            return None
         first = 1 if half == 1 else 7
         return PeriodParse("calendar", date(year, first, 1), _month_end(year, first + 5),
                            reason="a half-year may be a calendar or a fiscal half")

@@ -2,10 +2,12 @@
 import io
 import re
 from pathlib import Path
+from unittest.mock import patch
 
 from gambit.assumptions import Assumption, from_json, to_json, units_assumption
 from gambit.balance.api import analyze_balance_sheet as read_balance
 from gambit.balance.model import BalanceOptions
+from gambit.web.auto_save import AutoSave
 from test_financial_upload_web import FinEnv
 
 BS = (Path(__file__).parent / "fixtures" / "zero_input" / "messy_balance_sheet.csv").read_bytes()
@@ -41,7 +43,8 @@ def test_the_owners_choice_wins_over_the_default():
 def _hold(env, client):
     """Upload without units and stop at the check page, so the held record can be read."""
     form = {"csrf": env.csrf(client), "business_label": "Fictional Co", "file": (io.BytesIO(PNL), "pnl.csv")}
-    response = client.post("/financials/upload", data=form, content_type="multipart/form-data")
+    with patch.object(AutoSave, "run", return_value=None):   # Task 8 would save a READY file straight away
+        response = client.post("/financials/upload", data=form, content_type="multipart/form-data")
     assert response.status_code == 302 and "/financials/check/" in response.headers["Location"]
 
 

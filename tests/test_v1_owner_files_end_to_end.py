@@ -95,7 +95,7 @@ def test_the_owner_sales_orders_reach_the_overview_and_the_six_areas(env):
     alice = env.signed_in("alice@test.co")
     url = held_upload(env, alice, "uk_sales_orders.xlsx")
     answer_all(env, alice, url, [{"currency": "GBP", "ans:date_order": "DMY", "ans:negatives": "yes",
-                                    "ans:exact_copies": "once"}])  # the file repeats 7 rows exactly (2026-10-15)
+                                    "ans:exact_copies": "once", "ans:two_digit_years": "yes"}])  # 7 repeated rows (2026-10-15); 27-Feb-26 dates (2026-10-16)
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})
     assert done.status_code == 302 and "/sales/" in done.headers["Location"], text(done)[-500:]
     overview = text(alice.get(done.headers["Location"]))

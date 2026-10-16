@@ -53,6 +53,12 @@
 {% endmacro %}
 
 {% block content %}
+{% if record.replaces %}
+<div class="wrap">
+  {% if record.notice %}<p class="alert" role="status">{{ record.notice }}</p>{% endif %}
+  <p><a href="{{ url_for('sales_overview', sales_id=record.replaces[1]) if record.replaces[0] == 'sales' else url_for('financial_balance_report', report_id=record.replaces[1]) if record.replaces[0] == 'balance' else url_for('financial_report', report_id=record.replaces[1]) if record.replaces[0] == 'pl' else url_for('financial_document_report', doc_id=record.replaces[1]) }}">Back to your saved report</a>. It stays saved until this reading is saved.</p>
+</div>
+{% endif %}
 {% set open_qs = v.questions|rejectattr("answered")|selectattr("blocking")|list %}
 {% set answered_qs = v.questions|selectattr("answered")|list %}
 {% set optional_qs = v.questions|rejectattr("answered")|rejectattr("blocking")|list %}
@@ -63,7 +69,7 @@
     <p class="eyebrow">Step 2 of 3 &middot; {{ v.summary.filename }}</p>
     <h1>Check your data</h1>
     {% set step = 2 %}{% include "_stepper.html" %}
-    <p class="lead">Nothing is saved until you choose &ldquo;Looks right, analyse&rdquo;.</p>
+    <p class="lead">{% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Nothing is saved until you choose &ldquo;Looks right, analyse&rdquo;.{% endif %}</p>
   </div>
 </section>
 

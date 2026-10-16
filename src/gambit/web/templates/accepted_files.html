@@ -28,10 +28,10 @@
   <div class="wrap-pub">
     <h2>How each file is checked</h2>
     <ol class="check-flow">
-      <li><span class="flow-n">1</span><strong>You upload</strong><span>Held in memory for 15 minutes, then deleted.</span></li>
+      <li><span class="flow-n">1</span><strong>You upload</strong><span>{% if auto_save_on %}Solwise checks the numbers before saving a report.{% else %}Held in memory for 15 minutes, then deleted.{% endif %}</span></li>
       <li><span class="flow-n">2</span><strong>Python reads it</strong><span>Reading, totals and an independent re-calculation.</span></li>
       <li><span class="flow-n">3</span><strong>AI second check</strong><span>When you tick the box: compares what Python read with some of the matching rows. A second look, not an audit.</span></li>
-      <li><span class="flow-n">4</span><strong>You decide</strong><span>If either finds a concern, you choose before anything is saved.</span></li>
+      <li><span class="flow-n">4</span><strong>You decide</strong><span>{% if auto_save_on %}Files that need a closer look open on the check page. You can change how a saved report was read from the report.{% else %}If either finds a concern, you choose before anything is saved.{% endif %}</span></li>
     </ol>
     <p class="quiet">Each file is checked and saved on its own, so one problem file never blocks the others.</p>
   </div>
@@ -54,7 +54,7 @@
       {{ doc("Sales targets and commission", ["CSV, TSV, Excel (.xlsx)"], "5 MB",
              "One row per rep with an annual target and quarterly actuals.", "Solwise re-calculates the sheet's percentages, commission and team totals and flags differences. Notes and start dates are never read; staff names stay in your account. A second sheet of accelerator tiers is read too.") }}
     </div>
-    <p class="quiet">Excel files use the first visible sheet, and you can pick another. Sales PDFs are not read: export a CSV or Excel file instead.</p>
+    <p class="quiet">Solwise picks a readable data sheet in Excel files, and you can pick another. Sales PDFs are not read: export a CSV or Excel file instead.</p>
   </div>
 </section>
 
@@ -89,7 +89,7 @@
       <li>Choose <strong>CSV UTF-8</strong> or Excel when you export from your accounting or sales system.</li>
       <li>Not sure what a profit and loss should look like? <a href="{{ url_for('financials_template') }}">Download the template</a> and copy your numbers into it.</li>
       <li>Stuck on a file? Upload it anyway. The check page explains what it found, and you can press <strong>Ask for help</strong>.</li>
-      <li>Files are held in memory for 15 minutes while you check them, then deleted. Only your results are saved. See <a href="{{ url_for('privacy') }}">Privacy</a>.</li>
+      <li>{% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report. Saved report cells are kept with contact details removed, and deleted with the report.{% else %}Files are held in memory for 15 minutes while you check them, then deleted. Only your results are saved.{% endif %} See <a href="{{ url_for('privacy') }}">Privacy</a>.</li>
     </ul>
     <p><a class="btn" href="{{ url_for('workspace') }}">Upload a file</a></p>
   </div>

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ saved.label }} &middot; {{ kind_name }} &middot; Solwise{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}?v=20261016"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
 
 {% block content %}
 <section class="page-head">
@@ -15,6 +15,8 @@
 </section>
 
 <div class="wrap fin-page">
+  {% include "_read_strip.html" %}
+  {% if notice and notice.message %}<div class="alert alert-ok" role="status"><div>{{ notice.message }}</div></div>{% endif %}
   <div class="tiles">
     {% for t in v.tiles %}<div class="tile {{ 'tone-' ~ t.tone if t.tone }}"><div class="tile-label">{{ t.label }}</div><div class="tile-value">{{ t.value }}</div><div class="tile-note">{{ t.note }}</div></div>{% endfor %}
   </div>

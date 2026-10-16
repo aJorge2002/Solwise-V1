@@ -16,6 +16,7 @@ from flask import abort, g, make_response, redirect, render_template, request, s
 from gambit.balance.api import analyze_balance_sheet, to_dict
 from gambit.balance.model import SECTION_LABELS, BalanceOptions
 from gambit.balance_store import BalanceLimitReached
+from gambit.web.auto_save import take_notice
 
 METRIC_LABELS = {
     "current_assets": "Current assets", "non_current_assets": "Non-current assets",
@@ -278,7 +279,7 @@ class BalanceFlow:
         dates = sorted((date_view(d, currency) for d in view["dates"]), key=lambda d: d["as_at"], reverse=True)  # newest first
         return make_response(render_template("balance_report.html", page="financials", saved=saved, view=view, dates=dates,
                                              changes=change_rows(view, currency), scope_text=SCOPE_TEXT,
-                                             notice=session.pop("fin_notice", None), checks=(view.get("checks") or {}).get("label"),
+                                             notice=take_notice(report_id), checks=(view.get("checks") or {}).get("label"),
                                              headline=headline(dates, view)))
 
     def delete(self, report_id: str) -> Any:

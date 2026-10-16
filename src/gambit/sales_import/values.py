@@ -16,6 +16,7 @@ _TIME_TAIL = re.compile(
     re.IGNORECASE,
 )
 _TWO_DIGIT = re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{2})")
+_NAMED_TWO_DIGIT = re.compile(r"(\d{1,2})[\s/.-]+([A-Za-z]{3,9})\.?[\s/.-]+(\d{2})")   # 27-Feb-26: day and month are certain
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +58,19 @@ def read_date(text: str, order: str | None, two_digit_years: bool | None) -> Dat
         if not two_digit_years:
             return DateRead("invalid")
         plain = f"{m.group(1)}/{m.group(2)}/20{m.group(3)}"
+    if m := _NAMED_TWO_DIGIT.fullmatch(plain):
+        word = m.group(2).casefold()
+        month = _MONTHS.get(word[:3])
+        if month is None or not (len(word) == 3 or any(name.startswith(word) for name in _MONTH_NAMES)):
+            return DateRead("invalid")   # "Foo", or "Febx": not a month name
+        if two_digit_years is None:
+            return DateRead("two_digit")
+        if not two_digit_years:
+            return DateRead("invalid")
+        try:
+            return DateRead("date", date(2000 + int(m.group(3)), month, int(m.group(1))))
+        except ValueError:
+            return DateRead("invalid")
     parsed = parse_date(plain, order)
     if parsed is None:
         return DateRead("invalid")
@@ -68,6 +82,8 @@ def read_date(text: str, order: str | None, two_digit_years: bool | None) -> Dat
 
 
 _MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+_MONTH_NAMES = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+                "november", "december", "sept")
 
 
 def read_month(text: str) -> tuple[date, date] | None:
@@ -83,6 +99,6 @@ def read_month(text: str) -> tuple[date, date] | None:
         if not m or m.group(1)[:3].casefold() not in _MONTHS:
             return None
         year, month = int(m.group(2)), _MONTHS[m.group(1)[:3].casefold()]
-    if not 1 <= month <= 12:
+    if not 1 <= year <= 9999 or not 1 <= month <= 12:
         return None
     return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])

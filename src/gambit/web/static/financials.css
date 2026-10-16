@@ -219,3 +219,8 @@
 .report-path span { font-size: .9rem; color: var(--text-muted); }
 .report-path:hover, .report-path:focus-visible { border-color: var(--accent, #20a36b); outline: none; box-shadow: 0 0 0 3px var(--accent-soft, rgba(32,163,107,.2)); }
 #report-actions { scroll-margin-top: 80px; }
+
+.read-strip { margin-bottom: 1rem; }
+.read-strip summary { cursor: pointer; }
+.read-strip-row { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin: .75rem 0; }
+@media (max-width: 480px) { .read-strip-row select { width:100%; } }

@@ -219,8 +219,11 @@ def test_a_python_cross_check_concern_blocks_even_before_the_ai_runs():
     assert open_concerns(ReviewState(), (concern("python"),))[0].source == "python"
 
 
-def test_without_the_ai_check_a_file_waits_unless_ai_is_off_or_failed_then_it_is_python_only():
-    assert "Run the second check" in save_blocker(ReviewState(), (), True)
+def test_without_the_ai_check_a_file_with_no_open_concern_saves_as_python_only():
+    # 2026-10-16: the AI check is a button, never a gate. The old rule left owners with a "Python is correct" page and
+    # no way to save, because nothing offered "save with the Python check only".
+    assert save_blocker(ReviewState(), (), True) is None
+    assert label(ReviewState(), True).startswith("Python check only")
     assert save_blocker(ReviewState(), (), False) is None                      # server has no AI: Python check only
     assert save_blocker(ReviewState("unavailable"), (), True) is None and save_blocker(ReviewState("failed"), (), True) is None
     assert label(ReviewState("failed"), True).startswith("Python check only")

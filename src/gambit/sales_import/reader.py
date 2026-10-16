@@ -134,9 +134,19 @@ def _proved_refund_basis(rows: list[tuple[str, ...]], columns: dict[Field, int])
 
     Gross - discount is the amount before refunds; subtracting the refund gives the amount after. Blank or
     unreadable cells are never treated as zero, and zero-refund rows provide no evidence because both identities hold.
+
+    2026-10-15: the owner's export has no gross column, so when there is none but quantity and unit price are named, gross is
+    quantity x unit price on each row (a missing discount column means 0; a blank cell in an existing one is no proof). That
+    derived path needs at least 3 refunded rows. A discount written as rates just makes the identities fail: unproved.
     """
-    needed = (Field.AMOUNT, Field.GROSS_AMOUNT, Field.DISCOUNT, Field.REFUND_AMOUNT)
-    if any(field not in columns for field in needed):
+    derived = Field.GROSS_AMOUNT not in columns and Field.QUANTITY in columns and Field.UNIT_PRICE in columns
+    needed = ((Field.AMOUNT, Field.QUANTITY, Field.UNIT_PRICE) if derived
+              else (Field.AMOUNT, Field.GROSS_AMOUNT, Field.DISCOUNT)) + (Field.REFUND_AMOUNT,)
+    if derived and Field.DISCOUNT in columns:
+        needed += (Field.DISCOUNT,)
+    if not derived and any(field not in columns for field in needed):
+        return None, 0
+    if derived and Field.AMOUNT not in columns:
         return None, 0
     evidence: list[tuple[bool, bool]] = []
     for row in rows:
@@ -147,7 +157,12 @@ def _proved_refund_basis(rows: list[tuple[str, ...]], columns: dict[Field, int])
         if any(value.kind != "number" for value in values.values()):
             return None, len(evidence)
         refund = abs(refund_value.value)
-        before_amount = values[Field.GROSS_AMOUNT].value - values[Field.DISCOUNT].value
+        if derived:
+            gross = values[Field.QUANTITY].value * values[Field.UNIT_PRICE].value
+            discount = values[Field.DISCOUNT].value if Field.DISCOUNT in values else Decimal(0)
+            before_amount = gross - discount
+        else:
+            before_amount = values[Field.GROSS_AMOUNT].value - values[Field.DISCOUNT].value
         stated = values[Field.AMOUNT].value
         tolerance = Decimal("0.01")
         proof = (abs(stated - before_amount) <= tolerance,
@@ -155,6 +170,8 @@ def _proved_refund_basis(rows: list[tuple[str, ...]], columns: dict[Field, int])
         if proof not in ((True, False), (False, True)):
             return None, len(evidence)
         evidence.append(proof)
+    if derived and len(evidence) < 3:
+        return None, len(evidence)
     if evidence and all(before and not after for before, after in evidence):
         return "before", len(evidence)
     if evidence and all(after and not before for before, after in evidence):
@@ -520,7 +537,7 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
                             "every row, so it is read as the amount of each sale."))
     if proved_refund_basis and options.refund_amounts is None:
         checks.append(Check("refund_basis", True,
-                            f"The gross, discount, refund and net columns agree on {proved_refund_rows} refunded "
+                            f"The gross (or quantity x unit price), discount, refund and net columns agree on {proved_refund_rows} refunded "
                             f"row(s): the amount is {proved_refund_basis} refunds."))
     if refund_plus_rows and refund_minus_rows:
         checks.append(Check("refund_signs", False, "Refund amounts are written both as positive and as negative "

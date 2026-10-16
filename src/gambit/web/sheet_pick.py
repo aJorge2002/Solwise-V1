@@ -16,6 +16,12 @@ class SheetScore:
     kind: str | None   # "sales" | "pl" | None (nothing readable)
     ready: bool        # reads with no question at all
     rows: int          # data rows read
+    clean: bool = False   # a P&L whose only open questions are period/currency/units (none about what an account is)
+
+    @property
+    def offerable(self) -> bool:
+        """Worth offering as its own upload: it reads with no question, or only asks things a real statement asks."""
+        return self.ready or self.clean
 
     @property
     def key(self) -> tuple[int, int, int]:
@@ -30,16 +36,19 @@ def score_sheet(data: bytes, today: date) -> SheetScore:
             return SheetScore("sales", result.status is ImportStatus.READY, result.counts.rows_read)
     pl = import_statement(data, ImportOptions())
     if pl.status is not PlStatus.REJECTED:
-        return SheetScore("pl", pl.status is PlStatus.READY, len(pl.records))
+        unknown_accounts = any(q.id.startswith("category:") for q in pl.blocking_clarifications)
+        return SheetScore("pl", pl.status is PlStatus.READY, len(pl.records), clean=not unknown_accounts)
     return SheetScore(None, False, 0)
 
 
 def pick_sheets(scored: list[tuple[int, SheetScore]]) -> tuple[int, tuple[int, ...]]:
     """(the sheet to read, other readable sheets of a DIFFERENT kind to offer as their own uploads). A second sheet of
-    the same kind (a monthly summary of the order list) is not read again."""
+    the same kind (a monthly summary of the order list) is not read again, and one that needs answers is not offered."""
     readable = [(i, s) for i, s in scored if s.kind is not None]
     if not readable:
         return scored[0][0] if scored else 0, ()
     best_index, best = max(readable, key=lambda item: (item[1].key, -item[0]))
-    extra = tuple(i for i, s in readable if i != best_index and s.kind != best.kind)
+    # An extra sheet becomes its own upload only when it reads cleanly (no question, or only period/currency/units): a stale pivot or a scrap of totals
+    # beside the real data reads as "a P&L that needs answers" and would turn one upload into a two-file batch.
+    extra = tuple(i for i, s in readable if i != best_index and s.kind != best.kind and s.offerable)
     return best_index, extra

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Sales overview &middot; Solwise{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}?v=20261016">{% endblock %}
 
 {% macro evidence(rows, total) %}<details class="fin-evidence"><summary>How calculated</summary>{{ caller() }}<p class="quiet">From rows {{ rows|join(", ") }}{% if total > rows|length %} ({{ rows|length }} of {{ total }} rows shown){% endif %} of your file.</p></details>{% endmacro %}
 
@@ -11,12 +11,13 @@
     <p class="eyebrow">Sales overview &middot; private to your account</p>
     <h1>{% if business %}{{ business.name }}{% else %}Your sales{% endif %}</h1>
     <p class="lead">{{ upload.date_from }} to {{ upload.date_to }} &middot; {{ "Detail report (one row per sale)" if upload.kind == "detail" else "Summary report (one row per period)" }} &middot;
-      {% if upload.layout_label %}{{ upload.layout_label }}{% elif upload.matching_source == "ai_confirmed" %}Suggested by AI, confirmed by you{% else %}Matched by you{% endif %}
+      {% if read_strip and read_strip.reading_label %}{{ read_strip.reading_label }}{% elif upload.layout_label %}{{ upload.layout_label }}{% elif upload.matching_source == "ai_confirmed" %}Suggested by AI, confirmed by you{% else %}Matched by you{% endif %}
       &middot; {{ upload.rows_read }} rows read{% if upload.rows_left_out %}, {{ upload.rows_left_out }} left out{% endif %}</p>
   </div>
 </section>
 
 <div class="wrap fin-page">
+  {% include "_read_strip.html" %}
   {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
 
   <section aria-labelledby="totals-title">

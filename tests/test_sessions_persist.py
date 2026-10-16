@@ -213,7 +213,8 @@ MARKER = b"Zqxv Marker Bakery"  # synthetic, appears nowhere else
 def test_a_held_upload_is_gone_after_a_restart_and_was_never_on_disk(tmp_path):
     data = EXPORT.replace(b"Sample Bakery LLC", MARKER)
     assert MARKER in data
-    app1, fake = build(tmp_path)
+    held_only = {**AUTH_ENV, "GAMBIT_AUTO_SAVE": "off"}   # a READY file would otherwise be saved straight away (zero-input)
+    app1, fake = build(tmp_path, environ=held_only)
     alice = sign_in(app1, fake)
     form = {"csrf": csrf_of(alice, "/workspace"), "business_label": "Zqxv label", "unit_scale": "1",
             "file": (io.BytesIO(data), "pl.csv")}
@@ -221,7 +222,7 @@ def test_a_held_upload_is_gone_after_a_restart_and_was_never_on_disk(tmp_path):
     assert held.status_code == 302 and "/financials/check/" in held.headers["Location"]
     check = held.headers["Location"].split("?")[0]
     assert alice.get(check).status_code == 200
-    app2, _ = build(tmp_path)
+    app2, _ = build(tmp_path, environ=held_only)
     gone = carry(alice, app2).get(check)
     page = gone.get_data(as_text=True)
     assert gone.status_code == 404

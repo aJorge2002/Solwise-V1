@@ -1,6 +1,19 @@
 # Status (update on "wrap up")
 
 > **CURRENT (read this first):** as of 2026-10-12: **M11 Excel uploads, M6 sales import and M5.3 sign-in polish done**, on top of M5.2 (accepted 2026-10-11), M5.1 and M4.3 `8528aaa` (no git here). PENDING_COUNT Python passed + 1 opt-in skip; Node 10. V1 plan 2A done (below). Next: owner's decisions on D1-D5 (`.kiro/specs/solwise-v1-foundation/plan.md`); D5 (Groq plan, Waitress, privacy page) before inviting anyone. **D4 report chat: part-built by Kiro, unverified; Claude takes over (D4 below, HANDOFF.md).**
+## Real-file pass: HubSpot, Targets, Sales Orders, Stock (2026-10-16, Claude; owner's 4 real files, run in isolated stores only)
+- Cause of the "Python is correct but nothing happens" loop: with a Groq key the save was blocked until the AI check ran, and no button saved without it. Now the AI check is optional ("Python check only"). Check pages no longer say to run it first.
+- HubSpot deals and the Targets workbook now save with no question (currency shown as a changeable assumption). Sales Orders asks one question (13 negative rows, no refund marker); `27-Feb-26` dates now read (14 rows left out -> 2: month-first `07/29/2026` in a day-first file, listed). The "Pivot (old)" sheet is no longer a second file.
+- Stock Report: still refused ("looks like a stock report"); no stock reader exists. Needs a design and the owner's say.
+- Verified: full suite 4,919 passed + 1 skip; Node 10; benchmark 31/31 auto off and on. Not verified: real Groq run, solwise.org (still d2e8409), a month-first date in a mostly day-first file. All uncommitted.
+
+## Zero-input import (2026-10-16, Claude; spec `.kiro/specs/solwise-zero-input-import/`; Tasks 1-13, Codex-assisted; ONLY Task 1-3 committed, 197a378)
+- Built: proof of a column matching, sales defaults, `auto_read`, `sources.db` (`sources_store.py`), auto-save (`web/auto_save.py`), "How we read your file" strip + change-and-recalculate (`web/source_routes.py`, `_read_strip.html`), batch/multi-sheet upload, one question card (overlap, rival amounts).
+- Verified: full suite 4,901 passed + 1 skip; Node 10; benchmark 31/31 auto-save off and on (17 cases straight to a report); mutations 5/5 (`auto_on`, open concerns, contact blanking, any-value change, confirm card); all 7 owner files land on a report with no extra tap, both keyed files show 81,557.95; browser 1280/375 on a balance sheet (units change recalculates to 80,000,000).
+- Fixed on review: 404 page crashed in the new context processor; "N things to confirm" count and plural; refused amount change left a held upload.
+- Not verified: live Groq run of the automatic suggestion; solwise.org not restarted; summary-sheet cross-check deferred; a hand-saved balance sheet has no source row.
+- Next: owner reviews and commits; then D11 and the ops minimum.
+
 ## Messy sales + P&L import repair (2026-10-15, Codex work from the OneDrive copy, committed d2e8409, pushed to Solwise-V2)
 - Shopify orders grouped so a repeated order total is counted once; refunds/cancellations/currency conflicts handled explicitly; Q3 totals only from complete months; contra-revenue and margins no longer inherit revenue; new cleaned-data view (`web/cleaned_data.py`).
 - Verified in this checkout (Claude): full suite 4,646 passed + 1 skip, Node 10, mutations 5/5 (`tests/probe_beta_ingestion_mutations.py`).

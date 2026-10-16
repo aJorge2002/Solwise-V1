@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ saved.label }} balance sheet &middot; Solwise{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}?v=20261016"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
 
 {% block content %}
 <section class="page-head">
@@ -15,6 +15,8 @@
 </section>
 
 <div class="wrap fin-page">
+  {% include "_read_strip.html" %}
+  {% if notice and notice.message %}<div class="alert alert-ok" role="status"><div>{{ notice.message }}</div></div>{% endif %}
   {% for d in dates %}
   <section class="card signals" aria-labelledby="bs-{{ loop.index }}-title">
     <h2 id="bs-{{ loop.index }}-title" class="block-title">As at {{ d.as_at }}</h2>

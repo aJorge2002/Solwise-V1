@@ -3,12 +3,18 @@
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
 
 {% block content %}
+{% if record.replaces %}
+<div class="wrap">
+  {% if record.notice %}<p class="alert" role="status">{{ record.notice }}</p>{% endif %}
+  <p><a href="{{ url_for('sales_overview', sales_id=record.replaces[1]) if record.replaces[0] == 'sales' else url_for('financial_balance_report', report_id=record.replaces[1]) if record.replaces[0] == 'balance' else url_for('financial_report', report_id=record.replaces[1]) if record.replaces[0] == 'pl' else url_for('financial_document_report', doc_id=record.replaces[1]) }}">Back to your saved report</a>. It stays saved until this reading is saved.</p>
+</div>
+{% endif %}
 <section class="page-head">
   <div class="wrap">
     <p class="eyebrow">Step 2 of 3 &middot; {{ kind_name|lower }}</p>
     <h1>Check your {{ kind_name|lower }} file</h1>
     {% set step = 2 %}{% include "_stepper.html" %}
-    <p class="lead">This is how Solwise read {{ record.filename or "your file" }}. Nothing is saved until you choose &ldquo;Looks right, save the report&rdquo;.</p>
+    <p class="lead">This is how Solwise read {{ record.filename or "your file" }}. {% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Nothing is saved until you choose &ldquo;Looks right, save the report&rdquo;.{% endif %}</p>
     <p class="hint">{{ scope }} Held for about {{ (held_until // 60) + 1 }} more minutes, then deleted.</p>
   </div>
 </section>
@@ -22,7 +28,7 @@
     <form method="post" action="{{ url_for('financial_check_cancel', upload_id=record.upload_id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-secondary" type="submit">Delete the file</button></form></section>
   {% else %}
   <div class="next-card is-ready" role="status"><span class="next-icon" aria-hidden="true"><span>&#10003;</span></span>
-    <div><strong>Your {{ kind_name|lower }} file was read</strong><p>{% if record.kind == "pipeline" %}{{ result.deals|length }} deals{% elif record.kind == "cashflow" %}{{ analysis.months|length }} months and {{ result.rows|length }} lines{% else %}{{ result.reps|length }} reps and {{ result.quarters|length }} quarters{% endif %}. Check the notes below, run the second check, then save the report.</p></div></div>
+    <div><strong>Your {{ kind_name|lower }} file was read</strong><p>{% if record.kind == "pipeline" %}{{ result.deals|length }} deals{% elif record.kind == "cashflow" %}{{ analysis.months|length }} months and {{ result.rows|length }} lines{% else %}{{ result.reps|length }} reps and {{ result.quarters|length }} quarters{% endif %}. Check the notes below, then save the report. The second check is optional.</p></div></div>
 
   <section class="card signals" aria-labelledby="docs-read-title">
     <h2 id="docs-read-title" class="block-title">How Solwise read your file</h2>

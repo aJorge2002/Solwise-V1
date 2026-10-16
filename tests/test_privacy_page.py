@@ -41,6 +41,13 @@ def test_it_states_what_is_stored_how_long_and_what_the_ai_sees(env):
         assert words in body, words
 
 
+def test_it_says_the_cells_of_a_saved_report_are_kept_without_contact_details(env):
+    """Zero-input Task 7 (owner decision 2026-10-15): sources.db keeps the cells so the owner can change how a file was read."""
+    body = text(env.app.test_client().get("/privacy"))
+    assert ("The cells of each file you saved a report from (contact details removed), so you can change how it was read. "
+            "Deleted when you delete the report.") in body
+
+
 def test_the_contact_line_uses_the_configured_address_or_says_how_to_reach_us(tmp_path):
     plain = text(FinEnv(tmp_path / "a").app.test_client().get("/privacy"))
     assert "with your beta invitation" in plain
