@@ -1,6 +1,12 @@
 # Status (update on "wrap up")
 
 > **CURRENT (read this first):** as of 2026-10-12: **M11 Excel uploads, M6 sales import and M5.3 sign-in polish done**, on top of M5.2 (accepted 2026-10-11), M5.1 and M4.3 `8528aaa` (no git here). PENDING_COUNT Python passed + 1 opt-in skip; Node 10. V1 plan 2A done (below). Next: owner's decisions on D1-D5 (`.kiro/specs/solwise-v1-foundation/plan.md`); D5 (Groq plan, Waitress, privacy page) before inviting anyone. **D4 report chat: part-built by Kiro, unverified; Claude takes over (D4 below, HANDOFF.md).**
+## Messy sales + P&L import repair (2026-10-15, Codex work from the OneDrive copy, committed d2e8409, pushed to Solwise-V2)
+- Shopify orders grouped so a repeated order total is counted once; refunds/cancellations/currency conflicts handled explicitly; Q3 totals only from complete months; contra-revenue and margins no longer inherit revenue; new cleaned-data view (`web/cleaned_data.py`).
+- Verified in this checkout (Claude): full suite 4,646 passed + 1 skip, Node 10, mutations 5/5 (`tests/probe_beta_ingestion_mutations.py`).
+- Open: Codex says NO-GO for broad beta import claims until the original failing Shopify/Cedar exports and independent keys are tested. Unknown whether solwise.org was restarted on it. S045 units decision still needs the owner.
+- Next: get the original exports, test them through the real routes, then restart the live site.
+
 ## Beta blockers fixed and live (2026-10-15, Claude; commits b890ae0, c154c38, 018e122, bfbc7fe on Solwise-V2)
 - Done: check-page UX (required questions + why, back to upload, replace file); signup "Request blocked" (token cookie now lasts; expired forms shown again); Back-to-report breadcrumbs + clearer report choices; email links use GAMBIT_PUBLIC_URL; CSP + security headers.
 - Supabase (owner): Site URL https://solwise.org, Redirect URLs added, Gmail SMTP, email limit 30/h. Signup -> email -> confirm -> sign in verified live 22:19 UTC.
