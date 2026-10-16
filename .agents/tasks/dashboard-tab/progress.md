@@ -11,7 +11,7 @@
 After each plan step: tick it below, change NEXT, add one line to the log (date, who, what, test result). Update BEFORE starting the next step, so a cut-off at any second loses at most one step.
 
 ## NEXT
-Nothing. Review fixes 1-3 committed (see git log). Findings 4-7 left on purpose (owner). Push and solwise.org restart need the owner's yes.
+Nothing. Review fixes 1-3 committed (see git log). Findings 4-7 left on purpose (owner). Pushed 17ffe4f to both Solwise-V2 (backup, tracked) and Solwise-V1 (origin). solwise.org restart needs the owner's yes.
 
 ## Steps
 - [x] T1 rank findings (steps 1-4; step 5 commit waits for the owner)

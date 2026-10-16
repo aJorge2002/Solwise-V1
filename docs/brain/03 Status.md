@@ -1,6 +1,6 @@
 # Status (update on "wrap up")
 
-> **LATEST (2026-10-16): dashboard tab committed (08f557a), not pushed.** See the Dashboard section below; log in `.agents/tasks/dashboard-tab/progress.md`.
+> **LATEST (2026-10-16): dashboard tab committed and pushed (17ffe4f, Solwise-V2 and Solwise-V1); solwise.org not restarted.** See the Dashboard section below; log in `.agents/tasks/dashboard-tab/progress.md`.
 > **CURRENT (read this first), 2026-10-16:** branch `feat/sol-everywhere-dashboard`; latest commits: zero-input import (`197a378`, `76d6f9f`), post-login UI polish (`c646852`), stock report (`9187e40`), then a code clean-up. Nothing is pushed; solwise.org still runs `d2e8409`. Full suite 4,964 passed + 1 skip; Node 10; accuracy benchmark 31/31 with auto-save off and on. Next: owner reviews and pushes; restart solwise.org; real Groq run of the automatic column suggestion; browser pass of the stock pages. Sections below are newest first; their commit notes are as of when each was written.
 ## Dashboard tab (2026-10-16, Claude; plan `docs/superpowers/plans/2026-10-16-dashboard-tab.md`; committed 08f557a)
 - `/dashboard`: 7 tabs (Overview, Revenue, Marketing, Customers, Efficiency, Busy times, Pricing), "You're looking at" callout, Back/Next, arrow keys; overview = Home's tiles + "Waiting for a file" + the largest finding; revenue line chart with a figures table; word guide on every tab. `/areas` redirects; sidebar, Home area tiles (open their tab) and all links now say Dashboard.
