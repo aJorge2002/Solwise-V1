@@ -616,3 +616,13 @@ Release: **NO-GO for unrestricted beta import claims**. Original Shopify/Cedar C
 
 Signed: Codex — GPT-6.
 
+### S048 · Codex reviewer · 2026-10-16 · Dashboard, UI and upload-process review
+
+Reviewed the live dashboard feature in `C:/Users/ajorg/Solwise V2` at `454bf73` against its implementation plan, current source and the owner's seven screenshots. Focused Python dashboard tests passed 33/33 and the dashboard JavaScript test passed 1/1; no paid call, customer data, code change, commit, push or deployment.
+
+Current code findings: (1) a valid P&L with no marketing line yields `needs_file` with `unlock=None`, so the dashboard can render `Needs a file. None` instead of naming the needed input; the promised blocked-report dashboard case is not tested. (2) Sol receives only the global top-three findings even though an active area tab can display lower-ranked findings, so a paid answer may lack visible evidence. (3) sales findings discard available measured amounts, so the advertised largest finding may be wrong for sales-only owners. (4) `Ready` means that a source produced at least one figure, not that the named question is answerable: the screenshot's nine-month Demand forecasting card is Ready although the engine says twelve months are required and the forecast is not implemented; Marketing is Ready while ROI is explicitly unavailable. (5) tab arrow-key handling is not the spec's roving-tabindex pattern. Product opinion: strong trust architecture and polished visual foundation, but completion language and auto-save assumptions need clearer hierarchy before a pitch or broad beta.
+
+No sandbox experiment was needed: this was a UI/code consistency review, not new financial-math evidence. Proposed next slice: fix the `Needs a file. None` path and replace `Ready` with capability-specific states before expanding dashboard visuals.
+
+Signed: Codex — GPT-6.
+
