@@ -1,12 +1,12 @@
 # Status (update on "wrap up")
 
-> **LATEST (2026-10-16): dashboard tab built, uncommitted, waiting for the owner's review.** See the Dashboard section below; log in `.agents/tasks/dashboard-tab/progress.md`.
+> **LATEST (2026-10-16): dashboard tab committed (08f557a), not pushed.** See the Dashboard section below; log in `.agents/tasks/dashboard-tab/progress.md`.
 > **CURRENT (read this first), 2026-10-16:** branch `feat/sol-everywhere-dashboard`; latest commits: zero-input import (`197a378`, `76d6f9f`), post-login UI polish (`c646852`), stock report (`9187e40`), then a code clean-up. Nothing is pushed; solwise.org still runs `d2e8409`. Full suite 4,964 passed + 1 skip; Node 10; accuracy benchmark 31/31 with auto-save off and on. Next: owner reviews and pushes; restart solwise.org; real Groq run of the automatic column suggestion; browser pass of the stock pages. Sections below are newest first; their commit notes are as of when each was written.
-## Dashboard tab (2026-10-16, Claude; plan `docs/superpowers/plans/2026-10-16-dashboard-tab.md`; NOT committed)
+## Dashboard tab (2026-10-16, Claude; plan `docs/superpowers/plans/2026-10-16-dashboard-tab.md`; committed 08f557a)
 - `/dashboard`: 7 tabs (Overview, Revenue, Marketing, Customers, Efficiency, Busy times, Pricing), "You're looking at" callout, Back/Next, arrow keys; overview = Home's tiles + "Waiting for a file" + the largest finding; revenue line chart with a figures table; word guide on every tab. `/areas` redirects; sidebar, Home area tiles (open their tab) and all links now say Dashboard.
 - Findings ranked by the engine's own amount; word guide now built from every finding (was top 3).
 - Verified: full suite 4,987 passed + 1 skip; Node 16/16 (`node --test tests/js/*.cjs`); mutations 5/6 caught (survivor equivalent: app-wide no-store); browser 375 light, 1280 light/dark, no sideways scroll, console clean.
-- Not done: owner review and commit; no independent reviewer yet; balance sheet, cash flow and stock are not tabs; the deviations in `02 Decisions.md` need the owner's OK.
+- Not done: push; no independent reviewer yet; balance sheet, cash flow and stock are not tabs; the deviations in `02 Decisions.md` need the owner's OK.
 ## Stock report (2026-10-16, Claude side session; design `.kiro/specs/solwise-stock-report/design.md`, owner approved A-D; committed 9187e40)
 - Built: `crm_import/stock.py` (reader + analysis), kind `stock` in `documents.db` v3 / `sources.db` v2 (in-place upgrade), flow in `docs_flow`, auto-save, strip assumptions (repeated lines, two-way dates, currency), second check facts + cross-check, privacy and /files text. Tests: `test_stock.py`, `test_stock_storage.py`, `test_stock_web.py`.
 - Real file (isolated store) saves with no question: value 177,015.20 (16 of 20 lines), 1 below reorder, 1 negative, 6 stale counts, 3 two-way dates unknown, repeat counted once, total row is #VALUE!. Full suite 4,962 passed + 1 skip; reader mutations 12/12 caught.

@@ -11,7 +11,7 @@
 After each plan step: tick it below, change NEXT, add one line to the log (date, who, what, test result). Update BEFORE starting the next step, so a cut-off at any second loses at most one step.
 
 ## NEXT
-Owner reviews the uncommitted work and says yes to commit (suggested message: `feat: tabbed dashboard replaces the six-areas page; /areas redirects`). Optional: one independent review of the diff (Claude or Codex). Nothing else to build in this plan.
+Nothing. Committed as 08f557a on `feat/sol-everywhere-dashboard`, not pushed. Pushing and restarting solwise.org need the owner's separate yes.
 
 ## Steps
 - [x] T1 rank findings (steps 1-4; step 5 commit waits for the owner)
@@ -31,3 +31,4 @@ Owner reviews the uncommitted work and says yes to commit (suggested message: `f
 - 2026-10-16 · Claude · Full suite 1st run: 4,966 passed, 21 failed, all old tests fetching `/areas` or quoting 'six areas'. Pointed them at `/dashboard` (tabs where content moved). Ruling: KEPT the word-guide fold on the dashboard (V1 2A requirement; reverses plan deviation 4). Ruling: guided-page test's 'What this page is' box is replaced by the tab callout. Bug fixed: word guide was built from top-3 findings only; area tabs show more, so `areas.py` now builds it from every finding (glossary test now checks every tab). 166 affected tests pass.
 - 2026-10-16 · Claude · Browser pass (throwaway server `scratchpad/dash_server.py`, launch entry `dashboard-check`, login via `/_devlogin`): 375 light + 1280 light/dark; no sideways scroll; tabs 50px, tiles OK, console clean, ArrowRight moves tab focus, chart + figures table show. Fixed: dashboard did not load `home.css` (tiles unstyled) + guard test; step buttons 40px -> 44px; chart capped at 240px tall. Still to do: mutations (after the suite finishes; never mutate while it runs), then `03 Status.md`.
 - 2026-10-16 · Claude · Full suite 2nd run: 4,987 passed + 1 skip. Mutations (in-memory restore, `scratchpad/mutate.py`): 5/6 caught; survivor 'dashboard drops no-store' is equivalent (app.py after_request sets no-store on private pages). `03 Status.md` updated. Ruling: no independent reviewer run, to save the owner's usage; offered instead. ALL PLAN TASKS DONE, uncommitted.
+- 2026-10-16 · Claude · Owner said yes: committed 08f557a (one commit, not pushed).
