@@ -149,7 +149,7 @@ class AutoSave:
             if not duplicate and overlaps and record.overlap_choice is None:
                 previous = overlaps[-1]
                 overlap = Assumption("overlap", "These dates overlap an earlier upload. What should we keep?", "keep_both",
-                                     "Each report uses its own upload. Your six areas use the newest upload.",
+                                     "Each report uses its own upload. Your dashboard uses the newest upload.",
                                      (("keep_both", "Keep both"),
                                       (f"replace:{previous.upload_id}", f"Replace the earlier upload from {previous.date_from} to {previous.date_to}")),
                                      confirm=True)

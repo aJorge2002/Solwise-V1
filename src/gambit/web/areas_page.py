@@ -1,15 +1,22 @@
-"""M8: the six-area page, /areas. Reads the owner's latest saved P&L report and latest sales upload (or the ones the
+"""The dashboard (/dashboard, formerly the M8 six-area page at /areas, which now redirects). Reads the owner's latest saved P&L report and latest sales upload (or the ones the
 owner picks, or none), and shows what each of the six areas can say. Read only: nothing is saved, nothing is sent."""
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from flask import abort, g, make_response, render_template, request
+from flask import abort, g, make_response, redirect, render_template, request, url_for
 
+from gambit.insights import dashboard as dash
 from gambit.insights.areas import build_areas
+from gambit.insights.sales_overview import build_overview
+from gambit.insights.viewmodel import build_dashboard
+from gambit.insights.patterns import notable_patterns
+from gambit.web import home_glance
+from gambit.web.charts import line_chart
 from gambit.insights.patterns import currency_context
 from gambit.web.owner_refs import saved_owner_refs
 from gambit.web.sales_flow import upload_currency
@@ -18,6 +25,7 @@ from gambit.insights.pricing import build_pricing
 from gambit.insights.retention import build_retention
 
 _ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
+log = logging.getLogger(__name__)
 
 
 def _pick(raw: str | None, owned: list[Any], key: Callable[[Any], str]) -> Any | None:
@@ -75,6 +83,30 @@ def load_owner_data(owner: str, report_arg: str | None, sales_arg: str | None, *
     return OwnerData(reports, uploads, summary, upload, report, lines, view)
 
 
+def overview_tiles(data: OwnerData) -> list[dict[str, Any]]:
+    """Home's own tiles for the picked sales file and profit and loss, then how many areas wait for a file. A source that
+    cannot be read is skipped (logged by exception type only), as on Home."""
+    tiles: list[dict[str, Any]] = []
+    if data.upload is not None:
+        try:
+            o = build_overview(data.upload, data.lines)
+            net = next(f.value for f in o.totals if f.figure_id == "net_sales")
+            tiles.append(home_glance.sales_tile(net=net, months=[(r.label, r.amount) for r in o.by_month],
+                                                currency=upload_currency(data.upload),
+                                                url=url_for("sales_overview", sales_id=data.upload.upload_id)))
+        except Exception as exc:
+            log.warning("Dashboard: the sales tile could not be built (%s)", type(exc).__name__)
+    if data.report is not None and data.summary is not None:
+        try:
+            d = build_dashboard(data.report, notable_patterns(data.report))
+            tiles.extend(home_glance.pl_tiles(d.get("kpis", []), d.get("latest_period"),
+                                              url_for("financial_report", report_id=data.summary.report_id)))
+        except Exception as exc:
+            log.warning("Dashboard: the profit and loss tile could not be built (%s)", type(exc).__name__)
+    tiles.append(dash.waiting_tile(data.view))
+    return tiles
+
+
 def _named_report(books: Callable[[], Any], owner: str) -> Any | None:
     """The report the owner came from (``?report=<id>``), only if it is theirs; never the "latest" fallback (2026-10-15)."""
     wanted = request.args.get("report", "")
@@ -88,14 +120,38 @@ def register_areas_routes(app: Any, *, auth_on: Callable[[], bool], disabled_pag
                           documents: Callable[[], Any] | None = None) -> None:
     @app.get("/areas", endpoint="areas")
     def areas() -> Any:
+        """The old six-areas page now lives on the dashboard; links and bookmarks keep working."""
+        if not auth_on():
+            return disabled_page()
+        return redirect(url_for("dashboard", **request.args.to_dict()))
+
+    @app.get("/dashboard", endpoint="dashboard")
+    def dashboard() -> Any:
         if not auth_on():
             return disabled_page()
         ensure_csrf()
-        data = load_owner_data(g.user.id, request.args.get("report"), request.args.get("sales"), books=books, sales_store=sales_store)
-        crm = latest_crm(documents, g.user.id) if documents is not None else []
-        html = render_template("areas.html", page="areas", v=data.view, reports=data.reports, uploads=data.uploads, crm=crm,
-                               chosen_report=data.summary, chosen_upload=data.upload,
-                               report_arg=request.args.get("report", ""), sales_arg=request.args.get("sales", ""))
+        owner = g.user.id
+        tab = dash.tab_for(request.args.get("tab"))
+        if tab is None:
+            abort(404)
+        report_arg, sales_arg = request.args.get("report", ""), request.args.get("sales", "")
+        data = load_owner_data(owner, report_arg, sales_arg, books=books, sales_store=sales_store)
+        view = data.view
+
+        def tab_url(key: str) -> str:
+            return url_for("dashboard", tab=None if key == "overview" else key, report=report_arg or None, sales=sales_arg or None)
+
+        previous, following = dash.neighbours(tab)
+        series = dash.revenue_series(data.report) if tab.key == "revenue" else []
+        html = render_template(
+            "dashboard.html", page="dashboard", v=view, reports=data.reports, uploads=data.uploads, chosen_report=data.summary,
+            chosen_upload=data.upload, report_arg=report_arg, sales_arg=sales_arg, tabs=dash.TABS, tab=tab, prev_tab=previous,
+            next_tab=following, tab_url=tab_url, tiles=overview_tiles(data) if tab.key == "overview" else [],
+            top=view.all_findings[0] if view.all_findings else None,
+            area=next((a for a in view.areas if a.key == tab.area_key), None),
+            area_findings=[f for f in view.all_findings if f.area_key == tab.area_key],
+            series=series, chart=line_chart(series, title="Net revenue by period"),
+            crm=latest_crm(documents, owner) if (tab.key == "revenue" and documents is not None) else [])
         response = make_response(html)
         response.headers["Cache-Control"] = "no-store"
         return response

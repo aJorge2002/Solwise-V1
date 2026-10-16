@@ -38,7 +38,7 @@ def test_the_upload_card_is_the_first_thing_on_the_dashboard(env, alice):
     body = main_of(text(alice.get("/workspace")))
     assert "<h1>Welcome to Solwise</h1>" in body
     assert body.index("Your next step") < body.index("Upload a file")
-    assert body.index("Your next step") < body.index("Your files") < body.index("Your six areas")
+    assert body.index("Your next step") < body.index("Your files") < body.index("Your dashboard")
     form = body.split('action="/financials/upload"', 1)[1].split("</form>", 1)[0]
     assert 'name="return_to" value="dashboard"' in form and "Upload and check" in form
     assert "held for up to 15 minutes while you check it, then deleted" in form
@@ -55,7 +55,7 @@ def test_saved_analyses_are_listed_newest_first_with_a_readable_name_and_the_las
         changed = "\n".join(rows[:-1] + [rows[-1].replace("0.00", f"{n}.00", 1)]) + "\n"
         assert analyse(env, alice, changed.encode(), label=f"Bakery {n}").status_code == 302
     body = text(alice.get("/workspace"))
-    listed = body.split("Your files", 1)[1].split("Your six areas", 1)[0]
+    listed = body.split("Your files", 1)[1].split("Your dashboard", 1)[0]
     assert len(re.findall(r'href="/financials/reports/', listed)) == 6 and all(f"Bakery {n}" in listed for n in range(6))
     assert re.search(r'name="business_label"[^>]*value="Bakery \d"', body)
 

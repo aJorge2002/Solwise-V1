@@ -80,6 +80,7 @@ class Finding:
     source: str
     impact: str | None = None  # V1 2A: P&L pattern findings carry the report's impact and next action
     next_action: str | None = None
+    amount: Decimal | None = None  # the engine's own money figure the finding rests on; used only to rank findings
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,10 +101,27 @@ class AreasView:
     has_pl: bool
     has_sales: bool
     glossary: tuple[dict[str, str], ...] = ()  # V1 2A: fixed explanations of the words the page uses
+    all_findings: tuple[Finding, ...] = ()  # every finding, ranked; findings is the top few
 
 
 def _div(a: Decimal, b: Decimal) -> Decimal:
     return getcontext().divide(a, b)
+
+
+def _impact_amount(report: dict[str, object], impact: object) -> Decimal | None:
+    """The size, as a positive amount, of the engine money figure behind a finding's impact line; None when it holds none."""
+    metric_id = impact.get("metric_id") if isinstance(impact, dict) else None
+    if not metric_id:
+        return None
+    held = next((m for m in report["metrics"] if m["id"] == metric_id), None)  # type: ignore[union-attr, index]
+    if held is None or held["status"] != "ok" or held["value_kind"] != "money":
+        return None
+    return abs(Decimal(str(held["value"])))
+
+
+def _rank(findings: list[Finding]) -> list[Finding]:
+    """Findings with a measured amount first, largest first; the rest keep their order (the sort is stable)."""
+    return sorted(findings, key=lambda f: (f.amount is None, -(f.amount or Decimal(0))))
 
 
 def _pct1(fraction: Decimal) -> str:
@@ -350,7 +368,8 @@ def build_areas(report: dict[str, object] | None, report_id: str | None, upload:
             refs = [r for mid in pattern.metric_ids for r in pl.idx.metrics.get(mid, {}).get("evidence_refs", [])]
             parts = pattern_parts(report, pattern)
             findings.append(Finding(area, TITLES[area], pattern.text, pattern.rule_text, _refs_text(refs, owner_refs),
-                                    parts["impact"]["text"], parts["next_action"]))
+                                    parts["impact"]["text"], parts["next_action"],
+                                    _impact_amount(report, parts["impact"])))
     if sales is not None:
         with currency_context(sales_currency):
             findings.extend(Finding(f.area_key, f.area_title, f.text, f.formula, f.source)
@@ -368,10 +387,12 @@ def build_areas(report: dict[str, object] | None, report_id: str | None, upload:
         next_upload = "A profit and loss statement would add Marketing and Operational Efficiency, and margins for Pricing."
     else:
         next_upload = None
+    findings = _rank(findings)
     shown = findings[:MAX_FINDINGS]
     texts: list[object] = [next_upload]
-    for f in shown:
+    for f in findings:  # every finding: the dashboard's area tabs show more than the top few
         texts += [f.text, f.formula, f.source, f.impact, f.next_action]
     for a in areas:
         texts += [a.title, a.unlock, *a.cannot] + [x for fig in a.figures for x in (fig.label, fig.formula)]
-    return AreasView(tuple(shown), tuple(areas), next_upload, "pl" in held, "sales" in held, tuple(terms_in(texts)))
+    return AreasView(tuple(shown), tuple(areas), next_upload, "pl" in held, "sales" in held, tuple(terms_in(texts)),
+                     all_findings=tuple(findings))

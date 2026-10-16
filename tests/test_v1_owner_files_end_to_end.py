@@ -81,7 +81,7 @@ def test_each_owner_statement_reaches_a_report_with_five_parts_glossary_and_owne
     assert 'id="fin-words-title"' in page
     assert_glossary_complete(page)
 
-    areas = text(alice.get("/areas"))
+    areas = text(alice.get("/dashboard"))
     assert 'id="words-title"' in areas and "csv:row" not in areas and "lines L0" not in areas
     assert_glossary_complete(areas)
     if 'id="top-title"' in areas and "Profit and loss" in areas:
@@ -100,7 +100,7 @@ def test_the_owner_sales_orders_reach_the_overview_and_the_six_areas(env):
     assert done.status_code == 302 and "/sales/" in done.headers["Location"], text(done)[-500:]
     overview = text(alice.get(done.headers["Location"]))
     assert "Net sales" in overview and "£" in overview and "csv:row" not in overview
-    areas = text(alice.get("/areas"))
+    areas = text(alice.get("/dashboard"))
     assert 'id="words-title"' in areas and "csv:row" not in areas
     assert "Net sales" in {htmllib.unescape(t) for t in re.findall(r"<dt>([^<]+)</dt>", areas.split('class="fin-glossary"', 1)[1])}
     assert_glossary_complete(areas)

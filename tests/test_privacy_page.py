@@ -62,7 +62,7 @@ def test_public_pages_link_to_it(env, path):
 
 def test_signed_in_pages_link_to_it(env):
     alice = env.signed_in("alice@test.co")
-    for path in ("/workspace", "/financials", "/areas"):
+    for path in ("/workspace", "/financials", "/dashboard"):
         assert 'href="/privacy"' in text(alice.get(path)), path
 
 

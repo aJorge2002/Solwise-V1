@@ -49,8 +49,8 @@ def test_a_file_that_waits_to_be_checked_is_on_that_list_with_a_way_back_to_it(t
 def test_the_six_areas_page_explains_itself_and_points_home(tmp_path):
     env = FinEnv(tmp_path)
     client = env.signed_in("alice@test.co")
-    page = text(client.get("/areas"))
-    assert "What this page is" in page and "Dashboard" not in page
+    page = text(client.get("/dashboard"))
+    assert "You&#39;re looking at" in page or "You're looking at" in page   # the tab callout replaces the "What this page is" box (2026-10-16)
     assert '<li><a href="/workspace">Home</a></li>' in page.split('class="crumbs"', 1)[1]   # breadcrumb home (2026-10-15)
 
 
@@ -108,9 +108,9 @@ def test_sol_is_on_the_six_areas_page_and_the_long_word_list_is_folded_away(tmp_
     from insights_support import DECLINING
     env = FinEnv(tmp_path)
     alice = env.signed_in("alice@test.co")
-    assert 'id="sol"' in text(alice.get("/areas"))
+    assert 'id="sol"' in text(alice.get("/dashboard"))
     env.report_id(env.upload(alice, DECLINING))
-    page = text(alice.get("/areas"))
+    page = text(alice.get("/dashboard"))
     assert 'id="sol"' in page and 'class="card signals word-fold"' in page and "full word guide on the Help page" in page
 
 

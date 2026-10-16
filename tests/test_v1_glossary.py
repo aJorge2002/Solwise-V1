@@ -127,12 +127,14 @@ def test_the_six_area_page_explains_its_terms_and_every_entry_is_used(env):
     alice = env.signed_in("alice@test.co")
     report_id = env.report_id(env.upload(alice, DECLINING))
     add_sales(env, alice)
-    areas = text(alice.get("/areas"))
-    mentioned = assert_every_mentioned_term_is_explained(areas)
-    assert {"Net sales", "Repeat customers", "Marketing spend", "Gross margin"} <= inline_terms(areas)
+    tabs = [text(alice.get(f"/dashboard?tab={key}")) for key in
+            ("overview", "revenue", "marketing", "customers", "efficiency", "busy", "pricing")]  # every dashboard tab
+    mentioned = set().union(*(assert_every_mentioned_term_is_explained(page) for page in tabs))
+    shown = set().union(*(inline_terms(page) for page in tabs))
+    assert {"Net sales", "Repeat customers", "Marketing spend", "Gross margin"} <= shown
     assert env.model.calls == []
     partial = env.report_id(env.upload(alice, NO_COGS))
-    used = set(mentioned) | inline_terms(areas)
+    used = mentioned | shown
     for rid in (report_id, partial):
         page = text(alice.get(f"/financials/reports/{rid}"))
         used |= inline_terms(page) | set(explained_on(page))

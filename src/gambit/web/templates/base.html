@@ -32,7 +32,7 @@
         <a href="{{ mode_url('workspace') }}"{% if page == 'workspace' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Home</span></a>
         <p class="nav-group" aria-hidden="true">Your business</p>
         {% if auth_on %}<a href="{{ url_for('financials') }}"{% if page == 'financials' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-data"/></svg><span class="nav-label">My files and reports</span></a>
-        <a href="{{ url_for('areas') }}"{% if page == 'areas' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-areas"/></svg><span class="nav-label">Your six areas</span></a>{% endif %}
+        <a href="{{ url_for('dashboard') }}"{% if page in ('dashboard', 'areas') %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-areas"/></svg><span class="nav-label">Dashboard</span></a>{% endif %}
         {% if not search_paused %}<a href="{{ mode_url('explore') }}"{% if page == 'discover' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-explore"/></svg><span class="nav-label">Find your business</span></a>{% endif %}
         <p class="nav-group" aria-hidden="true">Help</p>
         <a href="{{ url_for('help_page') }}"{% if page == 'help' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-data"/></svg><span class="nav-label">Help &amp; FAQ</span></a>

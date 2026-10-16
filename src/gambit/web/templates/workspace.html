@@ -99,10 +99,10 @@
   "demand": '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
   "pricing": '<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/>'} %}
 <section aria-labelledby="areas-title">
-    <h2 id="areas-title" class="block-title">Your six areas <span class="quiet">&middot; {{ home.ready_areas }} of 6 have something to show</span></h2>
+    <h2 id="areas-title" class="block-title">Your dashboard <span class="quiet">&middot; {{ home.ready_areas }} of 6 areas have something to show</span></h2>
     <div class="area-tiles">
       {% for a in home.areas %}
-      <a class="area-tile tone-{{ a.tone }} area-{{ a.key }}" href="{{ url_for('areas') }}">
+      <a class="area-tile tone-{{ a.tone }} area-{{ a.key }}" href="{{ a.url }}">
         <span class="area-top"><span class="area-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ area_icons[a.key]|safe }}</svg></span><span class="status-pill {{ 'is-ok' if a.status == 'Ready' else 'is-quiet' if a.status == 'Needs a file' else 'is-warn' }}">{{ a.status }}</span></span>
         <strong>{{ a.name }}</strong>
         <span class="quiet">{{ a.shows }}</span>

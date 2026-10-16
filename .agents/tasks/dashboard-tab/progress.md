@@ -1,0 +1,33 @@
+# Dashboard tab: live progress (takeover file)
+
+**Anyone taking over (Claude, a subagent, Codex): read this whole file first, then do the NEXT line. Nothing else.**
+
+- Plan: `docs/superpowers/plans/2026-10-16-dashboard-tab.md` (Tasks 1-5). Old plan it refers to for copied code: `docs/superpowers/plans/2026-10-13-sol-everywhere-and-dashboard.md` (Tasks 10-14).
+- Branch: `feat/sol-everywhere-dashboard`. Base commit: `8b6bd49`. Baseline: 4,964 passed + 1 skipped (pytest, ~10 min); Node 10.
+- Owner rules: **never commit or push without the owner's yes** (finished work stays uncommitted in the tree); end every reply with a short checklist; no paid AI call; plain-English copy.
+- How to resume a half-done step: run `git status` and `git diff`; compare with the step's checkboxes in the plan; the test command in that step tells you whether it is done.
+
+## How to update this file (every agent, every step)
+After each plan step: tick it below, change NEXT, add one line to the log (date, who, what, test result). Update BEFORE starting the next step, so a cut-off at any second loses at most one step.
+
+## NEXT
+Owner reviews the uncommitted work and says yes to commit (suggested message: `feat: tabbed dashboard replaces the six-areas page; /areas redirects`). Optional: one independent review of the diff (Claude or Codex). Nothing else to build in this plan.
+
+## Steps
+- [x] T1 rank findings (steps 1-4; step 5 commit waits for the owner)
+- [x] T2 tab model, revenue series, line chart (steps 1-5)
+- [x] T3 dashboard page, redirect, links, CSS/JS (steps 1-7)
+- [x] T4 brain notes
+- [x] T5 verification (full suite, Node, mutations, browser pass)
+
+## Log
+- 2026-10-16 · Claude (Opus 5.5) · plan written, baseline confirmed 4,964 + 1 skip · no code changed yet.
+- 2026-10-16 · Claude · Ruling: this file is the ledger (not the hidden `.superpowers/sdd` one) so Codex can see it; commits wait for the owner, so each task's work stays uncommitted.
+- 2026-10-16 · Claude · T1 done (uncommitted): `areas.py` Finding.amount, _impact_amount, _rank, AreasView.all_findings; new `tests/test_dashboard_view.py`. 27 passed (dashboard_view, areas, areas_web, no_float). UK ranks 31047 > 15646 > 8969 > 790 > none.
+- 2026-10-16 · Claude · T2 done (uncommitted): new `insights/dashboard.py` (TABS, tab_for, tab_for_area, neighbours, waiting_tile, revenue_series), `web/charts.py` line_chart, `tests/test_charts.py`. 15 passed incl. no-float guard.
+- 2026-10-16 · Claude · T3 steps 1-2: files moved with git mv; `tests/test_dashboard_web.py` rewritten for tabs + 11 new tests; 17 fail, as expected before the route exists. Ruling: Home's area keys differ (`retention`, `demand`), so `home_page.py` builds each tile's `/dashboard?tab=` link instead of a template helper; cost if wrong: one moved mapping.
+- 2026-10-16 · Claude · T3 steps 3-6 done: route + redirect (`areas_page.py`, `overview_tiles`), `dashboard.html`, `dashboard.css/js`, `tests/js/dashboard.test.cjs`, links in base/workspace/report/sales/doc/pricing/retention, `home_page.py` DASHBOARD_TABS, `auto_save.py` copy, `sol_routes.py`. test_dashboard_web 18/18, dashboard_view 8/8, Node 16/16 (run as `node --test tests/js/*.cjs`). Ruling: single-period test ignores the pickers' own `None` option (false positive).
+- 2026-10-16 · Claude · T4 steps 1-2 done early (while the suite ran): `00 Overview.md` dashboard route line, `02 Decisions.md` entry. Step 3 (`03 Status.md`) waits for the final numbers.
+- 2026-10-16 · Claude · Full suite 1st run: 4,966 passed, 21 failed, all old tests fetching `/areas` or quoting 'six areas'. Pointed them at `/dashboard` (tabs where content moved). Ruling: KEPT the word-guide fold on the dashboard (V1 2A requirement; reverses plan deviation 4). Ruling: guided-page test's 'What this page is' box is replaced by the tab callout. Bug fixed: word guide was built from top-3 findings only; area tabs show more, so `areas.py` now builds it from every finding (glossary test now checks every tab). 166 affected tests pass.
+- 2026-10-16 · Claude · Browser pass (throwaway server `scratchpad/dash_server.py`, launch entry `dashboard-check`, login via `/_devlogin`): 375 light + 1280 light/dark; no sideways scroll; tabs 50px, tiles OK, console clean, ArrowRight moves tab focus, chart + figures table show. Fixed: dashboard did not load `home.css` (tiles unstyled) + guard test; step buttons 40px -> 44px; chart capped at 240px tall. Still to do: mutations (after the suite finishes; never mutate while it runs), then `03 Status.md`.
+- 2026-10-16 · Claude · Full suite 2nd run: 4,987 passed + 1 skip. Mutations (in-memory restore, `scratchpad/mutate.py`): 5/6 caught; survivor 'dashboard drops no-store' is equivalent (app.py after_request sets no-store on private pages). `03 Status.md` updated. Ruling: no independent reviewer run, to save the owner's usage; offered instead. ALL PLAN TASKS DONE, uncommitted.

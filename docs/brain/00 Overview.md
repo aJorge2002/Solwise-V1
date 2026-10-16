@@ -21,7 +21,8 @@ Local Flask app that helps independent consultants find prospective clients and 
 ## Web routes (`web/app.py`)
 Analyst: `/explore`, `/discover`, `/businesses`, `/research/<id>`, `/website/<id>`, `/analyst`, `/companies`, `/companies/<id>`, `/deep-research` (`?business_id=` preselects), `/deep-research/<report_id>`. Deep Research needs sign-in (404 when accounts are off).
 V1 core workflow: `/businesses` "Ask a question" -> `/deep-research?business_id=` -> POST -> `/deep-research/<report_id>` -> "Your reports" / ask again (see [[03 Status]]).
-Upload (M5.2): `/workspace` (dashboard, upload card) -> POST `/financials/upload` (held in memory, `web/held_uploads.py`) -> `/financials/check/<upload_id>` (+ `/answers`, `/analyse`, `/cancel`; view model `web/check_view.py`) -> `/financials/reports/<id>`.
+Dashboard (2026-10-16): `/dashboard?tab=overview|revenue|marketing|customers|efficiency|busy|pricing&report=&sales=` (`web/areas_page.py`, tabs in `insights/dashboard.py`, chart `web/charts.py`); `/areas` redirects; Home's area tiles open their tab.
+Upload (M5.2): `/workspace` (Home, upload card) -> POST `/financials/upload` (held in memory, `web/held_uploads.py`) -> `/financials/check/<upload_id>` (+ `/answers`, `/analyse`, `/cancel`; view model `web/check_view.py`) -> `/financials/reports/<id>`.
 Report chat (D4): POST `/financials/reports/<id>/chat` (`financial_chat`, one question, redirect to `#chat-latest`) and POST `/financials/reports/<id>/chat/clear` (`financial_chat_clear`); limits in `web/chat_limits.py`.
 Owner flow: `/owner`, `/owner/find`, `/owner/confirm/<id>`, `/owner/goals/<id>`, `/owner/preview/<id>`, `/owner/not-found`.
 Account: `/signup`, `/login`, `/logout`, `/check-email`, `/account`. Other: `/`, `/about`, `/workspace`.

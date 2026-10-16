@@ -109,7 +109,7 @@ def test_reports_are_private_deletable_and_listed_on_the_dashboard_and_the_six_a
     assert all(bob.get(u).status_code == 404 for u in urls) and post(env, bob, urls[0] + "/delete").status_code == 404
     home = text(alice.get("/workspace"))
     assert all(u in home for u in urls) and "Sales pipeline" in home and "Targets and commission" in home
-    areas = text(alice.get("/areas"))
+    areas = text(alice.get("/dashboard?tab=revenue"))
     assert "Your sales team and pipeline" in areas and "never added to them" in areas and "Team attainment" in areas
     assert post(env, alice, urls[0] + "/delete").status_code == 302 and alice.get(urls[0]).status_code == 404
 

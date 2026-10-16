@@ -61,7 +61,7 @@ def register_sol_routes(app: Any, *, auth_on: Callable[[], bool], check_csrf: Ca
             findings=tuple(f.text for f in data.view.findings),
             waiting=tuple(f"{a.title}: {a.unlock}" for a in data.view.areas if a.status == "needs_file" and a.unlock),
             resolved=tuple(i for i in (data.summary.report_id if data.summary else "", upload.upload_id if upload else "") if i),
-            dashboard_url=url_for("areas"))  # the dashboard replaces /areas in plan Task 12
+            dashboard_url=url_for("dashboard"))
 
     @app.get("/sol/panel", endpoint="sol_panel")
     def sol_panel() -> Any:

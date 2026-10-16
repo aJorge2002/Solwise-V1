@@ -15,6 +15,9 @@ KIND_NAMES = {"pl": "Profit and loss", "sales": "Sales", "balance": "Balance she
               "targets": "Targets and commission", "cashflow": "Cash flow", "stock": "Stock report"}
 GENERIC_LABELS = {"", "Unnamed business", "Untitled analysis"}
 STEPS = ("Upload", "Check", "Save", "Explore")
+# Home's area keys -> the dashboard tab that shows each area (insights/dashboard.py TABS).
+DASHBOARD_TABS = {"retention": "customers", "revenue": "revenue", "marketing": "marketing", "efficiency": "efficiency",
+                  "demand": "busy", "pricing": "pricing"}
 AREAS = (
     ("retention", "Customer retention", "Who keeps coming back and who is slipping away.", {"sales"}, set()),
     ("revenue", "Revenue", "What you earned, and how it changed.", {"pl"}, {"sales"}),
@@ -108,8 +111,8 @@ def build_home(*, reports: list[Any], sales: list[Any], balance: list[Any], docs
         step, nxt = 3, {"title": "Add a profit and loss to unlock more", "text": "A profit and loss adds marketing spend and how much of each sale is left after costs.",
                         "button": "Upload a profit and loss", "url": "#upload"}
     else:
-        step, nxt = 3, {"title": "See what your files say", "text": "Your six areas now have something to show. Start with the findings at the top.",
-                        "button": "Open your six areas", "url": link("areas")}
+        step, nxt = 3, {"title": "See what your files say", "text": "Your dashboard now has something to show. Start with the top finding.",
+                        "button": "Open your dashboard", "url": link("dashboard")}
     steps = [{"label": name, "state": "done" if i < step else "current" if i == step else "todo"} for i, name in enumerate(STEPS)]
     areas = []
     for key, name, shows, needs, helps in AREAS:
@@ -119,6 +122,7 @@ def build_home(*, reports: list[Any], sales: list[Any], balance: list[Any], docs
         else:
             status, tone = "Needs a file", "warn"
             more = f"Upload {UNLOCK[next(iter(needs - have))]} to unlock it."
-        areas.append({"key": key, "name": name, "shows": shows, "status": status, "tone": tone, "more": more})
+        areas.append({"key": key, "name": name, "shows": shows, "status": status, "tone": tone, "more": more,
+                      "url": link("dashboard", tab=DASHBOARD_TABS[key])})
     return {"next": nxt, "steps": steps, "files": pending + saved, "pending": len(pending), "areas": areas,
             "empty": not (pending or saved), "ready_areas": sum(1 for a in areas if a["status"] != "Needs a file")}

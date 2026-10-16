@@ -1,0 +1,224 @@
+"""The dashboard (formerly the M8 /areas page) through the real routes. Signed in only, owner's data only, latest P&L and sales by default,
+pickers that refuse ids that are not the owner's. Synthetic files, fake sign-in; no network and no AI."""
+
+from __future__ import annotations
+
+import io
+from html import unescape
+
+import pytest
+from insights_support import statement
+from test_financial_upload_web import DECLINING, FinEnv, text
+from test_sales_web import SQUARE, check_of, overview_id
+
+SINGLE_PERIOD = statement((2024, "90000.00", "45000.00", {"Payroll": "30000.00", "Marketing": "10000.00"}))  # one reporting period
+KEYS = ["overview", "revenue", "marketing", "customers", "efficiency", "busy", "pricing"]
+LABELS = {"revenue": "Revenue", "marketing": "Marketing", "customers": "Customers", "efficiency": "Efficiency",
+          "busy": "Busy times", "pricing": "Pricing"}
+
+
+def words(response):
+    """The page's HTML with entities decoded (so "You&#39;re" reads as "You're" and "&larr;" as an arrow)."""
+    return unescape(text(response))
+
+
+def url_of(key, **extra):
+    query = ([] if key == "overview" else [f"tab={key}"]) + [f"{k}={v}" for k, v in extra.items()]
+    return "/dashboard" + ("?" + "&".join(query) if query else "")
+
+
+def all_tabs(client, **extra):
+    return "".join(words(client.get(url_of(key, **extra))) for key in KEYS)
+
+
+@pytest.fixture
+def env(tmp_path):
+    return FinEnv(tmp_path)
+
+
+def add_sales(env, client):
+    form = {"csrf": env.csrf(client), "return_to": "dashboard", "business_label": "",
+            "file": (io.BytesIO(SQUARE), "sales.csv")}
+    url = check_of(client.post("/financials/upload", data=form, content_type="multipart/form-data"))
+    return overview_id(client.post(url + "/analyse", data={"csrf": env.csrf(client)}))
+
+
+def test_signed_out_goes_to_sign_in(env):
+    response = env.app.test_client().get("/dashboard")
+    assert response.status_code == 302 and "/login" in response.headers["Location"]
+
+
+def test_with_nothing_uploaded_the_page_says_what_to_upload(env):
+    alice = env.signed_in("alice@test.co")
+    for key in KEYS:
+        page = alice.get(url_of(key))
+        assert page.status_code == 200 and page.headers["Cache-Control"].startswith("no-store"), key
+    body = all_tabs(alice)
+    for words in ("Customer Retention", "Revenue", "Marketing", "Operational Efficiency", "Demand Forecasting", "Pricing",
+                  "Needs a file", "Start with a profit and loss statement"):
+        assert words in body, words
+
+
+def test_a_pl_and_a_sales_file_fill_the_page(env):
+    alice = env.signed_in("alice@test.co")
+    report_id = env.report_id(env.upload(alice, DECLINING))
+    sales_id = add_sales(env, alice)
+    overview = words(alice.get("/dashboard"))
+    assert "Top finding" in overview and "Net revenue fell" in overview
+    body = all_tabs(alice)
+    assert "Marketing spend as a share of net revenue" in body and "Repeat customers" in body
+    assert "How calculated" in body and "Needs a file" not in body
+    assert f"/financials/reports/{report_id}" in body and f"/sales/{sales_id}" in body
+
+
+def test_the_pickers_choose_none_or_another_upload_and_refuse_someone_elses(env):
+    alice, bob = env.signed_in("alice@test.co"), env.signed_in("bob@test.co")
+    report_id = env.report_id(env.upload(alice, DECLINING))
+    sales_id = add_sales(env, alice)
+    env.report_id(env.upload(bob, DECLINING))  # Bob has his own, so a wrong id cannot fall back to "his latest"
+    add_sales(env, bob)
+    only_sales = all_tabs(alice, report="none")
+    assert "Repeat customers" in only_sales and "Marketing spend" not in only_sales
+    for key in KEYS:
+        assert bob.get(url_of(key, report=report_id)).status_code == 404, key
+        assert bob.get(url_of(key, sales=sales_id)).status_code == 404, key
+    assert alice.get("/dashboard?report=../../x").status_code == 404
+    assert report_id not in all_tabs(bob) and sales_id not in all_tabs(bob)
+
+
+def test_the_report_sales_overview_home_and_sidebar_link_to_the_dashboard(env):
+    alice = env.signed_in("alice@test.co")
+    report_id = env.report_id(env.upload(alice, DECLINING))
+    sales_id = add_sales(env, alice)
+    for path in (f"/financials/reports/{report_id}", f"/sales/{sales_id}", "/workspace"):
+        assert 'href="/dashboard' in text(alice.get(path)), path
+    assert "Your dashboard" in words(alice.get("/workspace")) and "six areas" not in words(alice.get("/workspace"))
+
+
+# ---------------------------------------------------------------- M9.1 retention page
+
+
+def test_the_retention_page_is_private_owner_only_and_linked_from_its_card(env):
+    assert env.app.test_client().get("/areas/retention").status_code == 302
+    alice, bob = env.signed_in("alice@test.co"), env.signed_in("bob@test.co")
+    assert "Retention needs a sales file" in text(alice.get("/areas/retention"))
+    sales_id = add_sales(env, alice)
+    add_sales(env, bob)
+    assert 'href="/areas/retention' in text(alice.get("/dashboard?tab=customers"))
+    page = alice.get("/areas/retention")
+    assert page.status_code == 200 and page.headers["Cache-Control"].startswith("no-store")
+    body = text(page)
+    for words in ("Active, at risk and lapsed", "Who to contact first", "New and returning sales by month",
+                  "Do new customers come back?", "fixed windows"):
+        assert words in body, words
+    assert bob.get(f"/areas/retention?sales={sales_id}").status_code == 404
+
+
+# ---------------------------------------------------------------- M9.2 pricing page
+
+
+def test_the_pricing_page_is_private_owner_only_and_linked_from_its_card(env):
+    assert env.app.test_client().get("/areas/pricing").status_code == 302
+    alice, bob = env.signed_in("alice@test.co"), env.signed_in("bob@test.co")
+    assert "Pricing needs a sales file" in text(alice.get("/areas/pricing"))
+    sales_id = add_sales(env, alice)
+    add_sales(env, bob)
+    assert 'href="/areas/pricing' in text(alice.get("/dashboard?tab=pricing"))
+    page = alice.get("/areas/pricing")
+    assert page.status_code == 200 and page.headers["Cache-Control"].startswith("no-store")
+    body = text(page)
+    assert "Price history by item" in body and "Latte" in body
+    assert bob.get(f"/areas/pricing?sales={sales_id}").status_code == 404
+
+
+# ---------------------------------------------------------------- the tabbed dashboard (plan 2026-10-16, Task 3)
+
+def test_areas_redirects_to_the_dashboard_keeping_the_choices(env):
+    alice = env.signed_in("alice@test.co")
+    response = alice.get("/areas?report=none&sales=none")
+    assert response.status_code == 302 and response.headers["Location"].endswith("/dashboard?report=none&sales=none")
+    signed_out = env.app.test_client().get("/areas")  # to sign in, not to the dashboard
+    assert signed_out.status_code == 302 and "/login" in signed_out.headers["Location"]
+
+
+def test_every_tab_renders_with_its_guide_and_arrows(env):
+    alice = env.signed_in("alice@test.co")
+    env.report_id(env.upload(alice, DECLINING))
+    for position, key in enumerate(KEYS):
+        page = alice.get(url_of(key))
+        body = words(page)
+        assert page.status_code == 200 and "You're looking at" in body, key
+        if position + 1 < len(KEYS):
+            assert "Next: " + LABELS[KEYS[position + 1]] in body, key
+        else:
+            assert "Next: " not in body, key
+        assert ("← Back" in body) == (position > 0), key
+        assert text(page).count('aria-current="page"') >= 2, key  # the sidebar entry and the tab
+
+
+def test_an_unknown_tab_is_a_404_and_never_echoed(env):
+    alice = env.signed_in("alice@test.co")
+    for bad in ("nope", "../x", "<script>", "a" * 500):
+        page = alice.get("/dashboard", query_string={"tab": bad})
+        assert page.status_code == 404 and "<script>" not in text(page)
+
+
+def test_the_overview_shows_tiles_and_the_biggest_finding_first(env):
+    alice = env.signed_in("alice@test.co")
+    env.report_id(env.upload(alice, DECLINING))
+    body = words(alice.get("/dashboard"))
+    assert "Net revenue" in body and "Waiting for a file" in body and "Top finding" in body and "Net revenue fell" in body
+    assert "How calculated" in body
+    assert "/static/home.css" in text(alice.get("/dashboard"))  # the tiles are Home's, so they need Home's styles
+
+
+def test_a_sales_only_owner_gets_a_full_overview(env):
+    alice = env.signed_in("alice@test.co")
+    add_sales(env, alice)
+    body = words(alice.get("/dashboard"))
+    assert "Net sales" in body and "Waiting for a file" in body and "Top finding" in body
+    assert "Net revenue" not in body.split("Top finding")[0]  # no profit and loss tile
+
+
+def test_the_revenue_tab_draws_the_chart_with_a_text_alternative(env):
+    alice = env.signed_in("alice@test.co")
+    env.report_id(env.upload(alice, DECLINING))
+    html = text(alice.get("/dashboard?tab=revenue"))
+    assert 'class="chart"' in html and 'aria-labelledby="chart-title"' in html and "Show the figures" in html
+
+
+def test_an_area_with_no_file_invites_the_upload_instead_of_an_empty_chart(env):
+    alice = env.signed_in("alice@test.co")
+    page = alice.get("/dashboard?tab=customers")
+    body = words(page)
+    assert "Needs a file" in body and "sales export" in body and "Upload a file" in body and 'class="chart"' not in text(page)
+
+
+def test_a_single_period_report_degrades_without_zeros(env):
+    alice = env.signed_in("alice@test.co")
+    env.report_id(env.upload(alice, SINGLE_PERIOD))
+    for key in KEYS:
+        page = alice.get(url_of(key))
+        assert page.status_code == 200, key
+        html = text(page).replace(">None</option>", "")  # the pickers' own "None" choice is not a missing value
+        assert "NaN" not in html and ">None<" not in html and "Decimal(" not in html, key
+    assert 'class="chart"' not in text(alice.get("/dashboard?tab=revenue"))  # one point is not a line
+
+
+def test_tab_links_keep_the_chosen_files(env):
+    alice = env.signed_in("alice@test.co")
+    rid = env.report_id(env.upload(alice, DECLINING))
+    html = unescape(text(alice.get(f"/dashboard?tab=revenue&report={rid}&sales=none")))
+    nxt = next(part for part in html.split('href="')[1:] if "Next: Marketing" in part.split("</a>")[0])
+    link = nxt.split('"')[0]
+    assert "tab=marketing" in link and f"report={rid}" in link and "sales=none" in link
+
+
+def test_home_area_tiles_open_their_tab(env):
+    html = text(env.signed_in("alice@test.co").get("/workspace"))
+    assert "/dashboard?tab=customers" in html and "/dashboard?tab=busy" in html
+
+
+def test_the_old_sidebar_link_now_says_dashboard(env):
+    body = words(env.signed_in("alice@test.co").get("/workspace"))
+    assert "Dashboard" in body and "Your six areas" not in body

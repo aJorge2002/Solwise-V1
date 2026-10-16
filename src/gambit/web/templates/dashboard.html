@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% set status_text = {'ready': 'Ready', 'partly': 'Partly', 'needs_file': 'Needs a file'} %}
+{% block title %}Dashboard &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='sol.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">{% endblock %}
+{% import "_glossary.html" as gl %}
+{% import "_crumbs.html" as nav %}
+
+{% macro how(formula, source) %}<details class="fin-evidence"><summary>How calculated</summary><p class="mono">{{ formula }}</p><p class="quiet">{{ source }}.</p></details>{% endmacro %}
+
+{% macro finding_card(f) %}
+<li class="card fin-finding">
+  <div class="fin-finding-head"><span class="chip">{{ f.area_title }}</span></div>
+  {% if f.impact %}
+  <dl class="fin-parts">
+    <dt>Finding</dt><dd><p class="fin-finding-text">{{ f.text }}</p></dd>
+    <dt>Evidence</dt><dd><details class="fin-evidence"><summary>How calculated</summary><p class="quiet">{{ f.source }}.</p></details></dd>
+    <dt>Business impact</dt><dd><p class="fin-part">{{ f.impact }}</p></dd>
+    <dt>Next action</dt><dd><p class="fin-part">{{ f.next_action }}</p></dd>
+    <dt>Uncertainty and limits</dt><dd><p class="quiet fin-note">{{ f.formula }}</p></dd>
+  </dl>
+  {% else %}
+  <p class="fin-finding-text">{{ f.text }}</p>
+  {{ how(f.formula, f.source) }}
+  {% endif %}
+</li>
+{% endmacro %}
+
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    {{ nav.crumbs(chosen_report if chosen_report and chosen_report.report_id == report_arg else None, [], "Dashboard") }}
+    {% if chosen_upload and sales_arg and sales_arg != 'none' and not (chosen_report and chosen_report.report_id == report_arg) %}<p class="crumbs-back"><a class="btn btn-secondary btn-small" href="{{ url_for('sales_overview', sales_id=chosen_upload.upload_id) }}">&larr; Back to your sales overview</a></p>{% endif %}
+    <p class="eyebrow">Your dashboard &middot; private to your account</p>
+    <h1>How your business is doing</h1>
+    <details class="dash-using">
+      <summary>Using:
+        {% if chosen_report %}your profit and loss ({{ (chosen_report.business_label if chosen_report.business_label != 'Unnamed business' else '') or 'saved ' ~ chosen_report.created_at[:10] }}){% else %}no profit and loss{% endif %}
+        &middot;
+        {% if chosen_upload %}your sales file ({{ chosen_upload.date_from }} to {{ chosen_upload.date_to }}){% else %}no sales file{% endif %}
+        <span class="quiet">&middot; change</span></summary>
+      <form class="card areas-pick" method="get" action="{{ url_for('dashboard') }}">
+        {% if tab.key != 'overview' %}<input type="hidden" name="tab" value="{{ tab.key }}">{% endif %}
+        <div class="areas-pick-row">
+          <label for="pick-report">Profit and loss</label>
+          <select id="pick-report" name="report">
+            {% if reports %}<option value=""{% if not report_arg %} selected{% endif %}>Latest</option>{% endif %}
+            {% for r in reports %}<option value="{{ r.report_id }}"{% if report_arg == r.report_id %} selected{% endif %}>{{ r.business_label or 'Unnamed business' }} &middot; {{ r.created_at[:10] }}</option>{% endfor %}
+            <option value="none"{% if report_arg == 'none' or not reports %} selected{% endif %}>None</option>
+          </select>
+        </div>
+        <div class="areas-pick-row">
+          <label for="pick-sales">Sales file</label>
+          <select id="pick-sales" name="sales">
+            {% if uploads %}<option value=""{% if not sales_arg %} selected{% endif %}>Latest</option>{% endif %}
+            {% for u in uploads %}<option value="{{ u.upload_id }}"{% if sales_arg == u.upload_id %} selected{% endif %}>{{ u.layout_label or 'Sales file' }} &middot; {{ u.date_from }} to {{ u.date_to }}</option>{% endfor %}
+            <option value="none"{% if sales_arg == 'none' or not uploads %} selected{% endif %}>None</option>
+          </select>
+        </div>
+        <button class="btn btn-secondary btn-small" type="submit">Show</button>
+        <p class="hint">
+          {% if chosen_report %}<a class="plain-link" href="{{ url_for('financial_report', report_id=chosen_report.report_id) }}">Open the profit and loss report</a>{% endif %}
+          {% if chosen_report and chosen_upload %}&middot;{% endif %}
+          {% if chosen_upload %}<a class="plain-link" href="{{ url_for('sales_overview', sales_id=chosen_upload.upload_id) }}">Open the sales overview</a>{% endif %}
+        </p>
+      </form>
+    </details>
+  </div>
+</section>
+
+<div class="wrap fin-page">
+  <nav class="dash-tabs" aria-label="Dashboard sections">
+    <ul>{% for t in tabs %}<li><a href="{{ tab_url(t.key) }}"{% if t.key == tab.key %} aria-current="page"{% endif %}>{{ t.label }}</a></li>{% endfor %}</ul>
+  </nav>
+  <p class="dash-guide" role="note"><span class="dash-arrow" aria-hidden="true">&darr;</span><span>{{ tab.guide }}</span></p>
+
+  {% if tab.key == 'overview' %}
+    <div class="glance-grid dash-glance">
+      {% for t in tiles %}
+      {% if t.url %}<a class="glance-tile kind-{{ t.kind }}{% if t.tone %} tone-{{ t.tone }}{% endif %}" href="{{ t.url }}">{% else %}<div class="glance-tile kind-{{ t.kind }}">{% endif %}
+        <span class="glance-label">{{ t.label }}</span>
+        <span class="glance-value">{{ t.value }}</span>
+        {% if t.bars %}<span class="glance-bars" aria-hidden="true">{% for h in t.bars %}<span style="--h: {{ [h, 4]|max }}%"></span>{% endfor %}</span>{% endif %}
+        <span class="glance-note">{{ t.note }}</span>
+      {% if t.url %}</a>{% else %}</div>{% endif %}
+      {% endfor %}
+    </div>
+    {% if top %}
+    <section aria-labelledby="top-title">
+      <h2 id="top-title" class="block-title">Top finding</h2>
+      <ul class="fin-findings">{{ finding_card(top) }}</ul>
+    </section>
+    {% endif %}
+    {% if v.next_upload %}
+    <section class="card signals" aria-labelledby="next-title">
+      <h2 id="next-title" class="block-title">What to upload next</h2>
+      <p>{{ v.next_upload }}</p>
+    </section>
+    {% endif %}
+  {% else %}
+    {% if area %}
+    <section aria-labelledby="area-title">
+      <div class="fin-finding-head"><h2 id="area-title" class="block-title">{{ area.title }}</h2><span class="chip area-status">{{ status_text[area.status] }}</span></div>
+      {% if area.status == 'needs_file' %}
+        <div class="card dash-needs"><p><strong>Needs a file.</strong> {{ area.unlock }}</p>{% for c in area.cannot %}<p class="hint">{{ c }}</p>{% endfor %}
+          <p><a class="btn" href="{{ url_for('workspace') }}#upload">Upload a file</a></p></div>
+      {% else %}
+        {% if tab.key == 'revenue' and chart %}
+        <div class="card dash-chart">{{ chart }}
+          <details class="fin-evidence"><summary>Show the figures</summary>
+            <table class="dash-table"><thead><tr><th scope="col">Period</th><th scope="col">Net revenue</th></tr></thead>
+            <tbody>{% for label, amount, shown in series %}<tr><th scope="row">{{ label }}</th><td>{{ shown }}</td></tr>{% endfor %}</tbody></table>
+          </details>
+        </div>
+        {% endif %}
+        {% if area.figures %}
+        <ul class="plain-list area-figures">
+          {% for f in area.figures %}
+          <li class="area-figure"><span class="area-label">{% if glossary(f.label) %}{{ gl.term(f.label) }}{% else %}<strong>{{ f.label }}</strong>{% endif %}</span><span class="sr-only">: </span><span class="area-value">{{ f.value }}</span>{{ how(f.formula, f.source) }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% for c in area.cannot %}<p class="hint">{{ c }}</p>{% endfor %}
+        {% if area.unlock %}<p class="area-unlock"><strong>To see more:</strong> {{ area.unlock }}</p>{% endif %}
+      {% endif %}
+      {% if area_findings %}<ul class="fin-findings">{% for f in area_findings %}{{ finding_card(f) }}{% endfor %}</ul>{% endif %}
+      {% if area.key in ('pricing', 'revenue') and v.has_sales %}<p><a class="btn btn-secondary btn-small" href="{{ url_for('areas_pricing', sales=sales_arg, report=report_arg or None) }}">See the full pricing analysis</a></p>{% endif %}
+      {% if area.key == 'customer_retention' and v.has_sales %}<p><a class="btn btn-secondary btn-small" href="{{ url_for('areas_retention', sales=sales_arg, report=report_arg or None) }}">See the full retention analysis</a></p>{% endif %}
+    </section>
+    {% endif %}
+    {% if tab.key == 'revenue' and crm %}
+    <section aria-labelledby="crm-title">
+      <h2 id="crm-title" class="block-title">Your sales team and pipeline</h2>
+      <p class="quiet">Shown beside your sales, never added to them: a pipeline is hoped-for revenue and commission is a payout, not sales or profit.</p>
+      <div class="reps">{% for c in crm %}
+        <article class="rep-card"><header><strong>{{ c.name }}</strong><span class="quiet">{{ c.label }}</span></header>
+          <div class="tiles" style="margin: var(--s2) 0">{% for t in c.tiles %}<div class="tile {{ 'tone-' ~ t.tone if t.tone }}"><div class="tile-label">{{ t.label }}</div><div class="tile-value">{{ t.value }}</div><div class="tile-note">{{ t.note }}</div></div>{% endfor %}</div>
+          <p><a class="btn btn-secondary btn-small" href="{{ url_for('financial_document_report', doc_id=c.doc_id) }}">Open the full report</a></p></article>{% endfor %}</div>
+    </section>
+    {% endif %}
+  {% endif %}
+
+  {% if v.glossary %}
+  <section aria-labelledby="words-title">
+    <details class="card signals word-fold">
+      <summary id="words-title">Not sure what a word means? Open the quick word guide <span class="quiet">or ask Sol in the corner</span></summary>
+      <p class="quiet">Plain-English meanings of the terms on this page. You can also tap a dotted term above, or see <a class="plain-link" href="{{ url_for('help_page') }}#words">the full word guide on the Help page</a>.</p>
+      <dl class="fin-glossary">{% for g in v.glossary %}<dt>{{ g.term }}</dt><dd>{{ g.text }}</dd>{% endfor %}</dl>
+    </details>
+  </section>
+  {% endif %}
+
+  <div class="dash-step">
+    {% if prev_tab %}<a class="btn btn-secondary" href="{{ tab_url(prev_tab.key) }}">&larr; Back</a>{% else %}<span></span>{% endif %}
+    {% if next_tab %}<a class="btn" href="{{ tab_url(next_tab.key) }}">Next: {{ next_tab.label }} &rarr;</a>{% elif v.next_upload %}<a class="btn" href="{{ url_for('workspace') }}#upload">Upload a file</a>{% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>{% endblock %}

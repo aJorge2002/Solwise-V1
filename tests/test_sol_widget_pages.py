@@ -12,7 +12,7 @@ def test_public_pages_and_errors_have_one_signed_out_sol(tmp_path, path):
     assert env.model.calls == []
 
 
-@pytest.mark.parametrize('path', ['/', '/workspace', '/financials', '/areas', '/help', '/account', '/about', '/privacy'])
+@pytest.mark.parametrize('path', ['/', '/workspace', '/financials', '/dashboard', '/help', '/account', '/about', '/privacy'])
 def test_signed_in_pages_have_one_contextual_sol_with_explicit_consent(tmp_path, path):
     env = FinEnv(tmp_path)
     alice = env.signed_in('alice@test.co')

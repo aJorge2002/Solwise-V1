@@ -59,7 +59,7 @@ def test_an_overlapping_upload_is_saved_and_asks_on_the_report(env):
     assert a.choices[1][0] == "replace:" + first.rsplit("/", 1)[1]
     page = client.get(second).get_data(as_text=True)
     assert "1 thing to confirm" in page and "Replace the earlier upload" in page
-    assert "Your six areas use the newest upload" in page
+    assert "Your dashboard uses the newest upload" in page
     assert 'type="submit" name="value"' in page
 
 
