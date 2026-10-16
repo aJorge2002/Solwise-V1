@@ -1,0 +1,24 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+________ test_duplicate_operand_and_model_supplied_result_are_rejected ________
+
+calculation_context = ({'schema_version': 'gambit.books.report.v1', 'business_label': 'Unnamed business', 'generated_at': '2026-10-14T06:11:...ext='', parts=())}, period_words=('2024', '2025')), <function calculation_context.<locals>.find at 0x000001A4A8DF4CC0>)
+
+    def test_duplicate_operand_and_model_supplied_result_are_rejected(calculation_context):
+        report, inp, find = calculation_context
+        payroll, rent = find(subject='Payroll'), find(subject='Rent')
+        for calc in ({'op': 'sum', 'operands': [payroll, payroll]},
+                     {'op': 'share', 'operands': [payroll, payroll]},
+                     {'op': 'sum', 'operands': [payroll, rent], 'result': '$1.00'}):
+            raw = reply(); raw['calculations'] = [calc]
+            out = chat.validate_answer(json.dumps(raw), report, inp)
+>           assert out is not None and out.status == 'not_in_data'
+E           AssertionError: assert (ChatAnswer(status='answered', lead='', sentences=[{'text': 'Payroll as a share of Payroll for 2025: 100.00%.', 'reason...profit.v1:P2024-01-01_2024-12-31', 'net_margin.v1:P2024-01-01_2024-12-31', 'total_expenses.v1:P2024-01-01_2024-12-31']) is not None and 'answered' == 'not_in_data'
+E             
+E             - not_in_data
+E             + answered)
+
+tests\test_chat_calculations.py:68: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_chat_calculations.py::test_duplicate_operand_and_model_supplied_result_are_rejected
+1 failed in 0.79s

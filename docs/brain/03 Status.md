@@ -4,8 +4,9 @@
 ## Messy sales + P&L import repair (2026-10-15, Codex work from the OneDrive copy, committed d2e8409, pushed to Solwise-V2)
 - Shopify orders grouped so a repeated order total is counted once; refunds/cancellations/currency conflicts handled explicitly; Q3 totals only from complete months; contra-revenue and margins no longer inherit revenue; new cleaned-data view (`web/cleaned_data.py`).
 - Verified in this checkout (Claude): full suite 4,646 passed + 1 skip, Node 10, mutations 5/5 (`tests/probe_beta_ingestion_mutations.py`).
-- Open: Codex says NO-GO for broad beta import claims until the original failing Shopify/Cedar exports and independent keys are tested. Unknown whether solwise.org was restarted on it. S045 units decision still needs the owner.
-- Next: get the original exports, test them through the real routes, then restart the live site.
+- Real routes, 12 owner/sample files vs the commit before: Shopify sample now saves (was blocked); the other 11 unchanged (5 save, 6 ask real questions: file kind, date order, negatives). solwise.org already runs d2e8409 (started 17:22, static files match this checkout).
+- Open: original 655-order Shopify/Cedar export is not on this PC, so Codex's NO-GO stands. S045 units decision still needs the owner.
+- Next: owner supplies the Cedar export + expected totals; test it through the real routes.
 
 ## Beta blockers fixed and live (2026-10-15, Claude; commits b890ae0, c154c38, 018e122, bfbc7fe on Solwise-V2)
 - Done: check-page UX (required questions + why, back to upload, replace file); signup "Request blocked" (token cookie now lasts; expired forms shown again); Back-to-report breadcrumbs + clearer report choices; email links use GAMBIT_PUBLIC_URL; CSP + security headers.

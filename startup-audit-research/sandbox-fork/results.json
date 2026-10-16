@@ -1,0 +1,70 @@
+{
+  "author": "Codex",
+  "model": "GPT-6",
+  "date": "2026-10-13",
+  "python": "3.13.15",
+  "test_methods": 9,
+  "failures": 0,
+  "errors": 0,
+  "examples": {
+    "price_drift": {
+      "baseline": "Synthetic item is one of your top sellers and its price has not changed in 6 months ($121.67). Consider testing a small rise.",
+      "proposal": {
+        "state": "observed",
+        "first": "100",
+        "last": "121.6652902400",
+        "net_change_percent": "21.6652902400",
+        "largest_monthly_move_percent": "4.00",
+        "unchanged": false
+      }
+    },
+    "rejected_review": {
+      "baseline_kept": 0,
+      "proposal": "unusable"
+    },
+    "typed_claim": {
+      "correct": "net_profit for 2026-01: USD 100.00.",
+      "wrong_metric": null
+    },
+    "sales_decomposition": {
+      "random_trials": 500,
+      "seed": 20261013,
+      "largest_identity_error": "0",
+      "meaning": "Accounting decomposition, not causation."
+    },
+    "weighted_margin": {
+      "combined_margin_percent": "14.00",
+      "naive_average_percent": "30.0",
+      "status": "General mathematical guardrail, not an observed app defect."
+    },
+    "quantity_units": {
+      "same_financial_data": true,
+      "B_recorded_in_pieces": {
+        "volume": "18.18",
+        "mix": "81.82"
+      },
+      "B_recorded_in_cartons": {
+        "volume": "100.00",
+        "mix": "0.00"
+      },
+      "experimental_quantity_and_mix_combined": "100.00",
+      "meaning": "Separate aggregate volume/mix needs a defensible common quantity unit."
+    },
+    "price_builder": {
+      "monthly_change_flags": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "first_price": "100.00",
+      "last_price": "121.67",
+      "baseline_claim": "Synthetic item is one of your top sellers and its price has not changed in 6 months ($121.67). Consider testing a small rise.",
+      "scope": "Forked full pure builder with synthetic input adapters; no web/store/provider."
+    }
+  },
+  "scope": "Synthetic offline experiments; not production integration verification.",
+  "signed": "Codex \u2014 GPT-6"
+}

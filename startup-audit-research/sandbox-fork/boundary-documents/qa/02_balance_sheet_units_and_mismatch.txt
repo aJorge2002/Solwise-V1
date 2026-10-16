@@ -1,0 +1,85 @@
+Fictional company | Synthetic test fixture | Not for business decisions
+1
+Cedar Supply balance sheet
+As at June 30 2026 and December 31 2025 | USD thousands | Accrual basis
+The newest date is the left amount column. All printed figures are in thousands of USD, including the notes unless
+explicitly stated otherwise.
+Account
+June 30 2026
+Dec 31 2025
+Current assets
+Cash and cash equivalents
+25.0
+40.0
+Accounts receivable
+60.0
+50.0
+Inventory
+45.0
+30.0
+Total current assets
+130.0
+120.0
+Noncurrent assets
+Property plant and equipment net
+70.0
+80.0
+Total assets
+200.0
+200.0
+Current liabilities
+Accounts payable
+35.0
+25.0
+Current portion of debt
+20.0
+15.0
+Total current liabilities
+55.0
+40.0
+Long term debt
+75.0
+80.0
+Total liabilities
+130.0
+120.0
+Equity
+Share capital
+50.0
+50.0
+Retained earnings
+15.0
+30.0
+Total equity
+65.0
+80.0
+Total liabilities and equity
+195.0
+200.0
+
+Fictional company | Synthetic test fixture | Not for business decisions
+2
+Liquidity and reconciliation notes
+Cedar Supply | Draft figures awaiting controller review
+Restricted cash
+Of June cash of 25.0, 15.0 is pledged as security and unavailable for ordinary payments. December cash was
+unrestricted. Restricted cash remains included in the printed current-assets total; no reclassification has been
+made.
+Debt maturity
+The 20.0 current portion of debt is due July 31 2026. No payment schedule, lender covenant threshold, cash
+forecast, collection timing or interest rate is supplied. The long term debt figure excludes the current portion.
+Unposted correction
+The controller is investigating a possible 5.0 equity adjustment. It has not been approved or posted. The June
+statement remains unreconciled; this note is not authority to insert an adjustment.
+Export scale check
+Printed line
+Equivalent USD actual dollars
+June total assets 200.0
+200,000.00
+June cash 25.0
+25,000.00
+Possible unposted correction 5.0
+5,000.00
+The scale-check table repeats figures; it is not a second balance sheet. A ratio can be calculated from selected
+printed figures even when the whole statement is unreconciled. A ratio alone does not establish solvency or
+capacity to pay the July debt.

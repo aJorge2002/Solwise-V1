@@ -1,0 +1,22 @@
+{
+  "files": [
+    {
+      "source": "Solwise V2@bd9c064:src/gambit/insights/chat.py",
+      "name": "chat.py",
+      "sha256": "059c4a694d94f8f61794aaa1233d591492aa871fc7e5db00d3ac73ac4d59bcf9"
+    },
+    {
+      "source": "Solwise V2@bd9c064:src/gambit/insights/glossary.py",
+      "name": "glossary.py",
+      "sha256": "aa8e715caa12c6f4a19cf2b4ae667e613dcc84f20c87255630bdaec9a31c8802"
+    },
+    {
+      "source": "Solwise V2@bd9c064:src/gambit/insights/interpret.py",
+      "name": "interpret.py",
+      "sha256": "ad26918523a5a75cbd3796c649c1b71b6ff625af78cfe2c36dae58c671dbfa59"
+    }
+  ],
+  "author": "Claude",
+  "model": "Claude Opus 5.5",
+  "date": "2026-10-13"
+}

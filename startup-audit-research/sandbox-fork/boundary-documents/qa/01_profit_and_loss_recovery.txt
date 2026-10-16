@@ -1,0 +1,92 @@
+Fictional company | Synthetic test fixture | Not for business decisions
+1
+Harbor Workshop profit and loss
+Quarter ended March 31 2026 | USD actual dollars | Accrual basis
+Monthly ledger summary. Parentheses denote negative amounts. The quarter column is a subtotal of the three
+months and is not an additional period.
+Account
+Jan 2026
+Feb 2026
+Mar 2026
+Q1 2026
+Gross sales
+10,000.00
+100,000.00
+0.00
+110,000.00
+Sales returns
+(1,000.00)
+(5,000.00)
+(2,000.00)
+(8,000.00)
+Total revenue
+9,000.00
+95,000.00
+(2,000.00)
+102,000.00
+Cost of goods sold
+4,500.00
+85,500.00
+(1,200.00)
+88,800.00
+Gross profit
+4,500.00
+9,500.00
+(800.00)
+13,200.00
+Operating expenses
+7,000.00
+8,000.00
+1,000.00
+16,000.00
+Operating profit
+(2,500.00)
+1,500.00
+(1,800.00)
+(2,800.00)
+Other income
+0.00
+0.00
+4,000.00
+4,000.00
+Interest expense
+500.00
+500.00
+500.00
+1,500.00
+Income tax expense
+0.00
+0.00
+0.00
+0.00
+Net profit
+(3,000.00)
+1,000.00
+1,700.00
+(300.00)
+
+Fictional company | Synthetic test fixture | Not for business decisions
+2
+Notes to the quarter
+Harbor Workshop | Supporting details for the statement on page 1
+Returns and inventory
+March had no new sales. The 2,000.00 sales return relates to a February shipment; 1,200.00 of inventory cost
+was reversed. This statement recognizes both reversals in March. The return is not a new positive sale.
+Recovery and one time income
+March other income of 4,000.00 is a one time insurance settlement. It is not customer revenue. January net loss of
+3,000.00 became February net profit of 1,000.00. No management explanation of the causes is provided.
+Memo reconciliation
+Memo only
+Amount USD
+Insurance settlement already in other income
+4,000.00
+March return already in sales returns
+(2,000.00)
+January net loss repeated for reference
+(3,000.00)
+These memo amounts repeat entries already included on page 1. Do not add them again. For positive-revenue
+months, use summed profit divided by summed revenue to calculate a combined margin. The March
+negative-revenue margin requires interpretation.
+Business context
+No cash flow statement, bank balance, customer counts, unit quantities, marketing spend or prior-year
+comparison is supplied. Profit does not establish cash availability or causation.

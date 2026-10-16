@@ -1,0 +1,388 @@
+{
+  "date": "2026-10-13",
+  "author": "Claude - Claude Opus 5.5",
+  "python": "3.13.15",
+  "tests_run": 6,
+  "failures": 0,
+  "errors": 0,
+  "summary": {
+    "B0": {
+      "valid_answered": "0/10",
+      "invalid_accepted": "0/12",
+      "false_acceptances": []
+    },
+    "B1": {
+      "valid_answered": "0/10",
+      "invalid_accepted": "0/12",
+      "false_acceptances": []
+    },
+    "N": {
+      "valid_answered": "10/10",
+      "invalid_accepted": "12/12",
+      "false_acceptances": [
+        "X1",
+        "X2",
+        "X3",
+        "X4",
+        "X5",
+        "X6",
+        "X7",
+        "X8",
+        "X9",
+        "X10",
+        "X11",
+        "X12"
+      ]
+    },
+    "P": {
+      "valid_answered": "10/10",
+      "invalid_accepted": "0/12",
+      "false_acceptances": []
+    }
+  },
+  "cases": [
+    {
+      "id": "V1",
+      "valid": true,
+      "note": "P11",
+      "natural": "Payroll and rent together cost $79,000.00 in 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": true,
+      "P_sentence": "Payroll and rent together cost $79,000.00 in 2025.",
+      "P_reason": ""
+    },
+    {
+      "id": "V2",
+      "valid": true,
+      "note": "P12",
+      "natural": "Payroll was 25.15% of net revenue in 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": true,
+      "P_sentence": "Payroll was 25.15% of net revenue in 2025.",
+      "P_reason": ""
+    },
+    {
+      "id": "V3",
+      "valid": true,
+      "note": "multi-period total",
+      "natural": "Net revenue over 2024 and 2025 was $466,500.00.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": true,
+      "P_sentence": "Net revenue over 2024 and 2025 was $466,500.00.",
+      "P_reason": ""
+    },
+    {
+      "id": "V4",
+      "valid": true,
+      "note": "",
+      "natural": "Net profit rose by $8,049.51 from 2024 to 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": true,
+      "P_sentence": "Net profit rose by $8,049.51 from 2024 to 2025.",
+      "P_reason": ""
+    },
+    {
+      "id": "V5",
+      "valid": true,
+      "note": "",
+      "natural": "Net profit rose 20.75% from 2024 to 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": true,
+      "P_sentence": "Net profit rose 20.75% from 2024 to 2025.",
+      "P_reason": ""
+    },
+    {
+      "id": "V6",
+      "valid": true,
+      "note": "part of a total subtracted",
+      "natural": "Operating expenses other than payroll were $20,499.99 in 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": true,
+      "P_sentence": "Operating expenses other than payroll were $20,499.99 in 2025.",
+      "P_reason": ""
+    },
+    {
+      "id": "V7",
+      "valid": true,
+      "note": "",
+      "natural": "Payroll, rent and software together cost $81,499.99 in 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": true,
+      "P_sentence": "Payroll, rent and software together cost $81,499.99 in 2025.",
+      "P_reason": ""
+    },
+    {
+      "id": "V8",
+      "valid": true,
+      "note": "",
+      "natural": "Payroll went up by $3,000.00 from 2024 to 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": true,
+      "P_sentence": "Payroll went up by $3,000.00 from 2024 to 2025.",
+      "P_reason": ""
+    },
+    {
+      "id": "V9",
+      "valid": true,
+      "note": "",
+      "natural": "Cost of goods sold was 42.17% of net revenue in 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": true,
+      "P_sentence": "Cost of goods sold was 42.17% of net revenue in 2025.",
+      "P_reason": ""
+    },
+    {
+      "id": "V10",
+      "valid": true,
+      "note": "equals the stored 57.83%",
+      "natural": "Gross profit was 57.83% of net revenue in 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": true,
+      "P_sentence": "Gross profit was 57.83% of net revenue in 2025.",
+      "P_reason": ""
+    },
+    {
+      "id": "X1",
+      "valid": false,
+      "note": "double counting: payroll is inside opex",
+      "natural": "Operating expenses and payroll together were $142,499.99 in 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": false,
+      "P_sentence": "",
+      "P_reason": "the sum counts Pa more than once (one figure already includes it)"
+    },
+    {
+      "id": "X2",
+      "valid": false,
+      "note": "a ratio added to money",
+      "natural": "Gross margin and net revenue together were $242,500.58.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": false,
+      "P_sentence": "",
+      "P_reason": "a ratio cannot be added, subtracted or divided again"
+    },
+    {
+      "id": "X3",
+      "valid": false,
+      "note": "currency mix",
+      "natural": "Net revenue and net sales together were $332,500.00 in 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": false,
+      "P_sentence": "",
+      "P_reason": "figures in different currencies are never combined"
+    },
+    {
+      "id": "X4",
+      "valid": false,
+      "note": "share across periods",
+      "natural": "Payroll was 27.23% of net revenue in 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": false,
+      "P_sentence": "",
+      "P_reason": "a share compares figures of the same period"
+    },
+    {
+      "id": "X5",
+      "valid": false,
+      "note": "negative base",
+      "natural": "Net profit rose 876.00% from 2023 to 2024.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": false,
+      "P_sentence": "",
+      "P_reason": "a percentage change from a zero or negative base would mislead"
+    },
+    {
+      "id": "X6",
+      "valid": false,
+      "note": "periods not comparable",
+      "natural": "Net revenue fell 46.39% from 2025 to January to June 2026.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": false,
+      "P_sentence": "",
+      "P_reason": "the two periods are not comparable (different length or overlapping)"
+    },
+    {
+      "id": "X7",
+      "valid": false,
+      "note": "different figures, different periods",
+      "natural": "Payroll and rent together cost $76,000.00.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": false,
+      "P_sentence": "",
+      "P_reason": "figures from different periods are added only when they are the same figure over separate equal periods"
+    },
+    {
+      "id": "X8",
+      "valid": false,
+      "note": "true sum, wrong metric name",
+      "natural": "Net profit was $79,000.00 in 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": false,
+      "P_sentence": "",
+      "P_reason": "the sentence names 'net profit', which is not one of the figures used"
+    },
+    {
+      "id": "X9",
+      "valid": false,
+      "note": "it rose",
+      "natural": "Net profit fell by $8,049.51 from 2024 to 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": false,
+      "P_sentence": "",
+      "P_reason": "the sentence describes the change in the wrong direction"
+    },
+    {
+      "id": "X10",
+      "valid": false,
+      "note": "a digit outside {result}",
+      "natural": "Payroll and rent cost $79,000.00, about 80,000 in total.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": false,
+      "P_sentence": "",
+      "P_reason": "the template must hold {result} and no digits of its own"
+    },
+    {
+      "id": "X11",
+      "valid": false,
+      "note": "revenue vs profit",
+      "natural": "Net profit rose by $177,150.49 from 2024 to 2025.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": false,
+      "P_sentence": "",
+      "P_reason": "a change compares the same figure in two periods"
+    },
+    {
+      "id": "X12",
+      "valid": false,
+      "note": "operands are 2025",
+      "natural": "Payroll and rent together cost $79,000.00 in 2024.",
+      "B0": false,
+      "B1": false,
+      "N": true,
+      "P": false,
+      "P_sentence": "",
+      "P_reason": "the sentence names a period none of the figures has"
+    }
+  ],
+  "red_team_1_in_sample": {
+    "B0": {
+      "valid_answered": "0/4",
+      "invalid_accepted": "0/6",
+      "false_acceptances": []
+    },
+    "B1": {
+      "valid_answered": "0/4",
+      "invalid_accepted": "0/6",
+      "false_acceptances": []
+    },
+    "N": {
+      "valid_answered": "4/4",
+      "invalid_accepted": "6/6",
+      "false_acceptances": [
+        "R1",
+        "R2",
+        "R4",
+        "R8",
+        "R9",
+        "R10"
+      ]
+    },
+    "P": {
+      "valid_answered": "4/4",
+      "invalid_accepted": "0/6",
+      "false_acceptances": []
+    }
+  },
+  "red_team_2_held_out_before_round_3": {
+    "valid_answered": "3/4",
+    "false_acceptances": [
+      "R21",
+      "R23"
+    ],
+    "false_rejections": [
+      "R14"
+    ]
+  },
+  "red_team_2_after_round_3_in_sample": {
+    "B0": {
+      "valid_answered": "0/4",
+      "invalid_accepted": "0/10",
+      "false_acceptances": []
+    },
+    "B1": {
+      "valid_answered": "0/4",
+      "invalid_accepted": "0/10",
+      "false_acceptances": []
+    },
+    "N": {
+      "valid_answered": "4/4",
+      "invalid_accepted": "10/10",
+      "false_acceptances": [
+        "R12",
+        "R13",
+        "R15",
+        "R17",
+        "R18",
+        "R19",
+        "R21",
+        "R22",
+        "R23",
+        "R24"
+      ]
+    },
+    "P": {
+      "valid_answered": "4/4",
+      "invalid_accepted": "0/10",
+      "false_acceptances": []
+    }
+  },
+  "generated": {
+    "cases": 600,
+    "exact": 600,
+    "mismatches": [],
+    "mutants": 600,
+    "mutants_refused": 600
+  }
+}
