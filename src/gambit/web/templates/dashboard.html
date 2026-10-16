@@ -94,6 +94,7 @@
     <section class="card signals" aria-labelledby="next-title">
       <h2 id="next-title" class="block-title">What to upload next</h2>
       <p>{{ v.next_upload }}</p>
+      <p><a class="btn" href="{{ url_for('workspace') }}#upload">Upload a file</a></p>
     </section>
     {% endif %}
   {% else %}
@@ -139,12 +140,12 @@
     {% endif %}
   {% endif %}
 
-  {% if v.glossary %}
+  {% if words %}
   <section aria-labelledby="words-title">
     <details class="card signals word-fold">
       <summary id="words-title">Not sure what a word means? Open the quick word guide <span class="quiet">or ask Sol in the corner</span></summary>
       <p class="quiet">Plain-English meanings of the terms on this page. You can also tap a dotted term above, or see <a class="plain-link" href="{{ url_for('help_page') }}#words">the full word guide on the Help page</a>.</p>
-      <dl class="fin-glossary">{% for g in v.glossary %}<dt>{{ g.term }}</dt><dd>{{ g.text }}</dd>{% endfor %}</dl>
+      <dl class="fin-glossary">{% for g in words %}<dt>{{ g.term }}</dt><dd>{{ g.text }}</dd>{% endfor %}</dl>
     </details>
   </section>
   {% endif %}

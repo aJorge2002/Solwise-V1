@@ -4,6 +4,7 @@ pickers that refuse ids that are not the owner's. Synthetic files, fake sign-in;
 from __future__ import annotations
 
 import io
+import re
 from html import unescape
 
 import pytest
@@ -222,3 +223,34 @@ def test_home_area_tiles_open_their_tab(env):
 def test_the_old_sidebar_link_now_says_dashboard(env):
     body = words(env.signed_in("alice@test.co").get("/workspace"))
     assert "Dashboard" in body and "Your six areas" not in body
+
+
+# ---------------------------------------------------------------- review fixes (2026-10-16, review of 08f557a)
+
+def glossary_terms(response):
+    folded = text(response).split('<dl class="fin-glossary">', 1)
+    return set() if len(folded) < 2 else set(re.findall(r"<dt>([^<]+)</dt>", folded[1].split("</dl>", 1)[0]))
+
+
+def test_the_areas_redirect_ignores_url_building_options_in_the_query(env):
+    alice = env.signed_in("alice@test.co")
+    for query in ("_method=PUT&report=none", "_anchor=x&report=none", "_external=1&_scheme=ftp&report=none"):
+        response = alice.get("/areas?" + query)
+        assert response.status_code == 302, query
+        assert response.headers["Location"] == "/dashboard?report=none", query
+
+
+def test_each_tab_explains_only_the_words_it_shows(env):
+    alice = env.signed_in("alice@test.co")
+    env.report_id(env.upload(alice, DECLINING))
+    add_sales(env, alice)
+    overview, customers = glossary_terms(alice.get("/dashboard")), glossary_terms(alice.get("/dashboard?tab=customers"))
+    assert "Repeat customers" in customers and "Repeat customers" not in overview
+    assert "Marketing spend" not in customers
+
+
+def test_the_upload_next_card_has_its_upload_button(env):
+    alice = env.signed_in("alice@test.co")
+    env.report_id(env.upload(alice, DECLINING))  # a profit and loss but no sales file: the card asks for one
+    card = text(alice.get("/dashboard")).split('id="next-title"', 1)[1].split("</section>", 1)[0]
+    assert "A sales export" in card and 'href="/workspace#upload"' in card and "Upload a file" in card

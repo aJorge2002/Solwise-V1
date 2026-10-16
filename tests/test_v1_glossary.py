@@ -66,11 +66,11 @@ def explained_on(page: str) -> dict[str, str]:
             for t, x in re.findall(r"<dt>([^<]+)</dt><dd>([^<]+)</dd>", page.split('class="fin-glossary"', 1)[-1])}
 
 
-def assert_every_mentioned_term_is_explained(page: str) -> set[str]:
+def assert_every_mentioned_term_is_explained(page: str, *, may_have_none: bool = False) -> set[str]:
     words = visible_text(page)
     explained = explained_on(page)
     mentioned = {term for term in GLOSSARY if re.search(rf"(?<!\w){re.escape(term)}(?!\w)", words, re.IGNORECASE)}
-    assert mentioned, "no glossary term on the page"
+    assert mentioned or may_have_none, "no glossary term on the page"
     for term in mentioned:
         assert explained.get(term) == GLOSSARY[term], term
     return mentioned
@@ -129,7 +129,9 @@ def test_the_six_area_page_explains_its_terms_and_every_entry_is_used(env):
     add_sales(env, alice)
     tabs = [text(alice.get(f"/dashboard?tab={key}")) for key in
             ("overview", "revenue", "marketing", "customers", "efficiency", "busy", "pricing")]  # every dashboard tab
-    mentioned = set().union(*(assert_every_mentioned_term_is_explained(page) for page in tabs))
+    # A tab may mention no glossary word (2026-10-16: each tab's guide holds only its own words); the dashboard as a whole must.
+    mentioned = set().union(*(assert_every_mentioned_term_is_explained(page, may_have_none=True) for page in tabs))
+    assert mentioned
     shown = set().union(*(inline_terms(page) for page in tabs))
     assert {"Net sales", "Repeat customers", "Marketing spend", "Gross margin"} <= shown
     assert env.model.calls == []

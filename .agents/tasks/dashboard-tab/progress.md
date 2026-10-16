@@ -11,7 +11,7 @@
 After each plan step: tick it below, change NEXT, add one line to the log (date, who, what, test result). Update BEFORE starting the next step, so a cut-off at any second loses at most one step.
 
 ## NEXT
-Nothing. Committed as 08f557a on `feat/sol-everywhere-dashboard`, not pushed. Pushing and restarting solwise.org need the owner's separate yes.
+Nothing. Review fixes 1-3 committed (see git log). Findings 4-7 left on purpose (owner). Push and solwise.org restart need the owner's yes.
 
 ## Steps
 - [x] T1 rank findings (steps 1-4; step 5 commit waits for the owner)
@@ -32,3 +32,6 @@ Nothing. Committed as 08f557a on `feat/sol-everywhere-dashboard`, not pushed. Pu
 - 2026-10-16 · Claude · Browser pass (throwaway server `scratchpad/dash_server.py`, launch entry `dashboard-check`, login via `/_devlogin`): 375 light + 1280 light/dark; no sideways scroll; tabs 50px, tiles OK, console clean, ArrowRight moves tab focus, chart + figures table show. Fixed: dashboard did not load `home.css` (tiles unstyled) + guard test; step buttons 40px -> 44px; chart capped at 240px tall. Still to do: mutations (after the suite finishes; never mutate while it runs), then `03 Status.md`.
 - 2026-10-16 · Claude · Full suite 2nd run: 4,987 passed + 1 skip. Mutations (in-memory restore, `scratchpad/mutate.py`): 5/6 caught; survivor 'dashboard drops no-store' is equivalent (app.py after_request sets no-store on private pages). `03 Status.md` updated. Ruling: no independent reviewer run, to save the owner's usage; offered instead. ALL PLAN TASKS DONE, uncommitted.
 - 2026-10-16 · Claude · Owner said yes: committed 08f557a (one commit, not pushed).
+- 2026-10-16 · Claude · Review of 08f557a (inline, high effort), 7 findings, NO code changed: (1) `/areas?_method=PUT` -> BuildError 500 (redirect splats query into url_for; reproduced); (2) word guide lists terms from all tabs under 'terms on this page'; (3) Overview 'What to upload next' lost its Upload button; (4-5) Overview recomputes patterns and sales overview; (6) `_impact_amount` linear scan vs `pl.idx.metrics`; (7) `home_page.DASHBOARD_TABS` duplicates the tab mapping.
+- 2026-10-16 · Claude · Fixes 1-3, tests first (all 3 failed, now pass): /areas redirect keeps only tab/report/sales; per-tab word guide (`dashboard.tab_glossary`); Upload button in the overview's 'What to upload next'. `test_v1_glossary` helper now allows a tab with no glossary word (dashboard as a whole must have some). 57 related tests pass.
+- 2026-10-16 · Claude · Full suite 4,990 passed + 1 skip; Node 16/16. Committed fixes 1-3.

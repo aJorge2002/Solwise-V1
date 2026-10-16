@@ -12,6 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from gambit.insights.areas import AreasView
+from gambit.insights.glossary import terms_in
 from gambit.insights.chat import period_words
 from gambit.insights.patterns import _dec, _Index, currency_context, money_text, report_currency
 
@@ -61,6 +62,20 @@ def waiting_tile(view: AreasView) -> dict[str, Any]:
     note = ", ".join(waiting[:3]) + (" and more" if len(waiting) > 3 else "") if waiting else "Every area has a file behind it"
     return {"kind": "waiting", "label": "Waiting for a file", "value": f"{len(waiting)} of {len(view.areas)}", "note": note,
             "url": "", "bars": [], "tone": ""}
+
+
+def tab_glossary(view: AreasView, tab: Tab, extra: list[object]) -> list[dict[str, str]]:
+    """The word-guide entries for the words one tab shows: its finding(s), its area card and ``extra`` (tile and chart words)."""
+    if tab.area_key is None:
+        findings = view.all_findings[:1]
+        texts: list[object] = [view.next_upload]
+    else:
+        findings = tuple(f for f in view.all_findings if f.area_key == tab.area_key)
+        area = next((a for a in view.areas if a.key == tab.area_key), None)
+        texts = [] if area is None else [area.title, area.unlock, *area.cannot, *(x for f in area.figures for x in (f.label, f.formula))]
+    for f in findings:
+        texts += [f.text, f.formula, f.source, f.impact, f.next_action]
+    return terms_in([*texts, *extra])
 
 
 def revenue_series(report: dict[str, Any] | None) -> list[tuple[str, Decimal, str]]:

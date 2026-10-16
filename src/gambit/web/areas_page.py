@@ -123,7 +123,8 @@ def register_areas_routes(app: Any, *, auth_on: Callable[[], bool], disabled_pag
         """The old six-areas page now lives on the dashboard; links and bookmarks keep working."""
         if not auth_on():
             return disabled_page()
-        return redirect(url_for("dashboard", **request.args.to_dict()))
+        kept = {key: request.args[key] for key in ("tab", "report", "sales") if request.args.get(key)}  # never url_for's own _options
+        return redirect(url_for("dashboard", **kept))
 
     @app.get("/dashboard", endpoint="dashboard")
     def dashboard() -> Any:
@@ -143,10 +144,12 @@ def register_areas_routes(app: Any, *, auth_on: Callable[[], bool], disabled_pag
 
         previous, following = dash.neighbours(tab)
         series = dash.revenue_series(data.report) if tab.key == "revenue" else []
+        tiles = overview_tiles(data) if tab.key == "overview" else []
         html = render_template(
             "dashboard.html", page="dashboard", v=view, reports=data.reports, uploads=data.uploads, chosen_report=data.summary,
             chosen_upload=data.upload, report_arg=report_arg, sales_arg=sales_arg, tabs=dash.TABS, tab=tab, prev_tab=previous,
-            next_tab=following, tab_url=tab_url, tiles=overview_tiles(data) if tab.key == "overview" else [],
+            next_tab=following, tab_url=tab_url, tiles=tiles,
+            words=dash.tab_glossary(view, tab, [x for t in tiles for x in (t["label"], t["note"])] + (["Net revenue"] if series else [])),
             top=view.all_findings[0] if view.all_findings else None,
             area=next((a for a in view.areas if a.key == tab.area_key), None),
             area_findings=[f for f in view.all_findings if f.area_key == tab.area_key],
