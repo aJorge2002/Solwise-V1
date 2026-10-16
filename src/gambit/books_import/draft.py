@@ -111,6 +111,8 @@ class Draft:
     lines: list[DraftLine] = field(default_factory=list)
     totals: list[DraftTotal] = field(default_factory=list)
     checks: list[CrossCheck] = field(default_factory=list)
+    aggregate_columns: dict[int, tuple[int, ...]] = field(default_factory=dict)
+    ratios: list[tuple[str, str, SourceCell, tuple[str, ...]]] = field(default_factory=list)
     excluded: list[ExcludedItem] = field(default_factory=list)
     issues: list[ImportIssue] = field(default_factory=list)
     clarifications: list[Clarification] = field(default_factory=list)

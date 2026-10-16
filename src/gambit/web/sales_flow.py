@@ -19,7 +19,7 @@ from datetime import date
 from types import MappingProxyType
 from typing import Any
 
-from flask import abort, g, make_response, redirect, render_template, request, url_for
+from flask import Response, abort, g, make_response, redirect, render_template, request, url_for
 
 from gambit.books_import.contracts import column_letter
 from gambit.books_import.grid import Grid, GridError
@@ -36,6 +36,7 @@ from gambit.sales_import.contracts import FIELD_LABELS
 from gambit.sales_import.layouts import recognise
 from gambit.web.check_steps import sales_steps
 from gambit.web.check_view import CURRENCY_CHOICES
+from gambit.web.cleaned_data import csv_bytes, saved_sales_data, sales_data, xlsx_bytes
 from gambit.sales_import.reader import import_sales, read_sales_grid
 from gambit.sales_store import UploadLimitReached
 
@@ -112,6 +113,7 @@ def matching_json(result: Any, options: SalesOptions, currency: str = "USD") -> 
         "two_digit_years": options.two_digit_years, "negatives_are_refunds": options.negatives_are_refunds,
         "positive_refunds_reduce": options.positive_refunds_reduce,
         "placeholders": sorted(options.placeholders or ()),
+        "evidence": dict(result.evidence),
         "period": [d.isoformat() for d in options.period] if options.period else None,
         # refund slice (2026-10-14): only when used, so earlier matchings keep the same text
         **{k: v for k, v in (("refunded_sales", options.refunded_sales), ("refund_amounts", options.refund_amounts),
@@ -230,6 +232,7 @@ class SalesFlow:
         business = self.find_business(record.business_id) if record.business_id else None
         return render_template(
             "check_sales.html", page="financials", record=record, result=result, shown=shown, trial=trial,
+            cleaned=sales_data(result, record),
             currency_choices=CURRENCY_CHOICES,
             columns=columns, field_choices=FIELD_CHOICES, preview=preview, questions=questions,
             hard_to_read=[HARD_TO_READ_WORDS.get(code, code) for code in result.hard_to_read],
@@ -290,6 +293,9 @@ class SalesFlow:
                 continue
             question = asked.get(qid)
             if question is None:
+                if result.layout == "shopify_orders" and qid == "kind" and value == "detail":
+                    changes["kind"] = SalesKind.DETAIL
+                    continue
                 return self.refused(record, "it does not belong to a question on this page.")
             if value not in {v for v, _ in question.options}:
                 return self.refused(record, "choose one of the options shown.")
@@ -347,6 +353,14 @@ class SalesFlow:
                 return self.refused(record, "that is not one of the choices.")
             if value:
                 columns[index] = Field(value)
+        layout = recognise(grid)
+        if layout is not None and layout.layout_id == "shopify_orders":
+            expected = {index: field for index, field in layout.columns.items()}
+            protected = {Field.ORDER_ID, Field.STATUS, Field.AMOUNT}
+            protected_ok = all(columns.get(index) is field for index, field in expected.items() if field in protected)
+            if (int(header) != layout.header_row or not protected_ok or
+                    Field.SALE_DATE not in columns.values()):
+                return self.refused(record, "a recognized Shopify export must keep its validated order-level matching.")
         options = self.options(record)
         suggestion = record.ai_suggestion
         source = ("ai_confirmed" if suggestion is not None and dict(suggestion.columns) == columns
@@ -431,6 +445,25 @@ def register_sales_routes(app: Any, *, auth_on: Callable[[], bool], disabled_pag
             response = make_response(render_template("sales_overview.html", page="financials", upload=upload,
                                                      o=overview, business=business, money=money_text, notice=notice))
         response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.get('/sales/<sales_id>/<any("cleaned.csv","cleaned.xlsx","issues.csv","changes.csv"):export>',
+             endpoint="sales_download")
+    def sales_download(sales_id: str, export: str) -> Any:
+        if not auth_on():
+            return disabled_page()
+        upload = owned(sales_id)
+        cleaned = saved_sales_data(upload, sales_store().lines(g.user.id, sales_id))
+        if export == "cleaned.xlsx":
+            payload = xlsx_bytes(cleaned.sheets)
+            mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        else:
+            name = {"cleaned.csv": "Cleaned data", "issues.csv": "Issues", "changes.csv": "Changes"}[export]
+            payload, mime = csv_bytes(cleaned.sheets[name]), "text/csv"
+        response = Response(payload, mimetype=mime)
+        response.headers["Content-Disposition"] = f'attachment; filename="solwise-{export}"'
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
     @app.post("/sales/<sales_id>/delete", endpoint="sales_delete")

@@ -462,7 +462,10 @@ _SYMBOL_CODES = {"us$": "USD", "c$": "CAD", "a$": "AUD", "nz$": "NZD", "€": "E
 
 # "in actual dollars" (and pounds, euros) states whole units. Only that exact phrase: "actual" alone ("Actual vs Budget",
 # "Actuals") says nothing about scale, and a text that also says thousands or millions is not read as whole units.
-_ACTUAL_UNITS = re.compile(r"(?<![a-z])actual\s+(?:us\s+)?(?:dollars|pounds|euros)(?![a-z])")
+_ACTUAL_UNITS = re.compile(
+    r"(?<![a-z])(?:actual|exact|whole)\s+(?:amounts?\s+in\s+)?(?:us\s+)?(?:dollars|pounds|euros|amounts?)(?![a-z])"
+    r"|(?<![a-z])amounts?\s+in\s+(?:us\s+)?(?:dollars|pounds|euros)(?![a-z])"
+)
 
 
 def unit_signal(text: str) -> int | None:

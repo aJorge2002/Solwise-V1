@@ -62,7 +62,7 @@ from gambit.books_import.contracts import (
 from gambit.books_import.draft import Draft, DraftLine, DraftTotal
 from gambit.books_import.labels import classify_label
 from gambit.books_import.long_layouts import category_options, complete_question, missing_question, stated_role, total_row_question
-from gambit.books_import.values import AmountCell, _add_months, _month_end, decimal_text, fiscal_year, parse_date
+from gambit.books_import.values import AmountCell, _add_months, _month_end, decimal_text, fiscal_year, parse_amount_cell, parse_date
 
 ENGINE_MAX_ROWS = EngineLimits().max_rows
 _EXACT = decimal.Context(prec=80)
@@ -766,6 +766,52 @@ class _Finisher:
             self.issues.append(make_issue(
                 "TOTAL_NOT_CHECKED", f"{unchecked} total(s) across periods could not be checked because a value is missing."))
 
+    def ratios(self) -> None:
+        for name, raw, source, keys in self.d.ratios:
+            parsed = parse_amount_cell(raw.strip().removesuffix("%"))
+            percent = raw.strip().endswith("%")
+            stated = parsed.value if parsed.kind == "number" else None
+            if stated is not None and percent:
+                stated = _EXACT.divide(stated, Decimal(100))
+            usable, numerator, denominator = True, Decimal(0), Decimal(0)
+            for key in keys:
+                span = self.period_of(key)
+                here = [line for line in self.active() if span and self.period_of(line.period_key) == span
+                        and line.role is LineRole.DETAIL and isinstance(line.target, Category)]
+                needed = {Category.REVENUE, Category.REVENUE_ADJUSTMENT, Category.COGS}
+                if not name.startswith("gross"):
+                    needed.add(Category.OPEX)
+                if name.startswith("net"):
+                    needed = set(Category)
+                if not needed <= {line.target for line in here} or any(
+                        line.amount is None for line in here if line.target in needed):
+                    usable = False
+                    break
+                totals = {category: sum((line.amount for line in here if line.target == category), Decimal(0))
+                          for category in needed}
+                revenue = totals[Category.REVENUE] - sum(
+                    abs(line.amount) for line in here if line.target is Category.REVENUE_ADJUSTMENT)
+                profit = revenue - totals[Category.COGS]
+                if Category.OPEX in needed:
+                    profit -= totals[Category.OPEX]
+                if name.startswith("net"):
+                    profit += totals[Category.OTHER_INCOME] - totals[Category.OTHER_EXPENSE] - totals[Category.TAX]
+                numerator += profit
+                denominator += revenue
+            if stated is None or (not percent and abs(stated) > 1) or not usable or denominator <= 0:
+                self.issues.append(make_issue(
+                    "RATIO_NOT_CHECKED",
+                    f"Cell {source.ref}: margin excluded; its units or component amounts could not be established.",
+                    row=source.row, column=source.column))
+                continue
+            tolerance = _EXACT.divide(
+                Decimal(5).scaleb(parsed.value.as_tuple().exponent - 1), Decimal(100 if percent else 1))
+            if abs(_EXACT.divide(numerator, denominator) - stated) > tolerance:
+                self.issues.append(make_issue(
+                    "RATIO_MISMATCH",
+                    f"Cell {source.ref}: printed margin does not match profit divided by net revenue; the printed ratio is excluded.",
+                    row=source.row, column=source.column))
+
     # ------------------------------------------------------------------ 7. declarations
 
     def currency(self) -> Declaration:
@@ -853,6 +899,33 @@ class _Finisher:
 
     # ------------------------------------------------------------------ 8/9. signs and precision
 
+    def negative_costs_reconcile(self, costs) -> bool:
+        period_keys = {line.period_key for line in costs}
+        if len(period_keys) < 2:
+            return False
+        for key in period_keys:
+            here = [line for line in self.active() if line.period_key == key]
+            details = [line for line in here if line.role is LineRole.DETAIL and isinstance(line.target, Category)]
+            if any(line.amount is None for line in details):
+                return False
+            totals = {category: sum((line.amount for line in details if line.target == category), Decimal(0))
+                      for category in Category}
+            if not any(line.target is Category.REVENUE for line in details):
+                return False
+            revenue = totals[Category.REVENUE] - sum(
+                abs(line.amount) for line in details if line.target is Category.REVENUE_ADJUSTMENT)
+            gross = revenue + totals[Category.COGS]
+            operating = gross + totals[Category.OPEX]
+            net = operating + totals[Category.OTHER_INCOME] + totals[Category.OTHER_EXPENSE] + totals[Category.TAX]
+            expected = {StatedMeasure.NET_REVENUE: revenue, StatedMeasure.GROSS_PROFIT: gross,
+                        StatedMeasure.OPERATING_PROFIT: operating, StatedMeasure.NET_PROFIT: net}
+            stated = [line for line in here if line.role is not LineRole.DETAIL and line.target in expected]
+            if sum(line.target is StatedMeasure.NET_PROFIT and line.amount is not None for line in stated) != 1:
+                return False
+            if any(line.amount is None or line.amount != expected[line.target] for line in stated):
+                return False
+        return bool(costs)
+
     def signs(self) -> None:
         costs = [l for l in self.active() if l.role is LineRole.DETAIL and l.target in COST_CATEGORIES
                  and l.amount is not None and l.amount != 0]
@@ -874,6 +947,15 @@ class _Finisher:
                     flipped += 1
             self.issues.append(make_issue("SIGNS_REVERSED", f"{flipped} cost amount(s) written as negatives were made positive."))
         elif self.o.costs_are_negative is None and negative and not positive:
+            if self.negative_costs_reconcile(costs):
+                for line in self.active():
+                    if line.target in COST_CATEGORIES and line.amount is not None and line.amount < 0:
+                        line.amount = -line.amount
+                        line.notes.append("Negative cost sign normalized after reconciling the file's printed results; original sign retained in source.")
+                self.issues.append(make_issue(
+                    "SIGNS_REVERSED",
+                    "Negative cost convention reconciles with printed results; costs are normalized and original values retained."))
+                return
             self.questions.append(Clarification(
                 id="signs:costs", kind="sign_convention",
                 question=("Every cost in this file is a negative number. Are costs written as negatives (so Solwise "
@@ -1075,6 +1157,7 @@ def finish(draft: Draft, options: ImportOptions, limits: ImportLimits, *, sha: s
     f.signs()
     f.precision(currency.value, unit.value)
     f.missing()
+    f.ratios()
     if not f.active():
         f.issues.append(make_issue("NO_DATA_ROWS", "No statement lines were found."))
     if len(f.active()) > ENGINE_MAX_ROWS:

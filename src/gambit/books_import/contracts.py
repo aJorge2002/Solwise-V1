@@ -138,6 +138,8 @@ ISSUE_SPECS: dict[str, tuple[Severity, bool]] = {
     # disclosed, not blocking
     "UNMATCHED_TOTAL": (Severity.WARNING, False),
     "TOTAL_NOT_CHECKED": (Severity.WARNING, False),
+    "RATIO_MISMATCH": (Severity.WARNING, False),
+    "RATIO_NOT_CHECKED": (Severity.WARNING, False),
     "DECODED_AS_WINDOWS_1252": (Severity.INFO, False),
     "COLUMN_IGNORED": (Severity.INFO, False),
     "ROW_EXCLUDED": (Severity.INFO, False),

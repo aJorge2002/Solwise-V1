@@ -108,10 +108,10 @@ PRIVATE_ENDPOINTS = frozenset({
     "website_form", "website_submit", "companies", "company",
     "financials", "financials_template", "financials_upload", "financial_report", "financial_explain", "financial_delete",
     "financial_chat", "financial_chat_clear",
-    "financial_check", "financial_check_answers", "financial_check_analyse", "financial_check_cancel",
+    "financial_check", "financial_check_download", "financial_check_answers", "financial_check_analyse", "financial_check_cancel",
     "financial_check_kind", "financial_check_columns", "financial_check_ai_suggest", "financial_check_sheet",
     "financial_balance_report", "financial_balance_delete", "financial_check_help", "financial_check_pdf_read", "financial_check_review", "financial_check_review_decide", "financial_batch", "financial_batch_review", "financial_document_report", "financial_document_delete",
-    "sales_overview", "sales_delete", "sales_delete_names", "areas", "areas_retention", "areas_pricing",
+    "sales_overview", "sales_download", "sales_delete", "sales_delete_names", "areas", "areas_retention", "areas_pricing",
     "business_diagnosis", "sol_panel", "sol_ask", "sol_consent", "sol_clear",
 })
 # A POST-only route returns to its page after sign-in.

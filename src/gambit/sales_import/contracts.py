@@ -124,6 +124,7 @@ class Problem:
     code: str
     message: str
     rows: tuple[int, ...] = ()   # 1-based record numbers; never cell content
+    severity: str = "warning"
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,6 +156,7 @@ class Counts:
     names_dropped_as_contact: int = 0
     customers: int = 0
     items: int = 0
+    orders: int = 0
     net_sales: Decimal = Decimal("0")
     date_from: date | None = None
     date_to: date | None = None
@@ -177,3 +179,11 @@ class SalesImportResult:
     hard_to_read: tuple[str, ...]               # "layout_not_recognised" | "no_date" | "no_amount" | "many_unreadable_rows"
     counts: Counts = field(default_factory=Counts)
     placeholders_found: tuple[str, ...] = ()
+    table_rows: tuple[int, ...] = ()
+    evidence: Mapping = field(default_factory=dict)
+
+    @property
+    def accepted_source_rows(self) -> frozenset[int]:
+        if self.layout == "shopify_orders":
+            return frozenset(row for order in self.evidence.get("orders", ()) for row in order["source_rows"])
+        return frozenset(line.source_row for line in self.lines)

@@ -88,6 +88,9 @@
     {% if v.can_analyse %}
     <h2 class="check-status-title">Your statement is ready to analyse</h2>
     <p>We read {% if v.span %}{{ v.span }} from {% endif %}your file and everything we need is there.</p>
+    {% if v.summary.quarter_totals %}<p class="hint">Quarterly totals identified and checked against their monthly components.</p>{% endif %}
+    {% if v.summary.contra_revenue %}<p class="hint">Discounts recognized as revenue reductions.</p>{% endif %}
+    {% if v.summary.metrics_excluded %}<p class="hint">Calculated margins and operational indicators excluded from additive financial totals.</p>{% endif %}
     {% elif v.plain_problems %}
     <h2 class="check-status-title">We need to fix something first</h2>
     <ul class="plain-list check-plain">{% for p in v.plain_problems %}<li>{{ p }}</li>{% endfor %}</ul>

@@ -53,6 +53,11 @@ def _spec(layout_id, label, kind, headings, required, **flags) -> LayoutSpec:
 
 
 LAYOUTS: tuple[LayoutSpec, ...] = (
+    _spec("shopify_orders", "Shopify orders", SalesKind.DETAIL, {
+        "Name": F.ORDER_ID, "Created at": F.SALE_DATE, "Total": F.AMOUNT,
+        "Taxes": F.TAX, "Discount Amount": F.DISCOUNT, "Financial Status": F.STATUS,
+    }, {"Name", "Financial Status", "Created at", "Currency", "Subtotal", "Shipping", "Taxes", "Total",
+        "Lineitem quantity", "Lineitem name", "Lineitem price"}),
     _spec("square_item_sales", "Square item sales", SalesKind.DETAIL, {
         "Date": F.SALE_DATE, "Category": F.ITEM_CATEGORY, "Item": F.ITEM, "Qty": F.QUANTITY,
         "Gross Sales": F.GROSS_AMOUNT, "Discounts": F.DISCOUNT, "Net Sales": F.AMOUNT, "Tax": F.TAX,

@@ -35,11 +35,17 @@ _PICK_PROMPTS = {
 
 
 def read_sales_grid(data: bytes, limits: SalesLimits = SalesLimits()) -> Grid:
-    return read_grid(data, ImportLimits(
-        max_bytes=limits.max_bytes, max_rows=limits.max_data_rows + 100, max_columns=limits.max_columns,
-        max_field_chars=limits.max_field_chars, max_cells=(limits.max_data_rows + 100) * limits.max_columns,
+    width_limit = 128 if limits.max_columns == 60 else limits.max_columns
+    grid = read_grid(data, ImportLimits(
+        max_bytes=limits.max_bytes, max_rows=limits.max_data_rows + 100, max_columns=width_limit,
+        max_field_chars=limits.max_field_chars, max_cells=(limits.max_data_rows + 100) * width_limit,
         header_scan_rows=limits.header_scan_rows,
     ))
+    if grid.width > limits.max_columns:
+        layout = _recognise(grid)
+        if layout is None or layout.layout_id != "shopify_orders":
+            raise GridError("TOO_MANY_COLUMNS", f"The file has more than {limits.max_columns} columns.")
+    return grid
 
 
 _CURRENCY_HEADINGS = frozenset({"currency", "currency code", "ccy", "curr"})
@@ -162,7 +168,13 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     except GridError as error:
         return _refused(error.code.lower(), error.message)
 
-    layout = None if options.columns is not None else _recognise(grid)
+    recognised = _recognise(grid)
+    if (options.columns is None and options.kind is None and recognised is not None
+            and recognised.layout_id == "shopify_orders"):
+        from gambit.sales_import.shopify import read_orders
+        return read_orders(grid, recognised, options, limits)
+    layout = None if (options.columns is not None or
+                      (recognised is not None and recognised.layout_id == "shopify_orders" and options.kind is not None)) else recognised
     if options.columns is not None:
         header_row, by_column = options.header_row, dict(options.columns)
     elif layout is not None:

@@ -50,6 +50,7 @@ from gambit.research import groq
 from gambit.spreadsheet import xlsx
 from gambit.web import sales_flow
 from gambit.web.check_view import CURRENCY_CHOICES, blockers, build_check_view, declared_units
+from gambit.web.cleaned_data import csv_bytes, sales_data, statement_data, xlsx_bytes
 from gambit.web.held_uploads import HeldUpload, HeldUploads, HeldUploadsFull
 from gambit.web.upload_limits import UploadRateLimit, limit_message
 from gambit.web.chat_limits import ChatRateLimit, limit_message as chat_limit_message
@@ -750,6 +751,32 @@ def register_financial_routes(
         if record.kind == "balance" and balance is not None:
             return balance.render_check(record)
         return sales.render(record) if record.kind == "sales" and sales is not None else render_check(record)
+
+    @app.get('/financials/check/<upload_id>/<any("cleaned.csv","cleaned.xlsx","issues.csv","changes.csv"):export>',
+             endpoint="financial_check_download")
+    def financial_check_download(upload_id: str, export: str) -> Any:
+        if not auth_on():
+            return disabled_page()
+        record = owned_record(upload_id)
+        if record is None:
+            abort(404)
+        if record.kind == "sales" and sales is not None:
+            cleaned = sales_data(sales.result(record), record)
+        elif record.kind == "pl":
+            cleaned = statement_data(settle(record)[0], record)
+        else:
+            abort(404)
+        if export == "cleaned.xlsx":
+            payload = xlsx_bytes(cleaned.sheets)
+            mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        else:
+            name = {"cleaned.csv": "Cleaned data", "issues.csv": "Issues", "changes.csv": "Changes"}[export]
+            payload, mime = csv_bytes(cleaned.sheets[name]), "text/csv"
+        response = Response(payload, mimetype=mime)
+        response.headers["Content-Disposition"] = f'attachment; filename="solwise-{export}"'
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
 
     @app.post("/financials/check/<upload_id>/answers", endpoint="financial_check_answers")
     def financial_check_answers(upload_id: str) -> Any:

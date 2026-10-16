@@ -274,6 +274,10 @@ def build_check_view(*, held: HeldUpload, result: ImportResult, grid: Grid | Non
         "upload_id": held.upload_id,
         "error": error,
         "summary": {
+            "quarter_totals": any(c.role == "total" and re.search(r'\bQ[1-4]\b', c.header, re.I)
+                                  for c in result.columns),
+            "contra_revenue": any(m.target == "revenue_adjustment" for m in result.mapping),
+            "metrics_excluded": any("percent" in e.reason or "result" in e.reason for e in result.excluded),
             "filename": held.filename or "your file",
             "layout": LAYOUT_WORDS.get(str(result.layout), "not recognised") if result.layout else "not recognised",
             "periods": [{"label": p.label, "start": p.start.isoformat(), "end": p.end.isoformat()} for p in result.periods],

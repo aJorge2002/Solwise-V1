@@ -13,6 +13,7 @@ the units or a sign convention; ``finish`` does that with the owner's answers.
 from __future__ import annotations
 
 import re
+import calendar
 from dataclasses import dataclass, field
 
 from gambit.books.contracts import SUPPORTED_CURRENCIES, Category, LineRole, StatedMeasure
@@ -187,6 +188,31 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
         h, kinds = -1, {column: "single"}
     draft = Draft(Layout.ACCOUNTS_BY_PERIOD)
     header_cells = grid.rows[h] if h >= 0 else ("",) * grid.width
+
+    # A named calendar-quarter total checks its three explicit month columns;
+    # it never becomes a fourth additive period.
+    months = {}
+    for c, kind in kinds.items():
+        parsed = parse_period(header_cells[c], options.date_order) if kind == "period" else None
+        if (parsed and parsed.kind == "exact" and parsed.start.day == 1 and parsed.start.year == parsed.end.year
+                and parsed.start.month == parsed.end.month
+                and parsed.end.day == calendar.monthrange(parsed.end.year, parsed.end.month)[1]):
+            months.setdefault((parsed.start.year, parsed.start.month), []).append(c)
+    for c, kind in list(kinds.items()):
+        text = normalize_label(header_cells[c])
+        match = re.fullmatch(r"(?:total )?q([1-4])(?: (20\d{2}))?(?: total)?", text)
+        if not match or "total" not in text:
+            continue
+        quarter, year = int(match[1]), int(match[2]) if match[2] else None
+        first = 3 * (quarter - 1) + 1
+        candidates = [candidate for candidate in {y for y, _ in months}
+                      if (year is None or candidate == year)
+                      and all(len(months.get((candidate, month), [])) == 1 for month in range(first, first + 3))]
+        fiscal = any("fiscal" in cell.casefold() or re.search(r"\bfy\b", cell.casefold())
+                     for row in grid.rows[:max(h, 0) + 1] for cell in row)
+        if len(candidates) == 1 and not fiscal:
+            kinds[c] = "total"
+            draft.aggregate_columns[c] = tuple(months[(candidates[0], month)][0] for month in range(first, first + 3))
 
     period_cols = [c for c, k in kinds.items() if k == "period"]
     total_cols = [c for c, k in kinds.items() if k in ("total", "single")]
@@ -368,6 +394,7 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
             if not stack and (r < first_value or r > last_value):
                 continue  # title or footer text outside any section, already read for signals
             if classify_label(label).kind in ("measure", "unsupported", "total", "percent"):
+                stack.clear()
                 draft.excluded.append(ExcludedItem(f"row {number}", label, "a result row with no values"))
                 continue
             # an account with no value in any period: kept, so the gap is disclosed, not dropped
@@ -379,6 +406,12 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
             has_value and all(c.kind in ("percent", "blank") for c, _ in period_cells.values())
             and any(c.kind == "percent" for c, _ in period_cells.values())
         ):
+            if key in ("gross margin", "gross margin percentage", "operating margin",
+                       "operating margin percentage", "net margin", "net profit margin"):
+                for c, (_, source) in {**period_cells, **total_cells}.items():
+                    if source.text.strip():
+                        components = draft.aggregate_columns.get(c, tuple(period_cells)) if c in total_cells else (c,)
+                        draft.ratios.append((key, source.text, source, tuple(f"c{part + 1}" for part in components)))
             draft.excluded.append(ExcludedItem(f"row {number}", label, "percentages are not amounts"))
             draft.issues.append(make_issue("ROW_EXCLUDED", f"Row {number} holds percentages and is not used.", row=number))
             continue
@@ -502,13 +535,13 @@ def self_check(draft: Draft, total_cells: dict, period_cells: dict) -> None:
     """A Total column cell must equal the sum of the row's period cells."""
     if not period_cells:
         return
-    for cell, source in total_cells.values():
+    for column, (cell, source) in total_cells.items():
         if cell.kind == "blank":
             continue
         draft.checks.append(CrossCheck(
             what="row total", source=source, total=cell,
-            parts=[c for c, _ in period_cells.values()],
-            period_keys=[f"c{c + 1}" for c in period_cells],
+            parts=[period_cells[c][0] for c in draft.aggregate_columns.get(column, tuple(period_cells))],
+            period_keys=[f"c{c + 1}" for c in draft.aggregate_columns.get(column, tuple(period_cells))],
         ))
 
 

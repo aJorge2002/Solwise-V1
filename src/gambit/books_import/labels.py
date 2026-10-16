@@ -80,7 +80,8 @@ _EXTRA_CATEGORIES: dict[str, Category | StatedMeasure] = {
                           "product revenue", "service sales"), Category.REVENUE),
     **dict.fromkeys(_keys("returns", "sales returns", "sales refunds", "returns and discounts", "sales returns and discounts",
                           "returns and credits", "credits", "credit notes", "returns and refunds",
-                          "discounts and returns", "allowances", "sales allowances", "returns and refunds"),
+                          "discounts and returns", "discounts & promotions", "discounts and promotions",
+                          "promotions and discounts", "allowances", "sales allowances", "returns and refunds"),
                     Category.REVENUE_ADJUSTMENT),  # everyday names for returns (owner's statements, 2026-10-12)
     **dict.fromkeys(_keys("operating costs", "overheads", "overhead expenses"), Category.OPEX),
     **dict.fromkeys(_keys("income tax expense", "taxes on income", "corporation tax"), Category.TAX),
@@ -109,7 +110,11 @@ UNSUPPORTED_MEASURES = _keys(
     "income before taxes", "income before income taxes", "income before tax", "pre-tax income",
     "pretax income", "earnings before tax", "earnings before taxes", "net income before taxes",
     "net other income", "net other income/expense", "net other income (expense)", "total other income/expense",
+    "operational indicators", "operational metrics", "operating metrics", "orders exported", "order count",
+    "orders", "units sold", "customer count", "average order value", "aov",
 )
+PERCENT_MEASURES = _keys("gross margin", "gross margin percentage", "operating margin",
+                         "operating margin percentage", "net margin", "net profit margin")
 TOTAL_HEADERS = _keys("total", "amount", "amounts", "balance", "value", "net", "total amount", "ytd total", "ytd",
                       "year to date", "full year", "fy total")  # a YTD column beside month columns totals them
 IGNORED_HEADER_WORDS = ("budget", "variance", "change", "forecast", "target", "plan", "difference", "percent",
@@ -168,6 +173,8 @@ def classify_label(label: str) -> LabelInfo:
     if "%" in name:
         return LabelInfo("percent")
     key = normalize_label(name)
+    if key in PERCENT_MEASURES:
+        return LabelInfo("percent")
     if key == "total":
         return LabelInfo("total", inner_key="")
     for pattern in _TOTAL_PATTERNS:
