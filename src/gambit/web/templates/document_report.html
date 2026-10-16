@@ -46,6 +46,22 @@
     <ul>{% for f in analysis.flags %}<li><span class="dot" aria-hidden="true">!</span><span>{{ f.text }}</span></li>{% endfor %}</ul>
   </details>
   {% endif %}
+  {% elif saved.kind == "stock" %}
+  {% for s in v.sections %}
+  <section class="card signals" aria-labelledby="stock-{{ s.id }}-title">
+    <h2 id="stock-{{ s.id }}-title" class="block-title">{{ s.title }} <span class="count">{{ s.count }}</span></h2>
+    <p class="hint">{{ s.note }}</p>
+    <div class="fin-table check-scroll" role="region" aria-labelledby="stock-{{ s.id }}-title" tabindex="0"><table class="delta-table"><thead><tr>{% for h in s.headers %}<th scope="col"{% if loop.index > 2 and s.id not in ("left_out", "skipped", "same_sku", "identical", "no_date", "two_way", "unreadable") %} class="num"{% endif %}>{{ h }}</th>{% endfor %}</tr></thead><tbody>
+      {% for row in s.rows %}<tr>{% for cell in row %}{% if loop.first %}<th scope="row">{{ cell }}</th>{% else %}<td>{{ cell }}</td>{% endif %}{% endfor %}</tr>{% endfor %}
+    </tbody></table></div>
+    {% if s.more %}<p class="hint">and {{ s.more }} more not shown here. The count above is complete.</p>{% endif %}
+  </section>
+  {% endfor %}
+  {% if analysis.flags %}
+  <details class="issue-group" open><summary>Things to check in your file <span class="count">{{ analysis.flags|length }}</span></summary>
+    <ul>{% for f in analysis.flags %}<li><span class="dot" aria-hidden="true">!</span><span>{{ f.text }}</span></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
   {% elif saved.kind == "pipeline" %}
   <section class="card signals" aria-labelledby="funnel-title"><h2 id="funnel-title" class="block-title">Deals by stage</h2>
     <div class="funnel">{% for s in v.funnel %}

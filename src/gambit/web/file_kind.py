@@ -15,7 +15,7 @@ _KINDS = (
      "actually made instead.", ({"deal stage", "deal name", "probability", "close date"},)),
     ("supplier bills (costs you pay)", "Bills are costs; your profit and loss already includes them.",
      ({"supplier", "vendor"}, {"invoice no", "invoice", "inv date", "net", "gross", "due date"})),
-    ("a stock report", "Stock levels are not sales or profit.", ({"qty on hand", "on hand", "reorder pt", "reorder point",
+    ("a stock report", "Solwise reads stock reports that have a SKU column and a quantity-on-hand column, and this one is missing one of them.", ({"qty on hand", "on hand", "reorder pt", "reorder point",
                                                                   "bin loc", "stock"},)),
     ("sales targets or commission", "Targets and commission are about your team, not your sales or profit.",
      ({"commission", "comm rate", "comm earned", "annual target", "quota", "target"},)),

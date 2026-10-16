@@ -21,15 +21,15 @@ from gambit.insights.ledger import utc_now_text
 
 DOCUMENTS_DB_FILENAME = "documents.db"
 DOCUMENTS_DB_PATH_ENV_VAR = "GAMBIT_DOCUMENTS_DB_PATH"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_REPORTS_PER_OWNER = 50
-KINDS = ("pipeline", "targets", "cashflow")
+KINDS = ("pipeline", "targets", "cashflow", "stock")
 
 _SCHEMA = f"""
 CREATE TABLE documents (
     doc_id TEXT PRIMARY KEY CHECK (length(doc_id) >= 16),
     owner_id TEXT NOT NULL CHECK (length(owner_id) > 0),
-    kind TEXT NOT NULL CHECK (kind IN ('pipeline', 'targets', 'cashflow')),
+    kind TEXT NOT NULL CHECK (kind IN ({', '.join(repr(k) for k in KINDS)})),
     label TEXT NOT NULL,
     source_sha256 TEXT NOT NULL,
     created_at TEXT NOT NULL,
@@ -66,22 +66,24 @@ class DocumentStore:
             tables = conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'").fetchone()[0]
             if version == 0 and tables == 0:
                 conn.executescript(_SCHEMA)
-            elif version == 1 and tables:
-                self._upgrade_to_2(conn)
+            elif version in (1, 2) and tables:
+                self._upgrade(conn)
             elif version != SCHEMA_VERSION:
                 raise DocumentStoreError("This file is not a documents store this version understands.")
 
     @staticmethod
-    def _upgrade_to_2(conn: sqlite3.Connection) -> None:
-        """Version 1 allowed only pipeline and targets; version 2 also allows cash flow. Every saved report is copied across unchanged."""
+    def _upgrade(conn: sqlite3.Connection) -> None:
+        """Version 1 allowed pipeline and targets, version 2 added cash flow, version 3 adds stock. Every saved report is copied across unchanged."""
         conn.executescript("""
-            ALTER TABLE documents RENAME TO documents_v1;
+            BEGIN IMMEDIATE;
+            ALTER TABLE documents RENAME TO documents_old;
             DROP INDEX documents_by_owner;
             DROP TRIGGER documents_are_written_once;
-        """ + _SCHEMA.replace("PRAGMA user_version = 2;", "") + """
-            INSERT INTO documents SELECT * FROM documents_v1;
-            DROP TABLE documents_v1;
-            PRAGMA user_version = 2;
+        """ + _SCHEMA.replace(f"PRAGMA user_version = {SCHEMA_VERSION};", "") + f"""
+            INSERT INTO documents SELECT * FROM documents_old;
+            DROP TABLE documents_old;
+            PRAGMA user_version = {SCHEMA_VERSION};
+            COMMIT;
         """)
 
     def _open(self) -> sqlite3.Connection:

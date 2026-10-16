@@ -28,13 +28,13 @@
     <form method="post" action="{{ url_for('financial_check_cancel', upload_id=record.upload_id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-secondary" type="submit">Delete the file</button></form></section>
   {% else %}
   <div class="next-card is-ready" role="status"><span class="next-icon" aria-hidden="true"><span>&#10003;</span></span>
-    <div><strong>Your {{ kind_name|lower }} file was read</strong><p>{% if record.kind == "pipeline" %}{{ result.deals|length }} deals{% elif record.kind == "cashflow" %}{{ analysis.months|length }} months and {{ result.rows|length }} lines{% else %}{{ result.reps|length }} reps and {{ result.quarters|length }} quarters{% endif %}. Check the notes below, then save the report. The second check is optional.</p></div></div>
+    <div><strong>Your {{ kind_name|lower }} file was read</strong><p>{% if record.kind == "pipeline" %}{{ result.deals|length }} deals{% elif record.kind == "cashflow" %}{{ analysis.months|length }} months and {{ result.rows|length }} lines{% elif record.kind == "stock" %}{{ result.lines|length }} stock lines{% else %}{{ result.reps|length }} reps and {{ result.quarters|length }} quarters{% endif %}. Check the notes below, then save the report. The second check is optional.</p></div></div>
 
   <section class="card signals" aria-labelledby="docs-read-title">
     <h2 id="docs-read-title" class="block-title">How Solwise read your file</h2>
     <dl class="finding-dl check-summary">
-      <div><dt>Columns read</dt><dd>{% if record.kind in ("pipeline", "cashflow") %}{{ result.columns.values()|join(", ") }}{% else %}Rep, target, quarterly actuals, rates and commission{% endif %}</dd></div>
-      <div><dt>Columns not read, on purpose</dt><dd>{% if record.kind in ("pipeline", "cashflow") %}{{ result.unread|join(", ") or "none" }}{% else %}Notes and start date (personal information){% endif %}</dd></div>
+      <div><dt>Columns read</dt><dd>{% if record.kind in ("pipeline", "cashflow", "stock") %}{{ result.columns.values()|join(", ") }}{% else %}Rep, target, quarterly actuals, rates and commission{% endif %}</dd></div>
+      <div><dt>Columns not read, on purpose</dt><dd>{% if record.kind in ("pipeline", "cashflow", "stock") %}{{ result.unread|join(", ") or "none" }}{% else %}Notes and start date (personal information){% endif %}</dd></div>
       <div><dt>Currency</dt><dd>{{ currencies.get(record.currency, record.currency) }} <span class="quiet">(never converted)</span></dd></div>
     </dl>
     {% set interp = analysis.notes if record.kind == "cashflow" else result.notes %}{% if interp %}<h3>What Solwise had to interpret</h3><ul class="plain-list">{% for n in interp %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}

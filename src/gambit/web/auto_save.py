@@ -21,6 +21,7 @@ from flask import g, session
 
 from gambit.assumptions import Assumption, to_json
 from gambit.balance.api import analyze_balance_sheet
+from gambit.crm_import import stock
 from gambit.books_import.contracts import ImportLimits
 from gambit.books_import.grid import read_grid
 from gambit.sales_import.contacts import looks_like_contact
@@ -31,8 +32,8 @@ from gambit.sales_import.ai_suggest import Suggestion
 
 log = logging.getLogger(__name__)
 
-AUTO_KINDS = frozenset({"sales", "pl", "balance", "cashflow", "pipeline", "targets"})
-DOC_AUTO_KINDS = frozenset({"cashflow", "pipeline", "targets"})   # saved through DocsFlow
+AUTO_KINDS = frozenset({"sales", "pl", "balance", "cashflow", "pipeline", "targets", "stock"})
+DOC_AUTO_KINDS = frozenset({"cashflow", "pipeline", "targets", "stock"})   # saved through DocsFlow
 SAVED_NOTICE = "Saved. Solwise read this file on its own. See how it was read at the top."
 NOTICE_KEY = "fin_notice"   # the same session slot the P&L report's set_notice uses, so one mechanism serves every report
 
@@ -96,6 +97,12 @@ def redact_source(data: bytes, columns: frozenset[int] = frozenset()) -> bytes:
         ["" if i in found or (not cell.strip().isdecimal() and looks_like_contact(cell)) else cell
          for i, cell in enumerate(row)] for row in grid.rows])
     return out.getvalue().encode("utf-8")
+
+
+def source_cells(record: Any, columns: frozenset[int] = frozenset()) -> bytes:
+    """The cells kept with a saved report. A stock report keeps only its headings and recognised columns (never title rows or Notes)."""
+    data = stock.redact_cells(record.data) if record.kind == "stock" else record.data
+    return redact_source(data, columns)
 
 
 def _material_doubt(record: Any) -> bool:
@@ -177,7 +184,7 @@ class AutoSave:
                 self.held().discard(g.user.id, record.upload_id)
                 return response
             self.sources().save(g.user.id, record.kind, report_id, filename=record.filename or "", sheet_index=record.sheet_index,
-                                data=redact_source(record.data, contact), options_json=self._options_json(record, label(state, self.review.ai_possible())),
+                                data=source_cells(record, contact), options_json=self._options_json(record, label(state, self.review.ai_possible())),
                                 assumptions_json=to_json(record.assumptions))
         except Exception:
             log.warning("Keeping the cells behind an automatically saved report failed")   # no file content in the log

@@ -37,10 +37,10 @@ def test_every_format_the_page_promises_is_one_the_upload_really_takes(tmp_path)
         assert post(name, data) == 400, name                       # refused
 
 
-def test_the_page_lists_all_six_documents_with_no_stale_claims(tmp_path):
+def test_the_page_lists_all_seven_documents_with_no_stale_claims(tmp_path):
     page = text(FinEnv(tmp_path).app.test_client().get("/files"))
-    assert page.count('class="doc-card"') == 6 and "Cash flow statement" in page and "six kinds" in page
-    assert "five kinds" not in page and "cash flow statements are not supported" not in page.lower()
+    assert page.count('class="doc-card"') == 7 and "Cash flow statement" in page and "Stock report" in page and "seven kinds" in page
+    assert "six kinds" not in page and "five kinds" not in page and "cash flow statements are not supported" not in page.lower()
     assert "How each file is checked" in page and "Python reads it" in page and "AI second check" in page
     assert "not an audit" in page  # accuracy milestone: the AI sees some rows, so it is not a full second audit
 

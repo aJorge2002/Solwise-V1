@@ -621,12 +621,16 @@ def register_financial_routes(
                 balance.hold_options(user.id, record.upload_id)
             if kind in DOC_KINDS:
                 docs.hold_options(user.id, record.upload_id, kind)
-                if auto_save.auto_on(environ()) and declared_currency(data) is None:
-                    # 2026-10-16: a CRM or cash-flow file that names no currency is read as USD and says so on the report
-                    # (changeable there); the check page no longer has to ask before it saves.
-                    held().update_fields(user.id, record.upload_id, assumptions=(Assumption(
-                        "currency", "Amounts are in", IMPORT_CURRENCY, "the file does not say which currency",
-                        tuple(CURRENCY_CHOICES.items())),))
+                if auto_save.auto_on(environ()):
+                    # 2026-10-16: a CRM, cash-flow or stock file that names no currency is read as USD and says so on the report
+                    # (changeable there); the check page no longer has to ask before it saves. A stock report also records the
+                    # two choices its file makes matter (a line copied exactly, a date that reads two ways).
+                    chosen = list(docs.reading_assumptions(kind, data))
+                    if declared_currency(data) is None:
+                        chosen.append(Assumption("currency", "Amounts are in", IMPORT_CURRENCY, "the file does not say which currency",
+                                                 tuple(CURRENCY_CHOICES.items())))
+                    if chosen:
+                        held().update_fields(user.id, record.upload_id, assumptions=tuple(chosen))
             units = UNIT_CHOICES.get(request.form.get("unit_scale", ""))
             if units is not None and kind == "pl":  # chosen with the upload (the /financials form): kept, still shown on the check page
                 held().update(user.id, record.upload_id, unit_scale=units, answers={}, category_changes={})
@@ -992,7 +996,7 @@ def register_financial_routes(
         return docs.store().delete(owner, report_id)
 
     source_deleters = {kind: (lambda owner, report_id, k=kind: delete_source_report(owner, k, report_id))
-                       for kind in ("pl", "sales", "balance", "pipeline", "targets", "cashflow")}
+                       for kind in ("pl", "sales", "balance", "pipeline", "targets", "cashflow", "stock")}
 
     def source_business(kind, report_id):
         if kind == "pl":
@@ -1166,7 +1170,7 @@ def register_financial_routes(
                       "unavailable": "Could not run", "failed": "Could not run"}.get(ctx["status"], "Not run yet")
             else:
                 status, ai = "Needs your answers first", "Starts once ready"
-            rows.append({"record": record, "kind": {"pl": "Profit and loss", "sales": "Sales", "balance": "Balance sheet", "pdf": "PDF", "pipeline": "Sales pipeline", "targets": "Targets and commission", "cashflow": "Cash flow"}.get(record.kind, record.kind),
+            rows.append({"record": record, "kind": {"pl": "Profit and loss", "sales": "Sales", "balance": "Balance sheet", "pdf": "PDF", "pipeline": "Sales pipeline", "targets": "Targets and commission", "cashflow": "Cash flow", "stock": "Stock report"}.get(record.kind, record.kind),
                          "status": status, "ai": ai, "can_review": bool(ctx.get("applicable")) and ctx.get("status") != "done" and ctx.get("ai_possible")})
         runnable = [r for r in rows if r["can_review"]]
         return make_response(render_template("batch.html", page="financials", rows=rows, refused=refused, saved_reports=saved_reports, batch_id=batch_id,

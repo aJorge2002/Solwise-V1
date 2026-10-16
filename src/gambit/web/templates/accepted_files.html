@@ -18,7 +18,7 @@
     {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>{% endif %}
     <p class="eyebrow">Before you upload</p>
     <h1>What you can upload</h1>
-    <p class="lead">Solwise reads six kinds of document. If a file is not one of these, it tells you what it looks like and what to export instead, so you never hit a dead end.</p>
+    <p class="lead">Solwise reads seven kinds of document. If a file is not one of these, it tells you what it looks like and what to export instead, so you never hit a dead end.</p>
     <p class="chips big"><span class="chip">CSV</span><span class="chip">TSV</span><span class="chip">Excel (.xlsx)</span><span class="chip">text PDF</span><span class="chip chip-accent">Up to 5 files at once</span></p>
     <p><a class="btn" href="{{ url_for('workspace') }}">Upload a file</a> <a class="btn btn-secondary" href="{{ url_for('financials_template') }}">Download the profit and loss template</a></p>
   </div>
@@ -49,6 +49,8 @@
              "Assets, liabilities and equity at one or more dates. Solwise checks that it balances.", "Xero-, QuickBooks- and Sage-style layouts are read, including sheets with a Type column and no section headings.") }}
       {{ doc("Cash flow statement", ["CSV, TSV, Excel (.xlsx)"], "5 MB",
              "Opening cash, movements and closing cash, one row per line with a month, or one column per month.", "Solwise adds each month up against its closing cash and checks that each month opens where the last closed. Blank amounts are unknown, a second currency is never converted, and repeated rows are counted once.") }}
+      {{ doc("Stock report", ["CSV, TSV, Excel (.xlsx)"], "5 MB",
+             "One row per stock line, with a SKU and a quantity on hand (and usually a unit cost, reorder point and last count date).", "Shown beside your sales, never added to sales or profit. Stock value is quantity times unit cost, only where both are stated; blank or TBC figures are unknown, not zero; the Notes column is never read.") }}
       {{ doc("Sales pipeline", ["CSV, TSV, Excel (.xlsx)"], "5 MB",
              "A CRM deals export (such as HubSpot): deals with a stage and an amount.", "Read as hoped-for revenue and shown beside your sales, never added to them. Blank or \"tbc\" amounts are unknown, not zero; dates that can be read two ways are left unknown until you choose.") }}
       {{ doc("Sales targets and commission", ["CSV, TSV, Excel (.xlsx)"], "5 MB",
@@ -75,7 +77,7 @@
         <li><strong>Scanned or photographed</strong> documents, password-protected PDFs, and PDFs of more than 20 pages.</li>
         <li><strong>Older Excel (.xls)</strong>, OpenDocument (.ods) and macro-enabled (.xlsm) files: save a copy as .xlsx or CSV UTF-8.</li>
         <li><strong>Text (.txt)</strong> files, files with no extension, zip and other archives.</li>
-        <li><strong>Contact or lead lists</strong>, supplier bills and stock reports: these are not sales or profit.</li>
+        <li><strong>Contact or lead lists</strong> and supplier bills: these are not sales or profit.</li>
         <li><strong>Bank statements</strong> are not supported yet.</li>
       </ul>
     </div>

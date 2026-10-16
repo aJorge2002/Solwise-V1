@@ -1,6 +1,11 @@
 # Status (update on "wrap up")
 
 > **CURRENT (read this first):** as of 2026-10-12: **M11 Excel uploads, M6 sales import and M5.3 sign-in polish done**, on top of M5.2 (accepted 2026-10-11), M5.1 and M4.3 `8528aaa` (no git here). PENDING_COUNT Python passed + 1 opt-in skip; Node 10. V1 plan 2A done (below). Next: owner's decisions on D1-D5 (`.kiro/specs/solwise-v1-foundation/plan.md`); D5 (Groq plan, Waitress, privacy page) before inviting anyone. **D4 report chat: part-built by Kiro, unverified; Claude takes over (D4 below, HANDOFF.md).**
+## Stock report (2026-10-16, Claude side session; design `.kiro/specs/solwise-stock-report/design.md`, owner approved A-D; UNCOMMITTED)
+- Built: `crm_import/stock.py` (reader + analysis), kind `stock` in `documents.db` v3 / `sources.db` v2 (in-place upgrade), flow in `docs_flow`, auto-save, strip assumptions (repeated lines, two-way dates, currency), second check facts + cross-check, privacy and /files text. Tests: `test_stock.py`, `test_stock_storage.py`, `test_stock_web.py`.
+- Real file (isolated store) saves with no question: value 177,015.20 (16 of 20 lines), 1 below reorder, 1 negative, 6 stale counts, 3 two-way dates unknown, repeat counted once, total row is #VALUE!. Full suite 4,962 passed + 1 skip; reader mutations 12/12 caught.
+- Not done: browser pass at 375/1280; cell comments in the workbook (e.g. "recounted 61") are not read; stock not on `/areas`.
+
 ## Post-login UI polish for the MVP (2026-10-16, Claude; owner: "make the post-login process beautiful", for a VC pitch)
 - Home: a new account sees one drop zone beside a 3-step "how it works"; a returning one sees "Your business at a glance" first (`web/home_glance.py`: net sales with monthly bars, net revenue + gross margin, equity, open pipeline; each links to its report, read from saved reports only, a failing source is skipped). Files list with kind badges and readable titles ("Profit and loss · saved 12 Oct 2026"), six areas with icons, help as a footer.
 - Upload card is a drop zone (`_upload_card.html`, `gambit.js` data-dropzone): dropping or choosing files sends them when auto-save is on; limits and business name folded away.
@@ -11,7 +16,7 @@
 ## Real-file pass: HubSpot, Targets, Sales Orders, Stock (2026-10-16, Claude; owner's 4 real files, run in isolated stores only)
 - Cause of the "Python is correct but nothing happens" loop: with a Groq key the save was blocked until the AI check ran, and no button saved without it. Now the AI check is optional ("Python check only"). Check pages no longer say to run it first.
 - HubSpot deals and the Targets workbook now save with no question (currency shown as a changeable assumption). Sales Orders asks one question (13 negative rows, no refund marker); `27-Feb-26` dates now read (14 rows left out -> 2: month-first `07/29/2026` in a day-first file, listed). The "Pivot (old)" sheet is no longer a second file.
-- Stock Report: still refused ("looks like a stock report"); no stock reader exists. Needs a design and the owner's say.
+- Stock Report: now reads (see the Stock report section above).
 - Verified: full suite 4,919 passed + 1 skip; Node 10; benchmark 31/31 auto off and on. Not verified: real Groq run, solwise.org (still d2e8409), a month-first date in a mostly day-first file. All uncommitted.
 
 ## Zero-input import (2026-10-16, Claude; spec `.kiro/specs/solwise-zero-input-import/`; Tasks 1-13, Codex-assisted; ONLY Task 1-3 committed, 197a378)

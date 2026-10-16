@@ -138,3 +138,59 @@ def cashflow_crosscheck(result: Any, analysis: dict[str, Any]) -> tuple[Concern,
         if again != Decimal(m["difference"]):
             found.append(_concern(f"M{m['period']}_difference", f"{m['period']}: closing less opening less movements is {again} by one sum and {m['difference']} by the other.", m["difference"]))
     return tuple(found)
+
+
+# ---------------------------------------------------------------- stock reports
+
+SAMPLE_STOCK_LINES = 120
+
+
+def stock_facts(result: Any, analysis: dict[str, Any], grid_rows: Sequence[Sequence[str]], seed: str, columns: dict[str, int]) -> Facts:
+    """What the AI may see of a stock report: SKUs, descriptions, bins, quantities, costs, reorder points and count dates of the recognised
+    columns. Notes, title rows and every column that was not read are never sent ([not sent])."""
+    sent = set(columns.values())
+    lines = list(result.lines)
+    chosen = lines if len(lines) <= SAMPLE_STOCK_LINES else sorted(random.Random(seed).sample(lines, SAMPLE_STOCK_LINES), key=lambda l: l.row)
+    figures: list[dict[str, Any]] = []
+    rows: dict[str, list[str]] = {}
+    counted = {x["row"] for x in analysis["value"]["left_out"]}
+    for line in chosen:
+        if line.row not in counted and line.on_hand.value is not None and line.cost.value is not None:
+            figures.append({"id": f"S{line.row}_value", "label": "line value, quantity on hand times unit cost", "category": "stock", "period": "",
+                            "value": str(line.on_hand.value * line.cost.value), "rows": [line.row]})
+        rows[str(line.row)] = _cells(grid_rows, line.row, sent, {})
+    checks = [{"name": f["code"], "passed": False, "detail": f["text"][:160]} for f in analysis["flags"][:12]]
+    counts = {"lines_read": analysis["lines_read"], "stock_value_python_computed_over_all_lines": analysis["value"]["total"],
+              "lines_in_the_stock_value": analysis["value"]["lines_counted"], "lines_left_out_of_the_stock_value": len(analysis["value"]["left_out"]),
+              "at_or_below_reorder": len(analysis["below_reorder"]), "allocated_more_than_on_hand": len(analysis["over_allocated"]),
+              "negative_quantities": len(analysis["negative"]), "unknown_figures": analysis["unknown"]}
+    sampled = f"all {len(lines)} lines" if len(chosen) == len(lines) else f"a sample of {len(chosen)} of {len(lines)} lines (Python checks every line)"
+    return _finish("stock_report", figures, rows, checks, counts, sampled)
+
+
+def stock_crosscheck(result: Any, analysis: dict[str, Any]) -> tuple[Concern, ...]:
+    """Python again, by a different route: value every line that was not listed as left out, straight from the read lines, and test each
+    exclusion against its own reason."""
+    found: list[Concern] = []
+    left = {x["row"]: x["reason"] for x in analysis["value"]["left_out"]}
+    total, counted = Decimal(0), 0
+    for line in result.lines:
+        qty, cost = line.on_hand.value, line.cost.value
+        reason = left.get(line.row)
+        if reason is None:
+            if qty is None or cost is None or qty < 0:
+                found.append(_concern(f"L{line.row}_counted", f"Row {line.row} is in the stock value but has no usable non-negative quantity and cost."))
+            else:
+                total += qty * cost
+                counted += 1
+        elif reason == "negative" and not (qty is not None and qty < 0):
+            found.append(_concern(f"L{line.row}_negative", f"Row {line.row} is called negative but its quantity is {qty}."))
+        elif reason == "no_quantity" and qty is not None:
+            found.append(_concern(f"L{line.row}_no_quantity", f"Row {line.row} is called quantity-less but states {qty}."))
+        elif reason == "no_cost" and cost is not None:
+            found.append(_concern(f"L{line.row}_no_cost", f"Row {line.row} is called cost-less but states {cost}."))
+    if f"{total:.2f}" != analysis["value"]["total"]:
+        found.append(_concern("T_stock_value", f"The lines add up to {total:.2f} by one sum and {analysis['value']['total']} by the other.", analysis["value"]["total"]))
+    if counted != analysis["value"]["lines_counted"]:
+        found.append(_concern("T_lines_counted", f"{counted} lines are valued by one count and {analysis['value']['lines_counted']} by the other."))
+    return tuple(found)

@@ -12,7 +12,7 @@ from typing import Any
 from gambit.web.home_glance import date_text, month_span
 
 KIND_NAMES = {"pl": "Profit and loss", "sales": "Sales", "balance": "Balance sheet", "pdf": "PDF", "pipeline": "Sales pipeline",
-              "targets": "Targets and commission", "cashflow": "Cash flow"}
+              "targets": "Targets and commission", "cashflow": "Cash flow", "stock": "Stock report"}
 GENERIC_LABELS = {"", "Unnamed business", "Untitled analysis"}
 STEPS = ("Upload", "Check", "Save", "Explore")
 AREAS = (

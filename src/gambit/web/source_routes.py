@@ -14,7 +14,7 @@ from gambit.balance.model import BalanceOptions
 from gambit.sales_import import Field, SalesKind, SalesOptions
 from gambit.sales_import.contracts import DEFAULT_PLACEHOLDERS
 from gambit.sources_store import KINDS
-from gambit.web.auto_save import _report_id, redact_source
+from gambit.web.auto_save import _report_id, source_cells
 from gambit.web.held_uploads import HeldUploadsFull
 
 log = logging.getLogger(__name__)
@@ -29,7 +29,7 @@ def strip_view(source, sheets=()):
     if isinstance(matching, str):
         matching = json.loads(matching)
     labels = {"pl": "profit and loss", "balance": "balance sheet", "sales": "sales file",
-              "pipeline": "sales pipeline", "targets": "sales targets", "cashflow": "cash flow statement"}
+              "pipeline": "sales pipeline", "targets": "sales targets", "cashflow": "cash flow statement", "stock": "stock report"}
     summary = f"Read as a {labels.get(source.report_kind, source.report_kind)}"
     if matching.get("columns"):
         summary += f" · {len(matching['columns'])} columns used"
@@ -120,6 +120,8 @@ def rehold(source, *, held, auto_save, assumption=None, value=None, business=Non
                                category_changes=options.get("category_changes", {}))
     else:
         auto_save.docs.hold_options(owner, record.upload_id, kind)
+        if kind == "stock":
+            changes["sales_options"] = auto_save.docs.stock_options(assumptions)
     if assumption and assumption.id == "currency":
         changes["currency"] = value
     return held().update_fields(owner, record.upload_id, **changes)
@@ -157,7 +159,7 @@ def finish_replacement(record, response, *, sources, auto_save, deleters):
             if existing_options.get("checks"):
                 options["checks"] = existing_options["checks"]
         sources().save(g.user.id, record.kind, new_id, filename=record.filename, sheet_index=record.sheet_index,
-                       data=redact_source(record.data, contact), options_json=json.dumps(options),
+                       data=source_cells(record, contact), options_json=json.dumps(options),
                        assumptions_json=to_json(assumptions))
     except Exception:
         log.warning("Saving a replacement reading failed; keeping the previous report")
@@ -198,7 +200,7 @@ def register_source_routes(app, *, auth_on, disabled_page, check_csrf, require_s
             supported = ({"units", "currency"} if kind == "pl" else
                          {"units", "currency", "date_order"} if kind == "balance" else
                          {"kind", "date_order", "exact_copies", "two_digit_years", "placeholders", "currency", "amount"}
-                         if kind == "sales" else {"currency"})
+                         if kind == "sales" else {"currency", "duplicates", "date_order"} if kind == "stock" else {"currency"})
             if assumption.id not in supported:
                 abort(400)
         business = business_for(kind, report_id) if business_for else None

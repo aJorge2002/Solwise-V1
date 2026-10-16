@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
+from gambit.crm_import import stock
 from gambit.books_import import ImportOptions, ImportStatus as PlStatus, import_statement
 from gambit.sales_import import ImportStatus, SalesOptions
 from gambit.sales_import.reader import import_sales
@@ -13,7 +14,7 @@ from gambit.sales_import.reader import import_sales
 
 @dataclass(frozen=True, slots=True)
 class SheetScore:
-    kind: str | None   # "sales" | "pl" | None (nothing readable)
+    kind: str | None   # "sales" | "pl" | "stock" | None (nothing readable)
     ready: bool        # reads with no question at all
     rows: int          # data rows read
     clean: bool = False   # a P&L whose only open questions are period/currency/units (none about what an account is)
@@ -28,8 +29,18 @@ class SheetScore:
         return (self.kind is not None, self.ready, self.rows)
 
 
+def stock_rows(data: bytes) -> int | None:
+    """Stock lines in a sheet whose headings name a stock report (a SKU and a quantity on hand), else None."""
+    if stock.stock_kind(data) is None:
+        return None
+    result = stock.read_stock(data)
+    return len(result.lines) if result.status == "ready" else None
+
+
 def score_sheet(data: bytes, today: date) -> SheetScore:
     from gambit.web import sales_flow   # local import: sales_flow imports financials helpers
+    if (rows := stock_rows(data)) is not None:
+        return SheetScore("stock", True, rows)
     if sales_flow.is_sales_file(data):
         result = import_sales(data, SalesOptions(today=today))
         if result.lines or result.status is ImportStatus.READY:
