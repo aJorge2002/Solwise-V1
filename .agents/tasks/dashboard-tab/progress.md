@@ -39,3 +39,4 @@ Nothing. Review fixes 1-3 committed (see git log). Findings 4-7 left on purpose 
 - 2026-10-16 · Claude · Full suite 4,990 passed + 1 skip; Node 16/16. Committed fixes 1-3.
 - 2026-10-16 · Claude · Restarted solwise.org on 17ffe4f: stopped old `python run.py` (pid 48664); a detached window did not survive the tool, so started `run_with_signin.ps1` (-ExecutionPolicy Bypass, production env) in a Terminal-panel tab. Live checks: home 200, /dashboard -> login, dashboard.css 200. Site was down ~2 min. Tunnel untouched.
 - 2026-10-17 · Claude · Columns fix (owner: debug, 120b, commit, push): unfamiliar headings now tried as sales so AI runs; column model gpt-oss-120b at 2x price. 2 new tests (failed first), 1 cost test updated.
+- 2026-10-17 · Claude · solwise.org was down (530); restarted on 4dd858d (owner said yes): app in Terminal tab "Solwise app", tunnel in "Solwise tunnel". Live: home 200, /dashboard -> login 302, dashboard.css 200.
