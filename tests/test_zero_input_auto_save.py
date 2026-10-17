@@ -355,3 +355,38 @@ def test_sales_source_snapshot_preserves_choices_omitted_from_duplicate_identity
             assert json.loads(json.loads(runner.saved_options(replace(record, sales_options=SalesOptions())))["matching"])["placeholders"] is None
         finally:
             flow.matching_for = old
+
+
+# 2026-10-17 (owner): the AI second check runs on its own when a file is saved on its own, within the allowance.
+def _reviewed_env(tmp_path, reviewer):
+    return FinEnv(tmp_path, model=reviewer, extra_env={"GAMBIT_AUTO_SAVE": "on", "GAMBIT_SECOND_CHECK": "on"})
+
+
+def test_an_auto_saved_file_is_checked_by_ai_too_and_the_report_says_so(tmp_path):
+    from test_review_web import Reviewer
+    reviewer = Reviewer()
+    env = _reviewed_env(tmp_path, reviewer)
+    c = env.signed_in("alice@test.co")
+    loc = upload(env, c, "fictitious_sales_export.csv").headers["Location"]
+    assert loc.startswith("/sales/") and len(reviewer.calls) == 1
+    assert json.loads(store(env).get(OWNER, "sales", report_id(loc)).options_json)["checks"] == "Checked by Python and by AI; no concerns."
+    assert "Checked by Python and by AI; no concerns." in c.get(loc).get_data(as_text=True)
+
+
+def test_an_ai_concern_stops_the_automatic_save_and_is_shown_for_the_owner(tmp_path):
+    from test_review_web import Reviewer
+    env = _reviewed_env(tmp_path, Reviewer(concern="This amount looks like a total, not a sale."))
+    c = env.signed_in("alice@test.co")
+    loc = upload(env, c, "fictitious_sales_export.csv").headers["Location"]
+    assert "/financials/check/" in loc
+    assert "This amount looks like a total, not a sale." in c.get(loc).get_data(as_text=True)
+
+
+def test_when_the_ai_check_cannot_run_the_file_is_still_saved_as_python_only(tmp_path):
+    from test_review_web import Reviewer
+    from gambit.research.groq import GroqError
+    env = _reviewed_env(tmp_path, Reviewer(error=GroqError("quota", "busy")))
+    c = env.signed_in("alice@test.co")
+    loc = upload(env, c, "fictitious_sales_export.csv").headers["Location"]
+    assert loc.startswith("/sales/")
+    assert json.loads(store(env).get(OWNER, "sales", report_id(loc)).options_json)["checks"].startswith("Python check only")

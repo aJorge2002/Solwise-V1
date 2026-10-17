@@ -170,6 +170,15 @@ class AutoSave:
         if facts is None:
             return None   # layer 1 is not ready: the check page explains what is missing
         state = self.review.state(record, facts)
+        if self.review.required() and self.review.ai_possible() and state.status == "not_run" and not concerns:
+            # 2026-10-17 (owner): the AI second check runs on its own when the file is saved on its own, within the
+            # allowance (it uses its usual credit). A concern stops the save for the owner to decide on the check page;
+            # if it cannot run (no allowance, AI busy), the file is saved as "Python check only", as before.
+            self.review.run(g.user.id, record)
+            reviewed = self.held().get(g.user.id, record.upload_id)
+            if reviewed is not None:
+                record = replace(record, review=reviewed.review)
+                state = self.review.state(record, facts)
         if open_concerns(state, concerns):
             return None
         checks = label(state, self.review.ai_possible()) if self.review.required() else None
