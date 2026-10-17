@@ -588,7 +588,12 @@ def register_financial_routes(
                 # A file the importer cannot read at all is explained now; anything it can read goes to the check page,
                 # where the owner chooses the units and answers the questions without attaching the file again.
                 first_look = import_statement(data, ImportOptions(currency=stated_currency(data)))
-                if first_look.status is ImportStatus.REJECTED:
+                if (first_look.status is not ImportStatus.READY and sales is not None
+                        and sales_flow.looks_like_sales_rows(data)):
+                    # 2026-10-17: the P&L reader cannot read it as it stands and it is dated rows with an amount
+                    # (headings that name nothing we know): a sales file the AI column suggestion can try to read.
+                    kind = "sales"
+                elif first_look.status is ImportStatus.REJECTED:
                     problem = _import_problem(first_look)
                     if kind := looks_like(data):  # say what the file is, in plain words; the cell list stays as details
                         what, instead = kind.split(". ", 1)

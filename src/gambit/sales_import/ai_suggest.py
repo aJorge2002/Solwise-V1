@@ -13,10 +13,14 @@ from types import MappingProxyType
 from typing import Any
 
 from gambit.insights.ledger import AiLedger, BudgetExceeded, Limits, Pricing
-from gambit.research.groq import MODEL_ID, GroqError
+from gambit.research.groq import GroqError
 from gambit.sales_import.contracts import Field
 
 PURPOSE = "sales_column_suggestion"
+# 2026-10-17 (owner): the larger Groq model for columns; same key and code. It costs about twice the default model per
+# token, so the budget is reserved and charged at twice the configured price (never understated).
+MODEL_ID = "openai/gpt-oss-120b"
+PRICE_FACTOR = 2
 MAX_INPUT_TOKENS = 12_000
 MAX_OUTPUT_TOKENS = 3_000
 # These errors can arrive after the provider did the work, so their cost is unknown, not nil (as in metering.py).
@@ -139,6 +143,7 @@ def suggest(grid_profile: dict | None, *, owner_id: str, client: Any | None, led
         return Outcome("unavailable", None, MESSAGES["unavailable"])
     if grid_profile is None:
         return Outcome("too_large", None, MESSAGES["too_large"])
+    pricing = Pricing(pricing.input_micro_per_mtok * PRICE_FACTOR, pricing.output_micro_per_mtok * PRICE_FACTOR)
     prompt = request_body(grid_profile)
     schema = _schema()
     # About 3 characters a token, as metering.py; the schema is sent too, so it is counted.

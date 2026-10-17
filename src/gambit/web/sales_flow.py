@@ -30,7 +30,7 @@ from gambit.insights.patterns import currency_context, money_text
 from gambit.insights.sales_overview import build_overview
 from gambit.research import groq
 from gambit.sales_import import Field, ImportStatus, SalesKind, SalesOptions
-from gambit.sales_import.ai_suggest import Suggestion, request_body, suggest
+from gambit.sales_import.ai_suggest import MODEL_ID as COLUMN_MODEL_ID, Suggestion, request_body, suggest
 from gambit.sales_import.defaults import apply_defaults
 from gambit.sales_import.proof import Candidate, arithmetic_checks, prove
 from gambit.sales_import.suggest_columns import propose
@@ -80,6 +80,34 @@ def is_sales_file(data: bytes) -> bool:
         if len(filled) >= 2 and not any(re.fullmatch(r"[\s$(),.\d-]+", c) for c in filled):
             return sum(1 for c in filled if _SALES_WORDS.search(c)) >= 2
     return False
+
+
+_DATE_CELL = re.compile(r"\d{4}-\d{1,2}-\d{1,2}(?:[ T].*)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}[ -][A-Za-z]{3,9}[ -]\d{2,4}")
+_PL_HEADING = re.compile(r"\b(accounts?|ledger|gl|period|start|end)\b", re.IGNORECASE)   # a long P&L: Account, Start/End Date
+_MONEY_CELL = re.compile(r"[-(]?[$£€]?\s?-?\d[\d,]*(?:\.\d+)?\)?")
+
+
+def looks_like_sales_rows(data: bytes) -> bool:
+    """2026-10-17: headings that name nothing we know. One row per dated sale (at least 5 rows under the headings, three
+    quarters with a date in one column and a number in another) is a sales file to try, so the AI suggestion gets its
+    turn; a long-form profit and loss names an account or a start/end period. Asked only when the P&L reader cannot read the file as it stands."""
+    try:
+        grid = read_sales_grid(data)
+    except GridError:
+        return False
+    header = guess_header_row(grid)
+    if any(_PL_HEADING.search(c) for c in grid.rows[header - 1]):
+        return False
+    body = [r for r in grid.rows[header:] if sum(1 for c in r if c.strip()) >= 2]
+    if len(body) < 5:
+        return False
+    width = max(len(r) for r in body)
+
+    def share(index: int, pattern: re.Pattern[str]) -> float:
+        return sum(1 for r in body if index < len(r) and pattern.fullmatch(r[index].strip())) / len(body)
+
+    dates = [i for i in range(width) if share(i, _DATE_CELL) >= 0.75]
+    return bool(dates) and any(share(i, _MONEY_CELL) >= 0.75 for i in range(width) if i not in dates)
 
 
 def guess_header_row(grid: Grid) -> int:
@@ -402,7 +430,7 @@ class SalesFlow:
     def ai_suggest(self, record: Any) -> Any:
         key = groq.api_key_from(self.environ())
         factory = self.client_factory()
-        client = factory(key) if key and factory is not None else (groq.GroqClient(key) if key else None)
+        client = factory(key) if key and factory is not None else (groq.GroqClient(key, model=COLUMN_MODEL_ID) if key else None)
         grid = self.grid(record)
         outcome = suggest(profile(grid) if grid is not None else None, owner_id=g.user.id, client=client,
                           ledger=self.ledger(), pricing=self.pricing, limits=self.limits)
@@ -501,7 +529,7 @@ class SalesFlow:
             return None
         try:
             factory = self.client_factory()
-            client = factory(key) if factory is not None else groq.GroqClient(key)
+            client = factory(key) if factory is not None else groq.GroqClient(key, model=COLUMN_MODEL_ID)
             outcome = suggest(profile(grid), owner_id=g.user.id, client=client, ledger=self.ledger(),
                               pricing=self.pricing, limits=self.limits)
         except Exception:   # any AI trouble: carry on without it (the check page still works)

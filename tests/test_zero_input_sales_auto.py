@@ -311,3 +311,27 @@ def test_headings_assumed_is_ready_but_asks_for_confirmation(env, monkeypatch):
     monkeypatch.setattr(sales_flow, "prove", fake)
     cols = [a for a in auto_read(env).record.assumptions if a.id == "columns"][0]
     assert cols.confirm is True and cols.evidence == "not proved: no sum in the file checks these columns"
+
+
+# 2026-10-17: a sales file whose headings name nothing we know was sent to the P&L reader and refused, so the AI never saw
+# it. One row per dated sale with a money column is a sales file to try, whatever the headings say.
+STRANGE_AI = json.dumps({"header_row": 1, "skip_rows": [], "date_order": "unknown", "unsure": False, "columns": [
+    {"index": 0, "field": "sale_date"}, {"index": 1, "field": "item"}, {"index": 2, "field": "amount"}]})
+STRANGE = b"When,Thing,Takings\r\n" + b"".join(f"2026-01-0{d},Tote,20.00\r\n".encode() for d in range(1, 8))
+
+
+def test_unfamiliar_headings_reach_the_ai_instead_of_being_refused(env):
+    FakeAI.reply = STRANGE_AI
+    c = env.signed_in("alice@test.co")
+    r = post(env, c, STRANGE, "strange.csv", auto=True)
+    assert FakeAI.calls == 1 and r.status_code == 302
+
+
+def test_a_real_profit_and_loss_is_not_mistaken_for_sales_rows():
+    from gambit.web.sales_flow import looks_like_sales_rows
+    pl = b"Line,Jan 2026,Feb 2026\r\nRevenue,1000,1200\r\nCost of sales,400,500\r\nRent,200,200\r\nNet profit,400,500\r\n"
+    assert not looks_like_sales_rows(pl)
+    long_pl = b"Start Date,End Date,Account,Amount\r\n" + b"".join(
+        f"2026-0{m}-01,2026-0{m}-28,Rent,100\r\n".encode() for m in range(1, 7))
+    assert not looks_like_sales_rows(long_pl)
+    assert looks_like_sales_rows(STRANGE)

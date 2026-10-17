@@ -9,7 +9,7 @@ import pytest
 from gambit.insights.ledger import AiLedger, Limits, Pricing
 from gambit.research.groq import GroqError
 from gambit.sales_import import Field
-from gambit.sales_import.ai_suggest import PURPOSE, request_body, suggest
+from gambit.sales_import.ai_suggest import PRICE_FACTOR, PURPOSE, request_body, suggest
 from gambit.sales_import.column_profile import profile
 from gambit.sales_import.reader import read_sales_grid
 
@@ -60,7 +60,8 @@ def test_a_good_reply_becomes_a_suggestion_without_contact_or_out_of_range_colum
     [row] = rows(ledger)
     assert row["purpose"] == PURPOSE and row["status"] == "settled"
     assert row["credits_charged"] == 0                     # never uses an investigation credit
-    assert row["cost_micro"] == PRICING.cost_micro(1200, 200) and row["tokens_reported"] == 1
+    assert row["cost_micro"] == PRICE_FACTOR * PRICING.cost_micro(1200, 200) and row["tokens_reported"] == 1
+    assert row["model"] == "openai/gpt-oss-120b"
 
 
 def test_the_request_is_exactly_the_profile(ledger):
