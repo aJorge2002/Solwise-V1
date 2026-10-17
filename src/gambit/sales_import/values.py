@@ -3,6 +3,8 @@ times after dates, and two-digit years (asked, never assumed)."""
 
 from __future__ import annotations
 
+import csv
+import io
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -41,6 +43,36 @@ def read_money(text: str) -> Money:
     if cell.kind == "number" and cell.marker in (None, "$", "USD", "£", "GBP", "€", "EUR"):
         return Money("number", cell.value)
     return Money("invalid")
+
+
+_US_DECIMAL = re.compile(r"[-(]?\$?\s*\d{1,3}(?:,\d{3})*\.\d{1,2}\)?|[-(]?\$?\s*\d+\.\d{1,2}\)?")
+_DOTTED_THOUSANDS = re.compile(r"[-(]?\$?\s*\d{1,3}(?:\.\d{3})+\)?")   # 1.234: a thousand, or 1.234 in US? Never guessed
+
+
+def us_decimals(data: bytes) -> bytes | None:
+    """2026-10-17: a European export (3,80 or 1.234,56) as the same table with US amounts, so the reader can read it.
+    Only when every amount-like cell uses a decimal comma: any US decimal (3.80) or a dotted number with no comma
+    (1.234) and nothing is changed (None). Rows and columns stay where they were, so cell references stay true."""
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None
+    first = text.split("\n", 1)[0]
+    delimiter = ";" if first.count(";") > first.count(",") else ("\t" if first.count("\t") > first.count(",") else ",")
+    try:
+        rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
+    except csv.Error:
+        return None
+    cells = [c.strip() for r in rows for c in r]
+    if not any(_EUROPEAN.fullmatch(c) for c in cells):
+        return None
+    if any(_US_DECIMAL.fullmatch(c) or _DOTTED_THOUSANDS.fullmatch(c) for c in cells):
+        return None
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\r\n")
+    for r in rows:
+        writer.writerow([c.strip().replace(".", "").replace(",", ".") if _EUROPEAN.fullmatch(c.strip()) else c for c in r])
+    return out.getvalue().encode("utf-8")
 
 
 def _strip_time(text: str) -> str:

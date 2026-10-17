@@ -335,3 +335,87 @@ def test_a_real_profit_and_loss_is_not_mistaken_for_sales_rows():
         f"2026-0{m}-01,2026-0{m}-28,Rent,100\r\n".encode() for m in range(1, 7))
     assert not looks_like_sales_rows(long_pl)
     assert looks_like_sales_rows(STRANGE)
+
+
+# 2026-10-17, outside test files: a mostly-right AI answer was thrown away whole, so the owner typed every column.
+def _ai_cols(*pairs):
+    return json.dumps({"header_row": 1, "skip_rows": [], "date_order": "unknown", "unsure": False,
+                       "columns": [{"index": i, "field": f} for i, f in pairs]})
+
+
+TILL = b"Datum,Artikel,Menge,Einzelpreis,Umsatz brutto\r\n" + b"".join(
+    f"2026-01-0{d},Tote,2,10.00,20.00\r\n".encode() for d in range(1, 8))
+
+
+def test_a_lone_gross_column_is_read_as_the_amount(env):
+    FakeAI.reply = _ai_cols((0, "sale_date"), (1, "item"), (2, "quantity"), (3, "unit_price"), (4, "gross_amount"))
+    c = env.signed_in("alice@test.co")
+    r = post(env, c, TILL, "till.csv", auto=True)
+    assert FakeAI.calls == 1 and r.headers["Location"].startswith("/sales/")
+
+
+PAYOUTS = b"Ref,Created,Listing,Units,Each,Buyer Paid,Platform Fee,Payout\r\n" + b"".join(
+    f"MK{d},2026-01-0{d},Tote,2,10.00,20.00,2.40,17.60\r\n".encode() for d in range(1, 8))
+
+
+def test_fee_and_payout_columns_squeezed_into_other_fields_do_not_sink_the_answer(env):
+    FakeAI.reply = _ai_cols((0, "order_id"), (1, "sale_date"), (2, "item"), (3, "quantity"), (4, "unit_price"),
+                            (5, "amount"), (6, "gross_amount"), (7, "refund_amount"))
+    c = env.signed_in("alice@test.co")
+    r = post(env, c, PAYOUTS, "payouts.csv", auto=True)
+    assert FakeAI.calls == 1 and r.headers["Location"].startswith("/sales/")
+
+
+def test_an_ai_answer_nothing_proves_is_still_filled_in_for_the_owner(env):
+    data = b"When,What,Tickets,Each,Tender,Other\r\n" + b"".join(f"2026-01-0{d},Tote,2,10.00,20.00,{d}.00\r\n".encode() for d in range(1, 6))
+    FakeAI.reply = _ai_cols((0, "sale_date"), (1, "item"), (2, "quantity"), (3, "unit_price"), (5, "amount"))
+    c = env.signed_in("alice@test.co")
+    r = post(env, c, data, "odd.csv", auto=True)
+    assert "/financials/check/" in r.headers["Location"]
+    assert held(env).ai_suggestion is not None
+
+
+def test_the_prompt_says_fees_fit_no_field_and_a_lone_total_is_the_amount():
+    from gambit.sales_import.ai_suggest import SYSTEM
+    assert "fees" in SYSTEM and "payouts" in SYSTEM and "only a gross or total column" in SYSTEM
+
+
+def test_a_busy_large_model_falls_back_to_the_small_one_once(env):
+    from gambit.research.groq import GroqError, MODEL_ID as SMALL
+
+    class Busy(FakeAI):
+        def generate_json(self, system, prompt, **k):
+            if FakeAI.calls == 0:
+                FakeAI.calls += 1
+                raise GroqError("quota", "busy")
+            return super().generate_json(system, prompt, **k)
+
+    env.app.extensions["gambit"].client_factory = Busy
+    FakeAI.reply = ODD_AI
+    c = env.signed_in("alice@test.co")
+    r = post(env, c, ODD, "odd.csv", auto=True)
+    assert FakeAI.calls == 2 and r.headers["Location"].startswith("/sales/")
+    import sqlite3
+    rows = sqlite3.connect(env.tmp_path / "ai.db").execute(
+        "select model, status, error_code from ai_usage order by rowid").fetchall()
+    assert rows == [("openai/gpt-oss-120b", "failed", "quota"), (SMALL, "settled", None)]
+
+
+# 2026-10-17: a European till export (semicolons, decimal commas) was refused even with the right columns.
+EURO = "Datum;Artikel;Menge;Einzelpreis;Umsatz\r\n".encode() + b"".join(
+    f"0{d}.01.2026;Tote;2;10,50;21,00\r\n".encode() for d in range(1, 8))
+
+
+def test_decimal_commas_are_read_when_every_amount_uses_them():
+    from gambit.sales_import.values import us_decimals
+    assert b"10.50" in us_decimals(EURO) and b"21.00" in us_decimals(EURO) and b"01.01.2026" in us_decimals(EURO)
+    assert us_decimals(b"Date,Amount\r\n2026-01-01,3.80\r\n2026-01-02,\"3,80\"\r\n") is None   # mixed: never guessed
+    assert us_decimals(b"Date;Amount\r\n2026-01-01;1.234\r\n2026-01-02;3,80\r\n") is None      # 1.234 reads two ways
+    assert us_decimals(b"Date,Amount\r\n2026-01-01,3.80\r\n") is None                           # nothing to change
+
+
+def test_a_european_till_export_is_read_without_typing(env):
+    FakeAI.reply = _ai_cols((0, "sale_date"), (1, "item"), (2, "quantity"), (3, "unit_price"), (4, "amount"))
+    c = env.signed_in("alice@test.co")
+    r = post(env, c, EURO, "kasse.csv", auto=True)
+    assert r.headers["Location"].startswith("/sales/"), r.headers["Location"]

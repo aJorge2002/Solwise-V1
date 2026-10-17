@@ -30,7 +30,7 @@ from gambit.insights.patterns import currency_context, money_text
 from gambit.insights.sales_overview import build_overview
 from gambit.research import groq
 from gambit.sales_import import Field, ImportStatus, SalesKind, SalesOptions
-from gambit.sales_import.ai_suggest import MODEL_ID as COLUMN_MODEL_ID, Suggestion, request_body, suggest
+from gambit.sales_import.ai_suggest import MODEL_ID as COLUMN_MODEL_ID, Suggestion, core_of, request_body, suggest
 from gambit.sales_import.defaults import apply_defaults
 from gambit.sales_import.proof import Candidate, arithmetic_checks, prove
 from gambit.sales_import.suggest_columns import propose
@@ -431,9 +431,10 @@ class SalesFlow:
         key = groq.api_key_from(self.environ())
         factory = self.client_factory()
         client = factory(key) if key and factory is not None else (groq.GroqClient(key, model=COLUMN_MODEL_ID) if key else None)
+        small = factory(key) if key and factory is not None else (groq.GroqClient(key) if key else None)
         grid = self.grid(record)
         outcome = suggest(profile(grid) if grid is not None else None, owner_id=g.user.id, client=client,
-                          ledger=self.ledger(), pricing=self.pricing, limits=self.limits)
+                          ledger=self.ledger(), pricing=self.pricing, limits=self.limits, fallback=small)
         self.held().update_fields(g.user.id, record.upload_id, ai_suggestion=outcome.suggestion, notice=outcome.message)
         return redirect(url_for("financial_check", upload_id=record.upload_id))
 
@@ -466,6 +467,15 @@ class SalesFlow:
             if ai is not None:
                 candidates.append(Candidate("ai", ai))
                 outcome = prove(record.data, options, candidates, prepare=prepare)
+                core = core_of(ai) if outcome.status == "none" else None
+                if core is not None:   # 2026-10-17: one wrong extra column no longer sinks the whole answer
+                    candidates.append(Candidate("ai", core))
+                    outcome = prove(record.data, options, candidates, prepare=prepare)
+                if outcome.status == "none":
+                    # Nothing proves it, but the owner should still not type the columns: the AI's answer is filled in
+                    # on the check page (never applied on its own); the checks there show what does not add up.
+                    kept = self.held().update_fields(g.user.id, record.upload_id, ai_suggestion=core or ai)
+                    return AutoRead(False, kept or record)
         chosen_candidate, shortfall = (outcome.chosen if outcome.status != "none" else None), ""
         if outcome.status == "assumed" and chosen_candidate.source == "ai":
             # No sum in the file checks the AI's columns: it stays a suggestion the owner confirms on the check page.
@@ -530,8 +540,9 @@ class SalesFlow:
         try:
             factory = self.client_factory()
             client = factory(key) if factory is not None else groq.GroqClient(key, model=COLUMN_MODEL_ID)
+            small = factory(key) if factory is not None else groq.GroqClient(key)   # if the large model is busy
             outcome = suggest(profile(grid), owner_id=g.user.id, client=client, ledger=self.ledger(),
-                              pricing=self.pricing, limits=self.limits)
+                              pricing=self.pricing, limits=self.limits, fallback=small)
         except Exception:   # any AI trouble: carry on without it (the check page still works)
             log.warning("Automatic column suggestion failed")   # no file content in the log
             return None

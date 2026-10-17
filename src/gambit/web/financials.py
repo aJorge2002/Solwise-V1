@@ -50,6 +50,7 @@ from gambit.insights.patterns import notable_patterns, report_currency
 from gambit.insights.sales_overview import build_overview
 from gambit.insights.viewmodel import build_dashboard
 from gambit.sales_import.reader import file_currencies
+from gambit.sales_import.values import us_decimals
 from gambit.web.owner_refs import saved_owner_refs
 from gambit.research import groq
 from gambit.spreadsheet import xlsx
@@ -601,6 +602,8 @@ def register_financial_routes(
                                    "message": f"{instead} Solwise reads a profit and loss, or a sales export with one row "
                                               "per sale."}
                     return None, problem, 422
+            if kind == "sales":   # 2026-10-17: decimal commas (3,80) read as US amounts when every amount uses them
+                data = us_decimals(data) or data
             label = re.sub(r"\s+", " ", request.form.get("business_label", "")).strip()[:80]
             if business is not None and not label:
                 label = re.sub(r"\s+", " ", business.name).strip()[:80]

@@ -13,7 +13,7 @@ from types import MappingProxyType
 from typing import Any
 
 from gambit.insights.ledger import AiLedger, BudgetExceeded, Limits, Pricing
-from gambit.research.groq import GroqError
+from gambit.research.groq import MODEL_ID as SMALL_MODEL_ID, GroqError
 from gambit.sales_import.contracts import Field
 
 PURPOSE = "sales_column_suggestion"
@@ -54,7 +54,9 @@ SYSTEM = (
     "(0-based index) is which field, and the date order (MDY, DMY, YMD or unknown). Match columns using the headings "
     "first. Use only these field names, each at most once: "
     + "; ".join(f"{name} = {meaning}" for name, meaning in FIELD_MEANINGS.items())
-    + ". Leave out columns that fit no field (emails, phones, addresses, card details, running balances). Set unsure "
+    + ". Leave out columns that fit no field (emails, phones, addresses, card details, running balances, platform or "
+    "card fees, commissions, payouts after fees). Headings may be in any language. Every sales file has an amount: if "
+    "there is only a gross or total column for the sale, that column is the amount. Set unsure "
     "to true only if you cannot find the date (or period) and the amount. Never invent a column."
 )
 FIELDS = [f.value for f in Field]
@@ -102,6 +104,26 @@ MESSAGES = {
 }
 
 
+CORE_FIELDS = frozenset({Field.SALE_DATE, Field.PERIOD_START, Field.PERIOD_END, Field.AMOUNT, Field.QUANTITY,
+                         Field.UNIT_PRICE, Field.ITEM, Field.ITEM_CATEGORY, Field.ORDER_ID})
+
+
+def core_of(suggestion: Suggestion) -> Suggestion | None:
+    """2026-10-17: the AI's answer cut to the columns a sales reading needs, for when the whole answer fails. Extra money
+    columns (gross, discount, tax, tip, refunds) are where a wrong guess sinks it, e.g. a platform fee read as gross; a
+    lone gross column is read as the amount. None when this changes nothing or leaves no amount."""
+    columns = {i: f for i, f in suggestion.columns.items() if f in CORE_FIELDS}
+    if Field.AMOUNT not in columns.values():
+        gross = [i for i, f in suggestion.columns.items() if f is Field.GROSS_AMOUNT]
+        if len(gross) != 1:
+            return None
+        columns[gross[0]] = Field.AMOUNT
+    if columns == dict(suggestion.columns):
+        return None
+    return Suggestion(suggestion.header_row, suggestion.skip_rows, MappingProxyType(columns), suggestion.date_order,
+                      suggestion.unsure)
+
+
 def request_body(grid_profile: dict) -> str:
     return json.dumps({"fields": FIELDS, "file": grid_profile}, sort_keys=True, separators=(",", ":"))
 
@@ -138,21 +160,28 @@ def _parse(raw: str, width: int, records: int) -> Suggestion | None:
 
 
 def suggest(grid_profile: dict | None, *, owner_id: str, client: Any | None, ledger: AiLedger, pricing: Pricing,
-            limits: Limits) -> Outcome:
+            limits: Limits, fallback: Any | None = None) -> Outcome:
+    """``fallback`` (2026-10-17): a client for the small model, asked once only when the large one is over Groq's
+    per-minute limit. A refused request costs nothing, so this is not a paid retry."""
+    return _suggest(grid_profile, owner_id, client, ledger, pricing, limits, MODEL_ID, PRICE_FACTOR, fallback)
+
+
+def _suggest(grid_profile: dict | None, owner_id: str, client: Any | None, ledger: AiLedger, pricing: Pricing,
+             limits: Limits, model: str, factor: int, fallback: Any | None) -> Outcome:
     if client is None:
         return Outcome("unavailable", None, MESSAGES["unavailable"])
     if grid_profile is None:
         return Outcome("too_large", None, MESSAGES["too_large"])
-    pricing = Pricing(pricing.input_micro_per_mtok * PRICE_FACTOR, pricing.output_micro_per_mtok * PRICE_FACTOR)
+    scaled = Pricing(pricing.input_micro_per_mtok * factor, pricing.output_micro_per_mtok * factor)
     prompt = request_body(grid_profile)
     schema = _schema()
     # About 3 characters a token, as metering.py; the schema is sent too, so it is counted.
     estimated_input = (len(SYSTEM) + len(prompt) + len(json.dumps(schema))) // 3 + 300
     if estimated_input > MAX_INPUT_TOKENS:
         return Outcome("too_large", None, MESSAGES["too_large"])
-    worst = pricing.cost_micro(estimated_input, MAX_OUTPUT_TOKENS)
+    worst = scaled.cost_micro(estimated_input, MAX_OUTPUT_TOKENS)
     try:
-        reservation = ledger.reserve(owner_id, provider="groq", model=MODEL_ID, purpose=PURPOSE,
+        reservation = ledger.reserve(owner_id, provider="groq", model=model, purpose=PURPOSE,
                                      max_cost_micro=worst, limits=limits, credits=0)
     except BudgetExceeded:
         return Outcome("limit", None, MESSAGES["limit"])
@@ -162,6 +191,8 @@ def suggest(grid_profile: dict | None, *, owner_id: str, client: Any | None, led
     except GroqError as error:
         charge = worst if error.code in _UNKNOWN_COST else 0
         ledger.fail(reservation, error_code=error.code, charge_micro=charge)
+        if error.code == "quota" and fallback is not None:
+            return _suggest(grid_profile, owner_id, fallback, ledger, pricing, limits, SMALL_MODEL_ID, 1, None)
         state = "rejected" if charge == 0 else "no_reply"
         return Outcome(state, None, MESSAGES[state])
     except Exception:
@@ -174,7 +205,7 @@ def suggest(grid_profile: dict | None, *, owner_id: str, client: Any | None, led
         return Outcome("no_reply", None, MESSAGES["no_reply"])
     if isinstance(usage, dict) and _whole(usage.get("prompt_tokens")) and _whole(usage.get("completion_tokens")):
         ledger.settle(reservation, input_tokens=usage["prompt_tokens"], output_tokens=usage["completion_tokens"],
-                      tokens_reported=True, cost_micro=pricing.cost_micro(usage["prompt_tokens"], usage["completion_tokens"]))
+                      tokens_reported=True, cost_micro=scaled.cost_micro(usage["prompt_tokens"], usage["completion_tokens"]))
     else:  # nothing reported: the conservative estimate, marked as such, never zero
         ledger.settle(reservation, input_tokens=estimated_input, output_tokens=MAX_OUTPUT_TOKENS, tokens_reported=False,
                       cost_micro=worst)
