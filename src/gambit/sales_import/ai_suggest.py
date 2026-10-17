@@ -105,7 +105,32 @@ MESSAGES = {
 
 
 CORE_FIELDS = frozenset({Field.SALE_DATE, Field.PERIOD_START, Field.PERIOD_END, Field.AMOUNT, Field.QUANTITY,
-                         Field.UNIT_PRICE, Field.ITEM, Field.ITEM_CATEGORY, Field.ORDER_ID})
+                         Field.UNIT_PRICE, Field.ITEM, Field.ITEM_CATEGORY, Field.ORDER_ID, Field.STATUS})
+# Words an order or payment status column holds. The ones that take a row out of sales (void, canceled, failed...) are
+# the reader's own; a column must hold at least one of those, so a column of only "Shipped" changes nothing.
+_STOPS = frozenset({"void", "voided", "canceled", "cancelled", "deleted", "failed", "declined", "refunded", "returned"})
+_STATUS_WORDS = _STOPS | frozenset({"paid", "shipped", "completed", "complete", "delivered", "fulfilled", "unfulfilled",
+                                    "pending", "processing", "open", "closed", "approved", "success", "successful",
+                                    "succeeded", "authorized", "captured", "partially refunded", "in transit", "settled"})
+
+
+def with_status(suggestion: Suggestion, grid: Any) -> Suggestion:
+    """2026-10-17: the same file read twice gave two sales totals because one AI answer left out "Order status" and
+    41 canceled orders were counted. A column whose filled cells are (90%+) status words, at least one of them a
+    canceled/void/failed/refunded one, is matched to status whenever the answer has none. Values decide, not
+    headings, so a US "State" column (OR, FL) is never taken for it."""
+    if Field.STATUS in suggestion.columns.values():
+        return suggestion
+    body = grid.rows[suggestion.header_row or 1:]
+    for index in range(max((len(r) for r in body), default=0)):
+        if index in suggestion.columns:
+            continue
+        cells = [r[index].strip().casefold() for r in body if index < len(r) and r[index].strip()]
+        if len(cells) >= 3 and sum(c in _STATUS_WORDS for c in cells) >= 0.9 * len(cells) and any(c in _STOPS for c in cells):
+            columns = {**suggestion.columns, index: Field.STATUS}
+            return Suggestion(suggestion.header_row, suggestion.skip_rows, MappingProxyType(columns),
+                              suggestion.date_order, suggestion.unsure)
+    return suggestion
 
 
 def core_of(suggestion: Suggestion) -> Suggestion | None:

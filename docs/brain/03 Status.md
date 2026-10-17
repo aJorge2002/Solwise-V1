@@ -1,5 +1,6 @@
 # Status (update on "wrap up")
 
+> **LATEST (2026-10-17, late): canceled orders no longer depend on the AI** (status column found from its values). Suite 5,008 + 1 skip. Not committed; solwise.org on bdaaeea; the owner's $7,450.22 report is wrong and should be replaced.
 > **LATEST (2026-10-17, night): AI second check now automatic on auto-save** (report says 'Checked by Python and by AI'; a concern stops the save). Suite 5,005 + 1 skip. Committed bdaaeea, pushed to both remotes; solwise.org restarted on bdaaeea.
 > **LATEST (2026-10-17, evening): unchecked AI column readings now saved with 'Keep this reading'** (owner's order history: 190 sales, $6,343.46, no typing; all 3 outside files auto-save). Suite 5,002 + 1 skip. Committed 20ea331, pushed to both remotes; solwise.org restarted on 20ea331.
 > **LATEST (2026-10-17, later): AI column auto-fill hardened with 3 outside files** (`samples/external_test/`): 2 saved with no input, the payouts file pre-filled for one confirm. Fixes: core-of-answer retry, prompt (fees/payouts, any language, lone total = amount), small-model fallback when busy, decimal commas. Suite 5,001 + 1 skip. Committed fc22da7, pushed to both remotes; solwise.org restarted on fc22da7.

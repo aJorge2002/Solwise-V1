@@ -30,7 +30,7 @@ from gambit.insights.patterns import currency_context, money_text
 from gambit.insights.sales_overview import build_overview
 from gambit.research import groq
 from gambit.sales_import import Field, ImportStatus, SalesKind, SalesOptions
-from gambit.sales_import.ai_suggest import MODEL_ID as COLUMN_MODEL_ID, Suggestion, core_of, request_body, suggest
+from gambit.sales_import.ai_suggest import MODEL_ID as COLUMN_MODEL_ID, Suggestion, core_of, request_body, suggest, with_status
 from gambit.sales_import.defaults import apply_defaults
 from gambit.sales_import.proof import Candidate, arithmetic_checks, prove
 from gambit.sales_import.suggest_columns import propose
@@ -435,7 +435,8 @@ class SalesFlow:
         grid = self.grid(record)
         outcome = suggest(profile(grid) if grid is not None else None, owner_id=g.user.id, client=client,
                           ledger=self.ledger(), pricing=self.pricing, limits=self.limits, fallback=small)
-        self.held().update_fields(g.user.id, record.upload_id, ai_suggestion=outcome.suggestion, notice=outcome.message)
+        suggestion = with_status(outcome.suggestion, grid) if outcome.suggestion is not None and grid is not None else outcome.suggestion
+        self.held().update_fields(g.user.id, record.upload_id, ai_suggestion=suggestion, notice=outcome.message)
         return redirect(url_for("financial_check", upload_id=record.upload_id))
 
     def auto_read(self, record: Any) -> AutoRead:
@@ -546,7 +547,7 @@ class SalesFlow:
         except Exception:   # any AI trouble: carry on without it (the check page still works)
             log.warning("Automatic column suggestion failed")   # no file content in the log
             return None
-        return outcome.suggestion
+        return with_status(outcome.suggestion, grid) if outcome.suggestion is not None else None
 
     def matching_for(self, record: Any) -> str:
         """How the held file is read now, as the saved upload stores it (``matching_json``)."""

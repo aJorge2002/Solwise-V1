@@ -436,3 +436,33 @@ def test_an_order_history_with_no_sum_to_check_is_saved_without_typing(env):
     c = env.signed_in("alice@test.co")
     r = post(env, c, ORDERS, "orders.csv", auto=True)
     assert FakeAI.calls == 1 and r.headers["Location"].startswith("/sales/"), r.headers["Location"]
+
+
+# 2026-10-17: the same order history read twice gave $6,343.46 and $7,450.22: the second AI answer left out "Order
+# status", so 41 canceled orders were counted. A status column is found from its values, never left to the AI's mood.
+def test_canceled_orders_are_left_out_even_when_the_ai_forgets_the_status_column(env):
+    FakeAI.reply = _ai_cols((0, "order_id"), (1, "sale_date"), (2, "customer_name"), (3, "amount"), (4, "tax"),
+                            (6, "item"), (7, "quantity"))
+    c = env.signed_in("alice@test.co")
+    loc = post(env, c, ORDERS, "orders.csv", auto=True).headers["Location"]
+    assert loc.startswith("/sales/"), loc
+    page = c.get(loc).get_data(as_text=True)
+    assert "$207.20" in page and "$236.80" not in page   # 7 shipped x $29.60, not all 8
+
+
+def test_the_core_columns_keep_the_status_column():
+    from types import MappingProxyType
+    from gambit.sales_import import Field
+    from gambit.sales_import.ai_suggest import Suggestion, core_of
+    s = Suggestion(1, frozenset(), MappingProxyType({0: Field.SALE_DATE, 1: Field.GROSS_AMOUNT, 2: Field.STATUS}), None, False)
+    assert core_of(s).columns[2] is Field.STATUS
+
+
+def test_a_us_state_column_is_not_taken_for_an_order_status():
+    from types import MappingProxyType
+    from gambit.sales_import import Field
+    from gambit.sales_import.ai_suggest import Suggestion, with_status
+    from gambit.sales_import.reader import read_sales_grid
+    grid = read_sales_grid(b"Date,Amount,State\r\n" + b"".join(f"2026-01-0{d},5.00,{s}\r\n".encode() for d, s in enumerate(["OR", "FL", "NY", "CA"], 1)))
+    s = Suggestion(1, frozenset(), MappingProxyType({0: Field.SALE_DATE, 1: Field.AMOUNT}), None, False)
+    assert Field.STATUS not in with_status(s, grid).columns.values()
