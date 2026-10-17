@@ -478,9 +478,9 @@ class SalesFlow:
                     return AutoRead(False, kept or record)
         chosen_candidate, shortfall = (outcome.chosen if outcome.status != "none" else None), ""
         if outcome.status == "assumed" and chosen_candidate.source == "ai":
-            # No sum in the file checks the AI's columns: it stays a suggestion the owner confirms on the check page.
-            kept = self.held().update_fields(g.user.id, record.upload_id, ai_suggestion=chosen_candidate.suggestion)
-            return AutoRead(False, kept or record)
+            # No sum in the file checks the AI's columns. 2026-10-17 (owner): used like a heading match when the file
+            # reads cleanly (below: "Keep this reading" on the report); kept as the check page's filled-in answer too.
+            record = self.held().update_fields(g.user.id, record.upload_id, ai_suggestion=chosen_candidate.suggestion) or record
         if chosen_candidate is None and candidates and candidates[0].source == "layout":
             # A recognised layout is a known set of headings, not a guess: a quantity x price that fails on a few rows is
             # a fact about the data (shown on the check page), not doubt about the columns. Any other failure is not.
@@ -511,7 +511,7 @@ class SalesFlow:
             evidence = f"proved by: {passed}"
         else:
             evidence = unproved
-            confirm = chosen_candidate.source == "headings"
+            confirm = chosen_candidate.source in ("headings", "ai")
         assumed = assumed + (Assumption("columns", "Columns read", chosen_candidate.source, evidence,
                                          ((chosen_candidate.source, "Keep this reading"),) if confirm else (), confirm=confirm),)
         doubt = tuple((c.source, total) for c, total in outcome.rivals) if outcome.status == "doubt" else ()

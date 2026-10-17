@@ -192,15 +192,18 @@ def test_saving_an_ai_proved_record_stores_ai_confirmed(env):
     assert len(saved) == 1 and saved[0].matching_source == "ai_confirmed"
 
 
-def test_an_ai_mapping_with_nothing_to_check_it_is_not_used_but_is_kept_as_the_suggestion(env):
+def test_an_ai_mapping_with_nothing_to_check_it_is_used_and_flagged_for_the_owner_to_check(env):
+    # 2026-10-17 (owner: the user should not type columns): read cleanly but unproved, the AI's columns are used like
+    # a heading match: saved, with "Keep this reading" on the report rather than a check page full of steps.
     data = b"When,What,Tickets,Tender\r\n" + b"".join(f"2026-01-0{d},Tote,2,20.00\r\n".encode() for d in range(1, 6))
     FakeAI.reply = json.dumps({"header_row": 1, "skip_rows": [], "date_order": "unknown", "unsure": False, "columns": [
         {"index": 0, "field": "sale_date"}, {"index": 1, "field": "item"}, {"index": 2, "field": "amount"}]})
     c = env.signed_in("alice@test.co")
     post(env, c, data, "odd.csv")
     out = auto_read(env)
-    assert FakeAI.calls == 1 and not out.ready
-    assert held(env).ai_suggestion is not None and held(env).matching_source != "ai_proved"
+    assert FakeAI.calls == 1 and out.ready
+    columns = next(a for a in held(env).assumptions if a.id == "columns")
+    assert columns.confirm and columns.value == "ai" and "not proved" in columns.evidence
 
 
 def test_auto_read_twice_adds_no_duplicates_and_no_second_ai_call(env):
@@ -419,3 +422,17 @@ def test_a_european_till_export_is_read_without_typing(env):
     c = env.signed_in("alice@test.co")
     r = post(env, c, EURO, "kasse.csv", auto=True)
     assert r.headers["Location"].startswith("/sales/"), r.headers["Location"]
+
+
+# 2026-10-17, the owner's marketplace order history: plain headings, "Price" per order, canceled rows, no sum to check.
+ORDERS = b"Order ID,Date,Buyer,Price,Tax,Shipping,Products,Quantity,Street 1,City,Order status\r\n" + b"".join(
+    f'11{d}00,"October {d}, 2026",Pat Doe,$29.60,$1.00,$7.60,Shoes,1,1 Main St,Town,{"Canceled" if d == 3 else "Shipped"}\r\n'.encode()
+    for d in range(1, 9))
+
+
+def test_an_order_history_with_no_sum_to_check_is_saved_without_typing(env):
+    FakeAI.reply = _ai_cols((0, "order_id"), (1, "sale_date"), (2, "customer_name"), (3, "amount"), (4, "tax"),
+                            (6, "item"), (7, "quantity"), (10, "status"))
+    c = env.signed_in("alice@test.co")
+    r = post(env, c, ORDERS, "orders.csv", auto=True)
+    assert FakeAI.calls == 1 and r.headers["Location"].startswith("/sales/"), r.headers["Location"]
