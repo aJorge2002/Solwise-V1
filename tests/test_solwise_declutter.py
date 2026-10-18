@@ -168,7 +168,7 @@ def test_a_signed_out_visitor_who_clicks_find_your_business_signs_in_then_return
 
 # ---------------------------------------------------------------- R3 home page
 
-HEADLINE = "Upload your profit and loss. See what your numbers show, and what they can&#39;t."
+HEADLINE = "Upload your books. See what they actually show."  # 2026-10-18 landing revamp
 
 
 def test_the_home_page_says_what_it_does_in_one_sentence(env):
@@ -212,8 +212,8 @@ def test_every_class_the_home_page_lays_out_with_is_in_a_stylesheet_it_loads(env
     html = env.page("/")[1]
     sheets = re.findall(r'<link rel="stylesheet" href="/static/([^"?]+)', html)
     css = "".join((STATIC / name).read_text(encoding="utf-8") for name in sheets)
-    for cls in ("hero-grid", "hero-photo", "preview-card", "preview-top", "pv-foot", "people-grid",
-                "how-grid", "how-steps", "how-n", "example-card", "pub-split", "tier-card"):
+    for cls in ("hero-grid", "hero-photo", "preview-card", "preview-top", "pv-foot", "ln-frame", "ln-stage",
+                "how-grid", "how-steps", "how-n", "example-card", "pub-split", "tier-card", "ln-reads-list"):
         assert f'class="{cls}' in html or f' {cls}"' in html or f" {cls} " in html, cls
         assert re.search(rf"\.{cls}\b[^{{]*\{{", css), cls
 

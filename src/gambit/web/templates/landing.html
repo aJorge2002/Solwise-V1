@@ -1,94 +1,146 @@
 {% extends "_public_base.html" %}
 {% from "_photo.html" import photo, photo_credits %}
 
+{# 2026-10-18 revamp: a dark, editorial landing (framed hero, mono labels, one highlighter accent). Styles in landing.css,
+   all scoped to body.pub-landing. The hero and the stage band stay dark in both themes; the rest follows the theme. #}
+{% block body_class %} pub-landing{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='landing.css') }}">{% endblock %}
+
 {% block content %}
 <section class="hero hero-home" aria-labelledby="hero-title">
-  <div class="wrap-pub hero-grid">
-    <div class="hero-copy">
-      <h1 id="hero-title">Upload your profit and loss. See what your numbers show, and what they can't.</h1>
-      <p class="hero-lead">Every finding points to the row it came from. Nothing is guessed. Sales, stock and cash flow files work too.</p>
-      <div class="hero-actions">
-        <a class="btn btn-hero" href="{{ url_for('workspace') }}">Upload your statement</a>
-      </div>
-    </div>
-
-    <div class="hero-visual hero-photo-wrap">
-      {{ photo('owner-counter', [480, 720, 960], (4, 5), 'A shop owner at work behind her counter.', '(min-width: 1024px) 30vw, (min-width: 680px) 60vw, 92vw', eager=True, cls='hero-photo') }}
-      <div class="preview-card" role="group" aria-labelledby="preview-figure">
-        <p class="preview-top">Sample finding</p>
-        <p class="preview-figure" id="preview-figure">Net revenue fell 12.5%</p>
-        <p class="preview-detail">$120,000.00 in 2024 to $105,000.00 in 2025 <span class="tier tier-calculated"><svg class="icon" aria-hidden="true"><use href="#i-calc"/></svg>Calculated</span></p>
-        <p class="pv-foot">Sample figures, not a real business. <a href="#how">See the working</a></p>
+  <div class="wrap-pub">
+    <div class="ln-frame">
+      {{ photo('owner-counter', [480, 720, 960], (4, 5), 'A shop owner at work behind her counter.', '(min-width: 1024px) 70vw, 100vw', eager=True, cls='hero-photo') }}
+      <p class="ln-rail ln-rail-left" aria-hidden="true"><span class="ln-barcode"></span>Status: open · Early access</p>
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <p class="ln-mono ln-eyebrow">For small business owners · Est. 2026</p>
+          <h1 id="hero-title">Upload your books. See what they <mark class="ln-mark">actually</mark> show.</h1>
+          <p class="hero-lead">Every finding points to the row it came from. Nothing is guessed. When your file can't answer a question, Solwise says so.</p>
+          <div class="hero-actions">
+            <a class="btn btn-hero" href="{{ url_for('workspace') }}">Upload your statement</a>
+            <a class="ln-link ln-mono" href="#how">See a finding in full <span class="ln-arrow" aria-hidden="true">→</span></a>
+          </div>
+        </div>
+        <div class="preview-card" role="group" aria-labelledby="preview-figure">
+          <p class="preview-top ln-mono"><span>solwise<span class="dot">.</span></span><span>Sample finding</span></p>
+          <p class="preview-figure" id="preview-figure">Net revenue fell 12.5%</p>
+          <p class="preview-detail">$120,000.00 in 2024 to $105,000.00 in 2025 <span class="tier tier-calculated"><svg class="icon" aria-hidden="true"><use href="#i-calc"/></svg>Calculated</span></p>
+          <p class="pv-foot ln-mono">Sample figures, not a real business.</p>
+        </div>
       </div>
     </div>
   </div>
 </section>
 
-<section class="band people" aria-labelledby="people-title">
-  <div class="wrap-pub people-grid">
-    <div class="people-copy">
-      <h2 id="people-title" class="band-title">Made for the people who run things</h2>
-      <p class="band-lead">Owners behind the counter who want plain answers from their own numbers.</p>
+<section class="ln-numbers" aria-labelledby="numbers-title">
+  <div class="wrap-pub ln-numbers-grid">
+    <p class="ln-mono ln-kicker" id="numbers-title"><span class="ln-tick" aria-hidden="true"></span>By the numbers</p>
+    <p class="ln-numbers-lead">Built for owners who'd rather read answers than spreadsheets.</p>
+    <div class="ln-meter">
+      <p class="ln-meter-figure">100<span>%</span></p>
+      <span class="ln-bars" aria-hidden="true"></span>
+      <p class="ln-mono ln-meter-label">Of findings show their source row</p>
     </div>
-    <div class="people-main">{{ photo('shop-owners', [640, 960, 1440], (3, 2), 'Two shop owners in aprons sorting stock together.', '(min-width: 1024px) 50vw, 92vw') }}</div>
-    <div class="people-side">{{ photo('team-review', [640, 960, 1440], (3, 2), 'A team of colleagues of different ages reviewing work on a laptop.', '(min-width: 1024px) 34vw, 92vw') }}</div>
+    <ul class="ln-sources" aria-label="Files it reads">
+      <li>QuickBooks</li><li>Xero</li><li>Excel</li><li>CSV</li><li>Sheets</li>
+    </ul>
   </div>
 </section>
 
-<section class="band band-alt" id="how" aria-labelledby="how-title">
+<section class="ln-statement" aria-labelledby="statement-title">
+  <div class="wrap-pub">
+    <h2 id="statement-title" class="ln-statement-title">1 file / 3 steps / 0 guesses.</h2>
+    <span class="ln-rule" aria-hidden="true"></span>
+    <p class="ln-statement-lead">Drop in the export you already have. Solwise reads every line, asks only what it can't tell on its own, and shows you what changed, by how much, and where it came from. No setup, no bank logins, no consultant.</p>
+  </div>
+</section>
+
+<section class="ln-how" id="how" aria-labelledby="how-title">
+  <div class="ln-stage">
+    {{ photo('shop-owners', [640, 960, 1440], (3, 2), 'Two shop owners in aprons sorting stock together.', '100vw', cls='ln-stage-photo') }}
+    <ol class="ln-stage-band ln-mono" aria-hidden="true"><li>Upload</li><li>Read</li><li>Check</li><li>Find</li><li>Ask</li></ol>
+    <p class="ln-stage-note ln-mono" aria-hidden="true">Every number on screen traces back to a line in your own file.</p>
+  </div>
   <div class="wrap-pub how-grid">
     <div>
-      <p class="kicker">How it works</p>
-      <h2 id="how-title" class="band-title">Three steps</h2>
+      <p class="ln-mono ln-kicker"><span class="ln-tick" aria-hidden="true"></span>How it works</p>
+      <h2 id="how-title" class="ln-h2">Three steps. <mark class="ln-mark">No setup.</mark></h2>
       <ol class="how-steps">
-        <li><span class="how-n" aria-hidden="true">1</span><div><h3>Upload your profit and loss</h3><p>A CSV export from QuickBooks, Xero or a spreadsheet.</p></div></li>
-        <li><span class="how-n" aria-hidden="true">2</span><div><h3>Check how it was read</h3><p>See every line Solwise read, answer any questions, and fix anything that's wrong.</p></div></li>
-        <li><span class="how-n" aria-hidden="true">3</span><div><h3>Review the results</h3><p>Each finding shows its number, its formula and the rows it came from.</p></div></li>
+        <li><span class="how-n" aria-hidden="true">/01</span><div><h3>Upload your profit and loss</h3><p>A CSV export from QuickBooks, Xero or a spreadsheet.</p></div></li>
+        <li><span class="how-n" aria-hidden="true">/02</span><div><h3>Check how it was read</h3><p>See every line Solwise read, answer any questions, and fix anything that's wrong.</p></div></li>
+        <li><span class="how-n" aria-hidden="true">/03</span><div><h3>Review the results</h3><p>Each finding shows its number, its formula and the rows it came from.</p></div></li>
       </ol>
       <p class="quiet">Also reads sales exports, stock reports, balance sheets and cash flow statements.</p>
     </div>
     <figure class="example-card" aria-labelledby="example-cap">
-      <p class="kicker">What a result looks like</p>
+      <p class="ln-mono ln-card-top"><span>What a result looks like</span><span class="ln-dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
       <p class="example-figure">Net revenue fell 12.5%</p>
       <p>From $120,000.00 in 2024 to $105,000.00 in 2025. <span class="tier tier-calculated"><svg class="icon" aria-hidden="true"><use href="#i-calc"/></svg>Calculated</span></p>
       <dl class="example-facts">
-        <div><dt>Formula</dt><dd class="formula">(105,000.00 − 120,000.00) ÷ 120,000.00 = −12.5%</dd></div>
-        <div><dt>Source</dt><dd>Rows 2 to 9 of the uploaded file</dd></div>
-        <div><dt>Not proven</dt><dd>Why it fell. A profit and loss shows that revenue fell, not the cause.</dd></div>
+        <div><dt class="ln-mono">Formula</dt><dd class="formula">(105,000.00 − 120,000.00) ÷ 120,000.00 = −12.5%</dd></div>
+        <div><dt class="ln-mono">Source</dt><dd>Rows 2 to 9 of the uploaded file</dd></div>
+        <div><dt class="ln-mono">Not proven</dt><dd>Why it fell. A profit and loss shows that revenue fell, not the cause.</dd></div>
       </dl>
-      <figcaption id="example-cap">Sample figures, not a real business.</figcaption>
+      <figcaption id="example-cap" class="ln-mono">Sample figures, not a real business.</figcaption>
     </figure>
   </div>
 </section>
 
-<section class="band band-alt waitlist-band" id="waitlist" aria-labelledby="waitlist-title">
-  <div class="wrap-pub waitlist-wrap">
-    <p class="kicker">Early access</p>
-    <h2 id="waitlist-title" class="band-title">Join the waitlist</h2>
-    <p class="band-lead">Be first to try Solwise on your own books: messy spreadsheets in, clear answers out. One email when your place opens, nothing else.</p>
-    {% if waitlist == "joined" %}<p class="waitlist-note waitlist-ok" role="status">Thank you, you're on the list. We'll email you when your place opens.</p>
-    {% elif waitlist == "invalid" %}<p class="waitlist-note waitlist-bad" role="alert">That email address doesn't look right. Please check it and try again.</p>
-    {% elif waitlist == "later" %}<p class="waitlist-note waitlist-bad" role="alert">Too many sign-ups from here just now. Please try again in an hour.</p>{% endif %}
-    <form class="waitlist-form" method="post" action="{{ url_for('waitlist_join') }}">
-      <input type="hidden" name="csrf" value="{{ csrf_token }}">
-      <label class="sr-only" for="waitlist-email">Email address</label>
-      <input id="waitlist-email" type="email" name="email" required maxlength="254" autocomplete="email" placeholder="you@yourbusiness.com">
-      <div class="waitlist-trap" aria-hidden="true"><label for="waitlist-website">Leave empty</label><input id="waitlist-website" type="text" name="website" tabindex="-1" autocomplete="off"></div>
-      <button class="btn btn-hero" type="submit">Join the waitlist</button>
-    </form>
-    <p class="waitlist-fine">Your email is used only to invite you. See <a href="{{ url_for('privacy') }}">Privacy</a>.</p>
+<section class="ln-reads" aria-labelledby="reads-title">
+  <div class="wrap-pub ln-reads-grid">
+    <div class="ln-reads-head">
+      <p class="ln-mono ln-kicker"><span class="ln-tick" aria-hidden="true"></span>Where it adds value</p>
+      <h2 id="reads-title" class="ln-h2">Five files. <br>One plain answer each.</h2>
+      {{ photo('team-review', [640, 960, 1440], (3, 2), 'A team of colleagues of different ages reviewing work on a laptop.', '(min-width: 1024px) 30vw, 92vw', cls='ln-reads-photo') }}
+    </div>
+    <ol class="ln-reads-list">
+      <li><span class="ln-n ln-mono">(01)</span><div><h3>Profit and loss</h3><p>Revenue, margins and costs, year on year, with the working shown.</p></div></li>
+      <li><span class="ln-n ln-mono">(02)</span><div><h3>Sales exports</h3><p>Best months, best products and best customers, ranked from your orders.</p></div></li>
+      <li><span class="ln-n ln-mono">(03)</span><div><h3>Stock reports</h3><p>What's below reorder, what hasn't been counted, and what it's all worth.</p></div></li>
+      <li><span class="ln-n ln-mono">(04)</span><div><h3>Balance sheets</h3><p>What you own, what you owe, and how that moved.</p></div></li>
+      <li><span class="ln-n ln-mono">(05)</span><div><h3>Cash flow</h3><p>Where the money came from and where it went.</p></div></li>
+    </ol>
   </div>
 </section>
 
-<section class="band" aria-labelledby="honest-title">
+<section class="ln-honest" aria-labelledby="honest-title">
   <div class="wrap-pub pub-split">
     <div>
-      <p class="kicker">Honest by design</p>
-      <h2 id="honest-title" class="band-title">Every finding says how sure it is</h2>
-      <p class="band-lead">A missing figure is never treated as zero. When your file cannot answer a question, Solwise says so.</p>
+      <p class="ln-mono ln-kicker"><span class="ln-tick" aria-hidden="true"></span>Honest by design</p>
+      <h2 id="honest-title" class="ln-h2">Every finding says <mark class="ln-mark">how sure</mark> it is.</h2>
+      <p class="ln-lead">A missing figure is never treated as zero. When your file can't answer a question, Solwise says so, and tells you which file would.</p>
+      <dl class="ln-stats">
+        <div><dt class="ln-mono">Labels on every finding</dt><dd>4</dd></div>
+        <div><dt class="ln-mono">Bank logins needed</dt><dd>0</dd></div>
+      </dl>
     </div>
     {% include "_tiers.html" %}
   </div>
+</section>
+
+<section class="ln-cta" id="waitlist" aria-labelledby="waitlist-title">
+  <div class="wrap-pub ln-cta-grid">
+    <div>
+      <p class="ln-mono ln-kicker"><span class="ln-tick" aria-hidden="true"></span>Early access</p>
+      <h2 id="waitlist-title" class="ln-cta-title">Got a spreadsheet you've been avoiding?</h2>
+      <p class="ln-lead">Join the waitlist and be first to try Solwise on your own books: messy spreadsheets in, clear answers out. One email when your place opens, nothing else.</p>
+    </div>
+    <div class="ln-cta-form">
+      {% if waitlist == "joined" %}<p class="waitlist-note waitlist-ok" role="status">Thank you, you're on the list. We'll email you when your place opens.</p>
+      {% elif waitlist == "invalid" %}<p class="waitlist-note waitlist-bad" role="alert">That email address doesn't look right. Please check it and try again.</p>
+      {% elif waitlist == "later" %}<p class="waitlist-note waitlist-bad" role="alert">Too many sign-ups from here just now. Please try again in an hour.</p>{% endif %}
+      <form class="waitlist-form" method="post" action="{{ url_for('waitlist_join') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <label class="sr-only" for="waitlist-email">Email address</label>
+        <input id="waitlist-email" type="email" name="email" required maxlength="254" autocomplete="email" placeholder="you@yourbusiness.com">
+        <div class="waitlist-trap" aria-hidden="true"><label for="waitlist-website">Leave empty</label><input id="waitlist-website" type="text" name="website" tabindex="-1" autocomplete="off"></div>
+        <button class="btn ln-submit" type="submit">Join the waitlist <span aria-hidden="true">→</span></button>
+      </form>
+      <p class="waitlist-fine ln-mono">Your email is used only to invite you. See <a href="{{ url_for('privacy') }}">Privacy</a>.</p>
+    </div>
+  </div>
+  <p class="ln-wordmark" aria-hidden="true">solwise<span>.</span></p>
 </section>
 {% endblock %}
 
