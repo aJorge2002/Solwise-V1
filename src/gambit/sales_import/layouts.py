@@ -58,6 +58,12 @@ LAYOUTS: tuple[LayoutSpec, ...] = (
         "Taxes": F.TAX, "Discount Amount": F.DISCOUNT, "Financial Status": F.STATUS,
     }, {"Name", "Financial Status", "Created at", "Currency", "Subtotal", "Shipping", "Taxes", "Total",
         "Lineitem quantity", "Lineitem name", "Lineitem price"}),
+    # 2026-10-17: an order history report with Price, Tax and Shipping columns. Which of them Price includes is NOT stated by the
+    # file; the reader asks (non-blocking) and until it is answered the amount is the recorded order total, never "net sales".
+    _spec("order_history_price_tax_shipping", "Order history (Price, Tax, Shipping)", SalesKind.DETAIL, {
+        "Order ID": F.ORDER_ID, "Date": F.SALE_DATE, "Buyer": F.CUSTOMER_NAME, "Price": F.AMOUNT, "Tax": F.TAX,
+        "Shipping": F.SHIPPING, "Products": F.ITEM, "Quantity": F.QUANTITY, "Order status": F.STATUS,
+    }, {"Order ID", "Date", "Buyer", "Price", "Tax", "Shipping", "Products", "Order status"}),
     _spec("square_item_sales", "Square item sales", SalesKind.DETAIL, {
         "Date": F.SALE_DATE, "Category": F.ITEM_CATEGORY, "Item": F.ITEM, "Qty": F.QUANTITY,
         "Gross Sales": F.GROSS_AMOUNT, "Discounts": F.DISCOUNT, "Net Sales": F.AMOUNT, "Tax": F.TAX,
@@ -150,6 +156,10 @@ PLAIN_HEADINGS: Mapping[str, Field] = MappingProxyType({
     # "refund" and "refunded" alone are left out: they are often a yes/no marker, not money
     **dict.fromkeys(("refund amount", "refunded amount", "amount refunded", "refunds", "total refunds", "refund total"),
                     F.REFUND_AMOUNT),
+    **dict.fromkeys(("product cost", "item cost", "line cost", "cogs", "cost of goods", "cost of goods sold", "product costs"),
+                    F.PRODUCT_COST),   # what the goods cost the owner; a bare "cost" is left out (it could be a unit cost or a fee)
+    # shipping the buyer paid; "shipping cost" is left out (it is usually what the seller paid)
+    **dict.fromkeys(("shipping", "shipping amount", "shipping charged", "shipping paid"), F.SHIPPING),
     **dict.fromkeys(("status", "order status", "payment status", "financial status"), F.STATUS),
     **dict.fromkeys(("channel", "sales channel"), F.CHANNEL),
     **dict.fromkeys(("region", "location", "store", "branch"), F.LOCATION),

@@ -514,11 +514,12 @@ def _sales_block(sales: SalesContext | None, currency: str) -> tuple[dict[str, A
     rows: list[tuple[str, str, Decimal | int, str, str, str]] = []  # (id, label, value, kind, period, formula)
     o = sales.overview
     span = f"{day_words(sales.date_from)} to {day_words(sales.date_to)}"
+    sales_label = next((f.label for f in o.totals if f.figure_id == "net_sales"), "Net sales")
     for figure in o.totals:
-        if figure.figure_id in ("gross_sales", "refunds", "net_sales", "discounts"):
+        if figure.figure_id in ("gross_sales", "refunds", "net_sales", "discounts", "shipping", "recorded_order_total", "tax")                 and figure.value is not None:   # a figure the file does not provide is never sent (and never sent as zero)
             rows.append((f"sales:{figure.figure_id}", figure.label, figure.value, "money", span, figure.formula))
     for month in o.by_month:
-        rows.append((f"sales:month:{_clean(month.label)[:40]}", "Net sales", month.amount, "money",
+        rows.append((f"sales:month:{_clean(month.label)[:40]}", sales_label, month.amount, "money",
                      _month_key_words(month.label), "sum of amount on the rows in that month"))
     if o.repeat_customers is not None:
         f = o.repeat_customers
@@ -527,10 +528,10 @@ def _sales_block(sales: SalesContext | None, currency: str) -> tuple[dict[str, A
         f = o.no_customer_share
         rows.append((f"sales:{f.figure_id}", f.label, f.value, "share", span, f.formula))
     for rank, item in enumerate(o.top_items[:3], start=1):
-        rows.append((f"sales:item:{rank}", f"Net sales of your best-selling item, rank {rank}", item.amount, "money",
+        rows.append((f"sales:item:{rank}", f"{sales_label} of your best-selling item, rank {rank}", item.amount, "money",
                      span, "sum of amount on the rows for that item"))
     for rank, customer in enumerate(o.top_customers[:3], start=1):
-        rows.append((f"sales:customer:{rank}", f"Net sales from your top customer, rank {rank}", customer.amount, "money",
+        rows.append((f"sales:customer:{rank}", f"{sales_label} from your top customer, rank {rank}", customer.amount, "money",
                      span, "sum of amount on the rows for that customer"))
     out = []
     for position, (engine_id, label, value, kind, period, formula) in enumerate(rows, start=1):
@@ -552,7 +553,11 @@ def _sales_block(sales: SalesContext | None, currency: str) -> tuple[dict[str, A
         figure = {"id": engine_id, "label": label, "subject": "", "period": period, "value": display, "how": how,
                   "formula": formula}
         out.append((engine_id, kind, ref, figure, entry))
-    block = {"note": f"Totals from the owner's sales upload of {span}. Item and customer names are never included.",
+    caveats = [o.basis.note] if o.basis.note else []
+    if not any(f.figure_id == "refunds" and f.value is not None for f in o.totals):
+        caveats.append("This file has no refund data: refunds are not provided, which is not the same as zero.")
+    block = {"note": f"Totals from the owner's sales upload of {span}. Item and customer names are never included."
+                     + "".join(" " + c for c in caveats),
              "figures": [e for *_, e in out]}
     return block, out
 

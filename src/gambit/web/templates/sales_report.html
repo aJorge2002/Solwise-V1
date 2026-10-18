@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sales report &middot; Solwise</title>
+<style>
+  :root { color-scheme: light; --ink: #2b231d; --quiet: #6a5f54; --line: #e6dccd; --accent: #1f6246; --bg: #fffdf9; --soft: #f6f0e6; --clay: #b4532a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 52rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-size: 2rem; font-weight: 600; margin: 0 0 .25rem; } h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+  .quiet { color: var(--quiet); font-size: .9rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .75rem; list-style: none; padding: 0; margin: .75rem 0; }
+  .grid li { background: var(--soft); border: 1px solid var(--line); border-radius: .5rem; padding: .75rem; }
+  .grid .v { display: block; font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-size: 1.4rem; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; } th, td { text-align: right; padding: .4rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th:first-child, td:first-child { text-align: left; } thead th { font-weight: 600; color: var(--quiet); }
+  .tablewrap { overflow-x: auto; } .tag { display: inline-block; padding: .05rem .5rem; border-radius: 1rem; background: var(--soft); border: 1px solid var(--line); font-weight: 600; }
+  .note { background: var(--soft); border-left: 4px solid var(--clay); border-radius: 0 .5rem .5rem 0; padding: .5rem .75rem; margin: .75rem 0; }
+  ul.why { margin: .25rem 0 0; padding-left: 1.1rem; text-align: left; font-size: .85rem; } .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; color: var(--quiet); }
+  footer { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+  @media print { main { max-width: none; padding: 0; } h2 { break-after: avoid; } tr, li { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sales report</h1>
+  <p class="quiet">{{ upload.date_from }} to {{ upload.date_to }} &middot; made {{ generated }} &middot; amounts in {{ currency }}</p>
+  {% if basis.note %}<p class="note">{{ basis.note }}</p>{% endif %}
+
+  <h2>Totals</h2>
+  <ul class="grid">
+    {% for f in overview.totals %}<li><span class="quiet">{{ f.label }}</span><span class="v">{{ money(f.value) if f.value is not none else "Not provided" }}</span>
+      <span class="quiet">{{ f.formula }}</span></li>{% endfor %}
+    {% if overview.repeat_customers %}<li><span class="quiet">{{ overview.repeat_customers.label }}</span><span class="v">{{ overview.repeat_customers.value }}</span>
+      <span class="quiet">{{ overview.repeat_customers.formula }}</span></li>{% endif %}
+  </ul>
+
+  {% if changes %}
+  <h2>What changed in {{ changes.month }}</h2>
+  <p>{{ sales_label }}: <strong>{{ money(changes.total_now) }}</strong> in {{ changes.month }} against {{ money(changes.total_before) }} in {{ changes.before }}{% if changes.change_percent is not none %}, {{ 'up' if changes.change >= 0 else 'down' }} {{ changes.change_percent|abs }}%{% endif %}.
+    {% if changes.refunds_now is not none %} Refunds: {{ money(changes.refunds_now) }} now, {{ money(changes.refunds_before) }} before.{% endif %}
+    {% if changes.discounts_now is not none %} Discounts: {{ money(changes.discounts_now) }} now, {{ money(changes.discounts_before) }} before.{% endif %}</p>
+  {% if changes.rises %}<p><strong>Biggest rises:</strong> {% for m in changes.rises %}{{ m.name }} (+{{ money(m.change) }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {% if changes.falls %}<p><strong>Biggest falls:</strong> {% for m in changes.falls %}{{ m.name }} ({{ money(m.change) }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {% endif %}
+
+  {% if products.products %}
+  <h2>By product</h2>
+  {% for w in products.warnings %}<p class="note">{{ w }}</p>{% endfor %}
+  <div class="tablewrap"><table>
+    <thead><tr><th scope="col">Product</th><th scope="col">{{ sales_label }}</th><th scope="col">Refunds</th><th scope="col">Cost</th><th scope="col">Gross profit</th><th scope="col">Margin</th><th scope="col">Trend</th><th scope="col">What to do</th></tr></thead>
+    <tbody>{% for p in products.products %}<tr>
+      <th scope="row">{{ p.name }}</th><td>{{ money(p.net_sales) }}</td><td>{{ money(p.refunds) }}</td>
+      <td>{% if p.cost is not none %}{{ money(p.cost) }}{% if p.basis == 'estimated' %} (estimate){% elif p.basis == 'stock' %} (stock cost){% endif %}{% else %}n/a{% endif %}</td>
+      <td>{{ money(p.gross_profit) if p.gross_profit is not none else 'n/a' }}</td><td>{{ (p.margin * 100)|round(1) ~ '%' if p.margin is not none else 'n/a' }}</td>
+      <td>{{ {'up': 'Up', 'down': 'Down', 'flat': 'Flat'}.get(p.trend, 'n/a') }}</td>
+      <td><span class="tag">{{ {'grow': 'Grow', 'fix': 'Fix', 'monitor': 'Monitor', 'reduce': 'Reduce'}.get(p.action, 'Not enough data') }}</span>
+        <ul class="why">{% for r in p.reasons %}<li>{{ r }}</li>{% endfor %}{% for l in p.limits %}<li class="quiet">Limit: {{ l }}</li>{% endfor %}</ul></td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if products.reconciliation %}{% set r = products.reconciliation %}
+  <p class="quiet">Checked against your profit and loss for {{ r.months|join(', ') }}: sales file {{ money(r.sales_net) }}, profit and loss {{ money(r.pl_net) }} (difference {{ money(r.net_difference) }}).</p>{% endif %}
+  {% endif %}
+
+  {% if signals %}
+  <h2>Worth a look</h2>
+  <p class="quiet">Patterns in the numbers, not explanations.</p>
+  <ul>{% for s in signals %}<li>{{ s.text }} <span class="mono">({{ s.formula }}; rows {{ s.rows|join(', ') }})</span></li>{% endfor %}</ul>
+  {% endif %}
+
+  <footer class="quiet">
+    <p>Prepared by Solwise from the sales file you uploaded. Every figure is calculated from that file by fixed formulas; Solwise does not guess missing values. This is not an audit, and it does not say why a number moved. Customer names are not included.</p>
+  </footer>
+</main>
+</body>
+</html>

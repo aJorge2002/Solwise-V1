@@ -19,6 +19,7 @@ from typing import Any
 from gambit.crm_import.headers import find_header, norm, read_rows
 from gambit.crm_import.values import Amount, Day, read_amount, read_day
 
+UNIT_COST_CAP = 5000
 SYNONYMS = {
     "sku": ("sku", "item code", "product code", "part number", "part no", "stock code", "item no"),
     "description": ("description", "product", "product name", "item name", "item description"),
@@ -290,6 +291,10 @@ def analyze_stock(result: StockResult, today: date) -> dict[str, Any]:
         "unknown": unknown, "unread": list(result.unread), "columns": dict(result.columns), "notes": list(result.notes), "flags": flags,
         "list_cap": LIST_CAP,
     }
+    # Each SKU with one known, non-negative unit cost, for joining to sales (a conflicting SKU or a blank cost is left out, never guessed).
+    analysis["unit_costs"] = [
+        {"sku": l.sku, "description": l.description, "cost": _money(_num(l.cost))}
+        for l in effective if l.row not in in_group and _num(l.cost) is not None and _num(l.cost) >= 0][:UNIT_COST_CAP]
     analysis["findings"] = _findings(analysis)
     return analysis
 

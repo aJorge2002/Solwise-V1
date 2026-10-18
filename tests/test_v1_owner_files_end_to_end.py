@@ -67,7 +67,7 @@ def test_each_owner_statement_reaches_a_report_with_five_parts_glossary_and_owne
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})
     assert done.status_code == 302 and "/financials/reports/" in done.headers["Location"], text(done)[-600:]
     page = text(alice.get(done.headers["Location"]))
-    assert "Your financial report is ready" in page
+    assert "Calculated, not audited" in page or "Partial: some figures missing" in page
     cards = finding_cards(page, 'id="fin-findings-title"', "</ol>")
     assert cards
     for card in cards:

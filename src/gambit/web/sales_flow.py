@@ -151,7 +151,8 @@ def matching_json(result: Any, options: SalesOptions, currency: str = "USD") -> 
         "period": [d.isoformat() for d in options.period] if options.period else None,
         # refund slice (2026-10-14): only when used, so earlier matchings keep the same text
         **{k: v for k, v in (("refunded_sales", options.refunded_sales), ("refund_amounts", options.refund_amounts),
-                             ("blank_refunds_are_none", options.blank_refunds_are_none), ("exact_copies", options.exact_copies)) if v is not None},
+                             ("blank_refunds_are_none", options.blank_refunds_are_none), ("exact_copies", options.exact_copies),
+                             ("amount_basis", options.amount_basis)) if v is not None},
     }, sort_keys=True)
 
 
@@ -366,6 +367,8 @@ class SalesFlow:
                 changes["picks"] = MappingProxyType(picks)
             elif qid == "exact_copies":
                 changes["exact_copies"] = value
+            elif qid == "amount_basis":
+                changes["amount_basis"] = value
             elif qid == "placeholders":
                 changes["placeholders"] = (frozenset(p.casefold() for p in result.placeholders_found)
                                            if value == "yes" else frozenset())

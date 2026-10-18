@@ -99,7 +99,7 @@ def test_a_declining_business_gets_a_ranked_finding_with_exact_figures_and_sourc
     assert ("csv:row 2", "2023-01-01 to 2023-12-31", "100000.00") in rows  # the 2023 Sales line of the file
     assert any(period == "2024-01-01 to 2024-12-31" for _, period, _ in rows)  # and a 2024 line
     assert first["source"]["file_label"] == "Harbor books" and first["source"]["analysed_on"] == "2026-01-01"
-    assert d["financial"]["state"] == "ok" and d["financial"]["latest_period"] == "2024-01-01 to 2024-12-31"
+    assert d["financial"]["state"] == "ok" and d["financial"]["latest_period"] == "2024"
     assert [f["rule"] for f in d["findings"]] == ["revenue_decline", "margin_compression", "margin_compression",
                                                    "expenses_outpace_revenue", "expense_group_increase"]
 

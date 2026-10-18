@@ -3,7 +3,7 @@
 {% macro crumbs(report, trail, here) %}
 <nav class="crumbs" aria-label="You are here">
   <ol>
-    <li><a href="{{ url_for('workspace') }}">Home</a></li>
+    <li><a href="{{ url_for('workspace') }}">Overview</a></li>
     {% if report %}<li><a href="{{ url_for('financial_report', report_id=report.report_id) }}#report-actions">{{ report.business_label or 'Your report' }}</a></li>{% endif %}
     {% for label, href in trail %}<li><a href="{{ href }}">{{ label }}</a></li>{% endfor %}
     <li aria-current="page">{{ here }}</li>

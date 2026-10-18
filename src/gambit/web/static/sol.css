@@ -74,3 +74,16 @@
 @media (max-width: 520px) { .sol-panel { max-height: calc(100dvh - 7rem); } .site-footer, .pub-footer { padding-bottom: 6rem; } }
 /* On a phone, a check page, report or six-areas page is long and full of controls: Sol sits at the end of the page instead of floating over its controls */
 @media (max-width: 640px) { body:has(.check-page) .sol, body:has(.fin-page) .sol { position: static; justify-items: center; margin: var(--s5, 1.5rem) auto var(--s4, 1rem); } }
+
+/* 2026-10-18: unobtrusive helper: no unsolicited greeting, no bobbing, small, and it can be minimised to a tab */
+.sol-hello { display: none !important; }
+.sol-launcher { width: 3rem; height: 3rem; animation: none; box-shadow: 0 2px 10px rgba(20, 36, 61, .18); }
+.sol-launcher .sol-face-lg { width: 2.5rem; height: 2.5rem; }
+.sol-launcher:hover, .sol-launcher:focus-visible { transform: none; }
+.sol-min { position: absolute; left: -10px; top: -6px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border, #E2E8F0);
+  background: var(--surface, #fff); color: var(--text-muted, #526078); font-size: 14px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.sol-min::after { content: ""; position: absolute; inset: -11px; }   /* a 44px touch area around the small dot */
+.sol-restore { display: none; padding: 6px 12px; min-height: 36px; border-radius: 8px; border: 1px solid var(--border, #E2E8F0);
+  background: var(--surface, #fff); color: var(--text, #14243D); font: inherit; font-size: 13px; cursor: pointer; }
+.sol.is-min .sol-launcher, .sol.is-min .sol-min { display: none; }
+.sol.is-min .sol-restore { display: inline-flex; align-items: center; }

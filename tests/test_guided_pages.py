@@ -25,7 +25,7 @@ def test_my_files_and_reports_is_one_list_of_every_kind_and_has_no_second_upload
     client = env.signed_in("alice@test.co")
     save_all(env, client)
     page = text(client.get("/financials"))
-    assert "<h1>My files and reports</h1>" in page and "What this page is" in page
+    assert "<h1>Files &amp; reports</h1>" in page
     assert "Cash flow" in page and "Balance sheet" in page and "Harbor cash" in page
     assert 'action="/financials/upload"' not in page
     assert 'href="/workspace#upload"' in page and "Upload a file" in page
@@ -43,7 +43,7 @@ def test_a_file_that_waits_to_be_checked_is_on_that_list_with_a_way_back_to_it(t
     client = env.signed_in("alice@test.co")
     check = upload(env, client, "Solwise_03_Cash_Flow_With_Errors.csv")
     page = text(client.get("/financials"))
-    assert "Needs your attention" in page and check in page and "Finish checking" in page
+    assert "Needs review" in page and check in page and "Finish checking" in page
 
 
 def test_the_six_areas_page_explains_itself_and_points_home(tmp_path):
@@ -51,7 +51,7 @@ def test_the_six_areas_page_explains_itself_and_points_home(tmp_path):
     client = env.signed_in("alice@test.co")
     page = text(client.get("/dashboard"))
     assert "You&#39;re looking at" in page or "You're looking at" in page   # the tab callout replaces the "What this page is" box (2026-10-16)
-    assert '<li><a href="/workspace">Home</a></li>' in page.split('class="crumbs"', 1)[1]   # breadcrumb home (2026-10-15)
+    assert '<li><a href="/workspace">Overview</a></li>' in page.split('class="crumbs"', 1)[1]   # breadcrumb home (2026-10-15)
 
 
 def test_the_about_page_no_longer_says_it_is_not_deployed(tmp_path):

@@ -306,3 +306,33 @@ def test_an_unknown_layout_shows_its_real_headings_and_marks_contact_columns_bef
     # date list, and the page says so. The checks shown are those of the suggestion, which is not applied yet.
     assert "Suggested from the headings" in page
     assert "no heading names it" in page
+
+
+# ---------------------------------------------------------------- what a generic amount column (Price) means (2026-10-17)
+
+ORDER_HISTORY = (Path(__file__).parent / "fixtures" / "sales" / "order_history_price_tax_shipping.csv").read_bytes()
+
+
+def _overview_text(env, client, answers=None):
+    url = check_of(upload(env, client, ORDER_HISTORY, name="orders.csv"))
+    page = text(client.get(url))
+    if answers:
+        assert post(env, client, url + "/answers", answers).status_code == 302
+    sales_id = overview_id(post(env, client, url + "/analyse"))
+    return page, text(client.get(f"/sales/{sales_id}"))
+
+
+def test_an_order_history_asks_what_price_includes_but_still_opens_the_report(env, alice):
+    check_page, page = _overview_text(env, alice)
+    assert "include tax and shipping" in check_page and "optional" in check_page      # one question, not required
+    assert "Recorded order total" in page and "$6,343.46" in page and "Not provided" in page
+    assert "$388.88" in page and "$1,524.08" in page
+    assert "<strong>Net sales</strong>" not in page and "has not called it net sales" in page
+
+
+def test_saying_price_includes_tax_and_shipping_restates_every_figure(env, alice):
+    _check, page = _overview_text(env, alice, {"ans:amount_basis": "order_total"})
+    assert "Merchandise sales" in page and "$4,430.50" in page
+    assert "Recorded order total (tax and shipping included)" in page and "$6,343.46" in page
+    assert "$388.88" in page and "$1,524.08" in page and "Not provided" in page
+    assert "minus tax minus shipping" in page

@@ -81,10 +81,16 @@ def test_each_standard_column_is_matched_to_its_role(heading, role):
     assert read().columns[column(heading)] is role
 
 
-@pytest.mark.parametrize("heading", ["Month", "SKU", "Unit Cost ($)", "COGS ($)", "Payment Fees ($)", "Fulfillment Costs ($)",
+@pytest.mark.parametrize("heading", ["Month", "SKU", "Unit Cost ($)", "Payment Fees ($)", "Fulfillment Costs ($)",
                                      "Marketplace Fees ($)", "Contribution Profit ($)", "Discount Code"])
 def test_costs_profit_and_codes_are_never_read_as_sales(heading):
     assert column(heading) not in read().columns
+
+
+def test_cogs_is_read_as_the_product_cost_and_never_as_sales():
+    result = read()
+    assert result.columns[column("COGS ($)")] is F.PRODUCT_COST and F.AMOUNT in result.columns.values()
+    assert column("COGS ($)") != next(i for i, f in result.columns.items() if f is F.AMOUNT)
 
 
 def test_product_and_sku_stay_distinct_the_product_names_the_item():

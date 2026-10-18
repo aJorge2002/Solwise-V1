@@ -63,11 +63,12 @@ def bars(values: Sequence[Decimal]) -> list[int]:
     return [int((max(v, Decimal(0)) * 100 / top).to_integral_value()) for v in values]
 
 
-def sales_tile(*, net: Decimal, months: Sequence[tuple[str, Decimal]], currency: str, url: str) -> dict[str, Any]:
+def sales_tile(*, net: Decimal, months: Sequence[tuple[str, Decimal]], currency: str, url: str,
+               label: str = "Net sales") -> dict[str, Any]:
     with currency_context(currency):
         value = money_text(net)
     note = month_span(months[0][0], months[-1][0]) if months else "Your latest sales upload"
-    return {"kind": "sales", "label": "Net sales", "value": value, "note": note, "url": url,
+    return {"kind": "sales", "label": label, "value": value, "note": note, "url": url,
             "bars": bars([amount for _, amount in months][-12:]), "tone": ""}
 
 
@@ -116,9 +117,9 @@ def collect(owner_id: str, *, sales: Any, lines: Callable[[str, str], Any], over
         if uploads:
             u = uploads[0]
             o = overview(u, lines(owner_id, u.upload_id))
-            net = next(f.value for f in o.totals if f.figure_id == "net_sales")
-            tiles.append(sales_tile(net=net, months=[(r.label, r.amount) for r in o.by_month], currency=sales_currency(u),
-                                    url=link("sales_overview", sales_id=u.upload_id)))
+            lead = next(f for f in o.totals if f.figure_id == "net_sales")
+            tiles.append(sales_tile(net=lead.value, months=[(r.label, r.amount) for r in o.by_month], currency=sales_currency(u),
+                                    url=link("sales_overview", sales_id=u.upload_id), label=lead.label))
     except Exception:
         log.warning("Home glance: the latest sales upload could not be summarised")
     try:

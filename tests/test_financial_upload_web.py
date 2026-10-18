@@ -200,7 +200,7 @@ def test_a_valid_statement_is_analyzed_saved_and_shown_without_any_ai_unless_req
     response = env.upload(client)
     report_id = env.report_id(response)
     html = text(client.get(f"/financials/reports/{report_id}"))
-    for expected in ("Fictional Co", "$109,500.00", "$75,500.00", "$34,000.00", "$27,500.00", "25.11%", "+15.26% vs 2023-01-01 to 2023-12-31",
+    for expected in ("Fictional Co", "$109,500.00", "$75,500.00", "$34,000.00", "$27,500.00", "25.11%", "+15.26% vs 2023",
                      "Calculated from the file you supplied", "not audited", "Generate AI explanation", "Delete report and analysis"):
         assert expected in html, expected
     assert env.model.calls == [] and env.ledger_rows() == []  # no AI, no cost, without consent
@@ -217,7 +217,7 @@ def test_the_dashboard_shows_charts_a_table_alternative_findings_evidence_and_fo
     assert "of the file Solwise made from yours" in html and "csv:row" not in html and "Payroll" in html
     assert "Hypothesis to check" in html  # the engine's own hypothesis is labelled as one
     assert "not an accounting standard" in html  # the rule behind a pattern is disclosed
-    assert "Materials (cogs)" in html and "$45,000.00" in html  # the expense chart
+    assert "Materials" in html and "(cogs)" not in html and "$45,000.00" in html  # the expense chart, in the owner's words
     assert "View the chart as a table" in html
 
 

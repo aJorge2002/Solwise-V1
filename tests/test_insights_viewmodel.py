@@ -22,8 +22,8 @@ def dash(data, interpretation=None):
 def test_the_kpi_cards_show_the_latest_period_and_the_engines_own_change():
     d = dash(SAMPLE_CSV.read_bytes())
     cards = {c["label"]: c for c in d["kpis"]}
-    assert d["latest_period"] == "2024-01-01 to 2024-12-31"
-    assert cards["Net revenue"]["display"] == "$109,500.00" and cards["Net revenue"]["change"] == "+15.26% vs 2023-01-01 to 2023-12-31"
+    assert d["latest_period"] == "2024"   # 2026-10-18: in the owner's words
+    assert cards["Net revenue"]["display"] == "$109,500.00" and cards["Net revenue"]["change"] == "+15.26% vs 2023"
     assert cards["Total expenses (before tax)"]["display"] == "$75,500.00"
     assert cards["Operating profit"]["display"] == "$34,000.00" and cards["Net profit"]["display"] == "$27,500.00"
     assert cards["Net margin"]["display"] == "25.11%" and cards["Gross margin"]["display"] == "62.10%"
@@ -69,10 +69,10 @@ def test_every_chart_has_a_table_alternative_with_the_same_figures():
 def test_the_expense_chart_lists_groups_largest_first_with_share_and_proportional_bars():
     d = dash(DECLINING)
     groups = d["expense_chart"]["groups"]
-    assert [g["label"] for g in groups] == ["Materials (cogs)", "Payroll (opex)", "Marketing (opex)"]
+    assert [g["label"] for g in groups] == ["Materials", "Payroll", "Marketing"]   # 2026-10-18: no internal grouping tags
     assert groups[0]["display"] == "$45,000.00" and groups[0]["share"] == "52.94%" and groups[0]["percent_width"] == 100
     assert groups[1]["percent_width"] == 66 and groups[2]["percent_width"] == 22  # 30,000/45,000 and 10,000/45,000
-    assert d["expense_chart"]["period"] == "2024-01-01 to 2024-12-31"
+    assert d["expense_chart"]["period"] == "2024"
 
 
 def test_findings_are_ranked_patterns_first_then_hypotheses_then_calculations_then_facts():

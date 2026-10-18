@@ -1,15 +1,136 @@
 {% extends "base.html" %}
-{% block title %}Home &middot; Solwise{% endblock %}
+{% block title %}{% if home and not home.empty %}Overview{% else %}Home{% endif %} &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}">{% endblock %}
 
 {% block content %}
-{# 2026-10-16 MVP polish: a new account sees one thing (the drop zone); a returning one sees its business first (the
-   glance), then its files. Every figure comes from a saved report; nothing on this page is calculated here. #}
+{# 2026-10-18 redesign: the Overview answers what the numbers describe, what changed, what deserves attention, the evidence and
+   the next step. Every figure comes from a saved calculation (insights/owner_overview.py); nothing is calculated here. A new
+   account still sees one thing: the drop zone. #}
+{% if home and not home.empty and home.ov and home.ov.kind != 'empty' %}
+{% set ov = home.ov %}{% set data = home.data %}
+<div class="wrap ov">
+  {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
+  {% include "_upload_problem.html" %}
+
+  <header class="ov-head">
+    <div>
+      <h1>Your business, clearly.</h1>
+      <p>What your saved files show, with the source behind every figure.</p>
+      {% if ov.periods %}<p class="ov-periods">{{ ov.periods }}</p>{% endif %}
+    </div>
+    {% if data.reports|length > 1 or data.uploads|length > 1 or (data.reports and data.uploads) %}
+    <form class="ov-select" method="get" action="{{ url_for('workspace') }}" aria-label="Choose which files the overview uses">
+      <label class="sr-only" for="ov-report">Profit and loss</label>
+      <select id="ov-report" name="report">
+        {% for r in data.reports %}<option value="{{ r.report_id }}"{% if data.summary and r.report_id == data.summary.report_id %} selected{% endif %}>Profit and loss &middot; saved {{ r.created_at[:10] }}</option>{% endfor %}
+        <option value="none"{% if not data.summary %} selected{% endif %}>No profit and loss</option>
+      </select>
+      <label class="sr-only" for="ov-sales">Sales file</label>
+      <select id="ov-sales" name="sales">
+        {% for u in data.uploads %}<option value="{{ u.upload_id }}"{% if data.upload and u.upload_id == data.upload.upload_id %} selected{% endif %}>Sales &middot; {{ u.date_from.strftime('%b %Y') }} to {{ u.date_to.strftime('%b %Y') }}</option>{% endfor %}
+        <option value="none"{% if not data.upload %} selected{% endif %}>No sales file</option>
+      </select>
+      <button class="btn btn-secondary" type="submit">Show</button>
+    </form>
+    {% endif %}
+  </header>
+
+  {% for n in ov.notices %}
+  <section class="ov-notice" role="note" aria-label="{{ n.title }}">
+    <div><strong>{{ n.title }}</strong><p>{{ n.text }}</p></div>
+    <a class="plain-link" href="{{ n.url }}">{{ n.action }} &rarr;</a>
+  </section>
+  {% endfor %}
+
+  <div class="ov-metrics">
+    {% for m in ov.metrics %}
+    <section class="card ov-metric" aria-labelledby="ov-m-{{ loop.index }}">
+      <h2 id="ov-m-{{ loop.index }}">{{ m.name }}</h2>
+      {% if m.value is not none %}<p class="ov-value" style="margin:0">{{ m.value }}</p>
+      {% else %}<p class="ov-value is-missing" style="margin:0">Not available</p><p class="ov-meta" style="margin:0">{{ m.unavailable }}</p>{% endif %}
+      {% if m.comparison %}<p class="ov-change {{ m.direction }}" style="margin:0"><span aria-hidden="true">{{ {'up': '↑', 'down': '↓'}.get(m.direction, '→') }}</span><span class="sr-only">{{ {'up': 'Up', 'down': 'Down'}.get(m.direction, 'Unchanged') }}: </span>{{ m.comparison }}</p>
+      {% elif m.no_comparison and m.value is not none %}<p class="ov-meta" style="margin:0">{{ m.no_comparison }}</p>{% endif %}
+      <p class="ov-meta" style="margin:4px 0 0">{{ m.period }} &middot; {{ m.source }}</p>
+    </section>
+    {% endfor %}
+  </div>
+
+  {% if ov.priority %}{% set p = ov.priority %}
+  <section class="card ov-priority" aria-labelledby="ov-priority-title">
+    <div>
+      <p class="ov-label">{{ p.label }}</p>
+      <h2 id="ov-priority-title">{{ p.headline }}</h2>
+      <p style="margin:0">{{ p.why }}</p>
+      <div class="ov-actions">
+        <a class="btn" href="{{ p.url }}">{{ p.action }} <span aria-hidden="true">&rarr;</span></a>
+      </div>
+      <p class="ov-caution"><strong>What this does not show:</strong> {{ p.caution }}</p>
+    </div>
+    <details class="ov-evidence" id="ov-evidence">
+      <summary>See evidence</summary>
+      <dl>
+        <dt>Source</dt><dd>{{ p.evidence.source }}</dd>
+        <dt>Period</dt><dd>{{ p.evidence.period }}</dd>
+        <dt>How</dt><dd>{{ p.evidence.formula }}</dd>
+        {% for label, value in p.evidence.inputs %}<dt>{{ label }}</dt><dd class="num">{{ value }}</dd>{% endfor %}
+        <dt>Units</dt><dd>{{ p.evidence.units }}</dd>
+      </dl>
+      {% for l in p.evidence.limits %}<p class="ov-meta" style="margin:8px 0 0">{{ l }}</p>{% endfor %}
+    </details>
+  </section>
+  {% endif %}
+
+  <div class="ov-row">
+    {% if ov.chart %}{% set c = ov.chart %}
+    <section class="card ov-chart" aria-labelledby="ov-chart-h">
+      <div class="ov-chart-head"><div><h2 id="ov-chart-h">{{ c.title }}</h2><p class="ov-meta" style="margin:2px 0 0">{{ c.subtitle }}</p></div></div>
+      {{ home.chart }}
+      <ul class="ov-legend" aria-hidden="true">{% for name, _ in c.series %}<li><span style="background: var(--bar{{ '' if loop.first else '-2' }})"></span>{{ name }}</li>{% endfor %}</ul>
+      <details class="fin-table" style="margin-top:8px">
+        <summary>Show as a table</summary>
+        <div class="table-wrap"><table>
+          <caption class="sr-only">{{ c.title }} ({{ c.subtitle }})</caption>
+          <thead><tr><th scope="col">Period</th>{% for name, _ in c.series %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for cat in c.categories %}{% set i = loop.index0 %}<tr><th scope="row">{{ cat }}</th>{% for name, vals in c.series %}<td class="num">{{ money(vals[i], c.currency) if vals[i] is not none else 'Not available' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table></div>
+      </details>
+      <p class="ov-meta" style="margin:8px 0 0">Source: {{ c.source }} &middot; <a href="{{ c.source_url }}">Open the report</a></p>
+    </section>
+    {% endif %}
+
+    {% if ov.steps %}
+    <section class="card ov-steps" aria-labelledby="ov-steps-h">
+      <h2 id="ov-steps-h">Next steps</h2>
+      <ol>{% for s in ov.steps %}<li><span class="n" aria-hidden="true">{{ loop.index }}</span><div><strong>{{ s.title }}</strong><p>{{ s.why }}</p><a class="plain-link" href="{{ s.url }}">{{ s.action }} &rarr;</a></div></li>{% endfor %}</ol>
+    </section>
+    {% endif %}
+  </div>
+
+  <section class="card ov-reports" aria-labelledby="ov-reports-h">
+    <h2 id="ov-reports-h">Your reports</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Report</th><th scope="col">Reporting period</th><th scope="col" class="col-optional">Saved</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+      <tbody>{% for f in home.files[:6] %}<tr>
+        <td><strong>{{ f.kind }}</strong><br><span class="ov-meta">{{ f.title }}</span></td>
+        <td>{{ f.period or 'Not stated' }}</td>
+        <td class="col-optional">{{ f.when }}</td>
+        <td><span class="badge {{ 'badge-ok' if f.tone == 'good' else 'badge-warn' }}">{{ f.status }}</span></td>
+        <td><a class="plain-link" href="{{ f.url }}">{{ f.action }}</a></td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="ov-meta" style="margin:8px 0 0">The saved date is when you uploaded the file, not the period it covers. <a href="{{ url_for('financials') }}">All files and reports</a></p>
+  </section>
+
+  <div id="upload" class="home-upload">
+    {% with return_to="dashboard", business=None, compact=True, upload_title="Upload a file" %}{% include "_upload_card.html" %}{% endwith %}
+  </div>
+</div>
+
+{% else %}
 <section class="page-head home-head">
   <div class="wrap">
-    <p class="eyebrow">Home</p>
-    <h1>{% if home and not home.empty %}Welcome back{% else %}Welcome to Solwise{% endif %}</h1>
-    <p class="lead">{% if home and not home.empty %}Here is your business, from the files you gave Solwise.{% else %}Drop in a profit and loss, a sales export or a balance sheet. Solwise reads it, checks the arithmetic and shows you what it says.{% endif %}{% if not auto_save_on %} Solwise never saves a file until you have checked how it was read.{% endif %}</p>
+    <h1>{% if home and not home.empty %}Overview{% else %}Welcome to Solwise{% endif %}</h1>
+    <p class="lead">{% if home and home.pending %}A file is waiting: finish checking it and Solwise saves its report.{% elif home and not home.empty %}Your files are saved. Open one below.{% else %}Drop in a profit and loss, a sales export or a balance sheet. Solwise reads it, checks the arithmetic and shows you what your numbers say.{% endif %}{% if not auto_save_on %} Solwise never saves a file until you have checked how it was read.{% endif %}</p>
   </div>
 </section>
 
@@ -20,29 +141,12 @@
   {% if not auth_on or not home %}
   <div class="card signals"><p>Uploading needs sign-in, and accounts are not set up on this computer.</p></div>
   {% else %}
-
-  {% if home.glance %}
-  <section class="glance" aria-labelledby="glance-title">
-    <h2 id="glance-title" class="block-title">Your business at a glance</h2>
-    <div class="glance-grid">
-      {% for t in home.glance %}
-      <a class="glance-tile kind-{{ t.kind }}{% if t.tone %} tone-{{ t.tone }}{% endif %}" href="{{ t.url }}">
-        <span class="glance-label">{{ t.label }}</span>
-        <span class="glance-value">{{ t.value }}</span>
-        {% if t.bars %}<span class="glance-bars" aria-hidden="true">{% for h in t.bars %}<span style="--h: {{ [h, 4]|max }}%"></span>{% endfor %}</span>{% endif %}
-        <span class="glance-note">{{ t.note }}</span>
-      </a>
-      {% endfor %}
-    </div>
-  </section>
-  {% endif %}
-
-  {% if home.empty %}
   <section class="home-start" aria-labelledby="next-title">
     <div class="home-start-copy">
       <p class="home-next-label">Your next step</p>
       <h2 id="next-title">{{ home.next.title }}</h2>
       <p>{{ home.next.text }}</p>
+      {% if home.next.url != '#upload' %}<p><a class="btn" href="{{ home.next.url }}">{{ home.next.button }}</a></p>{% endif %}
       <ol class="home-how" aria-label="How it works">
         <li><span>1</span><div><strong>Drop a file</strong> straight from QuickBooks, Xero, Shopify, Square or a spreadsheet.</div></li>
         <li><span>2</span><div><strong>Solwise reads it</strong> and proves the columns against the file's own totals.</div></li>
@@ -53,72 +157,21 @@
       {% with return_to="dashboard", business=None %}{% include "_upload_card.html" %}{% endwith %}
     </div>
   </section>
-  {% else %}
-  <section class="home-next" aria-labelledby="next-title">
-    <div>
-      <p class="home-next-label">Your next step</p>
-      <h2 id="next-title">{{ home.next.title }}</h2>
-      <p>{{ home.next.text }}</p>
-    </div>
-    <a class="btn" href="{{ home.next.url }}">{{ home.next.button }}</a>
+  {% if home.files %}
+  <section class="card signals home-files" aria-labelledby="files-title">
+    <h2 id="files-title" class="block-title">Your files</h2>
+    <ul class="file-list">{% for f in home.files[:8] %}<li class="file-row tone-{{ f.tone }}"><div class="file-main"><strong class="file-title">{{ f.title }}</strong><span class="quiet">{{ f.kind }} &middot; {{ f.when }}</span></div>
+      <span class="badge {{ 'badge-ok' if f.tone == 'good' else 'badge-warn' }}">{{ f.status }}</span><a class="btn btn-secondary btn-small" href="{{ f.url }}">{{ f.action }}</a></li>{% endfor %}</ul>
   </section>
   {% endif %}
-
-  <div class="home-grid{% if home.empty %} is-empty{% endif %}">
-    <section class="card signals home-files" aria-labelledby="files-title">
-      <h2 id="files-title" class="block-title">Your files{% if home.files %} <span class="quiet">&middot; {{ home.files|length }}</span>{% endif %}</h2>
-      {% if home.files %}
-      <ul class="file-list">
-        {% for f in home.files[:8] %}
-        <li class="file-row tone-{{ f.tone }}">
-          <span class="file-badge" aria-hidden="true">{{ f.kind[:1] }}</span>
-          <div class="file-main"><strong class="file-title">{{ f.title }}</strong>
-            <span class="quiet">{{ f.kind }} &middot; {{ f.when }}{% if f.detail %} &middot; {{ f.detail }}{% endif %}</span></div>
-          <span class="status-pill {{ 'is-ok' if f.tone == 'good' else 'is-warn' }}">{{ f.status }}</span>
-          <a class="btn btn-secondary btn-small" href="{{ f.url }}">{{ f.action }}</a>
-        </li>{% endfor %}
-      </ul>
-      {% if home.files|length > 8 %}<p><a class="plain-link" href="{{ url_for('financials') }}">See all {{ home.files|length }} files and reports</a></p>{% endif %}
-      {% else %}
-      <p class="empty-state"><strong>Nothing here yet.</strong> When you upload a file it appears here, and you can come back to it any time.</p>
-      {% endif %}
-    </section>
-
-    {% if not home.empty %}
-    <div id="upload" class="home-upload">
-      {% with return_to="dashboard", business=None, compact=True, upload_title="Add more files" %}{% include "_upload_card.html" %}{% endwith %}
-    </div>
-    {% endif %}
-  </div>
-
-  {% set area_icons = {
-  "retention": '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
-  "revenue": '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
-  "marketing": '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
-  "efficiency": '<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
-  "demand": '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
-  "pricing": '<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/>'} %}
-<section aria-labelledby="areas-title">
-    <h2 id="areas-title" class="block-title">Your dashboard <span class="quiet">&middot; {{ home.ready_areas }} of 6 areas have something to show</span></h2>
-    <div class="area-tiles">
-      {% for a in home.areas %}
-      <a class="area-tile tone-{{ a.tone }} area-{{ a.key }}" href="{{ a.url }}">
-        <span class="area-top"><span class="area-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ area_icons[a.key]|safe }}</svg></span><span class="status-pill {{ 'is-ok' if a.status == 'Ready' else 'is-quiet' if a.status == 'Needs a file' else 'is-warn' }}">{{ a.status }}</span></span>
-        <strong>{{ a.name }}</strong>
-        <span class="quiet">{{ a.shows }}</span>
-        {% if a.more %}<span class="area-more">{{ a.more }}</span>{% endif %}
-      </a>{% endfor %}
-    </div>
-  </section>
-
   <section class="home-help" aria-labelledby="help-title">
     <h2 id="help-title" class="block-title">Not sure what to do?</h2>
     <ul class="help-links">
       <li><a class="plain-link" href="{{ url_for('accepted_files') }}">What files can I upload?</a><span class="quiet">The file types Solwise reads, with what each needs.</span></li>
       <li><a class="plain-link" href="{{ url_for('financials_template') }}">Download the profit and loss template</a><span class="quiet">Copy your numbers into it.</span></li>
-      <li><strong>Stuck on a file?</strong><span class="quiet">Open it from your list and press <strong>Ask for help</strong>: Solwise explains what is stopping it in plain words.</span></li>
     </ul>
   </section>
   {% endif %}
 </div>
+{% endif %}
 {% endblock %}

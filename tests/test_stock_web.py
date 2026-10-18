@@ -156,3 +156,31 @@ def test_the_privacy_page_and_accepted_files_page_describe_stock_reports(env):
     assert "stock report" in privacy and "notes" in privacy
     files = text(client.get("/files")).casefold()
     assert "stock report" in files and "supplier bills and stock reports" not in files
+
+
+def test_the_revenue_tab_costs_products_from_the_saved_stock_report(env):
+    client = env.signed_in("alice@test.co")
+    saved_report(env, client, b"SKU,Description,Qty on hand,Unit cost\nT-1,Tote,40,12.00\n", "stock.csv")
+    sales = (b"Date,Product,Quantity,Net Sales\n2024-01-05,Tote,2,80.00\n2024-01-20,Tote,2,80.00\n"
+             b"2024-02-03,Tote,2,80.00\n2024-02-18,Tote,2,80.00\n")
+    location = upload(env, client, sales, "sales.csv").headers["Location"]
+    assert location.startswith("/sales/"), location
+    page = text(client.get("/dashboard?tab=revenue"))
+    section = page.split("By product")[1]
+    assert "(stock cost)" in section and "$96.00" in section and "$224.00" in section   # 8 units x 12.00; 320 - 96
+    assert "matched a line in your stock report" in section
+
+
+def test_the_revenue_tab_says_what_changed_and_what_is_worth_a_look(env):
+    client = env.signed_in("alice@test.co")
+    rows = ["Date,Product,Quantity,Net Sales"]
+    for month, amount in ((1, "40.00"), (2, "70.00")):
+        for day in (3, 9, 15, 28):
+            rows.append(f"2024-{month:02d}-{day:02d},Tote,1,{amount}")
+    for month, amount in ((1, "100.00"), (2, "10.00")):
+        for day in (3, 9, 15, 29):
+            rows.append(f"2024-{month:02d}-{day:02d},Bottle,1,{amount}")
+    assert upload(env, client, ("\n".join(rows) + "\n").encode(), "sales.csv").headers["Location"].startswith("/sales/")
+    page = text(client.get("/dashboard?tab=revenue"))
+    assert "What changed in February 2024" in page and "January 2024" in page
+    assert "Biggest rises:" in page and "Tote" in page and "Biggest falls:" in page and "Bottle" in page

@@ -14,6 +14,13 @@ from decimal import Decimal
 from gambit.insights.glossary import terms_in
 from gambit.insights.patterns import Pattern, currency_context, money_text, percent_text, report_currency
 
+
+def _words(period: dict) -> str:
+    """A period in the owner's words ("2024", "June 2026"); the engine label otherwise (insights.chat.period_words, imported
+    lazily because chat imports this package's neighbours)."""
+    from gambit.insights.chat import period_words
+    return period_words(period)
+
 CHART_WIDTH = 420
 PLOT_HEIGHT = 200
 PLOT_TOP = 16
@@ -186,7 +193,7 @@ def _kpis(report, metrics, periods, latest) -> list[dict[str, object]]:
                 if pct is not None and pct["status"] == "ok":
                     value = Decimal(str(pct["value"]))
                     sign = "+" if value >= 0 else "-"
-                    card["change"] = f"{sign}{percent_text(abs(value))} vs {previous['label']}"
+                    card["change"] = f"{sign}{percent_text(abs(value))} vs {_words(previous)}"
         elif metric is not None:
             card["reason"] = str(metric.get("reason") or "This figure could not be calculated from the file.")
         else:
@@ -232,6 +239,12 @@ def _period_chart(metrics, periods) -> dict[str, object]:
             "table": {"header": header, "rows": rows}, "series": [(name, css) for _, name, css in SERIES]}
 
 
+def _plain_group(subject: object) -> str:
+    """'Marketing Expense (opex)' -> 'Marketing Expense': the engine's grouping tag is internal, not the owner's word."""
+    text = str(subject or "")
+    return text[: text.rindex(" (")] if text.endswith(")") and " (" in text else text
+
+
 def _expense_chart(metrics, latest) -> dict[str, object]:
     prefix = f"expense_category_total.v1:{latest['period_id']}:"
     groups = []
@@ -242,9 +255,9 @@ def _expense_chart(metrics, latest) -> dict[str, object]:
     groups.sort(key=lambda g: (-g[0], str(g[1]["subject"])))
     biggest = groups[0][0] if groups and groups[0][0] > 0 else 1
     return {
-        "period": latest["label"],
+        "period": _words(latest),
         "groups": [{
-            "label": metric["subject"], "display": _display(metric), "metric_id": metric["id"],
+            "label": _plain_group(metric["subject"]), "display": _display(metric), "metric_id": metric["id"],
             "share": _display(share) if share is not None and share["status"] == "ok" else "",
             "percent_width": max(0, min(100, minor * 100 // biggest)),
         } for minor, metric, share in groups],
@@ -356,7 +369,7 @@ def _build_dashboard(report: dict[str, object], patterns: list[Pattern], interpr
     if periods:
         latest = periods[-1]
         dashboard.update(
-            latest_period=latest["label"], kpis=_kpis(report, metrics, periods, latest),
+            latest_period=_words(latest), kpis=_kpis(report, metrics, periods, latest),
             period_chart=_period_chart(metrics, periods), expense_chart=_expense_chart(metrics, latest),
         )
 

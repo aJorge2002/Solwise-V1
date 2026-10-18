@@ -18,10 +18,9 @@ def saved_report(env, client) -> str:
 def test_the_report_names_both_ways_in_and_says_what_each_one_is(env, alice):
     rid = saved_report(env, alice)
     page = text(alice.get(f"/financials/reports/{rid}"))
-    paths = page.split('id="report-actions"', 1)[1].split("</ul>", 1)[0]
-    assert "What we found in this report" in paths and 'href="#fin-findings-title"' in paths
-    assert "Your dashboard" in paths and f'href="/dashboard?report={rid}"' in paths
-    assert "the figures and rows behind each one" in paths and "which file would answer the rest" in paths
+    paths = page.split('id="report-actions"', 1)[1].split("</p>", 1)[0]
+    assert "Explore this report" in paths and f'href="/dashboard?report={rid}"' in paths     # 2026-10-18: one labelled way in
+    assert "Ask about this report" in paths and 'id="fin-findings-title"' in page
     assert "See your six areas" not in page                                 # the old, unexplained label is gone
 
 
@@ -29,15 +28,15 @@ def test_six_areas_opened_from_a_report_leads_back_to_it(env, alice):
     rid = saved_report(env, alice)
     page = text(alice.get(f"/dashboard?report={rid}"))
     crumbs = page.split('class="crumbs"', 1)[1].split("</nav>", 1)[0]
-    assert '<a href="/workspace">Home</a>' in crumbs and f'/financials/reports/{rid}#report-actions' in crumbs
-    assert '<li aria-current="page">Dashboard</li>' in crumbs
+    assert '<a href="/workspace">Overview</a>' in crumbs and f'/financials/reports/{rid}#report-actions' in crumbs
+    assert '<li aria-current="page">Explore</li>' in crumbs
     assert re.search(rf'href="/financials/reports/{rid}#report-actions">&larr; Back to your report</a>', page)
 
 
 def test_six_areas_opened_from_the_sidebar_has_no_report_to_go_back_to(env, alice):
     saved_report(env, alice)
     page = text(alice.get("/dashboard"))
-    assert "Back to your report" not in page and '<a href="/workspace">Home</a>' in page
+    assert "Back to your report" not in page and '<a href="/workspace">Overview</a>' in page
 
 
 def test_another_owners_report_id_is_never_named_or_linked(env, alice):

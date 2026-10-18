@@ -76,7 +76,9 @@
       {% if result.lines %}
       <div><dt>Rows read</dt><dd>{{ result.counts.rows_read }}{% if result.counts.rows_left_out %} ({{ result.counts.rows_left_out }} left out, see Problems){% endif %}</dd></div>
       <div><dt>Dates</dt><dd>{{ result.counts.date_from }} to {{ result.counts.date_to }}</dd></div>
-      <div><dt>Net sales read</dt><dd>{{ money(result.counts.net_sales) }}</dd></div>
+      {% set asked = result.evidence.get("amount_basis") if result.evidence else none %}
+      {% set unsure = result.questions|selectattr("question_id", "equalto", "amount_basis")|list %}
+      <div><dt>{% if unsure %}Recorded order total read{% elif asked %}Merchandise sales read{% else %}Net sales read{% endif %}</dt><dd>{{ money(result.counts.net_sales) }}{% if unsure %} <span class="quiet">(not confirmed as net sales)</span>{% endif %}</dd></div>
       <div><dt>Customers and items</dt><dd>{{ result.counts.customers }} customer{{ "s" if result.counts.customers != 1 }}, {{ result.counts.items }} item{{ "s" if result.counts.items != 1 }}</dd></div>
       {% endif %}
       <div><dt>Held until</dt><dd>about {{ (held_until // 60) + 1 }} more minutes</dd></div>

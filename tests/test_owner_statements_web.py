@@ -55,7 +55,7 @@ def test_the_clean_statement_asks_two_questions_one_at_a_time_and_reaches_the_re
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})
     assert done.status_code == 302 and "/financials/reports/" in done.headers["Location"]
     report = text(alice.get(done.headers["Location"]))
-    assert "Your financial report is ready" in report and "$910,000.00" in report and "$1,060,000.00" in report
+    assert ("Calculated, not audited" in report or "Partial: some figures missing" in report) and "$910,000.00" in report and "$1,060,000.00" in report
 
 
 def test_the_messy_statement_is_cleaned_and_analysed_with_2025_limits_explained(env):
@@ -71,8 +71,8 @@ def test_the_messy_statement_is_cleaned_and_analysed_with_2025_limits_explained(
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})
     assert done.status_code == 302
     report = text(alice.get(done.headers["Location"]))
-    assert "Your financial report is ready" in report and "$150,000.00" in report  # 2024 operating profit
-    assert "Some figures could not be calculated" in report  # FY25 Software / Apps is blank: never treated as zero
+    assert ("Calculated, not audited" in report or "Partial: some figures missing" in report) and "$150,000.00" in report  # 2024 operating profit
+    assert "Some figures are not available" in report  # FY25 Software / Apps is blank: never treated as zero
 
 
 def test_a_genuine_mismatch_is_still_refused_and_explained_in_one_plain_sentence(env):
@@ -119,7 +119,7 @@ def test_the_monthly_coffee_table_reaches_a_report_with_one_tap(env, path):
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})
     assert done.status_code == 302, text(done)[-600:]
     report = text(alice.get(done.headers["Location"]))
-    assert "Your financial report is ready" in report and "12 months, January to December 2025" in report
+    assert ("Calculated, not audited" in report or "Partial: some figures missing" in report) and "12 months, January to December 2025" in report
     assert "$68,750.00" in report and "$16,620.00" in report  # December revenue and net profit, no false mismatch
 
 

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% set status_text = {'ready': 'Ready', 'partly': 'Partly', 'needs_file': 'Needs a file'} %}
-{% block title %}Dashboard &middot; Solwise{% endblock %}
+{% block title %}Explore &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='sol.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">{% endblock %}
 {% import "_glossary.html" as gl %}
 {% import "_crumbs.html" as nav %}
@@ -28,10 +28,10 @@
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    {{ nav.crumbs(chosen_report if chosen_report and chosen_report.report_id == report_arg else None, [], "Dashboard") }}
+    {{ nav.crumbs(chosen_report if chosen_report and chosen_report.report_id == report_arg else None, [], "Explore") }}
     {% if chosen_upload and sales_arg and sales_arg != 'none' and not (chosen_report and chosen_report.report_id == report_arg) %}<p class="crumbs-back"><a class="btn btn-secondary btn-small" href="{{ url_for('sales_overview', sales_id=chosen_upload.upload_id) }}">&larr; Back to your sales overview</a></p>{% endif %}
-    <p class="eyebrow">Your dashboard &middot; private to your account</p>
-    <h1>How your business is doing</h1>
+    <p class="eyebrow">Explore &middot; private to your account</p>
+    <h1>Explore your numbers</h1>
     <details class="dash-using">
       <summary>Using:
         {% if chosen_report %}your profit and loss ({{ (chosen_report.business_label if chosen_report.business_label != 'Unnamed business' else '') or 'saved ' ~ chosen_report.created_at[:10] }}){% else %}no profit and loss{% endif %}
@@ -74,33 +74,20 @@
   <p class="dash-guide" role="note"><span class="dash-arrow" aria-hidden="true">&darr;</span><span>{{ tab.guide }}</span></p>
 
   {% if tab.key == 'overview' %}
-    <div class="glance-grid dash-glance">
-      {% for t in tiles %}
-      {% if t.url %}<a class="glance-tile kind-{{ t.kind }}{% if t.tone %} tone-{{ t.tone }}{% endif %}" href="{{ t.url }}">{% else %}<div class="glance-tile kind-{{ t.kind }}">{% endif %}
-        <span class="glance-label">{{ t.label }}</span>
-        <span class="glance-value">{{ t.value }}</span>
-        {% if t.bars %}<span class="glance-bars" aria-hidden="true">{% for h in t.bars %}<span style="--h: {{ [h, 4]|max }}%"></span>{% endfor %}</span>{% endif %}
-        <span class="glance-note">{{ t.note }}</span>
-      {% if t.url %}</a>{% else %}</div>{% endif %}
-      {% endfor %}
-    </div>
-    {% if top %}
-    <section aria-labelledby="top-title">
-      <h2 id="top-title" class="block-title">Top finding</h2>
-      <ul class="fin-findings">{{ finding_card(top) }}</ul>
-    </section>
-    {% endif %}
-    {% if v.next_upload %}
-    <section class="card signals" aria-labelledby="next-title">
-      <h2 id="next-title" class="block-title">What to upload next</h2>
-      <p>{{ v.next_upload }}</p>
-      <p><a class="btn" href="{{ url_for('workspace') }}#upload">Upload a file</a></p>
-    </section>
-    {% endif %}
+    <p class="lead" style="margin:0 0 16px">Each area says what your files can honestly show, and what would show more.</p>
+    <ul class="ex-grid">
+      {% for a in availability %}
+      <li class="card ex-card">
+        <div class="ex-top"><h2>{{ a.title }}</h2><span class="badge {{ {'good': 'badge-ok', 'limited': 'badge-warn', 'missing': 'badge-muted'}[a.tone] }}">{{ a.status }}</span></div>
+        <p>{{ a.reason }}</p>
+        {% if a.next_step %}<p><strong>To see more:</strong> {{ a.next_step }}</p>{% endif %}
+        <p><a class="plain-link" href="{{ tab_url(area_tab[a.key]) }}">Open {{ a.title|lower }} &rarr;</a></p>
+      </li>{% endfor %}
+    </ul>
   {% else %}
     {% if area %}
     <section aria-labelledby="area-title">
-      <div class="fin-finding-head"><h2 id="area-title" class="block-title">{{ area.title }}</h2><span class="chip area-status">{{ status_text[area.status] }}</span></div>
+      <div class="fin-finding-head"><h2 id="area-title" class="block-title">{{ area.title }}</h2>{% set av = availability_by_area.get(area.key) %}{% if av %}<span class="badge {{ {'good': 'badge-ok', 'limited': 'badge-warn', 'missing': 'badge-muted'}[av.tone] }}">{{ av.status }}</span>{% endif %}</div>
       {% if area.status == 'needs_file' %}
         <div class="card dash-needs"><p><strong>Needs a file.</strong> {{ area.unlock }}</p>{% for c in area.cannot %}<p class="hint">{{ c }}</p>{% endfor %}
           <p><a class="btn" href="{{ url_for('workspace') }}#upload">Upload a file</a></p></div>
@@ -126,6 +113,45 @@
       {% if area_findings %}<ul class="fin-findings">{% for f in area_findings %}{{ finding_card(f) }}{% endfor %}</ul>{% endif %}
       {% if area.key in ('pricing', 'revenue') and v.has_sales %}<p><a class="btn btn-secondary btn-small" href="{{ url_for('areas_pricing', sales=sales_arg, report=report_arg or None) }}">See the full pricing analysis</a></p>{% endif %}
       {% if area.key == 'customer_retention' and v.has_sales %}<p><a class="btn btn-secondary btn-small" href="{{ url_for('areas_retention', sales=sales_arg, report=report_arg or None) }}">See the full retention analysis</a></p>{% endif %}
+    </section>
+    {% endif %}
+    {% if tab.key == 'revenue' and changes %}
+    <section aria-labelledby="changes-title">
+      <h2 id="changes-title" class="block-title">What changed in {{ changes.month }}</h2>
+      <p class="quiet">{{ changes.month }} against {{ changes.before }}, the last two complete months in your sales file.</p>
+      <div class="card"><p><strong>{{ sales_label }}: {{ fmt(changes.total_now) }}</strong> in {{ changes.month }} against {{ fmt(changes.total_before) }} in {{ changes.before }}{% if changes.change_percent is not none %}, {{ 'up' if changes.change >= 0 else 'down' }} {{ changes.change_percent|abs }}%{% endif %}.</p>
+        {% if changes.refunds_now is not none %}<p>Refunds: {{ fmt(changes.refunds_now) }} now, {{ fmt(changes.refunds_before) }} before.</p>{% endif %}
+        {% if changes.discounts_now is not none %}<p>Discounts: {{ fmt(changes.discounts_now) }} now, {{ fmt(changes.discounts_before) }} before.</p>{% endif %}
+        {% if changes.rises %}<p><strong>Biggest rises:</strong> {% for m in changes.rises %}{{ m.name }} (+{{ fmt(m.change) }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+        {% if changes.falls %}<p><strong>Biggest falls:</strong> {% for m in changes.falls %}{{ m.name }} ({{ fmt(m.change) }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}</div>
+    </section>
+    {% endif %}
+    {% if tab.key == 'revenue' and signals %}
+    <section aria-labelledby="signals-title">
+      <h2 id="signals-title" class="block-title">Worth a look</h2>
+      <p class="quiet">Patterns in the numbers, not explanations. Each shows how it was worked out.</p>
+      <ul class="fin-findings">{% for s in signals %}<li class="card fin-finding"><strong>{{ s.text }}</strong>
+        <details class="fin-evidence"><summary>How this was worked out</summary><p class="mono">{{ s.formula }}</p><p class="hint">Rows {{ s.rows|join(', ') }} of your sales file.</p></details></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+    {% if tab.key == 'revenue' and products and products.products %}
+    <section aria-labelledby="products-title">
+      <h2 id="products-title" class="block-title">By product</h2>
+      <p class="quiet">Each product's sales from your sales file{% if products.reconciliation %}, checked against your profit and loss for {{ products.reconciliation.months|join(', ') }}{% endif %}. A cost marked <em>estimate</em> is spread from your profit and loss; <em>stock cost</em> is the unit cost from your stock report times the units sold.</p>
+      {% for w in products.warnings %}<p class="hint dash-warning" role="note">{{ w }}</p>{% endfor %}
+      <div class="card tablewrap" role="region" aria-label="Sales and profit by product" tabindex="0"><table class="dash-table"><thead><tr><th scope="col">Product</th><th scope="col">{{ sales_label }}</th><th scope="col">Refunds</th><th scope="col">Discounts</th><th scope="col">Cost</th><th scope="col">Gross profit</th><th scope="col">Margin</th><th scope="col">Share of profit</th><th scope="col">Trend</th><th scope="col">What to do</th></tr></thead>
+        <tbody>{% for p in products.products %}<tr><th scope="row">{{ p.name }}</th><td>{{ products.money(p.net_sales) }}</td><td>{{ products.money(p.refunds) }}</td><td>{{ products.money(p.discounts) if p.discounts is not none else 'n/a' }}</td>
+          <td>{% if p.cost is not none %}{{ products.money(p.cost) }}{% if p.basis == 'estimated' %} <em>(estimate)</em>{% elif p.basis == 'stock' %} <em>(stock cost)</em>{% endif %}{% else %}n/a{% endif %}</td>
+          <td>{{ products.money(p.gross_profit) if p.gross_profit is not none else 'n/a' }}</td><td>{{ (p.margin * 100)|round(1) ~ '%' if p.margin is not none else 'n/a' }}</td>
+          <td>{{ (p.profit_share * 100)|round(1) ~ '%' if p.profit_share is not none else 'n/a' }}</td><td>{{ {'up': 'Up', 'down': 'Down', 'flat': 'Flat'}.get(p.trend, 'n/a') }}</td>
+          <td><span class="chip">{{ {'grow': 'Grow', 'fix': 'Fix', 'monitor': 'Monitor', 'reduce': 'Reduce'}.get(p.action, 'Not enough data') }}</span>
+            <details class="fin-evidence"><summary>Why</summary><ul class="plain-list">{% for r in p.reasons %}<li>{{ r }}</li>{% endfor %}{% for l in p.limits %}<li class="hint">Limit: {{ l }}</li>{% endfor %}</ul>
+              <p class="hint">From {{ p.rows_total }} row{{ '' if p.rows_total == 1 else 's' }} of your sales file{% if p.source_rows %}, for example row{{ '' if p.source_rows|length == 1 else 's' }} {{ p.source_rows|join(', ') }}{% endif %}.</p></details></td></tr>{% endfor %}</tbody></table></div>
+      {% if chosen_upload %}<p><a class="btn btn-secondary btn-small" href="{{ url_for('sales_report', sales_id=chosen_upload.upload_id, download=1) }}">Download the report</a> <a class="btn btn-secondary btn-small" href="{{ url_for('sales_products_csv', sales_id=chosen_upload.upload_id) }}">Download this table (CSV)</a></p>{% endif %}
+      {% if products.reconciliation %}{% set r = products.reconciliation %}<details class="fin-evidence"><summary>How this lines up with your profit and loss</summary>
+        <table class="dash-table"><thead><tr><th scope="col"></th><th scope="col">Sales file</th><th scope="col">Profit and loss</th><th scope="col">Difference</th></tr></thead><tbody>
+          <tr><th scope="row">{{ sales_label }}</th><td>{{ products.money(r.sales_net) }}</td><td>{{ products.money(r.pl_net) }}</td><td>{{ products.money(r.net_difference) }}</td></tr>
+          {% if r.sales_cost is not none and r.pl_cost is not none %}<tr><th scope="row">Cost of goods</th><td>{{ products.money(r.sales_cost) }}</td><td>{{ products.money(r.pl_cost) }}</td><td>{{ products.money(r.cost_difference) }}</td></tr>{% endif %}</tbody></table></details>{% endif %}
     </section>
     {% endif %}
     {% if tab.key == 'revenue' and crm %}

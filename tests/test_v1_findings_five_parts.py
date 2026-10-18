@@ -170,7 +170,7 @@ def test_the_report_page_shows_the_five_labelled_parts_on_every_finding(env):
 def test_areas_page_shows_impact_and_next_action_for_profit_and_loss_findings(env):
     alice = env.signed_in("alice@test.co")
     env.report_id(env.upload(alice, DECLINING))
-    html = text(alice.get("/dashboard"))
-    top = html.split('id="top-title"', 1)[1].split("</section>", 1)[0]
+    html = text(alice.get("/dashboard?tab=revenue"))   # 2026-10-18: findings live in their area's tab
+    top = html.split('<ul class="fin-findings">', 1)[1].split("</ul>", 1)[0]
     assert "<dt>Business impact</dt>" in top and "<dt>Next action</dt>" in top and "<dt>Uncertainty and limits</dt>" in top
     assert env.model.calls == []

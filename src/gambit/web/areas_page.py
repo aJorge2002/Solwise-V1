@@ -22,8 +22,14 @@ from gambit.web.owner_refs import saved_owner_refs
 from gambit.web.sales_flow import upload_currency
 from gambit.insights.patterns import money_text
 from gambit.insights.pricing import build_pricing
+from gambit.insights.changes import build_changes, build_signals
+from gambit.insights.availability import areas_availability
+from gambit.insights.products import build_products
+from gambit.insights.sales_basis import basis_of
 from gambit.insights.retention import build_retention
 
+AREA_TO_KEY = {"customer_retention": "retention", "revenue": "revenue", "marketing": "marketing",
+               "operational_efficiency": "efficiency", "demand_forecasting": "demand", "pricing": "pricing"}
 _ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
 log = logging.getLogger(__name__)
 
@@ -67,6 +73,19 @@ class OwnerData:
     view: Any
 
 
+def latest_stock_costs(documents: Callable[[], Any] | None, owner: str) -> list[dict[str, Any]]:
+    """Unit costs (SKU, description, cost) from the owner's newest saved stock report; none when there is none or it cannot be read."""
+    if documents is None:
+        return []
+    try:
+        newest = documents().list_reports(owner, "stock")
+        saved = documents().get(owner, newest[0]["doc_id"]) if newest else None
+        return list(((saved or {}).get("report", {}).get("analysis") or {}).get("unit_costs") or [])
+    except Exception as exc:   # the product table still shows without it (type only, never the content)
+        log.warning("Dashboard: the stock costs could not be read (%s)", type(exc).__name__)
+        return []
+
+
 def load_owner_data(owner: str, report_arg: str | None, sales_arg: str | None, *, books: Callable[[], Any],
                     sales_store: Callable[[], Any]) -> OwnerData:
     """The owner's saved reports and uploads, the ones picked (the latest by default, "none" for nothing, anything else that is not
@@ -90,9 +109,9 @@ def overview_tiles(data: OwnerData) -> list[dict[str, Any]]:
     if data.upload is not None:
         try:
             o = build_overview(data.upload, data.lines)
-            net = next(f.value for f in o.totals if f.figure_id == "net_sales")
-            tiles.append(home_glance.sales_tile(net=net, months=[(r.label, r.amount) for r in o.by_month],
-                                                currency=upload_currency(data.upload),
+            lead = next(f for f in o.totals if f.figure_id == "net_sales")
+            tiles.append(home_glance.sales_tile(net=lead.value, months=[(r.label, r.amount) for r in o.by_month],
+                                                currency=upload_currency(data.upload), label=lead.label,
                                                 url=url_for("sales_overview", sales_id=data.upload.upload_id)))
         except Exception as exc:
             log.warning("Dashboard: the sales tile could not be built (%s)", type(exc).__name__)
@@ -147,15 +166,34 @@ def register_areas_routes(app: Any, *, auth_on: Callable[[], bool], disabled_pag
         previous, following = dash.neighbours(tab)
         series = dash.revenue_series(data.report) if tab.key == "revenue" else []
         tiles = overview_tiles(data) if tab.key == "overview" else []
+        products, changes, signals = None, None, []
+        availability = areas_availability(report=data.report, lines=data.lines, upload=data.upload)
+        if tab.key == "revenue" and data.upload is not None and data.lines:
+            try:
+                products = build_products(data.lines, data.report, upload_currency(data.upload),
+                                          stock_costs=latest_stock_costs(documents, owner))
+            except Exception as exc:   # the rest of the tab still shows (type only, never the content)
+                log.warning("Dashboard: the product table could not be built (%s)", type(exc).__name__)
+        if tab.key == "revenue" and data.upload is not None and data.lines:
+            try:
+                changes, signals = build_changes(data.lines), build_signals(data.lines)
+            except Exception as exc:
+                log.warning("Dashboard: the month-on-month view could not be built (%s)", type(exc).__name__)
         html = render_template(
             "dashboard.html", page="dashboard", v=view, reports=data.reports, uploads=data.uploads, chosen_report=data.summary,
             chosen_upload=data.upload, report_arg=report_arg, sales_arg=sales_arg, tabs=dash.TABS, tab=tab, prev_tab=previous,
             next_tab=following, tab_url=tab_url, tiles=tiles,
-            words=dash.tab_glossary(view, tab, [x for t in tiles for x in (t["label"], t["note"])] + (["Net revenue"] if series else [])),
+            words=dash.tab_glossary(view, tab, [x for t in tiles for x in (t["label"], t["note"])] + (["Net revenue"] if series else []) + (["Gross profit", "Discounts", "Refunds"] if products and products.products else [])
+                          + (["Discounts"] if changes and changes.discounts_now is not None else [])
+                          + ([x for a in availability for x in (a.title, a.status, a.reason, a.next_step)] if tab.key == "overview" else [])
+                          + (["Refunds"] if changes and changes.refunds_now is not None else [])),
             top=view.all_findings[0] if view.all_findings else None,
             area=next((a for a in view.areas if a.key == tab.area_key), None),
             area_findings=[f for f in view.all_findings if f.area_key == tab.area_key],
-            series=series, chart=line_chart(series, title="Net revenue by period"),
+            series=series, products=products, changes=changes, signals=signals,
+            availability=availability, availability_by_area={area_key: next(x for x in availability if x.key == key) for area_key, key in AREA_TO_KEY.items()},
+            area_tab={"revenue": "revenue", "marketing": "marketing", "retention": "customers", "efficiency": "efficiency", "demand": "busy", "pricing": "pricing"},
+            fmt=lambda v: money_text(v, upload_currency(data.upload) if data.upload is not None else "USD"), sales_label=basis_of(data.upload).sales_label if data.upload is not None else "Net sales", chart=line_chart(series, title="Net revenue by period"),
             crm=latest_crm(documents, owner) if (tab.key == "revenue" and documents is not None) else [])
         response = make_response(html)
         response.headers["Cache-Control"] = "no-store"

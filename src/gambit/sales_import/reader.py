@@ -19,9 +19,11 @@ from gambit.sales_import.contracts import (
     DEFAULT_PLACEHOLDERS, FIELD_LABELS, Check, Counts, Field, ImportStatus, Problem, Question, SalesImportResult, SalesKind,
     SalesLimits, SalesLine, SalesOptions,
 )
-from gambit.sales_import.layouts import recognise as _recognise
+from gambit.sales_import.layouts import _plain_heading, recognise as _recognise
 from gambit.sales_import.values import read_date, read_money, read_month
 
+GENERIC_AMOUNT_HEADINGS = frozenset({"price", "amount", "total", "order total", "total amount", "order amount", "sale amount",
+                                    "sales amount", "sale total", "sales total", "total sales", "item total"})
 _VOID = frozenset({"void", "voided", "canceled", "cancelled", "deleted", "true"})
 _FAILED_PAYMENT = frozenset({"failed", "declined"})
 _REFUND = frozenset({"refund", "refunded", "return", "returned"})
@@ -208,6 +210,9 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
             del ambiguous[role]
     first_data = header_row or 0
     body = [grid.rows[i] for i in range(first_data, len(grid.rows))]
+    if not any(any(cell.strip() for cell in row) for row in body):   # headings (or nothing) and no row under them
+        return _refused("no_data_rows", "The file has no sales rows under its headings. Export it again with the dates you want "
+                                        "and upload it.")
     if len(body) > limits.max_data_rows:
         return _refused("too_many_rows", f"The file has more than {limits.max_data_rows:,} rows.")
 
@@ -251,6 +256,7 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     blank_rows, unreadable_rows, void_rows, failed_payment_rows, subtotal_rows, skipped_rows = [], [], [], [], [], []
     negative_rows, two_digit_rows, needs_order_rows, contact_name_rows = [], [], [], []
     positive_refund_rows: list[int] = []
+    bad_quantity_rows: list[int] = []
     # Refund slice (2026-10-14): a Refund amount column says how much of each sale was given back. The sale and the
     # refund then become two lines from the same source row, so each counts exactly once and both keep provenance.
     refund_column = Field.REFUND_AMOUNT in columns
@@ -260,6 +266,11 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     refund_too_big_rows, refund_status_rows, partial_refund_rows = [], [], []
     refunds_by_order: dict[tuple[str, Decimal], list[int]] = {}
     european = False
+    # 2026-10-17: a generic amount heading (Price, Amount, Total) beside a Shipping column does not say whether the amount
+    # includes tax and shipping. Until the owner says, the amount stays the recorded total and is never called net sales.
+    amount_in = headings[columns[Field.AMOUNT]] if Field.AMOUNT in columns and columns[Field.AMOUNT] < len(headings) else ""
+    amount_basis_open = Field.SHIPPING in columns and _plain_heading(amount_in) in GENERIC_AMOUNT_HEADINGS
+    convert = amount_basis_open and options.amount_basis == "order_total"
     placeholders = options.placeholders if options.placeholders is not None else DEFAULT_PLACEHOLDERS
     placeholders_found: set[str] = set()
     # A Discount column written as rates ("5%", 0.1) rather than money (2026-10-12): each row's discount becomes money,
@@ -409,6 +420,8 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
             m = read_money(_cell(row, columns, f))
             return m.value if m.kind == "number" else None
 
+        if Field.QUANTITY in columns and _cell(row, columns, Field.QUANTITY) and num(Field.QUANTITY) is None:
+            bad_quantity_rows.append(number)   # written but not a number ("one", "N/A"): ignored, and said so below
         discount = num(Field.DISCOUNT) if not discount_rate else _rate_discount(
             _cell(row, columns, Field.DISCOUNT), num(Field.QUANTITY), num(Field.UNIT_PRICE), whole_percent)
 
@@ -421,7 +434,14 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
             channel=_cell(row, columns, Field.CHANNEL) or None, location=_cell(row, columns, Field.LOCATION) or None,
         )
         details = dict(gross_amount=num(Field.GROSS_AMOUNT), discount=discount, tax=num(Field.TAX), tip=num(Field.TIP),
-                       quantity=num(Field.QUANTITY), unit_price=num(Field.UNIT_PRICE))
+                       quantity=num(Field.QUANTITY), unit_price=num(Field.UNIT_PRICE),
+                       product_cost=num(Field.PRODUCT_COST), shipping=num(Field.SHIPPING))
+        if convert and not refund:   # the recorded total includes tax and shipping: merchandise = total - tax - shipping
+            taken = (details["tax"] or Decimal(0)) + (details["shipping"] or Decimal(0))
+            details["order_total"] = sold[0] if sold is not None else amount
+            amount = amount - taken
+            if sold is not None:
+                sold = (sold[0] - taken, sold[1])
         if sold is None:
             lines.append(SalesLine(amount=amount, refund=refund, **common, **details))
         else:  # tax, tips and quantities stay on the sale line, so only the money given back is on the refund line
@@ -466,6 +486,20 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
                                   (("once", "The same sale exported twice: count it once"),
                                    ("each", "Separate sales that happen to match: count each one")),
                                   examples=tuple(f"row {n}" for n in copy_rows[:5])))
+    evidence: dict[str, Any] = {}
+    sale_lines = [l for l in lines if not l.refund and l.tax is not None and l.shipping is not None]
+    if amount_basis_open:
+        recorded = [(l.order_total if l.order_total is not None else l.amount) for l in sale_lines]
+        whole = sum(1 for l, total in zip(sale_lines, recorded) if (total - l.tax - l.shipping) % 1 == 0)
+        evidence["amount_basis"] = {"asked": True, "whole_dollar_after_removing_tax_and_shipping": whole, "of": len(sale_lines)}
+        if options.amount_basis is None and sale_lines:
+            questions.append(Question(
+                "amount_basis", f"Does the {amount_in.strip()} column include tax and shipping? In {whole} of {len(sale_lines)} orders, "
+                f"{amount_in.strip()} minus Tax minus Shipping is a whole-dollar amount, which suggests it does, but the file does not "
+                "say. Until you answer, Solwise shows the recorded order total and does not call it net sales.",
+                (("order_total", f"Yes, {amount_in.strip()} includes tax and shipping"),
+                 ("merchandise", f"No, {amount_in.strip()} is the goods only; tax and shipping are on top")), blocking=False))
+    evidence["refunds_provided"] = bool(Field.REFUND_AMOUNT in columns or Field.REFUND in columns or any(l.refund for l in lines))
     if placeholders_found and options.placeholders is None:
         questions.append(Question("placeholders", "These names look like placeholders, not customers. Count them as "
                                   "\"no customer\"?", (("yes", "Yes"), ("no", "No, they are real customers")),
@@ -503,6 +537,12 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     if blank_refund_rows and options.blank_refunds_are_none is False:
         problems.append(Problem("blank_refund_left_out", f"{len(blank_refund_rows)} rows with no refund amount were "
                                 "left out, as you chose.", show(blank_refund_rows)))
+    if bad_quantity_rows:
+        one = len(bad_quantity_rows) == 1
+        problems.append(Problem("unreadable_quantity", f"{len(bad_quantity_rows)} row{'' if one else 's'} {'has' if one else 'have'} a "
+                                "quantity that is not a number, so the quantity was ignored on "
+                                f"{'that row' if one else 'those rows'}. The sale amount was still counted.",
+                                tuple(bad_quantity_rows[:50])))
     if copy_rows and options.exact_copies == "once":
         problems.append(Problem("exact_copies_left_out", f"{len(copy_rows)} rows that copy an earlier row exactly were "
                                 "counted once, as you chose.", show(copy_rows)))
@@ -584,5 +624,5 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         header_row=header_row, columns=MappingProxyType(dict(by_column)), headings=tuple(headings),
         contact_columns=contacts, lines=tuple(lines), problems=tuple(problems), questions=tuple(questions),
         checks=tuple(checks), hard_to_read=tuple(hard), counts=counts,
-        placeholders_found=tuple(sorted(placeholders_found)),
+        placeholders_found=tuple(sorted(placeholders_found)), evidence=evidence,
     )

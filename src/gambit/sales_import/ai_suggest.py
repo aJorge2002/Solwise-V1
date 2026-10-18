@@ -46,6 +46,8 @@ FIELD_MEANINGS = {
     "order_id": "order, receipt or transaction number",
     "channel": "how or where it was sold (dine in, online, payment type)",
     "location": "store or branch",
+    "shipping": "shipping the buyer paid on the order (a charge to the buyer), never a shipping cost the seller paid",
+    "product_cost": "what the goods on this row cost the seller (product or unit cost for the whole row), never a shipping or card fee",
 }
 SYSTEM = (
     "You help read a business's sales export. You see only its shape: the heading row's text, the type of each cell in "

@@ -37,8 +37,7 @@ def analyse(env, client, data=SAMPLE, label="Sample Bakery"):
 def test_the_upload_card_is_the_first_thing_on_the_dashboard(env, alice):
     body = main_of(text(alice.get("/workspace")))
     assert "<h1>Welcome to Solwise</h1>" in body
-    assert body.index("Your next step") < body.index("Upload a file")
-    assert body.index("Your next step") < body.index("Your files") < body.index("Your dashboard")
+    assert body.index("Your next step") < body.index("Upload a file")   # 2026-10-18: a new account sees one thing, the drop zone
     form = body.split('action="/financials/upload"', 1)[1].split("</form>", 1)[0]
     assert 'name="return_to" value="dashboard"' in form and "Upload and check" in form
     assert "held for up to 15 minutes while you check it, then deleted" in form
@@ -46,7 +45,7 @@ def test_the_upload_card_is_the_first_thing_on_the_dashboard(env, alice):
 
 def test_no_files_yet_says_what_to_do_not_just_that_it_is_empty(env, alice):
     body = text(alice.get("/workspace"))
-    assert "Upload your first file" in body and "Nothing here yet." in body and "Needs a file" in body
+    assert "Upload your first file" in body and "Drop your files here" in body
 
 
 def test_saved_analyses_are_listed_newest_first_with_a_readable_name_and_the_last_name_is_prefilled(env, alice):
@@ -55,7 +54,7 @@ def test_saved_analyses_are_listed_newest_first_with_a_readable_name_and_the_las
         changed = "\n".join(rows[:-1] + [rows[-1].replace("0.00", f"{n}.00", 1)]) + "\n"
         assert analyse(env, alice, changed.encode(), label=f"Bakery {n}").status_code == 302
     body = text(alice.get("/workspace"))
-    listed = body.split("Your files", 1)[1].split("Your dashboard", 1)[0]
+    listed = body.split('id="ov-reports-h"', 1)[1].split("</section>", 1)[0]   # 2026-10-18: the Overview's report list
     assert len(re.findall(r'href="/financials/reports/', listed)) == 6 and all(f"Bakery {n}" in listed for n in range(6))
     assert re.search(r'name="business_label"[^>]*value="Bakery \d"', body)
 
@@ -63,7 +62,7 @@ def test_saved_analyses_are_listed_newest_first_with_a_readable_name_and_the_las
 def test_a_file_waiting_to_be_checked_is_the_next_step_on_home(env, alice):
     upload(env, alice, SAMPLE, label="Waiting Cafe", units="1")
     body = text(alice.get("/workspace"))
-    assert "Finish checking" in body and "Needs your attention" in body and "Continue" in body
+    assert "Finish checking" in body and "Needs review" in body and "Continue" in body
 
 
 def test_a_refused_upload_is_explained_on_the_dashboard_and_nothing_is_held(env, alice):

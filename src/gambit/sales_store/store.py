@@ -22,8 +22,11 @@ from gambit.db.connection import connect, default_db_path, resolve_db_path
 from gambit.sales_import.contracts import SalesKind, SalesLine
 
 SALES_DB_PATH_ENV_VAR = "GAMBIT_SALES_DB_PATH"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 3   # 2: sales_lines.product_cost; 3: sales_lines.shipping and order_total
 MAX_UPLOADS_PER_OWNER = 50
+_UPGRADE_1_TO_2 = "ALTER TABLE sales_lines ADD COLUMN product_cost TEXT; PRAGMA user_version = 2;"
+_UPGRADE_2_TO_3 = ("ALTER TABLE sales_lines ADD COLUMN shipping TEXT; ALTER TABLE sales_lines ADD COLUMN order_total TEXT; "
+                   "PRAGMA user_version = 3;")
 _SCHEMA = Path(__file__).with_name("schema_v1.sql").read_text(encoding="utf-8")
 
 
@@ -74,6 +77,9 @@ class StoredLine:
     location: str | None
     customer_code: int | None
     customer_name: str | None
+    product_cost: Decimal | None = None
+    shipping: Decimal | None = None
+    order_total: Decimal | None = None
 
 
 def _d(text: str | None) -> Decimal | None:
@@ -104,7 +110,10 @@ class SalesStore:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             tables = conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'").fetchone()[0]
             if version == 0 and tables == 0:
-                conn.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + "\nCOMMIT;")
+                conn.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + "\n" + _UPGRADE_1_TO_2 + "\n" + _UPGRADE_2_TO_3 + "\nCOMMIT;")
+            elif version in (1, 2):   # in place: saved lines stay as they were, the new columns start empty
+                steps = (_UPGRADE_1_TO_2, _UPGRADE_2_TO_3) if version == 1 else (_UPGRADE_2_TO_3,)
+                conn.executescript("BEGIN IMMEDIATE;\n" + "\n".join(steps) + "\nCOMMIT;")
             elif version != SCHEMA_VERSION:
                 raise SalesStoreError(f"This file is not a Solwise sales database (version {version}). It was not changed.")
 
@@ -159,13 +168,14 @@ class SalesStore:
                     conn.execute(
                         "INSERT INTO sales_lines (upload_id, line_no, source_row, sale_date, period_start, period_end, "
                         "amount, gross_amount, discount, tax, tip, refund, quantity, unit_price, item, item_category, "
-                        "order_id, channel, location, customer_id) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "order_id, channel, location, customer_id, product_cost, shipping, order_total) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (upload_id, number, l.source_row,
                          *(d.isoformat() if d else None for d in (l.sale_date, l.period_start, l.period_end)),
                          decimal_text(l.amount), *(_text(v) for v in (l.gross_amount, l.discount, l.tax, l.tip)),
                          int(l.refund), _text(l.quantity), _text(l.unit_price),
-                         l.item, l.item_category, l.order_id, l.channel, l.location, customer))
+                         l.item, l.item_category, l.order_id, l.channel, l.location, customer, _text(l.product_cost),
+                         _text(l.shipping), _text(l.order_total)))
                 # The earlier upload goes after the new lines are in, so a returning customer keeps their code.
                 if replace_upload_id:
                     self._delete(conn, owner_id, replace_upload_id)
@@ -212,7 +222,8 @@ class SalesStore:
         return [StoredLine(r["source_row"], Decimal(r["amount"]), _day(r["sale_date"]), _day(r["period_start"]),
                            _day(r["period_end"]), _d(r["gross_amount"]), _d(r["discount"]), _d(r["tax"]), _d(r["tip"]),
                            bool(r["refund"]), _d(r["quantity"]), _d(r["unit_price"]), r["item"], r["item_category"],
-                           r["order_id"], r["channel"], r["location"], r["code"], r["display_name"]) for r in rows]
+                           r["order_id"], r["channel"], r["location"], r["code"], r["display_name"], _d(r["product_cost"]), _d(r["shipping"]), _d(r["order_total"]))
+                for r in rows]
 
     @staticmethod
     def _delete(conn: sqlite3.Connection, owner_id: str, upload_id: str) -> bool:

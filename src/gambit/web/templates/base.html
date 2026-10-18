@@ -5,6 +5,7 @@
   <title>{% block title %}Solwise{% endblock %}</title>
   <meta name="description" content="Understand a business from public information: what its filings say, what changed, and what still needs evidence.">
   {% block head_extra %}{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body{% if mode == 'demo' %} class="is-demo"{% endif %}>
   <a class="skip" href="#main">Skip to content</a>
@@ -29,15 +30,15 @@
       </div>
 
       <nav class="nav" aria-label="Main">
+        {% if auth_on %}
+        <a class="nav-cta" href="{{ url_for('workspace') }}#upload"><svg class="icon"><use href="#i-arrow"/></svg><span class="nav-label">Upload a file</span></a>
+        <a href="{{ url_for('workspace') }}"{% if page == 'workspace' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Overview</span></a>
+        <a href="{{ url_for('dashboard') }}"{% if page in ('dashboard', 'areas') %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-areas"/></svg><span class="nav-label">Explore</span></a>
+        <a href="{{ url_for('financials') }}"{% if page == 'financials' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-data"/></svg><span class="nav-label">Files &amp; reports</span></a>
+        {% else %}
         <a href="{{ mode_url('workspace') }}"{% if page == 'workspace' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Home</span></a>
-        <p class="nav-group" aria-hidden="true">Your business</p>
-        {% if auth_on %}<a href="{{ url_for('financials') }}"{% if page == 'financials' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-data"/></svg><span class="nav-label">My files and reports</span></a>
-        <a href="{{ url_for('dashboard') }}"{% if page in ('dashboard', 'areas') %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-areas"/></svg><span class="nav-label">Dashboard</span></a>{% endif %}
         {% if not search_paused %}<a href="{{ mode_url('explore') }}"{% if page == 'discover' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-explore"/></svg><span class="nav-label">Find your business</span></a>{% endif %}
-        <p class="nav-group" aria-hidden="true">Help</p>
-        <a href="{{ url_for('help_page') }}"{% if page == 'help' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-data"/></svg><span class="nav-label">Help &amp; FAQ</span></a>
-        {% if auth_on %}<a href="{{ url_for('accepted_files') }}"{% if page == 'files' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-data"/></svg><span class="nav-label">What can I upload?</span></a>{% endif %}
-        <a href="{{ mode_url('about') }}"{% if page == 'about' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-data"/></svg><span class="nav-label">Data &amp; attribution</span></a>
+        {% endif %}
       </nav>
 
       <div class="side-foot">
@@ -46,12 +47,11 @@
           <button type="button" data-theme-choice="light" aria-pressed="false" aria-label="Light theme"><svg class="icon"><use href="#i-sun"/></svg></button>
           <button type="button" data-theme-choice="dark" aria-pressed="false" aria-label="Dark theme"><svg class="icon"><use href="#i-moon"/></svg></button>
         </div>
-        {% if auth_on %}
-        <nav class="nav nav-account" aria-label="Account">
-          {% if nav_user %}<a href="{{ url_for('account') }}"{% if page == 'account' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-user"/></svg><span class="nav-label">Account</span></a>
+        <nav class="nav nav-account" aria-label="Help and account">
+          <a href="{{ url_for('help_page') }}"{% if page in ('help', 'files', 'about') %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-question"/></svg><span class="nav-label">Help</span></a>
+          {% if not auth_on %}{% elif nav_user %}<a href="{{ url_for('account') }}"{% if page == 'account' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-user"/></svg><span class="nav-label">Account</span></a>
           {% else %}<a href="{{ url_for('login') }}"{% if page == 'account' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-login"/></svg><span class="nav-label">Log in</span></a>{% endif %}
         </nav>
-        {% endif %}
       </div>
     </aside>
     <div class="scrim" data-nav-close hidden></div>
@@ -84,7 +84,7 @@
             Business data &copy; <a href="{{ copyright_url }}" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>,
             available under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">Open Database License</a>.
           </p>
-          <p class="foot-links"><a href="{{ url_for('home') }}">Solwise home</a> &middot; <a href="{{ url_for('privacy') }}">Privacy</a></p>
+          <p class="foot-links"><a href="{{ url_for('home') }}">Solwise home</a> &middot; <a href="{{ url_for('privacy') }}">Privacy</a>{% if auth_on %} &middot; <a href="{{ url_for('accepted_files') }}">What you can upload</a>{% endif %} &middot; <a href="{{ mode_url('about') }}">Data &amp; attribution</a>{% if auth_on and not search_paused %} &middot; <a href="{{ mode_url('explore') }}">Find a business</a>{% endif %}</p>
         </div>
       </footer>
     </div>

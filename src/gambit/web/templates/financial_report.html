@@ -14,57 +14,55 @@
 {% block content %}
 <section class="page-head report-head">
   <div class="wrap">
-    <p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a> &middot; <a class="plain-link" href="{{ url_for('workspace') }}#upload">Upload a newer statement</a></p>
-    <p class="eyebrow">Financial analysis &middot; private to your account &middot; {{ status_text.get(d.status, d.status) }}</p>
-    <h1>{{ d.business_label if d.business_label != 'Unnamed business' else 'Profit and loss' }}</h1>
-    <p class="lead">{% if d.span %}{{ d.span[:1]|upper }}{{ d.span[1:] }}. {% endif %}The latest period is {{ d.latest_period or 'not available' }}.</p>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('workspace') }}">Overview</a> <span aria-hidden="true">/</span> <a href="{{ url_for('financials') }}">Files &amp; reports</a> <span aria-hidden="true">/</span> <span aria-current="page">Profit and loss</span></nav>
+    <h1>{{ 'Profit and loss' if d.business_label in ('Unnamed business', '', None) else 'Profit and loss · ' ~ d.business_label }}</h1>
+    <p class="lead">{% if d.span %}{{ d.span[:1]|upper }}{{ d.span[1:] }}{% else %}Reporting period not available{% endif %} &middot; Source: the profit and loss you uploaded &middot;
+      <span class="badge {{ 'badge-ok' if d.status == 'complete' else 'badge-warn' }}">{{ 'Calculated, not audited' if d.status == 'complete' else 'Partial: some figures missing' }}</span></p>
+    <p class="report-actions" id="report-actions">
+      <a class="btn" href="#chat" data-dialog-open="ask-dialog">Ask about this report</a>
+      <a class="btn btn-secondary" href="{{ url_for('dashboard', report=report_id) }}">Explore this report</a>
+      <a class="btn btn-secondary" href="{{ url_for('workspace') }}#upload">Upload a newer statement</a>
+    </p>
   </div>
 </section>
 
 <div class="wrap fin-page report-page">
-  {% include "_read_strip.html" %}
   {% if business %}<p class="quiet"><a class="plain-link" href="{{ url_for('financials', business_id=business.business_id) }}">&larr; Financial analyses for {{ business.name }}</a> &middot; <a class="plain-link" href="{{ url_for('research_view', business_id=business.business_id) }}">Research page</a> &middot; <a class="plain-link" href="{{ url_for('business_diagnosis', business_id=business.business_id) }}">Business diagnosis</a></p>{% endif %}
   {% if notice and notice.kind == 'info' %}<div class="alert alert-ok" role="status"><div>{{ notice.message }}</div></div>{% endif %}
+  {% if read_strip and read_strip.confirm %}{% include "_read_strip.html" %}{% endif %}
 
-  {# 2026-10-16 MVP polish: the figures first; what the report is and where to go next right under them #}
+  {% set primary = ['Net revenue', 'Net profit', 'Gross margin'] %}
   <section aria-labelledby="fin-kpi-title">
     <h2 id="fin-kpi-title" class="block-title">Summary <span class="quiet">{{ d.latest_period }}</span></h2>
-    <div class="kpi-strip fin-kpis">
-      {% for card in d.kpis %}
-      <div class="kpi">
-        <div class="kpi-label">{{ gl.term(card.label) }}</div>
-        {% if card.available %}<div class="kpi-value">{{ card.display }}</div>{% if card.change %}<span class="kpi-sub">{{ card.change }}</span>{% endif %}
-        {% else %}<div class="kpi-missing">Not available</div><span class="kpi-sub">{{ card.reason }}</span>{% endif %}
-      </div>
-      {% endfor %}
+    <div class="ov-metrics">
+      {% for label in primary %}{% set card = d.kpis|selectattr('label', 'equalto', label)|first %}
+      <div class="card ov-metric">
+        <h3 style="margin:0;font-size:14px">{{ gl.term(label) }}</h3>
+        {% if card and card.available %}<p class="ov-value" style="margin:0">{{ card.display }}</p>{% if card.change %}<p class="ov-meta" style="margin:0">{{ card.change }}</p>{% endif %}
+        {% else %}<p class="ov-value is-missing" style="margin:0">Not available</p><p class="ov-meta" style="margin:0">{{ card.reason if card else 'Not in this report.' }}</p>{% endif %}
+        <p class="ov-meta" style="margin:4px 0 0">{{ d.latest_period }}</p>
+      </div>{% endfor %}
     </div>
+    <details class="fin-table" style="margin-top:12px">
+      <summary>Full financial summary ({{ d.kpis|length }} figures)</summary>
+      <div class="kpi-strip fin-kpis">
+        {% for card in d.kpis %}
+        <div class="kpi">
+          <div class="kpi-label">{{ gl.term(card.label) }}</div>
+          {% if card.available %}<div class="kpi-value">{{ card.display }}</div>{% if card.change %}<span class="kpi-sub">{{ card.change }}</span>{% endif %}
+          {% else %}<div class="kpi-missing">Not available</div><span class="kpi-sub">{{ card.reason }}</span>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <p class="hint">Gross profit is net revenue minus cost of goods sold. Operating profit also takes off operating expenses. Net profit also takes off other expenses and tax and adds other income. Total expenses (before tax) is cost of goods sold, operating expenses and other expenses.</p>
+    </details>
   </section>
 
-
-  <p class="hint fin-method">Calculated from the file you supplied, using fixed formulas. &ldquo;Verified&rdquo; here means parsed, checked and calculated; it is not audited and does not show that the records are complete.</p>
+  <p class="hint fin-method">Calculated from the file you supplied, using fixed formulas. It is parsed and checked, not audited, and it does not show that the records are complete.</p>
   {% if d.status != 'complete' %}
   <div class="alert alert-warn" role="status"><div><strong>Some figures are not available.</strong> They are shown as &ldquo;Not available&rdquo; with the reason, never as zero. See Missing information below.</div></div>
   {% endif %}
-
-  <section class="card check-status check-status-ready report-ready" aria-labelledby="report-ready-title">
-    <h2 id="report-ready-title" class="check-status-title">Your financial report is ready</h2>
-    <p>We analysed {{ d.span or "your statement" }}.{% if d.findings %} The most important findings are below.{% endif %}{% if d.status != 'complete' %} Some figures could not be calculated; the reasons are under Missing information.{% endif %}</p>
-    {# Two ways in, each saying what it is (tester feedback 2026-10-15: "What we found" and "See your dashboard" looked alike) #}
-    <ul class="report-paths" id="report-actions">
-      <li><a class="report-path" href="#fin-findings-title"><strong>What we found in this report</strong>
-        <span>The findings from this statement, the figures and rows behind each one, and what is missing. Further down this page.</span></a></li>
-      <li><a class="report-path" href="{{ url_for('dashboard', report=report_id) }}"><strong>Your dashboard</strong>
-        <span>Returning customers, earnings, marketing, efficiency, busy times and pricing: what this report and your latest sales file (if you uploaded one) can answer, and which file would answer the rest. Opens its own page.</span></a></li>
-    </ul>
-    <div class="check-file-actions">
-      <a class="btn btn-secondary btn-small" href="#chat">Ask about this report</a>
-      <a class="btn btn-secondary btn-small" href="{{ url_for('workspace') }}">Upload another file</a>
-    </div>
-  </section>
-
   <p class="quiet fin-units"><span class="tag tag-rule">Reporting units</span> {{ d.units.text }}</p>
-
-  {% include "_chat_panel.html" %}
 
   {% if d.status != 'complete' and d.known_figures %}
   <section aria-labelledby="fin-known-title">
@@ -97,7 +95,7 @@
       </details>
     </div>
     <div class="card fin-chart-card">
-      <h2 class="block-title">Where the money went <span class="quiet">{{ d.expense_chart.period }}</span></h2>
+      <h2 class="block-title" id="where-money">Where the money went <span class="quiet">{{ d.expense_chart.period }}</span></h2>
       {% if d.expense_chart.groups %}
       <ul class="fin-hbars">
         {% for g in d.expense_chart.groups %}
@@ -145,7 +143,7 @@
   </section>
 
   <section aria-labelledby="fin-findings-title">
-    <h2 id="fin-findings-title" class="block-title">Findings, most important first</h2>
+    <h2 id="fin-findings-title" class="block-title">Key findings</h2>
     <ol class="fin-findings">
       {% for f in d.findings %}
       <li class="card fin-finding">
@@ -222,4 +220,13 @@
     </div>
   </section>
 </div>
+{% if not (read_strip and read_strip.confirm) %}<div class="wrap fin-page">{% include "_read_strip.html" %}</div>{% endif %}
+<dialog class="ask" id="ask-dialog" aria-labelledby="ask-dialog-title">
+  <div class="ask-head"><h2 id="ask-dialog-title">Ask about this report <span class="tag tag-ai">AI</span></h2>
+    <button class="icon-close" type="button" data-dialog-close aria-label="Close">&times;</button></div>
+  <div class="ask-body">
+    <p class="ov-meta" style="margin:0 0 8px">About: {{ 'Profit and loss' if d.business_label in ('Unnamed business', '', None) else d.business_label }} &middot; {{ d.span }}</p>
+    {% include "_chat_panel.html" %}
+  </div>
+</dialog>
 {% endblock %}

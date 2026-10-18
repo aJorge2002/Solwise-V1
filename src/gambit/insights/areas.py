@@ -240,6 +240,7 @@ class _Sales:
         self.findings: list[Finding] = []
         totals = {f.figure_id: f for f in self.overview.totals}
         self.net = totals["net_sales"].value if lines else ZERO
+        self.noun = self.overview.basis.sales_noun   # "net sales", or what the amount column really holds
         if not lines:
             return
         self._revenue(totals["net_sales"])
@@ -257,17 +258,17 @@ class _Sales:
         return _div(ranked.amount, self.net) if self.net > 0 else None
 
     def _revenue(self, net: Figure) -> None:
-        self.add("revenue", "Net sales in this file", money_text(net.value), net.formula, net.source_rows, net.rows_total)
+        self.add("revenue", f"{net.label} in this file", money_text(net.value), net.formula, net.source_rows, net.rows_total)
         items = self.overview.top_items
         if items:
             top = items[0]
             share = self._share(top)
-            value = money_text(top.amount) + (f" ({_pct1(share)} of net sales)" if share is not None else "")
+            value = money_text(top.amount) + (f" ({_pct1(share)} of {self.noun})" if share is not None else "")
             self.add("revenue", f"Top item: {top.label}", value, "sum of amount on this item's rows", top.source_rows,
                      top.rows_total)
             if share is not None and len(items) > 1 and share > TOP_ITEM_SHARE:
-                self.find("revenue", f"{top.label} makes up {_pct1(share)} of net sales, so a lot rides on one item.",
-                          "this item's sales / net sales", top.source_rows, top.rows_total)
+                self.find("revenue", f"{top.label} makes up {_pct1(share)} of {self.noun}, so a lot rides on one item.",
+                          f"this item's sales / {self.noun}", top.source_rows, top.rows_total)
 
     def _retention(self) -> None:
         customers = self.overview.top_customers
@@ -275,11 +276,11 @@ class _Sales:
             top = customers[0]
             share = self._share(top)
             if share is not None:
-                self.add("customer_retention", f"Biggest customer: {top.label}", f"{_pct1(share)} of net sales",
-                         "this customer's sales / net sales", top.source_rows, top.rows_total)
+                self.add("customer_retention", f"Biggest customer: {top.label}", f"{_pct1(share)} of {self.noun}",
+                         f"this customer's sales / {self.noun}", top.source_rows, top.rows_total)
                 if len(customers) > 1 and share > TOP_CUSTOMER_SHARE:
-                    self.find("customer_retention", f"{top.label} accounts for {_pct1(share)} of net sales. Losing "
-                              "one customer would show quickly.", "this customer's sales / net sales",
+                    self.find("customer_retention", f"{top.label} accounts for {_pct1(share)} of {self.noun}. Losing "
+                              "one customer would show quickly.", f"this customer's sales / {self.noun}",
                               top.source_rows, top.rows_total)
         repeat = self.overview.repeat_customers
         named = {name for l in self.lines if (name := _customer(l)) is not None}

@@ -39,6 +39,7 @@ class FileRow:
     detail: str
     url: str
     action: str
+    period: str = ""   # the period the figures describe (never the upload or saved date)
 
 
 def _get(item: Any, key: str) -> Any:
@@ -62,41 +63,50 @@ def _held_rows(held: list[Any], link: Callable[..., str], seconds_left: Callable
                 continue
             seen.add(record.batch_id)
             count = sum(1 for r in held if r.batch_id == record.batch_id)
-            rows.append(FileRow(f"{count} files you uploaded together", "Several files", "Needs your attention", "warn", "just now",
+            rows.append(FileRow(f"{count} files you uploaded together", "Several files", "Needs review", "warn", "just now",
                                 f"Held for {seconds_left(record) // 60 + 1} more minutes, then deleted", link("financial_batch", batch_id=record.batch_id), "Finish checking"))
             continue
-        rows.append(FileRow(record.filename or "Your file", KIND_NAMES.get(record.kind, record.kind), "Needs your attention", "warn", "just now",
+        rows.append(FileRow(record.filename or "Your file", KIND_NAMES.get(record.kind, record.kind), "Needs review", "warn", "just now",
                             f"Held for {seconds_left(record) // 60 + 1} more minutes, then deleted", link("financial_check", upload_id=record.upload_id), "Finish checking"))
     return rows
 
 
-def _saved_rows(reports: list[Any], sales: list[Any], balance: list[Any], docs: list[Any], link: Callable[..., str]) -> list[FileRow]:
+PL_STATUS = {"complete": ("Report available", "good"), "partial": ("Limited: some figures missing", "warn"),
+             "blocked": ("Needs review", "warn")}
+
+
+def _saved_rows(reports: list[Any], sales: list[Any], balance: list[Any], docs: list[Any], link: Callable[..., str],
+                pl_periods: dict[str, str] | None = None) -> list[FileRow]:
     saved: list[tuple[str, FileRow]] = []
     for r in reports:
         when = r.created_at[:10]
-        saved.append((r.created_at, FileRow(_title(r.business_label, "pl", when), "Profit and loss", "Saved", "good", date_text(when), "",
-                                            link("financial_report", report_id=r.report_id), "Open report")))
+        status, tone = PL_STATUS.get(getattr(r, "result_status", "complete"), ("Report available", "good"))
+        saved.append((r.created_at, FileRow(_title(r.business_label, "pl", when), "Profit and loss", status, tone, date_text(when), "",
+                                            link("financial_report", report_id=r.report_id), "Open report",
+                                            (pl_periods or {}).get(r.report_id, ""))))
     for u in sales:
         when = u.created_at[:10]
-        saved.append((u.created_at, FileRow(_title(u.layout_label, "sales", when), "Sales", "Saved", "good", date_text(when),
-                                            f"{month_span(str(u.date_from)[:7], str(u.date_to)[:7])} · {u.rows_read:,} rows", link("sales_overview", sales_id=u.upload_id), "Open report")))
+        span = month_span(str(u.date_from)[:7], str(u.date_to)[:7])
+        saved.append((u.created_at, FileRow(_title(u.layout_label, "sales", when), "Sales", "Report available", "good", date_text(when),
+                                            f"{span} · {u.rows_read:,} rows", link("sales_overview", sales_id=u.upload_id), "Open report", span)))
     for b in balance:
         created = _get(b, "created_at")
         when = created[:10]
-        saved.append((created, FileRow(_title(_get(b, "label"), "balance", when), "Balance sheet", "Saved", "good", date_text(when), "",
+        saved.append((created, FileRow(_title(_get(b, "label"), "balance", when), "Balance sheet", "Report available", "good", date_text(when), "",
                                        link("financial_balance_report", report_id=_get(b, "report_id")), "Open report")))
     for d in docs:
         created, kind = _get(d, "created_at"), _get(d, "kind")
         when = created[:10]
-        saved.append((created, FileRow(_title(_get(d, "label"), kind, when), KIND_NAMES.get(kind, kind), "Saved", "good", date_text(when), "",
+        saved.append((created, FileRow(_title(_get(d, "label"), kind, when), KIND_NAMES.get(kind, kind), "Report available", "good", date_text(when), "",
                                        link("financial_document_report", doc_id=_get(d, "doc_id")), "Open report")))
     return [row for _, row in sorted(saved, key=lambda item: item[0], reverse=True)]
 
 
 def build_home(*, reports: list[Any], sales: list[Any], balance: list[Any], docs: list[Any], held: list[Any],
-               link: Callable[..., str], seconds_left: Callable[[Any], int] = lambda r: 0) -> dict[str, Any]:
+               link: Callable[..., str], seconds_left: Callable[[Any], int] = lambda r: 0,
+               pl_periods: dict[str, str] | None = None) -> dict[str, Any]:
     pending = _held_rows(held, link, seconds_left)
-    saved = _saved_rows(reports, sales, balance, docs, link)
+    saved = _saved_rows(reports, sales, balance, docs, link, pl_periods)
     have = {kind for kind, items in (("pl", reports), ("sales", sales)) if items}
     if pending:
         step, nxt = 1, {"title": f"Finish checking {pending[0].title}", "text": "You started this file and it is waiting for you. Check how Solwise read it, then save it. "

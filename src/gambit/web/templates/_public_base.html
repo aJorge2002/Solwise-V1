@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='public.css') }}">
   <script src="{{ url_for('static', filename='public.js') }}"></script>
   {% block head_extra %}{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='public_theme.css') }}">
 </head>
 <body class="pub{% block body_class %}{% endblock %}">
   <a class="skip" href="#main">Skip to content</a>
@@ -32,7 +33,7 @@
           </div>
           {% if auth_on and not nav_user %}<a class="pub-signin" href="{{ url_for('login') }}"{% if page == 'account' %} aria-current="page"{% endif %}>Sign in</a>
           {% else %}<a class="pub-signin" href="{{ url_for('workspace') }}">{{ 'Workspace' if nav_user else 'Open workspace' }}</a>{% endif %}
-          <a class="btn btn-small pub-cta" href="{{ url_for('workspace') }}">Upload your statement</a>
+          {% if page != 'account' %}<a class="btn btn-small pub-cta" href="{{ url_for('workspace') }}">Upload your statement</a>{% endif %}
         </div>
       </div>
     </div>

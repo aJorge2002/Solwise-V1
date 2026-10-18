@@ -450,7 +450,7 @@ def test_stored_reports_belong_to_their_owner_through_the_owner_scoped_store(tmp
         (alice, labels[0], labels[1], report_ids[0], report_ids[1]),
         (bob, labels[1], labels[0], report_ids[1], report_ids[0]),
     ):
-        file_rows = "".join(re.findall(r'<li class="file-row\b.*?</li>', text(client.get("/financials")), re.S))
+        file_rows = "".join(re.findall(r'<(?:li|tr) class="file-row\b.*?</(?:li|tr)>', text(client.get("/financials")), re.S))
         assert own in file_rows and foreign not in file_rows
         assert own_id in file_rows and foreign_id not in file_rows
 

@@ -25,7 +25,7 @@
     {# 2026-10-16: the totals as a grid of figures; each keeps its formula and source rows one click away #}
     <ul class="plain-list sales-kpis">
       {% for f in o.totals %}
-      <li class="card fin-finding sales-kpi{% if f.figure_id == 'net_sales' %} is-lead{% endif %}"><strong>{{ f.label }}</strong><span class="sr-only">:</span> <span class="sales-kpi-value">{{ money(f.value) }}</span>
+      <li class="card fin-finding sales-kpi{% if f.figure_id == 'net_sales' %} is-lead{% endif %}"><strong>{{ f.label }}</strong><span class="sr-only">:</span> <span class="sales-kpi-value">{{ money(f.value) if f.value is not none else "Not provided" }}</span>
         {% call evidence(f.source_rows, f.rows_total) %}<p class="mono">{{ f.formula }}</p>{% endcall %}</li>
       {% endfor %}
       {% if o.repeat_customers %}
@@ -37,6 +37,7 @@
         {% call evidence(o.no_customer_share.source_rows, o.no_customer_share.rows_total) %}<p class="mono">{{ o.no_customer_share.formula }}</p>{% endcall %}</li>
       {% endif %}
     </ul>
+    {% if o.basis.note %}<p class="hint sales-basis-note" role="note">{{ o.basis.note }}</p>{% endif %}
     {% for line in o.cannot_support %}<p class="hint">{{ line }}</p>{% endfor %}
   </section>
 
@@ -55,21 +56,23 @@
   <section class="card signals" aria-labelledby="next-title">
     <h2 id="next-title" class="block-title">What's next</h2>
     <p>See what this file says about retention, revenue, marketing, efficiency, demand and pricing, alongside your profit and loss.</p>
-    <p><a class="btn btn-secondary btn-small" href="{{ url_for('dashboard', sales=upload.upload_id) }}">See your dashboard</a></p>
+    <p><a class="btn btn-secondary btn-small" href="{{ url_for('dashboard', sales=upload.upload_id) }}">See your dashboard</a>
+      <a class="btn btn-secondary btn-small" href="{{ url_for('sales_report', sales_id=upload.upload_id, download=1) }}">Download the report</a>
+      <a class="btn btn-secondary btn-small" href="{{ url_for('sales_products_csv', sales_id=upload.upload_id) }}">Download the product table (CSV)</a></p>
   </section>
 
   <section class="card signals fin-manage" aria-labelledby="manage-title">
     <h2 id="manage-title" class="block-title">Your data</h2>
     <p class="hint">Customer names are kept for your account only. Emails, phone numbers, addresses and card digits were dropped when you uploaded. Your uploaded file was deleted when this upload was saved.</p>
     <details><summary>Delete customer names for this business</summary>
-      <form method="post" action="{{ url_for('sales_delete_names', sales_id=upload.upload_id) }}">
+      <form method="post" action="{{ url_for('sales_delete_names', sales_id=upload.upload_id) }}" data-confirm="Delete the customer names for this business? Figures stay; names cannot be brought back.">
         <input type="hidden" name="csrf" value="{{ csrf_token }}">
         <p>Every customer becomes a code such as &ldquo;Customer 0042&rdquo;. Figures do not change. This cannot be undone.</p>
         <button class="btn btn-secondary" type="submit">Delete the names</button>
       </form>
     </details>
     <details><summary>Delete this upload</summary>
-      <form method="post" action="{{ url_for('sales_delete', sales_id=upload.upload_id) }}">
+      <form method="post" action="{{ url_for('sales_delete', sales_id=upload.upload_id) }}" data-confirm="Delete this sales upload and its figures? This cannot be undone.">
         <input type="hidden" name="csrf" value="{{ csrf_token }}">
         <p>Removes these sales rows from Solwise. This cannot be undone.</p>
         <button class="btn btn-secondary" type="submit">Delete this upload</button>

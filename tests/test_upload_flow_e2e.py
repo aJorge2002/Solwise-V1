@@ -103,7 +103,7 @@ def test_a_xero_style_export_asks_about_calendar_periods_then_reports(env, alice
     # The export lists no refunds, other income, other expenses or tax, and its own Net Profit (13,000) equals income
     # minus the costs it lists, so it says there are none (2026-10-12): the report is complete. Without that Net Profit
     # line the same figures would be asked about, never filled in (test_books_import_layouts).
-    assert "Partial: some figures could not be calculated" not in report and "Your financial report is ready" in report
+    assert "Partial: some figures could not be calculated" not in report and "Calculated, not audited" in report
     assert "60,000.00" in report and "13,000.00" in report
 
 

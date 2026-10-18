@@ -28,7 +28,7 @@ def test_a_brand_new_owner_is_told_to_upload_one_file_and_sees_no_empty_tables()
 def test_a_file_waiting_to_be_checked_is_the_next_step_and_comes_first():
     h = home(reports=[PL], held=[HELD])
     assert h["next"]["title"] == "Finish checking cash.csv" and h["next"]["button"] == "Continue" and h["next"]["url"] == "/financial_check/h1"
-    assert h["files"][0].status == "Needs your attention" and h["files"][0].kind == "Cash flow" and "11 more minutes" in h["files"][0].detail
+    assert h["files"][0].status == "Needs review" and h["files"][0].kind == "Cash flow" and "11 more minutes" in h["files"][0].detail
     assert [s["state"] for s in h["steps"]] == ["done", "current", "todo", "todo"]
 
 

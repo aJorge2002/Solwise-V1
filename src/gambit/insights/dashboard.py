@@ -26,8 +26,8 @@ class Tab:
 
 
 TABS: tuple[Tab, ...] = (
-    Tab("overview", "Overview", None, "You're looking at the big picture: your latest numbers, then the one finding worth your time first. "
-                                      "When you're ready, press Next to go through each area."),
+    Tab("overview", "All areas", None, "You're looking at every area and what your files can honestly show in each. "
+                                      "Open one to go deeper."),
     Tab("revenue", "Revenue", "revenue", "You're looking at what you earn: your income, how it changed, and what moved it. Start with the finding."),
     Tab("marketing", "Marketing", "marketing", "You're looking at what you spend to win customers. If this tab asks for a file, upload it and it fills in."),
     Tab("customers", "Customers", "customer_retention", "You're looking at who comes back. Repeat customers are your steadiest income."),

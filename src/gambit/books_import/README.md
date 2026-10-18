@@ -154,7 +154,7 @@ Results the engine does not calculate (`EBITDA`, `Profit before tax`, `Net Other
 - **Header search** reads each cell at most once per column, so detection time grows linearly with the file (about 0.7 s for the worst 1 MB case).
 - **Invalid totals:** a total cell that is not an amount (`#REF!`) is an `INVALID_AMOUNT` error, not a missing value.
 - **Refused as other file types:** ZIP/XLSX, XLS, PDF and RTF signatures (`UNSUPPORTED_FILE_TYPE`).
-- **Encodings:** UTF-8 (with or without BOM) is read directly; Windows-1252 is read as a fallback and disclosed. UTF-16 and UTF-32 are refused.
+- **Encodings:** UTF-8 (with or without BOM) is read directly; Windows-1252 is read as a fallback and disclosed. UTF-16 with a byte-order mark is read (2026-10-18); UTF-32 is refused.
 - **Refused content:** NUL bytes, malformed quoting, and control or invisible characters in labels.
 - **Isolation:** the package imports only the standard library and `gambit.books`, never `books_store`, Flask or any network or AI module. Tests block sockets and check that nothing is written.
 

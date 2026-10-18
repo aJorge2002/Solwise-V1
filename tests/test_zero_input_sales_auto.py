@@ -435,7 +435,8 @@ def test_an_order_history_with_no_sum_to_check_is_saved_without_typing(env):
                             (6, "item"), (7, "quantity"), (10, "status"))
     c = env.signed_in("alice@test.co")
     r = post(env, c, ORDERS, "orders.csv", auto=True)
-    assert FakeAI.calls == 1 and r.headers["Location"].startswith("/sales/"), r.headers["Location"]
+    # 2026-10-17: these headings are now a known layout (Price, Tax, Shipping), so no AI call is needed to read them
+    assert FakeAI.calls == 0 and r.headers["Location"].startswith("/sales/"), r.headers["Location"]
 
 
 # 2026-10-17: the same order history read twice gave $6,343.46 and $7,450.22: the second AI answer left out "Order

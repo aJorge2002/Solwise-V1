@@ -35,6 +35,8 @@
     {{ sol.face("sol-face-lg") }}
     <span class="sol-hello" id="sol-hello">Hi! Need a hand?</span>
   </button>
+  <button class="sol-min" type="button" data-sol-min aria-label="Minimise Sol">&minus;</button>
+  <button class="sol-restore" type="button" data-sol-restore aria-label="Show Sol, your helper">Sol</button>
   <noscript><a class="sol-nojs" href="{{ url_for('help_page') }}">Help &amp; FAQ</a></noscript>
 </div>
 <script src="{{ url_for('static', filename='sol.js') }}" defer></script>

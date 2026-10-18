@@ -13,6 +13,8 @@ from gambit.sales_import.reader import import_sales
 KIND_CHOICES = (("detail", "One row per sale"), ("summary", "One row per period or customer"))
 ORDER_CHOICES = (("MDY", "Month first (01/02 = 2 January)"), ("DMY", "Day first (01/02 = 1 February)"))
 COPY_CHOICES = (("once", "Count repeated rows once"), ("each", "Count every row"))
+BASIS_CHOICES = (("order_total", "It includes tax and shipping"), ("merchandise", "It is the goods only"),
+                 ("unresolved", "Not sure yet"))
 PLACEHOLDER_CHOICES = (("default", "Leave them out"), ("none", "Count them"))
 YEAR_CHOICES = (("20xx", "Read as 20xx"),)
 
@@ -94,6 +96,14 @@ def apply_defaults(data: bytes, options: SalesOptions, result: SalesImportResult
         assumed.append(Assumption("exact_copies", "Repeated rows", value,
                                   "the order number repeats, so it is the same sale" if value == "once"
                                   else "no order number, so each row is a sale", COPY_CHOICES))
+    basis = (result.evidence or {}).get("amount_basis")
+    if basis and basis.get("asked"):   # never defaulted: it decides what the sales figure means, so only the owner can settle it
+        known = options.amount_basis
+        whole, total = basis["whole_dollar_after_removing_tax_and_shipping"], basis["of"]
+        assumed.append(Assumption(
+            "amount_basis", "Does the amount column include tax and shipping?", known or "unresolved",
+            "your choice" if known else f"The file does not say. {whole} of {total} orders come to a whole-dollar amount without tax and "
+                                         "shipping, which suggests it does.", BASIS_CHOICES, confirm=known is None))
     if "date_order" in asked:   # last: the tries run with every other default already applied
         order, a = _date_order(data, options)
         options = replace(options, date_order=order)

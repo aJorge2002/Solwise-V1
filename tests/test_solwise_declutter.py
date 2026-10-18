@@ -189,7 +189,7 @@ def test_how_it_works_is_the_three_step_flow(env):
     how = body.split('id="how"', 1)[1].split("</section>", 1)[0]
     steps = re.findall(r"<h3>(.*?)</h3>", how)
     assert steps == ["Upload your profit and loss", "Check how it was read", "Review the results"]  # M5.2 (5.5)
-    assert "Business search and more document types are on the way." in how
+    assert "Also reads sales exports, stock reports, balance sheets and cash flow statements." in how   # 2026-10-18: says what it reads today
 
 
 def test_the_example_finding_shows_number_formula_source_and_what_is_not_proven(env):
@@ -235,13 +235,13 @@ def sidebar_labels(html):
 
 def test_the_sidebar_offers_only_the_one_flow_with_accounts_off(env):
     labels = sidebar_labels(env.page("/workspace")[1])
-    assert labels == ["Home", "Find your business", "Help &amp; FAQ", "Data &amp; attribution"]
+    assert labels == ["Home", "Find your business", "Help"]   # 2026-10-18: attribution is in the footer
 
 
 def test_the_sidebar_offers_only_the_one_flow_when_signed_in(tmp_path):
     member = AuthEnv(tmp_path).signed_in("member@test.co")
     labels = sidebar_labels(member.get("/workspace").get_data(as_text=True))
-    assert labels == ["Home", "My files and reports", "Dashboard", "Find your business", "Help &amp; FAQ", "What can I upload?", "Data &amp; attribution", "Account"]
+    assert labels == ["Upload a file", "Overview", "Explore", "Files &amp; reports", "Help", "Account"]   # 2026-10-18 redesign: three primary destinations, Help and Account secondary
 
 
 @pytest.mark.parametrize("path", ["/workspace", "/explore", "/businesses"])

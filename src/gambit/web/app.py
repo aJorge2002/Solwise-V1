@@ -76,7 +76,12 @@ from gambit.web.auto_save import auto_on
 from gambit.web.upload_limits import UploadRateLimit
 from gambit.web.chat_limits import ChatRateLimit
 from gambit.web.waitlist import Waitlist, clean_email
-from gambit.web.areas_page import register_areas_routes
+from gambit.web.areas_page import load_owner_data, register_areas_routes
+from gambit.web.charts import grouped_bar_chart
+from gambit.insights.patterns import money_text as _money_text
+from gambit.insights.owner_overview import build_owner_overview, pl_period_text
+from gambit.insights.changes import build_changes
+from gambit.web.sales_report import register_report_routes
 from gambit.research import groq
 from gambit.research import service as research_service
 from gambit.research import store as research_store
@@ -118,7 +123,7 @@ PRIVATE_ENDPOINTS = frozenset({
     "financial_check", "financial_check_download", "financial_check_answers", "financial_check_analyse", "financial_check_cancel",
     "financial_check_kind", "financial_check_columns", "financial_check_ai_suggest", "financial_check_sheet",
     "financial_balance_report", "financial_balance_delete", "financial_check_help", "financial_check_pdf_read", "financial_check_review", "financial_check_review_decide", "financial_batch", "financial_batch_review", "financial_document_report", "financial_document_delete",
-    "sales_overview", "sales_download", "sales_delete", "sales_delete_names", "areas", "dashboard", "areas_retention", "areas_pricing",
+    "sales_overview", "sales_download", "sales_report", "sales_products_csv", "sales_delete", "sales_delete_names", "areas", "dashboard", "areas_retention", "areas_pricing",
     "business_diagnosis", "sol_panel", "sol_ask", "sol_consent", "sol_clear",
 })
 # A POST-only route returns to its page after sign-in.
@@ -1671,10 +1676,30 @@ def create_app(
 
     def home_for(owner_id: str, limit: int = 20) -> dict[str, Any]:
         """The Home view-model for one owner (their saved reports of every kind and their files waiting to be checked)."""
-        return build_home(reports=books_service().list_reports(owner_id)[:limit], sales=sales_store().list_uploads(owner_id)[:limit],
+        reports = books_service().list_reports(owner_id)[:limit]
+        periods: dict[str, str] = {}
+        for summary in reports[:8]:   # the reporting period of each recent profit and loss (not the date it was saved)
+            try:
+                periods[summary.report_id] = pl_period_text(books_service().get_report(owner_id, summary.report_id))
+            except Exception as exc:
+                log.warning("Home: a report period could not be read (%s)", type(exc).__name__)
+        return build_home(reports=reports, sales=sales_store().list_uploads(owner_id)[:limit],
                           balance=balance_store().list_reports(owner_id)[:limit], docs=documents_store().list_reports(owner_id)[:limit],
                           held=state.held_uploads.pending(owner_id), link=lambda endpoint, **values: url_for(endpoint, **values),
-                          seconds_left=state.held_uploads.remaining_seconds)
+                          seconds_left=state.held_uploads.remaining_seconds, pl_periods=periods)
+
+    def overview_for(data: Any, held: int) -> tuple[Any, Any]:
+        sales_ov = build_overview(data.upload, data.lines) if data.upload is not None else None
+        ov = build_owner_overview(report=data.report, summary=data.summary, upload=data.upload, sales=sales_ov,
+                                  sales_currency=sales_flow.upload_currency(data.upload) if data.upload is not None else "USD",
+                                  changes=build_changes(data.lines) if data.upload is not None else None, held=held,
+                                  link=lambda endpoint, **values: url_for(endpoint, **values))
+        chart = None
+        if ov.chart is not None:
+            cur = ov.chart.currency
+            chart = grouped_bar_chart(ov.chart.categories, ov.chart.series, title=f"{ov.chart.title}, {ov.chart.subtitle}",
+                                      value_text=lambda v: _money_text(v, cur).removesuffix(".00"))
+        return ov, chart
 
     def dashboard_page(problem: dict[str, Any] | None, status: int) -> Any:
         """The dashboard (M5.2): the upload card, the latest five analyses and what is on the way. With accounts off the
@@ -1694,16 +1719,18 @@ def create_app(
             recent_docs = documents_store().list_reports(user.id)[:6]
             prefill = next((r.business_label for r in recent if r.business_label and r.business_label != "Unnamed business"), "")
             home = home_for(user.id)
-            if not home["empty"]:   # 2026-10-16: lead with the owner's headline figures
-                home["glance"] = home_glance.collect(
-                    user.id, sales=sales_store(), lines=lambda o, i: sales_store().lines(o, i), overview=build_overview,
-                    sales_currency=sales_flow.upload_currency, books=books_service(),
-                    dashboard=lambda report: build_dashboard(report, notable_patterns(report)), balance=balance_store(),
-                    docs=documents_store(), link=lambda endpoint, **values: url_for(endpoint, **values))
+            if not home["empty"]:   # 2026-10-18: the Overview (one place for the owner's headline figures; the dashboard is Explore)
+                data = load_owner_data(user.id, request.args.get("report", ""), request.args.get("sales", ""),
+                                       books=books_service, sales_store=sales_store)
+                try:
+                    home["ov"], home["chart"] = overview_for(data, home["pending"])
+                except Exception as exc:   # the rest of the page still works (type only, never the content)
+                    log.warning("Overview could not be built (%s)", type(exc).__name__)
+                home["data"] = data
         html = render_template(
             "workspace.html", page="workspace", home=home, recent=recent, recent_sales=recent_sales, recent_balance=recent_balance, recent_docs=recent_docs, prefill=prefill, problem=problem,
             notice=session.pop("dash_notice", None) if state.auth_on else None,
-            max_mb=financials.UPLOAD_LIMIT // (1024 * 1024),
+            max_mb=financials.UPLOAD_LIMIT // (1024 * 1024), money=_money_text,
         )
         return make_response(html, status)
 
@@ -1752,6 +1779,8 @@ def create_app(
         tools_enabled=sol_tools_enabled, search=sol_search)
     register_areas_routes(app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
                           books=books_service, sales_store=sales_store, documents=documents_store)
+    register_report_routes(app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, books=books_service,
+                           sales_store=sales_store, documents=documents_store)
 
     def research_for_diagnosis(business_id: str) -> tuple[dict[str, Any] | None, str | None]:
         """This viewer's saved research for a business, or why it cannot be read. Reads one local file; never the network."""

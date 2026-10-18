@@ -62,7 +62,9 @@ def test_spreadsheets_documents_and_archives_disguised_as_csv_are_refused(data):
 
 def test_encodings():
     text = ",Jan - Dec 2024\nSales,1\n"
-    rejected(text.encode("utf-16"), code="UNSUPPORTED_ENCODING")
+    result = import_statement(text.encode("utf-16"))   # a byte-order-marked UTF-16 file is read (2026-10-18)
+    assert result.status.value != "rejected" and result.encoding == "utf-16"
+    rejected(text.encode("utf-16-le"), code="INVALID_ENCODING")   # no mark: never guessed, and the NUL bytes say it is not UTF-8
     rejected(text.encode("utf-32"), code="UNSUPPORTED_ENCODING")
     rejected(text.encode() + b"\x00", code="INVALID_ENCODING")
     windows = ",Jan - Dec 2024\nIncome,\nCaf\xe9 sales,100\n".encode("latin-1")

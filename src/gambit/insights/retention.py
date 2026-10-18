@@ -18,6 +18,7 @@ from decimal import Decimal, getcontext
 from statistics import median
 
 from gambit.insights.patterns import money_text
+from gambit.insights.sales_basis import basis_of
 from gambit.sales_import.contracts import SalesKind
 from gambit.sales_store.store import SavedUpload, StoredLine
 
@@ -137,12 +138,13 @@ def build_retention(upload: SavedUpload | None, lines: Sequence[StoredLine]) -> 
     start = min(l.sale_date for l in dated)
 
     net = sum((l.amount for l in lines), ZERO)
+    noun = basis_of(upload).sales_noun   # "net sales", or what the amount column really holds
     walk_ins = [l for l in lines if _name(l) is None]
     walk_in_share = None
     if net > 0:
         walk_in_share = Fig("Sales with no customer named (left out below)",
                             _pct1(_div(sum((l.amount for l in walk_ins), ZERO), net)),
-                            "net sales on rows with no customer / net sales", _rows_text([l.source_row for l in walk_ins]))
+                            f"{noun} on rows with no customer / {noun}", _rows_text([l.source_row for l in walk_ins]))
 
     by_customer: dict[str, list[StoredLine]] = defaultdict(list)
     for l in named:
@@ -195,8 +197,8 @@ def build_retention(upload: SavedUpload | None, lines: Sequence[StoredLine]) -> 
         share = _div(slipping_spend, net)
         findings.append(Finding("customer_retention", "Customer Retention",
                                 f"{len(slipping)} customer{'s' if len(slipping) != 1 else ''} who spent "
-                                f"{money_text(slipping_spend)} in this file ({_pct1(share)} of net sales) are at risk "
-                                f"or have lapsed.", "spend of at-risk and lapsed customers / net sales",
+                                f"{money_text(slipping_spend)} in this file ({_pct1(share)} of {noun}) are at risk "
+                                f"or have lapsed.", f"spend of at-risk and lapsed customers / {noun}",
                                 _rows_text([r for c in slipping for r in c.rows])))
 
     # new customers: first seen more than one typical gap after the file starts (earlier ones may be old regulars),

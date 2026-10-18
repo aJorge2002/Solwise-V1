@@ -94,6 +94,8 @@ def rehold(source, *, held, auto_save, assumption=None, value=None, business=Non
         for a in assumptions:
             if a.id == "kind":
                 chosen = replace(chosen, kind=SalesKind(a.value))
+            elif a.id == "amount_basis":
+                chosen = replace(chosen, amount_basis=None if a.value == "unresolved" else a.value)
             elif a.id in ("date_order", "exact_copies"):
                 chosen = replace(chosen, **{a.id: a.value})
             elif a.id == "two_digit_years":
@@ -136,7 +138,7 @@ def report_url(kind, report_id):
 
 # What the strip may change for each kind; anything else goes through the check page.
 CHANGEABLE = {"pl": {"units", "currency"}, "balance": {"units", "currency", "date_order"},
-              "sales": {"kind", "date_order", "exact_copies", "two_digit_years", "placeholders", "currency", "amount"},
+              "sales": {"kind", "date_order", "exact_copies", "two_digit_years", "placeholders", "currency", "amount", "amount_basis"},
               "stock": {"currency", "duplicates", "date_order"}}
 
 
@@ -157,7 +159,7 @@ def finish_replacement(record, response, *, sources, auto_save, deleters):
     elif record.kind == "sales":
         chosen = auto_save.sales.options(record)
         values.update(kind=chosen.kind.value if chosen.kind else None, date_order=chosen.date_order,
-                      exact_copies=chosen.exact_copies)
+                      exact_copies=chosen.exact_copies, amount_basis=chosen.amount_basis)
     assumptions = tuple(replace(a, value=values[a.id], evidence="your choice", confirm=False)
                         if values.get(a.id) is not None and values[a.id] != a.value else a
                         for a in record.assumptions)

@@ -26,7 +26,7 @@
       <a class="btn btn-hero-ghost" href="{{ url_for('apple_demo') }}">Explore Apple</a>
       {% endif %}
     </div>
-    <p class="hero-note">No account needed. Solwise only reads public information.</p>
+    <p class="hero-note">Looking up a business needs no account and reads only public information. Uploading your own files needs an account and stays private to it.</p>
   </div>
   <div class="hero-page-photo">{{ photo('shop-owners', [640, 960, 1440], (3, 2), 'Two shop owners in aprons sorting stock together.', '(min-width: 1024px) 40vw, 92vw', eager=True) }}</div>
   </div>
@@ -46,13 +46,14 @@
 
 <section class="band band-alt" aria-labelledby="later-title">
   <div class="wrap-pub">
-    <p class="kicker">Not available yet</p>
-    <h2 id="later-title" class="band-title">What's coming</h2>
+    <p class="kicker">Your own numbers</p>
+    <h2 id="later-title" class="band-title">Upload your files</h2>
     <ul class="status-list">
-      <li><span class="status-chip status-planned">Planned</span><span>Add your own sales and customer figures, privately.</span></li>
-      <li><span class="status-chip status-planned">Planned</span><span>Upload documents securely for analysis.</span></li>
+      <li><span class="status-chip">Available</span><span>Upload a profit and loss, sales export, stock report, balance sheet or cash flow statement. Every finding shows the rows it came from.</span></li>
+      <li><span class="status-chip">Available</span><span>Your files and reports stay private to your account, and you can delete any report you saved.</span></li>
+      <li><span class="status-chip status-planned">Planned</span><span>Reading more kinds of file, such as bank statements.</span></li>
     </ul>
-    <p class="fineprint">None of these are built yet. Today, Solwise reads public information only and never asks for your private data.</p>
+    <p class="fineprint">Uploads need an account. See <a href="{{ url_for('privacy') }}">Privacy</a> for what is kept and for how long.</p>
   </div>
 </section>
 {% endblock %}

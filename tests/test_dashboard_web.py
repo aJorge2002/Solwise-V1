@@ -56,7 +56,7 @@ def test_with_nothing_uploaded_the_page_says_what_to_upload(env):
         assert page.status_code == 200 and page.headers["Cache-Control"].startswith("no-store"), key
     body = all_tabs(alice)
     for words in ("Customer Retention", "Revenue", "Marketing", "Operational Efficiency", "Demand Forecasting", "Pricing",
-                  "Needs a file", "Start with a profit and loss statement"):
+                  "Needs a profit and loss", "Needs sales data"):   # 2026-10-18: what each area needs, not a blanket status
         assert words in body, words
 
 
@@ -65,10 +65,10 @@ def test_a_pl_and_a_sales_file_fill_the_page(env):
     report_id = env.report_id(env.upload(alice, DECLINING))
     sales_id = add_sales(env, alice)
     overview = words(alice.get("/dashboard"))
-    assert "Top finding" in overview and "Net revenue fell" in overview
+    assert "Available" in overview and "Revenue" in overview   # 2026-10-18: Explore lists each area with an honest status
     body = all_tabs(alice)
     assert "Marketing spend as a share of net revenue" in body and "Repeat customers" in body
-    assert "How calculated" in body and "Needs a file" not in body
+    assert "How calculated" in body and "Needs a profit and loss" not in body and "Needs sales data" not in body
     assert f"/financials/reports/{report_id}" in body and f"/sales/{sales_id}" in body
 
 
@@ -79,7 +79,7 @@ def test_the_pickers_choose_none_or_another_upload_and_refuse_someone_elses(env)
     env.report_id(env.upload(bob, DECLINING))  # Bob has his own, so a wrong id cannot fall back to "his latest"
     add_sales(env, bob)
     only_sales = all_tabs(alice, report="none")
-    assert "Repeat customers" in only_sales and "Marketing spend" not in only_sales
+    assert "Repeat customers" in only_sales and "Marketing spend as a share" not in only_sales
     for key in KEYS:
         assert bob.get(url_of(key, report=report_id)).status_code == 404, key
         assert bob.get(url_of(key, sales=sales_id)).status_code == 404, key
@@ -93,7 +93,7 @@ def test_the_report_sales_overview_home_and_sidebar_link_to_the_dashboard(env):
     sales_id = add_sales(env, alice)
     for path in (f"/financials/reports/{report_id}", f"/sales/{sales_id}", "/workspace"):
         assert 'href="/dashboard' in text(alice.get(path)), path
-    assert "Your dashboard" in words(alice.get("/workspace")) and "six areas" not in words(alice.get("/workspace"))
+    assert "Your business, clearly." in words(alice.get("/workspace")) and "six areas" not in words(alice.get("/workspace"))
 
 
 # ---------------------------------------------------------------- M9.1 retention page
@@ -164,21 +164,20 @@ def test_an_unknown_tab_is_a_404_and_never_echoed(env):
         assert page.status_code == 404 and "<script>" not in text(page)
 
 
-def test_the_overview_shows_tiles_and_the_biggest_finding_first(env):
+def test_explore_lists_every_area_with_what_the_files_can_show(env):
     alice = env.signed_in("alice@test.co")
     env.report_id(env.upload(alice, DECLINING))
     body = words(alice.get("/dashboard"))
-    assert "Net revenue" in body and "Waiting for a file" in body and "Top finding" in body and "Net revenue fell" in body
-    assert "How calculated" in body
-    assert "/static/home.css" in text(alice.get("/dashboard"))  # the tiles are Home's, so they need Home's styles
+    assert "Revenue" in body and "Available" in body and "Needs sales data" in body   # a P&L alone: no customers yet
+    assert "Needs marketing attribution" in body or "Limited data" in body              # spend is not proof that marketing worked
+    assert "Ready" not in body.split('id="main"', 1)[1].split("word guide", 1)[0]
 
 
 def test_a_sales_only_owner_gets_a_full_overview(env):
     alice = env.signed_in("alice@test.co")
     add_sales(env, alice)
     body = words(alice.get("/dashboard"))
-    assert "Net sales" in body and "Waiting for a file" in body and "Top finding" in body
-    assert "Net revenue" not in body.split("Top finding")[0]  # no profit and loss tile
+    assert "Customer retention" in body and "Needs a profit and loss" in body   # sales alone: no profit, costs or margins
 
 
 def test_the_revenue_tab_draws_the_chart_with_a_text_alternative(env):
@@ -215,14 +214,14 @@ def test_tab_links_keep_the_chosen_files(env):
     assert "tab=marketing" in link and f"report={rid}" in link and "sales=none" in link
 
 
-def test_home_area_tiles_open_their_tab(env):
-    html = text(env.signed_in("alice@test.co").get("/workspace"))
+def test_explore_areas_open_their_tab(env):
+    html = text(env.signed_in("alice@test.co").get("/dashboard"))
     assert "/dashboard?tab=customers" in html and "/dashboard?tab=busy" in html
 
 
 def test_the_old_sidebar_link_now_says_dashboard(env):
     body = words(env.signed_in("alice@test.co").get("/workspace"))
-    assert "Dashboard" in body and "Your six areas" not in body
+    assert "Explore" in body and "Your six areas" not in body
 
 
 # ---------------------------------------------------------------- review fixes (2026-10-16, review of 08f557a)
@@ -252,11 +251,36 @@ def test_each_tab_explains_only_the_words_it_shows(env):
 def test_the_upload_next_card_has_its_upload_button(env):
     alice = env.signed_in("alice@test.co")
     env.report_id(env.upload(alice, DECLINING))  # a profit and loss but no sales file: the card asks for one
-    card = text(alice.get("/dashboard")).split('id="next-title"', 1)[1].split("</section>", 1)[0]
-    assert "A sales export" in card and 'href="/workspace#upload"' in card and "Upload a file" in card
+    card = text(alice.get("/workspace")).split('id="ov-steps-h"', 1)[1].split("</section>", 1)[0]
+    assert "Add a sales export" in card and 'href="/workspace#upload"' in card and "Upload a file" in card
 
 
 def test_the_areas_redirect_drops_an_unknown_tab(env):
     alice = env.signed_in("alice@test.co")
     response = alice.get("/areas?tab=junk")
     assert response.status_code == 302 and "tab=" not in response.headers["Location"]
+
+
+COSTED = (b"Date,Product,Quantity,Net Sales,Product Cost\n2024-01-05,Tote,1,40.00,12.00\n2024-01-20,Tote,1,40.00,12.00\n"
+          b"2024-02-03,Bottle,2,60.00,30.00\n2024-02-18,Tote,1,40.00,12.00\n")
+
+
+def test_the_revenue_tab_shows_sales_and_profit_by_product(env):
+    alice = env.signed_in("alice@test.co")
+    form = {"csrf": env.csrf(alice), "return_to": "dashboard", "business_label": "",
+            "file": (io.BytesIO(COSTED), "sales.csv")}
+    url = check_of(alice.post("/financials/upload", data=form, content_type="multipart/form-data"))
+    overview_id(alice.post(url + "/analyse", data={"csrf": env.csrf(alice)}))
+    body = words(alice.get("/dashboard?tab=revenue"))
+    section = body.split("By product")[1]
+    assert "Tote" in section and "$120.00" in section and "$36.00" in section and "$84.00" in section   # sales, cost, profit
+    assert "Bottle" in section and "$60.00" in section and "70.0%" in section                          # Tote margin
+    assert "What to do" in section and "Why" in section and "Limit:" in section   # a label, its reasons and what limits it
+    assert "By product" not in words(alice.get("/dashboard?tab=pricing"))
+
+
+def test_without_a_sales_file_the_revenue_tab_has_no_product_section(env):
+    alice = env.signed_in("alice@test.co")
+    env.report_id(env.upload(alice, DECLINING))
+    assert "By product" not in words(alice.get("/dashboard?tab=revenue"))
+
