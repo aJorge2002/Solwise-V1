@@ -32,6 +32,8 @@ def test_it_states_what_is_stored_how_long_and_what_the_ai_sees(env):
         "gambit_session",                   # the one cookie
         "Supabase",                         # where sign-in lives
         "Cloudflare",                       # what carries the traffic
+        "Amazon Web Services in Oregon",    # 2026-10-18: where the server runs (was the owner's PC)
+        "gone from backups within 14 days", # nightly backups keep deleted data this long
         "Delete",                           # how to remove data
         "last 20 questions and answers",    # D4: the report chat's storage, owner-only
         "until you delete the report or clear the conversation",

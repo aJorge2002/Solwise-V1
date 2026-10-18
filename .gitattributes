@@ -3,3 +3,7 @@
 # Scoped to these paths only; user uploads are hashed as received and are never normalized.
 tests/fixtures/books/** text eol=lf
 src/gambit/books/samples/** text eol=lf
+
+# Files that run on the Linux server must keep LF line endings.
+Dockerfile text eol=lf
+deploy/** text eol=lf

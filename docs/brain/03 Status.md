@@ -1,5 +1,7 @@
 # Status (update on "wrap up")
 
+> **LATEST (2026-10-18, night): always-on hosting prepared (side session, branch `feat/always-on-hosting` from 4a1e916, uncommitted).** Owner approved AWS Lightsail 1 GB Oregon. Added `Dockerfile`, `deploy/` (compose, tunnel config, env.example, backup cron), `/healthz`, `gambit.backup`, privacy wording, guide `docs/deploy-lightsail.md`. Suite 5,116 passed + 1 skip. Image not built here (no Docker on the PC); /healthz and backup checked on real Waitress. Next: owner commits, then follows the guide (server, tunnel solwise-aws, rehearsal on test.solwise.org, switch).
+
 > **LATEST (2026-10-18, later): landing page revamp.** `/` is now a dark editorial page (framed monochrome photo hero, mono labels, blue highlighter, stage band, numbered file list, honest labels, waitlist with giant wordmark). New `static/landing.css`, scoped to `body.pub-landing`; hero/nav stay dark, the rest follows the theme. Two landing tests updated for the new headline and classes. Checked 1440/375, light and dark. Committed; not pushed.
 > **LATEST (2026-10-17, late): canceled orders no longer depend on the AI** (status column found from its values). Suite 5,008 + 1 skip. Committed 5aef8bc, pushed to both remotes, solwise.org restarted on 5aef8bc; the owner's $7,450.22 report is wrong and should be replaced.
 > **LATEST (2026-10-17, night): AI second check now automatic on auto-save** (report says 'Checked by Python and by AI'; a concern stops the save). Suite 5,005 + 1 skip. Committed bdaaeea, pushed to both remotes; solwise.org restarted on bdaaeea.
