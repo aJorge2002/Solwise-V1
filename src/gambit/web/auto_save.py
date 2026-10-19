@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 
 AUTO_KINDS = frozenset({"sales", "pl", "balance", "cashflow", "pipeline", "targets", "stock"})
 DOC_AUTO_KINDS = frozenset({"cashflow", "pipeline", "targets", "stock"})   # saved through DocsFlow
-SAVED_NOTICE = "Saved. Solwise read this file on its own. See how it was read at the top."
+SAVED_NOTICE = "Saved. Solwise read this file on its own. “How we read your file” on this page shows what it assumed."
 NOTICE_KEY = "fin_notice"   # the same session slot the P&L report's set_notice uses, so one mechanism serves every report
 
 

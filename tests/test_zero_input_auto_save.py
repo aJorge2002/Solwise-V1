@@ -14,7 +14,7 @@ from gambit.web import auto_save
 FIX = Path(__file__).parent / "fixtures" / "zero_input"
 REPORT = ("/financials/reports/", "/sales/", "/financials/balance/", "/financials/documents/")
 OWNER = "id-alice@test.co"   # FakeAuthClient ids are "id-" + email
-NOTICE = "Saved. Solwise read this file on its own. See how it was read at the top."
+NOTICE = "Saved. Solwise read this file on its own. “How we read your file” on this page shows what it assumed."
 KIND_OF = {"/financials/reports/": "pl", "/sales/": "sales", "/financials/balance/": "balance"}
 
 

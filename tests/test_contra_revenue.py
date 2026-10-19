@@ -20,7 +20,7 @@ from gambit.books_import.importer import import_rows, import_statement, options_
 from gambit.books_import.labels import classify_label, header_kind
 from gambit.spreadsheet import xlsx
 
-HARBOR = Path(__file__).resolve().parent / "fixtures" / "harbor" / "HarborPine_Financial_Statements.xlsx"
+HARBOR = Path(__file__).resolve().parent / "fixtures" / "pl_workbooks" / "HarborPine_Financial_Statements.xlsx"
 USD = ImportOptions(currency="USD", unit_scale=1, accounting_basis="accrual")
 MONTHS = ["2026-01", "2026-02", "2026-03"]
 PID = "P2026-01-01_2026-01-31"
@@ -56,7 +56,7 @@ def targets(result):
 @pytest.mark.parametrize("label", [
     "Promotional discounts", "4010 – Promotional discounts", "Product refunds", "Customer refunds",
     "Sales returns and allowances", "Returns", "Volume rebates", "Chargebacks", "Coupon discounts",
-    "Markdowns", "Sales allowances",
+    "Markdowns", "Sales allowances", "Client credits", "Customer credits",
 ])
 def test_contra_revenue_names_are_recognised_by_their_words(label):
     info = classify_label(label)
@@ -65,7 +65,7 @@ def test_contra_revenue_names_are_recognised_by_their_words(label):
 
 @pytest.mark.parametrize("label", [
     "Return shipping costs", "Purchase discounts", "Supplier rebates", "Discount income received",
-    "Refund processing fees", "Promotional materials",
+    "Refund processing fees", "Promotional materials", "Credit card fees", "Tax credits", "Line of credit interest",
 ])
 def test_words_that_only_look_like_contra_revenue_are_not_read_as_it(label):
     assert classify_label(label).target is not Category.REVENUE_ADJUSTMENT
@@ -85,6 +85,29 @@ def test_tax_balances_are_not_income_tax_expense(label):
 @pytest.mark.parametrize("header", ["12M Total", "12m total", "Total 12M", "6 mo total"])
 def test_short_month_total_headers_are_total_columns(header):
     assert header_kind(header) == "total"
+
+
+@pytest.mark.parametrize("label", ["Other income and expenses", "Other income and expense", "Other income (expense)",
+                                   "Other Income/(Expense)", "Income and expenses"])
+def test_a_heading_that_names_two_sections_groups_them(label):
+    from gambit.books_import.labels import section_heading
+    assert section_heading(label) == "container"
+
+
+@pytest.mark.parametrize("label", ["Other income", "Operating expenses", "Revenue", "Rent and utilities"])
+def test_single_section_headings_and_accounts_are_not_containers(label):
+    from gambit.books_import.labels import section_heading
+    assert section_heading(label) != "container"
+
+
+def test_lines_under_a_mixed_other_income_and_expenses_heading_keep_their_own_names():
+    rows = statement([("Product sales", 1000, 1000, 1000)], tax=None)
+    rows += [["Other income and expenses", "", "", ""], ["Other income", "5", "0", "0"],
+             ["Interest expense", "20", "20", "20"], ["Income tax expense", "0", "0", "0"]]
+    result = run(rows)
+    assert not [c.id for c in result.clarifications if c.blocking]
+    t = targets(result)
+    assert (t["other income"], t["interest expense"], t["income tax expense"]) == ("other_income", "other_expense", "tax")
 
 
 # ---------------------------------------------------------------- 1, 2: legitimate negative contra lines

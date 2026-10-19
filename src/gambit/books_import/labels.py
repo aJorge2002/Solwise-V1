@@ -131,15 +131,33 @@ _TOTAL_PATTERNS = (
 )
 
 
+def _section_of(key: str) -> Category | None:
+    return next((category for category, names in SECTION_HEADINGS.items() if key in names), None)
+
+
+def _joins_sections(key: str) -> bool:
+    """'Other income and expenses', 'Other income (expense)', 'Income and expenses': a heading naming two sections, so
+    it groups them and its lines are read by their own names (five owner test files, 2026-10-19). The second name may
+    share the first one's leading words ('other income and expenses' = other income + other expenses)."""
+    parts = key.split(" and ", 1) if " and " in key else key.rsplit(" ", 1) if key.endswith(" expense") else []
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        return False
+    first, second = parts
+    if _section_of(first) is None:
+        return False
+    lead = first.split()[:-1]
+    candidates = [second] + [" ".join(lead[:n] + [second]) for n in range(1, len(lead) + 1)]
+    return any(_section_of(c) is not None and _section_of(c) != _section_of(first) for c in candidates)
+
+
 def section_heading(label: str) -> Category | str | None:
     """A section heading's category, 'container' for a heading that groups sections, or None."""
     key = label_key(label)
     for keys in (key, normalize_label(_PARENS.sub(" ", split_code(label)[1]))):
-        if keys in CONTAINER_HEADINGS:
+        if keys in CONTAINER_HEADINGS or _joins_sections(keys):
             return "container"
-        for category, names in SECTION_HEADINGS.items():
-            if keys in names:
-                return category
+        if (category := _section_of(keys)) is not None:
+            return category
     return None
 
 
@@ -161,11 +179,12 @@ class LabelInfo:
 # discounts", "Discount income received"). Only for labels that are otherwise unknown; a section heading that disagrees
 # still turns it into a question.
 _CONTRA_WORDS = frozenset({"discount", "discounts", "refund", "refunds", "return", "returns", "allowance", "allowances",
-                           "rebate", "rebates", "chargeback", "chargebacks", "markdown", "markdowns", "comps"})
+                           "rebate", "rebates", "chargeback", "chargebacks", "markdown", "markdowns", "comps", "credit",
+                           "credits"})
 _NOT_CONTRA_WORDS = frozenset({"cost", "costs", "fee", "fees", "expense", "expenses", "shipping", "freight", "postage",
                                "processing", "purchase", "purchases", "supplier", "suppliers", "vendor", "vendors",
                                "income", "received", "earned", "interest", "tax", "taxes", "payable", "receivable",
-                               "materials", "reserve", "liability"})
+                               "materials", "reserve", "liability", "card", "cards", "line", "facility", "loan"})
 _INCOME_TAX = re.compile(r"\b(?:income tax(?:es)?|corporation tax|corporate tax(?:es)?)\b")
 _NOT_TAX_EXPENSE_WORDS = frozenset({"payable", "receivable", "liability", "liabilities", "collected", "asset", "assets",
                                     "sales"})
