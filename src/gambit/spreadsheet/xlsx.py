@@ -195,6 +195,24 @@ def _serial(text: str, kind: str, date1904: bool) -> str:
     return moment.strftime("%Y-%m-%d")
 
 
+_ISO_CELL = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?(?:Z|[+-]00:?00)?")
+
+
+def _iso_date(text: str) -> str:
+    """A ``t="d"`` cell, shown the way a serial date is: 2026-04-01, or with its time when it has one. Anything that is
+    not a plain ISO date (a time-zone offset other than UTC, a malformed value) is kept as written, never re-dated."""
+    m = _ISO_CELL.fullmatch(text.strip())
+    if not m:
+        return text
+    try:
+        moment = datetime(int(m[1]), int(m[2]), int(m[3]), int(m[4] or 0), int(m[5] or 0), int(m[6] or 0))
+    except ValueError:
+        return text
+    if moment.hour or moment.minute or moment.second:
+        return moment.strftime("%Y-%m-%d %H:%M:%S")
+    return moment.strftime("%Y-%m-%d")
+
+
 def _column(letters: str) -> int:
     index = 0
     for ch in letters:
@@ -241,7 +259,9 @@ def sheet_to_csv(data: bytes, index: int) -> bytes:
                     raise XlsxError("not_a_workbook", UNREADABLE) from None
             elif kind_attr == "b":
                 value = "TRUE" if text == "1" else "FALSE"
-            elif kind_attr in ("str", "e", "d"):
+            elif kind_attr == "d":   # an ISO 8601 date cell (2026-04-01T00:00:00.000Z): written like a serial date
+                value = _iso_date(text)
+            elif kind_attr in ("str", "e"):
                 value = text
             else:
                 style = int(cell.get("s", "0") or 0)

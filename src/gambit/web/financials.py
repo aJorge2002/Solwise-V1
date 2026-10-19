@@ -38,7 +38,7 @@ from werkzeug.exceptions import NotFound
 
 from flask import Response, abort, g, make_response, redirect, render_template, request, session, url_for
 
-from gambit.assumptions import Assumption, units_assumption
+from gambit.assumptions import Assumption, reading_notes, units_assumption
 from gambit.books.csv_reader import Limits as EngineLimits
 from gambit.books_import import ImportLimits, ImportOptions, ImportResult, ImportStatus, import_statement, options_with_answers
 from gambit.books_import.contracts import IGNORE, OVERRIDE_VALUES
@@ -334,11 +334,22 @@ def _import_problem(result: ImportResult) -> dict[str, Any]:
         for i in result.issues if i.blocking
     ]
     rows = group_repeated_rows(rows)[:20]
+    codes = {i.code for i in result.issues if i.blocking}
+    layout = "UNRECOGNIZED_LAYOUT" in codes
+    # 2026-10-18: a status, not a request to reformat. It says what was checked, why nothing could be verified, and
+    # that nothing was guessed; the format rules and codes stay folded under Technical details.
     return {
         "title": "This file could not be analyzed",
         "saved": False,
         "issues": rows,
-        "message": "Fix the problems below and upload again. Solwise does not guess or fill in values.",
+        "status": "BLOCKED",
+        "reason": "Unfamiliar layout" if layout else "Unreadable file",
+        "checked": [i.message for i in result.issues if i.code == "LAYOUT_FINDING"][:6],
+        "not_done": ["No figure was calculated or verified, so no partial report could be made.",
+                     "Nothing was guessed or filled in."],
+        "message": ("Solwise read the file but could not establish which period each column covers, so no figure "
+                    "could be verified." if layout else
+                    "Solwise could not read this file as a table of figures."),
     }
 
 
@@ -649,6 +660,11 @@ def register_financial_routes(
                 held().update(user.id, record.upload_id, unit_scale=1, answers={}, category_changes={})
                 held().update_fields(user.id, record.upload_id, assumptions=(
                     units_assumption(1, "the file does not say thousands or millions"),))
+            if kind == "pl" and (notes := reading_notes(first_look.issues)):
+                # 2026-10-18: how the file was read where it did not say so in words, shown on the report
+                current = held().get(user.id, record.upload_id)
+                held().update_fields(user.id, record.upload_id,
+                                     assumptions=tuple(current.assumptions if current is not None else ()) + notes)
             return record, None, 0
 
 

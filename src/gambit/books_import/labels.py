@@ -109,10 +109,15 @@ UNSUPPORTED_MEASURES = _keys(
     "ebitda", "ebit", "earnings before interest and taxes", "profit before tax", "profit before taxes",
     "income before taxes", "income before income taxes", "income before tax", "pre-tax income",
     "pretax income", "earnings before tax", "earnings before taxes", "net income before taxes",
+    "profit before income tax", "profit before income taxes", "income before income tax", "earnings before income tax",
+    "earnings before income taxes", "net income before income taxes",
     "net other income", "net other income/expense", "net other income (expense)", "total other income/expense",
     "operational indicators", "operational metrics", "operating metrics", "orders exported", "order count",
     "orders", "units sold", "customer count", "average order value", "aov",
 )
+# A heading over counts rather than money ("Key metrics"): the unknown rows under it are left out, not asked about.
+METRICS_HEADINGS = _keys("key metrics", "metrics", "kpis", "kpi", "key performance indicators", "operating statistics",
+                         "statistics", "non-financial metrics", "nonfinancial metrics", "non financial metrics")
 PERCENT_MEASURES = _keys("gross margin", "gross margin percentage", "operating margin",
                          "operating margin percentage", "net margin", "net profit margin")
 TOTAL_HEADERS = _keys("total", "amount", "amounts", "balance", "value", "net", "total amount", "ytd total", "ytd",
@@ -255,12 +260,18 @@ def long_header_field(header: str) -> str | None:
     return None
 
 
+# "6-month total", "12 months total", "Total (12 months)", "Total for 3 months": a column that totals the months beside
+# it (2026-10-18). It is checked against them like any total column and never becomes a period of its own.
+_MONTHS_TOTAL = re.compile(
+    r"(?:\d{1,2} months? total|total(?: for| of)? \d{1,2} months?|total (?:fy ?)?\d{4}|(?:fy ?)?\d{4} total)")
+
+
 def header_kind(header: str) -> str:
     """For an accounts-by-period header cell: total, ignored or other."""
     key = normalize_label(_PARENS.sub(" ", header))
     if "%" in header:
         return "ignored"
-    if key in TOTAL_HEADERS:
+    if key in TOTAL_HEADERS or _MONTHS_TOTAL.fullmatch(normalize_label(header).replace("-", " ")):
         return "total"
     if any(re.search(rf"\b{re.escape(word)}\b", key) for word in IGNORED_HEADER_WORDS):
         return "ignored"

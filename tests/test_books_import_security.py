@@ -37,7 +37,7 @@ def rejected(data: bytes, limits: ImportLimits = ImportLimits(), code: str | Non
     result = import_statement(data, USD, limits=limits)
     assert result.status is ImportStatus.REJECTED and result.canonical_csv is None
     if code:
-        assert codes(result) == [code]
+        assert [i.code for i in result.issues if i.blocking] == [code]   # LAYOUT_FINDING notes are informational
     return result
 
 

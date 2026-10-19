@@ -23,6 +23,26 @@ def units_assumption(value: int, evidence: str) -> Assumption:
     return Assumption("units", "Amounts are in", str(value), evidence, UNITS_CHOICES)
 
 
+# 2026-10-18: how a profit and loss was read where the file did not say it in words (dates as month headings, a subtotal
+# found by its own arithmetic). Shown in "How we read your file"; not a choice, so it has no choices and is never changed
+# from the report (the check page re-reads the file).
+READING_NOTES = {
+    "MONTHS_FROM_DATES": ("note:periods", "Periods"),
+    "SUBTOTAL_FROM_ARITHMETIC": ("note:subtotals", "Subtotals"),
+}
+
+
+def reading_notes(issues) -> tuple[Assumption, ...]:
+    """Notes for the importer issues in READING_NOTES (at most one per kind, the first message, plus a count)."""
+    notes = []
+    for code, (note_id, label) in READING_NOTES.items():
+        found = [i.message for i in issues if i.code == code]
+        if found:
+            more = f" ({len(found) - 1} more like this.)" if len(found) > 1 else ""
+            notes.append(Assumption(note_id, label, "read", found[0] + more, ()))
+    return tuple(notes)
+
+
 def to_json(items: Sequence[Assumption]) -> str:
     return json.dumps([asdict(a) for a in items], separators=(",", ":"))
 

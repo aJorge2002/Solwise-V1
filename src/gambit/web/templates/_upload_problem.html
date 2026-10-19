@@ -1,12 +1,20 @@
 {% if problem %}
 <div class="alert alert-error" role="alert"><span class="alert-icon" aria-hidden="true">!</span>
-  <div><strong>{{ problem.title }}</strong> {{ problem.message }}
+  <div>{% if problem.status %}<p class="upload-status"><span class="badge badge-bad">Blocked</span>
+    <span class="quiet">Reason: {{ problem.reason }}</span></p>{% endif %}
+    <strong>{{ problem.title }}</strong> {{ problem.message }}
+    {% if problem.status %}
+    {% if problem.checked %}<p class="check-help"><strong>What Solwise found</strong></p>
+    <ul class="plain-list">{% for line in problem.checked %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+    <p class="check-help"><strong>Not done</strong></p>
+    <ul class="plain-list">{% for line in problem.not_done %}<li>{{ line }}</li>{% endfor %}</ul>
+    {% endif %}
     {% if problem.issues %}
-    {% if not problem.kind %}<ul class="plain-list fin-issues">
+    {% if not problem.kind and not problem.status %}<ul class="plain-list fin-issues">
       {% for issue in problem.issues %}<li>{{ issue.explanation }}</li>{% endfor %}
     </ul>{% endif %}
     <details class="check-where"><summary>Technical details</summary>
-      <ul class="plain-list fin-issues">{% for issue in problem.issues %}<li><span class="mono">{{ issue.error_code }}</span>{% if problem.kind %} {{ issue.explanation }}{% endif %}{% if issue.source_ref %} <span class="quiet">({{ issue.source_ref }})</span>{% endif %}</li>{% endfor %}</ul>
+      <ul class="plain-list fin-issues">{% for issue in problem.issues %}<li><span class="mono">{{ issue.error_code }}</span>{% if problem.kind or problem.status %} {{ issue.explanation }}{% endif %}{% if issue.source_ref %} <span class="quiet">({{ issue.source_ref }})</span>{% endif %}</li>{% endfor %}</ul>
     </details>
     {% endif %}
     {% if problem.help %}

@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import re
 import calendar
+from datetime import date
 from dataclasses import dataclass, field
+from decimal import Decimal
 
 from gambit.books.contracts import SUPPORTED_CURRENCIES, Category, LineRole, StatedMeasure
 from gambit.books.mapping import normalize_label
@@ -32,6 +34,7 @@ from gambit.books_import.contracts import (
 from gambit.books_import.draft import CrossCheck, Draft, DraftLine, DraftTotal, PeriodRef
 from gambit.books_import.grid import Grid
 from gambit.books_import.labels import (
+    METRICS_HEADINGS,
     PERIOD_HEADER_KEYS,
     classify_label,
     clean_text,
@@ -44,10 +47,12 @@ from gambit.books_import.labels import (
 from gambit.books_import.long_layouts import stated_role, text_signals
 from gambit.books_import.values import (
     AmountCell,
+    PeriodParse,
     currency_signal,
     find_period_in_text,
     looks_numeric,
     parse_amount_cell,
+    parse_date,
     parse_period,
     unit_signal,
 )
@@ -95,6 +100,33 @@ _UNIT_HEADERS = frozenset({"unit", "units", "scale", "unit of measure", "amounts
 _UNIT_WORDS = {**dict.fromkeys(("dollars", "us dollars", "usd", "units", "exact", "ones", "actual", "1"), 1),
                **dict.fromkeys(("thousands", "thousand", "000s", "000", "thousands of dollars"), 1_000),
                **dict.fromkeys(("millions", "million", "millions of dollars"), 1_000_000)}
+
+
+def _months_from_dates(draft: Draft, refs: list[PeriodRef], options: ImportOptions) -> None:
+    """Column headings that are single dates (2026-04-01, 2026-05-01, ...) say when, not how long. When every period
+    heading is a date, all on the 1st (or all on the last day of their month), and they run month after month with no
+    gap or repeat, each column is that calendar month -- the way Excel and accounting exports label monthly columns. The
+    reading is stated on the check page and the report (MONTHS_FROM_DATES). Anything else is still asked (2026-10-18)."""
+    if len(refs) < 2:
+        return
+    dates = []
+    for ref in refs:
+        parsed = parse_date(ref.label, options.date_order) if ref.parse is not None and ref.parse.kind == "ambiguous" else None
+        if parsed is None or parsed.value is None:
+            return
+        dates.append(parsed.value)
+    month_ends = [calendar.monthrange(d.year, d.month)[1] for d in dates]
+    if not (all(d.day == 1 for d in dates) or all(d.day == end for d, end in zip(dates, month_ends))):
+        return
+    steps = {(b.year * 12 + b.month) - (a.year * 12 + a.month) for a, b in zip(dates, dates[1:])}
+    if steps not in ({1}, {-1}):
+        return
+    for ref, d, end in zip(refs, dates, month_ends):
+        ref.parse = PeriodParse("exact", date(d.year, d.month, 1), date(d.year, d.month, end))
+    draft.issues.append(make_issue(
+        "MONTHS_FROM_DATES",
+        f"The columns are headed with dates ({refs[0].label} to {refs[-1].label}), one month apart; each column is read as "
+        "the calendar month of its date."))
 
 
 def _constant_columns(grid: Grid, columns: list[int], start: int) -> dict[int, tuple[str, int]]:
@@ -345,6 +377,7 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
                     row=max(h, 0) + 1, column=c + 1))
         draft.periods[ref.key] = ref
         draft.columns.append(DetectedColumn(c + 1, label, "period", period_id=ref.key))
+    _months_from_dates(draft, [draft.periods[f"c{c + 1}"] for c in period_cols], options)
     for c in total_cols:
         draft.columns.append(DetectedColumn(c + 1, header_cells[c].strip(), "total"))
     draft.columns.sort(key=lambda col: col.index)
@@ -358,6 +391,9 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
                 closable.add(info.inner_key)
 
     stack: list[_Group] = []
+    # the detail rows directly above (row number, its period cells, its line per period): what a subtotal could add up
+    run: list[tuple[int, dict, dict[str, DraftLine]]] = []
+    kpi_block = False
     for r in body:
         cells = grid.rows[r]
         number = r + 1
@@ -380,16 +416,24 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
         key = label_key(label)
         if not has_value:
             section = section_heading(label)
+            run.clear()
             if section == "container":
                 stack.clear()
+                kpi_block = False
                 continue
             if isinstance(section, Category) and r <= last_value:
                 stack.clear()
                 stack.append(_Group(key, label, section, True))
+                kpi_block = False
                 continue
             if key in closable and r <= last_value:
                 parent = next((g.category for g in reversed(stack) if g.category), None)
                 stack.append(_Group(key, label, parent, False))
+                continue
+            if key in METRICS_HEADINGS:   # "Key metrics", "KPIs": the rows under it count things, not money
+                stack.clear()
+                kpi_block = True
+                draft.excluded.append(ExcludedItem(f"row {number}", label, "a heading for nonfinancial figures"))
                 continue
             if not stack and (r < first_value or r > last_value):
                 continue  # title or footer text outside any section, already read for signals
@@ -413,10 +457,36 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
                         components = draft.aggregate_columns.get(c, tuple(period_cells)) if c in total_cells else (c,)
                         draft.ratios.append((key, source.text, source, tuple(f"c{part + 1}" for part in components)))
             draft.excluded.append(ExcludedItem(f"row {number}", label, "percentages are not amounts"))
+            run.clear()
             draft.issues.append(make_issue("ROW_EXCLUDED", f"Row {number} holds percentages and is not used.", row=number))
             continue
 
         section_group = next((g for g in reversed(stack) if g.is_section), None)
+        if (info.kind not in ("total", "measure", "unsupported") and has_value and not kpi_block
+                and options.row_roles.get(number) != "detail"):
+            parts = _subtotal_parts(run, period_cells, many_periods=len(period_cols) > 1, label=key)
+            if parts is not None:
+                for c, (cell, source) in period_cells.items():
+                    pk = f"c{c + 1}"
+                    draft.totals.append(DraftTotal(
+                        kind="group", order=draft.order(), period_key=pk, label=label, mapping_key=key,
+                        target=section_group.category if section_group else None, is_section=False,
+                        children=[lines[pk] for _, _, lines in parts], cell=cell, source=source,
+                        section=tuple(g.label for g in stack),
+                    ))
+                draft.issues.append(make_issue(
+                    "SUBTOTAL_FROM_ARITHMETIC",
+                    f"Row {number} (\u201c{label}\u201d) equals rows {parts[0][0]} to {parts[-1][0]} exactly in every "
+                    "period; it is read as their subtotal, checked, and not added again.", row=number))
+                run.clear()
+                self_check(draft, total_cells, period_cells)
+                continue
+        if kpi_block and info.kind in ("unknown", "ambiguous") and section_heading(label) is None:
+            draft.excluded.append(ExcludedItem(f"row {number}", label, "a nonfinancial figure under a metrics heading"))
+            draft.issues.append(make_issue(
+                "ROW_EXCLUDED", f"Row {number} is a nonfinancial figure (under a metrics heading) and is not used.",
+                row=number))
+            continue
         as_total = False
         if (
             info.kind == "category" and section_group is not None and key == section_group.key
@@ -437,6 +507,7 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
                 ))
 
         if info.kind == "total" or as_total:
+            run.clear()
             inner = "" if as_total else info.inner_key
             inner_target = section_group.category if as_total else info.inner_target
             match = None
@@ -476,6 +547,7 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
             continue
 
         if info.kind == "measure":
+            run.clear()
             stack.clear()
             for c, (cell, source) in period_cells.items():
                 draft.lines.append(DraftLine(
@@ -485,6 +557,7 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
             self_check(draft, total_cells, period_cells)
             continue
         if info.kind == "unsupported":
+            run.clear()
             draft.result_rows.append((number, key, {f"c{c + 1}": cell for c, (cell, _) in period_cells.items()}))
             stack.clear()
             draft.excluded.append(ExcludedItem(f"row {number}", label, "a result Solwise does not calculate"))
@@ -511,6 +584,8 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
             target, basis = section_category, "section"
         elif info.kind == "ambiguous":
             candidates = info.candidates
+        row_lines: dict[str, DraftLine] = {}
+        run.append((number, {c: cell for c, (cell, _) in period_cells.items()}, row_lines))
         for c, (cell, source) in period_cells.items():
             pk = f"c{c + 1}"
             line = DraftLine(
@@ -522,6 +597,7 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
             if conflict:
                 line.notes.append(f"Listed under \u201c{stack[-1].label if stack else ''}\u201d.")
             draft.lines.append(line)
+            row_lines[pk] = line
             for group in stack:
                 group.children.setdefault(pk, []).append(line)
                 group.has_details = True
@@ -529,6 +605,35 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
     if not draft.lines and not draft.totals and not draft.issues:
         draft.issues.append(make_issue("NO_DATA_ROWS", "No statement lines were found."))
     return draft
+
+
+_SUBTOTAL_WORDS = re.compile(r"^(?:net|gross|sub ?total|total)\b|\b(?:subtotal|total)$")
+
+
+def _subtotal_parts(run: list, period_cells: dict, *, many_periods: bool, label: str) -> list | None:
+    """The detail rows directly above that this row adds up exactly, in every period (2026-10-18).
+
+    A statement often prints a subtotal without the word "Total" ("Net product sales" under gross sales, discounts and
+    refunds). Added as one more line it would count those lines twice. It is read as their subtotal only when every
+    period has a number in it and in each of at least two rows directly above, the sum matches to the cent in every
+    period, and at least one period is not zero. With a single period a coincidence is likelier, so the label must
+    also read like a subtotal ("Net ...", "Gross ...", "... subtotal"). Otherwise the row stays a line."""
+    if len(run) < 2 or not period_cells:
+        return None
+    if not many_periods and not _SUBTOTAL_WORDS.search(label):
+        return None
+    stated = {c: cell.value for c, (cell, _) in period_cells.items() if cell.kind == "number"}
+    if len(stated) != len(period_cells) or not any(stated.values()):
+        return None
+    for k in range(len(run), 1, -1):
+        parts = run[-k:]
+        if any(set(cells) != set(stated) or any(cells[c].kind != "number" for c in stated) for _, cells, _ in parts):
+            continue
+        if all(sum((cells[c].value for _, cells, _ in parts), Decimal(0)) == stated[c] for c in stated):
+            if any(len(lines) != len(stated) for _, _, lines in parts):
+                return None
+            return parts
+    return None
 
 
 def self_check(draft: Draft, total_cells: dict, period_cells: dict) -> None:
