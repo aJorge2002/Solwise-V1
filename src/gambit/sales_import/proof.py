@@ -50,7 +50,10 @@ def net_reconciles(data: bytes, result: SalesImportResult) -> Check | None:
             return Decimal(0)
         v = read_money(row[cols[f]])
         return abs(v.value) if v.kind == "number" else None
-    checked, bad = 0, []
+    # 2026-10-19 (owner's sales exports): a net that includes the shipping the buyer paid ("gross - discounts - refunds +
+    # shipping") is checked with the shipping column too; either reading must hold on every row, never row by row.
+    shipped = Field.SHIPPING in cols
+    checked, bad, bad_shipped = 0, [], []
     for number, row in enumerate(grid.rows[result.header_row:], result.header_row + 1):
         if number not in accepted:
             continue
@@ -61,8 +64,13 @@ def net_reconciles(data: bytes, result: SalesImportResult) -> Check | None:
         checked += 1
         if abs(gross - disc - refund - net) > CENT:
             bad.append(number)
+        shipping = money(row, Field.SHIPPING) if shipped else None
+        if shipping is None or abs(gross - disc - refund + shipping - net) > CENT:
+            bad_shipped.append(number)
     if checked < MIN_ROWS:
         return None
+    if bad and shipped and not bad_shipped:
+        return Check("net_reconciles", True, "Gross minus discounts and refunds plus shipping equals net on every row", ())
     return Check("net_reconciles", not bad, "Gross minus discounts and refunds equals net on every row", tuple(bad))
 
 

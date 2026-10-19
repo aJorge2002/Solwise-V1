@@ -134,6 +134,21 @@ def _rate_discount(text: str, quantity: Decimal | None, unit_price: Decimal | No
 def _proved_refund_basis(rows: list[tuple[str, ...]], columns: dict[Field, int]) -> tuple[str | None, int]:
     """Return before/after only when the file's own columns prove exactly one interpretation.
 
+    2026-10-19 (owner's sales exports): an amount that includes the shipping the buyer paid ("Net Revenue = gross sales -
+    discounts - refunds + shipping") proves nothing without the shipping column, so the proof is tried without it and
+    then with it, and a reading is used only when every refunded row agrees with it."""
+    basis, count = _refund_basis_proof(rows, columns, with_shipping=False)
+    if basis is None and Field.SHIPPING in columns:
+        shipped, shipped_count = _refund_basis_proof(rows, columns, with_shipping=True)
+        if shipped is not None:
+            return shipped, shipped_count
+    return basis, count
+
+
+def _refund_basis_proof(rows: list[tuple[str, ...]], columns: dict[Field, int], *,
+                        with_shipping: bool) -> tuple[str | None, int]:
+    """One reading of the refund proof (see ``_proved_refund_basis``).
+
     Gross - discount is the amount before refunds; subtracting the refund gives the amount after. Blank or
     unreadable cells are never treated as zero, and zero-refund rows provide no evidence because both identities hold.
 
@@ -146,6 +161,8 @@ def _proved_refund_basis(rows: list[tuple[str, ...]], columns: dict[Field, int])
               else (Field.AMOUNT, Field.GROSS_AMOUNT, Field.DISCOUNT)) + (Field.REFUND_AMOUNT,)
     if derived and Field.DISCOUNT in columns:
         needed += (Field.DISCOUNT,)
+    if with_shipping:
+        needed += (Field.SHIPPING,)
     if not derived and any(field not in columns for field in needed):
         return None, 0
     if derived and Field.AMOUNT not in columns:
@@ -165,6 +182,8 @@ def _proved_refund_basis(rows: list[tuple[str, ...]], columns: dict[Field, int])
             before_amount = gross - discount
         else:
             before_amount = values[Field.GROSS_AMOUNT].value - values[Field.DISCOUNT].value
+        if with_shipping:
+            before_amount += values[Field.SHIPPING].value
         stated = values[Field.AMOUNT].value
         tolerance = Decimal("0.01")
         proof = (abs(stated - before_amount) <= tolerance,

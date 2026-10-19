@@ -61,8 +61,22 @@ def printed_figures(path: Path) -> dict[str, list[Decimal]]:
 
 @pytest.fixture(scope="module")
 def saved(tmp_path_factory):
-    """Each workbook uploaded once with auto-save on (the live setting): {name: (location, report or None)}."""
+    """Each workbook uploaded once with auto-save on (the live setting): {name: (location, report or None)}.
+
+    A module fixture runs before conftest's per-test isolation, so it points every store at its own folder itself; without
+    this the sales, sources and session stores would use the real app-data folder."""
     results = {}
+    with pytest.MonkeyPatch.context() as mp:
+        private = tmp_path_factory.mktemp("private-dbs")
+        for env_name, file_name in (("AI", "ai_usage"), ("BOOKS", "books"), ("SALES", "sales"), ("SESSIONS", "sessions"),
+                                    ("CHAT", "chat"), ("BALANCE", "balance"), ("DOCUMENTS", "documents"),
+                                    ("SOURCES", "sources")):
+            mp.setenv(f"GAMBIT_{env_name}_DB_PATH", str(private / f"{file_name}.db"))
+        _upload_all(tmp_path_factory, results)
+    return results
+
+
+def _upload_all(tmp_path_factory, results):
     for name in WORKBOOKS:
         tmp = tmp_path_factory.mktemp(name.split("_")[0])
         env = FinEnv(tmp, extra_env={"GAMBIT_AUTO_SAVE": "on"})
@@ -78,7 +92,6 @@ def saved(tmp_path_factory):
             with sqlite3.connect(tmp / "books.db") as conn:
                 report = json.loads(conn.execute("SELECT report_json FROM reports WHERE id = ?", (report_id,)).fetchone()[0])
         results[name] = (location, report)
-    return results
 
 
 @pytest.mark.parametrize("name", WORKBOOKS)

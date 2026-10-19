@@ -144,8 +144,10 @@ PLAIN_HEADINGS: Mapping[str, Field] = MappingProxyType({
     **dict.fromkeys(("customer", "customer name", "client", "client name"), F.CUSTOMER_NAME),
     # 2026-10-15: an id identifies the customer as well as a name does (repeat customers); a name wins when both are there
     **dict.fromkeys(_CUSTOMER_IDS, F.CUSTOMER_NAME),
-    **dict.fromkeys(("sku", "item", "item name", "product", "product name", "product title", "product/service"), F.ITEM),
-    **dict.fromkeys(("category", "product category", "item category", "product type"), F.ITEM_CATEGORY),
+    **dict.fromkeys(("sku", "item", "item name", "product", "product name", "product title", "product/service",
+                     "product / service", "product or service", "products and services", "service"), F.ITEM),
+    **dict.fromkeys(("category", "product category", "item category", "product type", "revenue account", "revenue category",
+                     "sales category", "income account"), F.ITEM_CATEGORY),
     **dict.fromkeys(("qty", "quantity", "units", "units sold", "quantity sold"), F.QUANTITY),
     **dict.fromkeys(("unit price", "price each", "sales price", "price per unit", "item price"), F.UNIT_PRICE),
     # "net revenue" is net sales; plain "revenue" is not listed: it could be before or after discounts and refunds
@@ -159,7 +161,8 @@ PLAIN_HEADINGS: Mapping[str, Field] = MappingProxyType({
     **dict.fromkeys(("product cost", "item cost", "line cost", "cogs", "cost of goods", "cost of goods sold", "product costs"),
                     F.PRODUCT_COST),   # what the goods cost the owner; a bare "cost" is left out (it could be a unit cost or a fee)
     # shipping the buyer paid; "shipping cost" is left out (it is usually what the seller paid)
-    **dict.fromkeys(("shipping", "shipping amount", "shipping charged", "shipping paid"), F.SHIPPING),
+    **dict.fromkeys(("shipping", "shipping amount", "shipping charged", "shipping paid", "shipping revenue", "shipping income",
+                     "shipping charges", "delivery charge", "delivery charges"), F.SHIPPING),
     **dict.fromkeys(("status", "order status", "payment status", "financial status"), F.STATUS),
     **dict.fromkeys(("channel", "sales channel"), F.CHANNEL),
     **dict.fromkeys(("region", "location", "store", "branch"), F.LOCATION),

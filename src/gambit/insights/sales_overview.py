@@ -73,6 +73,13 @@ def _ranked(groups: dict[str, list[StoredLine]], limit: int | None, by_label: bo
     return tuple(out)
 
 
+def _shipping_in_amount(sales: Sequence[StoredLine]) -> bool:
+    """True when the file's own amounts include the shipping the buyer paid: gross - discount + shipping = amount on every sale
+    line that has a gross and some shipping (2026-10-19, owner's e-commerce export). Never row by row; a blank is no proof."""
+    checked = [l for l in sales if l.gross_amount is not None and l.shipping]
+    return bool(checked) and all(l.gross_amount - (l.discount or ZERO) + l.shipping == l.amount for l in checked)
+
+
 def build_overview(upload: SavedUpload, lines: Sequence[StoredLine]) -> Overview:
     sales = [l for l in lines if not l.refund]
     refunds = [l for l in lines if l.refund]
@@ -120,6 +127,8 @@ def build_overview(upload: SavedUpload, lines: Sequence[StoredLine]) -> Overview
         totals.append(_figure("tax", tax_label, sum((l.tax for l in taxed), ZERO), "sum of tax", taxed))
     shipped = [l for l in lines if l.shipping is not None]
     if shipped:
+        if kind == "standard" and _shipping_in_amount(sales):
+            shipping_label = "Shipping charged (included in net sales)"
         totals.append(_figure("shipping", shipping_label, sum((l.shipping for l in shipped), ZERO), "sum of shipping", shipped))
     tipped = [l for l in lines if l.tip is not None]
     if tipped:
