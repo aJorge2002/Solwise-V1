@@ -1,0 +1,3 @@
+# Nightly Solwise backup at 03:15 server time (UTC). Copy to /etc/cron.d/solwise-backup (owner root, mode 644).
+# Writes /srv/solwise/data/backups/solwise-backup-<time>.tar.gz and keeps the newest 14.
+15 3 * * * root docker compose -f /opt/solwise/deploy/compose.yml exec -T app python -m gambit.backup create --keep 14 >> /var/log/solwise-backup.log 2>&1

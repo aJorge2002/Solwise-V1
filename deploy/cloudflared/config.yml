@@ -1,0 +1,11 @@
+# Cloudflare tunnel on the server. Copy to /srv/solwise/cloudflared/config.yml.
+# The tunnel id comes from TUNNEL_ID in .env; its credentials file sits beside this file.
+credentials-file: /etc/cloudflared/credentials.json
+ingress:
+  - hostname: solwise.org
+    service: http://127.0.0.1:5000
+  - hostname: www.solwise.org
+    service: http://127.0.0.1:5000
+  - hostname: test.solwise.org     # for checking the server before solwise.org is switched to it
+    service: http://127.0.0.1:5000
+  - service: http_status:404

@@ -1159,6 +1159,20 @@ def create_app(
     def apple_dashboard() -> str:
         return render_template("apple_dashboard.html", page="apple", board=apple_story.dashboard())
 
+    @app.get("/healthz")
+    def healthz() -> Any:
+        """Public, for the server's container check and uptime monitor (2026-10-18): "ok" when the main database answers a
+        read, otherwise 503 with no detail, so a visitor never learns a path or an error."""
+        try:
+            database("live").execute("SELECT 1").fetchone()
+            body, status = "ok\n", 200
+        except (sqlite3.Error, OSError, RuntimeError):
+            body, status = "unavailable\n", 503
+        response = make_response(body, status)
+        response.mimetype = "text/plain"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     @app.get("/about")
     def about() -> str:
         return render_template("about.html", page="about")

@@ -31,4 +31,6 @@ Public (top nav, no sidebar; `_public_base.html`): `/`, `/start` (welcome questi
 ## Environment
 `GROQ_API_KEY` (user env var; never saved, printed or committed), `GAMBIT_DB_PATH`, `GAMBIT_CHAT_DB_PATH` (report chat store `chat.db`, default beside the other databases), `GAMBIT_AUTH_ENABLED` (+ Supabase config in `auth/config.py`).
 
+Server (from 2026-10-18): AWS Lightsail via Docker (`Dockerfile`, `deploy/`), data in `/srv/solwise/data` (`LOCALAPPDATA=/data`), public `/healthz`, nightly `python -m gambit.backup`; steps in `docs/deploy-lightsail.md`.
+
 See [[01 Architecture Rules]], [[02 Decisions]], [[03 Status]].

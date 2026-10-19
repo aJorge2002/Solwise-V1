@@ -1,0 +1,9 @@
+# Only run.py and src/ go into the image; never databases, secrets or notes.
+*
+!run.py
+!src/
+**/__pycache__
+**/*.py[cod]
+**/*.db
+**/*.db-*
+**/.env
