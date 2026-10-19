@@ -51,6 +51,7 @@ body.pub-landing .ln-rail { display: none; }
 body.pub-landing .hero-grid { position: relative; z-index: 1; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: end; gap: var(--s7); padding: var(--s8) var(--s5) var(--s5); }
 body.pub-landing .ln-eyebrow { margin: 0 0 var(--s5); color: var(--ln-on-ink-muted); }
 body.pub-landing .hero h1 { max-width: 13ch; margin: 0 0 var(--s5); color: var(--ln-on-ink); font-size: clamp(2.6rem, 1.4rem + 5.2vw, 5.6rem); font-weight: 500; line-height: 0.98; letter-spacing: -0.045em; }
+body.pub-landing .hero h1 .ln-mark { display: inline-block; line-height: 0.82; padding-block: 0.08em 0.12em; vertical-align: 0.04em; }
 body.pub-landing .hero-lead { max-width: 44ch; color: #C3C9D3; font-size: var(--t-md); line-height: 1.6; margin: 0 0 var(--s6); }
 body.pub-landing .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s6); }
 body.pub-landing .btn-hero { padding: 13px 22px; border-radius: 10px; font-weight: 600; }
