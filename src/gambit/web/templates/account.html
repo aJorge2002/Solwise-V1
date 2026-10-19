@@ -18,5 +18,19 @@
       <button class="btn btn-secondary btn-small" type="submit">Log out</button>
     </form>
   </div>
+
+  <section class="card danger-zone" aria-labelledby="delete-data-title" style="margin-top:16px;padding:20px">
+    <h2 id="delete-data-title" class="block-title">Delete all my data</h2>
+    <p>Removes every report, sales upload, stock and balance sheet report, saved file cells, held file and AI conversation in this
+      account. Your sign-in stays, so you can start again. The record of AI usage counts (no figures or file content) is kept.
+      <strong>This cannot be undone.</strong></p>
+    {% if delete_error %}<div class="alert alert-error" role="alert"><div>{{ delete_error }}</div></div>{% endif %}
+    <form method="post" action="{{ url_for('account_delete_data') }}" data-confirm="Delete all your data in Solwise? This cannot be undone.">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label for="confirm-delete">Type <strong>DELETE</strong> to confirm</label>
+      <input id="confirm-delete" name="confirm" type="text" autocomplete="off" spellcheck="false" required style="max-width:220px;display:block;margin:6px 0 12px">
+      <button class="btn btn-danger" type="submit">Delete all my data</button>
+    </form>
+  </section>
 </section>
 {% endblock %}

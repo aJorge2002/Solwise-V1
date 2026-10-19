@@ -202,6 +202,20 @@ class ChatStore:
                                "ORDER BY id DESC LIMIT 1", (owner, question_key)).fetchone()
         return None if row is None else str(row["body"])
 
+    def delete_owner(self, owner_id: str) -> int:
+        """Every report conversation, Sol conversation and Sol consent of one owner (the account-wide delete)."""
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                count = sum(conn.execute(f"DELETE FROM {table} WHERE owner_id = ?", (owner,)).rowcount
+                            for table in ("chat_messages", "sol_messages", "sol_consent"))
+                conn.execute("COMMIT")
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+        return count
+
     def clear_sol(self, owner_id: str) -> int:
         owner = _owner(owner_id)
         with closing(self._open()) as conn:

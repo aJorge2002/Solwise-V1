@@ -1006,6 +1006,43 @@ def register_financial_routes(
     source_deleters = {kind: (lambda owner, report_id, k=kind: delete_source_report(owner, k, report_id))
                        for kind in ("pl", "sales", "balance", "pipeline", "targets", "cashflow", "stock")}
 
+    @app.post("/account/delete-data", endpoint="account_delete_data")
+    def account_delete_data() -> Any:
+        """Delete all my data (2026-10-18): every report, upload, saved source, held file and conversation of the signed-in
+        owner, each through the same owner-scoped delete a single report uses, so nothing linked is left behind. Only after
+        the owner types DELETE. The account itself (sign-in) and the record of AI spend (no financial content) stay."""
+        if not auth_on():
+            return disabled_page()
+        require_same_origin()
+        check_csrf()
+        owner = g.user.id
+        if request.form.get("confirm", "").strip() != "DELETE":
+            return make_response(render_template("account.html", page="account", user=g.user,
+                                                 delete_error="Nothing was deleted. Type DELETE in capitals to confirm."), 400)
+        removed = 0
+        for summary in books().list_reports(owner):
+            removed += bool(delete_source_report(owner, "pl", summary.report_id))
+        for workspace in books().list_workspaces(owner):
+            books().delete_workspace(owner, workspace.workspace_id)
+        if sales_store is not None:
+            for upload in sales_store().list_uploads(owner):
+                removed += bool(sales_store().delete_upload(owner, upload.upload_id))
+        if balance is not None:
+            for item in balance.store().list_reports(owner):
+                removed += bool(balance.store().delete(owner, item["report_id"]))
+        if docs is not None:
+            for item in docs.store().list_reports(owner):
+                removed += bool(docs.store().delete(owner, item["doc_id"]))
+        if sources_store is not None:
+            sources_store().delete_owner(owner)
+        if chat_store is not None:
+            chat_store().delete_owner(owner)
+        for record in held().pending(owner):
+            held().discard(owner, record.upload_id)
+        session["dash_notice"] = (f"Your data was deleted: {removed} report{'s' if removed != 1 else ''} and uploads, their saved "
+                                  "cells and your conversations. Your account is still open; you can upload again or close it.")
+        return redirect(url_for("workspace"))
+
     def source_business(kind, report_id):
         if kind == "pl":
             return business_for_report(report_id)

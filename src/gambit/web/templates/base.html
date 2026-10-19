@@ -84,7 +84,7 @@
             Business data &copy; <a href="{{ copyright_url }}" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>,
             available under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">Open Database License</a>.
           </p>
-          <p class="foot-links"><a href="{{ url_for('home') }}">Solwise home</a> &middot; <a href="{{ url_for('privacy') }}">Privacy</a>{% if auth_on %} &middot; <a href="{{ url_for('accepted_files') }}">What you can upload</a>{% endif %} &middot; <a href="{{ mode_url('about') }}">Data &amp; attribution</a>{% if auth_on and not search_paused %} &middot; <a href="{{ mode_url('explore') }}">Find a business</a>{% endif %}</p>
+          <p class="foot-links"><a href="{{ url_for('home') }}">Solwise home</a> &middot; <a href="{{ url_for('privacy') }}">Privacy</a> &middot; <a href="{{ url_for('terms') }}">Terms</a>{% if auth_on %} &middot; <a href="{{ url_for('accepted_files') }}">What you can upload</a>{% endif %} &middot; <a href="{{ mode_url('about') }}">Data &amp; attribution</a>{% if auth_on and not search_paused %} &middot; <a href="{{ mode_url('explore') }}">Find a business</a>{% endif %}</p>
         </div>
       </footer>
     </div>

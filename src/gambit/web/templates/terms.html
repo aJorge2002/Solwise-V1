@@ -1,0 +1,56 @@
+{% extends layout_template %}
+{% block title %}Terms &middot; Solwise{% endblock %}
+
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='files.css') }}">{% endblock %}
+
+{% block content %}
+<section class="pub-section">
+  <div class="wrap-pub prose">
+    {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Overview</a></p>{% endif %}
+    <h1>Terms of use</h1>
+    <p class="lead">The terms for using Solwise during the private beta, in plain words. Last updated 18 October 2026.</p>
+
+    <h2>What Solwise is</h2>
+    <p>Solwise reads the business files you upload (such as a profit and loss or a sales export), calculates figures from them with fixed
+      formulas, and shows what they say, with the rows behind each figure. It is a beta: features change, and some are not finished.</p>
+
+    <h2>What Solwise is not</h2>
+    <ul>
+      <li>Not accounting, tax, legal or investment advice, and not an audit. Figures are calculated from your file as written; Solwise
+        does not check that your records are complete or correct.</li>
+      <li>Suggestions such as &ldquo;suggested starting point&rdquo; or &ldquo;grow, fix, monitor or reduce&rdquo; are prompts to look
+        closer, not instructions. You decide what to do with your business.</li>
+      <li>AI explanations are checked against the calculated figures, but can still be incomplete. A possible reason is never proof.</li>
+    </ul>
+
+    <h2>Your account</h2>
+    <p>Keep your password to yourself and use Solwise only for businesses whose files you are allowed to share with us. Tell us if you
+      think someone else has used your account.</p>
+
+    <h2>Your data</h2>
+    <p>Your files and figures stay yours. We use them only to run Solwise for you, as the <a href="{{ url_for('privacy') }}">Privacy</a>
+      page describes, and never sell them. You can delete any report from its page, or everything at once from
+      {% if nav_user %}<a href="{{ url_for('account') }}">your account</a>{% else %}your account page{% endif %} (&ldquo;Delete all my data&rdquo;).</p>
+
+    <h2>AI features</h2>
+    <p>Some features send calculated figures and your question to an AI provider (Groq). Solwise asks for your agreement before it
+      first does so, and the Privacy page lists exactly what is sent. Your uploaded file itself is not sent.</p>
+
+    <h2>Fair use</h2>
+    <p>Do not upload files you have no right to share, try to reach other people's data, overload the service, or use it to break the
+      law. We may limit or close an account that does.</p>
+
+    <h2>Availability and price</h2>
+    <p>The beta is free. It may be unavailable at times, and we may change or end it; we will give notice where we reasonably can so you
+      can download your reports first.</p>
+
+    <h2>Responsibility</h2>
+    <p>Solwise is provided as it is during the beta. As far as the law allows, we are not responsible for decisions made on the basis of
+      its figures or explanations. Nothing here limits rights you have by law that cannot be limited.</p>
+
+    <h2>Changes and contact</h2>
+    <p>If these terms change, the date above changes and signed-in users see a notice. Questions:
+      {% if contact %}<a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}use the contact address given to you with your beta invitation{% endif %}.</p>
+  </div>
+</section>
+{% endblock %}

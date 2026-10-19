@@ -28,6 +28,7 @@
         <p class="hint" id="signup-help">At least 8 characters.</p>
       </div>
       <button class="btn btn-hero btn-wide" type="submit">Create account</button>
+      <p class="hint" style="margin-top:12px">By creating an account you agree to the <a href="{{ url_for('terms') }}">Terms</a> and the <a href="{{ url_for('privacy') }}">Privacy</a> notice.</p>
     </form>
     <p class="auth-alt">Already registered? <a href="{{ url_for('login') }}">Sign in</a></p>
   </div>

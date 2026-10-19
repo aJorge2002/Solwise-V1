@@ -133,6 +133,11 @@ class SourceStore:
             return conn.execute("DELETE FROM sources WHERE owner_id = ? AND report_kind = ? AND report_id = ?",
                                 (_owner(owner_id), report_kind, report_id)).rowcount > 0
 
+    def delete_owner(self, owner_id: str) -> int:
+        """Every saved source of one owner (the account-wide delete). Returns how many were removed."""
+        with closing(self._open()) as conn, conn:
+            return conn.execute("DELETE FROM sources WHERE owner_id = ?", (_owner(owner_id),)).rowcount
+
     def move(self, owner_id: str, report_kind: str, old_id: str, new_id: str) -> None:
         with closing(self._open()) as conn, conn:
             conn.execute("UPDATE sources SET report_id = ? WHERE owner_id = ? AND report_kind = ? AND report_id = ?",

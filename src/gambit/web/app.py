@@ -123,12 +123,12 @@ PRIVATE_ENDPOINTS = frozenset({
     "financial_check", "financial_check_download", "financial_check_answers", "financial_check_analyse", "financial_check_cancel",
     "financial_check_kind", "financial_check_columns", "financial_check_ai_suggest", "financial_check_sheet",
     "financial_balance_report", "financial_balance_delete", "financial_check_help", "financial_check_pdf_read", "financial_check_review", "financial_check_review_decide", "financial_batch", "financial_batch_review", "financial_document_report", "financial_document_delete",
-    "sales_overview", "sales_download", "sales_report", "sales_products_csv", "sales_delete", "sales_delete_names", "areas", "dashboard", "areas_retention", "areas_pricing",
+    "sales_overview", "sales_download", "sales_report", "sales_products_csv", "account_delete_data", "sales_delete", "sales_delete_names", "areas", "dashboard", "areas_retention", "areas_pricing",
     "business_diagnosis", "sol_panel", "sol_ask", "sol_consent", "sol_clear",
 })
 # A POST-only route returns to its page after sign-in.
 _RETURN_AFTER_LOGIN = {
-    "source_change": "/workspace", "source_check": "/workspace",
+    "source_change": "/workspace", "source_check": "/workspace", "account_delete_data": "/account",
     "discover": "/explore", "financials_upload": "/workspace", "financial_explain": "/financials", "financial_delete": "/financials",
     "financial_chat": "/financials", "financial_chat_clear": "/financials", "financial_balance_delete": "/workspace", "financial_check_help": "/workspace", "financial_check_pdf_read": "/workspace", "financial_check_review": "/workspace", "financial_check_review_decide": "/workspace", "financial_batch_review": "/workspace", "financial_document_delete": "/workspace",
     "financial_check_answers": "/workspace", "financial_check_analyse": "/workspace", "financial_check_cancel": "/workspace",
@@ -1167,6 +1167,14 @@ def create_app(
     def accepted_files() -> str:
         """Public: which documents and file types Solwise reads, which it refuses, and why (2026-10-13)."""
         return render_template("accepted_files.html", page="files")
+
+    @app.get("/terms")
+    def terms() -> str:
+        """Public: the beta terms of use, in plain words (2026-10-18)."""
+        environ = state.environ if state.environ is not None else os.environ
+        contact = str(environ.get("GAMBIT_PRIVACY_CONTACT") or "").strip()
+        return render_template("terms.html", page="terms",
+                               contact=contact if re.fullmatch(r"[^@\s<>\"']+@[^@\s<>\"']+\.[a-z]{2,}", contact) else "")
 
     @app.get("/privacy")
     def privacy() -> str:

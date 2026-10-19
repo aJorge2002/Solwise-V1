@@ -222,3 +222,8 @@ html:not(.js) dialog.ask { display: block; position: static; width: auto; max-he
 @media (max-width: 640px) { main .wrap { width: auto; margin-inline: 16px; } }
 /* on a phone the helper sits at the end of the page instead of floating over content (it already did on report pages) */
 @media (max-width: 640px) { .sol { position: static; justify-items: center; margin: 16px auto 24px; } main { padding-bottom: 0; } }
+
+/* the one destructive account action: clearly separated, labelled and red */
+.danger-zone { border-color: color-mix(in srgb, var(--danger-ink) 35%, var(--border)); }
+.btn-danger { background: #B91C1C; border-color: #B91C1C; color: #fff; }
+.btn-danger:hover { background: #991B1B; border-color: #991B1B; color: #fff; }
