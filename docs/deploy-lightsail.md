@@ -44,7 +44,7 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 
 # Updates (Ubuntu installs security updates by itself after this) and Docker from Ubuntu's own packages
 sudo apt update && sudo apt -y upgrade
-sudo apt -y install docker.io docker-compose-v2
+sudo apt -y install docker.io docker-compose-v2 docker-buildx
 sudo systemctl enable --now docker
 
 # Folders: data (owned by the app's user, id 10001) and the tunnel's settings (read by cloudflared, id 65532)
@@ -80,7 +80,11 @@ Using the same `GAMBIT_FLASK_SECRET_KEY` as the PC keeps everyone's sign-in work
 ```powershell
 $cf = "C:\Program Files (x86)\cloudflared\cloudflared.exe"
 & $cf tunnel create solwise-aws          # prints "Created tunnel solwise-aws with id <ID>" and writes <ID>.json
-& $cf tunnel route dns solwise-aws test.solwise.org   # a test address; solwise.org itself is NOT touched yet
+# Route commands must name the tunnel by its ID and skip the PC's config.yml: that file names the OLD tunnel
+# and silently wins over the name you type (found 2026-10-18: test.solwise.org went to the PC tunnel).
+Set-Content "$env:USERPROFILE\.cloudflared\empty.yml" "# no tunnel here"
+$route = @("--config", "$env:USERPROFILE\.cloudflared\empty.yml", "tunnel", "--origincert", "$env:USERPROFILE\.cloudflared\cert.pem", "route", "dns", "--overwrite-dns")
+& $cf @route <ID> test.solwise.org      # a test address; solwise.org itself is NOT touched yet
 scp -i $key "$env:USERPROFILE\.cloudflared\<ID>.json" "${server}:/tmp/credentials.json"
 ```
 **Server:**
@@ -135,14 +139,14 @@ Anything saved on the PC after its final backup would be lost, so the PC app sto
    ```
 5. **PC:** point solwise.org and www at the new tunnel (Cloudflare switches within seconds):
    ```powershell
-   & $cf tunnel route dns --overwrite-dns solwise-aws solwise.org
-   & $cf tunnel route dns --overwrite-dns solwise-aws www.solwise.org
+   & $cf @route <ID> solwise.org          # <ID> = the solwise-aws tunnel id; each line must print that id
+   & $cf @route <ID> www.solwise.org
    ```
 6. Check **https://solwise.org/healthz** says `ok`, then sign in on solwise.org and open a report.
 7. **PC:** stop the old tunnel (Ctrl+C in its window). Keep `%LOCALAPPDATA%\Gambit` on the PC untouched for at least two weeks as a fallback.
 
 **Going back** (only in the first minutes, before anyone saves anything on the server):
-`& $cf tunnel route dns --overwrite-dns solwise solwise.org` (and www), then run `scripts\run_live.ps1` as before.
+`& $cf @route <old tunnel ID> solwise.org` (and www; the old ID is the `tunnel:` line in the PC's config.yml), then run `scripts\run_live.ps1` as before.
 
 ## 8. Day to day
 - **Status:** `cd /opt/solwise/deploy && sudo docker compose ps` / logs: `sudo docker compose logs --tail 100 app`.

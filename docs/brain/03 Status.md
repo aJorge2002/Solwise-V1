@@ -1,5 +1,7 @@
 # Status (update on "wrap up")
 
+> **LATEST (2026-10-18, ~17:10 Pacific): solwise.org now runs on AWS Lightsail (Oregon, 16.148.95.73), not the PC.** Code bdcd974 in /opt/solwise (Docker app + tunnel solwise-aws 9fe9ea87); PC data copied (44 tables, 10,772 rows identical); solwise.org, www and test.solwise.org route to the new tunnel; PC app and tunnel stopped; old tunnel 'solwise' kept as fallback. SSH key `%USERPROFILE%/.ssh/lightsail-oregon.pem`. Keep `%LOCALAPPDATA%/Gambit` on the PC 2+ weeks. Guide fixes (tunnel ID route, buildx) uncommitted.
+
 > **LATEST (2026-10-18, night): always-on hosting prepared (side session, branch `feat/always-on-hosting` from 4a1e916, uncommitted).** Owner approved AWS Lightsail 1 GB Oregon. Added `Dockerfile`, `deploy/` (compose, tunnel config, env.example, backup cron), `/healthz`, `gambit.backup`, privacy wording, guide `docs/deploy-lightsail.md`. Suite 5,116 passed + 1 skip. Image not built here (no Docker on the PC); /healthz and backup checked on real Waitress. Next: owner commits, then follows the guide (server, tunnel solwise-aws, rehearsal on test.solwise.org, switch).
 
 > **LATEST (2026-10-18, later): landing page revamp.** `/` is now a dark editorial page (framed monochrome photo hero, mono labels, blue highlighter, stage band, numbered file list, honest labels, waitlist with giant wordmark). New `static/landing.css`, scoped to `body.pub-landing`; hero/nav stay dark, the rest follows the theme. Two landing tests updated for the new headline and classes. Checked 1440/375, light and dark. Committed; not pushed.
