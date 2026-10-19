@@ -158,21 +158,40 @@ def _lines(result: ImportResult) -> dict[str, Any]:
     }
 
 
+_CELL_PREFIX = re.compile(r"^(?:Cell|Cells|Row) [A-Z]*\d+(?:[-:][A-Z]*\d+)?: ")
+
+
 def _problems(result: ImportResult, engine_issues: Iterable[Mapping[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    must_fix: list[dict[str, Any]] = []
-    worth: list[dict[str, Any]] = []
-    notes: list[dict[str, Any]] = []
+    """Problems in three tiers (Must fix blocks the analysis; Worth knowing and Notes do not), one entry per cause:
+    the same message for twelve months or thirteen cells is shown once, with the cells and periods it covers."""
+    period_names = {p.period_id: p.label for p in result.periods}
+    tiers: dict[str, dict[str, dict[str, Any]]] = {"must_fix": {}, "worth_knowing": {}, "notes": {}}
+
+    def add(tier: str, message: str, ref: str | None, period_id: str | None) -> None:
+        message = _CELL_PREFIX.sub("", message)
+        message = message[:1].upper() + message[1:]
+        entry = tiers[tier].setdefault(message, {"message": message, "ref": ref, "count": 0, "where": [], "periods": []})
+        entry["count"] += 1
+        if ref and ref not in entry["where"]:
+            entry["where"].append(ref)
+        name = period_names.get(period_id or "", period_id)
+        if name and name not in entry["periods"]:
+            entry["periods"].append(name)
+
     for issue in result.issues:
-        entry = {"message": issue.message, "ref": issue.to_dict()["ref"]}
-        if issue.blocking:
-            must_fix.append(entry)
-        elif issue.severity is Severity.WARNING:
-            worth.append(entry)
-        else:
-            notes.append(entry)
+        tier = "must_fix" if issue.blocking else "worth_knowing" if issue.severity is Severity.WARNING else "notes"
+        add(tier, issue.message, issue.to_dict()["ref"], None)
     for issue in engine_issues:
-        must_fix.append({"message": issue.get("explanation", ""), "ref": issue.get("source_ref")})
-    return {"must_fix": must_fix[:50], "worth_knowing": worth[:50], "notes": notes[:50]}
+        add("must_fix", issue.get("explanation", ""), issue.get("source_ref"), issue.get("period_id"))
+    return {tier: list(entries.values())[:50] for tier, entries in tiers.items()}
+
+
+def problem_summary(problems: Mapping[str, list[dict[str, Any]]]) -> str:
+    """One line over the problem list: how many causes in each tier, never one count per cell."""
+    parts = [f"{len(problems[tier])} {word}" for tier, word in
+             (("must_fix", "to fix"), ("worth_knowing", "worth a look"), ("notes", "for information"))
+             if problems.get(tier)]
+    return " · ".join(parts)
 
 
 CURRENCY_CHOICES = {"USD": "US dollars (USD)", "GBP": "Pounds (GBP)", "EUR": "Euros (EUR)"}  # never converted
@@ -308,7 +327,8 @@ def build_check_view(*, held: HeldUpload, result: ImportResult, grid: Grid | Non
         "plain_problems": plain_problems(result, engine_issues),
         "preview": _preview(result, grid),
         "lines": _lines(result),
-        "problems": _problems(result, engine_issues),
+        "problems": (problems := _problems(result, engine_issues)),
+        "problem_summary": problem_summary(problems),
         "open_required": sum(1 for q in questions if q.blocking and q.id in open_now) + (held.unit_scale is None),
         "blockers": reasons,
         "can_analyse": not reasons,

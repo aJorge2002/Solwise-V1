@@ -276,6 +276,7 @@ ISSUE_SPECS: dict[str, tuple[Severity, bool, bool]] = {
     "BLANK_AMOUNT": (Severity.WARNING, False, False),
     "STATED_VALUE_BLANK": (Severity.WARNING, False, False),
     "RECONCILIATION_SKIPPED": (Severity.WARNING, False, False),
+    "NEGATIVE_REVENUE_RECONCILED": (Severity.WARNING, False, False),
     "OVERLAPPING_PERIODS": (Severity.WARNING, False, False),
     "UNSUPPORTED_COMPARISON": (Severity.WARNING, False, False),
     "ACCOUNTING_BASIS_UNKNOWN": (Severity.INFO, False, False),

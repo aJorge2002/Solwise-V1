@@ -155,6 +155,31 @@ class LabelInfo:
     soft: bool = False  # an everyday-name guess that a section heading in the file overrides
 
 
+# Contra-revenue and income-tax accounts named in the owner's own words ("Promotional discounts", "Product refunds",
+# "Entity income tax expense"; Harbor & Pine, 2026-10-19). Read by their words, never by their sign: a word that names
+# the reduction, and none that makes it a cost, a balance or income instead ("Return shipping costs", "Purchase
+# discounts", "Discount income received"). Only for labels that are otherwise unknown; a section heading that disagrees
+# still turns it into a question.
+_CONTRA_WORDS = frozenset({"discount", "discounts", "refund", "refunds", "return", "returns", "allowance", "allowances",
+                           "rebate", "rebates", "chargeback", "chargebacks", "markdown", "markdowns", "comps"})
+_NOT_CONTRA_WORDS = frozenset({"cost", "costs", "fee", "fees", "expense", "expenses", "shipping", "freight", "postage",
+                               "processing", "purchase", "purchases", "supplier", "suppliers", "vendor", "vendors",
+                               "income", "received", "earned", "interest", "tax", "taxes", "payable", "receivable",
+                               "materials", "reserve", "liability"})
+_INCOME_TAX = re.compile(r"\b(?:income tax(?:es)?|corporation tax|corporate tax(?:es)?)\b")
+_NOT_TAX_EXPENSE_WORDS = frozenset({"payable", "receivable", "liability", "liabilities", "collected", "asset", "assets",
+                                    "sales"})
+
+
+def _by_words(key: str) -> LabelInfo | None:
+    words = set(key.split())
+    if _INCOME_TAX.search(key) and not words & _NOT_TAX_EXPENSE_WORDS:
+        return LabelInfo("category", Category.TAX)
+    if words & _CONTRA_WORDS and not words & _NOT_CONTRA_WORDS:
+        return LabelInfo("category", Category.REVENUE_ADJUSTMENT)
+    return None
+
+
 def _lookup(name: str) -> LabelInfo:
     key = normalize_label(name)
     if key in UNSUPPORTED_MEASURES:
@@ -170,7 +195,7 @@ def _lookup(name: str) -> LabelInfo:
         return LabelInfo("measure" if isinstance(target, StatedMeasure) else "category", target)
     if mapping.status is MappingStatus.SUGGESTED:
         return LabelInfo("ambiguous", candidates=mapping.suggestions)
-    return LabelInfo("unknown")
+    return _by_words(key) or LabelInfo("unknown")
 
 
 def classify_label(label: str) -> LabelInfo:
@@ -263,7 +288,8 @@ def long_header_field(header: str) -> str | None:
 # "6-month total", "12 months total", "Total (12 months)", "Total for 3 months": a column that totals the months beside
 # it (2026-10-18). It is checked against them like any total column and never becomes a period of its own.
 _MONTHS_TOTAL = re.compile(
-    r"(?:\d{1,2} months? total|total(?: for| of)? \d{1,2} months?|total (?:fy ?)?\d{4}|(?:fy ?)?\d{4} total)")
+    r"(?:\d{1,2} ?(?:m|mo|mos|months?) total|total(?: for| of)? \d{1,2} ?(?:m|mo|mos|months?)|total (?:fy ?)?\d{4}"
+    r"|(?:fy ?)?\d{4} total)")  # "12M Total" (Harbor & Pine, 2026-10-19)
 
 
 def header_kind(header: str) -> str:

@@ -175,10 +175,20 @@
       <section aria-labelledby="check-problems-title">
         <h2 id="check-problems-title" class="block-title">Problems</h2>
         {% set pr = v.problems %}
-        {% if not (pr.must_fix or pr.worth_knowing or pr.notes) %}<p class="quiet">No problems found.</p>{% endif %}
-        {% for title, items in (("Must fix", pr.must_fix), ("Worth knowing", pr.worth_knowing), ("Notes", pr.notes)) %}{% if items %}
+        {% if not (pr.must_fix or pr.worth_knowing or pr.notes) %}<p class="quiet">No problems found.</p>
+        {% else %}<p class="check-problem-summary">{{ v.problem_summary }}</p>{% endif %}
+        {% for title, hint, items in (("Must fix", "Blocks the analysis until it is settled.", pr.must_fix),
+                                      ("Worth knowing", "Please review; the analysis can still go ahead.", pr.worth_knowing),
+                                      ("Notes", "For your information.", pr.notes)) %}{% if items %}
         <h3>{{ title }}</h3>
-        <ul class="plain-list fin-issues">{% for i in items %}<li>{{ i.message }}{% if i.ref %} <span class="quiet">({{ i.ref }})</span>{% endif %}</li>{% endfor %}</ul>
+        <p class="quiet check-problem-hint">{{ hint }}</p>
+        <ul class="plain-list fin-issues">{% for i in items %}<li>{{ i.message }}
+          {% if i.where|length > 1 or i.periods|length > 1 %}
+          <details class="check-evidence"><summary>{{ i.count }} times{% if i.periods %} across {{ i.periods|length }} period{{ "s" if i.periods|length > 1 }}{% endif %}: show where</summary>
+            {% if i.periods %}<p><span class="quiet">Periods:</span> {{ i.periods|join(", ") }}</p>{% endif %}
+            {% if i.where %}<p><span class="quiet">Cells:</span> {{ i.where|join(", ") }}</p>{% endif %}
+          </details>
+          {% elif i.ref %} <span class="quiet">({{ i.ref }})</span>{% endif %}</li>{% endfor %}</ul>
         {% endif %}{% endfor %}
       </section>
 

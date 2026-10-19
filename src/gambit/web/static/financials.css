@@ -138,6 +138,11 @@
 .check-status-fix { border-left-color: var(--warn-ink); }
 .check-status-title { margin: 0 0 var(--s2); font-size: 1.25rem; }
 .check-plain li { padding: var(--s1) 0; }
+.check-problem-summary { font-weight: 600; color: var(--text-strong); margin: var(--s2) 0; }
+.check-problem-hint { margin: 0 0 var(--s1); font-size: .9rem; }
+.check-evidence { margin-top: var(--s1); font-size: .9rem; }
+.check-evidence > summary { cursor: pointer; color: var(--text-muted); }
+.check-evidence p { margin: var(--s1) 0 0; overflow-wrap: anywhere; }
 .check-steps { display: flex; gap: var(--s3); list-style: none; margin: var(--s3) 0 0; padding: 0; font-size: 0.85rem; color: var(--text-muted); flex-wrap: wrap; }
 .check-steps li::before { content: "\25CB  "; }
 .check-steps li.done::before { content: "\25CF  "; color: var(--accent); }

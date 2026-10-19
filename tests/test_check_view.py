@@ -130,7 +130,7 @@ def test_with_units_and_nothing_open_analyse_is_available():
 
 def test_engine_problems_are_must_fix_and_block_analyse():
     v = view(EXPORT, units=1, engine_issues=[{"explanation": "The stated total does not match.", "source_ref": "B9"}])
-    assert {"message": "The stated total does not match.", "ref": "B9"} in v["problems"]["must_fix"]
+    assert {"message": "The stated total does not match.", "ref": "B9"}.items() <= v["problems"]["must_fix"][0].items()
     assert cv.MSG_MUST_FIX in v["blockers"] and v["can_analyse"] is False
 
 
@@ -154,3 +154,18 @@ def test_every_fixture_builds_a_view_with_only_plain_words(name):
     for group in v["lines"]["groups"]:
         for item in group["items"]:
             assert item["basis"] in set(cv.BASIS_WORDS.values()), item
+
+
+def test_the_same_problem_in_every_month_is_one_entry_with_its_cells_and_periods():
+    same = "A negative amount in the 'revenue' category."
+    issues = [{"explanation": same, "source_ref": f"{col}8", "period_id": f"P2025-{m:02d}-01_2025-{m:02d}-28"}
+              for m, col in zip(range(1, 13), "BCDEFGHIJKLM")]
+    issues.append({"explanation": "The stated total does not match.", "source_ref": "B9", "period_id": None})
+    v = view(EXPORT, units=1, engine_issues=issues)
+    groups = v["problems"]["must_fix"]
+    assert len(groups) == 2
+    repeated = groups[0]
+    assert repeated["message"] == same and repeated["count"] == 12
+    assert repeated["where"] == [f"{col}8" for col in "BCDEFGHIJKLM"]
+    assert len(repeated["periods"]) == 12
+    assert v["problem_summary"].startswith("2 to fix")

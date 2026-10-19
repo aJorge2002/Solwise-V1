@@ -985,7 +985,7 @@ def register_financial_routes(
             abort(500)
         if outcome.report_id is None:  # the engine blocked it: explained on the check page, nothing saved, still held
             issues = [{**i, "source_ref": _owner_ref(i.get("source_ref"), result)}
-                      for i in outcome.report["validation_summary"]["issues"] if i["severity"] == "error"][:20]  # type: ignore[index]
+                      for i in outcome.report["validation_summary"]["issues"] if i["severity"] == "error"][:200]  # type: ignore[index]
             return render_check(record, 422, engine_issues=issues, error=(
                 "This file could not be analyzed. Fix the problems marked Must fix: change how a line was read below, "
                 "or correct the file and upload it again. Nothing was saved."))
