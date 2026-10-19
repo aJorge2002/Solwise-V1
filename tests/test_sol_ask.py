@@ -142,7 +142,7 @@ def test_no_client_means_unavailable_and_no_ledger_row(ledger):
 def test_empty_and_long_questions_make_no_call(ledger):
     model = ScriptedSolModel(say("never"))
     assert ask(ledger, model, question="   ").state == "empty"
-    assert ask(ledger, model, question="x" * 301).state == "too_long"
+    assert ask(ledger, model, question="x" * (sol.MAX_QUESTION_CHARS + 1)).state == "too_long"
     assert model.calls == []
 
 

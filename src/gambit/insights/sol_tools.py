@@ -26,6 +26,8 @@ from gambit.insights.sol_check import Evidence
 log = logging.getLogger(__name__)
 
 MAX_ROWS = 12
+MAX_ROWS_WITH_ANALYSIS = 2
+MAX_ANALYSIS_ROWS = 17  # the bridge, ranking and margins (13 rows), then the four largest-moving individual lines
 MAX_FINDINGS = 3
 MAX_EXAMPLES = 5
 from gambit.insights.calculations import OPERATIONS
@@ -39,7 +41,8 @@ def _tool(name: str, description: str, properties: dict[str, Any], required: lis
 
 TOOLS: list[dict[str, Any]] = [
     _tool("get_figures", "Fetch more of the owner's calculated figures. Describe what you need in plain words, for example "
-          "'revenue for August and September' or 'gross margin trend'.",
+          "'revenue for August and September' or 'gross margin trend'. Name two months to get Solwise's exact comparison: "
+          "the net profit bridge, the largest individual cost increases and the margin changes.",
           {"need": {"type": "string", "maxLength": 200}}, ["need"]),
     _tool("calculate", "Exact arithmetic on source figures you were already shown. Pass figure ids, for example f1 and f2. "
           "Solwise computes the result, writes its sentence and supplies the source working. Quote that sentence exactly. "
@@ -64,6 +67,7 @@ class ToolEnv:
     search: Callable[[str, str], Mapping[str, Any]] | None = None
     searches_left: int = 1
     searched: bool = False
+    line_refs: dict[str, str] | None = None
 
 
 def evidence_for(report: dict[str, Any] | None) -> Evidence:
@@ -81,7 +85,26 @@ def figure_pack(chat_input: chat.ChatInput, evidence: Evidence) -> dict[str, Any
     pack: dict[str, Any] = {}
     rows = []
     handles = {}
-    for entry in chat_input.payload.get("metrics", [])[:MAX_ROWS]:
+    block = chat_input.payload.get("analysis")
+    if block:  # first, so its rows are the first figures shown, and in a refusal too
+        analysis_rows = []
+        for entry in block["rows"]:
+            if entry.get("tool") == "line" and len(analysis_rows) >= MAX_ANALYSIS_ROWS:
+                continue
+            figure = chat_input.figures.get(entry["r"])
+            if figure is None:
+                continue
+            handle = evidence.add_figure(figure["id"], figure)
+            handles[entry["r"]] = handle
+            analysis_rows.append({"id": handle, **{k: v for k, v in entry.items() if k != "r"}})
+        pack["analysis"] = {k: v for k, v in block.items() if k != "rows"} | {"rows": analysis_rows}
+        evidence.add_text(json.dumps(pack["analysis"], ensure_ascii=True))
+        view = chat.analysis_view(chat_input)
+        if view is not None and not evidence.sections:
+            evidence.sections.append({"title": f"Calculated by Solwise, {view['from']} (baseline) to {view['to']}",
+                                      "lines": view["summary"]})
+    # With an analysis, its rows already hold both periods' figures: only a few single-period rows are added beside them.
+    for entry in chat_input.payload.get("metrics", [])[:MAX_ROWS_WITH_ANALYSIS if block else MAX_ROWS]:
         figure = chat_input.figures.get(entry["r"])
         if figure is None:
             continue
@@ -116,7 +139,7 @@ def _get_figures(args: Mapping[str, Any], env: ToolEnv) -> dict[str, Any]:
     need = chat.clean_question(args.get("need"))[:200]
     if not need:
         return {"error": "Say what you need, for example 'revenue for August'."}
-    built = chat.build_chat_input(env.report, env.patterns, need, (), env.sales)
+    built = chat.build_chat_input(env.report, env.patterns, need, (), env.sales, env.line_refs)
     return figure_pack(built, env.evidence) or {"error": "Nothing in the report matches that."}
 
 

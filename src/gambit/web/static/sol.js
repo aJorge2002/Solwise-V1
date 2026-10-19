@@ -10,10 +10,16 @@
     var blocks = [];
     if (!data || typeof data !== "object") { return blocks; }
     if (typeof data.text === "string" && data.text) { blocks.push({ kind: "text", text: data.text }); }
+    // Solwise's own calculation (a profit bridge, the largest cost increases): code-written lines, shown as text
+    (Array.isArray(data.sections) ? data.sections.slice(0, 3) : []).forEach(function (sec) {
+      if (sec && Array.isArray(sec.lines) && sec.lines.length) {
+        blocks.push({ kind: "section", title: String(sec.title || ""), lines: sec.lines.slice(0, 12).map(String) });
+      }
+    });
     var figures = Array.isArray(data.figures) ? data.figures.slice(0, 12) : [];
     if (figures.length) {
       blocks.push({ kind: "figures", items: figures.map(function (f) {
-        return { label: String(f.subject || f.label || ""), period: String(f.period || ""), value: String(f.value || ""), how: String(f.formula || f.how || "") };
+        return { label: String(f.subject || f.label || ""), period: String(f.period || ""), value: String(f.value || ""), how: String(f.formula || f.how || ""), source: String(f.source || "") };
       }) });
     }
     if (typeof data.next_step === "string" && data.next_step) { blocks.push({ kind: "next", text: data.next_step }); }
@@ -119,6 +125,13 @@
         next.appendChild(node("strong", "", "Next: "));
         next.appendChild(document.createTextNode(block.text));
         wrap.appendChild(next);
+      } else if (block.kind === "section") {
+        var sec = node("div", "sol-section");
+        if (block.title) { sec.appendChild(node("p", "sol-section-title", block.title)); }
+        var lines = node("ul", "sol-figlist");
+        block.lines.forEach(function (line) { lines.appendChild(node("li", "", line)); });
+        sec.appendChild(lines);
+        wrap.appendChild(sec);
       } else if (block.kind === "figures") {
         var details = node("details", "sol-figs");
         details.appendChild(node("summary", "", "Figures used"));
@@ -126,6 +139,7 @@
         block.items.forEach(function (item) {
           var li = node("li", "", item.label + (item.period ? " (" + item.period + "): " : ": ") + item.value);
           if (item.how) { li.appendChild(node("small", "sol-how", " " + item.how)); }
+          if (item.source) { li.appendChild(node("small", "sol-how", " Source: " + item.source)); }
           list.appendChild(li);
         });
         details.appendChild(list);

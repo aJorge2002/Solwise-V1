@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
+from gambit.insights.chat import _MARGIN_AS_CAUSE, claims_reconciled
 from gambit.insights.interpret import _CAUSAL, _CONTROL, _LINKISH, Ref, _grounded, _numbers
 
 MAX_ANSWER_CHARS = 700
@@ -49,6 +50,8 @@ class Evidence:
         self._source: Ref | None = None
         self._bindings: list[tuple[object, dict[str, str]]] = []
         self.calculations: list[dict] = []
+        self.sections: list[dict] = []  # Solwise's own analysis text, shown beside the answer
+        self.reconciled = False  # a bridge Sol was given is reconciled to the cent
 
     def add_text(self, text: object) -> None:
         if text:
@@ -71,6 +74,9 @@ class Evidence:
 
     def bind_input(self, chat_input: object, handles: dict[str, str]) -> None:
         self._bindings.append((chat_input, handles))
+        analysis = getattr(chat_input, "analysis", None)
+        if analysis is not None and analysis.bridge.status == "reconciled":
+            self.reconciled = True
 
     def bound_text(self, text: str) -> bool:
         from gambit.insights import chat
@@ -165,6 +171,8 @@ def check_text(text: str, evidence: Evidence) -> str | None:
         return None
     if not evidence.bound_text(cleaned):
         return None
+    if _MARGIN_AS_CAUSE.search(cleaned) or (claims_reconciled(cleaned) and not evidence.reconciled):
+        return None  # a margin is an outcome, never a cause; a bridge is reconciled only when Solwise says so
     if _CAUSAL.search(cleaned) and "not proven" not in cleaned.casefold():
         cleaned = f"{REASON_LABEL} {cleaned}"
     return cleaned

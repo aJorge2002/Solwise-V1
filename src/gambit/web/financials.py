@@ -1442,6 +1442,7 @@ def register_financial_routes(
                 ledger=ledger(), owner_id=owner, report_id=report_id, report=report, patterns=patterns, question=question,
                 history=conversation, store=chat_store(), client_factory=client_factory(),
                 api_key=groq.api_key_from(environ()), pricing=pricing, limits=limits, sales=sales_context,
+                line_refs=saved_owner_refs(report, books().line_sources(owner, report_id)),  # where each figure is in the file
             )
         finally:
             limiter.end(owner)

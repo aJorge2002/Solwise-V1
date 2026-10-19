@@ -255,3 +255,11 @@
 .report-page .fin-kpis .kpi:has(.kpi-missing) { background: var(--surface-2); }
 .report-page .fin-kpis .kpi:has(.kpi-missing) .kpi-sub { color: var(--text-subtle); }
 .sales-kpi.is-lead { order: -1; }
+/* report chat: Solwise's own two-period analysis (bridge, ranking), 2026-10-19 */
+.fin-chat-analysis { border-left: 3px solid var(--border, #d0d7e2); padding-left: 12px; margin: 8px 0 12px; }
+.fin-chat-analysis .fin-table { max-width: 100%; overflow-x: auto; margin: 8px 0; }
+.fin-chat-analysis table { min-width: 34rem; }
+.fin-chat-analysis caption { text-align: left; font-weight: 600; padding-bottom: 4px; }
+.fin-chat-analysis td.num { white-space: nowrap; }
+.fin-chat-status { font-weight: 600; }
+.fin-chat-status-incomplete, .fin-chat-status-does_not_reconcile { color: var(--warn-text, #8a4b00); }

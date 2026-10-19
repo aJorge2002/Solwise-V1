@@ -87,3 +87,4 @@
   background: var(--surface, #fff); color: var(--text, #14243D); font: inherit; font-size: 13px; cursor: pointer; }
 .sol.is-min .sol-launcher, .sol.is-min .sol-min { display: none; }
 .sol.is-min .sol-restore { display: inline-flex; align-items: center; }
+.sol-section { margin: var(--s1) 0; } .sol-section-title { font-weight: 600; margin: 0; }

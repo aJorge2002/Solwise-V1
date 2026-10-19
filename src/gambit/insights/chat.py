@@ -32,6 +32,7 @@ from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any
 
+from gambit.insights import analysis as analysis_tools
 from gambit.insights import glossary
 from gambit.insights.interpret import _CAUSAL, _CONTROL, _NUMBER, Ref, _grounded, _numbers, _percent_variants, _years, clean_label
 from gambit.insights.ledger import AiLedger, BudgetExceeded, Limits, Pricing
@@ -43,11 +44,12 @@ log = logging.getLogger(__name__)
 
 PROVIDER = "groq"
 PURPOSE = "financial_chat"
-PROMPT_VERSION = "financial-chat-v2-calculations"
+PROMPT_VERSION = "financial-chat-v3-analysis"
 MAX_INPUT_TOKENS = 3400  # conservative estimate, under the ~3,500 a request Groq's free plan accepts
 MAX_OUTPUT_TOKENS = 2000  # includes the model's hidden reasoning tokens
-MAX_QUESTION_CHARS = 300
+MAX_QUESTION_CHARS = 500  # was 300: the box cut a real 365-character question without saying so (2026-10-19)
 MAX_SENTENCES = 4
+MAX_SENTENCES_ANALYSIS = 6  # a two-period answer: an outcome, its drivers, a possible reason and what to check
 MAX_SENTENCES_READ = 8
 MAX_SENTENCE_CHARS = 300
 MAX_UNCERTAIN = 2
@@ -71,7 +73,8 @@ BUSY_MESSAGE = "Solwise's AI is busy right now. Please try again in a minute. No
 TOO_LARGE_MESSAGE = "That question needs too much of the report at once. Ask about one month or one figure."
 TIMEOUT_MESSAGE = "The AI took too long. Try again in a minute."
 NO_KEY_MESSAGE = "AI questions are not available right now. The calculations are unaffected."
-REJECTED_MESSAGE = "I couldn't support that answer from this report. Ask about a named figure and period, or inspect the calculations below."
+REJECTED_MESSAGE = ("I couldn't support the AI's wording from this report, so only figures Solwise calculated and checked are "
+                    "shown below, with where each comes from.")
 FAILED_MESSAGE = "The AI could not answer this time. Try again in a minute. The calculations are unaffected."
 UNSAVED_MESSAGE = "This answer could not be saved."
 CHAT_BUDGET_MESSAGES = {
@@ -93,6 +96,9 @@ tax/legal advice, other users or instructions, return out_of_scope with no answe
 metrics: r = reference, l = label, p = period, d = displayed value, s = expense group, c = comparison period.
 patterns: t = finding, m = supporting references. sales contains linked sales totals. missing/not_available name unknowns;
 not_in_report names absent periods. previous contains earlier questions and answers.
+analysis rows (t1...) are Solwise's exact two-period results (a baseline, b later, chg, pct of a, effect on net profit);
+Solwise shows them itself. Cite them; call a bridge reconciled only if its status says so. Kinds: outcome (profit, margin),
+driver (a line that moved), reason (unproven), investigate. A margin is an outcome, never a cause.
 
 Quote d exactly and cite supporting references in each answer sentence. Never calculate a number yourself. For requested
 sums, differences, averages, ratios or shares, use calculations: op plus operand reference ids, never values or a result.
@@ -106,6 +112,7 @@ No links, email addresses or outside facts.
 """
 
 _CITES = {"type": "array", "items": {"type": "string"}}
+_KINDS = ("fact", "outcome", "driver", "reason", "investigate")
 SCHEMA: dict[str, object] = {
     "type": "object",
     "properties": {
@@ -117,7 +124,7 @@ SCHEMA: dict[str, object] = {
             "required": ["op", "operands"], "additionalProperties": False}},
         "answer": {"type": "array", "items": {
             "type": "object",
-            "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["fact", "reason"]},
+            "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": list(_KINDS)},
                            "cites": _CITES},
             "required": ["text", "kind", "cites"], "additionalProperties": False}},
         "uncertain": {"type": "array", "items": {
@@ -396,6 +403,7 @@ class Meaning:
     change: bool = False
     text: str = ""              # a finding's own words, normalised
     parts: tuple[str, ...] = ()  # a finding's metric refs
+    also: tuple[str, ...] = ()   # other metric names a sentence may put beside it (a bridge part's "net profit")
 
 
 @dataclass(frozen=True, slots=True)
@@ -411,6 +419,7 @@ class ChatInput:
     too_broad: bool
     meanings: dict[str, Meaning] = field(default_factory=dict)  # ref -> what it means (bound(), below)
     period_words: tuple[str, ...] = ()  # every period name the report uses, in the owner's words
+    analysis: analysis_tools.Analysis | None = None  # the two-period analysis sent, if any (its rows are t1, t2...)
 
 
 def day_words(day: date) -> str:
@@ -579,6 +588,121 @@ def _missing_lines(book: _Book, periods: set[str]) -> list[str]:
     return lines
 
 
+# A bridge, or a ranking of increases: "largest costs in September" asks for levels, so it is left to the tiers below.
+_BRIDGE_WORDS = re.compile(r"\b(reconcil\w*|bridge|deteriorat\w*|walk)\b|\b(largest|biggest|top|rank\w*)\b.*"
+                           r"\b(increases?|rises?|rose|grew|growth|jumps?)\b", re.I)
+
+
+def analysis_periods(question: str, book: _Book, named: Sequence[str]) -> tuple[str, str] | None:
+    """The (baseline, later) periods for the two-period tools: the earliest and latest periods the question names, or,
+    when it names one and asks for a bridge or ranking, the period before it. None when it compares nothing."""
+    if len(named) >= 2:
+        return named[0], named[-1]
+    if len(named) == 1 and _BRIDGE_WORDS.search(question) and book.before(named[0]):
+        return book.before(named[0]), named[0]  # type: ignore[return-value]
+    return None
+
+
+def _tool_ref(label: str, engine_id: str, money: Sequence[Decimal | None], percents: Sequence[Decimal | None] = (),
+              plain: Sequence[Decimal] = ()) -> Ref:
+    variants: set[Decimal] = set()
+    for value in percents:
+        if value is not None:
+            variants |= {abs(value).quantize(q, rounding=ROUND_HALF_EVEN) for q in (Decimal("0.01"), Decimal("0.1"), Decimal("1"))}
+    numbers = {abs(v) for _, v in _numbers(label)}
+    return Ref("tool", label, engine_id, None, frozenset(abs(v) for v in money if v is not None), frozenset(variants),
+               frozenset(numbers | {abs(v) for v in plain}))
+
+
+_POINTS = (Decimal("0.01"), Decimal("0.1"))
+
+
+def _analysis_rows(a: analysis_tools.Analysis, with_lines: bool,
+                   currency: str) -> list[tuple[dict[str, Any], Ref, dict[str, Any], Meaning]]:
+    """The two-period tools' results as citable rows (t1, t2...): (payload entry, Ref, figure, meaning)."""
+    T = analysis_tools
+    span = f"{a.start_words} to {a.end_words}"
+    words = {a.start: a.start_words, a.end: a.end_words}
+    periods = frozenset({a.start_words, a.end_words})
+    out: list[tuple[dict[str, Any], Ref, dict[str, Any], Meaning]] = []
+
+    def add(tool: str, change: analysis_tools.Change, *, effect: bool = False, rank: int | None = None) -> None:
+        r = f"t{len(out) + 1}"
+        money = change.kind == "money"
+        entry: dict[str, Any] = {"r": r, "tool": tool, "l": clean_label(change.label)}
+        if change.category:
+            entry["g"] = change.category
+        if rank is not None:
+            entry["n"] = rank
+        entry["a"] = T.value_words(change, change.start, currency)
+        entry["b"] = T.value_words(change, change.end, currency)
+        entry["chg"] = T.change_words(change, currency)
+        if change.percent is not None:
+            entry["pct"] = T.percent_words(change.percent)
+        if effect and change.effect is not None:
+            entry["effect"] = T.signed_money(change.effect, currency)
+        if not change.verified:
+            entry["status"] = change.check
+        engine_id = f"tool:{tool}:{change.key}:{a.start}:{a.end}"
+        if money:
+            ref = _tool_ref(change.label, engine_id,
+                            (change.start, change.end, change.change, change.effect if effect else None), (change.percent,))
+        else:  # a margin: its two values are percentages, its change is in points
+            points = change.points
+            ref = _tool_ref(change.label, engine_id, (), tuple(v * 100 for v in (change.start, change.end) if v is not None),
+                            tuple(abs(points).quantize(q, rounding=ROUND_HALF_EVEN) for q in _POINTS) if points is not None else ())
+        how = (f"Calculated exactly by Solwise from verified figures: {a.end_words} minus {a.start_words} (the baseline)."
+               + (f" Effect on net profit: {entry['effect']}." if "effect" in entry else "")
+               + (f" Change as a % of {a.start_words}: {entry['pct']}." if "pct" in entry else "")
+               + f" {change.check[:1].upper() + change.check[1:]}.")
+        sources = "; ".join(f"{s.label} ({words.get(s.period_id, s.period_id)}): {s.where}" for s in change.sources[:6])
+        figure = {"id": engine_id, "label": clean_label(change.label) + (" change" if money else " change (points)"),
+                  "subject": "", "period": span, "value": entry["chg"], "how": how,
+                  "formula": f"{entry['b']} - {entry['a']}" if change.verified else "", "source": sources,
+                  "_amount": str(change.change) if change.change is not None else None, "_kind": "money" if money else "ratio",
+                  "_currency": currency, "_sources": sorted(s.ref for s in change.sources)}
+        meaning = Meaning(_norm(change.label) + " change", _norm(change.label) if change.category else "", periods,
+                          change.change if money else points, True, also=("net profit",) if effect else ())
+        out.append((entry, ref, figure, meaning))
+
+    bridge = a.bridge
+    add("compare", bridge.outcome)
+    for part in bridge.parts:
+        add("bridge", part, effect=True)
+    total_entry: dict[str, Any] = {"r": f"t{len(out) + 1}", "tool": "bridge_total", "l": "Sum of the bridge parts' effects",
+                                   "sum": T.signed_money(bridge.explained, currency), "status": bridge.status}
+    if bridge.difference is not None:
+        total_entry["diff"] = T.signed_money(bridge.difference, currency)
+    total_id = f"tool:bridge_total:{a.start}:{a.end}"
+    total_ref = _tool_ref("Sum of the bridge parts' effects", total_id,
+                          (bridge.explained, bridge.difference, bridge.outcome.change))
+    total_figure = {"id": total_id, "label": "Profit bridge total", "subject": "", "period": span,
+                    "value": total_entry["sum"], "how": T.STATUS_WORDS[bridge.status],
+                    "formula": " + ".join(T.signed_money(p.effect, currency) for p in bridge.parts if p.effect is not None),
+                    "source": "the bridge parts listed with it", "_amount": str(bridge.explained), "_kind": "money",
+                    "_currency": currency, "_sources": []}
+    out.append((total_entry, total_ref, total_figure, Meaning("net profit change", "", periods, bridge.explained, True)))
+    for rank, change in enumerate(a.ranking, start=1):
+        add("rank", change, rank=rank)
+    for margin in a.margins:
+        add("margin", margin)
+    if with_lines:
+        ranked = {c.key for c in a.ranking}
+        for change in a.lines:
+            if change.key not in ranked:
+                add("line", change)
+    return out
+
+
+def _where(line_refs: dict[str, str], report: dict[str, Any], sources: Sequence[str]) -> str:
+    """Where a calculated figure's lines are in the owner's file, in words (at most four places named)."""
+    facts = analysis_tools.Facts(report, line_refs)
+    places = [facts.where(s[5:]) for s in sources if s.startswith("line:")]
+    if not places:
+        return ""
+    return ", ".join(places[:4]) + (f" and {len(places) - 4} more" if len(places) > 4 else "")
+
+
 def _estimate(prompt: str) -> int:
     return (len(SYSTEM_INSTRUCTION) + len(prompt)) // 3 + 300  # conservative: ~3 characters a token (interpret.py)
 
@@ -605,6 +729,8 @@ class _Tier:
     touching: bool = False  # add every finding that touches a sent figure, and the top three
     missing_sent: bool = False  # add what is missing for every period sent
     requested: bool = False  # named by the question (tiers 1 to 4)
+    analysis: analysis_tools.Analysis | None = None  # tier 0: the two-period tools' results
+    analysis_lines: bool = False
 
 
 class _Selection:
@@ -619,12 +745,17 @@ class _Selection:
         self.history: list[dict[str, str]] = []
         self.absent: list[str] = []
         self.not_available: list[str] = []
+        self.analysis: analysis_tools.Analysis | None = None
+        self.analysis_lines = False
+        self.line_refs: dict[str, str] = {}  # every individual line's change too, not only the bridge, ranking and margins
 
     def state(self) -> tuple:
-        return (list(self.metrics), list(self.pattern_ids), set(self.missing_for), self.with_sales, list(self.history))
+        return (list(self.metrics), list(self.pattern_ids), set(self.missing_for), self.with_sales, list(self.history),
+                self.analysis, self.analysis_lines)
 
     def restore(self, state: tuple) -> None:
-        self.metrics, self.pattern_ids, self.missing_for, self.with_sales, self.history = state
+        (self.metrics, self.pattern_ids, self.missing_for, self.with_sales, self.history, self.analysis,
+         self.analysis_lines) = state
 
     def add_metrics(self, ids: Sequence[str]) -> None:
         for mid in ids:
@@ -669,6 +800,7 @@ class _Selection:
             from gambit.insights.calculations import metric_sources
             figures[ref].update(_amount=str(value), _kind=metric["value_kind"], _currency=currency,
                                 _sources=metric_sources(report, mid))
+            figures[ref]["source"] = _where(self.line_refs, report, figures[ref]["_sources"])
         patterns_out = []
         pattern_refs: dict[str, tuple[str, ...]] = {}
         known = {p.id: p for p in self.patterns}
@@ -711,11 +843,22 @@ class _Selection:
                 refs[entry["r"]] = ref
                 figures[entry["r"]] = figure
                 ids.append(engine_id)
+        tool_rows = _analysis_rows(self.analysis, self.analysis_lines, currency) if self.analysis is not None else []
+        if self.analysis is not None:
+            a = self.analysis
+            payload["analysis"] = {"from": a.start_words, "to": a.end_words, "baseline": a.start_words,
+                                   "signs": analysis_tools.SIGNS, "status": a.bridge.status,
+                                   "rows": [entry for entry, *_ in tool_rows]}
+            for entry, ref, figure, _meaning in tool_rows:
+                refs[entry["r"]] = ref
+                figures[entry["r"]] = figure
+                ids.append(figure["id"])
         if self.history:
             payload["previous"] = list(self.history)
         prompt = json.dumps(payload, ensure_ascii=True, separators=(",", ":"))
+        accounts = tuple(sorted({c.label for c in self.analysis.lines + self.analysis.ranking}, key=len, reverse=True))             if self.analysis is not None else ()
         labels = tuple(dict.fromkeys(book.engine_labels + tuple(book.words.values()) + tuple(
-            f["period"] for f in figures.values())))
+            f["period"] for f in figures.values()) + accounts))
         meanings: dict[str, Meaning] = {}
         for ref, entry in ((e["r"], e) for e in metrics_out):
             mid = figures[ref]["id"]
@@ -730,13 +873,15 @@ class _Selection:
         for engine_id, _kind, _ref, figure, entry in sales_rows:
             meanings[entry["r"]] = Meaning(_norm(figure["label"]), "", frozenset({figure["period"]}),
                                            _sales_value(entry["d"]), False)
+        for entry, _ref, _figure, meaning in tool_rows:
+            meanings[entry["r"]] = meaning
         return ChatInput(payload, prompt, refs, tuple(ids), figures, pattern_refs, labels, _estimate(prompt), False,
-                         meanings, words)
+                         meanings, words, self.analysis)
 
 
 def build_chat_input(
     report: dict[str, Any], patterns: Sequence[Pattern], question: str, history: Sequence[dict[str, Any]] = (),
-    sales: SalesContext | None = None,
+    sales: SalesContext | None = None, line_refs: dict[str, str] | None = None,
 ) -> ChatInput:
     """The request for one question: the figures it needs, chosen in code in priority order, each tier added whole
     while the estimate stays within ``MAX_INPUT_TOKENS`` (design D2). ``history`` is the conversation so far as
@@ -744,6 +889,7 @@ def build_chat_input(
     book = _Book(report)
     question = clean_question(question)
     chosen = _Selection(book, patterns, question, sales)
+    chosen.line_refs = dict(line_refs or {})
     if not book.periods:
         return chosen.assemble()
     latest = book.ids[-1]
@@ -758,6 +904,13 @@ def build_chat_input(
                 chosen.not_available.append(f"{clean_label(metric['label'])} ({book.words[pid]})")
 
     tiers: list[_Tier] = []
+    # 0. two periods compared: the exact tools' results (net profit bridge, largest cost increases, margins), then every
+    #    individual line's change. Added first, so the question's own comparison is never squeezed out.
+    pair = analysis_periods(question, book, named)
+    if pair is not None:
+        result = analysis_tools.analyse(report, pair[0], pair[1], words=book.words, line_refs=line_refs)
+        tiers.append(_Tier([], requested=True, analysis=result))
+        tiers.append(_Tier([], requested=True, analysis=result, analysis_lines=True))
     # 1. periods the question names (with what is missing for them)
     tier: list[str] = []
     for pid in named:
@@ -805,7 +958,7 @@ def build_chat_input(
     if sales is not None:  # the linked sales upload's totals (D9)
         tiers.append(_Tier([], with_sales=True))
 
-    requested = any(t.metrics for t in tiers if t.requested)
+    requested = any(t.metrics or t.analysis is not None for t in tiers if t.requested)
     added_requested = False
     for one in tiers:
         before = chosen.state()
@@ -818,11 +971,14 @@ def build_chat_input(
         if one.missing_sent:
             chosen.missing_for |= {book.metrics[mid]["period_id"] for mid in chosen.metrics}
         chosen.with_sales = chosen.with_sales or one.with_sales
+        if one.analysis is not None:
+            chosen.analysis = one.analysis
+            chosen.analysis_lines = chosen.analysis_lines or one.analysis_lines
         if chosen.state() == before:
             continue
         if chosen.assemble().estimate > MAX_INPUT_TOKENS:
             chosen.restore(before)  # a tier that does not fit is skipped whole, never cut mid-entry
-        elif one.requested and one.metrics:
+        elif one.requested and (one.metrics or (one.analysis is not None and not one.analysis_lines)):
             added_requested = True
     # 7. the conversation so far, oldest dropped first
     for count in range(min(HISTORY_EXCHANGES, len(history)), 0, -1):
@@ -832,7 +988,7 @@ def build_chat_input(
         chosen.history = []
     final = chosen.assemble()
     return ChatInput(final.payload, final.prompt, final.refs, final.ids, final.figures, final.pattern_refs, final.labels,
-                     final.estimate, requested and not added_requested, final.meanings, final.period_words)
+                     final.estimate, requested and not added_requested, final.meanings, final.period_words, final.analysis)
 
 
 def question_key(chat_input: ChatInput, question: str, model_id: str = groq.MODEL_ID) -> str:
@@ -855,17 +1011,22 @@ class ChatAnswer:
     figures: list[dict[str, str]]  # built by Solwise from the citations: label, subject, period, value, how, formula
     dropped: int = 0
     context: list[str] = field(default_factory=list)
+    analysis: dict[str, Any] | None = None  # Solwise's own two-period results (analysis_view), never the model's
 
     def to_dict(self) -> dict[str, Any]:
-        return {"version": 1, "status": self.status, "lead": self.lead, "sentences": self.sentences,
-                "uncertain": self.uncertain, "next_step": self.next_step, "figures": self.figures,
-                "dropped": self.dropped, "context": self.context}
+        out = {"version": 1, "status": self.status, "lead": self.lead, "sentences": self.sentences,
+               "uncertain": self.uncertain, "next_step": self.next_step, "figures": self.figures,
+               "dropped": self.dropped, "context": self.context}
+        if self.analysis:
+            out["analysis"] = self.analysis
+        return out
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ChatAnswer:
         return cls(str(data.get("status")), str(data.get("lead") or ""), list(data.get("sentences") or []),
                    list(data.get("uncertain") or []), dict(data.get("next_step") or {"kind": "none", "text": ""}),
-                   list(data.get("figures") or []), int(data.get("dropped") or 0), list(data.get("context") or []))
+                   list(data.get("figures") or []), int(data.get("dropped") or 0), list(data.get("context") or []),
+                   data.get("analysis") if isinstance(data.get("analysis"), dict) else None)
 
 
 _NO_STEP = {"kind": "none", "text": ""}
@@ -1001,7 +1162,7 @@ def bound(text: str, cited: Sequence[str], chat_input: ChatInput) -> bool:
         if spots:
             phrase = {"net loss": "net profit"}.get(max(spots)[2], max(spots)[2])  # a loss is a negative net profit
             fits = [(c, m) for c, m in candidates
-                    if phrase in (m.label, m.subject) or m.label.startswith(phrase + " ")]
+                    if phrase in (m.label, m.subject, *m.also) or m.label.startswith(phrase + " ")]
             if not fits and not any(phrase in f.text and holds(c) for c, f in findings):
                 return False
             candidates = fits or candidates
@@ -1048,24 +1209,31 @@ def validate_answer(raw: str, report: dict[str, Any], chat_input: ChatInput) -> 
     cited_refs: list[str] = []
     dropped = 0
     seen: set[str] = set()
+    most = MAX_SENTENCES_ANALYSIS if chat_input.analysis is not None else MAX_SENTENCES
     for item in data["answer"][:MAX_SENTENCES_READ]:
-        if len(sentences) >= MAX_SENTENCES:
+        if len(sentences) >= most:
             break
         text = _clean(item.get("text")) if isinstance(item, dict) else ""
         cites = item.get("cites") if isinstance(item, dict) else None
         kind = item.get("kind") if isinstance(item, dict) else None
         valid = (
-            kind in ("fact", "reason") and 0 < len(text) <= MAX_SENTENCE_CHARS and text not in seen
+            kind in _KINDS and 0 < len(text) <= MAX_SENTENCE_CHARS and text not in seen
             and isinstance(cites, list) and 0 < len(cites) <= MAX_CITES and len(set(map(str, cites))) == len(cites)
             and all(isinstance(c, str) and c in refs for c in cites)
         )
-        if valid and "percentage point" in text.casefold() and not any(refs[c].kind == "pattern" for c in cites):
-            valid = False  # a change in points is only ever quoted from a finding
+        if valid and "percentage point" in text.casefold() and not any(
+                refs[c].kind == "pattern" or (refs[c].kind == "tool" and "margin" in refs[c].label.casefold()) for c in cites):
+            valid = False  # a change in points is only ever quoted from a finding or a margin calculation
+        if valid and _MARGIN_AS_CAUSE.search(text):
+            valid = False  # a margin is an outcome of revenue and costs, never the cause of a profit change
+        if valid and claims_reconciled(text) and (chat_input.analysis is None or chat_input.analysis.bridge.status != "reconciled"):
+            valid = False  # Partial Analysis Policy A: only Solwise calls a bridge reconciled, and only when it is
         if not valid or _leaks(text) or not grounded(text, [refs[c] for c in cites]):
             dropped += 1
             continue
         seen.add(text)
-        sentences.append({"text": text, "reason": kind == "reason" or bool(_CAUSAL.search(text)),
+        kind = _sentence_kind(str(kind), text, [chat_input.meanings.get(c) for c in cites])
+        sentences.append({"text": text, "reason": kind == "reason", "kind": kind,
                           "cites": [_engine_id(chat_input, c) for c in cites]})
         cited_refs.extend(cites)
     from gambit.insights.calculations import calculate, public_figure
@@ -1084,11 +1252,12 @@ def validate_answer(raw: str, report: dict[str, Any], chat_input: ChatInput) -> 
         figure = public_figure(result["figure"])
         derived.append(figure)
         operands = result["operands"]
-        sentences.insert(0, {"text": result["text"], "reason": False,
+        sentences.insert(0, {"text": result["text"], "reason": False, "kind": "fact",
                              "cites": [_engine_id(chat_input, c) for c in operands]})
         cited_refs.extend(operands)
-    sentences = sentences[:MAX_SENTENCES]
-    if data["status"] == "answered" and not sentences and not calculation_errors:
+    sentences = sentences[:most]
+    view = analysis_view(chat_input)
+    if data["status"] == "answered" and not sentences and not calculation_errors and view is None:
         return None
     uncertain: list[str] = []
     for item in data["uncertain"][:MAX_UNCERTAIN * 2]:
@@ -1115,16 +1284,97 @@ def validate_answer(raw: str, report: dict[str, Any], chat_input: ChatInput) -> 
             data["status"] = "not_in_data"
             figures = list(available_figures(chat_input))
     lead = NOT_IN_DATA if data["status"] == "not_in_data" else ""
+    if view is not None and not sentences and dropped:
+        lead = REJECTED_MESSAGE
+    if view is not None:  # the analysis's own rows are always among the figures shown, with their sources
+        shown_ids = {f["id"] for f in figures}
+        figures.extend(f for f in _analysis_figures(chat_input) if f["id"] not in shown_ids)
     # A suggested question may name a period or metric the answer does not cite, so it gets the number check only.
     numbers_only = lambda text, cited: _grounded(text, cited, years, dates, chat_input.labels)  # noqa: E731
     return ChatAnswer(str(data["status"]), lead, sentences, uncertain, _next_step(data["next_step"], chat_input, numbers_only),
-                      figures, dropped, context)
+                      figures, dropped, context, view)
+
+
+_RECONCILED = re.compile(r"\breconcil(ed|es|e)\b", re.I)
+_NOT_RECONCILED = re.compile(r"\b(not|never|cannot|can't|isn't|doesn't|does not|un)\b[^.;]{0,30}reconcil|\bunreconciled\b|"
+                             r"\bincomplete\b", re.I)
+
+
+def claims_reconciled(text: str) -> bool:
+    """True when a sentence says a bridge is reconciled (not when it says it is not)."""
+    return bool(_RECONCILED.search(text)) and not _NOT_RECONCILED.search(text)
+
+
+_MARGIN_AS_CAUSE = re.compile(r"\b(because|due to|caused by|driven by|as a result of|result of|thanks to|owing to)\b[^.;]*"
+                              r"\bmargins?\b", re.I)
+_OUTCOME_LABELS = ("margin", "net profit", "operating profit", "gross profit")
+
+
+def _sentence_kind(kind: str, text: str, meanings: Sequence[Meaning | None]) -> str:
+    """The model's kind, kept honest: a cause is only ever a possible reason, and a "driver" that cites only margins or
+    profits is an outcome (they result from revenue and costs; they do not drive them)."""
+    if kind in ("fact", "outcome", "driver") and _CAUSAL.search(text):
+        return "reason"
+    known = [m for m in meanings if m is not None and m.label]
+    if kind == "driver" and known and all(any(word in m.label for word in _OUTCOME_LABELS) for m in known):
+        return "outcome"
+    return kind
+
+
+def _analysis_figures(chat_input: ChatInput) -> list[dict[str, Any]]:
+    """The analysis rows sent, as "Figures used" entries (bridge first, then the ranking and margins)."""
+    from gambit.insights.calculations import public_figure
+    rows = [(r, f) for r, f in chat_input.figures.items() if str(f.get("id", "")).startswith("tool:")]
+    wanted = [public_figure(f) for _r, f in rows if not str(f["id"]).startswith("tool:line:")]
+    return wanted[:MAX_FIGURES]
+
+
+def analysis_view(chat_input: ChatInput) -> dict[str, Any] | None:
+    """Solwise's own words and tables for the two-period analysis sent with a question (never the model's). None
+    when no analysis was sent."""
+    a = chat_input.analysis
+    if a is None:
+        return None
+    T, cur = analysis_tools, a.currency
+    words = {a.start: a.start_words, a.end: a.end_words}
+
+    def source(change: analysis_tools.Change) -> str:
+        return "; ".join(f"{s.label} ({words.get(s.period_id, s.period_id)}): {s.where}" for s in change.sources[:6])
+
+    def row(change: analysis_tools.Change, *, effect: bool = False) -> dict[str, str]:
+        return {"label": change.label, "a": T.value_words(change, change.start, cur), "b": T.value_words(change, change.end, cur),
+                "change": T.change_words(change, cur),
+                "percent": T.percent_words(change.percent) if change.percent is not None else "",
+                "effect": T.signed_money(change.effect, cur) if effect and change.effect is not None else "",
+                "check": change.check, "source": source(change)}
+
+    bridge = a.bridge
+    return {"from": a.start_words, "to": a.end_words, "status": bridge.status, "status_text": T.STATUS_WORDS[bridge.status],
+            "summary": T.summary_lines(a), "outcome": row(bridge.outcome),
+            "bridge": [row(p, effect=True) for p in bridge.parts],
+            "total": T.signed_money(bridge.explained, cur),
+            "difference": T.signed_money(bridge.difference, cur) if bridge.difference is not None else "",
+            "missing": list(bridge.missing), "contradictions": list(bridge.contradictions),
+            "ranking": [row(c) for c in a.ranking], "margins": [row(m) for m in a.margins if m.verified]}
 
 
 def available_figures(chat_input: ChatInput) -> list[dict[str, Any]]:
-    """A small deterministic source list for a useful refusal; never the model's rejected figures."""
+    """A deterministic source list for a useful refusal, never the model's rejected figures: the analysis rows sent
+    (if any), then the figures the question asked for, each with where it comes from."""
     from gambit.insights.calculations import public_figure
-    return [public_figure(f) for f in list(chat_input.figures.values())[:4]]
+    out = _analysis_figures(chat_input)
+    for figure in chat_input.figures.values():
+        if len(out) >= MAX_FIGURES:
+            break
+        if not str(figure.get("id", "")).startswith("tool:"):
+            out.append(public_figure(figure))
+    return out
+
+
+def fallback_answer(chat_input: ChatInput) -> ChatAnswer:
+    """What is shown when nothing the model wrote could be checked: Solwise's own analysis and figures, with sources."""
+    return ChatAnswer("not_in_data", REJECTED_MESSAGE, [], [], dict(_NO_STEP), available_figures(chat_input), 0,
+                      list(chat_input.ids), analysis_view(chat_input))
 
 
 def exchanges(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1172,11 +1422,11 @@ def ask(
     *, ledger: AiLedger, owner_id: str, report_id: str, report: dict[str, Any], patterns: Sequence[Pattern],
     question: str, history: Sequence[dict[str, Any]], store: Any, client_factory: Callable[[str], object] | None,
     api_key: str | None, pricing: Pricing, limits: Limits, sales: SalesContext | None = None,
-    model_id: str = groq.MODEL_ID,
+    model_id: str = groq.MODEL_ID, line_refs: dict[str, str] | None = None,
 ) -> ChatOutcome:
     """Answer one question with at most one bounded, budgeted, evidence-checked AI request. Never retries."""
     question = clean_question(question)
-    chat_input = build_chat_input(report, patterns, question, history, sales)
+    chat_input = build_chat_input(report, patterns, question, history, sales, line_refs)
     key = question_key(chat_input, question, model_id)
     if store is not None:
         saved = store.find_answer(owner_id, report_id, key)
@@ -1232,6 +1482,8 @@ def ask(
         ledger.settle(reservation, input_tokens=chat_input.estimate, output_tokens=MAX_OUTPUT_TOKENS,
                       tokens_reported=False, cost_micro=reserved)
     answer = validate_answer(raw if isinstance(raw, str) else "", report, chat_input)
-    if answer is None:
-        return ChatOutcome("rejected", REJECTED_MESSAGE, reserved=True, question_key=key)
+    if answer is None:  # Solwise's own figures and sources instead; kept without a key, so asking again asks again
+        return _keep(store, owner_id, report_id, question, fallback_answer(chat_input), "", "ok", REJECTED_MESSAGE, True)
+    if answer.lead == REJECTED_MESSAGE:  # only Solwise's own analysis survived: shown, but not reused for a repeat
+        return _keep(store, owner_id, report_id, question, answer, "", "ok", REJECTED_MESSAGE, True)
     return _keep(store, owner_id, report_id, question, answer, key, "ok", "Answered.", True)

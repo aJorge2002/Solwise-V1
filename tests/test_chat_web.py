@@ -92,7 +92,7 @@ def test_a_starter_button_submits_its_own_question(tmp_path):
     assert env.model.payload()["question"] == QUESTION
 
 
-@pytest.mark.parametrize("fields", [{"starter": "7"}, {"starter": "x"}, {"question": "   "}, {"question": "a" * 301}])
+@pytest.mark.parametrize("fields", [{"starter": "7"}, {"starter": "x"}, {"question": "   "}, {"question": "a" * (chat.MAX_QUESTION_CHARS + 1)}])
 def test_bad_questions_are_refused_before_any_call(tmp_path, fields):
     env = make_env(tmp_path)
     client, report_id = uk_report(env)
@@ -313,8 +313,8 @@ def test_the_panel_is_accessible_and_escapes_answers(tmp_path):
     box = panel(page)
     assert re.search(r'<label[^>]*for="chat-question"', box)
     textarea = re.search(r"<textarea[^>]*>", box).group(0)
-    assert 'id="chat-question"' in textarea and 'maxlength="300"' in textarea and 'aria-describedby="chat-hint"' in textarea
-    assert 'id="chat-hint"' in box and "Up to 300 characters" in box
+    assert 'id="chat-question"' in textarea and f'maxlength="{chat.MAX_QUESTION_CHARS}"' in textarea and 'aria-describedby="chat-hint"' in textarea
+    assert 'id="chat-hint"' in box and f"Up to {chat.MAX_QUESTION_CHARS} characters" in box
     starters = re.findall(r'<button[^>]*name="starter"[^>]*>', box)
     assert len(starters) == 3 and all('type="submit"' in b for b in starters)
     ask(env, client, report_id)

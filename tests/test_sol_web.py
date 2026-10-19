@@ -7,6 +7,7 @@ import json
 import pytest
 from sol_support import ScriptedSolModel, say
 from test_financial_upload_web import DECLINING, FinEnv
+from gambit.insights import sol
 
 REPLY = "Your net revenue fell 10.00%, from $100,000.00 to $90,000.00.\nNEXT: Check your sales by month."
 
@@ -85,7 +86,7 @@ def test_empty_and_overlong_questions_make_no_call(tmp_path):
     env, alice, _ = owner_with_report(tmp_path, say(REPLY))
     consent(env, alice)
     assert ask(env, alice, question="   ").get_json()["state"] == "empty"
-    long = ask(env, alice, question="x" * 301)
+    long = ask(env, alice, question="x" * (sol.MAX_QUESTION_CHARS + 1))
     assert long.status_code == 400 and long.get_json()["state"] == "too_long"
     assert env.model.calls == []
 

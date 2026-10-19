@@ -19,6 +19,7 @@ from gambit.insights.sales_overview import build_overview
 from gambit.research import groq
 from gambit.web import sol_limits
 from gambit.web.areas_page import load_owner_data
+from gambit.web.owner_refs import saved_owner_refs
 from gambit.web.sales_flow import upload_currency
 
 CONSENT_VERSION = 1
@@ -61,7 +62,9 @@ def register_sol_routes(app: Any, *, auth_on: Callable[[], bool], check_csrf: Ca
             findings=tuple(f.text for f in data.view.findings),
             waiting=tuple(f"{a.title}: {a.unlock}" for a in data.view.areas if a.status == "needs_file" and a.unlock),
             resolved=tuple(i for i in (data.summary.report_id if data.summary else "", upload.upload_id if upload else "") if i),
-            dashboard_url=url_for("dashboard"))
+            dashboard_url=url_for("dashboard"),
+            line_refs=saved_owner_refs(report, books().line_sources(owner, data.summary.report_id))
+            if report is not None and data.summary is not None else None)
 
     @app.get("/sol/panel", endpoint="sol_panel")
     def sol_panel() -> Any:
