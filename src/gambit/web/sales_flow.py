@@ -20,7 +20,7 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Any
 
-from flask import Response, abort, g, make_response, redirect, render_template, request, url_for
+from flask import Response, abort, g, make_response, redirect, render_template, request, session, url_for
 
 from gambit.assumptions import Assumption
 from gambit.books_import.contracts import column_letter
@@ -678,6 +678,11 @@ def register_sales_routes(app: Any, *, auth_on: Callable[[], bool], disabled_pag
         sales_store().delete_upload(g.user.id, sales_id)
         if sources_store is not None:   # the cells behind the overview go with it
             sources_store().delete(g.user.id, "sales", sales_id)
+        if request.form.get("return_to") == "files":   # 2026-10-19: deleted from Files & reports: back there, saying so
+            from gambit.web.auto_save import NOTICE_KEY
+            session[NOTICE_KEY] = {"report_id": None, "kind": "info", "message": "The sales report was deleted."}
+            return redirect(url_for("financials"))
+        session["dash_notice"] = "The sales report was deleted."
         return redirect(url_for("workspace"))
 
     @app.post("/sales/<sales_id>/delete-names", endpoint="sales_delete_names")

@@ -22,6 +22,9 @@
       <a class="btn" href="#chat" data-dialog-open="ask-dialog">Ask about this report</a>
       <a class="btn btn-secondary" href="{{ url_for('dashboard', report=report_id) }}">Explore this report</a>
       <a class="btn btn-secondary" href="{{ url_for('workspace') }}#upload">Upload a newer statement</a>
+      <form class="report-delete" method="post" action="{{ url_for('financial_delete', report_id=report_id) }}" data-confirm="Delete this report? Its figures, findings and saved answers are removed for good. This cannot be undone.">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="scope" value="all">
+        <button class="btn btn-link btn-danger-link" type="submit">Delete report</button></form>
     </p>
   </div>
 </section>

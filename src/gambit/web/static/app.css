@@ -147,6 +147,12 @@ main .wrap { width: min(1280px, 100% - 2 * clamp(16px, 3vw, 32px)); }
 .ov-reports table, .files-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .ov-reports th, .ov-reports td, .files-table th, .files-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; }
 .ov-reports thead th, .files-table thead th { font-size: 12.5px; color: var(--text-muted); font-weight: 600; }
+/* 2026-10-19: Open and Delete side by side in Files & reports; a delete control anywhere reads as destructive */
+.files-table .file-actions { white-space: nowrap; }
+.files-table .file-actions form { display: inline; margin: 0; }
+.btn-danger-link { color: var(--danger-ink); }
+.btn-danger-link:hover { color: var(--danger-ink); background: var(--danger-soft); }
+.report-delete { display: inline; margin: 0; }
 .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .badge-ok { background: var(--fact-soft); color: var(--fact); }
 .badge-warn { background: var(--warn-soft); color: var(--warn-ink); }

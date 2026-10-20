@@ -41,6 +41,10 @@ class FileRow:
     url: str
     action: str
     period: str = ""   # the period the figures describe (never the upload or saved date)
+    # 2026-10-19: deleting straight from Files & reports (POST to delete_url with delete_fields, after a confirm)
+    delete_url: str = ""
+    delete_fields: tuple[tuple[str, str], ...] = ()
+    delete_confirm: str = ""
 
 
 def _get(item: Any, key: str) -> Any:
@@ -68,10 +72,13 @@ def _held_rows(held: list[Any], link: Callable[..., str], seconds_left: Callable
                                 f"Held for {seconds_left(record) // 60 + 1} more minutes, then deleted", link("financial_batch", batch_id=record.batch_id), "Finish checking"))
             continue
         rows.append(FileRow(record.filename or "Your file", KIND_NAMES.get(record.kind, record.kind), "Needs review", "warn", "just now",
-                            f"Held for {seconds_left(record) // 60 + 1} more minutes, then deleted", link("financial_check", upload_id=record.upload_id), "Finish checking"))
+                            f"Held for {seconds_left(record) // 60 + 1} more minutes, then deleted", link("financial_check", upload_id=record.upload_id), "Finish checking",
+                            delete_url=link("financial_check_cancel", upload_id=record.upload_id),
+                            delete_confirm="Delete this file? Nothing has been saved from it yet."))
     return rows
 
 
+_CONFIRM = "Delete this report? Its figures, findings and saved answers are removed for good. This cannot be undone."
 PL_STATUS = {"complete": ("Report available", "good"), "partial": ("Limited: some figures missing", "warn"),
              "blocked": ("Needs review", "warn")}
 
@@ -84,22 +91,26 @@ def _saved_rows(reports: list[Any], sales: list[Any], balance: list[Any], docs: 
         status, tone = PL_STATUS.get(getattr(r, "result_status", "complete"), ("Report available", "good"))
         saved.append((r.created_at, FileRow(_title(r.business_label, "pl", when), "Profit and loss", status, tone, date_text(when), "",
                                             link("financial_report", report_id=r.report_id), "Open report",
-                                            (pl_periods or {}).get(r.report_id, ""))))
+                                            (pl_periods or {}).get(r.report_id, ""), link("financial_delete", report_id=r.report_id),
+                                            (("scope", "all"),), _CONFIRM)))
     for u in sales:
         when = u.created_at[:10]
         span = month_span(str(u.date_from)[:7], str(u.date_to)[:7])
         saved.append((u.created_at, FileRow(_title(u.layout_label, "sales", when), "Sales", "Report available", "good", date_text(when),
-                                            f"{span} · {u.rows_read:,} rows", link("sales_overview", sales_id=u.upload_id), "Open report", span)))
+                                            f"{span} · {u.rows_read:,} rows", link("sales_overview", sales_id=u.upload_id), "Open report", span,
+                                            link("sales_delete", sales_id=u.upload_id), (), _CONFIRM)))
     for b in balance:
         created = _get(b, "created_at")
         when = created[:10]
         saved.append((created, FileRow(_title(_get(b, "label"), "balance", when), "Balance sheet", "Report available", "good", date_text(when), "",
-                                       link("financial_balance_report", report_id=_get(b, "report_id")), "Open report")))
+                                       link("financial_balance_report", report_id=_get(b, "report_id")), "Open report", "",
+                                       link("financial_balance_delete", report_id=_get(b, "report_id")), (), _CONFIRM)))
     for d in docs:
         created, kind = _get(d, "created_at"), _get(d, "kind")
         when = created[:10]
         saved.append((created, FileRow(_title(_get(d, "label"), kind, when), KIND_NAMES.get(kind, kind), "Report available", "good", date_text(when), "",
-                                       link("financial_document_report", doc_id=_get(d, "doc_id")), "Open report")))
+                                       link("financial_document_report", doc_id=_get(d, "doc_id")), "Open report", "",
+                                       link("financial_document_delete", doc_id=_get(d, "doc_id")), (), _CONFIRM)))
     return [row for _, row in sorted(saved, key=lambda item: item[0], reverse=True)]
 
 

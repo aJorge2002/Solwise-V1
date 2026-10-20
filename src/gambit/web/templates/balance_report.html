@@ -11,6 +11,8 @@
     {% if headline.text %}<p class="lead"><span class="status-pill {{ {'good': 'is-ok', 'warn': 'is-warn', 'bad': 'is-bad'}.get(headline.tone, '') }}">{{ headline.text }}</span></p>{% endif %}
     <p class="hint">As at {{ dates[0].as_at if dates else "" }} &middot; {{ view.currency }}, amounts in {{ {1: "whole units", 1000: "thousands", 1000000: "millions"}.get(view.unit_scale, "") }} &middot; basis: {{ view.basis }} &middot; saved {{ saved.created_at[:10] }}</p>
     {% if checks %}<p><span class="status-pill {{ 'is-ok' if 'and by AI' in checks else 'is-warn' }}">{{ checks }}</span></p>{% endif %}
+    <form class="report-delete" method="post" action="{{ url_for('financial_balance_delete', report_id=saved.report_id) }}" data-confirm="Delete this report? Its figures, findings and saved answers are removed for good. This cannot be undone.">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-link btn-danger-link btn-small" type="submit">Delete report</button></form>
   </div>
 </section>
 

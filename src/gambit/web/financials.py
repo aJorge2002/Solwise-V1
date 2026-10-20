@@ -416,6 +416,10 @@ def register_financial_routes(
     def set_notice(report_id: str | None, kind: str, message: str) -> None:
         session[auto_save.NOTICE_KEY] = {"report_id": report_id, "kind": kind, "message": message}
 
+    def from_files_list() -> bool:
+        """2026-10-19: a delete pressed in Files & reports goes back there, saying what happened."""
+        return request.form.get("return_to") == "files"
+
     def requested_business(raw: str | None) -> Any | None:
         """The saved business a client asked for, or None when it asked for none. The id is untrusted: one that
         is malformed, unknown or a sample business is a plain 404, and nothing is created or guessed."""
@@ -1425,6 +1429,9 @@ def register_financial_routes(
         if owned_record(upload_id) is None:
             return unavailable()
         held().discard(g.user.id, upload_id)
+        if from_files_list():
+            set_notice(None, "info", "Your file was deleted. Nothing was saved.")
+            return redirect(url_for("financials"))
         if request.form.get("next") == "upload":  # "Wrong file? Upload a different one": straight back to the upload box
             session["dash_notice"] = "That file was deleted. Nothing was saved. Choose the right file below."
             return redirect(url_for("workspace") + "#upload")
@@ -1448,6 +1455,10 @@ def register_financial_routes(
         response = docs.delete(doc_id)
         if sources_store is not None:   # the cells behind the report go with it
             sources_store().delete(g.user.id, kind, doc_id)
+        if from_files_list():
+            session.pop("dash_notice", None)
+            set_notice(None, "info", "The report was deleted.")
+            return redirect(url_for("financials"))
         return response
 
     @app.get("/financials/balance/<report_id>", endpoint="financial_balance_report")
@@ -1465,6 +1476,10 @@ def register_financial_routes(
         response = balance.delete(report_id)
         if sources_store is not None:   # the cells behind the report go with it
             sources_store().delete(g.user.id, "balance", report_id)
+        if from_files_list():
+            session.pop("dash_notice", None)
+            set_notice(None, "info", "The balance sheet report was deleted.")
+            return redirect(url_for("financials"))
         return response
 
     @app.get("/financials/reports/<report_id>", endpoint="financial_report")

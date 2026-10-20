@@ -254,7 +254,7 @@ def test_the_same_file_uploaded_again_shows_the_saved_report_and_is_not_charged_
     second = env.report_id(env.upload(client, DECLINING, consent=True))
     assert first == second and len(env.model.calls) == 1 and len(env.ledger_rows()) == 1
     history = text(client.get("/financials"))
-    assert history.count(f"/financials/reports/{first}") == 1
+    assert history.count(f'href="/financials/reports/{first}"') == 1   # listed once (its Delete form posts to .../delete)
 
 
 def test_an_ai_explanation_can_be_requested_later_with_consent_only(tmp_path):

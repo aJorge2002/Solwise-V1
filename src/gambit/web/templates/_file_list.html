@@ -13,11 +13,15 @@
       <td>{{ f.period or 'Not stated' }}</td>
       <td class="col-optional">{{ f.when }}</td>
       <td><span class="badge {{ 'badge-ok' if f.tone == 'good' else 'badge-warn' }}">{{ f.status }}</span></td>
-      <td><a class="btn btn-secondary btn-small" href="{{ f.url }}">{{ f.action }}</a></td>
+      <td class="file-actions"><a class="btn btn-secondary btn-small" href="{{ f.url }}">{{ f.action }}</a>
+        {% if f.delete_url %}<form method="post" action="{{ f.delete_url }}" data-confirm="{{ f.delete_confirm }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="return_to" value="files">
+          {% for name, value in f.delete_fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+          <button class="btn btn-link btn-small btn-danger-link" type="submit" aria-label="Delete {{ f.title }}">Delete</button></form>{% endif %}</td>
     </tr>{% endfor %}
     </tbody>
   </table></div>
-  <p class="ov-meta" style="margin:8px 0 0">To delete a report, open it: each report lets you delete it and says exactly what is removed.</p>
+  <p class="ov-meta" style="margin:8px 0 0">Delete removes a report and everything saved with it, after you confirm. You can also delete a report from its own page.</p>
   {% else %}
   <p class="empty-state"><strong>Nothing here yet.</strong> <a class="plain-link" href="{{ url_for('workspace') }}#upload">Upload your first file</a>: it appears here, and you can come back to it any time.</p>
   {% endif %}
