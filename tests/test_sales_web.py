@@ -93,7 +93,7 @@ def analyse_square(env, client, data=SQUARE):
 
 def test_a_known_sales_export_is_recognised_and_named(env, alice):
     page = text(alice.get(check_of(upload(env, alice, SQUARE))))
-    assert "This looks like a Square item sales export." in page and "<h1>Check your data</h1>" in page
+    assert "This looks like a Square item sales export." in page and "<title>Check your data" in page
     pan = page.split(">PAN Suffix<", 1)[1].split("</tr>", 1)[0]
     assert "Dropped: contact details are never stored" in pan and "<select" not in pan
     assert "Customer names stay in your account only" in page  # the privacy note

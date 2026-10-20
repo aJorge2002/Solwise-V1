@@ -68,7 +68,8 @@ def _held_rows(held: list[Any], link: Callable[..., str], seconds_left: Callable
                 continue
             seen.add(record.batch_id)
             count = sum(1 for r in held if r.batch_id == record.batch_id)
-            rows.append(FileRow(f"{count} files you uploaded together", "Several files", "Needs review", "warn", "just now",
+            rows.append(FileRow(f"{count} files you uploaded together" if count != 1 else (record.filename or "A file you uploaded"),
+                                "Several files" if count != 1 else KIND_NAMES.get(record.kind, record.kind), "Needs review", "warn", "just now",
                                 f"Held for {seconds_left(record) // 60 + 1} more minutes, then deleted", link("financial_batch", batch_id=record.batch_id), "Finish checking"))
             continue
         rows.append(FileRow(record.filename or "Your file", KIND_NAMES.get(record.kind, record.kind), "Needs review", "warn", "just now",

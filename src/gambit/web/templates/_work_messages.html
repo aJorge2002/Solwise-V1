@@ -1,0 +1,149 @@
+{# 2026-10-20: one Workspace conversation's messages (also returned to the page script after a send). An assistant reply is
+   shown as its checked blocks, each labelled for what it is (from your figures, calculated by Solwise, assumption, suggestion,
+   question, keep in mind), the figures it used with their source, and at most one proposal with an explicit save control.
+   Nothing is saved because the assistant suggested it; a proposal the owner asked for directly is shown as saved. #}
+{% macro saved_link(kind, item) -%}
+{%- if kind == 'ideas' %}<a href="{{ url_for('work_idea', iid=item.id) }}">{{ item.title }}</a>
+{%- elif kind == 'plans' %}<a href="{{ url_for('work_plan', pid=item.id) }}">{{ item.title }}</a>
+{%- elif kind == 'tasks' %}<a href="{{ url_for('work_plans', tab='tasks') }}">{{ item.title }}</a>
+{%- else %}<a href="{{ url_for('work_calendar', view='week', date=item.date) }}">{{ item.title }}</a>{% endif -%}
+{%- endmacro %}
+
+{% macro proposal_card(m) %}{% set p = m.proposal %}{% set f = p.fields %}{% set saved = m.saved %}
+<section class="wk-prop" aria-label="Proposed {{ {'idea': 'idea', 'plan': 'plan', 'tasks': 'tasks', 'event': 'calendar event'}[p.type] }}">
+  {% if p.type == 'idea' %}
+    {% set done = saved.get('ideas', [])|selectattr('request_key', 'equalto', 'proposal:' ~ m.id ~ ':idea')|list %}
+    <p class="wk-prop-kind">Idea</p>
+    <p class="wk-prop-title">{{ f.title }}</p>
+    {% if f.description %}<p class="wk-prop-text">{{ f.description[:280] }}{% if f.description|length > 280 %}…{% endif %}</p>{% endif %}
+    {% if done %}<p class="wk-saved"><svg class="icon" aria-hidden="true"><use href="#i-ok"/></svg> Saved as an idea: {{ saved_link('ideas', done[0]) }}</p>
+    {% else %}
+    <form method="post" action="{{ url_for('work_proposal_save', mid=m.id) }}" data-work-save>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="kind" value="idea">
+      <details class="wk-edit"><summary>Edit before saving</summary>
+        <label>Title <input type="text" name="title" value="{{ f.title }}" maxlength="160" required></label>
+        <label>Description <textarea name="description" rows="4">{{ f.description }}</textarea></label>
+        <label>Tags (comma-separated) <input type="text" name="tags" value="{{ f.tags|join(', ') }}" maxlength="200"></label>
+      </details>
+      <button class="btn btn-small" type="submit"><span class="btn-label">Save idea</span><span class="spinner" aria-hidden="true"></span></button>
+    </form>{% endif %}
+
+  {% elif p.type == 'plan' %}
+    {% set done = saved.get('plans', []) %}
+    <p class="wk-prop-kind">Plan</p>
+    <p class="wk-prop-title">{{ f.title }}</p>
+    {% if f.goal %}<p class="wk-prop-text"><strong>Goal:</strong> {{ f.goal }}</p>{% endif %}
+    {% if f.steps %}<ol class="wk-prop-steps">{% for s in f.steps %}<li>{{ s }}</li>{% endfor %}</ol>{% endif %}
+    {% if done %}
+      <p class="wk-saved"><svg class="icon" aria-hidden="true"><use href="#i-ok"/></svg> Plan saved: {{ saved_link('plans', done[0]) }}</p>
+      {% set made = saved.get('tasks', []) %}
+      {% if made %}<p class="wk-saved"><svg class="icon" aria-hidden="true"><use href="#i-ok"/></svg> {{ made|length }} task{{ "s" if made|length != 1 }} created. <a href="{{ url_for('work_plan', pid=done[0].id) }}">Open the plan</a></p>
+      {% elif done[0].steps %}
+      <form method="post" action="{{ url_for('work_proposal_save', mid=m.id) }}" data-work-save>
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="kind" value="tasks">
+        {% for s in done[0].steps %}<input type="hidden" name="task_title" value="{{ s }}">{% endfor %}
+        <button class="btn btn-secondary btn-small" type="submit"><span class="btn-label">Create {{ done[0].steps|length }} task{{ "s" if done[0].steps|length != 1 }} from the steps</span><span class="spinner" aria-hidden="true"></span></button>
+      </form>{% endif %}
+    {% else %}
+    <form method="post" action="{{ url_for('work_proposal_save', mid=m.id) }}" data-work-save>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="kind" value="plan">
+      <details class="wk-edit"><summary>Edit before saving</summary>
+        <label>Title <input type="text" name="title" value="{{ f.title }}" maxlength="160" required></label>
+        <label>Goal <textarea name="goal" rows="2">{{ f.goal }}</textarea></label>
+        <label>Why this plan <textarea name="rationale" rows="3">{{ f.rationale }}</textarea></label>
+        <label>Steps (one per line) <textarea name="steps" rows="5">{{ f.steps|join('\n') }}</textarea></label>
+        <label>Target date (optional) <input type="date" name="target_date" value="{{ f.target_date }}"></label>
+      </details>
+      <button class="btn btn-small" type="submit"><span class="btn-label">Save plan</span><span class="spinner" aria-hidden="true"></span></button>
+      <span class="hint">Saved as a draft you can change. Tasks come next, when you want them.</span>
+    </form>{% endif %}
+
+  {% elif p.type == 'tasks' %}
+    {% set made = saved.get('tasks', []) %}
+    <p class="wk-prop-kind">Tasks</p>
+    {% if made %}
+      <p class="wk-saved"><svg class="icon" aria-hidden="true"><use href="#i-ok"/></svg> {{ made|length }} task{{ "s" if made|length != 1 }} created. <a href="{{ url_for('work_plans', tab='tasks') }}">See your tasks</a></p>
+      <ul class="wk-prop-steps">{% for t in made %}<li>{{ t.title }}{% if t.due_date %} <span class="quiet">&middot; due {{ t.due_date }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% else %}
+    <form method="post" action="{{ url_for('work_proposal_save', mid=m.id) }}" data-work-save>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="kind" value="tasks">
+      <ul class="wk-task-rows">{% for t in f.tasks %}
+        <li><label class="sr-only" for="t-{{ m.id }}-{{ loop.index }}">Task {{ loop.index }}</label>
+          <input id="t-{{ m.id }}-{{ loop.index }}" type="text" name="task_title" value="{{ t.title }}" maxlength="160">
+          <label class="sr-only" for="d-{{ m.id }}-{{ loop.index }}">Due date for task {{ loop.index }} (optional)</label>
+          <input id="d-{{ m.id }}-{{ loop.index }}" type="date" name="task_due" value="{{ t.due_date }}">
+          <input type="hidden" name="task_minutes" value="{{ t.minutes or '' }}"></li>{% endfor %}</ul>
+      <button class="btn btn-small" type="submit"><span class="btn-label">Create {{ f.tasks|length }} task{{ "s" if f.tasks|length != 1 }}</span><span class="spinner" aria-hidden="true"></span></button>
+      <span class="hint">Clear a title to leave that task out. A due date is a deadline, not a calendar booking.</span>
+    </form>{% endif %}
+
+  {% elif p.type == 'event' %}
+    {% set done = saved.get('events', []) %}
+    <p class="wk-prop-kind">Calendar</p>
+    <p class="wk-prop-title">{{ f.title }}</p>
+    <p class="wk-prop-text">{{ p.preview.date or 'No date yet' }}{% if p.preview.time %} &middot; {{ p.preview.time }}{% endif %} <span class="quiet">&middot; {{ p.preview.timezone }}</span></p>
+    {% if done %}
+      <p class="wk-saved"><svg class="icon" aria-hidden="true"><use href="#i-ok"/></svg> Added to your Solwise calendar: {{ saved_link('events', done[0]) }}. No reminders are sent.</p>
+    {% else %}
+    <form method="post" action="{{ url_for('work_proposal_save', mid=m.id) }}" class="wk-event-form" data-work-save>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="kind" value="event">
+      <input type="hidden" name="title" value="{{ f.title }}"><input type="hidden" name="notes" value="{{ f.notes }}">
+      {% if p.missing %}<p class="wk-missing">{% if 'date' in p.missing and 'time' in p.missing %}Which day, and what time? Solwise does not guess either.{% elif 'date' in p.missing %}Which day? Solwise does not guess one.{% else %}What time? Solwise does not guess one.{% endif %}</p>{% endif %}
+      <div class="wk-event-fields">
+        <label>Date <input type="date" name="date" value="{{ f.date }}" required></label>
+        <label>Start <input type="time" name="start_time" value="{{ f.start_time }}"></label>
+        <label>End (optional) <input type="time" name="end_time" value="{{ f.end_time }}"></label>
+        <label class="check"><input type="checkbox" name="all_day" value="1"{% if f.all_day %} checked{% endif %}> All day</label>
+      </div>
+      <button class="btn btn-small" type="submit"><span class="btn-label">Add to calendar</span><span class="spinner" aria-hidden="true"></span></button>
+      <span class="hint">Your Solwise calendar only, in {{ p.preview.timezone }}. No reminders are sent.</span>
+    </form>{% endif %}
+  {% endif %}
+</section>
+{% endmacro %}
+
+{% for m in messages %}
+{% if m.role == 'owner' %}
+<article class="wk-msg is-owner" id="m-{{ m.id }}" aria-label="You wrote">
+  <div class="wk-bubble">{{ m.text }}</div>
+</article>
+{% else %}
+<article class="wk-msg is-assistant{% if m.state == 'failed' %} is-failed{% endif %}" id="m-{{ m.id }}" aria-label="Assistant reply">
+  {% if m.state == 'failed' %}
+  <div class="wk-error" role="alert">
+    <p>{{ m.message or 'The assistant could not answer this time. Your message is saved.' }}</p>
+    <form method="post" action="{{ url_for('work_retry', cid=conversation_id, mid=m.reply_to) }}" data-work-retry>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button class="btn btn-secondary btn-small" type="submit"><span class="btn-label">Try again</span><span class="spinner" aria-hidden="true"></span></button>
+    </form>
+  </div>
+  {% else %}
+  <div class="wk-reply">
+    {% for b in m.blocks %}
+    <div class="wk-block k-{{ b.kind }}">{% if b.label %}<p class="wk-kind">{{ b.label }}</p>{% endif %}<div class="wk-md">{{ b.html }}</div></div>
+    {% endfor %}
+    {% if m.removed %}<p class="wk-removed">{{ m.removed }} statement{{ "s were" if m.removed != 1 else " was" }} left out because Solwise could not match {{ "them" if m.removed != 1 else "it" }} to your figures.</p>{% endif %}
+    {% if m.figures %}
+    <details class="wk-figs">
+      <summary>Figures used ({{ m.figures|length }}){% for s in m.sources %} &middot; {% if s.deleted %}{{ s.label }} (since deleted){% else %}{{ s.label }}{% endif %}{% endfor %}</summary>
+      <ul>{% for fig in m.figures %}<li><strong>{{ fig.label }}{% if fig.subject %} ({{ fig.subject }}){% endif %}</strong> {{ fig.period }}: <span class="num">{{ fig.value }}</span>
+        <span class="quiet">&middot; {{ fig.formula }}{% if fig.source %} &middot; {{ fig.source }}{% endif %}</span></li>{% endfor %}</ul>
+      <p class="wk-figs-src">{% for s in m.sources %}{% if s.deleted %}<span class="quiet">The report this came from ({{ s.label }}) has been deleted.</span>{% else %}<a href="{{ s.url }}">Open the report: {{ s.label }}</a>{% endif %}{{ " · " if not loop.last }}{% endfor %}</p>
+    </details>
+    {% endif %}
+    {% if m.proposal %}{{ proposal_card(m) }}{% endif %}
+    {% if m.has_suggestion and not (m.proposal and m.proposal.type == 'idea') %}
+    {% set kept = m.saved.get('ideas', [])|selectattr('request_key', 'equalto', 'proposal:' ~ m.id ~ ':idea-from')|list %}
+    <div class="wk-actions">
+      {% if kept %}<span class="wk-saved"><svg class="icon" aria-hidden="true"><use href="#i-ok"/></svg> Saved as an idea: {{ saved_link('ideas', kept[0]) }}</span>
+      {% else %}<form method="post" action="{{ url_for('work_save_idea_from', mid=m.id) }}" data-work-save>
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <button class="btn btn-link btn-small" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> Save as idea</button>
+      </form>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</article>
+{% endif %}
+{% endfor %}

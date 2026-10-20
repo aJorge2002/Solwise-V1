@@ -25,17 +25,18 @@ def test_my_files_and_reports_is_one_list_of_every_kind_and_has_no_second_upload
     client = env.signed_in("alice@test.co")
     save_all(env, client)
     page = text(client.get("/financials"))
-    assert "<h1>Files &amp; reports</h1>" in page
+    assert "<h1>Reports</h1>" in page   # 2026-10-20 redesign
     assert "Cash flow" in page and "Balance sheet" in page and "Harbor cash" in page
-    assert 'action="/financials/upload"' not in page
-    assert 'href="/workspace#upload"' in page and "Upload a file" in page
+    assert page.count('action="/financials/upload"') == 1   # only the shared Add reports panel, never a second form
+    assert 'id="add-reports"' in page.split('action="/financials/upload"', 1)[0][-2000:]
+    assert 'data-dialog-open="add-reports"' in page and "Add reports" in page
 
 
 def test_my_files_and_reports_says_what_to_do_when_there_is_nothing_yet(tmp_path):
     env = FinEnv(tmp_path)
     client = env.signed_in("alice@test.co")
     page = text(client.get("/financials"))
-    assert "Nothing here yet." in page and 'href="/workspace#upload"' in page
+    assert "Nothing here yet." in page and 'href="/workspace#add-reports"' in page
 
 
 def test_a_file_that_waits_to_be_checked_is_on_that_list_with_a_way_back_to_it(tmp_path):
@@ -43,7 +44,7 @@ def test_a_file_that_waits_to_be_checked_is_on_that_list_with_a_way_back_to_it(t
     client = env.signed_in("alice@test.co")
     check = upload(env, client, "Solwise_03_Cash_Flow_With_Errors.csv")
     page = text(client.get("/financials"))
-    assert "Needs review" in page and check in page and "Finish checking" in page
+    assert "Needs your attention" in page and check in page and "Answer and save" in page   # 2026-10-20 wording
 
 
 def test_the_six_areas_page_explains_itself_and_points_home(tmp_path):

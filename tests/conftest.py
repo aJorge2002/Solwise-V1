@@ -21,3 +21,4 @@ def isolate_private_databases(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("GAMBIT_BALANCE_DB_PATH", str(folder / "balance.db"))
     monkeypatch.setenv("GAMBIT_DOCUMENTS_DB_PATH", str(folder / "documents.db"))
     monkeypatch.setenv("GAMBIT_SOURCES_DB_PATH", str(folder / "sources.db"))
+    monkeypatch.setenv("GAMBIT_WORKSPACE_DB_PATH", str(folder / "workspace.db"))

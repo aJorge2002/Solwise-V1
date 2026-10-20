@@ -14,14 +14,14 @@
 {% block content %}
 <section class="page-head report-head">
   <div class="wrap">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('workspace') }}">Overview</a> <span aria-hidden="true">/</span> <a href="{{ url_for('financials') }}">Files &amp; reports</a> <span aria-hidden="true">/</span> <span aria-current="page">Profit and loss</span></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('workspace') }}">Overview</a> <span aria-hidden="true">/</span> <a href="{{ url_for('financials') }}">Reports</a> <span aria-hidden="true">/</span> <span aria-current="page">Profit and loss</span></nav>
     <h1>{{ 'Profit and loss' if d.business_label in ('Unnamed business', '', None) else 'Profit and loss · ' ~ d.business_label }}</h1>
     <p class="lead">{% if d.span %}{{ d.span[:1]|upper }}{{ d.span[1:] }}{% else %}Reporting period not available{% endif %} &middot; Source: the profit and loss you uploaded &middot;
       <span class="badge {{ 'badge-ok' if d.status == 'complete' else 'badge-warn' }}">{{ 'Calculated, not audited' if d.status == 'complete' else 'Partial: some figures missing' }}</span></p>
     <p class="report-actions" id="report-actions">
       <a class="btn" href="#chat" data-dialog-open="ask-dialog">Ask about this report</a>
       <a class="btn btn-secondary" href="{{ url_for('dashboard', report=report_id) }}">Explore this report</a>
-      <a class="btn btn-secondary" href="{{ url_for('workspace') }}#upload">Upload a newer statement</a>
+      <a class="btn btn-secondary" href="{{ url_for('workspace') }}#add-reports" data-dialog-open="add-reports">Add a newer report</a>
       <form class="report-delete" method="post" action="{{ url_for('financial_delete', report_id=report_id) }}" data-confirm="Delete this report? Its figures, findings and saved answers are removed for good. This cannot be undone.">
         <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="scope" value="all">
         <button class="btn btn-link btn-danger-link" type="submit">Delete report</button></form>

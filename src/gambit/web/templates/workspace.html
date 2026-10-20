@@ -1,92 +1,158 @@
 {% extends "base.html" %}
-{% block title %}{% if home and not home.empty %}Overview{% else %}Home{% endif %} &middot; Solwise{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}">{% endblock %}
+{% import "_upload_panel.html" as up with context %}
+{% import "_evidence.html" as ev with context %}
+{% set pg = home.page if home and home.page else None %}
+{# the overview once something is saved; a file still waiting for an answer alone keeps the first-visit screen #}
+{% set show_overview = home and not home.empty and pg and home.files|rejectattr('action', 'equalto', 'Finish checking')|list %}
+{% block title %}{% if show_overview %}Overview{% else %}Add your reports{% endif %} &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
+{# The first-visit screen has its own inline panel, so the Add reports dialog is not needed there. #}
+{% block add_reports %}{% if show_overview %}{{ super() }}{% endif %}{% endblock %}
 
 {% block content %}
-{# 2026-10-18 redesign: the Overview answers what the numbers describe, what changed, what deserves attention, the evidence and
-   the next step. Every figure comes from a saved calculation (insights/owner_overview.py); nothing is calculated here. A new
-   account still sees one thing: the drop zone. #}
-{% if home and not home.empty and home.ov and home.ov.kind != 'empty' %}
-{% set ov = home.ov %}{% set data = home.data %}
-<div class="wrap ov">
+{# 2026-10-20 redesign. First visit: one starting point (add reports). Afterwards: the Overview answers what happened, what
+   deserves attention and what to check next, with the evidence one click away. Every figure comes from a saved calculation
+   (web/overview_page.py, insights/overview_findings.py); nothing is calculated in this template. #}
+{% if show_overview %}
+{% set ov = pg.ov %}{% set data = home.data %}
+<div class="wrap ovx">
   {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
   {% include "_upload_problem.html" %}
 
-  <header class="ov-head">
-    <div>
-      <h1>Your business, clearly.</h1>
-      <p>What your saved files show, with the source behind every figure.</p>
-      {% if ov.periods %}<p class="ov-periods">{{ ov.periods }}</p>{% endif %}
+  <header class="ovx-head">
+    <div class="ovx-title">
+      <p class="kicker">Overview</p>
+      <h1>{{ pg.business or "Your business" }}</h1>
+      {% if pg.summary.covers or pg.summary.updated %}
+      <ul class="ovx-cover" aria-label="What these figures cover">
+        {% for c in pg.summary.covers %}<li><span class="ovx-cover-label">{{ c.label }}</span> {{ c.value }}{% if c.note %} <span class="quiet">&middot; {{ c.note }}</span>{% endif %}</li>{% endfor %}
+        {% if pg.summary.updated %}<li><span class="ovx-cover-label">Last upload</span> {{ pg.summary.updated }} <span class="quiet">&middot; not the period the figures cover</span></li>{% endif %}
+      </ul>
+      {% endif %}
     </div>
-    {% if data.reports|length > 1 or data.uploads|length > 1 or (data.reports and data.uploads) %}
-    <form class="ov-select" method="get" action="{{ url_for('workspace') }}" aria-label="Choose which files the overview uses">
-      <label class="sr-only" for="ov-report">Profit and loss</label>
-      <select id="ov-report" name="report">
-        {% for r in data.reports %}<option value="{{ r.report_id }}"{% if data.summary and r.report_id == data.summary.report_id %} selected{% endif %}>Profit and loss &middot; saved {{ r.created_at[:10] }}</option>{% endfor %}
-        <option value="none"{% if not data.summary %} selected{% endif %}>No profit and loss</option>
-      </select>
-      <label class="sr-only" for="ov-sales">Sales file</label>
-      <select id="ov-sales" name="sales">
-        {% for u in data.uploads %}<option value="{{ u.upload_id }}"{% if data.upload and u.upload_id == data.upload.upload_id %} selected{% endif %}>Sales &middot; {{ u.date_from.strftime('%b %Y') }} to {{ u.date_to.strftime('%b %Y') }}</option>{% endfor %}
-        <option value="none"{% if not data.upload %} selected{% endif %}>No sales file</option>
-      </select>
-      <button class="btn btn-secondary" type="submit">Show</button>
-    </form>
-    {% endif %}
+    <div class="ovx-actions">
+      <a class="btn" href="#add-reports" data-dialog-open="add-reports"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> Add reports</a>
+      {% if data.reports|length > 1 or data.uploads|length > 1 or (data.reports and data.uploads) %}
+      <details class="ovx-sources">
+        <summary>Choose reports</summary>
+        <form class="ovx-sources-form" method="get" action="{{ url_for('workspace') }}" aria-label="Choose which reports the overview uses">
+          <label for="ov-report">Profit and loss</label>
+          <select id="ov-report" name="report">
+            {% for r in data.reports %}<option value="{{ r.report_id }}"{% if data.summary and r.report_id == data.summary.report_id %} selected{% endif %}>Saved {{ r.created_at[:10] }}{% if r.business_label and r.business_label != 'Unnamed business' %} &middot; {{ r.business_label }}{% endif %}</option>{% endfor %}
+            <option value="none"{% if not data.summary %} selected{% endif %}>None</option>
+          </select>
+          <label for="ov-sales">Sales</label>
+          <select id="ov-sales" name="sales">
+            {% for u in data.uploads %}<option value="{{ u.upload_id }}"{% if data.upload and u.upload_id == data.upload.upload_id %} selected{% endif %}>{{ u.date_from.strftime('%b %Y') }} to {{ u.date_to.strftime('%b %Y') }}</option>{% endfor %}
+            <option value="none"{% if not data.upload %} selected{% endif %}>None</option>
+          </select>
+          <button class="btn btn-secondary btn-small" type="submit">Show</button>
+          <p class="hint">The overview uses your newest reports unless you choose others.</p>
+        </form>
+      </details>
+      {% endif %}
+    </div>
   </header>
 
-  {% for n in ov.notices %}
-  <section class="ov-notice" role="note" aria-label="{{ n.title }}">
-    <div><strong>{{ n.title }}</strong><p>{{ n.text }}</p></div>
-    <a class="plain-link" href="{{ n.url }}">{{ n.action }} &rarr;</a>
-  </section>
-  {% endfor %}
-
-  <div class="ov-metrics">
-    {% for m in ov.metrics %}
-    <section class="card ov-metric" aria-labelledby="ov-m-{{ loop.index }}">
-      <h2 id="ov-m-{{ loop.index }}">{{ m.name }}</h2>
-      {% if m.value is not none %}<p class="ov-value" style="margin:0">{{ m.value }}</p>
-      {% else %}<p class="ov-value is-missing" style="margin:0">Not available</p><p class="ov-meta" style="margin:0">{{ m.unavailable }}</p>{% endif %}
-      {% if m.comparison %}<p class="ov-change {{ m.direction }}" style="margin:0"><span aria-hidden="true">{{ {'up': '↑', 'down': '↓'}.get(m.direction, '→') }}</span><span class="sr-only">{{ {'up': 'Up', 'down': 'Down'}.get(m.direction, 'Unchanged') }}: </span>{{ m.comparison }}</p>
-      {% elif m.no_comparison and m.value is not none %}<p class="ov-meta" style="margin:0">{{ m.no_comparison }}</p>{% endif %}
-      <p class="ov-meta" style="margin:4px 0 0">{{ m.period }} &middot; {{ m.source }}</p>
-    </section>
-    {% endfor %}
-  </div>
-
-  {% if ov.priority %}{% set p = ov.priority %}
-  <section class="card ov-priority" aria-labelledby="ov-priority-title">
-    <div>
-      <p class="ov-label">{{ p.label }}</p>
-      <h2 id="ov-priority-title">{{ p.headline }}</h2>
-      <p style="margin:0">{{ p.why }}</p>
-      <div class="ov-actions">
-        <a class="btn" href="{{ p.url }}">{{ p.action }} <span aria-hidden="true">&rarr;</span></a>
-      </div>
-      <p class="ov-caution"><strong>What this does not show:</strong> {{ p.caution }}</p>
+  {% if pg.just_added %}
+  <section class="card ovx-added" id="just-added" aria-labelledby="just-added-title" tabindex="-1">
+    <div class="ovx-section-head">
+      <h2 id="just-added-title">Just added</h2>
+      <form method="post" action="{{ url_for('upload_summary_dismiss') }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-link btn-small" type="submit">Hide this list</button></form>
     </div>
-    <details class="ov-evidence" id="ov-evidence">
-      <summary>See evidence</summary>
-      <dl>
-        <dt>Source</dt><dd>{{ p.evidence.source }}</dd>
-        <dt>Period</dt><dd>{{ p.evidence.period }}</dd>
-        <dt>How</dt><dd>{{ p.evidence.formula }}</dd>
-        {% for label, value in p.evidence.inputs %}<dt>{{ label }}</dt><dd class="num">{{ value }}</dd>{% endfor %}
-        <dt>Units</dt><dd>{{ p.evidence.units }}</dd>
-      </dl>
-      {% for l in p.evidence.limits %}<p class="ov-meta" style="margin:8px 0 0">{{ l }}</p>{% endfor %}
-    </details>
+    {% set ready = pg.just_added|selectattr('status', 'equalto', 'ready')|list %}
+    {% set failed = pg.just_added|selectattr('status', 'equalto', 'failed')|list %}
+    {% if failed and ready %}<p class="ovx-added-note">{{ ready|length }} of {{ pg.just_added|length }} files are saved and used below. The overview leaves out what the files that were not accepted would have added.</p>{% endif %}
+    <ul class="file-rows">
+      {% for r in pg.just_added %}
+      <li class="file-row2 is-{{ r.status }}">
+        <span class="file-status" aria-hidden="true"><svg class="icon"><use href="#{{ {'ready': 'i-ok', 'attention': 'i-wait', 'failed': 'i-fail'}[r.status] }}"/></svg></span>
+        <div class="file-main2">
+          <p class="file-name">{{ r.name }}</p>
+          <p class="file-meta">{{ r.kind }}{% if r.period %} &middot; {{ r.period }}{% endif %}</p>
+          {% if r.detail or r.title %}<p class="file-detail">{% if r.title %}<strong>{{ r.title }}.</strong> {% endif %}{{ r.detail }}</p>{% endif %}
+        </div>
+        <span class="pill pill-{{ r.status }}">{{ r.status_text }}</span>
+        <a class="btn {{ 'btn-secondary' if r.status == 'ready' else '' }} btn-small" href="{{ r.url }}"{% if r.url == '#add-reports' %} data-dialog-open="add-reports"{% endif %}>{{ r.action }}</a>
+      </li>
+      {% endfor %}
+    </ul>
   </section>
   {% endif %}
 
-  <div class="ov-row">
-    {% if ov.chart %}{% set c = ov.chart %}
-    <section class="card ov-chart" aria-labelledby="ov-chart-h">
-      <div class="ov-chart-head"><div><h2 id="ov-chart-h">{{ c.title }}</h2><p class="ov-meta" style="margin:2px 0 0">{{ c.subtitle }}</p></div></div>
-      {{ home.chart }}
-      <ul class="ov-legend" aria-hidden="true">{% for name, _ in c.series %}<li><span style="background: var(--bar{{ '' if loop.first else '-2' }})"></span>{{ name }}</li>{% endfor %}</ul>
-      <details class="fin-table" style="margin-top:8px">
+  {% if pg.attention %}
+  <section class="ovx-attention" aria-labelledby="attention-title">
+    <h2 id="attention-title" class="sr-only">Needs your attention</h2>
+    {% for a in pg.attention %}
+    <div class="attn">
+      <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+      <div><p class="attn-title"><span class="attn-kicker">Needs your attention</span> {{ a.title }}</p><p class="attn-text">{{ a.text }}</p></div>
+      <a class="btn btn-small" href="{{ a.url }}">{{ a.action }}</a>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% for n in ov.notices %}
+  <p class="ovx-note" role="note"><strong>{{ n.title }}.</strong> {{ n.text }}</p>
+  {% endfor %}
+
+  {% if ov.kind != 'empty' %}
+  {% if pg.summary.headline %}
+  <section class="ovx-takeaway" aria-labelledby="takeaway-title">
+    <h2 id="takeaway-title" class="kicker">The main takeaway</h2>
+    <p class="ovx-takeaway-text">{{ pg.summary.headline }}</p>
+    {% if pg.summary.source_url %}<p class="ovx-takeaway-link"><a href="{{ pg.summary.source_url }}">Open the full report</a></p>{% endif %}
+  </section>
+  {% endif %}
+
+  <section aria-labelledby="metrics-title">
+    <h2 id="metrics-title" class="sr-only">Key figures</h2>
+    <div class="metrics metrics-{{ pg.metrics|length }}">
+      {% for m in pg.metrics %}
+      <div class="metric">
+        <p class="metric-name">{{ m.name }}</p>
+        {% if m.value is not none %}<p class="metric-value">{{ m.value }}</p>
+        {% else %}<p class="metric-value is-missing">Not available</p><p class="metric-why">{{ m.unavailable }}</p>{% endif %}
+        {% if m.comparison %}<p class="metric-change is-{{ m.direction }}"><span aria-hidden="true">{{ {'up': '↑', 'down': '↓'}.get(m.direction, '→') }}</span><span class="sr-only">{{ {'up': 'Up', 'down': 'Down'}.get(m.direction, 'Unchanged') }}: </span>{{ m.comparison }}</p>
+        {% elif m.value is not none and m.no_comparison %}<p class="metric-why">{{ m.no_comparison }}</p>{% endif %}
+        <p class="metric-meta">{{ m.period }}{% if m.name == 'Net profit' and m.value is not none %} &middot; profit, not cash{% endif %}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="ovx-findings" aria-labelledby="findings-title">
+    <div class="ovx-section-head">
+      <h2 id="findings-title">What deserves your attention</h2>
+      {% if pg.findings %}<p class="quiet">{{ pg.findings|length }} finding{{ "s" if pg.findings|length != 1 }} from your saved reports, most important first</p>{% endif %}
+    </div>
+    {% if pg.findings %}
+    <div class="fx-grid fx-grid-{{ [pg.findings|length, 3]|min }}">
+      {% for f in pg.findings[:3] %}{{ ev.card(f) }}{% endfor %}
+    </div>
+    {% if pg.findings|length > 3 %}
+    <details class="ovx-more">
+      <summary>View all findings ({{ pg.findings|length }})</summary>
+      <div class="fx-list">{% for f in pg.findings[3:] %}{{ ev.card(f, compact=True) }}{% endfor %}</div>
+    </details>
+    {% endif %}
+    {% else %}
+    <div class="card empty-note">
+      <p><strong>Nothing stands out yet.</strong> Solwise flags a change only when your reports show it clearly: for example a fall in revenue, a narrower margin or a cost that grew faster than sales. {% if ov.kind == 'pl' and ov.extra.get('pl_compared') is none %}Your profit and loss has one period, so there is nothing to compare it with yet. Adding a report with an earlier period makes changes visible.{% endif %}</p>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <div class="ovx-lower{% if not pg.chart %} no-chart{% endif %}">
+    {% if pg.chart %}{% set c = ov.chart %}
+    <section class="card ovx-chart" aria-labelledby="chart-title">
+      <h2 id="chart-title">{{ c.title }}</h2>
+      <p class="quiet">{{ c.subtitle }} &middot; the figures behind the findings above</p>
+      {{ pg.chart }}
+      {% if c.series|length > 1 %}<ul class="ov-legend" aria-hidden="true">{% for name, _ in c.series %}<li><span style="background: var(--bar{{ '' if loop.first else '-2' }})"></span>{{ name }}</li>{% endfor %}</ul>{% endif %}
+      <details class="fin-table">
         <summary>Show as a table</summary>
         <div class="table-wrap"><table>
           <caption class="sr-only">{{ c.title }} ({{ c.subtitle }})</caption>
@@ -94,82 +160,78 @@
           <tbody>{% for cat in c.categories %}{% set i = loop.index0 %}<tr><th scope="row">{{ cat }}</th>{% for name, vals in c.series %}<td class="num">{{ money(vals[i], c.currency) if vals[i] is not none else 'Not available' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
         </table></div>
       </details>
-      <p class="ov-meta" style="margin:8px 0 0">Source: {{ c.source }} &middot; <a href="{{ c.source_url }}">Open the report</a></p>
     </section>
     {% endif %}
 
-    {% if ov.steps %}
-    <section class="card ov-steps" aria-labelledby="ov-steps-h">
-      <h2 id="ov-steps-h">Next steps</h2>
-      <ol>{% for s in ov.steps %}<li><span class="n" aria-hidden="true">{{ loop.index }}</span><div><strong>{{ s.title }}</strong><p>{{ s.why }}</p><a class="plain-link" href="{{ s.url }}">{{ s.action }} &rarr;</a></div></li>{% endfor %}</ol>
+    <section class="card ovx-deeper" aria-labelledby="deeper-title">
+      <h2 id="deeper-title">Go deeper</h2>
+      {% if pg.reports_used %}
+      <p class="ovx-deeper-lead">Full reports, with every figure and the lines behind it:</p>
+      <ul class="ovx-report-links">{% for name, url in pg.reports_used %}<li><a href="{{ url }}">{{ name }} <span aria-hidden="true">&rarr;</span></a></li>{% endfor %}</ul>
+      {% endif %}
+      {% if pg.deeper %}
+      <p class="ovx-deeper-lead">By area, with what your reports can and cannot show:</p>
+      <ul class="ax-list">
+        {% for a in pg.deeper %}
+        <li><a class="ax" href="{{ a.url }}">
+          <span class="ax-top"><span class="ax-title">{{ a.title }}</span><span class="pill pill-{{ {'good': 'ready', 'limited': 'attention', 'missing': 'muted'}[a.tone] }}">{{ a.status }}</span></span>
+          <span class="ax-blurb">{{ a.blurb }}</span></a></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% if pg.other_reports %}
+      <p class="ovx-deeper-lead">Your other reports:</p>
+      <ul class="ovx-report-links">{% for f in pg.other_reports %}<li><a href="{{ f.url }}">{{ f.title }} <span class="quiet">&middot; {{ f.kind }} &middot; {{ f.period or f.when }}</span> <span aria-hidden="true">&rarr;</span></a></li>{% endfor %}</ul>
+      {% endif %}
+      {% if pg.see_more %}
+      <p class="ovx-deeper-lead">To see more:</p>
+      <ul class="ovx-see-more">{% for st in pg.see_more %}<li><strong>{{ st.title }}.</strong> {{ st.why }} <a href="#add-reports" data-dialog-open="add-reports">Add reports</a></li>{% endfor %}</ul>
+      {% endif %}
+      <p class="ovx-deeper-foot"><a href="{{ url_for('financials') }}">All reports and files</a></p>
     </section>
-    {% endif %}
   </div>
 
-  <section class="card ov-reports" aria-labelledby="ov-reports-h">
-    <h2 id="ov-reports-h">Your reports</h2>
-    <div class="table-wrap"><table>
-      <thead><tr><th scope="col">Report</th><th scope="col">Reporting period</th><th scope="col" class="col-optional">Saved</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
-      <tbody>{% for f in home.files[:6] %}<tr>
-        <td><strong>{{ f.kind }}</strong><br><span class="ov-meta">{{ f.title }}</span></td>
-        <td>{{ f.period or 'Not stated' }}</td>
-        <td class="col-optional">{{ f.when }}</td>
-        <td><span class="badge {{ 'badge-ok' if f.tone == 'good' else 'badge-warn' }}">{{ f.status }}</span></td>
-        <td><a class="plain-link" href="{{ f.url }}">{{ f.action }}</a></td>
-      </tr>{% endfor %}</tbody>
-    </table></div>
-    <p class="ov-meta" style="margin:8px 0 0">The saved date is when you uploaded the file, not the period it covers. <a href="{{ url_for('financials') }}">All files and reports</a></p>
+  {% if ov.kind == 'empty' %}
+  <section class="card empty-note">
+    <p><strong>Add a profit and loss or a sales export to see your headline figures and what changed.</strong> The reports you have saved are listed under Go deeper. Balance sheets, cash flow, aging and stock reports each have their own page.</p>
+    <p><a class="btn" href="#add-reports" data-dialog-open="add-reports">Add reports</a></p>
   </section>
+  {% endif %}
 
-  <div id="upload" class="home-upload">
-    {% with return_to="dashboard", business=None, compact=True, upload_title="Upload a file" %}{% include "_upload_card.html" %}{% endwith %}
-  </div>
+  {% for f in pg.findings %}{{ ev.drawer(f) }}{% endfor %}
 </div>
 
 {% else %}
-<section class="page-head home-head">
-  <div class="wrap">
-    <h1>{% if home and not home.empty %}Overview{% else %}Welcome to Solwise{% endif %}</h1>
-    <p class="lead">{% if home and home.pending %}A file is waiting: finish checking it and Solwise saves its report.{% elif home and not home.empty %}Your files are saved. Open one below.{% else %}Drop in a profit and loss, a sales export or a balance sheet. Solwise reads it, checks the arithmetic and shows you what your numbers say.{% endif %}{% if not auto_save_on %} Solwise never saves a file until you have checked how it was read.{% endif %}</p>
-  </div>
-</section>
-
-<div class="wrap home{% if home and home.empty %} is-empty{% endif %}">
+<div class="wrap start">
   {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
   {% include "_upload_problem.html" %}
-
   {% if not auth_on or not home %}
-  <div class="card signals"><p>Uploading needs sign-in, and accounts are not set up on this computer.</p></div>
+  <div class="card empty-note"><p>Adding reports needs sign-in, and accounts are not set up on this computer.</p></div>
   {% else %}
-  <section class="home-start" aria-labelledby="next-title">
-    <div class="home-start-copy">
-      <p class="home-next-label">Your next step</p>
-      <h2 id="next-title">{{ home.next.title }}</h2>
-      <p>{{ home.next.text }}</p>
-      {% if home.next.url != '#upload' %}<p><a class="btn" href="{{ home.next.url }}">{{ home.next.button }}</a></p>{% endif %}
-      <ol class="home-how" aria-label="How it works">
-        <li><span>1</span><div><strong>Drop a file</strong> straight from QuickBooks, Xero, Shopify, Square or a spreadsheet.</div></li>
-        <li><span>2</span><div><strong>Solwise reads it</strong> and proves the columns against the file's own totals.</div></li>
-        <li><span>3</span><div><strong>See your report</strong>, with every figure traced to the rows behind it.</div></li>
-      </ol>
-    </div>
-    <div id="upload" class="home-upload">
-      {% with return_to="dashboard", business=None %}{% include "_upload_card.html" %}{% endwith %}
-    </div>
-  </section>
-  {% if home.files %}
-  <section class="card signals home-files" aria-labelledby="files-title">
-    <h2 id="files-title" class="block-title">Your files</h2>
-    <ul class="file-list">{% for f in home.files[:8] %}<li class="file-row tone-{{ f.tone }}"><div class="file-main"><strong class="file-title">{{ f.title }}</strong><span class="quiet">{{ f.kind }} &middot; {{ f.when }}</span></div>
-      <span class="badge {{ 'badge-ok' if f.tone == 'good' else 'badge-warn' }}">{{ f.status }}</span><a class="btn btn-secondary btn-small" href="{{ f.url }}">{{ f.action }}</a></li>{% endfor %}</ul>
-  </section>
+  {% if home.pending %}
+  {% set waiting = home.files|selectattr('action', 'equalto', 'Finish checking')|first %}
+  <div class="attn">
+    <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+    <div><p class="attn-title"><span class="attn-kicker">Needs your attention</span> {{ waiting.title }} is waiting for you</p><p class="attn-text">Solwise needs an answer before it can save this report. {{ waiting.detail }}.</p></div>
+    <a class="btn btn-small" href="{{ waiting.url }}">Answer and save</a>
+  </div>
   {% endif %}
-  <section class="home-help" aria-labelledby="help-title">
-    <h2 id="help-title" class="block-title">Not sure what to do?</h2>
-    <ul class="help-links">
-      <li><a class="plain-link" href="{{ url_for('accepted_files') }}">What files can I upload?</a><span class="quiet">The file types Solwise reads, with what each needs.</span></li>
-      <li><a class="plain-link" href="{{ url_for('financials_template') }}">Download the profit and loss template</a><span class="quiet">Copy your numbers into it.</span></li>
-    </ul>
+  <section class="start-grid" aria-labelledby="start-title">
+    <div class="start-copy">
+      <p class="kicker">Welcome to Solwise</p>
+      <h1 id="start-title">See what your numbers are telling you</h1>
+      <p class="start-lead">Add the reports you already export from your accounting or sales system. Solwise reads them, checks the figures against their own totals, and tells you what changed, why it matters and what to check next.</p>
+      <ul class="start-gets" aria-label="What you will get">
+        <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span><strong>A plain summary</strong> of the period your reports cover, compared with the one before when your reports include it.</span></li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span><strong>The few changes worth your attention</strong>, with why they matter and a practical next check.</span></li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span><strong>The evidence</strong>: the cells and rows in your own file behind every figure.</span></li>
+      </ul>
+      <p class="start-note">No setup and no questionnaire. Solwise asks a question only when your file leaves something open that would change a figure.</p>
+    </div>
+    <div class="start-panel" id="add-reports">
+      <h2 class="start-panel-title">Add reports</h2>
+      {{ up.panel("start", waiting=home.pending, large=True) }}
+    </div>
   </section>
   {% endif %}
 </div>

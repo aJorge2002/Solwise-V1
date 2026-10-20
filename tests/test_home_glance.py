@@ -54,13 +54,13 @@ def test_home_shows_a_headline_tile_for_each_saved_kind(tmp_path):
     upload(env, client, (FIX / "messy_balance_sheet.csv").read_bytes(), "balance.csv")
     upload(env, client, PIPELINE_CSV, "deals.csv")
     page = text(client.get("/workspace"))
-    assert "Your business, clearly." in page                       # 2026-10-18: the Overview replaces the glance tiles
+    assert "The main takeaway" in page and "What deserves your attention" in page   # 2026-10-20 redesigned Overview
     assert "81,557.95" in page and "Net sales" in page
-    assert "Balance sheet" in page and "Sales pipeline" in page      # every saved kind is in the report list
+    assert "Balance sheet" in page and "Sales pipeline" in page      # every saved kind is listed under Go deeper
 
 
 def test_a_new_account_sees_the_upload_first_and_no_glance(tmp_path):
     env = FinEnv(tmp_path, extra_env={"GAMBIT_AUTO_SAVE": "on"})
     page = text(env.signed_in("new@test.co").get("/workspace"))
-    assert "Your business, clearly." not in page
-    assert "Drop your files here" in page
+    assert "The main takeaway" not in page and "metric-value" not in page
+    assert "Drop your reports here" in page

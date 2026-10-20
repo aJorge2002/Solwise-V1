@@ -2,12 +2,14 @@
 {% block title %}Check your files &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
 
+{# 2026-10-20: no Add reports dialog on a check page: the held file is the one being checked, never attached again here #}
+{% block add_reports %}{% endblock %}
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <p class="eyebrow">Step 2 of 3 &middot; several files</p>
+    <p class="back-to-overview"><a href="{{ url_for('workspace') }}">&larr; Overview</a></p>
+    <p class="kicker">Several files</p>
     <h1>{% if auto_save_on %}Your files{% else %}Check your files{% endif %}</h1>
-    {% set step = 2 %}{% include "_stepper.html" %}
     <p class="lead">{% if auto_save_on %}Each file has its own report. Open a saved report, or take a look at a file that still needs an answer.{% else %}Each file is checked by Python, then by an AI second check when you run it. You open each file to answer its questions and save it as its own report.{% endif %}</p>
     <p class="hint">{% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Files are held for up to 15 minutes, then deleted. Nothing is saved until you save each file.{% endif %}</p>
   </div>
@@ -45,7 +47,7 @@
     {% else %}
     <p class="hint">The AI check is switched off on this server. Each file can still be saved with the Python check only, and its report will say so.</p>
     {% endif %}
-    <p><a class="btn btn-secondary btn-small" href="{{ url_for('workspace') }}">Back to Home</a></p>
+    <p><a class="btn btn-secondary btn-small" href="{{ url_for('workspace') }}">Back to overview</a></p>
   </section>
 </div>
 {% endblock %}

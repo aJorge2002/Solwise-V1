@@ -125,7 +125,7 @@ def collect(owner_id: str, *, sales: Any, lines: Callable[[str, str], Any], over
     try:
         reports = books.list_reports(owner_id)
         if reports:
-            r = reports[0]
+            r = reports[-1]   # the newest (the books store lists oldest first)
             report = books.get_report(owner_id, r.report_id)
             if report is not None:
                 d = dashboard(report)

@@ -241,7 +241,7 @@ def test_the_sidebar_offers_only_the_one_flow_with_accounts_off(env):
 def test_the_sidebar_offers_only_the_one_flow_when_signed_in(tmp_path):
     member = AuthEnv(tmp_path).signed_in("member@test.co")
     labels = sidebar_labels(member.get("/workspace").get_data(as_text=True))
-    assert labels == ["Upload a file", "Overview", "Explore", "Files &amp; reports", "Help", "Account"]   # 2026-10-18 redesign: three primary destinations, Help and Account secondary
+    assert labels == ["Add reports", "Overview", "Reports", "Workspace", "Help", "Account"]   # 2026-10-20 redesign: one action, two places, Help and Account secondary
 
 
 @pytest.mark.parametrize("path", ["/workspace", "/explore", "/businesses"])

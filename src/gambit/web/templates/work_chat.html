@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}{% if conversation %}{{ conversation.title }}{% else %}Chat{% endif %} &middot; Workspace &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">{% endblock %}
+{% block content %}
+{% set section = 'chat' %}
+<div class="wk wk-is-chat">
+  {% include "_work_head.html" %}
+  <div class="wk-chat" data-work-chat data-conversation="{{ conversation.id if conversation else '' }}">
+    <aside class="wk-convs" id="wk-convs" aria-label="Conversations">
+      <div class="wk-convs-head">
+        <a class="btn btn-small" href="{{ url_for('work_chat') }}"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> New conversation</a>
+        <button class="icon-btn wk-convs-toggle" type="button" data-work-toggle="convs" aria-controls="wk-convs" aria-expanded="true" aria-label="Hide conversations"><svg class="icon"><use href="#i-panel"/></svg></button>
+      </div>
+      <form class="wk-search" method="get" action="{{ url_for('work_chat') }}" role="search">
+        <label class="sr-only" for="wk-q">Search conversations</label>
+        <input id="wk-q" type="search" name="q" value="{{ query }}" placeholder="Search conversations" maxlength="80">
+        {% if archived %}<input type="hidden" name="archived" value="1">{% endif %}
+      </form>
+      <p class="wk-convs-label">{% if archived %}Archived{% elif query %}Matching &ldquo;{{ query }}&rdquo;{% else %}Recent{% endif %}</p>
+      <ul class="wk-conv-list">
+        {% for c in conversations %}
+        <li><a href="{{ url_for('work_conversation', cid=c.id) }}"{% if conversation and c.id == conversation.id %} aria-current="page"{% endif %}>{{ c.title }}</a></li>
+        {% else %}
+        <li class="wk-empty-list">{% if query %}No conversation matches.{% elif archived %}Nothing archived.{% else %}Your conversations will appear here.{% endif %}</li>
+        {% endfor %}
+      </ul>
+      <p class="wk-convs-foot">
+        {% if archived %}<a href="{{ url_for('work_chat') }}">&larr; Recent conversations</a>{% else %}<a href="{{ url_for('work_chat', archived='1') }}">Archived</a>{% endif %}
+        &middot; <a href="{{ url_for('work_plans', tab='ideas') }}">Saved ideas{% if idea_count %} ({{ idea_count }}){% endif %}</a>
+      </p>
+    </aside>
+
+    <section class="wk-main" aria-label="{{ conversation.title if conversation else 'New conversation' }}">
+      {% if conversation %}
+      <div class="wk-conv-head">
+        <button class="icon-btn wk-convs-show" type="button" data-work-toggle="convs" aria-controls="wk-convs" aria-expanded="false" aria-label="Show conversations"><svg class="icon"><use href="#i-panel"/></svg></button>
+        <h2 class="wk-conv-title">{{ conversation.title }}{% if conversation.archived %} <span class="pill pill-muted">Archived</span>{% endif %}</h2>
+        <div class="wk-conv-tools">
+          <button class="btn btn-secondary btn-small" type="button" data-work-toggle="panel" aria-controls="wk-panel" aria-expanded="false">Details</button>
+          <details class="wk-menu">
+            <summary class="btn btn-secondary btn-small" aria-label="Conversation options">More</summary>
+            <div class="wk-menu-body">
+              <form method="post" action="{{ url_for('work_rename', cid=conversation.id) }}" class="wk-rename">
+                <input type="hidden" name="csrf" value="{{ csrf_token }}">
+                <label for="wk-title">Rename</label>
+                <input id="wk-title" type="text" name="title" value="{{ conversation.title }}" maxlength="80" required>
+                <button class="btn btn-secondary btn-small" type="submit">Save name</button>
+              </form>
+              <form method="post" action="{{ url_for('work_archive', cid=conversation.id) }}">
+                <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="archived" value="{{ '0' if conversation.archived else '1' }}">
+                <button class="btn btn-link btn-small" type="submit">{{ 'Restore from archive' if conversation.archived else 'Archive' }}</button>
+              </form>
+              <form method="post" action="{{ url_for('work_conversation_delete', cid=conversation.id) }}" data-confirm="Delete this conversation and its messages? Ideas, plans and events you saved from it are kept. This cannot be undone.">
+                <input type="hidden" name="csrf" value="{{ csrf_token }}">
+                <button class="btn btn-link btn-small btn-danger-link" type="submit">Delete conversation</button>
+              </form>
+            </div>
+          </details>
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="wk-log" id="wk-log" role="log" aria-live="polite" aria-relevant="additions">
+        {% if messages %}
+          {% with conversation_id = conversation.id %}{% include "_work_messages.html" %}{% endwith %}
+        {% else %}
+        <div class="wk-start">
+          {% if not conversation %}<button class="icon-btn wk-convs-show" type="button" data-work-toggle="convs" aria-controls="wk-convs" aria-expanded="false" aria-label="Show conversations"><svg class="icon"><use href="#i-panel"/></svg></button>{% endif %}
+          <h2>What would you like to work on?</h2>
+          <p>Think an idea through, plan the week, or turn a finding into steps. Solwise can save what you decide as an idea, a plan, tasks or time on your calendar.</p>
+          <ul class="wk-starters" aria-label="Ways to start">
+            {% for s in starters %}<li><button type="button" class="wk-starter" data-work-starter="{{ s }}">{{ s }}</button></li>{% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+      </div>
+
+      {% if not ai_on %}
+      <p class="wk-unavailable" role="note"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg> The assistant's AI is switched off on this server, so it cannot answer right now. You can still add <a href="{{ url_for('work_plans', tab='ideas') }}">ideas</a>, <a href="{{ url_for('work_plans') }}">plans and tasks</a> and <a href="{{ url_for('work_calendar') }}">calendar events</a> yourself.</p>
+      {% endif %}
+
+      <form class="wk-composer" method="post" action="{{ url_for('work_send') }}" data-work-composer>
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="conversation_id" value="{{ conversation.id if conversation else '' }}">
+        <input type="hidden" name="client_key" value="{{ form_key() }}" data-work-key>
+        <div class="wk-context" aria-label="What the assistant can read">
+          <span class="wk-context-label">Uses</span>
+          {% if context.has_reports %}
+            {% if context.use_reports %}<span class="wk-chip">{{ context.business or 'Your business' }}{% for r in context.reports %} &middot; {{ r }}{% endfor %}</span>{% else %}<span class="wk-chip is-off">Reports left out</span>{% endif %}
+          {% else %}<span class="wk-chip is-off">No reports yet: general advice only</span>{% endif %}
+          {% if context.use_items %}<span class="wk-chip">Your plans, tasks and calendar</span>{% else %}<span class="wk-chip is-off">Plans and tasks left out</span>{% endif %}
+          {% if conversation %}<button class="btn btn-link btn-small" type="button" data-work-toggle="panel" aria-controls="wk-panel" aria-expanded="false">Change</button>
+          {% elif context.has_reports %}<label class="check wk-context-opt"><input type="checkbox" name="use_reports" value="0"> Leave my reports out</label>{% endif %}
+        </div>
+        {% if not consented %}
+        <label class="check wk-consent"><input type="checkbox" name="consent" value="1" required> I agree that my messages, the recent conversation and, when included, Solwise's calculated figures (never my files) are sent to Groq, an AI provider, to answer. Conversations are saved to my account until I delete them.</label>
+        {% endif %}
+        <label class="sr-only" for="wk-text">Message</label>
+        <textarea id="wk-text" name="text" rows="3" maxlength="{{ 2000 }}" placeholder="Ask anything about your business…" data-work-text{% if not ai_on %} disabled{% endif %}>{{ prefill }}</textarea>
+        <div class="wk-composer-foot">
+          <p class="wk-status" data-work-status aria-live="polite"></p>
+          <button class="btn btn-secondary btn-small" type="button" data-work-stop hidden>Stop waiting</button>
+          <button class="btn" type="submit" data-work-send{% if not ai_on %} disabled{% endif %}><span class="btn-label">Send</span><span class="spinner" aria-hidden="true"></span></button>
+        </div>
+        <p class="wk-hint">Enter to send, Shift+Enter for a new line. The assistant can be wrong: figures it uses are checked against your reports, and anything else is labelled as an assumption or suggestion.</p>
+      </form>
+    </section>
+
+    <aside class="wk-panel" id="wk-panel" aria-label="Conversation details" hidden>
+      <div class="wk-panel-head"><h2>Details</h2><button class="icon-close" type="button" data-work-toggle="panel" aria-controls="wk-panel" aria-label="Close details">&times;</button></div>
+      {% if conversation %}
+      <section class="wk-panel-sec" aria-labelledby="ctx-h">
+        <h3 id="ctx-h">What the assistant reads</h3>
+        <form method="post" action="{{ url_for('work_context', cid=conversation.id) }}" class="wk-ctx-form">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ url_for('work_conversation', cid=conversation.id) }}">
+          <input type="hidden" name="use_reports" value="0"><input type="hidden" name="use_items" value="0">
+          <label class="check"><input type="checkbox" name="use_reports" value="1"{% if context.use_reports %} checked{% endif %}{% if not context.has_reports %} disabled{% endif %}> Your reports{% if context.reports %}: {{ context.reports|join(', ') }}{% else %} (none yet){% endif %}</label>
+          <label class="check"><input type="checkbox" name="use_items" value="1"{% if context.use_items %} checked{% endif %}> Your plans, tasks and calendar</label>
+          <button class="btn btn-secondary btn-small" type="submit">Save</button>
+        </form>
+        <p class="hint">Only your own reports, newest first. The assistant never sees your uploaded files: only the figures Solwise calculated.</p>
+      </section>
+      <section class="wk-panel-sec" aria-labelledby="saved-h">
+        <h3 id="saved-h">Saved from this conversation</h3>
+        {% if saved_here.ideas or saved_here.plans %}
+        <ul class="wk-saved-list">
+          {% for i in saved_here.ideas %}<li><span class="pill pill-muted">Idea</span> <a href="{{ url_for('work_idea', iid=i.id) }}">{{ i.title }}</a></li>{% endfor %}
+          {% for p in saved_here.plans %}<li><span class="pill pill-muted">Plan</span> <a href="{{ url_for('work_plan', pid=p.id) }}">{{ p.title }}</a></li>{% endfor %}
+        </ul>
+        {% else %}<p class="hint">Nothing yet. Ask the assistant to save an idea, draft a plan, or schedule time.</p>{% endif %}
+      </section>
+      {% endif %}
+    </aside>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='workspace.js') }}" defer></script>{% endblock %}

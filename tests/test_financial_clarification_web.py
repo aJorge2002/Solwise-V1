@@ -154,7 +154,7 @@ def test_an_ambiguous_total_shows_the_importers_question_and_saves_nothing(alice
     response = first_upload(env, client, long_variant())
     page = text(response)
     assert response.status_code == 400 and response.headers["Cache-Control"] == "no-store"
-    assert "<h1>Check your data</h1>" in page and "Answer the questions marked required." in page
+    assert "<title>Check your data" in page and "Answer the questions marked required." in page
     assert "looks like a total" in page and "Total Wine purchases" in page  # the importer's own wording, with the label as written
     assert "row_role:6" in question_ids(page) and option_values(page, "row_role:6") == ["subtotal", "detail"]
     assert "A total of other lines" in page and "A separate line" in page  # its option labels

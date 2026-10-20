@@ -1,19 +1,20 @@
-{# Every file and report in one list (web/home_page.py), used by Files & reports. The reporting period (what the figures describe)
-   is kept apart from the saved date (when you uploaded the file). Deleting is on each report, with what it removes spelled out. #}
-<section class="card ov-reports home-files" aria-labelledby="files-title">
-  <h2 id="files-title" class="block-title">{{ home.files|length }} file{{ "s" if home.files|length != 1 }} and report{{ "s" if home.files|length != 1 }}</h2>
+{# Every file and report in one list (web/home_page.py), used by Reports. The reporting period (what the figures describe) is
+   kept apart from the saved date (when you uploaded the file). Deleting is here and on each report, with what it removes
+   spelled out. 2026-10-20 redesign: one table, plain status words, Open and Delete side by side. #}
+<section class="card rp-table-card" aria-labelledby="files-title">
+  <h2 id="files-title" class="sr-only">{{ home.files|length }} file{{ "s" if home.files|length != 1 }} and report{{ "s" if home.files|length != 1 }}</h2>
   {% if home.files %}
-  <div class="table-wrap"><table class="files-table">
-    <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Reporting period</th><th scope="col" class="col-optional">Saved</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+  <div class="table-wrap"><table class="rp-table files-table">
+    <thead><tr><th scope="col">Report</th><th scope="col">Type</th><th scope="col">Period covered</th><th scope="col">Uploaded</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {% for f in home.files %}
     <tr class="file-row tone-{{ f.tone }}">
-      <td><strong>{{ f.title }}</strong>{% if f.tone != 'good' and f.detail %}<br><span class="ov-meta">{{ f.detail }}</span>{% endif %}</td>
+      <th scope="row"><span class="rp-name">{{ f.title }}</span>{% if f.tone != 'good' and f.detail %}<span class="rp-sub">{{ f.detail }}</span>{% endif %}</th>
       <td>{{ f.kind }}</td>
-      <td>{{ f.period or 'Not stated' }}</td>
-      <td class="col-optional">{{ f.when }}</td>
-      <td><span class="badge {{ 'badge-ok' if f.tone == 'good' else 'badge-warn' }}">{{ f.status }}</span></td>
-      <td class="file-actions"><a class="btn btn-secondary btn-small" href="{{ f.url }}">{{ f.action }}</a>
+      <td>{{ f.period or 'Not stated in the file' }}</td>
+      <td>{{ f.when }}</td>
+      <td><span class="pill {{ 'pill-ready' if f.tone == 'good' else 'pill-attention' }}">{{ 'Needs your attention' if f.action == 'Finish checking' else 'Ready' if f.status == 'Report available' else f.status }}</span></td>
+      <td class="rp-actions file-actions"><a class="btn {{ 'btn-secondary' if f.tone == 'good' else '' }} btn-small" href="{{ f.url }}">{{ 'Answer and save' if f.action == 'Finish checking' else f.action }}</a>
         {% if f.delete_url %}<form method="post" action="{{ f.delete_url }}" data-confirm="{{ f.delete_confirm }}">
           <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="return_to" value="files">
           {% for name, value in f.delete_fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
@@ -21,8 +22,8 @@
     </tr>{% endfor %}
     </tbody>
   </table></div>
-  <p class="ov-meta" style="margin:8px 0 0">Delete removes a report and everything saved with it, after you confirm. You can also delete a report from its own page.</p>
   {% else %}
-  <p class="empty-state"><strong>Nothing here yet.</strong> <a class="plain-link" href="{{ url_for('workspace') }}#upload">Upload your first file</a>: it appears here, and you can come back to it any time.</p>
+  <p class="empty-state rp-empty"><strong>Nothing here yet.</strong> <a class="plain-link" href="{{ url_for('workspace') }}#add-reports">Add your first report</a>: it appears here, and you can come back to it any time.</p>
   {% endif %}
 </section>
+{% if home.files %}<p class="rp-foot">&ldquo;Uploaded&rdquo; is when you added the file, not the period it covers. Delete removes a report and everything saved with it, after you confirm.</p>{% endif %}

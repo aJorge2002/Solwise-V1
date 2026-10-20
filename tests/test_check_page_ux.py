@@ -35,19 +35,19 @@ def test_a_sales_file_read_as_a_pl_offers_the_switch_first(env, alice):
 
 def test_answering_moves_the_progress_on(env, alice):
     url, page = as_pl(env, alice)
-    n = int(re.search(r"we need to confirm (\d+) details", page).group(1))
+    n = int(re.search(r"(\d+) questions before Solwise saves this report", page).group(1))   # 2026-10-20 redesign heading
     assert post(env, alice, url + "/answers", {"unit_scale": "1"}).status_code == 302
     page = text(alice.get(url))
-    assert f"<strong>1 of {n}</strong> required answers done" in page
+    assert f"1 of {n} required answers done" in page
 
 
 def test_progress_counts_required_answers_and_names_the_remaining_questions(env, alice):
     _url, page = as_pl(env, alice)
-    m = re.search(r"Before we analyse, we need to confirm (\d+) details", page)
+    m = re.search(r"(\d+) questions before Solwise saves this report", page)
     assert m and "quick question" not in page and "Answer the other" not in page
     n = int(m.group(1))
-    assert f"<strong>0 of {n}</strong> required answers done" in page and f'max="{n}" value="0"' in page
-    remaining = page.split('id="check-remaining"', 1)[1].split('<button class="btn" type="submit">Save answers', 1)[0]
+    assert f"0 of {n} required answers done" in page   # 2026-10-20: said once, for screen readers; no progress bar
+    remaining = page.split('id="check-remaining"', 1)[1].split('class="qx-submit"', 1)[0]
     assert "Review remaining required questions" in remaining and f'<span class="count">{n - 1}</span>' in remaining
     assert "Which line is which" in remaining                              # grouped by subject
     assert remaining.count("Why we ask:") == n - 1                         # every required question says why
@@ -72,9 +72,8 @@ def test_optional_questions_are_labelled_as_not_needed():
 def test_the_check_page_links_back_to_upload_and_keeps_the_file(env, alice):
     url = check_of(upload(env, alice, SQUARE))
     page = text(alice.get(url))
-    stepper = page.split('class="stepper"', 1)[1].split("</ol>", 1)[0]
-    assert 'href="/workspace#upload">Upload</a>' in stepper
-    assert "&larr; Back to upload" in page
+    assert '<a href="/workspace">&larr; Overview</a>' in page   # 2026-10-20: one way back, no step counter
+    assert "Step 2 of 3" not in page
     home = text(alice.get("/workspace"))
     assert url in home                                                     # the held file is still listed on Home
 

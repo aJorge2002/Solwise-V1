@@ -90,7 +90,7 @@
       <div class="fin-finding-head"><h2 id="area-title" class="block-title">{{ area.title }}</h2>{% set av = availability_by_area.get(area.key) %}{% if av %}<span class="badge {{ {'good': 'badge-ok', 'limited': 'badge-warn', 'missing': 'badge-muted'}[av.tone] }}">{{ av.status }}</span>{% endif %}</div>
       {% if area.status == 'needs_file' %}
         <div class="card dash-needs"><p><strong>Needs a file.</strong> {{ area.unlock }}</p>{% for c in area.cannot %}<p class="hint">{{ c }}</p>{% endfor %}
-          <p><a class="btn" href="{{ url_for('workspace') }}#upload">Upload a file</a></p></div>
+          <p><a class="btn" href="{{ url_for('workspace') }}#add-reports" data-dialog-open="add-reports">Upload a file</a></p></div>
       {% else %}
         {% if tab.key == 'revenue' and chart %}
         <div class="card dash-chart">{{ chart }}
@@ -178,7 +178,7 @@
 
   <div class="dash-step">
     {% if prev_tab %}<a class="btn btn-secondary" href="{{ tab_url(prev_tab.key) }}">&larr; Back</a>{% else %}<span></span>{% endif %}
-    {% if next_tab %}<a class="btn" href="{{ tab_url(next_tab.key) }}">Next: {{ next_tab.label }} &rarr;</a>{% elif v.next_upload %}<a class="btn" href="{{ url_for('workspace') }}#upload">Upload a file</a>{% endif %}
+    {% if next_tab %}<a class="btn" href="{{ tab_url(next_tab.key) }}">Next: {{ next_tab.label }} &rarr;</a>{% elif v.next_upload %}<a class="btn" href="{{ url_for('workspace') }}#add-reports" data-dialog-open="add-reports">Upload a file</a>{% endif %}
   </div>
 </div>
 {% endblock %}

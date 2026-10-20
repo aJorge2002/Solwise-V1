@@ -62,6 +62,7 @@ class Priority:
     action: str
     url: str
     evidence: Evidence
+    metric_ids: tuple[str, ...] = ()   # 2026-10-20: the engine figures behind it, so the Overview can show their source lines
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +128,14 @@ def _months(start: date, end: date) -> str:
     def word(d: date) -> str:
         return d.strftime("%b %Y")
     return word(start) if (start.year, start.month) == (end.year, end.month) else f"{word(start)} to {word(end)}"
+
+
+def _month_word(label: str) -> str:
+    """'2025-09' (a sales month key) -> 'Sep 2025'; anything else is kept as written."""
+    try:
+        return date(int(label[:4]), int(label[5:7]), 1).strftime("%b %Y") if len(label) == 7 and label[4] == "-" else label
+    except ValueError:
+        return label
 
 
 def _date(text: str) -> date | None:
@@ -217,18 +226,18 @@ def _pl_priority(report: dict[str, Any], idx: _Index, source: str, report_url: s
             "This shows that a loss happened, not why. A single period can include one-off costs.",
             "Review costs", report_url + "#where-money",
             Evidence(source, label, "Net profit = net revenue - total expenses + other income", tuple(inputs), units,
-                     ("Calculated from the figures in your file. It is not an audit.",)))
+                     ("Calculated from the figures in your file. It is not an audit.",)), (profit["id"],))
     groups = [(key, subject) for key, subject in idx.group_keys(pid)]
     totals = []
     for key, subject in groups:
         m = idx.metrics.get(f"expense_category_total.v1:{pid}:{key}")
         if m and m.get("status") == "ok":
-            totals.append((_dec(m), subject))
+            totals.append((_dec(m), subject, m["id"]))
     if not totals:
         return None
     totals.sort(key=lambda t: t[0], reverse=True)
-    top, subject = totals[0]
-    whole = sum((t for t, _ in totals), ZERO)
+    top, subject, top_id = totals[0]
+    whole = sum((t for t, _, _ in totals), ZERO)
     share = _div(top, whole) if whole > 0 else None
     name = _category(subject)
     return Priority(
@@ -240,7 +249,7 @@ def _pl_priority(report: dict[str, Any], idx: _Index, source: str, report_url: s
         Evidence(source, label, f"{name} = the sum of the lines your file puts in this category",
                  ((name, money_text(top)), ("All expense categories", money_text(whole))), units,
                  ("Calculated from the figures in your file. It is not an audit.",
-                  "Categories come from your account names; check that each line sits in the right one.")))
+                  "Categories come from your account names; check that each line sits in the right one.")), (top_id,))
 
 
 def _pl_chart(idx: _Index, currency: str, source: str, report_url: str) -> Chart | None:
@@ -251,7 +260,13 @@ def _pl_chart(idx: _Index, currency: str, source: str, report_url: str) -> Chart
         return None
     types = {p.get("period_type") for p in periods}
     kind = {"month": "Monthly", "quarter": "Quarterly", "year": "Annual"}.get(next(iter(types)), "By period") if len(types) == 1 else "By period"
-    return Chart("Net revenue and net profit", f"{kind} · {currency}", tuple(period_words(p) for p in periods),
+    names = tuple(period_words(p) for p in periods)
+    starts = [_date(p["start_date"]) for p in periods]
+    if kind == "Monthly" and all(starts):   # 2026-10-20: twelve "January 2025" labels collide on the axis
+        one_year = len({d.year for d in starts}) == 1
+        names = tuple(d.strftime("%b") if one_year else d.strftime("%b %y") for d in starts)
+    return Chart("Net revenue and net profit", f"{kind} · {currency}" + (f" · {starts[0].year}" if kind == "Monthly" and all(starts)
+                 and len({d.year for d in starts}) == 1 else ""), names,
                  (("Net revenue", revenue), ("Net profit", profit)), currency, source, report_url)
 
 
@@ -270,6 +285,7 @@ def build_owner_overview(*, report: dict[str, Any] | None, summary: Any | None, 
     pl_span: tuple[date, date] | None = None
     sales_span: tuple[date, date] | None = (upload.date_from, upload.date_to) if upload is not None else None
     period_parts: list[str] = []
+    extra: dict[str, Any] = {}   # 2026-10-20: the Overview's summary line (reporting period, comparison, sales span)
 
     if idx is not None:
         currency = report_currency(report)
@@ -286,6 +302,8 @@ def build_owner_overview(*, report: dict[str, Any] | None, summary: Any | None, 
         if first and last:
             pl_span = (first, last)
         period_parts.append(f"Profit and loss: {latest}" + (f", compared with {compared}" if compared else ", no comparison period"))
+        extra.update(pl_latest=latest, pl_compared=compared, pl_span=_months(*pl_span) if pl_span else latest,
+                     pl_saved=saved, priority=priority)
         kind = "pl"
         if priority is not None:
             steps.append(Step(priority.action, "Start with the " + ("loss" if "loss" in priority.headline else "largest cost")
@@ -312,7 +330,7 @@ def build_owner_overview(*, report: dict[str, Any] | None, summary: Any | None, 
                        span, source, None, "", "Matched on the name or code in the file, which may not be unique."),
             ]
             chart = Chart(f"{lead.label if lead else 'Sales'} by month", f"Monthly · {currency}",
-                          tuple(r.label for r in sales.by_month[-MAX_CHART_PERIODS:]),
+                          tuple(_month_word(r.label) for r in sales.by_month[-MAX_CHART_PERIODS:]),
                           ((lead.label if lead else "Sales", tuple(r.amount for r in sales.by_month[-MAX_CHART_PERIODS:])),),
                           currency, source, link("sales_overview", sales_id=upload.upload_id)) if sales.by_month else None
             priority = None
@@ -328,6 +346,8 @@ def build_owner_overview(*, report: dict[str, Any] | None, summary: Any | None, 
                     Evidence(source, span, "the sum of the sales rows for this product", ((top.label, money_text(top.amount)),),
                              currency, ("Calculated from your sales file. It is not an audit.",)))
         period_parts.append(f"Sales: {span}")
+        extra.update(sales_compared=(f"{changes.month} compared with {changes.before}" if changes is not None else None),
+                     priority=priority)
         kind = "sales"
         steps.append(Step("Add a profit and loss", "Profit, margins and costs need a profit and loss; a sales file cannot show them.",
                           "Upload a file", link("workspace") + "#upload"))
@@ -336,6 +356,8 @@ def build_owner_overview(*, report: dict[str, Any] | None, summary: Any | None, 
                              "Start with a profit and loss or a sales export, straight from your accounting or sales system.",
                              "Upload a file", link("workspace") + "#upload"),), "empty")
 
+    if upload is not None:
+        extra.update(sales_span=_months(upload.date_from, upload.date_to), sales_saved=upload.created_at[:10])
     if upload is not None and kind == "pl":
         period_parts.append(f"Sales: {_months(upload.date_from, upload.date_to)}")
         if pl_span and sales_span:
@@ -365,7 +387,7 @@ def build_owner_overview(*, report: dict[str, Any] | None, summary: Any | None, 
     if held:
         steps.insert(0, Step(f"Finish checking {held} file{'s' if held != 1 else ''}",
                              "They are held for a short time and deleted if they are not saved.", "Open files", link("financials")))
-    return OwnerOverview(" · ".join(period_parts), tuple(notices), tuple(metrics), priority, chart, tuple(steps[:3]), kind)
+    return OwnerOverview(" · ".join(period_parts), tuple(notices), tuple(metrics), priority, chart, tuple(steps[:3]), kind, extra)
 
 
 def pl_period_text(report: dict[str, Any] | None) -> str:

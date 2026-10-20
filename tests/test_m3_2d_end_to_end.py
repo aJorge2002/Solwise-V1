@@ -237,7 +237,7 @@ def test_an_ambiguous_total_is_answered_and_the_dashboard_is_exact_either_way(wo
     biz = world.pick(alice)
     data = long_variant()  # a "Total Wine purchases" row among the operating-expense lines
     page = text(first_upload(world, alice, data, units="1", extra={"business_id": biz}))
-    assert "<h1>Check your data</h1>" in page and "looks like a total" in page
+    assert "<title>Check your data" in page and "looks like a total" in page
     summary = page.split('id="check-summary-title"', 1)[1].split("</dl>", 1)[0]
     assert "Linked business" in summary and f"/research/{biz}" in summary  # M5.2: the held upload keeps its business
     assert re.findall(r'name="unit_scale" value="(\d+)" checked', page) == ["1"]  # and the owner's units

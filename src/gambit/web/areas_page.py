@@ -90,7 +90,8 @@ def load_owner_data(owner: str, report_arg: str | None, sales_arg: str | None, *
                     sales_store: Callable[[], Any]) -> OwnerData:
     """The owner's saved reports and uploads, the ones picked (the latest by default, "none" for nothing, anything else that is not
     theirs is a 404) and the six-area view model built from them."""
-    reports = books().list_reports(owner)
+    # 2026-10-20: newest first, like the sales uploads (the books store lists reports oldest first), so "the latest" is the latest
+    reports = list(reversed(books().list_reports(owner)))   # the store's order (time, then id) reversed: ties stay in order
     uploads = sales_store().list_uploads(owner)
     summary = _pick(report_arg, reports, lambda r: r.report_id)
     upload = _pick(sales_arg, uploads, lambda u: u.upload_id)

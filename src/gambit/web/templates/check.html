@@ -34,9 +34,8 @@
 
 {% macro analyse_section() %}
   {% include "_review_panel.html" %}
-  {% include "_upload_help.html" %}
-  <section class="card signals check-analyse" aria-labelledby="check-analyse-title">
-    <h2 id="check-analyse-title" class="block-title">Analyse</h2>
+  <section class="card qx-card check-analyse" aria-labelledby="check-analyse-title">
+    <h2 id="check-analyse-title" class="block-title">{% if v.can_analyse %}Save this report{% else %}Save{% endif %}</h2>
     <form class="fin-form" method="post" action="{{ url_for('financial_check_analyse', upload_id=v.upload_id) }}" data-busy-form>
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
       {% if v.blockers %}<div class="alert alert-warn check-blockers" role="status"><div><strong>Before you can analyse:</strong>
@@ -52,33 +51,38 @@
   </section>
 {% endmacro %}
 
+{# 2026-10-20: no Add reports dialog on a check page: the held file is the one being checked, never attached again here #}
+{% block add_reports %}{% endblock %}
 {% block content %}
-{% if record.replaces %}
-<div class="wrap">
-  {% if record.notice %}<p class="alert" role="status">{{ record.notice }}</p>{% endif %}
-  <p><a href="{{ url_for('sales_overview', sales_id=record.replaces[1]) if record.replaces[0] == 'sales' else url_for('financial_balance_report', report_id=record.replaces[1]) if record.replaces[0] == 'balance' else url_for('financial_report', report_id=record.replaces[1]) if record.replaces[0] == 'pl' else url_for('financial_document_report', doc_id=record.replaces[1]) }}">Back to your saved report</a>. It stays saved until this reading is saved.</p>
-</div>
-{% endif %}
+{# 2026-10-20 redesign: one focused question card. The file's details and the ways out (cancel, read as sales, another file)
+   sit beside it; how each line was read stays behind "Technical details". Answering a file that came from the Add reports
+   panel saves it straight away (financials.financial_check_answers), so the separate "analyse" press is only shown otherwise. #}
+{% set flow = in_upload_flow(v.upload_id) %}
 {% set open_qs = v.questions|rejectattr("answered")|selectattr("blocking")|list %}
 {% set answered_qs = v.questions|selectattr("answered")|list %}
 {% set optional_qs = v.questions|rejectattr("answered")|rejectattr("blocking")|list %}
 {% set n = v.open_required %}
-<section class="page-head">
-  <div class="wrap">
-  {% include "_pdf_banner.html" %}
-    <p class="eyebrow">Step 2 of 3 &middot; {{ v.summary.filename }}</p>
-    <h1>Check your data</h1>
-    {% set step = 2 %}{% include "_stepper.html" %}
-    <p class="lead">{% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Nothing is saved until you choose &ldquo;Looks right, analyse&rdquo;.{% endif %}</p>
-  </div>
-</section>
+{% set save_label = 'Save and continue' if flow else 'Save answers' %}
+<div class="wrap qx check-page">
+  {% if record.replaces %}
+  {% if record.notice %}<p class="alert" role="status">{{ record.notice }}</p>{% endif %}
+  <p><a href="{{ url_for('sales_overview', sales_id=record.replaces[1]) if record.replaces[0] == 'sales' else url_for('financial_balance_report', report_id=record.replaces[1]) if record.replaces[0] == 'balance' else url_for('financial_report', report_id=record.replaces[1]) if record.replaces[0] == 'pl' else url_for('financial_document_report', doc_id=record.replaces[1]) }}">Back to your saved report</a>. It stays saved until this reading is saved.</p>
+  {% endif %}
+  <header class="qx-head">
+    <p class="back-to-overview"><a href="{{ url_for('workspace') }}">&larr; Overview</a></p>
+    {% include "_pdf_banner.html" %}
+    <p class="qx-filename">{{ v.summary.filename }}</p>
+    <h1>{% if v.can_analyse %}Your report is ready to save{% elif v.plain_problems %}Something needs fixing first{% elif n == 1 %}One question before Solwise saves this report{% else %}{{ n }} questions before Solwise saves this report{% endif %}</h1>
+    <p class="lead">{% if v.can_analyse %}Everything Solwise needs is in the file.{% elif v.plain_problems %}The file cannot be read as it is. The steps below say what to change.{% else %}Solwise read {% if v.span %}{{ v.span }} from {% endif %}your file. Only answers that would change a figure are asked{% if flow %}; once they are in, the report is saved and you go back to your overview{% endif %}.{% endif %}</p>
+  </header>
 
-<div class="wrap fin-page check-page">
   {% if v.error %}<div class="alert alert-error" role="alert"><span class="alert-icon" aria-hidden="true">!</span><div>{{ v.error }}</div></div>{% endif %}
   {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
 
+  <div class="qx-grid">
+  <div class="qx-main">
   {% if v.looks_like_kind and not v.can_analyse %}
-  <section class="card signals check-kind" aria-labelledby="check-kind-title">
+  <section class="card qx-card check-kind" aria-labelledby="check-kind-title">
     <h2 id="check-kind-title" class="check-status-title">This looks like {{ "a sales file" if v.looks_like_kind == "sales" else "a balance sheet" }}, not a profit and loss</h2>
     <p>Read as a profit and loss, every {{ "column" if v.looks_like_kind == "sales" else "account" }} becomes a question. {% if v.looks_like_kind == "sales" %}Read as sales, Solwise matches the columns itself.{% else %}Upload it again and Solwise opens it as a balance sheet.{% endif %}</p>
     {% if v.looks_like_kind == "sales" %}
@@ -90,29 +94,28 @@
   </section>
   {% endif %}
 
-  <section class="card check-status check-status-{{ 'ready' if v.can_analyse else ('fix' if v.plain_problems else 'ask') }}" aria-live="polite">
+  {% if v.can_analyse or v.plain_problems %}
+  <section class="card qx-card check-status check-status-{{ 'ready' if v.can_analyse else 'fix' }}" aria-live="polite">
     {% if v.can_analyse %}
     <h2 class="check-status-title">Your statement is ready to analyse</h2>
     <p>We read {% if v.span %}{{ v.span }} from {% endif %}your file and everything we need is there.</p>
     {% if v.summary.quarter_totals %}<p class="hint">Quarterly totals identified and checked against their monthly components.</p>{% endif %}
     {% if v.summary.contra_revenue %}<p class="hint">Discounts recognized as revenue reductions.</p>{% endif %}
     {% if v.summary.metrics_excluded %}<p class="hint">Calculated margins and operational indicators excluded from additive financial totals.</p>{% endif %}
-    {% elif v.plain_problems %}
+    {% else %}
     <h2 class="check-status-title">We need to fix something first</h2>
     <ul class="plain-list check-plain">{% for p in v.plain_problems %}<li>{{ p }}</li>{% endfor %}</ul>
-    {% else %}
-    <h2 class="check-status-title">Before we analyse, we need to confirm {{ n }} detail{{ "s" if n != 1 }}</h2>
-    <p>We read {% if v.span %}{{ v.span }} from {% endif %}your file. Only the details below change your figures; optional questions never stop the analysis.</p>
-    <p class="check-progress-text"><strong>{{ v.required_done }} of {{ v.required_total }}</strong> required answers done</p>
-    <progress class="check-progress" max="{{ v.required_total }}" value="{{ v.required_done }}" aria-label="Required answers done">{{ v.required_done }} of {{ v.required_total }}</progress>
     {% endif %}
   </section>
+  {% else %}
+  <p class="check-progress-text sr-only">{{ v.required_done }} of {{ v.required_total }} required answers done</p>
+  {% endif %}
 
   {% if v.can_analyse %}{{ analyse_section() }}{% endif %}
 
-  <form class="fin-clarify-form" method="post" action="{{ url_for('financial_check_answers', upload_id=v.upload_id) }}">
+  <form class="fin-clarify-form" method="post" action="{{ url_for('financial_check_answers', upload_id=v.upload_id) }}"{% if flow %} data-busy-form{% endif %}>
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
-    <section aria-labelledby="check-questions-title">
+    <section class="card qx-card qx-question" aria-labelledby="check-questions-title">
       <h2 id="check-questions-title" class="block-title">{% if n %}{{ n }} required question{{ "s" if n != 1 }} left{% else %}No questions before analysis{% endif %}</h2>
       {% if v.current == "units" %}{{ units_question() }}{% endif %}
       {% for q in open_qs if q.id == v.current %}{{ question(q) }}{% endfor %}
@@ -120,14 +123,14 @@
       {% if v.current and later %}
       <details class="check-more check-remaining" id="check-remaining">
         <summary><span>Review remaining required questions</span> <span class="count">{{ later|length }}</span></summary>
-        <p class="hint">You can answer these now, all together, then press &ldquo;Save answers&rdquo; once.</p>
+        <p class="hint">You can answer these now, all together, then press &ldquo;{{ save_label }}&rdquo; once.</p>
         {% for group, title in v.group_titles.items() %}{% set in_group = later|selectattr("group", "equalto", group)|list %}{% if in_group %}
         <h3 class="check-group-title">{{ title }} <span class="quiet">({{ in_group|length }})</span></h3>
         {% for q in in_group %}{{ question(q) }}{% endfor %}
         {% endif %}{% endfor %}
       </details>
       {% endif %}
-      {% if v.current %}<p><button class="btn" type="submit">Save answers</button></p>{% endif %}
+      {% if v.current %}<p class="qx-submit"><button class="btn" type="submit"><span class="btn-label">{{ save_label }}</span><span class="spinner" aria-hidden="true"></span></button>{% if flow %} <span class="hint">Solwise saves the report when nothing else is open.</span>{% endif %}</p>{% endif %}
       {% if optional_qs %}
       <details class="check-more"><summary><span>Optional questions: not needed for your analysis</span> <span class="count">{{ optional_qs|length }}</span></summary>
         {% for q in optional_qs %}{{ question(q) }}{% endfor %}
@@ -143,7 +146,6 @@
 
     <details class="card check-technical"{% if v.plain_problems %} open{% endif %}>
       <summary>Technical details: how Solwise read your file</summary>
-
       <section id="check-lines" aria-labelledby="check-lines-title">
         {% macro change(item) %}<label class="sr-only" for="cat-{{ item.key }}">Change the category of {{ item.label }}</label>
           <select id="cat-{{ item.key }}" name="cat:{{ item.key }}">{% for c in v.lines.choices %}<option value="{{ c.value }}"{% if c.value == item.target %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select>{% endmacro %}
@@ -210,8 +212,10 @@
       </section>
     </details>
   </form>
+  </div>
 
-  <section class="card signals check-file" aria-labelledby="check-summary-title">
+  <aside class="qx-side" aria-label="About this file">
+  <section class="card qx-card qx-file check-file" aria-labelledby="check-summary-title">
     <h2 id="check-summary-title" class="block-title">Your file</h2>
     <dl class="finding-dl check-summary">
       <div><dt>Layout</dt><dd>{{ v.summary.layout }}</dd></div>
@@ -242,6 +246,10 @@
     {% set upload_id = v.upload_id %}{% include "_replace_file.html" %}
   </section>
 
-  {% if not v.can_analyse %}{{ analyse_section() }}{% endif %}
+    {% include "_upload_help.html" %}
+    {% if not v.can_analyse and not flow %}{{ analyse_section() }}{% endif %}
+    {% if not v.can_analyse and flow %}{% include "_review_panel.html" %}{% endif %}
+  </aside>
+  </div>
 </div>
 {% endblock %}

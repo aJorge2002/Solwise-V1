@@ -1,0 +1,13 @@
+{# 2026-10-20: "Add reports" from any signed-in page opens this dialog (one upload workflow everywhere). Without JavaScript it
+   is a plain section at the end of the page, reached by the #add-reports link. #}
+{% import "_upload_panel.html" as up with context %}
+<dialog class="drawer drawer-upload" id="add-reports" aria-labelledby="add-reports-title">
+  <div class="drawer-head">
+    <div><p class="drawer-kicker">Add or update</p><h2 id="add-reports-title">Add reports</h2></div>
+    <button class="icon-close" type="button" data-dialog-close aria-label="Close">&times;</button>
+  </div>
+  <div class="drawer-body">
+    <p class="drawer-lead">Add new reports or later versions of ones you have. Your earlier reports stay saved, and you can choose which ones the overview shows.</p>
+    {{ up.panel("dlg", waiting=add_waiting|default(0)) }}
+  </div>
+</dialog>

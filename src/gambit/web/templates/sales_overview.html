@@ -8,6 +8,7 @@
 <section class="page-head">
   <div class="wrap">
     <p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('workspace') }}">Overview</a> <span aria-hidden="true">/</span> <a href="{{ url_for('financials') }}">Reports</a> <span aria-hidden="true">/</span> <span aria-current="page">Sales</span></nav>
     <p class="eyebrow">Sales overview &middot; private to your account</p>
     <h1>{% if business %}{{ business.name }}{% else %}Your sales{% endif %}</h1>
     <p class="lead">{{ upload.date_from }} to {{ upload.date_to }} &middot; {{ "Detail report (one row per sale)" if upload.kind == "detail" else "Summary report (one row per period)" }} &middot;

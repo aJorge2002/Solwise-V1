@@ -291,6 +291,17 @@ def _line_evidence(report, metrics, refs: list[str]) -> list[dict[str, object]]:
     return out
 
 
+def line_evidence(report: dict[str, object], metric_ids: list[str], owner_refs: dict[str, str] | None = None) -> list[dict[str, object]]:
+    """The source lines behind some engine figures, each named by its place in the owner's own file when ``owner_refs`` has it
+    (the same rows a report finding shows). For the Overview's evidence panel (2026-10-20)."""
+    metrics = {m["id"]: m for m in report["metrics"]}  # type: ignore[index, union-attr]
+    with currency_context(report_currency(report)):
+        rows = _line_evidence(report, metrics, [f"metric:{m}" for m in metric_ids])
+    for row in rows:
+        row["source_ref"] = (owner_refs or {}).get(row["line_id"], row["source_ref"])
+    return rows
+
+
 def _calculations(report, metrics, metric_ids, period_labels) -> list[dict[str, object]]:
     formulas = report["provenance_summary"]["formulas"]  # type: ignore[index]
     out = []

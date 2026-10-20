@@ -170,7 +170,8 @@ def test_the_page_states_supported_files_limits_consent_and_offers_a_template(tm
     env = FinEnv(tmp_path)
     client = env.signed_in("alice@test.co")
     html = text(client.get("/workspace"))  # the upload form is on Home
-    for expected in ("File (CSV or Excel)", "up to 5 MB", "a sales export from Square", "Download a profit-and-loss template",
+    for expected in ("Report files (CSV, Excel or PDF)", "a profit and loss up to 5 MB", "a sales export up to 20 MB", "Square",
+                     "Profit and loss template (CSV)",   # 2026-10-20: the Add reports panel
                      "held for up to 15 minutes while you check it, then deleted", 'name="csrf"', 'type="file"'):
         assert expected in html, expected
     # M5.2: the AI choice is made at "Looks right, analyse", on the check page
@@ -300,7 +301,7 @@ def test_unsupported_files_are_refused_with_a_clear_reason_and_nothing_is_saved(
     response = env.upload(client, data, name=name, consent=True)
     assert response.status_code == 400 and expected in text(response)
     assert env.model.calls == [] and env.ledger_rows() == []
-    assert "Upload" in text(response)  # the form is offered again
+    assert 'action="/financials/upload"' in text(response)  # the form is offered again (2026-10-20: "Add reports")
 
 
 def test_a_statement_the_engine_cannot_use_lists_the_problems_and_saves_nothing(tmp_path):
@@ -315,7 +316,7 @@ def test_a_statement_the_engine_cannot_use_lists_the_problems_and_saves_nothing(
     assert "INVALID_AMOUNT" in html or "amount" in html.lower()
     problems = html.split('id="check-problems-title"', 1)[1].split("</section>", 1)[0]
     assert "CANARY-ACCT-7781" not in problems  # explanations never quote the file (the owner's own preview may show it)
-    assert env.model.calls == [] and "<h1>Check your data</h1>" in html  # M5.2: explained on the check page, file still held
+    assert env.model.calls == [] and "<title>Check your data" in html  # M5.2: explained on the check page, file still held
     assert sqlite3.connect(tmp_path / "books.db").execute("SELECT COUNT(*) FROM reports").fetchone()[0] == 0
 
 

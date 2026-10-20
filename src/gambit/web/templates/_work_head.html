@@ -1,0 +1,13 @@
+{# 2026-10-20: the Workspace's own header: one title and its three places. Ideas live inside Chat and Plans, not here. #}
+<header class="wk-head">
+  <div class="wk-head-title">
+    <h1>Workspace</h1>
+    <nav class="wk-tabs" aria-label="Workspace">
+      <a href="{{ url_for('work_chat') }}"{% if section == 'chat' %} aria-current="page"{% endif %}>Chat</a>
+      <a href="{{ url_for('work_plans') }}"{% if section == 'plans' %} aria-current="page"{% endif %}>Plans</a>
+      <a href="{{ url_for('work_calendar') }}"{% if section == 'calendar' %} aria-current="page"{% endif %}>Calendar</a>
+    </nav>
+  </div>
+</header>
+{% if notice %}<div class="wk-notice" role="status">{{ notice }}</div>{% endif %}
+{% if not tz_set %}<p class="wk-tz-note" data-tz-detect data-url="{{ url_for('work_settings') }}" data-csrf="{{ csrf_token }}">Dates use {{ tz }} until Solwise learns your timezone. <a href="{{ url_for('work_calendar') }}#tz">Set your timezone</a></p>{% endif %}

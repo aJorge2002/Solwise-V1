@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ event.title }} &middot; Calendar &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">{% endblock %}
+{% block content %}
+{% set section = 'calendar' %}
+<div class="wk">
+  {% include "_work_head.html" %}
+  <div class="wk-page wk-detail wk-narrow">
+    <p class="back-to-overview"><a href="{{ url_for('work_calendar', view='week', date=shown.date.isoformat()) }}">&larr; Calendar</a></p>
+    <header class="wk-detail-head">
+      <div>
+        <p class="kicker">{{ 'Work session' if event.kind == 'session' else 'Event' }}</p>
+        <h2 class="wk-detail-title">{{ event.title }}</h2>
+        <p class="wk-detail-meta">{{ long_date(shown.date) }}{% if event.all_day %} &middot; All day{% elif shown.start %} &middot; {{ time_words(shown.start) }}{% if shown.end %} to {{ time_words(shown.end) }}{% endif %}{% endif %}
+          <span class="quiet">&middot; {{ tz }}{% if shown.converted %}, made as {{ shown.original }}{% endif %}</span></p>
+        {% if task %}<p class="wk-source">Time to work on the task <a href="{{ url_for('work_plans', tab='tasks', filter='all') }}#task-{{ task.id }}">{{ task.title }}</a>{% if task.due_date %} (due {{ task.due_date }}){% endif %}</p>{% endif %}
+        {% if plan %}<p class="wk-source">Part of the plan <a href="{{ url_for('work_plan', pid=plan.id) }}">{{ plan.title }}</a></p>{% endif %}
+      </div>
+    </header>
+    <section class="card wk-card" aria-labelledby="ev-edit">
+      <h3 id="ev-edit">Edit</h3>
+      <form method="post" action="{{ url_for('work_event_edit', eid=event.id) }}" class="wk-form">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <label>Title <input type="text" name="title" value="{{ event.title }}" maxlength="160" required></label>
+        <label>Date <input type="date" name="date" value="{{ event.date }}" required></label>
+        <div class="wk-row2"><label>Start <input type="time" name="start_time" value="{{ event.start_time }}"></label>
+          <label>End (optional) <input type="time" name="end_time" value="{{ event.end_time }}"></label></div>
+        <label class="check"><input type="checkbox" name="all_day" value="1"{% if event.all_day %} checked{% endif %}> All day</label>
+        <label>Timezone <select name="timezone">{% for z in zones %}<option value="{{ z }}"{% if z == event.timezone %} selected{% endif %}>{{ z }}</option>{% endfor %}{% if event.timezone not in zones %}<option value="{{ event.timezone }}" selected>{{ event.timezone }}</option>{% endif %}</select></label>
+        <label>Notes <textarea name="notes" rows="3">{{ event.notes }}</textarea></label>
+        <p class="hint">Date and times are in the timezone above. This is your Solwise calendar only; no reminders are sent.</p>
+        <div class="wk-form-actions"><button class="btn" type="submit">Save event</button></div>
+      </form>
+      <form method="post" action="{{ url_for('work_event_delete', eid=event.id) }}" data-confirm="Delete this event? This cannot be undone." class="wk-delete-row">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <button class="btn btn-link btn-small btn-danger-link" type="submit">Delete event</button>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

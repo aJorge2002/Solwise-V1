@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% import "_work_task.html" as wt with context %}
+{% block title %}{{ plan.title }} &middot; Plans &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">{% endblock %}
+{% block content %}
+{% set section = 'plans' %}
+<div class="wk">
+  {% include "_work_head.html" %}
+  <div class="wk-page wk-detail">
+    <p class="back-to-overview"><a href="{{ url_for('work_plans') }}">&larr; All plans</a></p>
+    <header class="wk-detail-head">
+      <div>
+        <p class="kicker">Plan &middot; {{ plan.status|capitalize }}</p>
+        <h2 class="wk-detail-title">{{ plan.title }}</h2>
+        <p class="wk-detail-meta">
+          {% if plan.target_date %}Target {{ plan.target_date }} &middot; {% endif %}Updated {{ plan.updated_at[:10] }}
+          {% if idea %} &middot; From the idea <a href="{{ url_for('work_idea', iid=idea.id) }}">{{ idea.title }}</a>{% endif %}
+          {% if conversation %} &middot; <a href="{{ url_for('work_conversation', cid=conversation.id) }}">Open the conversation</a>{% endif %}
+        </p>
+        {% if source %}<p class="wk-source">{% if source.deleted %}Based on a figure from a report that has since been deleted: {{ source.label }}{% else %}Based on <a href="{{ source.url }}">{{ source.label }}</a>{% endif %}</p>{% endif %}
+      </div>
+      <form method="post" action="{{ url_for('work_plan_edit', pid=plan.id) }}" class="wk-status-form">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <label for="plan-status">Status</label>
+        <select id="plan-status" name="status">{% for s in plan_statuses %}<option value="{{ s }}"{% if s == plan.status %} selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}</select>
+        <button class="btn btn-secondary btn-small" type="submit">Update</button>
+      </form>
+    </header>
+
+    <div class="wk-detail-grid">
+      <section class="card wk-card" aria-labelledby="plan-what">
+        <div class="wk-sec-head"><h3 id="plan-what">The plan</h3>{% if not editing %}<a class="btn btn-link btn-small" href="{{ url_for('work_plan', pid=plan.id, edit='1') }}">Edit</a>{% endif %}</div>
+        {% if editing %}
+        <form method="post" action="{{ url_for('work_plan_edit', pid=plan.id) }}" class="wk-form">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}">
+          <label>Title <input type="text" name="title" value="{{ plan.title }}" maxlength="160" required></label>
+          <label>Goal <textarea name="goal" rows="2">{{ plan.goal }}</textarea></label>
+          <label>Why this plan <textarea name="rationale" rows="4">{{ plan.rationale }}</textarea></label>
+          <label>Steps (one per line) <textarea name="steps" rows="6">{{ plan.steps|join('\n') }}</textarea></label>
+          <label>Target date (optional) <input type="date" name="target_date" value="{{ plan.target_date }}"></label>
+          <input type="hidden" name="status" value="{{ plan.status }}">
+          <div class="wk-form-actions"><button class="btn" type="submit">Save plan</button> <a class="btn btn-secondary" href="{{ url_for('work_plan', pid=plan.id) }}">Cancel</a></div>
+        </form>
+        {% else %}
+        <dl class="wk-dl">
+          <div><dt>Goal</dt><dd>{{ plan.goal or 'Not set yet.' }}</dd></div>
+          {% if plan.rationale %}<div><dt>Why</dt><dd class="wk-pre">{{ plan.rationale }}</dd></div>{% endif %}
+        </dl>
+        <h4 class="wk-sub">Steps</h4>
+        {% if plan.steps %}<ol class="wk-steps">{% for s in plan.steps %}<li>{{ s }}</li>{% endfor %}</ol>
+        {% else %}<p class="hint">No steps yet. <a href="{{ url_for('work_plan', pid=plan.id, edit='1') }}">Add steps</a>.</p>{% endif %}
+        {% endif %}
+      </section>
+
+      <section class="card wk-card" aria-labelledby="plan-tasks">
+        <div class="wk-sec-head"><h3 id="plan-tasks">Tasks</h3>
+          {% if plan.steps %}<form method="post" action="{{ url_for('work_plan_tasks', pid=plan.id) }}" data-busy-form>
+            <input type="hidden" name="csrf" value="{{ csrf_token }}">
+            <button class="btn btn-secondary btn-small" type="submit"><span class="btn-label">Create tasks from steps</span><span class="spinner" aria-hidden="true"></span></button>
+          </form>{% endif %}
+        </div>
+        {% if tasks %}
+        {% set done = tasks|selectattr('status', 'equalto', 'done')|list %}
+        <p class="wk-progress"><span class="wk-bar" aria-hidden="true"><span style="width: {{ (done|length * 100 // tasks|length) }}%"></span></span> {{ done|length }} of {{ tasks|length }} done</p>
+        <ul class="wk-task-list">{% for t in tasks %}{{ wt.task_row(t) }}{% endfor %}</ul>
+        {% else %}<p class="hint">No tasks yet.{% if plan.steps %} Create one per step, or add your own below.{% endif %}</p>{% endif %}
+        <form method="post" action="{{ url_for('work_task_new') }}" class="wk-add-task">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="request_key" value="{{ form_key() }}">
+          <input type="hidden" name="plan_id" value="{{ plan.id }}"><input type="hidden" name="next" value="{{ url_for('work_plan', pid=plan.id) }}">
+          <label class="sr-only" for="pt-title">New task for this plan</label>
+          <input id="pt-title" type="text" name="title" maxlength="160" placeholder="Add a task to this plan" required>
+          <label class="sr-only" for="pt-due">Due date (optional)</label><input id="pt-due" type="date" name="due_date">
+          <button class="btn btn-small" type="submit">Add</button>
+        </form>
+        {% if sessions %}
+        <h4 class="wk-sub">Scheduled work</h4>
+        <ul class="wk-sessions">{% for e in sessions %}<li><a href="{{ url_for('work_event', eid=e.id) }}">{{ e.title }}</a> <span class="quiet">&middot; {{ e.date }}{% if e.start_time %} {{ e.start_time }}{% endif %}</span></li>{% endfor %}</ul>
+        {% endif %}
+      </section>
+    </div>
+
+    <details class="wk-danger">
+      <summary>Delete this plan</summary>
+      <form method="post" action="{{ url_for('work_plan_delete', pid=plan.id) }}" data-confirm="Delete this plan? Its tasks and calendar entries are kept, without the link. This cannot be undone.">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <p class="hint">Its tasks and calendar entries are kept, without the link to the plan.</p>
+        <button class="btn btn-danger btn-small" type="submit">Delete plan</button>
+      </form>
+    </details>
+  </div>
+</div>
+{% endblock %}

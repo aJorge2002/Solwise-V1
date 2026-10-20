@@ -1,0 +1,77 @@
+{# 2026-10-20 redesign: one evidence panel for every finding (insights/overview_findings.Finding). Opens as a side drawer
+   (native <dialog>: focus moves in, Escape closes, focus returns to the button). Without JavaScript "View evidence" goes to the
+   full report, which shows the same calculations and rows. Only what the saved report holds is shown: a cell or row is never
+   invented, and there is no "verified" badge because Solwise checks arithmetic, it does not audit. #}
+
+{% macro trigger(f, label="View evidence", cls="btn btn-secondary btn-small") %}<a class="{{ cls }}" href="{{ f.evidence.report_url or '#' }}" data-dialog-open="ev-{{ f.id }}"><svg class="icon" aria-hidden="true"><use href="#i-evidence"/></svg> {{ label }}</a>{% endmacro %}
+
+{% macro drawer(f) %}{% set e = f.evidence %}
+<dialog class="drawer" id="ev-{{ f.id }}" aria-labelledby="ev-{{ f.id }}-title">
+  <div class="drawer-head">
+    <div><p class="drawer-kicker">Evidence</p><h2 id="ev-{{ f.id }}-title">{{ f.title }}</h2></div>
+    <button class="icon-close" type="button" data-dialog-close aria-label="Close evidence">&times;</button>
+  </div>
+  <div class="drawer-body">
+    <p class="ev-statement">{{ f.statement }}</p>
+    <dl class="ev-facts">
+      <div><dt>Source</dt><dd>{{ e.source }}</dd></div>
+      {% if e.period %}<div><dt>Period</dt><dd>{{ e.period }}</dd></div>{% endif %}
+    </dl>
+
+    <section class="ev-section" aria-labelledby="ev-{{ f.id }}-how">
+      <h3 id="ev-{{ f.id }}-how">How it is calculated</h3>
+      <p>{{ e.calculation }}</p>
+      {% if e.calcs %}
+      <div class="table-wrap"><table class="ev-table">
+        <caption class="sr-only">Figures used</caption>
+        <thead><tr><th scope="col">Figure</th><th scope="col">Period</th><th scope="col" class="num">Value</th></tr></thead>
+        <tbody>{% for c in e.calcs %}<tr><th scope="row">{{ c.label }}{% if c.formula %}<span class="ev-formula">{{ c.formula }}</span>{% endif %}</th><td>{{ c.period }}</td><td class="num">{{ c.value }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% endif %}
+    </section>
+
+    <section class="ev-section" aria-labelledby="ev-{{ f.id }}-rows">
+      <h3 id="ev-{{ f.id }}-rows">Where it is in your file</h3>
+      {% if e.rows %}
+      <div class="table-wrap"><table class="ev-table">
+        <caption class="sr-only">Rows in your file</caption>
+        <thead><tr><th scope="col">In your file</th><th scope="col">Line</th><th scope="col">Period</th><th scope="col" class="num">Amount</th></tr></thead>
+        <tbody>{% for r in e.rows %}<tr><th scope="row" class="ev-where">{{ r.where }}</th><td>{{ r.label }}</td><td>{{ r.period }}</td><td class="num">{{ r.amount }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% if e.rows_note %}<p class="ev-note">{{ e.rows_note }} The full report has more detail.</p>{% endif %}
+      {% else %}
+      <p class="ev-note">This figure is worked out from the report's own totals, so there are no separate rows to point to. The full report shows every line it used.</p>
+      {% endif %}
+    </section>
+
+    <section class="ev-section" aria-labelledby="ev-{{ f.id }}-limits">
+      <h3 id="ev-{{ f.id }}-limits">What this does not tell you</h3>
+      <ul class="ev-limits"><li>{{ f.caution }}</li>{% for l in e.limits %}<li>{{ l }}</li>{% endfor %}</ul>
+    </section>
+  </div>
+  <div class="drawer-foot">
+    {% if e.report_url %}<a class="btn btn-secondary" href="{{ e.report_url }}">Open the full report</a>{% endif %}
+    <button class="btn" type="button" data-dialog-close>Done</button>
+  </div>
+</dialog>
+{% endmacro %}
+
+{% macro card(f, compact=False) %}
+<article class="fx fx-{{ f.tone }}{% if compact %} is-compact{% endif %}" aria-labelledby="fd-{{ f.id }}">
+  <header class="fx-head">
+    <span class="fx-mark" aria-hidden="true"><svg class="icon"><use href="#{{ {'down': 'i-down', 'up': 'i-up', 'attention': 'i-alert'}.get(f.tone, 'i-dot') }}"/></svg></span>
+    <h3 id="fd-{{ f.id }}">{{ f.title }}</h3>
+  </header>
+  <p class="fx-label">What changed</p>
+  <p class="fx-statement">{{ f.statement }}</p>
+  {% if not compact %}
+  <dl class="fx-parts">
+    <div><dt>Why it matters</dt><dd>{{ f.why }}</dd></div>
+    <div><dt>What to check next</dt><dd>{{ f.next_check }}</dd></div>
+  </dl>
+  <p class="fx-caution"><strong>Not shown by the numbers:</strong> {{ f.caution }}</p>
+  {% endif %}
+  <footer class="fx-foot">{{ trigger(f) }}{% if f.id.startswith('pl-N') and f.evidence.report_url and nav_user %}
+    <a class="btn btn-link btn-small" href="{{ url_for('work_chat', report=f.evidence.report_url.rsplit('/', 1)[-1], finding=f.id[3:]) }}">Make a plan</a>{% endif %}</footer>
+</article>
+{% endmacro %}

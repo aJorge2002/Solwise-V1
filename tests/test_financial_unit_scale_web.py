@@ -186,7 +186,7 @@ def test_a_file_declaring_other_units_conflicts_with_an_exact_choice(alice, titl
     response = env.upload(client, statement(title=title, sales="40", cogs="15", rent="6"), units=EXACT)
     html = text(response)
     # M5.2: the check page refuses "Looks right, analyse" and says why; nothing is saved
-    assert response.status_code == 400 and "<h1>Check your data</h1>" in html and "Fix the problems marked Must fix." in html
+    assert response.status_code == 400 and "<title>Check your data" in html and "Fix the problems marked Must fix." in html
     assert saved_nothing(env, tmp_path)
 
 

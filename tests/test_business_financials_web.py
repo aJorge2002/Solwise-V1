@@ -335,7 +335,7 @@ def test_old_standalone_reports_are_not_attached_to_a_business(env):
 def test_the_standalone_page_and_upload_behave_as_before(env):
     alice = env.signed_in("alice@test.co")
     html = text(alice.get("/financials"))
-    assert "Files &amp; reports" in html and "Nothing here yet" in html and 'name="business_id"' not in html
+    assert "<h1>Reports</h1>" in html and "Nothing here yet" in html and 'name="business_id"' not in html   # 2026-10-20 redesign
     report_id = env.report_id(env.upload_for(alice, None, SAMPLE, label="Fictional Co"))
     dashboard = text(alice.get(f"/financials/reports/{report_id}"))
     assert "All analyses and upload" in dashboard and "/financials?business_id=" not in dashboard  # no business context

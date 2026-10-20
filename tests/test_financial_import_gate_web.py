@@ -169,7 +169,7 @@ def test_needs_clarification_input_is_explained_and_never_saved(tmp_path):
     response = env.upload(client, AMBIGUOUS_TOTAL, name="ambiguous.csv", consent=True)
     html = text(response)
     # M5.2: the questions are asked on the check page; "Looks right, analyse" is refused until they are answered
-    assert response.status_code == 400 and "<h1>Check your data</h1>" in html and "Answer the questions marked required." in html
+    assert response.status_code == 400 and "<title>Check your data" in html and "Answer the questions marked required." in html
     assert env.model.calls == []
     assert _reports_in_db(tmp_path) == 0
 

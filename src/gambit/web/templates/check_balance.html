@@ -2,6 +2,8 @@
 {% block title %}Check your balance sheet &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
 
+{# 2026-10-20: no Add reports dialog on a check page: the held file is the one being checked, never attached again here #}
+{% block add_reports %}{% endblock %}
 {% block content %}
 {% if record.replaces %}
 <div class="wrap">
@@ -13,9 +15,9 @@
 {% endif %}
 <section class="page-head">
   <div class="wrap">
-    <p class="eyebrow">Step 2 of 3 &middot; balance sheet</p>
+    <p class="back-to-overview"><a href="{{ url_for('workspace') }}">&larr; Overview</a></p>
+    <p class="qx-filename">{{ record.filename or 'Your file' }}</p>
     <h1>Check your balance sheet</h1>
-    {% set step = 2 %}{% include "_stepper.html" %}
     <p class="lead">This is how Solwise read {{ record.filename or "your file" }}. {% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Nothing is saved until you choose &ldquo;Looks right, save the report&rdquo;.{% endif %}</p>
     <p class="hint">A balance sheet shows what you own and owe on one day. Your file is held for about {{ (held_until // 60) + 1 }} more minutes, then deleted. It goes to an AI only if you run the second check below.</p>
   </div>

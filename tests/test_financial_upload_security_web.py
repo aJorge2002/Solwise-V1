@@ -119,7 +119,8 @@ def test_a_held_file_shows_only_its_base_name_escaped(alice):
         form = {"csrf": env.csrf(client), "business_label": "", "file": (io.BytesIO(SAMPLE), name)}
         response = client.post("/financials/upload", data=form, content_type="multipart/form-data")
         page = text(client.get(response.headers["Location"]))
-        assert "<script>alert(1)" not in page and "../" not in page.split("<h1>Check your data</h1>", 1)[1].split("</p>", 1)[0]
+        shown = page.split('<p class="qx-filename">', 1)[1].split("</p>", 1)[0]   # 2026-10-20: the name above the question
+        assert "<script>alert(1)" not in page and "../" not in shown
 
 
 HOSTILE = {
@@ -160,7 +161,7 @@ def test_html_in_account_names_is_escaped_in_questions_errors_and_the_dashboard(
     env, client, tmp_path = alice
     label = f"Sundry {XSS}"
     page = text(first_upload(env, client, wide([label, "Payroll"])))  # an unknown label => a question that quotes it
-    assert "<h1>Check your data</h1>" in page
+    assert "<title>Check your data" in page
     form = answers_form(page)
     assert "<img src=x" not in form and "<script>alert(2)" not in form and "&lt;img src=x" in form  # question text and legend are escaped
     for value in re.findall(r'name="([^"]*)"', form):
@@ -178,7 +179,7 @@ def test_the_business_label_field_is_escaped_where_it_is_shown_again(alice):
     env, client, _ = alice
     response = post(env, client, long_variant(), {"unit_scale": "1", "business_label": XSS})
     page = text(client.get(response.headers["Location"]))
-    assert "<h1>Check your data</h1>" in page and "<img src=x" not in page and "&lt;img src=x" in page.replace("&#34;", '"')
+    assert "<title>Check your data" in page and "<img src=x" not in page and "&lt;img src=x" in page.replace("&#34;", '"')
 
 
 # ================================================================ 2. request protections

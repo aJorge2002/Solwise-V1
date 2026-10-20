@@ -65,7 +65,6 @@ from gambit.web.sol_routes import register_sol_routes
 from gambit.web.home_page import build_home
 from gambit.web import home_glance
 from gambit.insights.patterns import notable_patterns
-from gambit.insights.sales_overview import build_overview
 from gambit.insights.viewmodel import build_dashboard
 from gambit.web import apple_story, financials, onboarding, welcome
 from gambit.web.diagnosis import register_diagnosis_routes
@@ -78,9 +77,9 @@ from gambit.web.chat_limits import ChatRateLimit
 from gambit.web.waitlist import Waitlist, clean_email
 from gambit.web.areas_page import load_owner_data, register_areas_routes
 from gambit.web.charts import grouped_bar_chart
+from gambit.web import overview_page
 from gambit.insights.patterns import money_text as _money_text
-from gambit.insights.owner_overview import build_owner_overview, pl_period_text
-from gambit.insights.changes import build_changes
+from gambit.insights.owner_overview import pl_period_text
 from gambit.web.sales_report import register_report_routes
 from gambit.research import groq
 from gambit.research import service as research_service
@@ -114,6 +113,9 @@ INVALID_NAME_MESSAGE = (
 
 # Workspace pages and every route that can call OpenStreetMap, Groq or a website. With accounts on,
 # each needs a verified user; without accounts the app is one person's local tool and they stay open.
+from gambit.web.workspace_routes import ENDPOINTS as WORKSPACE_ENDPOINTS, daily_from_env as workspace_daily, register_workspace_routes
+from gambit.workspace.store import WorkspaceStore
+
 PRIVATE_ENDPOINTS = frozenset({
     "workspace", "explore", "discover", "businesses", "research_run", "research_view",
     "website_form", "website_submit", "companies", "company",
@@ -124,7 +126,8 @@ PRIVATE_ENDPOINTS = frozenset({
     "financial_check_kind", "financial_check_columns", "financial_check_ai_suggest", "financial_check_sheet",
     "financial_balance_report", "financial_balance_delete", "financial_check_help", "financial_check_pdf_read", "financial_check_review", "financial_check_review_decide", "financial_batch", "financial_batch_review", "financial_document_report", "financial_document_delete",
     "sales_overview", "sales_download", "sales_report", "sales_products_csv", "account_delete_data", "sales_delete", "sales_delete_names", "areas", "dashboard", "areas_retention", "areas_pricing",
-    "business_diagnosis", "sol_panel", "sol_ask", "sol_consent", "sol_clear",
+    "business_diagnosis", "sol_panel", "sol_ask", "sol_consent", "sol_clear", "upload_summary_dismiss",
+    *WORKSPACE_ENDPOINTS,   # 2026-10-20: the Workspace (chat, plans, calendar), all private and owner-scoped
 })
 # A POST-only route returns to its page after sign-in.
 _RETURN_AFTER_LOGIN = {
@@ -134,7 +137,8 @@ _RETURN_AFTER_LOGIN = {
     "financial_check_answers": "/workspace", "financial_check_analyse": "/workspace", "financial_check_cancel": "/workspace",
     "financial_check_kind": "/workspace", "financial_check_sheet": "/workspace", "financial_check_columns": "/workspace", "financial_check_ai_suggest": "/workspace",
     "sales_delete": "/workspace", "sales_delete_names": "/workspace",
-    "sol_ask": "/workspace", "sol_consent": "/workspace", "sol_clear": "/workspace",
+    "sol_ask": "/workspace", "sol_consent": "/workspace", "sol_clear": "/workspace", "upload_summary_dismiss": "/workspace",
+    **{endpoint: "/work/chat" for endpoint in WORKSPACE_ENDPOINTS},   # a Workspace POST returns to the Workspace after sign-in
 }
 
 
@@ -353,6 +357,8 @@ def create_app(
     except ValueError as error:
         raise AiConfigurationError(str(error)) from None
     state.sol_limit = sol_limits.make_limit(sol_daily)  # Sol: per-account daily questions, memory only
+    state.workspace_limit = ChatRateLimit(per_hour=workspace_daily(environ if environ is not None else os.environ),
+                                          per_day=workspace_daily(environ if environ is not None else os.environ))
 
     app = Flask(__name__)
     app.extensions["gambit"] = state
@@ -433,6 +439,9 @@ def create_app(
             "cooldown_seconds": COOLDOWN_SECONDS,
             "verification_labels": websites.METHODS,
             "csp_nonce": _csp_nonce(),
+            # 2026-10-20: the Add reports panel (on every signed-in page) states the real limits
+            "upload_rules": {"files": financials.MAX_BATCH_FILES, "pl_mb": financials.UPLOAD_LIMIT // (1024 * 1024),
+                             "sales_mb": financials.SALES_UPLOAD_LIMIT // (1024 * 1024)},
         }
 
     @app.before_request
@@ -1301,9 +1310,25 @@ def create_app(
             if stored is not None:
                 # A lightweight, non-verifying hint for the nav only (templates show email).
                 user = {"email": stored.email, "email_confirmed": stored.email_confirmed}
+        # 2026-10-20: the Add reports panel warns that a new upload replaces a file still waiting for an answer (held_uploads)
+        waiting = len(state.held_uploads.pending(stored.user_id)) if user is not None else 0
         # Signed-in visitors see the info pages (files, about, privacy) inside the app, with the sidebar and a way home.
         return {"auth_on": state.auth_on, "nav_user": user, "csrf_token": _ensure_csrf() if user is not None else session.get("csrf", ""),
-                "layout_template": "base.html" if user is not None else "_public_base.html"}
+                "layout_template": "base.html" if user is not None else "_public_base.html", "add_waiting": waiting,
+                "last_business_name": (lambda: last_business_name(stored.user_id)) if user is not None else (lambda: "")}
+
+    def last_business_name(owner_id: str) -> str:
+        """2026-10-20: the name on the owner's newest named profit and loss, filled in (and changeable) on the Add reports panel,
+        so a newer report keeps the business name. Read only when a page draws the panel."""
+        try:   # the owner's own reports only: one linked to a researched business carries that business's name, not theirs
+            service = books_service()
+            own = {w.workspace_id for w in service.list_workspaces(owner_id) if w.business_ref is None}
+            named = [r for r in service.list_reports(owner_id) if r.workspace_id in own
+                     and r.business_label and r.business_label.strip().casefold() not in ("unnamed business", "untitled analysis")]
+        except Exception as exc:
+            log.warning("The last business name could not be read (%s)", type(exc).__name__)
+            return ""
+        return named[-1].business_label if named else ""   # the store lists oldest first
 
     def _no_store(response: Any) -> Any:
         response.headers["Cache-Control"] = "no-store"
@@ -1662,6 +1687,12 @@ def create_app(
                 lazy["ledger"] = AiLedger(ai_db_path)
             return lazy["ledger"]
 
+    def workspace_store() -> WorkspaceStore:
+        with lazy_lock:
+            if "workspace" not in lazy:
+                lazy["workspace"] = WorkspaceStore()  # 2026-10-20: workspace.db (GAMBIT_WORKSPACE_DB_PATH)
+            return lazy["workspace"]
+
     def chat_store() -> ChatStore:
         with lazy_lock:
             if "chat" not in lazy:
@@ -1698,7 +1729,7 @@ def create_app(
 
     def home_for(owner_id: str, limit: int = 20) -> dict[str, Any]:
         """The Home view-model for one owner (their saved reports of every kind and their files waiting to be checked)."""
-        reports = books_service().list_reports(owner_id)[:limit]
+        reports = list(reversed(books_service().list_reports(owner_id)))[:limit]   # newest first (the store lists oldest first)
         periods: dict[str, str] = {}
         for summary in reports[:8]:   # the reporting period of each recent profit and loss (not the date it was saved)
             try:
@@ -1710,18 +1741,9 @@ def create_app(
                           held=state.held_uploads.pending(owner_id), link=lambda endpoint, **values: url_for(endpoint, **values),
                           seconds_left=state.held_uploads.remaining_seconds, pl_periods=periods)
 
-    def overview_for(data: Any, held: int) -> tuple[Any, Any]:
-        sales_ov = build_overview(data.upload, data.lines) if data.upload is not None else None
-        ov = build_owner_overview(report=data.report, summary=data.summary, upload=data.upload, sales=sales_ov,
-                                  sales_currency=sales_flow.upload_currency(data.upload) if data.upload is not None else "USD",
-                                  changes=build_changes(data.lines) if data.upload is not None else None, held=held,
-                                  link=lambda endpoint, **values: url_for(endpoint, **values))
-        chart = None
-        if ov.chart is not None:
-            cur = ov.chart.currency
-            chart = grouped_bar_chart(ov.chart.categories, ov.chart.series, title=f"{ov.chart.title}, {ov.chart.subtitle}",
-                                      value_text=lambda v: _money_text(v, cur).removesuffix(".00"))
-        return ov, chart
+    def overview_chart(c: Any) -> Any:
+        return grouped_bar_chart(c.categories, c.series, title=f"{c.title}, {c.subtitle}",
+                                 value_text=lambda v: _money_text(v, c.currency).removesuffix(".00"))
 
     def dashboard_page(problem: dict[str, Any] | None, status: int) -> Any:
         """The dashboard (M5.2): the upload card, the latest five analyses and what is on the way. With accounts off the
@@ -1744,8 +1766,12 @@ def create_app(
             if not home["empty"]:   # 2026-10-18: the Overview (one place for the owner's headline figures; the dashboard is Explore)
                 data = load_owner_data(user.id, request.args.get("report", ""), request.args.get("sales", ""),
                                        books=books_service, sales_store=sales_store)
-                try:
-                    home["ov"], home["chart"] = overview_for(data, home["pending"])
+                try:   # 2026-10-20 redesign: summary, metrics, findings with evidence, attention, deeper, just added
+                    home["page"] = overview_page.build(
+                        user.id, data, home, books=books_service, sources=sources_store,
+                        held_get=lambda upload_id: state.held_uploads.get(user.id, upload_id),
+                        link=lambda endpoint, **values: url_for(endpoint, **values), session=session, chart=overview_chart)
+                    home["ov"], home["chart"] = home["page"]["ov"], home["page"]["chart"]
                 except Exception as exc:   # the rest of the page still works (type only, never the content)
                     log.warning("Overview could not be built (%s)", type(exc).__name__)
                 home["data"] = data
@@ -1775,6 +1801,7 @@ def create_app(
                              environ=lambda: state.environ, pricing=ai_pricing, limits=ai_limits, ensure_csrf=_ensure_csrf,
                              balance=balance_flow_obj),
         dashboard_page=dashboard_page, home_for=home_for, sources_store=sources_store,
+        extra_owner_deletes=lambda: [lambda owner: workspace_store().delete_owner(owner)],
     )
 
     sales_flow.register_sales_routes(
@@ -1803,6 +1830,11 @@ def create_app(
                           books=books_service, sales_store=sales_store, documents=documents_store)
     register_report_routes(app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, books=books_service,
                            sales_store=sales_store, documents=documents_store)
+    register_workspace_routes(
+        app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
+        check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, store=workspace_store, books=books_service,
+        sales_store=sales_store, ledger=ai_ledger, client_factory=lambda: state.client_factory, environ=lambda: state.environ,
+        pricing=ai_pricing, limits=ai_limits, limiter=lambda: state.workspace_limit)
 
     def research_for_diagnosis(business_id: str) -> tuple[dict[str, Any] | None, str | None]:
         """This viewer's saved research for a business, or why it cannot be read. Reads one local file; never the network."""

@@ -1,19 +1,20 @@
 {% extends "base.html" %}
-{% block title %}{% if business %}Financial analysis &middot; {{ business.name }}{% elif home %}Files &amp; reports{% else %}Financial analysis{% endif %} &middot; Solwise{% endblock %}
+{% block title %}{% if business %}Financial analysis &middot; {{ business.name }}{% elif home %}Reports{% else %}Financial analysis{% endif %} &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}">{% endblock %}
 
 {% import "_guide.html" as g %}
 {% block content %}
 {% if home %}
-<section class="page-head">
-  <div class="wrap">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('workspace') }}">Overview</a> <span aria-hidden="true">/</span> <span aria-current="page">Files &amp; reports</span></nav>
-    <h1>Files &amp; reports</h1>
-    <p class="lead">Everything you uploaded and every report you saved, newest first. Private to your account.</p>
-    <p class="report-actions"><a class="btn" href="{{ url_for('workspace') }}#upload">Upload a file</a></p>
-  </div>
-</section>
-<div class="wrap section">
+{# 2026-10-20 redesign: Reports, one list of everything saved or waiting, with one Add reports action (the same panel as the
+   Overview). The overview uses the newest of each kind unless the owner chooses others there. #}
+<div class="wrap rp">
+  <header class="rp-head">
+    <div>
+      <h1>Reports</h1>
+      <p>Everything you have added, newest first. Private to your account.</p>
+    </div>
+    <a class="btn" href="{{ url_for('workspace') }}#add-reports" data-dialog-open="add-reports"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> Add reports</a>
+  </header>
   {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice.message }}</div></div>{% endif %}
   {% include "_upload_problem.html" %}
   {% include "_file_list.html" %}

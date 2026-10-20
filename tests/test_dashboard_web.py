@@ -93,7 +93,7 @@ def test_the_report_sales_overview_home_and_sidebar_link_to_the_dashboard(env):
     sales_id = add_sales(env, alice)
     for path in (f"/financials/reports/{report_id}", f"/sales/{sales_id}", "/workspace"):
         assert 'href="/dashboard' in text(alice.get(path)), path
-    assert "Your business, clearly." in words(alice.get("/workspace")) and "six areas" not in words(alice.get("/workspace"))
+    assert "The main takeaway" in words(alice.get("/workspace")) and "six areas" not in words(alice.get("/workspace"))
 
 
 # ---------------------------------------------------------------- M9.1 retention page
@@ -221,7 +221,8 @@ def test_explore_areas_open_their_tab(env):
 
 def test_the_old_sidebar_link_now_says_dashboard(env):
     body = words(env.signed_in("alice@test.co").get("/workspace"))
-    assert "Explore" in body and "Your six areas" not in body
+    nav = body.split("Overview", 1)[0]
+    assert "Explore" not in nav and "Your six areas" not in body   # 2026-10-20: the areas are reached from the Overview's Go deeper
 
 
 # ---------------------------------------------------------------- review fixes (2026-10-16, review of 08f557a)
@@ -251,8 +252,8 @@ def test_each_tab_explains_only_the_words_it_shows(env):
 def test_the_upload_next_card_has_its_upload_button(env):
     alice = env.signed_in("alice@test.co")
     env.report_id(env.upload(alice, DECLINING))  # a profit and loss but no sales file: the card asks for one
-    card = text(alice.get("/workspace")).split('id="ov-steps-h"', 1)[1].split("</section>", 1)[0]
-    assert "Add a sales export" in card and 'href="/workspace#upload"' in card and "Upload a file" in card
+    card = text(alice.get("/workspace")).split('class="ovx-see-more"', 1)[1].split("</ul>", 1)[0]   # 2026-10-20: To see more
+    assert "Add a sales export" in card and 'data-dialog-open="add-reports"' in card and "Add reports" in card
 
 
 def test_the_areas_redirect_drops_an_unknown_tab(env):

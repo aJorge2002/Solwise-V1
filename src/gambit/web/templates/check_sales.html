@@ -4,6 +4,8 @@
 
 {% macro rows_text(rows) %}{% if rows %}{% if rows|length > 6 %} <details class="rows-more"><summary>show {{ rows|length }} rows</summary><span class="quiet">{{ rows|join(", ") }}</span></details>{% else %} <span class="quiet">(row{{ "s" if rows|length > 1 }} {{ rows|join(", ") }})</span>{% endif %}{% endif %}{% endmacro %}
 
+{# 2026-10-20: no Add reports dialog on a check page: the held file is the one being checked, never attached again here #}
+{% block add_reports %}{% endblock %}
 {% block content %}
 {% if record.replaces %}
 <div class="wrap">
@@ -13,9 +15,9 @@
 {% endif %}
 <section class="page-head">
   <div class="wrap">
-    <p class="eyebrow">Step 2 of 3 &middot; sales file</p>
+    <p class="back-to-overview"><a href="{{ url_for('workspace') }}">&larr; Overview</a></p>
+    <p class="qx-filename">{{ record.filename or 'Your file' }}</p>
     <h1>Check your data</h1>
-    {% set step = 2 %}{% include "_stepper.html" %}
     <p class="lead">This is how Solwise read {{ record.filename or "your file" }}. {% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Nothing is saved until you choose &ldquo;Looks right, analyse&rdquo;.{% endif %}</p>
     <details class="hint privacy-fold"><summary>How your customers' details are handled</summary><p>Customer names stay in your account only and you can delete them. Emails, phone numbers, addresses and card digits are dropped when you upload. No names or other text from your file are sent to AI.</p></details>
   </div>

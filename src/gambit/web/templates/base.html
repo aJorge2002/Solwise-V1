@@ -6,16 +6,21 @@
   <meta name="description" content="Understand a business from public information: what its filings say, what changed, and what still needs evidence.">
   {% block head_extra %}{% endblock %}
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='product.css') }}">
 </head>
-<body{% if mode == 'demo' %} class="is-demo"{% endif %}>
+{% set owner_page = page in ('workspace', 'financials', 'dashboard', 'areas', 'account', 'help', 'files', 'pricing', 'retention', 'work') %}
+<body class="app{% if owner_page %} is-owner{% endif %}{% if mode == 'demo' %} is-demo{% endif %}">
   <a class="skip" href="#main">Skip to content</a>
   {# Switching mode on a page tied to one record goes to that flow's start: live and demo hold different records. #}
   {% set endpoint = request.endpoint or '' %}
   {% if endpoint.startswith('owner_') and endpoint != 'owner_start' %}{% set switch_path = url_for('owner_start') %}
   {% elif endpoint == 'company' %}{% set switch_path = url_for('companies') %}
   {% else %}{% set switch_path = request.path %}{% endif %}
+  {# 2026-10-20 redesign: two places (Overview, Reports) and one action (Add reports); help and account stay secondary. #}
+  {% set can_add = auth_on and nav_user %}
 
 {% include "_icons.html" %}
+{% include "_icons_app.html" %}
 
   <div class="shell">
     <aside class="sidebar" id="sidebar" aria-label="Sidebar">
@@ -31,10 +36,10 @@
 
       <nav class="nav" aria-label="Main">
         {% if auth_on %}
-        <a class="nav-cta" href="{{ url_for('workspace') }}#upload"><svg class="icon"><use href="#i-arrow"/></svg><span class="nav-label">Upload a file</span></a>
-        <a href="{{ url_for('workspace') }}"{% if page == 'workspace' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Overview</span></a>
-        <a href="{{ url_for('dashboard') }}"{% if page in ('dashboard', 'areas') %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-areas"/></svg><span class="nav-label">Explore</span></a>
-        <a href="{{ url_for('financials') }}"{% if page == 'financials' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-data"/></svg><span class="nav-label">Files &amp; reports</span></a>
+        {% if can_add %}<a class="nav-cta" href="{{ url_for('workspace') }}#add-reports" data-dialog-open="add-reports"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span class="nav-label">Add reports</span></a>{% endif %}
+        <a href="{{ url_for('workspace') }}"{% if page in ('workspace', 'dashboard', 'areas', 'pricing', 'retention') %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Overview</span></a>
+        <a href="{{ url_for('financials') }}"{% if page == 'financials' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-data"/></svg><span class="nav-label">Reports</span></a>
+        {% if nav_user %}<a href="{{ url_for('work_chat') }}"{% if page == 'work' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-chat"/></svg><span class="nav-label">Workspace</span></a>{% endif %}
         {% else %}
         <a href="{{ mode_url('workspace') }}"{% if page == 'workspace' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Home</span></a>
         {% if not search_paused %}<a href="{{ mode_url('explore') }}"{% if page == 'discover' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-explore"/></svg><span class="nav-label">Find your business</span></a>{% endif %}
@@ -42,16 +47,16 @@
       </nav>
 
       <div class="side-foot">
-        <div class="theme-switch" role="group" aria-label="Theme">
-          <button type="button" data-theme-choice="system" aria-pressed="true" aria-label="Match device theme"><svg class="icon"><use href="#i-system"/></svg></button>
-          <button type="button" data-theme-choice="light" aria-pressed="false" aria-label="Light theme"><svg class="icon"><use href="#i-sun"/></svg></button>
-          <button type="button" data-theme-choice="dark" aria-pressed="false" aria-label="Dark theme"><svg class="icon"><use href="#i-moon"/></svg></button>
-        </div>
         <nav class="nav nav-account" aria-label="Help and account">
           <a href="{{ url_for('help_page') }}"{% if page in ('help', 'files', 'about') %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-question"/></svg><span class="nav-label">Help</span></a>
           {% if not auth_on %}{% elif nav_user %}<a href="{{ url_for('account') }}"{% if page == 'account' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-user"/></svg><span class="nav-label">Account</span></a>
           {% else %}<a href="{{ url_for('login') }}"{% if page == 'account' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-login"/></svg><span class="nav-label">Log in</span></a>{% endif %}
         </nav>
+        <div class="theme-switch" role="group" aria-label="Theme">
+          <button type="button" data-theme-choice="system" aria-pressed="true" aria-label="Match device theme"><svg class="icon"><use href="#i-system"/></svg></button>
+          <button type="button" data-theme-choice="light" aria-pressed="false" aria-label="Light theme"><svg class="icon"><use href="#i-sun"/></svg></button>
+          <button type="button" data-theme-choice="dark" aria-pressed="false" aria-label="Dark theme"><svg class="icon"><use href="#i-moon"/></svg></button>
+        </div>
       </div>
     </aside>
     <div class="scrim" data-nav-close hidden></div>
@@ -78,6 +83,9 @@
 
       <footer class="site-footer">
         <div class="wrap">
+          {% if owner_page %}
+          <p class="foot-links">Your reports are private to your account. &middot; <a href="{{ url_for('privacy') }}">Privacy</a> &middot; <a href="{{ url_for('terms') }}">Terms</a>{% if auth_on %} &middot; <a href="{{ url_for('accepted_files') }}">What you can upload</a>{% endif %} &middot; <a href="{{ url_for('home') }}">Solwise home</a></p>
+          {% else %}
           <p>
             Business listings are public. Your uploaded figures stay private to your account.
             {% if page == 'companies' and mode == 'live' %}No live financial data source is connected.<br>{% endif %} {% if mode == 'demo' %}Sample data is fictional and created by Solwise.<br>{% endif %}
@@ -85,11 +93,15 @@
             available under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">Open Database License</a>.
           </p>
           <p class="foot-links"><a href="{{ url_for('home') }}">Solwise home</a> &middot; <a href="{{ url_for('privacy') }}">Privacy</a> &middot; <a href="{{ url_for('terms') }}">Terms</a>{% if auth_on %} &middot; <a href="{{ url_for('accepted_files') }}">What you can upload</a>{% endif %} &middot; <a href="{{ mode_url('about') }}">Data &amp; attribution</a>{% if auth_on and not search_paused %} &middot; <a href="{{ mode_url('explore') }}">Find a business</a>{% endif %}</p>
+          {% endif %}
         </div>
       </footer>
     </div>
   </div>
-  {% include "_sol_widget.html" %}
+  {# not on a page tied to one researched business: that page has its own upload, linked to that business #}
+  {% block add_reports %}{% if can_add and not business %}{% include "_add_reports.html" %}{% endif %}{% endblock %}
+  {% if page != 'work' %}{% include "_sol_widget.html" %}{% endif %}{# the Workspace is the assistant itself #}
+  <script src="{{ url_for('static', filename='product.js') }}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

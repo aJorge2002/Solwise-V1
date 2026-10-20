@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}{{ {'plans': 'Plans', 'tasks': 'Tasks', 'ideas': 'Ideas'}[tab] }} &middot; Workspace &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">{% endblock %}
+{% import "_work_task.html" as wt with context %}
+{% block content %}
+{% set section = 'plans' %}
+<div class="wk">
+  {% include "_work_head.html" %}
+  <div class="wk-page">
+    <nav class="wk-subtabs" aria-label="Plans, tasks and ideas">
+      <a href="{{ url_for('work_plans') }}"{% if tab == 'plans' %} aria-current="page"{% endif %}>Plans <span class="count">{{ plans|length }}</span></a>
+      <a href="{{ url_for('work_plans', tab='tasks') }}"{% if tab == 'tasks' %} aria-current="page"{% endif %}>Tasks <span class="count">{{ counts.upcoming + counts.overdue }}</span></a>
+      <a href="{{ url_for('work_plans', tab='ideas') }}"{% if tab == 'ideas' %} aria-current="page"{% endif %}>Ideas <span class="count">{{ ideas|length if not idea_status else '' }}</span></a>
+    </nav>
+
+    {% if tab == 'plans' %}
+    <section aria-labelledby="plans-h">
+      <div class="wk-sec-head">
+        <h2 id="plans-h">Plans</h2>
+        <details class="wk-pop wk-pop-right"><summary class="btn btn-small"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> New plan</summary>
+          <form method="post" action="{{ url_for('work_plan_new') }}" class="wk-pop-body">
+            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="request_key" value="{{ form_key() }}">
+            <label>Title <input type="text" name="title" maxlength="160" required></label>
+            <label>Goal <textarea name="goal" rows="2"></textarea></label>
+            <label>Steps (one per line) <textarea name="steps" rows="4"></textarea></label>
+            <label>Target date (optional) <input type="date" name="target_date"></label>
+            <button class="btn btn-small" type="submit">Create plan</button>
+          </form>
+        </details>
+      </div>
+      {% set live = plans|rejectattr('status', 'equalto', 'archived')|list %}
+      {% if live %}
+      <ul class="wk-plan-list">
+        {% for p in live %}{% set done, total = plan_progress[p.id] %}
+        <li><a class="wk-plan" href="{{ url_for('work_plan', pid=p.id) }}">
+          <span class="wk-plan-top"><span class="wk-plan-title">{{ p.title }}</span><span class="pill {{ {'active': 'pill-ready', 'draft': 'pill-muted', 'completed': 'pill-ready'}[p.status] }}">{{ p.status|capitalize }}</span></span>
+          {% if p.goal %}<span class="wk-plan-goal">{{ p.goal[:160] }}</span>{% endif %}
+          <span class="wk-plan-meta">{% if total %}{{ done }} of {{ total }} task{{ "s" if total != 1 }} done{% else %}{{ p.steps|length }} step{{ "s" if p.steps|length != 1 }}, no tasks yet{% endif %}{% if p.target_date %} &middot; target {{ p.target_date }}{% endif %}</span>
+        </a></li>{% endfor %}
+      </ul>
+      {% else %}
+      <div class="wk-empty"><p><strong>No plans yet.</strong> Ask the assistant to draft one in <a href="{{ url_for('work_chat') }}">Chat</a>, develop a saved idea, or create one here.</p></div>
+      {% endif %}
+      {% set old = plans|selectattr('status', 'equalto', 'archived')|list %}
+      {% if old %}<details class="wk-archived"><summary>Archived plans ({{ old|length }})</summary><ul class="wk-plan-list">{% for p in old %}<li><a class="wk-plan" href="{{ url_for('work_plan', pid=p.id) }}"><span class="wk-plan-title">{{ p.title }}</span></a></li>{% endfor %}</ul></details>{% endif %}
+    </section>
+
+    {% elif tab == 'tasks' %}
+    <section aria-labelledby="tasks-h">
+      <div class="wk-sec-head">
+        <h2 id="tasks-h">Tasks</h2>
+        <nav class="wk-filters" aria-label="Show tasks">
+          {% for key, label in (('upcoming', 'Upcoming'), ('overdue', 'Overdue'), ('completed', 'Completed'), ('all', 'All')) %}
+          <a href="{{ url_for('work_plans', tab='tasks', filter=key) }}"{% if which == key %} aria-current="page"{% endif %}>{{ label }} <span class="count">{{ counts[key] }}</span></a>{% endfor %}
+        </nav>
+      </div>
+      <form method="post" action="{{ url_for('work_task_new') }}" class="wk-add-task">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="request_key" value="{{ form_key() }}">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <label class="sr-only" for="nt-title">New task</label>
+        <input id="nt-title" type="text" name="title" maxlength="160" placeholder="Add a task" required>
+        <label class="sr-only" for="nt-due">Due date (optional)</label><input id="nt-due" type="date" name="due_date">
+        <label class="sr-only" for="nt-plan">Plan (optional)</label>
+        <select id="nt-plan" name="plan_id"><option value="">No plan</option>{% for p in plans if p.status != 'archived' %}<option value="{{ p.id }}">{{ p.title }}</option>{% endfor %}</select>
+        <button class="btn btn-small" type="submit">Add</button>
+      </form>
+      {% if tasks %}
+      <ul class="wk-task-list">{% for t in tasks %}{{ wt.task_row(t) }}{% endfor %}</ul>
+      {% else %}
+      <div class="wk-empty"><p>{% if which == 'overdue' %}Nothing is overdue.{% elif which == 'completed' %}No completed tasks yet.{% else %}No tasks here. Add one above, or create tasks from a plan.{% endif %}</p></div>
+      {% endif %}
+    </section>
+
+    {% else %}
+    <section aria-labelledby="ideas-h">
+      <div class="wk-sec-head">
+        <h2 id="ideas-h">Saved ideas</h2>
+        <nav class="wk-filters" aria-label="Show ideas">
+          <a href="{{ url_for('work_plans', tab='ideas') }}"{% if not idea_status %} aria-current="page"{% endif %}>All</a>
+          {% for s in idea_statuses %}<a href="{{ url_for('work_plans', tab='ideas', status=s) }}"{% if idea_status == s %} aria-current="page"{% endif %}>{{ s|capitalize }}</a>{% endfor %}
+        </nav>
+      </div>
+      <form method="post" action="{{ url_for('work_idea_new') }}" class="wk-add-task">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="request_key" value="{{ form_key() }}">
+        <label class="sr-only" for="ni-title">New idea</label>
+        <input id="ni-title" type="text" name="title" maxlength="160" placeholder="Jot down an idea" required>
+        <button class="btn btn-small" type="submit">Save idea</button>
+      </form>
+      {% if ideas %}
+      <ul class="wk-idea-list">
+        {% for i in ideas %}
+        <li><a class="wk-plan" href="{{ url_for('work_idea', iid=i.id) }}">
+          <span class="wk-plan-top"><span class="wk-plan-title">{{ i.title }}</span><span class="pill {{ 'pill-ready' if i.status == 'planned' else 'pill-muted' }}">{{ i.status|capitalize }}</span></span>
+          {% if i.description %}<span class="wk-plan-goal">{{ i.description[:160] }}{% if i.description|length > 160 %}…{% endif %}</span>{% endif %}
+          <span class="wk-plan-meta">{% for tag in i.tags %}<span class="wk-tag">{{ tag }}</span>{% endfor %} Updated {{ i.updated_at[:10] }}</span>
+        </a></li>{% endfor %}
+      </ul>
+      {% else %}
+      <div class="wk-empty"><p>No ideas {% if idea_status %}marked {{ idea_status }} {% endif %}yet. In <a href="{{ url_for('work_chat') }}">Chat</a>, use &ldquo;Save as idea&rdquo; on a reply, or jot one down above.</p></div>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='workspace.js') }}" defer></script>{% endblock %}

@@ -29,6 +29,7 @@ import io
 import secrets
 import logging
 import re
+from urllib.parse import urlsplit
 from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any
@@ -54,7 +55,7 @@ from gambit.sales_import.values import us_decimals
 from gambit.web.owner_refs import saved_owner_refs
 from gambit.research import groq
 from gambit.spreadsheet import xlsx
-from gambit.web import auto_save, sales_flow, sheet_pick
+from gambit.web import auto_save, sales_flow, sheet_pick, upload_summary
 from gambit.web.source_routes import register_source_routes, strip_view, finish_replacement
 from gambit.web.check_view import CURRENCY_CHOICES, blockers, build_check_view, declared_units
 from gambit.web.cleaned_data import csv_bytes, sales_data, statement_data, xlsx_bytes
@@ -396,6 +397,7 @@ def register_financial_routes(
     chat_store: Callable[[], Any] | None = None, chat_limit: Callable[[], ChatRateLimit] | None = None,
     sales_store: Callable[[], Any] | None = None, balance: Any = None, pdf: Any = None, docs: Any = None,
     sources_store: Callable[[], Any] | None = None,
+    extra_owner_deletes: Callable[[], list[Callable[[str], Any]]] | None = None,
 ) -> None:
     """Add the /financials routes. Each is listed in PRIVATE_ENDPOINTS, so a signed-out request is
     redirected to sign-in before any handler (and any upload parsing) runs."""
@@ -552,6 +554,16 @@ def register_financial_routes(
             return disabled_page()
         return render_home(business=requested_business(request.args.get("business_id")))
 
+    @app.post("/workspace/just-added/dismiss", endpoint="upload_summary_dismiss")
+    def upload_summary_dismiss() -> Any:
+        """Hide the Overview's "Just added" list. Nothing is deleted: every file stays in Reports."""
+        if not auth_on():
+            return disabled_page()
+        require_same_origin()
+        check_csrf()
+        upload_summary.dismiss(session)
+        return redirect(url_for("workspace"))
+
     @app.get("/financials/template.csv", endpoint="financials_template")
     def financials_template() -> Any:
         if not auth_on():
@@ -577,7 +589,9 @@ def register_financial_routes(
         check_csrf()
         user = g.user
         return_to = request.form.get("return_to")
-        return_to = return_to if return_to in ("dashboard", "financials") else "dashboard"
+        # 2026-10-20: "overview" is the redesigned Add reports panel: saved files come back to the Overview with a "Just added"
+        # list (upload_summary) instead of opening each report; "dashboard" and "financials" keep their earlier behaviour.
+        return_to = return_to if return_to in ("dashboard", "financials", "overview") else "dashboard"
         business = requested_business(request.form.get("business_id"))  # untrusted: validated again here, before anything is read
         limits = upload_limit()
         limited = limits.check(user.id)  # before the file is read; refused files count too (D5)
@@ -817,7 +831,14 @@ def register_financial_routes(
             record, problem, status = intake(upload, None, index)
             if record is None:
                 return render_back(return_to, problem, status, business)
-            return try_save(record) or redirect(url_for("financial_check", upload_id=record.upload_id))
+            saved = try_save(record)
+            if return_to == "overview":
+                name = record.filename or "Your file"
+                if saved is not None:
+                    upload_summary.remember(session, user.id, saved=[{"name": name, "url": saved.headers["Location"]}])
+                    return redirect(url_for("workspace", _anchor="just-added"))
+                upload_summary.remember(session, user.id, held=[record.upload_id])
+            return saved or redirect(url_for("financial_check", upload_id=record.upload_id))
         for _ in files[1:]:
             limits.record(user.id)
         batch_id = secrets.token_urlsafe(9)
@@ -852,6 +873,12 @@ def register_financial_routes(
             return render_back(return_to, {"title": "None of these files could be used", "message": " ".join(
                 f"{r['name']}: {r['message']}" for r in refused)[:600]}, 400, business)
         session["batch_summary"] = {"id": batch_id, "owner": user.id, "files": refused, "saved": saved_reports}
+        if return_to == "overview":
+            upload_summary.remember(session, user.id, batch_id=batch_id,
+                                    saved=[{"name": r["name"], "url": r["report_url"]} for r in saved_reports],
+                                    held=[r.upload_id for r in held().batch(user.id, batch_id)],
+                                    refused=[{"name": r["name"], "title": r["title"], "message": r["message"]} for r in refused])
+            return redirect(url_for("workspace", _anchor="just-added"))
         if len(saved_reports) == 1 and not refused and not held().batch(user.id, batch_id):
             return redirect(saved_reports[0]["report_url"])
         return redirect(url_for("financial_batch", batch_id=batch_id))
@@ -993,8 +1020,43 @@ def register_financial_routes(
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
+    def saved_location(response: Any, upload_id: str) -> str | None:
+        """Where a check route's response sends the owner when it saved a report (a redirect anywhere but this check page)."""
+        if getattr(response, "status_code", 0) not in (301, 302, 303):
+            return None
+        location = response.headers.get("Location", "")
+        return None if urlsplit(location).path == url_for("financial_check", upload_id=upload_id) else location
+
+    def back_to_overview(upload_id: str, name: str, response: Any) -> Any:
+        """2026-10-20: a file from the Add reports panel that is now saved goes back to the Overview's "Just added" list."""
+        location = saved_location(response, upload_id)
+        if location is None or not upload_summary.in_flow(session, g.user.id, upload_id):
+            return response
+        upload_summary.mark_saved(session, g.user.id, upload_id, name, location)
+        return redirect(url_for("workspace", _anchor="just-added"))
+
     @app.post("/financials/check/<upload_id>/answers", endpoint="financial_check_answers")
     def financial_check_answers(upload_id: str) -> Any:
+        """The answers, then (2026-10-20, files from the Add reports panel only) one step instead of two: when the answers
+        leave nothing to ask, the file is saved by the same automatic-save rules an upload uses, so there is no separate
+        "analyse" press. Anything still open, a notice to read, or auto-save off: back to the check page as before."""
+        response = check_answers(upload_id)
+        user = g.get("user")
+        if user is None or not upload_summary.in_flow(session, user.id, upload_id) or saved_location(response, upload_id) is not None:
+            return response
+        if getattr(response, "status_code", 0) not in (302, 303) or auto is None or not auto_save.auto_on(environ()):
+            return response
+        record = held().get(user.id, upload_id)
+        if record is None or record.notice or record.replaces:
+            return response
+        try:
+            saved = auto.run(record)
+        except Exception:
+            log.warning("Saving after the answers failed; the check page is shown instead")
+            return response
+        return response if saved is None else back_to_overview(upload_id, record.filename or "Your file", saved)
+
+    def check_answers(upload_id: str) -> Any:
         if not auth_on():
             return disabled_page()
         require_same_origin()
@@ -1167,10 +1229,12 @@ def register_financial_routes(
             sources_store().delete_owner(owner)
         if chat_store is not None:
             chat_store().delete_owner(owner)
+        for delete in (extra_owner_deletes() if extra_owner_deletes is not None else []):   # 2026-10-20: the Workspace
+            delete(owner)
         for record in held().pending(owner):
             held().discard(owner, record.upload_id)
         session["dash_notice"] = (f"Your data was deleted: {removed} report{'s' if removed != 1 else ''} and uploads, their saved "
-                                  "cells and your conversations. Your account is still open; you can upload again or close it.")
+                                  "cells, your conversations and everything in your Workspace. Your account is still open; you can upload again or close it.")
         return redirect(url_for("workspace"))
 
     def source_business(kind, report_id):
@@ -1185,6 +1249,12 @@ def register_financial_routes(
         register_source_routes(app, auth_on=auth_on, disabled_page=disabled_page, check_csrf=check_csrf,
                                require_same_origin=require_same_origin, held=held, sources=sources_store,
                                auto_save=auto, deleters=source_deleters, set_notice=set_notice, business_for=source_business)
+
+    @app.context_processor
+    def upload_flow_context():
+        """2026-10-20: check pages say "Save and continue" for a file from the Add reports panel (its answers save it)."""
+        user = g.get("user")
+        return {"in_upload_flow": (lambda upload_id: user is not None and upload_summary.in_flow(session, user.id, upload_id))}
 
     @app.context_processor
     def report_source_context():
@@ -1230,7 +1300,7 @@ def register_financial_routes(
             response = save_pl(record)
         if record.replaces and auto is not None:
             return finish_replacement(record, response, sources=sources_store, auto_save=auto, deleters=source_deleters)
-        return response
+        return back_to_overview(upload_id, record.filename or "Your file", response)
 
     def sales_action(upload_id: str, action: str) -> Any:
         if not auth_on():
