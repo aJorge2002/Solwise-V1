@@ -231,3 +231,18 @@ def test_a_file_that_never_splits_a_side_counts_the_line_in_that_side_and_withho
     assert date.metrics["total_liabilities"].value == 100
     for name in ("current_liabilities", "non_current_liabilities", "working_capital", "current_ratio", "quick_ratio"):
         assert date.metrics[name].status == "missing" and "does not split" in date.metrics[name].reason
+
+
+def test_an_equity_name_under_liabilities_is_asked_about_not_counted_as_a_liability():
+    # 2026-10-19: the unsplit-side default never moves a line whose own name belongs to another part
+    text = csv("Balance Sheet (USD, whole dollars)\nAccount,30 Sep 2026\nASSETS\nCash,110\nLIABILITIES\nBank loan,100\n"
+               "Retained earnings,10\n")
+    s = read_statement(text)
+    assert "section:7" in {q.id for q in s.questions}
+
+
+def test_a_net_line_that_does_not_equal_its_lines_stays_a_line():
+    text = csv("Balance Sheet (USD, whole dollars)\nAccount,30 Sep 2026\nASSETS\nCurrent Assets\nCash,100\nDeposits,20\n"
+               "Net receivables,30\nTotal Current Assets,150\n")
+    s = read_statement(text)
+    assert line(s, 7).role == "detail" and not any(i.code == "NET_SUBTOTAL" for i in s.issues)

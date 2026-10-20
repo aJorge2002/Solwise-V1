@@ -73,7 +73,12 @@ SECTION_HEADINGS: dict[Category, frozenset[str]] = {
 }
 CONTAINER_HEADINGS = _keys("ordinary income/expense", "other income/expense", "profit and loss", "profit & loss",
                            "income statement", "statement of operations", "statement of profit or loss",
-                           "trading account")
+                           "trading account",
+                           # 2026-10-19 (owner's HarborPine P&L): a heading that only names the results below it ("OPERATING
+                           # RESULT" over operating profit, interest, profit before tax, tax and net profit) groups them;
+                           # each line is still read by its own name, and an unknown one is still asked about.
+                           "operating result", "operating results", "result", "results", "net result", "results summary",
+                           "summary", "profit summary", "bottom line", "profit and loss summary")
 
 _EXTRA_CATEGORIES: dict[str, Category | StatedMeasure] = {
     **dict.fromkeys(_keys("sales revenue", "turnover", "revenue from sales", "sales income", "gross product sales", "product sales",

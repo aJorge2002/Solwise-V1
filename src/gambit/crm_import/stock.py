@@ -24,22 +24,38 @@ SYNONYMS = {
     "sku": ("sku", "item code", "product code", "part number", "part no", "stock code", "item no"),
     "description": ("description", "product", "product name", "item name", "item description"),
     "bin": ("bin loc", "bin", "bin location", "location", "shelf"),
-    "on_hand": ("qty on hand", "on hand", "quantity on hand", "stock on hand", "qoh", "in stock", "units on hand", "current stock", "stock level"),
+    "on_hand": ("qty on hand", "on hand", "quantity on hand", "stock on hand", "qoh", "in stock", "units on hand", "current stock", "stock level",
+                "book on hand", "book quantity", "book qty", "system on hand", "system quantity"),
     "allocated": ("qty allocated", "allocated", "quantity allocated", "qty committed", "committed", "qty reserved", "reserved"),
     "cost": ("unit cost", "cost", "cost price", "average cost", "avg cost", "standard cost", "std cost"),
     "reorder": ("reorder pt", "reorder point", "reorder level", "re order level", "min stock", "minimum stock", "par level"),
-    "counted": ("last count", "last counted", "count date", "date counted", "last stocktake", "last stock take"),
+    "counted": ("last count", "last counted", "count date", "date counted", "last stocktake", "last stock take", "last count date"),
+    # 2026-10-19 (owner's HarborPine stock report): a physical count beside the book quantity, and the stated value of each line
+    "physical": ("physical count", "physical qty", "physical quantity", "counted qty", "counted quantity", "count qty", "counted units"),
+    "value": ("stock value", "book stock value", "inventory value", "extended value", "extended cost", "line value", "total value", "value"),
     "notes": ("notes", "note", "comments", "comment", "remarks"),
 }
 REQUIRED = ("sku", "on_hand")
 _STOCK_HINTS = ("cost", "reorder", "allocated", "bin", "counted")
-FIGURES = ("on_hand", "allocated", "cost", "reorder", "counted")
+FIGURES = ("on_hand", "allocated", "cost", "reorder", "counted", "physical", "value")
 STALE_AFTER_DAYS = 90
 MAX_LINES = 5000
 LIST_CAP = 25
 _COUNT_WORDS = re.compile(r"^(-?\d[\d,]*(?:\.\d+)?)\s*(?:units?|pcs?|pieces?|each|ea|items?)\.?$", re.IGNORECASE)
 _YEAR = re.compile(r"^(?:19|20)\d\d$")
 _TOTAL = re.compile(r"^(?:grand\s+)?total\b", re.IGNORECASE)
+_HEADING_DATE = re.compile(r"\s+(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}(?:\s+\d{4})?|as of .*|as at .*)$")
+_AS_OF = re.compile(r"\b(?:as of|as at|as on|stock at|inventory at)\s+([A-Za-z0-9 ,/.-]+?\d{4})", re.IGNORECASE)
+
+
+def heading_key(heading: str) -> str:
+    """A stock heading without what describes its unit or date: "Unit Cost ($)" -> "unit cost", "Reorder Point (Units)" ->
+    "reorder point", "Book On Hand Jun 30" -> "book on hand", "Physical Count Units" -> "physical count" (2026-10-19)."""
+    text = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", heading or "")
+    key = norm(text)
+    key = _HEADING_DATE.sub("", key).strip()
+    key = re.sub(r"\s+(?:units?|qty|pcs)$", "", key).strip() if key not in ("units on hand",) else key
+    return key
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +77,8 @@ class StockLine:
     counted: Day
     counted_year: int | None
     counted_raw: str
+    physical: Amount = Amount("unknown")     # 2026-10-19: a physical count beside the book quantity, when the file has one
+    value: Amount = Amount("unknown")        # the line's stated value, when the file states one (checked, never used in place of qty x cost)
 
 
 @dataclass(slots=True)
@@ -74,6 +92,7 @@ class StockResult:
     skipped: list[dict[str, Any]] = field(default_factory=list)   # rows that are not stock lines, with why
     total_row: dict[str, Any] | None = None
     header_row: int = 0                         # 1-based file row of the headings
+    report_date: date | None = None             # 2026-10-19: the date the report states it is as of ("Inventory as of Jun 30, 2026")
     options: StockOptions = StockOptions()
 
 
@@ -111,7 +130,7 @@ def _table(data: bytes):
     grid = read_rows(data)
     if grid is None:
         return None
-    found = find_header(grid, SYNONYMS, REQUIRED)
+    found = find_header(grid, SYNONYMS, REQUIRED, heading_key)
     if found is None:
         return None
     header, cols = found
@@ -156,6 +175,12 @@ def read_stock(data: bytes, options: StockOptions = StockOptions()) -> StockResu
     headings = grid.rows[header]
     result = StockResult(columns={f: headings[i] for f, i in cols.items() if f != "notes"}, options=options, header_row=header + 1)
     result.unread = [h for i, h in enumerate(headings) if h.strip() and (i not in cols.values() or i == cols.get("notes"))]
+    title = ", ".join(c.strip() for r in grid.rows[:header] for c in r if c.strip())
+    if (m := _AS_OF.search(title)) is not None:
+        stated = read_day(m.group(1).strip())
+        if stated.kind == "date":
+            result.report_date = stated.value
+            result.notes.append(f"The report says it is as of {stated.value.isoformat()}; count ages are measured from that date.")
     body = [(n, row) for n, row in enumerate(grid.rows[header + 1:], header + 2) if any(c.strip() for c in row)]
     if len(body) > MAX_LINES:
         return StockResult("rejected", f"The file has more than {MAX_LINES:,} rows.", options=options)
@@ -168,11 +193,13 @@ def read_stock(data: bytes, options: StockOptions = StockOptions()) -> StockResu
         sku = cell(row, "sku")
         has_figures = any(cell(row, f) for f in FIGURES)
         words = [c.strip() for c in row if c.strip()]
-        if not sku and any(_TOTAL.match(w) for w in words):
+        if (not sku and any(_TOTAL.match(w) for w in words)) or _TOTAL.match(sku):   # 2026-10-19: "TOTAL ..." written in the SKU column
             if result.total_row is None:
                 stated = read_quantity(cell(row, "on_hand"))
+                stated_value = read_amount(cell(row, "value"))
                 result.total_row = {"row": n, "stated": _qty(stated.value) if stated.kind == "number" and stated.value is not None else None,
-                                    "error": cell(row, "on_hand") if cell(row, "on_hand") and stated.kind != "number" else None}
+                                    "error": cell(row, "on_hand") if cell(row, "on_hand") and stated.kind != "number" else None,
+                                    "stated_value": _money(stated_value.value) if stated_value.kind == "number" and stated_value.value is not None else None}
             result.skipped.append({"row": n, "why": "the sheet's own total row (Solwise adds the lines itself)"})
             continue
         if not sku:
@@ -186,7 +213,8 @@ def read_stock(data: bytes, options: StockOptions = StockOptions()) -> StockResu
             result.notes.append(f"Row {n}: {on_hand.note}.")
         counted, year = _count_date(cell(row, "counted"), options.date_order)
         result.lines.append(StockLine(n, sku, cell(row, "description"), cell(row, "bin"), on_hand, read_quantity(cell(row, "allocated")),
-                                      read_amount(cell(row, "cost")), read_quantity(cell(row, "reorder")), counted, year, cell(row, "counted")))
+                                      read_amount(cell(row, "cost")), read_quantity(cell(row, "reorder")), counted, year, cell(row, "counted"),
+                                      read_quantity(cell(row, "physical")), read_amount(cell(row, "value"))))
     if not result.lines:
         return StockResult("rejected", "This looks like a stock report, but no row under the headings is a stock line (a SKU with a quantity or cost).",
                            options=options)
@@ -282,14 +310,46 @@ def analyze_stock(result: StockResult, today: date) -> dict[str, Any]:
                     over.append({**base, "on_hand": _qty(qty), "allocated": _qty(alloc), "short": _qty(alloc - qty)})
     left_out.sort(key=lambda x: x["row"])
 
-    counts = _counts(effective, result, today)
+    counts = _counts(effective, result, result.report_date or today)
     stated_total = _total_check(result, effective, flags)
+    # 2026-10-19: a physical count beside the book quantity (stated figures only: the book quantity stays the one valued) and each
+    # line's stated value checked against quantity x unit cost; never used in its place.
+    variances: list[dict[str, Any]] = []
+    not_counted: list[dict[str, Any]] = []
+    value_differs: list[dict[str, Any]] = []
+    if "physical" in result.columns:
+        for line in effective:
+            qty, physical = _num(line.on_hand), _num(line.physical)
+            if physical is None:
+                not_counted.append({"row": line.row, "sku": line.sku, "description": line.description})
+            elif qty is not None and physical != qty:
+                cost = _num(line.cost)
+                variances.append({"row": line.row, "sku": line.sku, "description": line.description, "book": _qty(qty), "counted": _qty(physical),
+                                  "difference": _qty(physical - qty), "value_at_cost": _money((physical - qty) * cost) if cost is not None else None})
+        for v in variances:
+            flag("count_differs", f"Row {v['row']}: \"{v['sku']}\" was counted at {v['counted']} but the book says {v['book']} ({v['difference']}).", [v["row"]])
+    stated_values = Decimal(0)
+    if "value" in result.columns:
+        for line in effective:
+            qty, cost, stated = _num(line.on_hand), _num(line.cost), _num(line.value)
+            if stated is not None:
+                stated_values += stated
+            if qty is not None and cost is not None and stated is not None and qty * cost != stated:
+                value_differs.append({"row": line.row, "sku": line.sku, "stated": _money(stated), "calculated": _money(qty * cost)})
+        for v in value_differs:
+            flag("value_differs", f"Row {v['row']}: \"{v['sku']}\" states a value of {v['stated']} but quantity x unit cost is {v['calculated']}.", [v["row"]])
+        if stated_total is not None and stated_total.get("stated_value") is not None:
+            stated_total["computed_value"] = _money(total)
+            if Decimal(stated_total["stated_value"]) != total:
+                flag("total_value_differs", f"Row {stated_total['row']}: the sheet's total value is {stated_total['stated_value']} but the lines "
+                     f"come to {_money(total)}.", [stated_total["row"]])
     analysis: dict[str, Any] = {
         "lines_read": len(result.lines), "value": {"total": _money(total), "lines_counted": counted_lines, "left_out": left_out},
         "units_on_hand": _qty(units), "below_reorder": below, "over_allocated": over, "negative": negative, "counts": counts,
         "repeats": {"identical": identical, "same_sku": same_sku}, "total_row": stated_total, "skipped_rows": list(result.skipped),
         "unknown": unknown, "unread": list(result.unread), "columns": dict(result.columns), "notes": list(result.notes), "flags": flags,
-        "list_cap": LIST_CAP,
+        "list_cap": LIST_CAP, "count_variances": variances, "not_counted": not_counted, "value_differs": value_differs,
+        "report_date": result.report_date.isoformat() if result.report_date else None,
     }
     # Each SKU with one known, non-negative unit cost, for joining to sales (a conflicting SKU or a blank cost is left out, never guessed).
     analysis["unit_costs"] = [
@@ -372,6 +432,23 @@ def _findings(a: dict[str, Any]) -> list[dict[str, str]]:
         add(f"{len(n)} line{'s were' if len(n) != 1 else ' was'} last counted more than {counts['stale_after_days']} days before {counts['as_of']}.",
             f"{_skus(n)} (row {n[0]['row']}: last counted {n[0]['last_count']}).", "Schedule a count for these lines.",
             "Counted long ago does not mean the quantity is wrong.")
+    if a.get("count_variances"):
+        n = a["count_variances"]
+        add(f"{len(n)} line{'s were' if len(n) != 1 else ' was'} counted at a different quantity from the book.",
+            "; ".join(f"{v['sku']}: counted {v['counted']}, book {v['book']} ({v['difference']})" for v in n[:3]) + ".",
+            "Find out why (a mistake in receiving, a sale not recorded, loss or damage) and adjust the book quantity.",
+            "The stock value above uses the book quantities, as the file does; it is not adjusted by Solwise.",
+            impact="At unit cost, the differences come to " + ", ".join(f"{v['sku']} {v['value_at_cost']}" for v in n[:3] if v["value_at_cost"]) + "."
+            if any(v["value_at_cost"] for v in n) else unknown_money)
+    if a.get("not_counted"):
+        n = a["not_counted"]
+        add(f"{len(n)} line{'s were' if len(n) != 1 else ' was'} not physically counted.", f"{_skus(n)} (no physical count in the file).",
+            "Count these at the next stocktake.", "Not counted means the book quantity is not verified, not that it is wrong.")
+    if a.get("value_differs"):
+        n = a["value_differs"]
+        add(f"{len(n)} line{'s state' if len(n) != 1 else ' states'} a value that is not quantity x unit cost.",
+            f"{n[0]['sku']} (row {n[0]['row']}): stated {n[0]['stated']}, calculated {n[0]['calculated']}.",
+            "Check the value formula or the unit cost in your stock system.", "Solwise values stock as quantity x unit cost; the stated value is not used.")
     if a["repeats"]["same_sku"]:
         n = a["repeats"]["same_sku"]
         add(f"{len(n)} SKU{'s are' if len(n) != 1 else ' is'} on more than one line with different figures.", f"{_skus(n)} (rows {', '.join(map(str, n[0]['rows']))}).",

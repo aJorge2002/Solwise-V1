@@ -40,6 +40,8 @@ _ACTUAL = re.compile(r"\b(?:whole|actual|full)\s+(?:dollars?|euros?|pounds?|unit
 _DECIMAL_COMMA = re.compile(r"decimal comma")
 _BALANCE_SHEET_TITLE = re.compile(r"balance sheet|financial position")
 _ARTIFACT = re.compile(r"page \d+ of \d+|simulated|fictional|report generated|generated on")
+_CHECK_ROW = re.compile(r"\b(?:balance|balancing|control) check\b|\bcheck must\b|\bmust (?:be|equal)? ?0\b|^check\b|^difference\b|^out of balance\b")
+_NET_SUBTOTAL = re.compile(r"^net (?!income|profit|loss|earnings)\w")
 _PAGE = re.compile(r"page \d+ of \d+")
 
 _LABEL_HEADERS = frozenset({"account", "description", "name", "account name", "line item", "details", "item"})
@@ -62,6 +64,14 @@ _HEADINGS: dict[str, tuple[str, str | None]] = {
     "equity": ("equity", "equity"),
     "shareholders equity": ("equity", "equity"),
     "owners equity": ("equity", "equity"),
+    # 2026-10-19 (owner's HarborPine balance sheets): more everyday names for the equity heading
+    "owner equity": ("equity", "equity"),
+    "members equity": ("equity", "equity"),
+    "member equity": ("equity", "equity"),
+    "partners equity": ("equity", "equity"),
+    "partners capital": ("equity", "equity"),
+    "shareholders funds": ("equity", "equity"),
+    "net assets": ("equity", "equity"),
     "stockholders equity": ("equity", "equity"),
     "capital and reserves": ("equity", "equity"),
 }
@@ -140,6 +150,36 @@ def _structural_sections(rows: tuple[tuple[str, ...], ...], start: int, label_co
             if keys.get(i) and not keys[i].startswith("total") and any(rows[i][j].strip() for j in date_cols):
                 found[i + 1] = "non_current_asset"
     return found
+
+
+def _net_subtotals(lines: list[Line], issues: list[Issue]) -> list[Line]:
+    """2026-10-19: "Net property and equipment" printed after its own lines (cost, less accumulated depreciation) is a subtotal of
+    them, not one more asset. A detail line whose name starts with "Net" becomes a checked subtotal only when, on every date, it
+    equals the sum of the two or more detail lines of its section directly above it; otherwise it stays a line."""
+    out = list(lines)
+    for index, item in enumerate(out):
+        if item.role != "detail" or not _NET_SUBTOTAL.match(_key(item.label)):
+            continue
+        group: list[Line] = []
+        for earlier in reversed(out[:index]):
+            if earlier.role != "detail" or earlier.section != item.section:
+                break
+            group.insert(0, earlier)
+        if len(group) < 2 or any(v.kind != "number" for v in item.values):
+            continue
+        sums = []
+        for k in range(len(item.values)):
+            values = [g.values[k] for g in group]
+            if any(v.kind not in ("number", "not_applicable") for v in values):
+                break
+            sums.append(sum((v.amount for v in values if v.kind == "number"), Decimal(0)))
+        else:
+            if all(s == v.amount for s, v in zip(sums, item.values)):
+                out[index] = Line(item.row, item.code, item.label, "total", None, item.values, f"group:{_key(item.label)}",
+                                  tuple(g.row for g in group), item.notes + ("Read as the subtotal of the lines above it.",), item.source_rows)
+                issues.append(Issue("NET_SUBTOTAL", "info", f'Row {item.row} "{item.label}" equals the lines above it on every date, so it is '
+                                    "read as their subtotal and not added again.", item.row))
+    return out
 
 
 def _clean(text: str) -> str:
@@ -444,6 +484,9 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
         if not label and not code:
             ignore(number, " ".join(_clean(c) for c in row if c.strip()), "note")
             continue
+        if _CHECK_ROW.search(label_key):   # 2026-10-19: the sheet's own check row ("BALANCE CHECK (MUST = 0)") is not an account
+            ignore(number, label, "the sheet's own check row, not an account")
+            continue
         if not has_amount and _ARTIFACT.search(label_key):
             if _PAGE.search(label_key):
                 page_breaks += 1
@@ -520,7 +563,8 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
                 line_section = "non_current_liability"
                 extra_notes = ("Classified as non-current from its label; the stated totals confirm or contradict this.",)
                 issues.append(Issue("SECTION_INFERRED", "info", f'Row {number} "{label}" was classified as non-current from its label.', number))
-            elif side in ("asset", "liability") and side not in split_sides:
+            elif side in ("asset", "liability") and side not in split_sides and _section_side(_name_section(label_key, None) or f"x_{side}") == side:
+                # (a line whose own name belongs to another part, such as "Retained earnings" under LIABILITIES, is asked about)
                 line_section = f"non_current_{side}"
                 unsplit.add(side)
                 plural = "assets" if side == "asset" else "liabilities"
@@ -540,6 +584,7 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
     # A side the file lists (it has lines) but never splits: its empty part is an artifact of Solwise's split, not a missing figure.
     listed_sides = {_section_side(item.section) for item in lines if item.role == "detail" and item.section and item.section != "equity"}
     unsplit_lists = tuple(sorted(s for s in listed_sides if s not in split_sides))
+    lines = _net_subtotals(lines, issues)
     if unsplit:
         issues.append(Issue("SIDE_NOT_SPLIT", "info", "The file does not split " + " or ".join("assets" if s == "asset" else "liabilities" for s in sorted(unsplit)) +
                             " into current and non-current, so working capital and the current and quick ratios are not worked out."))

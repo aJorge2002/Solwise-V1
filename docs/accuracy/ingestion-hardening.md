@@ -172,3 +172,25 @@ Run on 2026-10-19 in this checkout (Windows, Python 3.13.15, pypdf 6.20.1, no OC
 | Line endings | each edited file keeps its original style (checked against the V2 copy) |
 
 Not run: a real OCR engine on real scans (none installed), a live AI provider (kept out of tests by design), a browser pass of the new pages, and anything on the deployed server.
+
+## 11. Owner's HarborPine workbooks (2026-10-19, after the commit above)
+
+Five synthetic workbooks from the owner (`tests/fixtures/harborpine_owner/`, `tests/test_harborpine_owner_files.py`). Before: P&L, sales and
+stock stopped on a check page, and the balance sheet saved but **misread** (a "Net property and equipment" subtotal added on top of its
+lines, "OWNER EQUITY" not recognised so equity was filed under liabilities by the unsplit-side default, the "BALANCE CHECK" row read as an
+account). Fixes, each additive:
+- P&L: a heading that only names results ("OPERATING RESULT") groups the lines under it; a month-range column ("Jan-Jun 2026") beside
+  every one of its months is their checked total, not a seventh period.
+- Sales: explicit headings added (Net/Gross Product Sales, Product Refunds, Shipping Collected, Sales Tax Collected, Net Units); sheet
+  scoring applies the upload's recorded defaults; a "Partially Refunded" order status is only flagged when no line of the order has a
+  refund; repeated rows are counted once or each according to the workbook's own monthly summary when one sheet states it.
+- Stock: headings with units or dates ("Book On Hand Jun 30", "Unit Cost ($)"); a TOTAL row in the SKU column; physical count
+  variances and stated line values (checked, never used in place of quantity x cost); count ages measured from the report's own date.
+- Balance: more equity heading names; "Net ..." subtotals proved by their lines; sheet check rows ignored; the unsplit-side default
+  never moves a line whose own name belongs to another part (it is asked about instead).
+
+Result: all five save with no input. P&L: 6 months, 30 printed totals reconcile (June net revenue 10,289.05, net profit -120.68).
+Sales: net 45,832.60 and each month equal to the Monthly Summary sheet. Stock: 23,416.00 and 985 units equal the total row. Balance:
+7 month-ends balance (30 Jun: 58,604.26 = 12,173.52 + 46,430.74). Cash flow: 6 months add up, each ending on the balance sheet's cash.
+Full suite after these fixes: 5,432 passed, 1 skipped.
+

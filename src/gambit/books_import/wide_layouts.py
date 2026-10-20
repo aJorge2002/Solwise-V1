@@ -246,6 +246,21 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
             kinds[c] = "total"
             draft.aggregate_columns[c] = tuple(months[(candidates[0], month)][0] for month in range(first, first + 3))
 
+    # 2026-10-19 (owner's HarborPine P&L): a column headed with a range of months ("Jan-Jun 2026") beside a column for every one
+    # of those months is their total: checked against them, never a seventh period overlapping the six.
+    for c, kind in list(kinds.items()):
+        parsed = parse_period(header_cells[c], options.date_order) if kind == "period" else None
+        if not parsed or parsed.kind != "exact" or parsed.start.day != 1 or (parsed.start.year, parsed.start.month) == (parsed.end.year, parsed.end.month):
+            continue
+        covered, (y, m) = [], (parsed.start.year, parsed.start.month)
+        while (y, m) <= (parsed.end.year, parsed.end.month):
+            covered.append((y, m))
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        if parsed.end.day == calendar.monthrange(parsed.end.year, parsed.end.month)[1] and all(
+                len([col for col in months.get(month, []) if col != c]) == 1 for month in covered):
+            kinds[c] = "total"
+            draft.aggregate_columns[c] = tuple(months[month][0] for month in covered)
+
     period_cols = [c for c, k in kinds.items() if k == "period"]
     total_cols = [c for c, k in kinds.items() if k in ("total", "single")]
     first_amount = min(period_cols + total_cols)

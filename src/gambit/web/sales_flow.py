@@ -502,6 +502,7 @@ class SalesFlow:
             base = replace(options, columns=MappingProxyType(dict(s.columns)), header_row=s.header_row or 1,
                            skip_rows=s.skip_rows, date_order=options.date_order or s.date_order)
         chosen, assumed = apply_defaults(record.data, base, self.result(record, base))
+        chosen, assumed = self._copies_from_workbook(record, chosen, assumed)
         final = self.result(record, chosen)
         ready = final.status is ImportStatus.READY
         if not ready and not final.lines:
@@ -536,6 +537,36 @@ class SalesFlow:
         updated = self.held().update_fields(g.user.id, record.upload_id, sales_options=chosen, matching_source=source,
                                             assumptions=tuple(merged.values()), rivals=rivals) or record
         return AutoRead(ready, updated, doubt)
+
+    def _copies_from_workbook(self, record: Any, chosen: SalesOptions, assumed: tuple) -> tuple[SalesOptions, tuple]:
+        """2026-10-19: a defaulted "repeated rows" choice is settled by a monthly summary sheet in the same workbook when exactly
+        one choice reproduces its net sales in every month (sales_import.summary_check). Otherwise the default stands."""
+        default = next((a for a in assumed if a.id == "exact_copies"), None)
+        if default is None or record.workbook is None or len(record.sheets) < 2:
+            return chosen, assumed
+        from gambit.sales_import.summary_check import copies_from_summary
+        from gambit.spreadsheet import xlsx
+        summaries = []
+        for index, (name, _hidden) in enumerate(record.sheets):
+            if index == record.sheet_index:
+                continue
+            try:
+                summaries.append((name, xlsx.sheet_to_csv(record.workbook, index)))
+            except xlsx.XlsxError:
+                continue
+        result = self.result(record, chosen)
+        amount_column = next((i for i, f in result.columns.items() if f is Field.AMOUNT), None)
+        grid = self.grid(record)
+        heading = ""
+        if amount_column is not None and grid is not None and result.header_row and result.header_row <= len(grid.rows):
+            row = grid.rows[result.header_row - 1]
+            heading = row[amount_column] if amount_column < len(row) else ""
+        found = copies_from_summary(record.data, chosen, heading, summaries)
+        if found is None:
+            return chosen, assumed
+        value, evidence = found
+        settled = replace(default, value=value, evidence=evidence, confirm=False)
+        return replace(chosen, exact_copies=value), tuple(settled if a.id == "exact_copies" else a for a in assumed)
 
     def _ai_suggestion(self, record: Any, grid: Grid) -> Suggestion | None:
         key = groq.api_key_from(self.environ())

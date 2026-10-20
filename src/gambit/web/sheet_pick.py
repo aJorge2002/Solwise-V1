@@ -81,6 +81,13 @@ def score_sheet(data: bytes, today: date) -> SheetScore:
             return scored
     if found.kind == "sales":
         result = import_sales(data, SalesOptions(today=today))
+        if not result.lines and result.status is not ImportStatus.READY:
+            # 2026-10-19 (owner's HarborPine sales workbook): read with the same recorded defaults the upload uses (detail vs
+            # summary, repeated rows, date order), so an order-line sheet that only "asks" a defaultable question is scored by
+            # its real lines instead of losing to a summary sheet beside it.
+            from gambit.sales_import.defaults import apply_defaults
+            chosen, _assumed = apply_defaults(data, SalesOptions(today=today), result)
+            result = import_sales(data, chosen)
         if result.lines or result.status is ImportStatus.READY:
             return SheetScore("sales", result.status is ImportStatus.READY, result.counts.rows_read)
     if found.refusal:

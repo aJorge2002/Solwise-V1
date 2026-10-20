@@ -284,6 +284,10 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     held_refund_rows, blank_refund_rows, refund_plus_rows, refund_minus_rows = [], [], [], []
     refund_too_big_rows, refund_status_rows, partial_refund_rows = [], [], []
     refunds_by_order: dict[tuple[str, Decimal], list[int]] = {}
+    # 2026-10-19 (owner's HarborPine export): "Partially Refunded" is the order's status, repeated on every line of the order;
+    # a $0 refund line is only suspicious when no line of that order carries a refund.
+    partial_zero_by_order: dict[str, list[int]] = {}
+    orders_with_refund: set[str] = set()
     european = False
     # 2026-10-17: a generic amount heading (Price, Amount, Total) beside a Shipping column does not say whether the amount
     # includes tax and shipping. Until the owner says, the amount stays the recorded total and is never called net sales.
@@ -392,7 +396,12 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
                 elif stated.value < 0:
                     refund_minus_rows.append(number)
                 refund_given = abs(stated.value)
-            if (status in _REFUND or is_partial_refund) and refund_given == 0:
+            order_id = _cell(row, columns, Field.ORDER_ID)
+            if refund_given and order_id:
+                orders_with_refund.add(order_id)
+            if is_partial_refund and refund_given == 0 and order_id:
+                partial_zero_by_order.setdefault(order_id, []).append(number)
+            elif (status in _REFUND or is_partial_refund) and refund_given == 0:
                 refund_status_rows.append(number)
             if refund_given and refund_basis is None:
                 held_refund_rows.append(number)
@@ -605,6 +614,8 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     if refund_too_big_rows:
         checks.append(Check("refund_within_sale", False, f"{len(refund_too_big_rows)} rows give back more than the "
                             "sale on the same row.", show(refund_too_big_rows)))
+    refund_status_rows = sorted(refund_status_rows + [n for order, rows in partial_zero_by_order.items()
+                                                      if order not in orders_with_refund for n in rows])
     if refund_status_rows:
         checks.append(Check("refund_status_has_amount", False, f"{len(refund_status_rows)} rows say refunded but have "
                             "a refund amount of 0.", show(refund_status_rows)))
