@@ -161,6 +161,19 @@ Anything saved on the PC after its final backup would be lost, so the PC app sto
 - **Watch it (optional):** a free uptime checker (for example UptimeRobot) on `https://solwise.org/healthz` emails you if it stops answering.
 - **Bigger plan:** Lightsail -> the instance -> **Snapshots** -> create one -> **Create new instance** from it on the 2 GB plan.
 
+## Beta access code and the Supabase waitlist (2026-10-20)
+New accounts must enter one shared code at their first sign-in; without it they join the waitlist and see nothing private.
+Accounts made before the release keep signing in as before (the gate's start is fixed the first time it runs, in `access.db`).
+
+1. **Supabase table (once).** Supabase dashboard -> *SQL Editor* -> *New query*: paste `deploy/supabase_waitlist.sql`, **Run**.
+   Read the list any time in *Table Editor -> waitlist* (`source` says landing page, sign-up, or local copy).
+2. **The code.** In the server's `.env`: `GAMBIT_ACCESS_CODE=solwise_beta` (any text; case and spaces are ignored). Then
+   `cd /opt/solwise/deploy && sudo docker compose up -d`. To retire a leaked code, change it and run that line again;
+   accounts already let in stay in. Empty means nobody new gets in.
+3. **Copy the old list (once).** The landing page's earlier sign-ups are in the server's `waitlist.db`:
+   `sudo docker compose exec app python -m gambit.waitlist_sync`. It prints how many were sent; safe to repeat.
+   The app always keeps its own copy too, and logs "The Supabase waitlist could not be reached" if a send fails; run the same line afterwards.
+
 ## Connected calendars: Google Calendar and Calendly (optional, 2026-10-20)
 Off until all of its settings exist. Each provider needs an OAuth app you own; owners then press **Connect** in Workspace > Calendar > Connected calendars.
 

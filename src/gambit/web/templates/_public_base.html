@@ -32,7 +32,7 @@
             <button type="button" data-theme-choice="dark" aria-pressed="false" aria-label="Dark theme"><svg class="icon"><use href="#i-moon"/></svg></button>
           </div>
           {% if auth_on and not nav_user %}<a class="pub-signin" href="{{ url_for('login') }}"{% if page == 'account' %} aria-current="page"{% endif %}>Sign in</a>
-          {% else %}<a class="pub-signin" href="{{ url_for('workspace') }}">{{ 'Workspace' if nav_user else 'Open workspace' }}</a>{% endif %}
+          {% elif not access_locked %}<a class="pub-signin" href="{{ url_for('workspace') }}">{{ 'Workspace' if nav_user else 'Open workspace' }}</a>{% endif %}
           {% if page != 'account' %}<a class="btn btn-small pub-cta" href="{{ url_for('workspace') }}">Upload your statement</a>{% endif %}
         </div>
       </div>

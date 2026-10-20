@@ -5,7 +5,7 @@
 <section class="auth" aria-labelledby="signup-title">
   <div class="auth-card">
     <h1 id="signup-title" class="auth-title">Create an account</h1>
-    <p class="auth-lead">You'll confirm your email before you sign in.</p>
+    <p class="auth-lead">You'll confirm your email before you sign in.{% if access_gate %} Solwise is in a private beta: the first time you sign in, enter the access code from your invite email. No code? You'll join the waitlist.{% endif %}</p>
 
     {% if error %}
     <div class="alert alert-error" role="alert" id="signup-error">

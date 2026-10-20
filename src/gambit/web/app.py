@@ -33,6 +33,7 @@ from flask import Flask, abort, g, make_response, redirect, render_template, req
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from gambit.auth import access
 from gambit.auth import client as auth_client
 from gambit.auth import security as auth_security
 from gambit.auth.config import auth_enabled, load_auth_config
@@ -135,6 +136,8 @@ PRIVATE_ENDPOINTS = frozenset({
     *WORKSPACE_ENDPOINTS,   # 2026-10-20: the Workspace (chat, plans, calendar), all private and owner-scoped
     *CALENDAR_ENDPOINTS,    # 2026-10-20: connected calendars (Google Calendar, Calendly)
 })
+# 2026-10-20 (owner): with the beta access code on, these need an account that has entered the code (or is older than the gate).
+ACCESS_GATED_ENDPOINTS = PRIVATE_ENDPOINTS | {"deep_research_home", "deep_research_start", "deep_research_report"}
 # A POST-only route returns to its page after sign-in.
 _RETURN_AFTER_LOGIN = {
     "source_change": "/workspace", "source_check": "/workspace", "account_delete_data": "/account",
@@ -235,6 +238,10 @@ class _State:
         self.auth_client_factory: Callable[[Any], Any] | None = None
         self.sessions: Any = None
         self.login_throttle: Any = None
+        # Beta access code (2026-10-20): on with GAMBIT_ACCESS_CODE, and always in production with accounts on.
+        self.access_code: str = ""
+        self.access_store: Any = None  # access.AccessStore when the gate is on, else None
+        self.access_throttle: Any = None
         # Deep Research: owner-scoped reports beside the database; one run at a time.
         self.deep_research_dir: Any = None
         self.deep_research_lock = threading.Lock()
@@ -358,6 +365,16 @@ def create_app(
     else:
         state.sessions = SQLiteSessionStore(sessions_db_path) if state.auth_config else SessionStore()
     state.login_throttle = auth_security.LoginThrottle()
+    # Beta access code (2026-10-20, owner): one code sent to testers by email. In production the gate is always on with
+    # accounts on, so a missing setting lets nobody new in (they join the waitlist) rather than opening sign-up.
+    state.access_code = str(deploy_env.get(access.CODE_ENV_VAR) or "").strip()
+    if state.auth_config is not None and (state.access_code or production):
+        state.access_store = access.AccessStore(live_path.with_name("access.db"))
+        state.access_store.started_at()  # fixed now, so accounts from before the gate keep signing in as before
+        state.access_throttle = auth_security.LoginThrottle(max_attempts=5, window_seconds=3600)
+        if not state.access_code:
+            log.warning("%s is not set: new accounts cannot enter a code and can only join the waitlist.",
+                        access.CODE_ENV_VAR)
     # The client factory builds a stateless AuthClient from the config; tests inject a fake.
     state.auth_client_factory = auth_client_factory or (lambda cfg: auth_client.AuthClient(cfg))
 
@@ -459,15 +476,36 @@ def create_app(
     @app.before_request
     def require_sign_in() -> Any:
         """With accounts on, a private endpoint needs a user confirmed with Supabase on this request,
-        checked before the route runs, so a signed-out request never reaches a search, fetch or model."""
-        if not state.auth_on or request.endpoint not in PRIVATE_ENDPOINTS:
+        checked before the route runs, so a signed-out request never reaches a search, fetch or model.
+        With the access code on, a signed-in account that has not entered it goes to the code page instead."""
+        if not state.auth_on or request.endpoint not in ACCESS_GATED_ENDPOINTS:
             return None
-        g.user = current_user()
-        if g.user is None:
-            back = (request.full_path.rstrip("?") if request.method == "GET"
-                    else _RETURN_AFTER_LOGIN.get(request.endpoint, request.path))
-            return redirect(url_for("login", next=back))
+        back = (request.full_path.rstrip("?") if request.method == "GET"
+                else _RETURN_AFTER_LOGIN.get(request.endpoint, request.path))
+        user = current_user()
+        if request.endpoint in PRIVATE_ENDPOINTS:
+            g.user = user
+            if user is None:
+                return redirect(url_for("login", next=back))
+        if user is not None and not let_in(user):
+            return _no_store(make_response(redirect(url_for("access_page", next=back))))
         return None
+
+    def let_in(user: Any) -> bool:
+        """Whether this account may see private pages: always without the gate; with it, once the code was entered, or
+        when the account (or this sign-in) is older than the gate."""
+        store = state.access_store
+        if store is None or store.is_unlocked(user.id):
+            return True
+        started = store.started_at()
+        if user.created_at is not None and user.created_at < started:
+            store.unlock(user.id, "existing account")
+            return True
+        stored = _current_session()
+        if stored is not None and stored.user_id == user.id and stored.created_at < started:
+            store.unlock(user.id, "existing sign-in")
+            return True
+        return False
 
     def _csp_nonce() -> str:
         """One random value per response; only inline scripts carrying it may run (2026-10-15 security review)."""
@@ -1037,7 +1075,18 @@ def create_app(
         if not waitlist.allow(request.remote_addr or "unknown"):
             return redirect(url_for("home", waitlist="later", _anchor="waitlist"))
         waitlist.add(email)
+        send_to_supabase_waitlist(email, "landing")
         return redirect(url_for("home", waitlist="joined", _anchor="waitlist"))
+
+    def send_to_supabase_waitlist(email: str, source: str, user_id: str | None = None) -> None:
+        """2026-10-20 (owner): the waitlist lives in Supabase. The local copy (waitlist.db) is always written first, so a
+        Supabase failure loses nobody; ``python -m gambit.waitlist_sync`` sends the local copy later."""
+        if not state.auth_on:
+            return
+        try:
+            _auth_client().join_waitlist(email, source, user_id)
+        except auth_client.AuthError as error:
+            log.warning("The Supabase waitlist could not be reached (%s); the address is kept in waitlist.db", error.code)
 
     @app.get("/workspace", endpoint="workspace")  # named function: ``workspace`` is the finance module here
     def workspace_home() -> Any:
@@ -1325,7 +1374,7 @@ def create_app(
         # 2026-10-20: the Add reports panel warns that a new upload replaces a file still waiting for an answer (held_uploads)
         waiting = len(state.held_uploads.pending(stored.user_id)) if user is not None else 0
         # Signed-in visitors see the info pages (files, about, privacy) inside the app, with the sidebar and a way home.
-        return {"auth_on": state.auth_on, "nav_user": user, "csrf_token": _ensure_csrf() if user is not None else session.get("csrf", ""),
+        return {"auth_on": state.auth_on, "access_gate": state.access_store is not None, "nav_user": user, "csrf_token": _ensure_csrf() if user is not None else session.get("csrf", ""),
                 "layout_template": "base.html" if user is not None else "_public_base.html", "add_waiting": waiting,
                 "last_business_name": (lambda: last_business_name(stored.user_id)) if user is not None else (lambda: "")}
 
@@ -1551,6 +1600,8 @@ def create_app(
                 return redirect(url_for("check_email", email=email))
             return again(error.message, 503 if error.retryable else 400)
         state.login_throttle.reset(throttle_key)
+        if state.access_store is not None:
+            let_in(user)  # an account made before the gate is let in now, while Supabase's account date is at hand
         # New server-side session; rotate the id to defeat session fixation.
         try:
             sid = state.sessions.create(user)
@@ -1563,6 +1614,75 @@ def create_app(
         session["csrf"] = auth_security.new_csrf_token()
         session.permanent = True  # the cookie lasts as long as the session may (PERMANENT_SESSION_LIFETIME)
         return _no_store(make_response(redirect(nxt)))
+
+    # ---------------------------------------------------------------- 2026-10-20: the beta access code
+
+    def _access_user(next_path: str) -> tuple[Any, Any]:
+        """(user, None) for a signed-in account while the gate is on; otherwise (None, response)."""
+        if state.access_store is None:
+            return None, _auth_disabled_page()
+        user = current_user()
+        if user is None:
+            return None, redirect(url_for("login", next=next_path))
+        return user, None
+
+    def _render_access(user: Any, nxt: str, error: str | None = None, status: int = 200) -> Any:
+        return _no_store(make_response(render_template("access.html", page="account", access_locked=True, user=user, next=nxt,
+                                                       error=error), status))
+
+    @app.get("/access", endpoint="access_page")
+    def access_page() -> Any:
+        """Asks a new account for the access code, or offers the waitlist."""
+        user, response = _access_user("/access")
+        if response is not None:
+            return response
+        nxt = auth_security.safe_redirect(request.args.get("next"), default="/workspace")
+        if let_in(user):
+            return _no_store(make_response(redirect(nxt)))
+        _ensure_csrf()
+        return _render_access(user, nxt)
+
+    @app.post("/access", endpoint="access_submit")
+    def access_submit() -> Any:
+        user, response = _access_user("/access")
+        if response is not None:
+            return response
+        _require_same_origin()
+        _check_csrf_or_403()
+        nxt = auth_security.safe_redirect(request.form.get("next"), default="/workspace")
+        key = "access:" + user.id
+        if state.access_throttle.blocked(key):
+            return _render_access(user, nxt, "Too many tries. Wait an hour, or join the waitlist below.", 429)
+        if not access.code_matches(request.form.get("code"), state.access_code):
+            state.access_throttle.record(key)
+            return _render_access(user, nxt, "That code does not match. Check your invite email and try again.", 400)
+        state.access_throttle.reset(key)
+        state.access_store.unlock(user.id, "code")
+        return _no_store(make_response(redirect(nxt)))
+
+    @app.post("/access/waitlist", endpoint="access_waitlist_join")
+    def access_waitlist_join() -> Any:
+        """'I don't have a code': this account's email joins the waitlist (Supabase, plus the local copy)."""
+        user, response = _access_user("/access")
+        if response is not None:
+            return response
+        _require_same_origin()
+        _check_csrf_or_403()
+        email = clean_email(user.email)
+        if email is not None:
+            waitlist.add(email)
+            send_to_supabase_waitlist(email, "signup", user.id)
+        return _no_store(make_response(redirect(url_for("access_waitlist"))))
+
+    @app.get("/access/waitlist", endpoint="access_waitlist")
+    def access_waitlist() -> Any:
+        user, response = _access_user("/access/waitlist")
+        if response is not None:
+            return response
+        if let_in(user):
+            return _no_store(make_response(redirect(url_for("workspace"))))
+        _ensure_csrf()
+        return _no_store(make_response(render_template("access_waitlist.html", page="account", access_locked=True, user=user)))
 
     @app.post("/logout")
     def logout() -> Any:

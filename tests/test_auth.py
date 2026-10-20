@@ -46,6 +46,8 @@ class FakeAuthClient:
         self.recovered: list[str] = []
         self.updated: list[tuple[str, str]] = []
         self.resend_error = self.recover_error = self.update_error = None
+        self.waitlisted: list[tuple[str, str, str | None]] = []  # 2026-10-20: (email, source, user_id) sent to Supabase
+        self.waitlist_error = None
 
     def _issue(self, email: str) -> AuthTokens:
         self._n += 1
@@ -116,6 +118,12 @@ class FakeAuthClient:
         if self.update_error:
             raise self.update_error
         self.updated.append((access_token, password))
+
+    def join_waitlist(self, email, source, user_id=None):
+        self.calls.append("join_waitlist")
+        if self.waitlist_error:
+            raise self.waitlist_error
+        self.waitlisted.append((email, source, user_id))
 
     # test helpers
     def confirm(self, email):

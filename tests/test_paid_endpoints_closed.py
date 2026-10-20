@@ -32,6 +32,8 @@ PUBLIC_POST_ENDPOINTS = {
     "forgot_password_submit": "M5.3: Supabase Auth only (password-reset email); throttled; no AI provider",
     "reset_password_submit": "M5.3: Supabase Auth only (set a new password with the link's token); no AI provider",
     "waitlist_join": "2026-10-12: stores an email address only; CSRF, spam trap, 5 per visitor an hour; no AI provider",
+    "access_submit": "2026-10-20: signed-in only (checked in the route); compares the access code, 5 tries an hour; no AI provider",
+    "access_waitlist_join": "2026-10-20: signed-in only (checked in the route); the account's own email to the waitlist; no AI provider",
 }
 # Self-gated inside the route (not in PRIVATE_ENDPOINTS) because the signed-out answer differs:
 SELF_GATED_POST_ENDPOINTS = {"deep_research_start": "refuses when accounts are off, redirects to sign-in when signed out"}
