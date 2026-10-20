@@ -42,9 +42,10 @@ def test_three_statements_in_one_pdf_become_three_reports(env):
     response = upload(env, client, pdf)
     assert "/financials/batch/" in response.headers["Location"]
     page = text(client.get(response.headers["Location"]))
-    links = re.findall(r'href="(/financials/(?:balance|documents|check)/[^"]+)"', page)
+    links = re.findall(r'href="(/financials/(?:reports|balance|documents|check)/[^"]+)"', page)
     assert any("/financials/balance/" in l for l in links) and any("/financials/documents/" in l for l in links)
-    assert any("/financials/check/" in l for l in links)    # the P&L asks its own questions (fiscal year end, a dash)
+    assert any("/financials/reports/" in l for l in links)  # 2026-10-19: the title and the P&L's totals settle year end, dash, signs
+    assert not any("/financials/check/" in l for l in links)
     assert [r["kind"] for r in DocumentStore().list_reports("id-alice@test.co")] == ["cashflow"]
     assert env.pdf_model.calls == []
 
@@ -68,7 +69,17 @@ def test_a_mixed_pdf_reads_the_text_page_and_says_the_scanned_page_was_not_read(
     client = env.signed_in("alice@test.co")
     response = upload(env, client, (FIXTURES / "mixed_text_and_scan.pdf").read_bytes(), "mixed.pdf")
     location = response.headers["Location"]
-    assert "/financials/check/" in location        # the P&L still has its own questions
+    assert "/financials/reports/" in location      # 2026-10-19: the P&L's own totals settle its questions, so it saves
+    page = text(client.get(location))
+    assert "Pages not read" in page and "Page 2: it is a scanned image" in page
+
+
+def test_a_mixed_pdf_whose_pl_still_has_a_question_names_the_unread_page_on_the_check_page(env):
+    client = env.signed_in("alice@test.co")
+    rows = [r if r[0] != "Total operating expenses" else ("Total operating expenses", "(210,000)", "(209,000)") for r in PL_ROWS]
+    pdf = build_pdf([Page(cells_for(rows)), Page(image=(FIXTURES / "scan_page.jpg").read_bytes())])
+    location = upload(env, client, pdf, "mixed.pdf").headers["Location"]
+    assert "/financials/check/" in location        # the total does not prove the dash, so it is asked
     page = text(client.get(location))
     assert "Not read, so not in this report:" in page and "Page 2: it is a scanned image" in page
 

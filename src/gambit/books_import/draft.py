@@ -121,6 +121,8 @@ class Draft:
     date_order_pending: bool = False
     # the one period (start, end, title text) the statement's title states, month-aligned and unique; used for hints only
     title_period: tuple[date, date, str] | None = None
+    # the month a title's "For the years ended 31 December" closes every year in; dates "FY 2024" columns when not answered
+    title_year_end: int | None = None
     # result rows Solwise does not calculate (EBITDA, EBIT): kept only as evidence for the lines above them
     result_rows: list[tuple[int, str, dict[str, object]]] = field(default_factory=list)
     next_order: int = 0

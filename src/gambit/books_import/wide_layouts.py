@@ -54,6 +54,7 @@ from gambit.books_import.values import (
     parse_amount_cell,
     parse_date,
     parse_period,
+    title_year_end,
     unit_signal,
 )
 
@@ -365,6 +366,10 @@ def read_accounts_by_period(grid: Grid, options: ImportOptions, limits) -> Draft
     if len(titles) == 1:
         (t_start, t_end), t_text = next(iter(titles.items()))
         draft.title_period = (t_start, t_end, t_text)
+    # "For the years ended 31 December" names the month every "FY 2024" column ends in (live-test samples 02/07, 2026-10-19)
+    year_ends = {m for m in (title_year_end(t) for t, _ref in preamble) if m}
+    if len(year_ends) == 1:
+        draft.title_year_end = year_ends.pop()
 
     # one period reference per amount column
     for c in period_cols:

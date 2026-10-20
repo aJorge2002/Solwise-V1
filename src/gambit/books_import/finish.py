@@ -17,6 +17,7 @@ Order of work (each step only uses what the earlier steps settled):
 
 from __future__ import annotations
 
+import calendar
 import csv
 import decimal
 import io
@@ -100,6 +101,7 @@ class _Finisher:
         self.lines: list[DraftLine] = list(draft.lines)
         self.totals: list[DraftTotal] = list(draft.totals)
         self.dash_seen = False
+        self.dash_zero = options.dash_is_zero   # the owner's answer, or True when a stated total proves it (dashes())
         self.not_available = 0
         self.kept_duplicates: set[int] = set()   # repeated rows a printed total proves are real lines (see evidence)
 
@@ -127,7 +129,7 @@ class _Finisher:
             return cell.value, "explicit_zero" if cell.value == 0 else "present"
         if cell.kind == "dash":
             self.dash_seen = True
-            if self.o.dash_is_zero is True:
+            if self.dash_zero is True:
                 return Decimal(0), "explicit_zero"
             return None, "blank"
         return None, "blank"
@@ -150,6 +152,7 @@ class _Finisher:
     def periods(self) -> None:
         calendar_refs = []
         fiscal_refs = []
+        title_dated: list[str] = []
         unresolved: dict[str, list] = {}
         if self.d.date_order_pending and not self.o.date_order:
             self.questions.append(Clarification(
@@ -190,10 +193,18 @@ class _Finisher:
             elif (year := fiscal_year(ref.label)) is not None:
                 if self.o.fiscal_year_end:  # one answer dates every "FY 2024" column (owner, 2026-10-12)
                     ref.resolved, ref.source = _fiscal_dates(year, self.o.fiscal_year_end), "fiscal_year_end"
+                elif self.d.title_year_end:  # the title says so: "For the years ended 31 December" (2026-10-19)
+                    ref.resolved, ref.source = _fiscal_dates(year, self.d.title_year_end), "preamble"
+                    title_dated.append(ref.label)
                 else:
                     fiscal_refs.append(ref)
             else:
                 unresolved.setdefault(ref.label_key, []).append((ref, parse.reason))
+        if title_dated:
+            self.issues.append(make_issue(
+                "FISCAL_YEAR_END_FROM_TITLE",
+                f"The title says the years end in {calendar.month_name[self.d.title_year_end]}, so "
+                + ", ".join(dict.fromkeys(title_dated)) + " each end on the last day of that month."))
         if calendar_refs:
             labels = list(dict.fromkeys(ref.label for ref in calendar_refs))
             self.questions.append(Clarification(
@@ -716,6 +727,34 @@ class _Finisher:
 
     # ------------------------------------------------------------------ 5/6. values and cross totals
 
+    def dashes(self) -> None:
+        """A dash is zero when every one sits under a stated total that adds up with it as zero: Wages 160,000 + Rent 48,000 +
+        Marketing "-" = Total operating expenses 208,000 (live-test samples 02 and 07, 2026-10-19). Whatever a dash was meant to
+        say, the total leaves it no other value. A dash with no such total, or a total that does not add up, is still asked."""
+        if self.dash_zero is not None:
+            return
+        dashed = [l for l in self.active() if l.cell is not None and l.cell.kind == "dash"]
+        if not dashed:
+            return
+        proved: dict[int, str] = {}
+        for total in self.totals:
+            children = total.children
+            if self._ignored(total.period_key) or total.cell is None or total.cell.kind != "number" or not any(
+                    c.cell is not None and c.cell.kind == "dash" for c in children):
+                continue
+            if any(c.cell is None or c.cell.kind not in ("number", "dash") for c in children):
+                continue   # a blank or unreadable line: this total proves nothing
+            if sum((c.cell.value for c in children if c.cell.kind == "number"), Decimal(0)) != total.cell.value:
+                return     # the total does not add up with the dash as zero: ask
+            proved.update((id(c), total.label) for c in children if c.cell.kind == "dash")
+        if all(id(l) in proved for l in dashed):
+            self.dash_zero = True
+            where = "; ".join(f"{l.label} ({self.d.periods[l.period_key].label if l.period_key in self.d.periods else ''}), "
+                              f"under {proved[id(l)]}" for l in dashed[:5])
+            self.issues.append(make_issue(
+                "DASH_PROVED_ZERO", f"A dash is read as zero because the stated total adds up only that way: {where}."
+                + (f" ({len(dashed) - 5} more.)" if len(dashed) > 5 else "")))
+
     def values(self) -> None:
         for line in self.active():
             if line.cell is None:
@@ -728,13 +767,15 @@ class _Finisher:
                 self.not_available += 1
                 line.notes.append("Written as not available; kept as a missing value.")
             line.amount, line.value_state = self.value(line.cell)
-            if kind == "dash" and self.o.dash_is_zero is not None:
+            if kind == "dash" and self.o.dash_is_zero is None and self.dash_zero:
+                line.notes.append("A dash, read as zero: the stated total adds up only that way.")
+            elif kind == "dash" and self.o.dash_is_zero is not None:
                 line.notes.append("A dash, read as zero by the owner." if self.o.dash_is_zero
                                   else "A dash, read as missing by the owner.")
         if self.not_available:
             self.issues.append(make_issue(
                 "NOT_AVAILABLE_AS_BLANK", f"{self.not_available} cell(s) say not available; they are kept as missing."))
-        if self.dash_seen and self.o.dash_is_zero is None:
+        if self.dash_seen and self.dash_zero is None:
             self.questions.append(Clarification(
                 id="values:dash", kind="dash",
                 question="Some cells contain only a dash (-). Does a dash mean zero, or a missing value?",
@@ -742,7 +783,7 @@ class _Finisher:
                                       ClarificationOption("no", "A dash means the value is missing")),
                 answer_field="dash_is_zero", answer_key=None, locations=(), blocking=True,
             ))
-        elif self.dash_seen:
+        elif self.dash_seen and self.o.dash_is_zero is not None:
             self.issues.append(make_issue(
                 "DASH_RESOLVED", "Dashes were read as " + ("zero" if self.o.dash_is_zero else "missing values") + " (owner's answer)."))
 
@@ -954,7 +995,8 @@ class _Finisher:
                         line.notes.append("Negative cost sign normalized after reconciling the file's printed results; original sign retained in source.")
                 self.issues.append(make_issue(
                     "SIGNS_REVERSED",
-                    "Negative cost convention reconciles with printed results; costs are normalized and original values retained."))
+                    "Costs are written as negatives (in brackets). They are read as costs because the statement's printed results add "
+                    "up only that way; the file's own figures are kept as written."))
                 return
             self.questions.append(Clarification(
                 id="signs:costs", kind="sign_convention",
@@ -1148,6 +1190,7 @@ def finish(draft: Draft, options: ImportOptions, limits: ImportLimits, *, sha: s
     f.categories()
     f.total_rows()
     f.duplicates()
+    f.dashes()
     f.resolve_totals()
     f.values()
     f.cross_totals()

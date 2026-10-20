@@ -133,11 +133,12 @@ def test_markup_and_formula_cells_are_shown_as_inert_text(env, alice):
 # ---------------------------------------------------------------- files that stop with a precise problem
 
 
-def test_dashes_are_asked_about_and_a_negative_returns_line_is_read_as_returns_by_its_name(env, alice):
-    """The dash question comes first. A negative "Returns" line under Income used to be refused as an unexplained
-    negative sale; since 2026-10-12 its name says what it is (returns), so the report follows with no fixing."""
+def test_a_dash_its_total_proves_is_zero_and_a_negative_returns_line_is_read_as_returns_by_its_name(env, alice):
+    """Rent 9,000 + Insurance "-" = Total Expenses 9,000, so the dash is zero and not asked (2026-10-20; it used to be the
+    first question). A negative "Returns" line under Income used to be refused as an unexplained negative sale; since
+    2026-10-12 its name says what it is (returns), so the report follows with no fixing."""
     url = upload(env, alice, "parentheses_and_dashes.csv")
-    assert settle(env, alice, url) == ["values:dash"]
+    assert settle(env, alice, url) == []
     lines = text(alice.get(url)).split('id="check-lines"', 1)[1].split("</section>", 1)[0]
     assert "Refunds, returns and discounts" in lines.split("Returns", 1)[1].split("</li>", 1)[0]
     done = analyse(env, alice, url)

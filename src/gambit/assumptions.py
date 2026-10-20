@@ -29,6 +29,10 @@ def units_assumption(value: int, evidence: str) -> Assumption:
 READING_NOTES = {
     "MONTHS_FROM_DATES": ("note:periods", "Periods"),
     "SUBTOTAL_FROM_ARITHMETIC": ("note:subtotals", "Subtotals"),
+    # 2026-10-19 (live-test samples 02 and 07): settled from the title or the statement's own totals, never asked
+    "FISCAL_YEAR_END_FROM_TITLE": ("note:fiscal_year", "Fiscal years"),
+    "DASH_PROVED_ZERO": ("note:dashes", "Dashes"),
+    "SIGNS_REVERSED": ("note:signs", "Costs"),
 }
 
 

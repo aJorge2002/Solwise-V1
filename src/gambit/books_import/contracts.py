@@ -157,6 +157,8 @@ ISSUE_SPECS: dict[str, tuple[Severity, bool]] = {
     "NOT_AVAILABLE_AS_BLANK": (Severity.INFO, False),
     "CELL_SET_ASIDE": (Severity.WARNING, False),   # a cell that is not an amount: kept as unknown, never zero
     "DASH_RESOLVED": (Severity.INFO, False),
+    "DASH_PROVED_ZERO": (Severity.INFO, False),             # a stated total adds up only with the dash as zero
+    "FISCAL_YEAR_END_FROM_TITLE": (Severity.INFO, False),   # "For the years ended 31 December" dates the FY columns
     "PASSED_THROUGH": (Severity.INFO, False),
 }
 

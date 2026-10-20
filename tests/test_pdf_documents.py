@@ -75,9 +75,9 @@ def test_a_profit_and_loss_pdf_keeps_negatives_dashes_and_every_printed_figure_e
     section = only(read_document(build_pdf([Page(cells_for(PL_ROWS))])), "pl")
     rows = {r[0]: r[1:] for r in section.table.rows}
     assert rows["Cost of goods sold"] == ("(168,000)", "(182,400)")
-    assert rows["Marketing"] == ("(12,000)", "-")                 # a printed dash stays a dash; the P&L reader asks what it means
+    assert rows["Marketing"] == ("(12,000)", "-")                 # a printed dash stays a dash; the P&L reader decides what it means
     assert rows["Account"] == ("FY2024", "FY2025")
-    assert not section.validated   # the P&L reader still has questions (fiscal year end, the dash): it is never saved unasked
+    assert section.validated   # 2026-10-19: the title dates the FY columns and the printed totals prove the dash is zero
 
 
 # ---------------------------------------------------------------- several statements, several pages

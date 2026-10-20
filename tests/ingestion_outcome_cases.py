@@ -69,7 +69,7 @@ CASES = [
     ("recoverable", "P&L workbook, a formula with no saved result (XLSX)", "pl.xlsx", _uncached_book, "saved"),
     ("recoverable", "Receivables detail, one invoice listed twice differently (CSV)", "ar.csv", lambda: AR_CLASH, "saved"),
     ("recoverable", "Text P&L + scanned balance sheet, no OCR (PDF)", "mixed.pdf",
-     lambda: (PDF_FIXTURES / "mixed_text_and_scan.pdf").read_bytes(), "check"),
+     lambda: (PDF_FIXTURES / "mixed_text_and_scan.pdf").read_bytes(), "saved"),   # its P&L's totals settle its questions
     ("ambiguous", "Aging report that does not say whose money it is (CSV)", "export.csv", lambda: NO_DIRECTION, "check"),
     ("ambiguous", "Balance sheet PDF whose equity total does not add up", "bs.pdf", _wrong_total_pdf, "check"),
     ("ambiguous", "Workbook saved without recalculating (stale SUM)", "pl.xlsx",
