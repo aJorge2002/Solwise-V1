@@ -9,7 +9,7 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
-ROOT = Path(r"C:\Users\ajorg\Solwise V2")
+ROOT = Path(r"C:\Users\ajorg\Solwise V3")
 os.chdir(ROOT)
 sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "src")]
 os.environ.pop("GAMBIT_AUTH_ENABLED", None)

@@ -1,0 +1,13 @@
+A/R Aging Detail
+As of September 30, 2026
+Date,Transaction Type,Num,Customer,Due Date,Past Due,Amount,Open Balance
+Current,,,,,,,
+2026-09-10,Invoice,1005,Beta LLC,2026-10-10,0,300.00,300.00
+Total for Current,,,,,,300.00,300.00
+1 - 30 days past due,,,,,,,
+2026-08-01,Invoice,1003,Gamma Inc,2026-08-31,30,900.00,400.00
+Total for 1 - 30 days past due,,,,,,900.00,400.00
+31 - 60 days past due,,,,,,,
+2026-07-15,Invoice,1001,Acme Corp,2026-08-14,47,500.00,500.00
+Total for 31 - 60 days past due,,,,,,500.00,500.00
+TOTAL,,,,,,"1,700.00","1,200.00"

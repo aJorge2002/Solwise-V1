@@ -1,4 +1,4 @@
-# Gambit overview
+# Gambit overview (Solwise V3)
 
 Local Flask app that helps independent consultants find prospective clients and research them with sources. Python 3.13, Flask 3.1.3, SQLite, stdlib-heavy (no new deps without reason). Run with `python run.py` (port 5000, `--port` to change); tests with `python -m pytest -q`.
 
@@ -13,8 +13,10 @@ Local Flask app that helps independent consultants find prospective clients and 
 | `research/deep_research` | Evidence-linked investigation of a saved company plus a question. Default `source_first`: own website, up to 3 pages, one Groq request; `expanded` (max 2 rounds) only with `GAMBIT_DEEP_RESEARCH_EXPANDED=1`. Claims checked by `claim_checks`. Owner-scoped reports. Entry point `agent.run_deep_research`. |
 | `finance` | Public-company workspace. Deterministic rules over company-facts JSON. No live data source; demo companies only. `apple_example.py` + `data/apple_fy2024_fy2025.json`: verified Apple 10-K figures for the public demo. |
 | `books`, `books_store`, `insights` | Financial engine (CSV -> verified metrics and findings, no web/AI), its owner-scoped SQLite store (`books.db`), and the AI layer (cost ledger `ai_usage.db`, patterns, evidence-checked interpretation, report chat `insights/chat.py` with its store `chat.db`, `insights/chat_store.py`). Routes: `web/financials.py` (`/financials*`, signed-in only). See `05 Financial Analysis.md`. |
+| `classify`, `crm_import/aging` | (2026-10-19) One content-based document classifier for every path; receivables/payables aging reports (kinds `receivables`/`payables` in `documents.db` v4). |
 | `crm_import/stock` | Stock reports (SKU, quantity on hand, cost, reorder point, last count): stated-figures-only value, reorder, allocation, stale-count and repeat checks; saved in `documents.db` as kind `stock`; separate from sales and profit. |
 | `sources_store`, `assumptions`, `sales_import/proof`, `web/auto_save`, `web/source_routes` | Zero-input import: `sources.db` (`GAMBIT_SOURCES_DB_PATH`) keeps each saved report's contact-blanked cells, options and assumptions; assumptions record defaults; auto-save after upload (`GAMBIT_AUTO_SAVE`); the strip's two routes `POST /financials/source/<kind>/<report_id>/change` and `/check`. |
+| `pdf_import/positions`, `tables`, `document`, `ocr` | (2026-10-19) PDFs read offline: true text positions, statements split into sections, each routed through `classify`; validated by its own arithmetic before it may save alone; optional Tesseract OCR (`GAMBIT_TESSERACT_CMD`, `GAMBIT_OCR=off`). See `docs/accuracy/ingestion-hardening.md`. |
 | `auth` | Optional Supabase Auth (GoTrue) email/password. Off unless `GAMBIT_AUTH_ENABLED`. Opaque server-side sessions, HttpOnly cookie. |
 | `web` | Flask app (`app.py`), onboarding, templates, `static/gambit.css`, `static/gambit.js`. |
 

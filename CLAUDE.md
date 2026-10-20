@@ -3,8 +3,8 @@
 Local Flask app for evidence-based business opportunity discovery. Run: `python run.py`. Test: `python -m pytest -q`.
 
 ## Handoff
-**Latest work: the dashboard tab (pushed at 17ffe4f). Its state and NEXT line are in of `.agents/tasks/dashboard-tab/progress.md`; update it after every step.**
-This is a handoff copy (folder name Solwise; the code and notes still say Gambit). Read `HANDOFF.md` for the working rules and history; the current state is the CURRENT line at the top of `docs/brain/03 Status.md`.
+**Latest work: document ingestion (committed through 1e0118e, not pushed); its state is the top LATEST line of `docs/brain/03 Status.md`. The dashboard tab is finished; its ledger is `.agents/tasks/dashboard-tab/progress.md`.**
+This is **Solwise V3**, a copy of Solwise V2 made 2026-10-19 (the code and notes still say Gambit). Read `HANDOFF.md` for the working rules and history; the current state is the CURRENT line at the top of `docs/brain/03 Status.md`.
 
 ## Project brain
 Notes live in `docs/brain/`.

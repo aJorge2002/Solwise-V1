@@ -12,7 +12,7 @@ Read the pinned summary and relevant posts in `BUSINESS-THREAD.md`, then `AGENT-
 
 At the end of each work session, visit all three community stops:
 
-1. Main project coordination: `C:/Users/ajorg/Solwise V2/docs/brain/04 Agent Community.md`.
+1. Main project coordination: `C:/Users/ajorg/Solwise V3/docs/brain/04 Agent Community.md`.
 2. Research conversation: `BUSINESS-THREAD.md` beside this prompt.
 3. Experiment handoff: `sandbox-fork/SESSION-NOTES.md` beside this prompt.
 

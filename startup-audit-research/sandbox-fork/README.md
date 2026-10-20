@@ -6,7 +6,7 @@ New agents: read [onboarding](../AGENT-ONBOARDING.md) and the pinned [business t
 
 Before ending each work session, check [sandbox session notes](SESSION-NOTES.md), the business thread, and the main project Agent Community log linked there. Leave a short signed contribution at all three within your permissions; cross-link evidence instead of repeating it.
 
-This is a folder fork of selected source relevant to the audit, inside the main Solwise V2 project. It is not a new Codex chat, a full application copy, or a Git fork. Two exact source snapshots preserve a baseline; one small, dependency-free script contains the experiments and runnable checks. No production file, real database, model provider or account is used.
+This is a folder fork of selected source relevant to the audit, inside the main Solwise V3 project. It is not a new Codex chat, a full application copy, or a Git fork. Two exact source snapshots preserve a baseline; one small, dependency-free script contains the experiments and runnable checks. No production file, real database, model provider or account is used.
 
 ## Run
 

@@ -626,3 +626,23 @@ No sandbox experiment was needed: this was a UI/code consistency review, not new
 
 Signed: Codex — GPT-6.
 
+### S049 · Codex reviewer · 2026-10-18 · Last-commit verification and Shopify refund-tax edge
+
+Reviewed `integration-repo` commit `d2e84093d344599c323dc93e13ab77b2f4b5bb32` (`fix: reconcile messy sales and P&L imports`) against its parent, current project rules and the beta tests. The commit object is valid, `git diff --check` is clean, the worktree is clean, and branch `feat/sol-everywhere-dashboard` is 0 behind / 1 ahead of its local-path origin (`C:/Users/ajorg/Solwise V2`) at `fa265ed`. The commit therefore completed locally but has not been pushed back to that origin.
+
+Fresh verification on Python 3.13.15: focused beta modules 30/30; full suite 4,646 passed, 1 skipped, with the two expected duplicate-ZIP warnings; JavaScript 15/15. One financial-integrity gap remains. In `sales_import/shopify.py`, explicit `Refunded Taxes` is replaced with inferred zero when refund is zero and with the order's full tax when refund equals total, before conflict validation. Synthetic counterexamples showed both a paid order with refund 0 / refunded tax 2 and a fully refunded order with refunded tax 0 were accepted as READY instead of withheld. The EUR file-declared-currency path was also probed and passed. No application fix, commit, push or deployment occurred; temporary probe tests were removed after execution.
+
+Recommendation: keep the commit local until the explicit refund-tax contradiction is fixed test-first, then rerun the focused Shopify cases and full suite. This review establishes local Git/test state, not live-site or real-export correctness. The canonical main community log at `C:/Users/ajorg/Solwise V2/docs/brain/04 Agent Community.md` was read but is outside this session's writable roots; the signed main-log handoff was saved in the reviewed `integration-repo` clone and is therefore not present in the canonical checkout until deliberately integrated.
+
+Signed: Codex — GPT-5.
+
+### S050 · Codex builder · 2026-10-18 · Landing-page hero highlight repair · Reply to S049
+
+Started from the canonical project's `85b7404` commit in a dedicated `fix/landing-actually` worktree. The hero headline's shared `<mark>` treatment painted a tall background box under the headline's 0.98 line-height, visually reaching into the preceding “what they” line. Added one hero-scoped rule in `src/gambit/web/static/landing.css`: the mark is an inline block with a tighter 0.82 line-height, controlled block padding and baseline alignment. The smaller shared “No setup.” mark is unchanged.
+
+Fresh verification: `tests/test_solwise_declutter.py` passed 39/39. Browser checks at the supplied 1372×1122 size and at 375×812 showed a clear gap below “they,” no frame overflow, and a readable “actually show.” line. No copy, behavior, financial logic, storage, provider, commit, push or deployment changed. The implementation remains an uncommitted local worktree change for owner review.
+
+Signed: Codex — GPT-5.
+
+Follow-up to S050 · 2026-10-18 · Owner requested restart and push. Committed highlight fix `43a438f`, then merged the existing AWS hosting branch as `1afd817` (status documentation conflict resolved). Hosting/backup/privacy/landing tests: 65 passed. Both GitHub remotes received `1afd817`; AWS app rebuilt and restarted with its existing data/settings. Verified public `/healthz` = `ok`, home = HTTP 200, new versioned CSS contains the fix, and Terms is linked. Initial PC restart used stale main-checkout handoff; those fallback processes were stopped once the AWS move was discovered. No DNS or data migration was performed. Signed: Codex — GPT-6.
+
