@@ -124,3 +124,10 @@
 - PDFs are read offline first (true text positions, page and line kept for every figure) and saved on their own only when the statement's own arithmetic checks the reading; the AI read stays only for PDFs with nothing readable offline; OCR is optional (Tesseract), bounded, and never assumed. Why: text extraction alone is not evidence, and sending text to an AI should be the exception.
 - A formula with no saved result is unknown and said; a SUM whose saved result differs from its cells stops auto-save. Why: Solwise must never trust or repair a stale cache silently.
 - 2026-10-20: **A P&L dash is read as zero, without asking, only when every dash sits under a stated total that adds up only that way; a title "For the years ended <last day> <month>" dates FY columns.** Both are shown on the report under "How we read your file". Why: live-test samples 02 and 07 asked three questions their own figures already answered; a dash no total proves, or a total that does not add up, is still asked.
+
+## 2026-10-20: post-login redesign, Workspace, connected calendars (owner-approved)
+- Post-login nav is Add reports, Overview, Reports, Workspace; Explore is reached from the Overview's "Go deeper". Why: one action and few places; the landing page stays untouched.
+- `return_to=overview` uploads come back to a "Just added" list, and answering a check question saves through auto-save; older `return_to` values keep their redirects. Why: fewer steps without breaking 60+ tests' contracts.
+- Workspace assistant: one strict-JSON request per message; facts must match the owner's figures, arithmetic by `calculations.calculate`; actions only as validated proposals, done at once only when the owner's own words ask. Why: no streaming in the stack; no prose-driven writes.
+- Calendars: Google two-way on request, Calendly read only; tokens Fernet-sealed (`cryptography` added); calls only on an owner's press (exception in 01 Architecture Rules); the AI sees busy times and link names, never titles (consent v2). Why: owner's choices; leaked files must hold no usable access.
+
