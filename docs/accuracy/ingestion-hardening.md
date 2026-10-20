@@ -211,7 +211,7 @@ throwaway app (temporary databases, auto-save on, no AI key):
 | 09 text P&L + scanned page (PDF) | saved (since the fix below), "Pages not read: Page 2" on the report |
 | 10 P&L + balance sheet + cash flow workbook (XLSX) | batch: all three saved |
 
-Gap fixed (2026-10-20, not committed): the yearly P&L in 02, 07 and 09 used to ask the fiscal year end, what a dash means and whether
+Gap fixed (2026-10-20): the yearly P&L in 02, 07 and 09 used to ask the fiscal year end, what a dash means and whether
 negative costs are costs. Now (`books_import/values.title_year_end`, `wide_layouts`, `finish.periods` / `finish.dashes`):
 - a title "For the years ended 31 December" (or "December 31") dates every "FY 2024" column, only when the day is that month's last
   day and the title names one month (period source "preamble"); "years ended 15 December" still asks;
@@ -221,5 +221,4 @@ negative costs are costs. Now (`books_import/values.title_year_end`, `wide_layou
 Each is shown in "How we read your file" (notes Fiscal years, Dashes, Costs). Tests: `tests/test_pl_title_year_end.py` (7, hand
 figures); `test_pdf_upload_web`, `test_pdf_documents`, `test_upload_flow_e2e` (its fixture's Insurance "-" is proved by
 Total Expenses) and `ingestion_outcome_cases` updated (mixed PDF now saves; a new test keeps the
-check-page "Not read" banner covered with a P&L whose total does not prove its dash). Full suite: 5,449 passed + 1 skip, with
-one failure (that e2e pin), then fixed and its file re-run.
+check-page "Not read" banner covered with a P&L whose total does not prove its dash). Full suite after the fix: 5,450 passed + 1 skip.
