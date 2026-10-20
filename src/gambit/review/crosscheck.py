@@ -76,7 +76,8 @@ def balance_crosscheck(view: dict[str, Any]) -> tuple[Concern, ...]:
             found.append(_concern(f"B{index}_total_assets", f"At {date['as_at']} the asset sections add up to {sum(assets)} but total "
                                   f"assets is {metrics['total_assets']}.", str(metrics["total_assets"])))
         parts = [sections.get(k) for k in ("current_liability", "non_current_liability", "equity")]
-        if None not in parts and None not in assets and date["balance_check"] == "balanced" and sum(assets) != sum(parts):
+        tolerance = _dec(view.get("rounding_tolerance")) or 0   # the declared rounding the report says it used
+        if None not in parts and None not in assets and date["balance_check"] == "balanced" and abs(sum(assets) - sum(parts)) > tolerance:
             found.append(_concern(f"B{index}_total_assets", f"At {date['as_at']} the sheet is called balanced but assets "
                                   f"{sum(assets)} and liabilities plus equity {sum(parts)} differ."))
     return tuple(found)

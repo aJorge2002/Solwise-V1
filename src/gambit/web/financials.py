@@ -64,6 +64,7 @@ from gambit.web.chat_limits import ChatRateLimit, limit_message as chat_limit_me
 from gambit.insights import upload_help
 from gambit.pdf_import.extract import PdfRefused
 from gambit.review.ai_review import CREDITS as _REVIEW_CREDITS
+from gambit.classify import TablePart, classify_table, table_parts
 from gambit.crm_import.detect import DOC_KINDS, crm_kind
 from gambit.web import pdf_flow, review_flow
 from gambit.insights.upload_help import fact_sheet
@@ -179,6 +180,37 @@ def _template() -> str:
 # A worked example in the exact layout the engine reads. Zeros are written out on purpose: a blank is
 # "not provided", never zero, so a statement that wants net revenue and net profit must state them.
 TEMPLATE_CSV = _template()
+
+
+def formula_findings(workbook: bytes, index: int) -> tuple[tuple[Assumption, ...], str | None]:
+    """2026-10-19: what the chosen sheet's formulas say about its saved values. Formula cells with no saved result are read as unknown
+    and said (a note on the report); a SUM or plus/minus formula whose saved result is not what its saved cells give means the
+    workbook was saved without recalculating: the file is not saved on its own, and the check page says why (never repaired)."""
+    try:
+        audit = xlsx.formula_audit(workbook, index)
+    except xlsx.XlsxError:
+        return (), None
+    notes: list[Assumption] = []
+    if audit.uncached:
+        n = len(audit.uncached)
+        cells = ", ".join(audit.uncached[:xlsx.MAX_LISTED]) + (" ..." if n > xlsx.MAX_LISTED else "")
+        notes.append(Assumption("note:formulas", "Formulas", "read",
+                                f"{n} formula cell{'s' if n != 1 else ''} ({cells}) had no saved result in the workbook, so "
+                                f"{'they are' if n != 1 else 'it is'} read as unknown, not zero. Open the file in Excel and save it again "
+                                "to store the results.", ()))
+    if audit.external_links:
+        notes.append(Assumption("note:links", "Links to other files", "read",
+                                "This workbook links to other files. Solwise reads the values saved in this file and never opens the "
+                                "linked files.", ()))
+    stale = None
+    if audit.stale:
+        cell, formula, saved, computed = audit.stale[0]
+        n = len(audit.stale)
+        stale = (f"{n} formula result{'s' if n != 1 else ''} saved in this workbook {'do' if n != 1 else 'does'} not match the cells "
+                 f"{'they add' if n != 1 else 'it adds'} up: for example cell {cell} (={formula}) is saved as {saved}, but its cells give "
+                 f"{computed}. The workbook was probably saved without recalculating. Solwise has not changed any figure. Check them, or "
+                 "recalculate and save the file in Excel, then upload it again.")
+    return tuple(notes), stale
 
 
 def check_upload(filename: str, data: bytes, limit: int = UPLOAD_LIMIT) -> str | None:
@@ -552,17 +584,40 @@ def register_financial_routes(
             response.headers["Retry-After"] = str(wait)
             return response
         limits.record(user.id)
-        def intake(upload: Any, batch_id: str | None, selected_sheet: int | None = None) -> tuple[HeldUpload | None, dict[str, Any] | None, int]:
-            """One file: held for checking (record, None, 0) or refused in plain words (None, problem, status)."""
+        def intake(upload: Any, batch_id: str | None, selected_sheet: Any = None) -> tuple[HeldUpload | None, dict[str, Any] | None, int]:
+            """``_intake``, plus one privacy-safe diagnostic line for a refused file (2026-10-19): the stage that refused it
+            (extraction, classification, normalization, capacity) and a short code. Never the file name or any of its content."""
+            record, problem, status = _intake(upload, batch_id, selected_sheet)
+            if problem is not None:
+                category = problem.get("category") or (
+                    "capacity" if status in (429, 503) or "limit" in str(problem.get("title", "")).casefold() else
+                    "classification" if problem.get("kind") else
+                    "normalization" if status == 422 else "extraction")
+                log.info("upload refused: category=%s code=%s status=%s", category, problem.get("code", "-"), status)
+            return record, problem, status
+
+        def _intake(upload: Any, batch_id: str | None, selected_sheet: Any = None) -> tuple[HeldUpload | None, dict[str, Any] | None, int]:
+            """One file: held for checking (record, None, 0) or refused in plain words (None, problem, status). ``selected_sheet`` is a
+            workbook sheet index, or a ``pdf_flow.PdfPart``: one statement read offline from a PDF (2026-10-19)."""
             raw = upload.stream.read(SALES_UPLOAD_LIMIT + 1)  # in memory only; never written to disk
             if len(raw) > SALES_UPLOAD_LIMIT:
                 return None, {"title": "This file was not accepted", "message":
                                    check_upload("file.csv", raw, SALES_UPLOAD_LIMIT)}, 400
-            if raw.startswith(b"%PDF") and pdf is not None:  # a PDF is judged by its bytes: read its text now, send nothing yet
+            part = selected_sheet if isinstance(selected_sheet, pdf_flow.PdfPart) else None
+            sheet_part = selected_sheet[1] if isinstance(selected_sheet, tuple) and isinstance(selected_sheet[1], TablePart) else None
+            if sheet_part is not None:
+                selected_sheet = selected_sheet[0]   # the sheet (or None for a CSV) the statement is on
+            if raw.startswith(b"%PDF") and pdf is not None and part is None:  # nothing readable offline: read its text now, send nothing yet
+                unreadable = pdf_flow.unreadable_message(raw)
+                if unreadable:   # every page is a scan or a garbled text layer: nothing would be worth sending to an AI either
+                    return None, {"title": "This PDF was not accepted", "message": unreadable, "category": "extraction",
+                                  "code": "pdf_no_usable_text"}, 400
                 try:
                     pdf_text = pdf_flow.prepare(raw)
                 except PdfRefused as refused:
-                    return None, {"title": "This PDF was not accepted", "message": refused.message}, 400
+                    message = pdf_flow.scanned_message() if refused.code == "scanned" else refused.message
+                    return None, {"title": "This PDF was not accepted", "message": message, "category": "extraction",
+                                  "code": f"pdf_{refused.code}"}, 400
                 label = re.sub(r"\s+", " ", request.form.get("business_label", "")).strip()[:80]
                 try:
                     record = held().hold(owner_id=user.id, business_id=business.business_id if business is not None else None,
@@ -572,22 +627,29 @@ def register_financial_routes(
                     return None, {"title": "Please try again shortly", "message": MSG_FULL}, 503
                 pdf.hold(user.id, record.upload_id, pdf_text)
                 return record, None, 0
-            data, workbook, sheets, sheet_index, refusal, extra_sheets = read_spreadsheet(upload.filename, raw)
+            if part is not None:   # the PDF's table, as the readers read any table; the PDF itself is never kept
+                data, workbook, sheets, sheet_index, refusal = part.section.data, None, (), 0, None
+            else:
+                data, workbook, sheets, sheet_index, refusal, extra_sheets = read_spreadsheet(upload.filename, raw)
             if refusal:
                 return None, {"title": "This file was not accepted", "message": refusal}, 400
-            if selected_sheet is not None and workbook is not None:
+            if selected_sheet is not None and part is None and workbook is not None:
                 data = xlsx.sheet_to_csv(workbook, selected_sheet)
                 sheet_index = selected_sheet
-            csv_name = upload.filename if workbook is None else "sheet.csv"
+            if sheet_part is not None:   # one statement of a sheet that holds several; its rows keep their own numbers
+                data = sheet_part.data
+            csv_name = upload.filename if workbook is None and part is None else "sheet.csv"
             reason = check_upload(csv_name, data, SALES_UPLOAD_LIMIT)
             if reason:
                 return None, {"title": "This file was not accepted", "message": reason}, 400
-            # M6: a sales export is recognised first (the P&L importer is lenient enough to claim almost any table).
-            crm = crm_kind(data) if docs is not None else None   # a pipeline or a targets sheet: read by headings, never as sales
-            kind = crm or ("sales" if sales is not None and sales_flow.is_sales_file(data) else "pl")
-            if kind == "pl" and balance is not None and is_balance_sheet(data):  # BS-2: a balance sheet has its own check page
-                kind = "balance"
-            if kind == "pl" and is_transaction_list(data):   # step 4: never asked category by category, never held
+            # 2026-10-19: one content-based decision (gambit.classify) for intake, sheet switching, sheet scoring and PDF sections:
+            # documents with their own readers by their headings (never as sales), then sales, then balance sheets by their total
+            # lines, then the lenient P&L reader. The file name is supporting evidence only.
+            found = classify_table(data, filename=(part.section.title or upload.filename) if part else
+                                   sheet_part.title if sheet_part else upload.filename,
+                                   sales=sales is not None, docs=docs is not None, balance=balance is not None)
+            kind = found.kind or "pl"
+            if found.refusal == "transaction_list":   # step 4: never asked category by category, never held
                 return None, {"title": "This looks like a list of transactions", "kind": True,
                               "message": TRANSACTION_LIST_MESSAGE}, 422
             if kind == "pl":
@@ -665,6 +727,27 @@ def register_financial_routes(
                 current = held().get(user.id, record.upload_id)
                 held().update_fields(user.id, record.upload_id,
                                      assumptions=tuple(current.assumptions if current is not None else ()) + notes)
+            if sheet_part is not None:
+                current = held().get(user.id, record.upload_id)
+                held().update_fields(user.id, record.upload_id, assumptions=tuple(current.assumptions if current is not None else ())
+                                     + (Assumption("note:part", "One statement of several", "read", sheet_part.note(), ()),))
+            if part is not None:
+                section = part.section
+                method = "ocr" if section.table.sources and section.table.sources[0].method == "ocr" else "text"
+                current = held().get(user.id, record.upload_id)
+                held().update_fields(user.id, record.upload_id,
+                                     pdf=pdf_flow.PdfHeld(None, pdf_flow.section_sources(section), 0, kind, method, section.validated,
+                                                          section.validation, section.pages,
+                                                          tuple(f"Page {p.number}: {p.note}" for p in part.document.unread_pages)),
+                                     assumptions=tuple(current.assumptions if current is not None else ())
+                                     + pdf_flow.section_notes(part.document, section))
+            if workbook is not None:
+                formula_notes, stale = formula_findings(workbook, sheet_index)
+                if formula_notes or stale:
+                    current = held().get(user.id, record.upload_id)
+                    held().update_fields(user.id, record.upload_id,
+                                         assumptions=tuple(current.assumptions if current is not None else ()) + formula_notes,
+                                         **({"notice": stale} if stale else {}))
             return record, None, 0
 
 
@@ -681,12 +764,35 @@ def register_financial_routes(
             raw = upload.stream.read(SALES_UPLOAD_LIMIT + 1)
             upload.stream.seek(0)
             extra = ()
-            if automatic and len(raw) <= SALES_UPLOAD_LIMIT:
-                _data, workbook, _sheets, best, refusal, extra = read_spreadsheet(upload.filename, raw)
-                if workbook is not None and not refusal and extra:
-                    for index in (best, *extra):
-                        expanded.append((FileStorage(stream=io.BytesIO(raw), filename=upload.filename), index))
+            if pdf is not None and raw.startswith(b"%PDF") and len(raw) <= SALES_UPLOAD_LIMIT:
+                # 2026-10-19: a PDF is a container. Each statement it holds is read offline and goes through intake on its own,
+                # like a workbook's sheets; only a PDF with nothing readable offline goes to the AI check page.
+                try:
+                    document = pdf_flow.read_document(raw, upload.filename)
+                except PdfRefused:
+                    document = None   # intake explains the refusal in plain words
+                if document is not None and document.readable:
+                    for index, section in enumerate(document.readable):
+                        expanded.append((FileStorage(stream=io.BytesIO(raw), filename=upload.filename),
+                                         pdf_flow.PdfPart(document, section, index)))
                     continue
+            if len(raw) <= SALES_UPLOAD_LIMIT and not raw.startswith(b"%PDF"):
+                first, workbook, _sheets, best, refusal, extra = read_spreadsheet(upload.filename, raw)
+                if not refusal and (automatic or workbook is None):
+                    # 2026-10-19: every data sheet (auto-save on), and every statement of a sheet that holds several, is its own
+                    # upload through the same intake; a sheet with one statement is read exactly as before.
+                    sheets_to_read = (best, *extra) if workbook is not None else (None,)
+                    entries, split = [], False
+                    for index in sheets_to_read:
+                        sheet_data = first if index in (None, best) else xlsx.sheet_to_csv(workbook, index)
+                        found_parts = table_parts(sheet_data)
+                        split = split or bool(found_parts)
+                        for table in found_parts or [None]:
+                            entries.append((FileStorage(stream=io.BytesIO(raw), filename=upload.filename),
+                                            (index, table) if table is not None else index))
+                    if split or (workbook is not None and extra):
+                        expanded.extend(entries)
+                        continue
             expanded.append((upload, None))
         if len(expanded) > 20:
             return render_back(return_to, {"title": "Too many data sheets", "message":
@@ -728,7 +834,11 @@ def register_financial_routes(
                 response = try_save(record)
                 if response is not None:
                     name = record.filename
-                    if index is not None:
+                    if isinstance(index, pdf_flow.PdfPart):
+                        name += f" ({index.label})"
+                    elif isinstance(index, tuple):
+                        name += f" ({index[1].label})"
+                    elif index is not None:
                         name += " (" + str(index + 1) + ")"
                     saved_reports.append({"name": name, "report_url": response.headers["Location"]})
             else:
@@ -1020,7 +1130,7 @@ def register_financial_routes(
         return docs.store().delete(owner, report_id)
 
     source_deleters = {kind: (lambda owner, report_id, k=kind: delete_source_report(owner, k, report_id))
-                       for kind in ("pl", "sales", "balance", "pipeline", "targets", "cashflow", "stock")}
+                       for kind in ("pl", "sales", "balance", "pipeline", "targets", "cashflow", "stock", "receivables", "payables")}
 
     @app.post("/account/delete-data", endpoint="account_delete_data")
     def account_delete_data() -> Any:
@@ -1151,12 +1261,9 @@ def register_financial_routes(
             data = xlsx.sheet_to_csv(record.workbook, int(choice))
         except xlsx.XlsxError:
             abort(400)
-        kind = "sales" if sales is not None and sales_flow.is_sales_file(data) else "pl"
-        if docs is not None and (crm := crm_kind(data)):
-            kind = crm
-        if kind == "pl" and balance is not None and is_balance_sheet(data):
-            kind = "balance"
-        if kind == "pl" and is_transaction_list(data):   # the old sheet stays; nothing about it changes
+        found = classify_table(data, filename=record.filename, sales=sales is not None, docs=docs is not None, balance=balance is not None)
+        kind = found.kind or "pl"
+        if found.refusal == "transaction_list":   # the old sheet stays; nothing about it changes
             return rerender(record, 400, TRANSACTION_LIST_MESSAGE)
         held().switch_sheet(g.user.id, upload_id, data=data, sheet_index=int(choice), kind=kind)
         if kind == "balance":
@@ -1231,7 +1338,7 @@ def register_financial_routes(
                       "unavailable": "Could not run", "failed": "Could not run"}.get(ctx["status"], "Not run yet")
             else:
                 status, ai = "Needs your answers first", "Starts once ready"
-            rows.append({"record": record, "kind": {"pl": "Profit and loss", "sales": "Sales", "balance": "Balance sheet", "pdf": "PDF", "pipeline": "Sales pipeline", "targets": "Targets and commission", "cashflow": "Cash flow", "stock": "Stock report"}.get(record.kind, record.kind),
+            rows.append({"record": record, "kind": {"pl": "Profit and loss", "sales": "Sales", "balance": "Balance sheet", "pdf": "PDF", "pipeline": "Sales pipeline", "targets": "Targets and commission", "cashflow": "Cash flow", "stock": "Stock report", "receivables": "Receivables aging", "payables": "Payables aging"}.get(record.kind, record.kind),
                          "status": status, "ai": ai, "can_review": bool(ctx.get("applicable")) and ctx.get("status") != "done" and ctx.get("ai_possible")})
         runnable = [r for r in rows if r["can_review"]]
         return make_response(render_template("batch.html", page="financials", rows=rows, refused=refused, saved_reports=saved_reports, batch_id=batch_id,

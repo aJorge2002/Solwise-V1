@@ -43,7 +43,7 @@ def test_a_documents_file_from_before_stock_is_upgraded_in_place_and_keeps_its_r
     new_id = store.save("alice", "stock", "Warehouse", "y", {"currency": "GBP"})
     assert store.get("alice", new_id)["kind"] == "stock"
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4   # v4 (2026-10-19) adds receivables and payables
     with pytest.raises(sqlite3.IntegrityError), closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("UPDATE documents SET label = 'x'")                    # a saved report is still never changed
 
@@ -65,7 +65,7 @@ def test_a_sources_file_from_before_stock_is_upgraded_in_place_and_keeps_its_cel
     store.save("alice", "stock", "stockrpt1", filename="stock.xlsx", sheet_index=0, data=b"a,b", options_json="{}", assumptions_json="[]")
     assert store.get("alice", "stock", "stockrpt1").data == b"a,b" and store.get("bob", "stock", "stockrpt1") is None
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3   # v3 (2026-10-19) adds receivables and payables
 
 
 def test_a_fresh_sources_store_accepts_stock_and_deletes_with_the_report(tmp_path):

@@ -21,9 +21,9 @@ from gambit.insights.ledger import utc_now_text
 
 DOCUMENTS_DB_FILENAME = "documents.db"
 DOCUMENTS_DB_PATH_ENV_VAR = "GAMBIT_DOCUMENTS_DB_PATH"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MAX_REPORTS_PER_OWNER = 50
-KINDS = ("pipeline", "targets", "cashflow", "stock")
+KINDS = ("pipeline", "targets", "cashflow", "stock", "receivables", "payables")
 
 _SCHEMA = f"""
 CREATE TABLE documents (
@@ -66,14 +66,15 @@ class DocumentStore:
             tables = conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'").fetchone()[0]
             if version == 0 and tables == 0:
                 conn.executescript(_SCHEMA)
-            elif version in (1, 2) and tables:
+            elif version in (1, 2, 3) and tables:
                 self._upgrade(conn)
             elif version != SCHEMA_VERSION:
                 raise DocumentStoreError("This file is not a documents store this version understands.")
 
     @staticmethod
     def _upgrade(conn: sqlite3.Connection) -> None:
-        """Version 1 allowed pipeline and targets, version 2 added cash flow, version 3 adds stock. Every saved report is copied across unchanged."""
+        """Version 1 allowed pipeline and targets, version 2 added cash flow, version 3 stock, version 4 receivables and payables aging
+        (2026-10-19). Every saved report is copied across unchanged."""
         conn.executescript("""
             BEGIN IMMEDIATE;
             ALTER TABLE documents RENAME TO documents_old;
@@ -111,6 +112,13 @@ class DocumentStore:
             return None
         return {"doc_id": row["doc_id"], "kind": row["kind"], "label": row["label"], "created_at": row["created_at"],
                 "report": json.loads(row["report_json"])}
+
+    def find_same(self, owner_id: str, kind: str, source_sha256: str) -> dict[str, str] | None:
+        """The owner's newest saved report of this kind made from exactly the same file (read only; 2026-10-19), or None."""
+        with closing(self._open()) as conn:
+            row = conn.execute("SELECT doc_id, created_at FROM documents WHERE owner_id = ? AND kind = ? AND source_sha256 = ? "
+                               "ORDER BY created_at DESC, rowid DESC LIMIT 1", (_owner(owner_id), kind, source_sha256)).fetchone()
+        return dict(row) if row is not None else None
 
     def list_reports(self, owner_id: str, kind: str | None = None) -> list[dict[str, str]]:
         with closing(self._open()) as conn:

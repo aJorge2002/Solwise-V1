@@ -16,21 +16,26 @@ from typing import Any
 from flask import abort, g, make_response, redirect, render_template, request, session, url_for
 
 from gambit.assumptions import Assumption
+from gambit.crm_import.aging import KINDS as AGING_KINDS, AgingOptions, analyze_aging, read_aging
 from gambit.crm_import.cashflow import analyze_cashflow, read_cashflow
 from gambit.crm_import.pipeline import PipelineOptions, analyze_pipeline, read_pipeline
 from gambit.crm_import.stock import STALE_AFTER_DAYS, StockOptions, analyze_stock, read_stock
 from gambit.crm_import.targets import analyze_targets, read_targets, read_tiers
 from gambit.documents_store import DocumentLimitReached
 from gambit.spreadsheet import xlsx
-from gambit.web.auto_save import take_notice
+from gambit.web.auto_save import NOTICE_KEY, take_notice
 from gambit.web.balance_flow import money
 
 CURRENCIES = {"USD": "US dollars (USD)", "GBP": "British pounds (GBP)", "EUR": "Euros (EUR)"}
-DOC_NAMES = {"pipeline": "Sales pipeline", "targets": "Sales targets and commission", "cashflow": "Cash flow statement", "stock": "Stock report"}
+DOC_NAMES = {"pipeline": "Sales pipeline", "targets": "Sales targets and commission", "cashflow": "Cash flow statement", "stock": "Stock report",
+             "receivables": "Receivables aging", "payables": "Payables aging"}
 SCOPE = {"pipeline": "A pipeline is hoped-for revenue, not sales. Solwise shows it beside your sales and never adds it to them. Amounts the file does not state are unknown, never zero.",
          "targets": "Targets and commission are about your team's plan and payouts, not your sales or profit. Solwise re-calculates what the sheet states and flags differences; it does not know your commission plan.",
          "cashflow": "A cash flow statement tracks money in and out, not profit. Solwise adds each month's opening cash and movements, checks them against the closing cash, and never guesses a missing figure.",
-         "stock": "Stock is what you hold, not what you sold or earned. Solwise shows it beside your sales and never adds it to sales, profit, cash or a balance sheet. A blank or TBC figure is unknown, never zero."}
+         "stock": "Stock is what you hold, not what you sold or earned. Solwise shows it beside your sales and never adds it to sales, profit, cash or a balance sheet. A blank or TBC figure is unknown, never zero.",
+         "receivables": "An aging report lists what customers owe you on one date. It is not sales and not cash. Solwise checks every total row against the invoices, and only calls an invoice past due when the file shows its due date and the report date, or ages by due date.",
+         "payables": "An aging report lists what you owe suppliers on one date. It is not your costs and not cash. Solwise checks every total row against the bills, and only calls a bill past due when the file shows its due date and the report date, or ages by due date."}
+DIRECTION_CHOICES = (("receivables", "Money customers owe me (receivables)"), ("payables", "Money I owe suppliers (payables)"))
 DATE_ORDER_CHOICES = (("unknown", "Leave them unknown"), ("DMY", "Day first (3 July)"), ("MDY", "Month first (March 7)"))
 DUPLICATE_CHOICES = (("once", "Count it once"), ("each", "Count every copy"))
 _DOC_ID = re.compile(r"[A-Za-z0-9_-]{16,40}")
@@ -48,11 +53,14 @@ class DocsFlow:
     # ---------------------------------------------------------------- reading the held file
 
     def hold_options(self, owner_id: str, upload_id: str, kind: str) -> None:
-        self.held().update_fields(owner_id, upload_id, kind=kind, sales_options=StockOptions() if kind == "stock" else PipelineOptions())
+        options = StockOptions() if kind == "stock" else AgingOptions() if kind in AGING_KINDS else PipelineOptions()
+        self.held().update_fields(owner_id, upload_id, kind=kind, sales_options=options)
 
     def options(self, record: Any) -> Any:
         if record.kind == "stock":
             return record.sales_options if isinstance(record.sales_options, StockOptions) else StockOptions()
+        if record.kind in AGING_KINDS:
+            return record.sales_options if isinstance(record.sales_options, AgingOptions) else AgingOptions()
         return record.sales_options if isinstance(record.sales_options, PipelineOptions) else PipelineOptions()
 
     def reading_assumptions(self, kind: str, data: bytes) -> tuple[Assumption, ...]:
@@ -102,6 +110,8 @@ class DocsFlow:
             return read_cashflow(record.data)
         if record.kind == "stock":
             return read_stock(record.data, self.options(record))
+        if record.kind in AGING_KINDS:
+            return read_aging(record.data, self.options(record), filename=record.filename)
         return read_targets(record.data, self.accelerators(record))
 
     def analysis(self, record: Any, result: Any) -> dict[str, Any]:
@@ -109,6 +119,8 @@ class DocsFlow:
             return analyze_cashflow(result)
         if record.kind == "stock":
             return analyze_stock(result, self.today())
+        if record.kind in AGING_KINDS:
+            return analyze_aging(result)
         return analyze_pipeline(result, self.today()) if record.kind == "pipeline" else analyze_targets(result)
 
     # ---------------------------------------------------------------- the check page
@@ -126,12 +138,24 @@ class DocsFlow:
             for a in self.reading_assumptions(record.kind, record.data):
                 questions.append({"id": a.id, "prompt": f"{a.evidence[0].upper()}{a.evidence[1:]}. What should Solwise do? If you do not choose, it keeps the default.",
                                   "choices": a.choices})
+        direction_question = None
+        if record.kind in AGING_KINDS and result.status == "needs_direction":
+            direction_question = {"prompt": "This aging report does not say whose money it is. Is it money customers owe you, or money you owe suppliers?",
+                                  "excerpt": ", ".join(b.heading for b in result.buckets[:6]), "choices": DIRECTION_CHOICES}
         html = render_template("check_docs.html", page="financials", record=record, result=result, analysis=analysis, ready=ready,
+                               direction_question=direction_question,
                                kind_name=DOC_NAMES[record.kind], scope=SCOPE[record.kind], questions=questions, error=error,
                                currencies=CURRENCIES, held_until=self.held().remaining_seconds(record), pdf_note=record.pdf)
         return make_response(html, status)
 
     def answers(self, record: Any) -> Any:
+        direction = request.form.get("ans:direction", "").strip()
+        if direction and record.kind in AGING_KINDS:
+            if direction not in AGING_KINDS:
+                return self.render_check(record, 400, "Choose one of the options shown. Nothing was changed.")
+            self.held().update_fields(g.user.id, record.upload_id, kind=direction,
+                                      sales_options=replace(self.options(record), direction=direction))
+            return redirect(url_for("financial_check", upload_id=record.upload_id))
         currency = request.form.get("currency", "")
         if currency:
             if currency not in CURRENCIES:
@@ -165,6 +189,13 @@ class DocsFlow:
         result = self.result(record)
         if result.status != "ready":
             return self.render_check(record, 400, "This file could not be read. Nothing was saved.")
+        same = None if record.replaces else self.store().find_same(g.user.id, record.kind, record.sha256)
+        if same is not None:
+            # 2026-10-19: the same file again opens the report already saved from it; it is never saved (and counted) twice
+            self.held().discard(g.user.id, record.upload_id)
+            session[NOTICE_KEY] = {"report_id": same["doc_id"], "kind": "info", "message":
+                                   f"You already saved this file on {same['created_at'][:10]}. It was not saved twice: this is that report."}
+            return redirect(url_for("financial_document_report", doc_id=same["doc_id"], again=1))
         report = {"kind": record.kind, "currency": record.currency, "analysis": self.analysis(record, result), "unread": list(result.unread),
                   "checks": {"label": checks} if checks else None, "source_note": record.filename or ""}
         label = record.business_label or DOC_NAMES[record.kind]
@@ -189,10 +220,11 @@ class DocsFlow:
         report, kind, currency = saved["report"], saved["kind"], saved["report"]["currency"]
         analysis = report["analysis"]
         tiles = (pipeline_tiles(analysis, currency) if kind == "pipeline" else cashflow_tiles(analysis, currency) if kind == "cashflow"
-                 else stock_tiles(analysis, currency) if kind == "stock" else targets_tiles(analysis, currency))
+                 else stock_tiles(analysis, currency) if kind == "stock" else aging_tiles(analysis, currency) if kind in AGING_KINDS
+                 else targets_tiles(analysis, currency))
         view = {"months": cashflow_months(analysis, currency) if kind == "cashflow" else [], "tiles": tiles, "funnel": funnel(analysis, currency) if kind == "pipeline" else [], "reps": rep_rows(analysis, currency) if kind == "targets" else [],
                 "owners": owner_rows(analysis, currency) if kind == "pipeline" else [], "team": team_rows(analysis, currency) if kind == "targets" else [],
-                "sections": stock_sections(analysis, currency) if kind == "stock" else []}
+                "sections": stock_sections(analysis, currency) if kind == "stock" else aging_sections(analysis, currency) if kind in AGING_KINDS else []}
         return make_response(render_template("document_report.html", page="financials", saved=saved, report=report, analysis=analysis, kind_name=DOC_NAMES[kind],
                                              scope=SCOPE[kind], v=view, money=lambda v: money(v, currency), checks=(report.get("checks") or {}).get("label"),
                                              notice=take_notice(doc_id)))
@@ -276,19 +308,21 @@ def cashflow_tiles(a: dict[str, Any], currency: str) -> list[dict[str, str]]:
              "note": f"as stated for {a['as_of']}" if a["as_of"] else "", "tone": ""},
             {"label": "Change over the file", "value": money(str(moved), currency) if moved is not None else "Not available",
              "note": "first opening to last closing, as stated", "tone": "good" if moved is not None and moved > 0 else "warn" if moved is not None else ""},
-            {"label": "Months that add up", "value": f"{len(ok)} of {len(months)}",
+            {"label": "Periods that add up", "value": f"{len(ok)} of {len(months)}",
              "note": f"{len(bad)} do not add up, {len(stuck)} could not be checked", "tone": "good" if months and len(ok) == len(months) else "bad" if bad else "warn"},
             {"label": "Items to check", "value": str(len(a["flags"])), "note": "listed below", "tone": "warn" if a["flags"] else "good"}]
 
 
 def cashflow_months(a: dict[str, Any], currency: str) -> list[dict[str, Any]]:
     top = max((abs(Decimal(v)) for m in a["months"] for v in (m["opening"], m["closing"]) if v is not None), default=Decimal(1)) or Decimal(1)
-    words = {"balanced": "adds up", "difference": "does not add up", "incomplete": "could not be checked"}
+    words = {"balanced": "adds up", "difference": "does not add up", "incomplete": "could not be checked",
+             "partial_check": "sections add up; no opening or closing cash"}
     out = []
     for m in a["months"]:
-        line = next((f["text"] for f in a["flags"] if f["period"] == m["period"] and f["code"] in ("does_not_add_up", "chain_break", "amount_unknown", "other_currency")), "")
+        line = next((f["text"] for f in a["flags"] if f["period"] == m["period"] and f["code"] in ("does_not_add_up", "subtotal_mismatch", "net_mismatch", "chain_break", "amount_unknown", "other_currency")), "")
         show = lambda key: money(m[key], currency) if m[key] is not None else "unknown"
-        out.append({**{k: show(k) for k in ("opening", "closing", "operating", "investing", "financing")}, "period": m["period"], "status": m["status"],
+        out.append({**{k: show(k) for k in ("opening", "closing", "operating", "investing", "financing")}, "fx": show("fx") if m.get("fx") is not None else "",
+                    "period": m["period"], "status": m["status"],
                     "status_text": words[m["status"]], "tone": "good" if m["status"] == "balanced" else "warn",
                     "bar": f"{abs(Decimal(m['closing'])) / top * 100:.0f}" if m["closing"] is not None else "0", "line": line})
     return out
@@ -341,6 +375,50 @@ def stock_sections(a: dict[str, Any], currency: str) -> list[dict[str, Any]]:
          [[r["sku"], ", ".join(map(str, r["rows"])), f"{r['counted']} time{'s' if r['counted'] != 1 else ''}"] for r in a["repeats"]["identical"]]),
         ("skipped", "Rows not read as stock lines", "A heading, a note, a label with no figures or the sheet's own total row.",
          ["Row", "Why"], [[str(r["row"]), r["why"]] for r in a["skipped_rows"]]),
+    ]
+    return [{"id": i, "title": t, "note": n, "headers": h, "rows": rows[:cap], "count": len(rows), "more": max(0, len(rows) - cap)}
+            for i, t, n, h, rows in spec if rows]
+
+
+def aging_tiles(a: dict[str, Any], currency: str) -> list[dict[str, str]]:
+    """Display only: every figure is from the aging analysis."""
+    ar = a["direction"] == "receivables"
+    od = a["overdue"]
+    basis = {"due_dates": "from due dates and the report date", "days_column": "from the days-past-due column",
+             "report_buckets": "from the report's own buckets", "mixed": "from due dates and the report's buckets"}.get(od["basis"] or "", "")
+    return [{"label": "Customers owe you" if ar else "You owe suppliers", "value": money(a["outstanding"], currency),
+             "note": f"{a['items_counted']} of {a['items_read']} rows counted{', as of ' + a['as_of'] if a['as_of'] else ''}", "tone": ""},
+            {"label": "Past due", "value": money(od["amount"], currency) if od["amount"] is not None else "Not shown by the file",
+             "note": basis or "needs due dates and the report date, or a report aged by due date",
+             "tone": "warn" if od["amount"] is not None and Decimal(od["amount"]) > 0 else "good" if od["amount"] is not None else ""},
+            {"label": "Over 90 days past due", "value": money(a["over_90"], currency) if a["over_90"] is not None else "Not shown by the file",
+             "note": "", "tone": "bad" if a["over_90"] is not None and Decimal(a["over_90"]) > 0 else ""},
+            {"label": "Credits shown apart", "value": money(a["credits"], currency), "note": f"{len(a['credit_items'])} credit rows, not taken off the total",
+             "tone": ""},
+            {"label": "Report's own totals", "value": {"agrees": "Match", "differs": "Do not match", "unverifiable": "Cannot be checked",
+                                                       "absent": "No total row"}[a["total_row"]["status"]],
+             "note": "total row against the rows", "tone": "good" if a["total_row"]["status"] == "agrees" else "bad" if a["total_row"]["status"] == "differs" else ""}]
+
+
+def aging_sections(a: dict[str, Any], currency: str) -> list[dict[str, Any]]:
+    cap = a["list_cap"]
+    who = "Customer" if a["direction"] == "receivables" else "Supplier"
+    spec = [
+        ("largest", "Largest past-due balances", "Past due by the evidence named above.", [who, "Invoice", "Past due", "Days"],
+         [[r["party"], r["invoice"], money(r["amount"], currency), str(r["days_past_due"]) if r["days_past_due"] is not None else "per bucket"]
+          for r in a["largest_overdue"]]),
+        ("concentration", f"Largest {who.lower()} balances", "Share of the total owed, open balances only.", [who, "Owed", "Share"],
+         [[r["party"], money(r["amount"], currency), f"{Decimal(r['share']):.0%}" if r["share"] is not None else ""] for r in a["concentration"]]),
+        ("buckets", "By aging bucket", "As the report states them, added from the rows (never from the printed total).", ["Bucket", "Amount"],
+         [[r["bucket"], money(r["amount"], currency)] for r in a["by_bucket"]]),
+        ("credits", "Credit balances", "Negative balances, shown apart and not taken off what is owed.", [who, "Invoice", "Amount"],
+         [[r["party"], r["invoice"], money(r["amount"], currency)] for r in a["credit_items"]]),
+        ("excluded", "Rows left out", "In the file but not counted. A missing figure is not zero.", ["Row", "Why"],
+         [[str(r["row"]), r["why"]] for r in a["excluded"]]),
+        ("subtotals", "Subtotal rows checked", "Each printed subtotal against the rows above it; never added.",
+         ["Row", "Label", "Stated", "Rows add up to", "Result"],
+         [[str(s["row"]), s["label"], money(s["stated"], currency) if s["stated"] else "", money(s["computed"], currency) if s["computed"] else "",
+           s["status"]] for s in a["subtotals"]]),
     ]
     return [{"id": i, "title": t, "note": n, "headers": h, "rows": rows[:cap], "count": len(rows), "more": max(0, len(rows) - cap)}
             for i, t, n, h, rows in spec if rows]

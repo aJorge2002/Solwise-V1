@@ -98,17 +98,26 @@ _NAME_RULES = (
                 "drawings", "owner draw", "owners draw", "current year earnings", "paid in capital", "reserves")),
     ("current_liability", ("accounts payable", "trade payable", "trade creditors", "credit card", "sales tax payable", "vat payable", "gst payable",
                           "payroll liabilit", "accrued", "wages payable", "income tax payable", "deferred revenue", "customer deposits")),
-    ("current_asset", ("cash", "bank", "accounts receivable", "trade debtors", "inventory", "stock on hand", "prepaid", "undeposited funds")),
+    ("current_asset", ("cash", "bank", "accounts receivable", "trade debtors", "inventory", "stock on hand", "prepaid", "undeposited funds",
+                       "receivable")),
     ("non_current_asset", ("accumulated depreciation", "accumulated amortization", "equipment", "property", "vehicle", "furniture", "land",
                            "building", "goodwill", "intangible", "leasehold", "machinery", "fixed asset")),
 )
 
 
+def _section_side(section: str) -> str:
+    return "equity" if section == "equity" else section.rsplit("_", 1)[1]
+
+
 def _name_section(label_key: str, side: str | None) -> str | None:
     if side == "liability" and ("non current" in label_key or "long term" in label_key or "mortgage" in label_key):
         return "non_current_liability"
+    if side == "asset" and ("non current" in label_key or "long term" in label_key):
+        return "non_current_asset"
     for section, words in _NAME_RULES:
-        if side is not None and not section.startswith(side if side != "equity" else "equity") and not (side == "liability" and section.endswith("liability")):
+        # 2026-10-19: under an ASSETS heading the side is "asset" and the sections are current_asset / non_current_asset; the old
+        # test (section.startswith(side)) never matched them, so every asset line under such a heading became a question.
+        if side is not None and _section_side(section) != side:
             continue
         if any(w in label_key for w in words):
             return section
@@ -207,6 +216,41 @@ def _title_dated(rows: tuple[tuple[str, ...], ...]) -> tuple[tuple[tuple[str, ..
     return None
 
 
+_MONTH_HEADING = re.compile(r"^(\d{4})[-/](\d{1,2})(?:\s+(?:open|opening|close|closing|end|month end))?$|"
+                            r"^([A-Za-z]{3,9})\.?[ -](\d{4})(?:\s+(?:open|opening|close|closing|end|month end))?$", re.IGNORECASE)
+_MONTH_NAMES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def _month_end(cell: str) -> str | None:
+    """'2025-10' or 'Oct 2025' (optionally '... open') -> '2025-10-31'; None for anything else."""
+    import calendar
+    m = _MONTH_HEADING.match(cell.strip())
+    if m is None:
+        return None
+    if m.group(1):
+        year, month = int(m.group(1)), int(m.group(2))
+    else:
+        name = m.group(3)[:3].casefold()
+        if name not in _MONTH_NAMES:
+            return None
+        year, month = int(m.group(4)), _MONTH_NAMES.index(name) + 1
+    if not 1 <= month <= 12:
+        return None
+    return f"{year:04d}-{month:02d}-{calendar.monthrange(year, month)[1]:02d}"
+
+
+def _month_dated(rows: tuple[tuple[str, ...], ...]) -> tuple[tuple[tuple[str, ...], ...], list[str]] | None:
+    """2026-10-19: no column is headed with a date, but one heading row names months (2025-10, Oct 2025). A balance at a month is
+    the balance at the END of that month, so each heading is replaced by that month-end date and the owner is told. Needs two or more
+    month headings on one row (a single stray month could be anything)."""
+    for index, row in enumerate(rows[:30]):
+        ends = {j: e for j, cell in enumerate(row) if j >= 1 and (e := _month_end(cell))}
+        if len(ends) >= 2 and len(set(ends.values())) == len(ends):
+            changed = tuple(ends.get(j, cell) for j, cell in enumerate(row))
+            return rows[:index] + (changed,) + rows[index + 1:], [row[j].strip() for j in ends]
+    return None
+
+
 def _grid(data: bytes) -> Grid:
     """The shared reader's grid; if it finds no as-at header (a decimal comma can fool its delimiter
     guess), try the other delimiters and keep the first that does."""
@@ -233,10 +277,16 @@ def read_statement(data: bytes, options: BalanceOptions | None = None) -> Statem
         grid = _grid(data)
     except GridError as exc:
         raise BalanceReject(exc.code, exc.message) from None
-    titled = None
+    titled = monthly = None
     if _find_header(grid.rows, 30) is None and (titled := _title_dated(grid.rows)) is not None:
         grid = replace(grid, rows=titled[0])
+    elif _find_header(grid.rows, 30) is None and (monthly := _month_dated(grid.rows)) is not None:
+        grid = replace(grid, rows=monthly[0])
     statement = _read(grid, options)
+    if monthly is not None:
+        note = Issue("MONTH_END_FROM_MONTH", "info", f"The columns are headed with months ({', '.join(monthly[1][:3])}"
+                     f"{' ...' if len(monthly[1]) > 3 else ''}), so each is read as the balance at the end of that month.")
+        statement = replace(statement, issues=statement.issues + (note,))
     if titled is not None:
         note = Issue("DATE_FROM_TITLE", "info", f"No column is headed with a date, so the date was taken from the title "
                      f"“As of {titled[1]}” and applied to the one value column.")
@@ -320,6 +370,18 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
     type_col = next((j for j in note_cols if _key(header[j]) in _TYPE_HEADERS), None)
     structural = _structural_sections(rows, header_index + 1, label_col, date_cols)
     placed_from_names: list[int] = []
+    # 2026-10-19: does the file split each side into current and non-current anywhere (a heading or a section total)? When it does
+    # not, a line Solwise cannot place by name is counted on its side without a split, and the split figures are withheld.
+    keys_in_file = {_key(rows[i][label_col]) for i in range(header_index + 1, len(rows)) if label_col < len(rows[i])}
+    split_sides: set[str] = set()
+    for k in keys_in_file:
+        heading = _HEADINGS.get(k)
+        if heading and heading[1] and heading[1] != "equity":
+            split_sides.add(_section_side(heading[1]))
+        total = _TOTALS.get(k)
+        if total in _SECTION_TOTALS:
+            split_sides.add(_section_side(_STATED_SECTION[total]))
+    unsplit: set[str] = set()
 
     # ---- body ----
     lines: list[Line] = []
@@ -335,11 +397,16 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
     def ignore(row_number: int, text: str, reason: str) -> None:
         ignored.append(Ignored(row_number, _clean(text)[:80], reason))
 
+    printed_fraction = False
+
     def value_of(text: str, row_number: int) -> Value:
+        nonlocal printed_fraction
         raw = text.strip()
         if raw and decimal_comma:
             raw = _decomma(raw)
         cell = parse_amount_cell(raw)
+        if cell.kind == "number" and cell.value != cell.value.to_integral_value():
+            printed_fraction = True
         if cell.kind == "number":
             if cell.marker and len(cell.marker) == 3 and currency and cell.marker != currency:
                 issues.append(Issue("CURRENCY_MISMATCH", "blocking", f"Row {row_number} is in a different currency from the statement.", row_number))
@@ -453,6 +520,12 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
                 line_section = "non_current_liability"
                 extra_notes = ("Classified as non-current from its label; the stated totals confirm or contradict this.",)
                 issues.append(Issue("SECTION_INFERRED", "info", f'Row {number} "{label}" was classified as non-current from its label.', number))
+            elif side in ("asset", "liability") and side not in split_sides:
+                line_section = f"non_current_{side}"
+                unsplit.add(side)
+                plural = "assets" if side == "asset" else "liabilities"
+                extra_notes = (f"The file does not split {plural} into current and non-current, so this line is counted in total "
+                               f"{plural} and no current/non-current split is shown.",)
             else:
                 questions.append(Question(
                     f"section:{number}", f'Which part of the balance sheet does "{label}" (row {number}) belong to?', ROW_CHOICES, number
@@ -464,6 +537,12 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
         issues.append(Issue("SECTIONS_FROM_TYPE_AND_NAMES", "info",
                             f"{len(placed_from_names)} lines were placed in a part of the balance sheet from the subtotal rows, the Type column or plain account "
                             "names because the file has no headings. Solwise checks each against the sheet's own totals."))
+    # A side the file lists (it has lines) but never splits: its empty part is an artifact of Solwise's split, not a missing figure.
+    listed_sides = {_section_side(item.section) for item in lines if item.role == "detail" and item.section and item.section != "equity"}
+    unsplit_lists = tuple(sorted(s for s in listed_sides if s not in split_sides))
+    if unsplit:
+        issues.append(Issue("SIDE_NOT_SPLIT", "info", "The file does not split " + " or ".join("assets" if s == "asset" else "liabilities" for s in sorted(unsplit)) +
+                            " into current and non-current, so working capital and the current and quick ratios are not worked out."))
     if not any(item.role == "detail" for item in lines):
         raise BalanceReject("NO_LINES", "We found the dates but no account lines under them.")
     if not (_BALANCE_SHEET_TITLE.search(preamble.casefold()) or (saw_assets and saw_liabilities)):
@@ -485,6 +564,13 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
         optional.append(Question("complete", "Does this balance sheet list everything you own and owe? It has no lines for: "
                                  + ", ".join(SECTION_LABELS[s] for s in empty) + ". If you answer yes, those are counted as zero and the "
                                  "report says so; if you answer no, they stay unknown.", ("yes", "no")))
+    # 2026-10-19: a declared rounding tolerance of one printed unit, only where rounding is declared: figures printed in whole thousands
+    # or millions, or a file that says its figures are rounded. Whole-dollar and cents statements stay exact (one dollar or one cent out
+    # does not balance). The tolerance is said on the report whenever it is used; no figure is changed.
+    notes_text = " ".join(_clean(c) for row in rows for c in row if c.strip() and not re.fullmatch(r"[\s$£€(),.\d-]+", c)).casefold()
+    rounding_unit = None
+    if not printed_fraction and ((unit_scale or 1) >= 1000 or re.search(r"\brounding\b|\brounded\b", notes_text)):
+        rounding_unit = Decimal(unit_scale or 1)
     entity = preamble_cells[0] if preamble_cells else ""
     return Statement(
         entity=entity,
@@ -499,4 +585,7 @@ def _read(grid: Grid, options: BalanceOptions) -> Statement:
         questions=tuple(questions),
         optional_questions=tuple(optional),
         assumptions=tuple(assumed),
+        unsplit=tuple(sorted(unsplit)),
+        listed_without_split=unsplit_lists,
+        rounding_unit=rounding_unit,
     )

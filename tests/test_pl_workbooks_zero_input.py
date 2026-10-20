@@ -73,6 +73,7 @@ def saved(tmp_path_factory):
                                     ("SOURCES", "sources")):
             mp.setenv(f"GAMBIT_{env_name}_DB_PATH", str(private / f"{file_name}.db"))
         _upload_all(tmp_path_factory, results)
+        results["_private"] = private
     return results
 
 
@@ -87,6 +88,14 @@ def _upload_all(tmp_path_factory, results):
                 content_type="multipart/form-data")
         location = response.headers.get("Location", "")
         report = None
+        if "/financials/batch/" in location:
+            # 2026-10-19: a workbook that also holds a balance sheet and a cash flow saves each as its own report (a batch). The
+            # P&L is still the one report in books.db; the others are checked in test_the_statements_beside_the_pl_are_saved_too.
+            with sqlite3.connect(tmp / "books.db") as conn:
+                ids = [row[0] for row in conn.execute("SELECT id FROM reports")]
+            if len(ids) == 1:
+                location = f"/financials/reports/{ids[0]}"
+            results[name + ":batch"] = tmp
         if "/financials/reports/" in location:
             report_id = location.rsplit("/", 1)[-1].split("?", 1)[0]
             with sqlite3.connect(tmp / "books.db") as conn:
@@ -124,3 +133,16 @@ def test_every_stated_total_reconciles(saved, name):
     _, report = saved[name]
     checks = [m for m in report["metrics"] if m["formula_id"].startswith("reconciliation_check")]
     assert checks and all(m["status"] == "ok" and m["value"] in (True, "true") for m in checks)
+
+
+def test_the_statements_beside_the_pl_are_saved_too(saved):
+    """HarborPine holds a P&L, a balance sheet and a cash flow (2026-10-19): all three are saved, each as its own kind."""
+    assert "HarborPine_Financial_Statements.xlsx:batch" in saved
+    private = saved["_private"]
+    with sqlite3.connect(private / "balance.db") as conn:
+        tables = [row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+        rows = sum(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables)
+    assert rows == 1
+    with sqlite3.connect(private / "documents.db") as conn:
+        kinds = [row[0] for row in conn.execute("SELECT kind FROM documents")]
+    assert kinds == ["cashflow"]

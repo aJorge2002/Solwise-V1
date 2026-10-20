@@ -111,7 +111,7 @@ def cashflow_facts(result: Any, analysis: dict[str, Any], grid_rows: Sequence[Se
     figures: list[dict[str, Any]] = []
     rows: dict[str, list[str]] = {}
     for m in analysis["months"]:
-        for key in ("opening", "operating", "investing", "financing", "other", "closing", "calc_closing", "difference"):
+        for key in ("opening", "operating", "investing", "financing", "fx", "other", "closing", "calc_closing", "difference"):
             if m.get(key) is not None:
                 refs = m["rows"] if key in ("calc_closing", "difference") else [r.row for r in result.rows if r.period == m["period"] and r.role == key]
                 figures.append({"id": f"M{m['period']}_{key}", "label": key.replace("_", " "), "category": "cash", "period": m["period"],
@@ -134,7 +134,7 @@ def cashflow_crosscheck(result: Any, analysis: dict[str, Any]) -> tuple[Concern,
             if r.period == m["period"] and r.amount.kind == "number" and r.amount.value is not None:
                 rows.setdefault((r.role, " ".join(r.account.casefold().split())), r.amount.value * (r.scale or 1))
         pick = lambda role: sum((v for (ro, _), v in rows.items() if ro == role), Decimal(0))
-        again = pick("closing") - pick("opening") - sum((pick(role) for role in ("operating", "investing", "financing", "other")), Decimal(0))
+        again = pick("closing") - pick("opening") - sum((pick(role) for role in ("operating", "investing", "financing", "fx", "other")), Decimal(0))
         if again != Decimal(m["difference"]):
             found.append(_concern(f"M{m['period']}_difference", f"{m['period']}: closing less opening less movements is {again} by one sum and {m['difference']} by the other.", m["difference"]))
     return tuple(found)
@@ -193,4 +193,65 @@ def stock_crosscheck(result: Any, analysis: dict[str, Any]) -> tuple[Concern, ..
         found.append(_concern("T_stock_value", f"The lines add up to {total:.2f} by one sum and {analysis['value']['total']} by the other.", analysis["value"]["total"]))
     if counted != analysis["value"]["lines_counted"]:
         found.append(_concern("T_lines_counted", f"{counted} lines are valued by one count and {analysis['value']['lines_counted']} by the other."))
+    return tuple(found)
+
+
+# ---------------------------------------------------------------- receivables and payables aging (2026-10-19)
+
+SAMPLE_AGING_ROWS = 120
+
+
+def aging_facts(result: Any, analysis: dict[str, Any], grid_rows: Sequence[Sequence[str]], seed: str) -> Facts:
+    """What the AI may see of an aging report: each sampled row's recognised cells with the customer or supplier name replaced by
+    [Customer n] / [Supplier n]; columns that were not read are [not sent]; the report's title rows are never sent."""
+    from gambit.crm_import.aging import _layout   # the same header the reader used
+    layout = _layout([list(r) for r in grid_rows])
+    columns = dict(layout.columns) if layout else {}
+    sent = set(columns.values()) | {b.column for b in (layout.buckets if layout else [])}
+    if layout and layout.row_total is not None:
+        sent.add(layout.row_total)
+    party_col = columns.get("party")
+    tag = "Customer" if analysis["direction"] == "receivables" else "Supplier"
+    tags: dict[str, str] = {}
+    items = list(result.items)
+    chosen = items if len(items) <= SAMPLE_AGING_ROWS else sorted(random.Random(seed).sample(items, SAMPLE_AGING_ROWS), key=lambda i: i.row)
+    figures: list[dict[str, Any]] = []
+    rows: dict[str, list[str]] = {}
+    excluded = {x["row"] for x in analysis["excluded"]}
+    for item in chosen:
+        name = tags.setdefault(" ".join(item.party.casefold().split()), f"[{tag} {len(tags) + 1}]")
+        if item.row not in excluded and item.balance.kind == "number":
+            figures.append({"id": f"A{item.row}_balance", "label": f"{name} open balance", "category": tag.casefold(), "period": analysis["as_of"] or "",
+                            "value": str(item.balance.value), "rows": [item.row]})
+        rows[str(item.row)] = _cells(grid_rows, item.row, sent, {party_col: name} if party_col is not None else {})
+    checks = [{"name": f["code"], "passed": False, "detail": f["text"][:160]} for f in analysis["flags"][:12]]
+    counts = {"rows_read": analysis["items_read"], "rows_counted": analysis["items_counted"],
+              "owed_python_computed_over_all_rows": analysis["outstanding"], "credits": analysis["credits"],
+              "past_due": analysis["overdue"]["amount"] or "not shown by the file", "past_due_basis": analysis["overdue"]["basis"] or "none",
+              "report_date": analysis["as_of"] or "not stated", "total_row": analysis["total_row"]["status"]}
+    sampled = f"all {len(items)} rows" if len(chosen) == len(items) else f"a sample of {len(chosen)} of {len(items)} rows (Python checks every row)"
+    return _finish("receivables_aging" if analysis["direction"] == "receivables" else "payables_aging", figures, rows, checks, counts, sampled)
+
+
+def aging_crosscheck(result: Any, analysis: dict[str, Any]) -> tuple[Concern, ...]:
+    """Python again, by a different route: every row not listed as left out, added straight from the read rows; credits apart."""
+    found: list[Concern] = []
+    left = {x["row"] for x in analysis["excluded"]}
+    if analysis["excluded_count"] > len(analysis["excluded"]):
+        return ()   # the list is capped for display; a partial list cannot be re-added fairly
+    owed, credits = Decimal(0), Decimal(0)
+    for item in result.items:
+        if item.row in left:
+            continue
+        if item.balance.kind != "number":
+            found.append(_concern(f"A{item.row}_balance", f"Row {item.row} is counted but has no usable balance."))
+            continue
+        if item.balance.value > 0:
+            owed += item.balance.value
+        else:
+            credits += item.balance.value
+    if f"{owed:.2f}" != analysis["outstanding"]:
+        found.append(_concern("T_outstanding", f"The open balances add up to {owed:.2f} by one sum and {analysis['outstanding']} by the other.", analysis["outstanding"]))
+    if f"{credits:.2f}" != analysis["credits"]:
+        found.append(_concern("T_credits", f"The credits add up to {credits:.2f} by one sum and {analysis['credits']} by the other.", analysis["credits"]))
     return tuple(found)

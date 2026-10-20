@@ -16,13 +16,13 @@ from gambit.research import groq
 from gambit.review import ai_review
 from gambit.review.crosscheck import balance_crosscheck, batch_crosscheck, pl_crosscheck, sales_crosscheck
 from gambit.crm_import.detect import DOC_KINDS
-from gambit.review.crm import (cashflow_crosscheck, cashflow_facts, pipeline_crosscheck, pipeline_facts, stock_crosscheck, stock_facts,
+from gambit.review.crm import (aging_crosscheck, aging_facts, cashflow_crosscheck, cashflow_facts, pipeline_crosscheck, pipeline_facts, stock_crosscheck, stock_facts,
                                targets_crosscheck, targets_facts)
 from gambit.review.facts import Facts, balance_facts, pl_facts, sales_facts
 from gambit.review.model import Concern, ReviewState, label, open_concerns, save_blocker
 from gambit.sales_import.reader import read_sales_grid
 
-REVIEWED_KINDS = ("pl", "sales", "balance", "pipeline", "targets", "cashflow", "stock")
+REVIEWED_KINDS = ("pl", "sales", "balance", "pipeline", "targets", "cashflow", "stock", "receivables", "payables")
 
 
 def _ready(result: Any) -> bool:
@@ -98,6 +98,8 @@ class ReviewFlow:
                 if record.kind == "cashflow":
                     from gambit.crm_import.cashflow import sent_columns
                     return cashflow_facts(result, analysis, grid.rows, sent_columns(record.data)), cashflow_crosscheck(result, analysis)
+                if record.kind in ("receivables", "payables"):
+                    return aging_facts(result, analysis, grid.rows, record.sha256), aging_crosscheck(result, analysis)
                 if record.kind == "stock":
                     from gambit.crm_import.stock import sent_columns as stock_columns
                     return stock_facts(result, analysis, grid.rows, record.sha256, stock_columns(record.data)), stock_crosscheck(result, analysis)

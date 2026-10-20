@@ -8,6 +8,8 @@
   {% if record.notice %}<p class="alert" role="status">{{ record.notice }}</p>{% endif %}
   <p><a href="{{ url_for('sales_overview', sales_id=record.replaces[1]) if record.replaces[0] == 'sales' else url_for('financial_balance_report', report_id=record.replaces[1]) if record.replaces[0] == 'balance' else url_for('financial_report', report_id=record.replaces[1]) if record.replaces[0] == 'pl' else url_for('financial_document_report', doc_id=record.replaces[1]) }}">Back to your saved report</a>. It stays saved until this reading is saved.</p>
 </div>
+{% elif record.notice %}
+<div class="wrap"><p class="alert" role="status">{{ record.notice }}</p></div>
 {% endif %}
 <section class="page-head">
   <div class="wrap">

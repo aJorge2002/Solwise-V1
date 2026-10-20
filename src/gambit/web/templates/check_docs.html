@@ -8,6 +8,8 @@
   {% if record.notice %}<p class="alert" role="status">{{ record.notice }}</p>{% endif %}
   <p><a href="{{ url_for('sales_overview', sales_id=record.replaces[1]) if record.replaces[0] == 'sales' else url_for('financial_balance_report', report_id=record.replaces[1]) if record.replaces[0] == 'balance' else url_for('financial_report', report_id=record.replaces[1]) if record.replaces[0] == 'pl' else url_for('financial_document_report', doc_id=record.replaces[1]) }}">Back to your saved report</a>. It stays saved until this reading is saved.</p>
 </div>
+{% elif record.notice %}
+<div class="wrap"><p class="alert" role="status">{{ record.notice }}</p></div>
 {% endif %}
 <section class="page-head">
   <div class="wrap">
@@ -23,21 +25,33 @@
   {% if error %}<div class="alert alert-error" role="alert"><span class="alert-icon" aria-hidden="true">!</span><div>{{ error }}</div></div>{% endif %}
   {% include "_pdf_banner.html" %}
 
-  {% if not ready %}
+  {% if direction_question %}
+  <section class="card signals" aria-labelledby="direction-title"><h2 id="direction-title" class="block-title">One question before Solwise can read this file</h2>
+    <form class="fin-clarify-form" method="post" action="{{ url_for('financial_check_answers', upload_id=record.upload_id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <fieldset class="fin-consent fin-question"><legend>{{ direction_question.prompt }}</legend>
+        {% if direction_question.excerpt %}<p class="hint">The file's aging columns: {{ direction_question.excerpt }}</p>{% endif %}
+        {% for value, text in direction_question.choices %}<label class="check"><input type="radio" name="ans:direction" value="{{ value }}" required> <span>{{ text }}</span></label>{% endfor %}
+      </fieldset>
+      <p><button class="btn" type="submit">Save answer</button></p>
+    </form>
+    <form method="post" action="{{ url_for('financial_check_cancel', upload_id=record.upload_id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-secondary btn-small" type="submit">Cancel and delete file</button></form>
+  </section>
+  {% elif not ready %}
   <section class="card signals"><h2 class="block-title">This file cannot be read as a {{ kind_name|lower }}</h2><p>{{ result.reject }}</p>
     <form method="post" action="{{ url_for('financial_check_cancel', upload_id=record.upload_id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-secondary" type="submit">Delete the file</button></form></section>
   {% else %}
   <div class="next-card is-ready" role="status"><span class="next-icon" aria-hidden="true"><span>&#10003;</span></span>
-    <div><strong>Your {{ kind_name|lower }} file was read</strong><p>{% if record.kind == "pipeline" %}{{ result.deals|length }} deals{% elif record.kind == "cashflow" %}{{ analysis.months|length }} months and {{ result.rows|length }} lines{% elif record.kind == "stock" %}{{ result.lines|length }} stock lines{% else %}{{ result.reps|length }} reps and {{ result.quarters|length }} quarters{% endif %}. Check the notes below, then save the report. The second check is optional.</p></div></div>
+    <div><strong>Your {{ kind_name|lower }} file was read</strong><p>{% if record.kind == "pipeline" %}{{ result.deals|length }} deals{% elif record.kind == "cashflow" %}{{ analysis.months|length }} periods and {{ result.rows|length }} lines{% elif record.kind == "stock" %}{{ result.lines|length }} stock lines{% elif record.kind in ("receivables", "payables") %}{{ result.items|length }} {{ "invoices" if record.kind == "receivables" else "bills" }}{% if analysis.as_of %}, as of {{ analysis.as_of }}{% endif %}{% else %}{{ result.reps|length }} reps and {{ result.quarters|length }} quarters{% endif %}. Check the notes below, then save the report. The second check is optional.</p></div></div>
 
   <section class="card signals" aria-labelledby="docs-read-title">
     <h2 id="docs-read-title" class="block-title">How Solwise read your file</h2>
     <dl class="finding-dl check-summary">
-      <div><dt>Columns read</dt><dd>{% if record.kind in ("pipeline", "cashflow", "stock") %}{{ result.columns.values()|join(", ") }}{% else %}Rep, target, quarterly actuals, rates and commission{% endif %}</dd></div>
-      <div><dt>Columns not read, on purpose</dt><dd>{% if record.kind in ("pipeline", "cashflow", "stock") %}{{ result.unread|join(", ") or "none" }}{% else %}Notes and start date (personal information){% endif %}</dd></div>
+      <div><dt>Columns read</dt><dd>{% if record.kind in ("pipeline", "cashflow", "stock", "receivables", "payables") %}{{ result.columns.values()|join(", ") }}{% else %}Rep, target, quarterly actuals, rates and commission{% endif %}</dd></div>
+      <div><dt>Columns not read, on purpose</dt><dd>{% if record.kind in ("pipeline", "cashflow", "stock", "receivables", "payables") %}{{ result.unread|join(", ") or "none" }}{% else %}Notes and start date (personal information){% endif %}</dd></div>
       <div><dt>Currency</dt><dd>{{ currencies.get(record.currency, record.currency) }} <span class="quiet">(never converted)</span></dd></div>
     </dl>
-    {% set interp = analysis.notes if record.kind == "cashflow" else result.notes %}{% if interp %}<h3>What Solwise had to interpret</h3><ul class="plain-list">{% for n in interp %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+    {% set interp = analysis.notes if record.kind in ("cashflow", "receivables", "payables") else result.notes %}{% if interp %}<h3>What Solwise had to interpret</h3><ul class="plain-list">{% for n in interp %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
   </section>
 
   <form class="fin-clarify-form" method="post" action="{{ url_for('financial_check_answers', upload_id=record.upload_id) }}" id="docs-questions">

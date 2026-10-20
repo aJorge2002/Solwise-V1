@@ -29,7 +29,8 @@ def strip_view(source, sheets=()):
     if isinstance(matching, str):
         matching = json.loads(matching)
     labels = {"pl": "profit and loss", "balance": "balance sheet", "sales": "sales file",
-              "pipeline": "sales pipeline", "targets": "sales targets", "cashflow": "cash flow statement", "stock": "stock report"}
+              "pipeline": "sales pipeline", "targets": "sales targets", "cashflow": "cash flow statement", "stock": "stock report",
+              "receivables": "receivables aging report", "payables": "payables aging report"}
     summary = f"Read as a {labels.get(source.report_kind, source.report_kind)}"
     if matching.get("columns"):
         summary += f" · {len(matching['columns'])} columns used"
@@ -124,6 +125,9 @@ def rehold(source, *, held, auto_save, assumption=None, value=None, business=Non
         auto_save.docs.hold_options(owner, record.upload_id, kind)
         if kind == "stock":
             changes["sales_options"] = auto_save.docs.stock_options(assumptions)
+        elif kind in ("receivables", "payables"):   # a saved aging report already knows whose money it is
+            from gambit.crm_import.aging import AgingOptions
+            changes["sales_options"] = AgingOptions(direction=kind)
     if assumption and assumption.id == "currency":
         changes["currency"] = value
     return held().update_fields(owner, record.upload_id, **changes)

@@ -24,6 +24,7 @@
 <div class="wrap fin-page check-page">
   {% if error %}<div class="alert alert-error" role="alert"><span class="alert-icon" aria-hidden="true">!</span><div>{{ error }}</div></div>{% endif %}
   {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
+  {% set pdf_note = record.pdf %}{% include "_pdf_banner.html" %}
 
   {% if not can_analyse %}
   <div class="next-card" role="status"><span class="next-icon" aria-hidden="true"><span>!</span></span>

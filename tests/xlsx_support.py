@@ -69,12 +69,13 @@ def make_xlsx(sheets: dict[str, list[list[object]]], *, inline: bool = False, hi
                         cells.append(f'<c r="{ref}" s="{2 if len(value) > 2 else 1}"><v>{value[1]}</v></c>')
                     elif isinstance(value, tuple) and value[0] == "formula":
                         cached = value[1]
+                        text = escape(value[2]) if len(value) > 2 else None   # ("formula", cached, "SUM(B2:B4)"): the formula itself
                         if cached is None:
-                            cells.append(f'<c r="{ref}"><f>SUM(A1:A2)</f></c>')
+                            cells.append(f'<c r="{ref}"><f>{text or "SUM(A1:A2)"}</f></c>')
                         elif isinstance(cached, str):
-                            cells.append(f'<c r="{ref}" t="str"><f>CONCAT(A1)</f><v>{escape(cached)}</v></c>')
+                            cells.append(f'<c r="{ref}" t="str"><f>{text or "CONCAT(A1)"}</f><v>{escape(cached)}</v></c>')
                         else:
-                            cells.append(f'<c r="{ref}"><f>SUM(A1:A2)</f><v>{cached}</v></c>')
+                            cells.append(f'<c r="{ref}"><f>{text or "SUM(A1:A2)"}</f><v>{cached}</v></c>')
                     elif isinstance(value, bool):
                         cells.append(f'<c r="{ref}" t="b"><v>{int(value)}</v></c>')
                     elif isinstance(value, (int, float)):

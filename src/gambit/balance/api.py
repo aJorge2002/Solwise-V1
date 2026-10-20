@@ -18,7 +18,8 @@ def analyze_balance_sheet(data: bytes, options: BalanceOptions | None = None) ->
         statement = read_statement(data, options)
     except BalanceReject as exc:
         return BalanceResult("rejected", "", None, None, "not recorded", (), (), (), (), reject_reason=exc.message)
-    common = dict(entity=statement.entity, currency=statement.currency, unit_scale=statement.unit_scale, basis=statement.basis)
+    common = dict(entity=statement.entity, currency=statement.currency, unit_scale=statement.unit_scale, basis=statement.basis,
+                  rounding_unit=statement.rounding_unit)
     if statement.questions:
         return BalanceResult("needs_clarification", dates=(), questions=statement.questions, issues=statement.issues,
                              ignored=statement.ignored, assumptions=statement.assumptions, **common)
@@ -63,6 +64,7 @@ def to_dict(result: BalanceResult) -> dict[str, Any]:
         "currency": result.currency,
         "unit_scale": result.unit_scale,
         "basis": result.basis,
+        "rounding_tolerance": _money(result.rounding_unit),
         "dates": [
             {
                 "as_at": d.as_at,

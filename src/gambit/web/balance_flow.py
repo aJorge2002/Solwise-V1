@@ -143,9 +143,11 @@ def date_view(date: dict[str, Any], currency: str) -> dict[str, Any]:
                  "not_balanced": ("is-bad", "! Does not balance" + (f" (difference {money(date['difference'], currency)})" if date["difference"] else "")),
                  }.get(state, ("is-warn", "? Cannot be confirmed: a line is unknown")),
         "blocked": blocked, "why": why,
-        "owns": None if blocked else _bar([("seg-a1", "Current assets", sec.get("current_asset")), ("seg-a2", "Non-current assets", sec.get("non_current_asset"))], currency),
-        "owes": None if blocked else _bar([("seg-l1", "Current liabilities", sec.get("current_liability")), ("seg-l2", "Non-current liabilities", sec.get("non_current_liability")),
-                      ("seg-e", "Equity", sec.get("equity"))], currency),
+        "owns": None if blocked else _bar([("seg-a1", "Assets", sec.get("asset_total"))] if "asset_total" in sec else
+                                          [("seg-a1", "Current assets", sec.get("current_asset")), ("seg-a2", "Non-current assets", sec.get("non_current_asset"))], currency),
+        "owes": None if blocked else _bar(([("seg-l1", "Liabilities", sec.get("liability_total"))] if "liability_total" in sec else
+                                           [("seg-l1", "Current liabilities", sec.get("current_liability")), ("seg-l2", "Non-current liabilities", sec.get("non_current_liability"))])
+                                          + [("seg-e", "Equity", sec.get("equity"))], currency),
         "findings": date["findings"],
     }
 

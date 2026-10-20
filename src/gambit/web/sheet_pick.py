@@ -14,7 +14,7 @@ from gambit.sales_import.reader import import_sales
 
 @dataclass(frozen=True, slots=True)
 class SheetScore:
-    kind: str | None   # "sales" | "pl" | "stock" | None (nothing readable)
+    kind: str | None   # a gambit.classify kind ("sales", "pl", "balance", "cashflow", "stock", ...) or None (nothing readable)
     ready: bool        # reads with no question at all
     rows: int          # data rows read
     clean: bool = False   # a P&L whose only open questions are period/currency/units (none about what an account is)
@@ -25,8 +25,11 @@ class SheetScore:
         return self.ready or self.clean
 
     @property
-    def key(self) -> tuple[int, int, int]:
-        return (self.kind is not None, self.ready, self.rows)
+    def key(self) -> tuple[int, int, int, int]:
+        # 2026-10-19: the sheet read first stays a sales, P&L or stock sheet whenever the workbook has one (as before); balance sheets,
+        # cash flows, aging reports, pipelines and targets are offered beside it as their own reports, and read first only when the
+        # workbook has nothing else.
+        return (self.kind is not None, self.kind in ("sales", "pl", "stock"), self.ready, self.rows)
 
 
 def stock_rows(data: bytes) -> int | None:
@@ -37,14 +40,51 @@ def stock_rows(data: bytes) -> int | None:
     return len(result.lines) if result.status == "ready" else None
 
 
+def _document_score(kind: str, data: bytes) -> SheetScore | None:
+    """Balance sheets, cash flows, pipelines, targets and aging reports (2026-10-19): each scored by its own reader, so a workbook holding
+    a P&L, a balance sheet and a cash flow offers all three instead of reading one and calling the rest a P&L."""
+    if kind == "balance":
+        from gambit.balance.api import analyze_balance_sheet
+        result = analyze_balance_sheet(data)
+        if result.status == "rejected":
+            return None
+        return SheetScore("balance", result.status == "ready", len(result.dates), clean=result.status == "ready")
+    if kind == "cashflow":
+        from gambit.crm_import.cashflow import read_cashflow
+        result = read_cashflow(data)
+        return SheetScore("cashflow", True, len(result.rows)) if result.status == "ready" else None
+    if kind in ("receivables", "payables"):
+        from gambit.crm_import.aging import read_aging
+        result = read_aging(data)
+        if result.status == "refused":
+            return None
+        return SheetScore(kind, result.status == "ready", len(result.items), clean=True)
+    if kind == "pipeline":
+        from gambit.crm_import.pipeline import read_pipeline
+        result = read_pipeline(data)
+        return SheetScore("pipeline", True, len(result.deals)) if result.status == "ready" else None
+    if kind == "targets":
+        from gambit.crm_import.targets import read_targets
+        result = read_targets(data)
+        return SheetScore("targets", True, len(result.reps)) if result.status == "ready" else None
+    return None
+
+
 def score_sheet(data: bytes, today: date) -> SheetScore:
-    from gambit.web import sales_flow   # local import: sales_flow imports financials helpers
+    from gambit.classify import classify_table
     if (rows := stock_rows(data)) is not None:
         return SheetScore("stock", True, rows)
-    if sales_flow.is_sales_file(data):
+    found = classify_table(data)
+    if found.kind in ("balance", "cashflow", "receivables", "payables", "pipeline", "targets"):
+        scored = _document_score(found.kind, data)
+        if scored is not None:
+            return scored
+    if found.kind == "sales":
         result = import_sales(data, SalesOptions(today=today))
         if result.lines or result.status is ImportStatus.READY:
             return SheetScore("sales", result.status is ImportStatus.READY, result.counts.rows_read)
+    if found.refusal:
+        return SheetScore(None, False, 0)
     pl = import_statement(data, ImportOptions())
     if pl.status is not PlStatus.REJECTED:
         unknown_accounts = any(q.id.startswith("category:") for q in pl.blocking_clarifications)

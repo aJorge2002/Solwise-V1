@@ -193,7 +193,10 @@ def test_label_with_long_term_and_no_heading_is_classified_and_disclosed():
 
 
 def test_unclassifiable_line_is_asked_and_answered():
-    text = csv("Balance Sheet (USD, whole dollars)\nAccount,30 Sep 2026\nASSETS\nCash,10\nLIABILITIES\nShareholder loan,100\nTotal Liabilities,100\n")
+    # 2026-10-19: asked only when the file itself splits liabilities into current and non-current (here a Current Liabilities
+    # heading), so the line's place matters and cannot be read from the file.
+    text = csv("Balance Sheet (USD, whole dollars)\nAccount,30 Sep 2026\nASSETS\nCash,10\nLIABILITIES\nShareholder loan,100\n"
+               "Current Liabilities\nAccounts payable,5\nTotal Current Liabilities,5\nTotal Liabilities,105\n")
     s = read_statement(text)
     assert "section:6" in {q.id for q in s.questions}
     s = read_statement(text, BalanceOptions(row_sections={6: "non_current_liability"}))
@@ -212,3 +215,19 @@ def test_a_heading_written_in_the_code_column_is_a_heading_not_an_account():
     text = csv("Balance Sheet (USD, whole dollars)\nCode,Account,30 Sep 2026\nASSETS\nCurrent Assets\n1000,Cash,100\n")
     s = read_statement(text)
     assert [(i.code, i.label, i.section) for i in s.lines] == [("1000", "Cash", "current_asset")]
+
+
+def test_a_file_that_never_splits_a_side_counts_the_line_in_that_side_and_withholds_liquidity_instead_of_asking():
+    text = csv("Balance Sheet (USD, whole dollars)\nAccount,30 Sep 2026\nASSETS\nCash,110\nLIABILITIES\nShareholder loan,100\n"
+               "Total Liabilities,100\nEQUITY\nOwner capital,10\n")
+    s = read_statement(text)
+    assert not s.questions and s.unsplit == ("liability",)
+    assert line(s, 6).section == "non_current_liability" and any("does not split liabilities" in n for n in line(s, 6).notes)
+    from gambit.balance.api import analyze_balance_sheet
+    result = analyze_balance_sheet(text)
+    date = result.dates[0]
+    # hand: assets 110 = liabilities 100 + equity 10
+    assert date.balance_check == "balanced"
+    assert date.metrics["total_liabilities"].value == 100
+    for name in ("current_liabilities", "non_current_liabilities", "working_capital", "current_ratio", "quick_ratio"):
+        assert date.metrics[name].status == "missing" and "does not split" in date.metrics[name].reason

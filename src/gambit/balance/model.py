@@ -103,6 +103,9 @@ class Statement:
     questions: tuple[Question, ...]
     optional_questions: tuple[Question, ...] = ()   # never block saving; the report is the same without an answer
     assumptions: tuple[Assumption, ...] = ()        # 2026-10-15: defaults used because the file did not say
+    unsplit: tuple[str, ...] = ()                   # 2026-10-19: sides with a line Solwise could not place as current or non-current
+    listed_without_split: tuple[str, ...] = ()      # 2026-10-19: sides the file lists with no current / non-current split at all
+    rounding_unit: Decimal | None = None            # 2026-10-19: declared rounding tolerance (one printed unit), or None: exact
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,3 +160,4 @@ class BalanceResult:
     reject_reason: str | None = None
     optional_questions: tuple[Question, ...] = ()
     assumptions: tuple[Assumption, ...] = ()
+    rounding_unit: Decimal | None = None   # 2026-10-19: the declared rounding tolerance used, or None (exact)

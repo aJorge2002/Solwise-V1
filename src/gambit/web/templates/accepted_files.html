@@ -18,7 +18,7 @@
     {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>{% endif %}
     <p class="eyebrow">Before you upload</p>
     <h1>What you can upload</h1>
-    <p class="lead">Solwise reads seven kinds of document. If a file is not one of these, it tells you what it looks like and what to export instead, so you never hit a dead end.</p>
+    <p class="lead">Solwise reads eight kinds of document. If a file is not one of these, it tells you what it looks like and what to export instead, so you never hit a dead end.</p>
     <p class="chips big"><span class="chip">CSV</span><span class="chip">TSV</span><span class="chip">Excel (.xlsx)</span><span class="chip">text PDF</span><span class="chip chip-accent">Up to 5 files at once</span></p>
     <p><a class="btn" href="{{ url_for('workspace') }}">Upload a file</a> <a class="btn btn-secondary" href="{{ url_for('financials_template') }}">Download the profit and loss template</a></p>
   </div>
@@ -41,22 +41,24 @@
   <div class="wrap-pub">
     <h2>Documents Solwise reads</h2>
     <div class="doc-grid" role="region" aria-label="Documents Solwise reads">
-      {{ doc("Profit and loss", ["CSV, TSV, Excel (.xlsx)", "text PDF"], "5 MB (PDF 10 MB, 20 pages)",
+      {{ doc("Profit and loss", ["CSV, TSV, Excel (.xlsx)", "text PDF"], "5 MB (PDF 10 MB, 40 pages)",
              "Line items with amounts for one or more periods. Solwise asks about units, currency and any line it cannot place.", "") }}
-      {{ doc("Sales export", ["CSV, TSV, Excel (.xlsx)"], "20 MB, 200,000 rows",
-             "One row per sale, or per customer for a period.", "Square, Toast and QuickBooks sales reports are recognised; any other sales file can be matched by hand.") }}
-      {{ doc("Balance sheet", ["CSV, TSV, Excel (.xlsx)", "text PDF"], "5 MB (PDF 10 MB, 20 pages)",
-             "Assets, liabilities and equity at one or more dates. Solwise checks that it balances.", "Xero-, QuickBooks- and Sage-style layouts are read, including sheets with a Type column and no section headings.") }}
-      {{ doc("Cash flow statement", ["CSV, TSV, Excel (.xlsx)"], "5 MB",
-             "Opening cash, movements and closing cash, one row per line with a month, or one column per month.", "Solwise adds each month up against its closing cash and checks that each month opens where the last closed. Blank amounts are unknown, a second currency is never converted, and repeated rows are counted once.") }}
-      {{ doc("Stock report", ["CSV, TSV, Excel (.xlsx)"], "5 MB",
+      {{ doc("Sales export", ["CSV, TSV, Excel (.xlsx)", "text PDF"], "20 MB, 200,000 rows",
+             "One row per sale, or per customer for a period.", "Square, Toast and QuickBooks sales reports are recognised; any other sales file can be matched by hand. A sales table in a PDF is read too, and always shown on the check page before it is saved.") }}
+      {{ doc("Balance sheet", ["CSV, TSV, Excel (.xlsx)", "text PDF"], "5 MB (PDF 10 MB, 40 pages)",
+             "Assets, liabilities and equity at one or more dates. Solwise checks that it balances.", "Xero-, QuickBooks- and Sage-style layouts are read, including sheets with a Type column and no section headings, and month columns (read as month-end balances). Figures printed in thousands may be one unit out from rounding; a whole-dollar or cents sheet must balance exactly.") }}
+      {{ doc("Cash flow statement", ["CSV, TSV, Excel (.xlsx)", "text PDF"], "5 MB",
+             "Opening cash, movements and closing cash, by month, quarter or year, including a standard statement with operating, investing and financing sections.", "Solwise checks each section's subtotal against its lines (a subtotal is never added on top of them), the net change against the sections, and closing cash against opening cash plus the movements. Budget, year-to-date and total columns are not read as periods. Blank amounts are unknown, a second currency is never converted, and repeated rows are counted once.") }}
+      {{ doc("Receivables or payables aging", ["CSV, TSV, Excel (.xlsx)", "text PDF"], "5 MB",
+             "What customers owe you, or what you owe suppliers, on one date: aging buckets per customer or supplier, or open invoices with due dates.", "Total and subtotal rows are checked, never added. A balance is called past due only when the file shows its due date and the report date, or ages by due date. Credits are shown apart. Never added to sales or costs.") }}
+      {{ doc("Stock report", ["CSV, TSV, Excel (.xlsx)", "text PDF"], "5 MB",
              "One row per stock line, with a SKU and a quantity on hand (and usually a unit cost, reorder point and last count date).", "Shown beside your sales, never added to sales or profit. Stock value is quantity times unit cost, only where both are stated; blank or TBC figures are unknown, not zero; the Notes column is never read.") }}
       {{ doc("Sales pipeline", ["CSV, TSV, Excel (.xlsx)"], "5 MB",
              "A CRM deals export (such as HubSpot): deals with a stage and an amount.", "Read as hoped-for revenue and shown beside your sales, never added to them. Blank or \"tbc\" amounts are unknown, not zero; dates that can be read two ways are left unknown until you choose.") }}
       {{ doc("Sales targets and commission", ["CSV, TSV, Excel (.xlsx)"], "5 MB",
              "One row per rep with an annual target and quarterly actuals.", "Solwise re-calculates the sheet's percentages, commission and team totals and flags differences. Notes and start dates are never read; staff names stay in your account. A second sheet of accelerator tiers is read too.") }}
     </div>
-    <p class="quiet">Solwise picks a readable data sheet in Excel files, and you can pick another. Sales PDFs are not read: export a CSV or Excel file instead.</p>
+    <p class="quiet">In an Excel file every data sheet is read, each as its own report when they hold different documents (a profit and loss, a balance sheet and a cash flow, for example). A PDF holding several statements is read the same way. Formulas are read as Excel last saved them; a formula with no saved result is unknown, and a total that no longer matches its cells is shown to you before anything is saved.</p>
   </div>
 </section>
 
@@ -64,17 +66,18 @@
   <div class="wrap-pub files-two">
     <div class="files-panel">
       <h2>About PDFs</h2>
-      <p>A PDF must have selectable text (not a scan or a photo).</p>
+      <p>Solwise reads a PDF's text on its own server, with no AI, and keeps the page and line of every figure.</p>
       <ul class="tick-list">
-        <li>Solwise shows you the text first, with emails, phone numbers, addresses and card numbers masked.</li>
-        <li>It goes to an AI only after you tick a box. The AI proposes figures; Solwise keeps only those it finds word for word at the page and line shown.</li>
-        <li>You confirm before anything is saved. Your PDF itself is not saved: it is deleted within 15 minutes.</li>
+        <li>A PDF report is saved on its own only when the statement's own arithmetic checks the reading (a balance sheet balances, a cash flow adds up, a total row matches its rows). Otherwise you see every figure with its page and line before anything is saved.</li>
+        <li>Pages that could not be read are named on the report, so a partial reading is never shown as complete.</li>
+        <li>Only if nothing in a PDF can be read this way (and it has at most 20 pages) can its masked text go to an AI, after you tick a box; the AI proposes figures and Solwise keeps only those it finds word for word at the page and line shown.</li>
+        <li>Your PDF itself is not saved: it is deleted within 15 minutes.</li>
       </ul>
     </div>
     <div class="files-panel files-panel-warn">
       <h2>Not read</h2>
       <ul class="cross-list">
-        <li><strong>Scanned or photographed</strong> documents, password-protected PDFs, and PDFs of more than 20 pages.</li>
+        <li><strong>Scanned or photographed</strong> pages, unless this server has an OCR reader installed (it is optional); password-protected PDFs; PDFs of more than 40 pages.</li>
         <li><strong>Older Excel (.xls)</strong>, OpenDocument (.ods) and macro-enabled (.xlsm) files: save a copy as .xlsx or CSV UTF-8.</li>
         <li><strong>Text (.txt)</strong> files, files with no extension, zip and other archives.</li>
         <li><strong>Contact or lead lists</strong> and supplier bills: these are not sales or profit.</li>

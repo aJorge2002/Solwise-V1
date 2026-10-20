@@ -12,7 +12,8 @@ from typing import Any
 from gambit.web.home_glance import date_text, month_span
 
 KIND_NAMES = {"pl": "Profit and loss", "sales": "Sales", "balance": "Balance sheet", "pdf": "PDF", "pipeline": "Sales pipeline",
-              "targets": "Targets and commission", "cashflow": "Cash flow", "stock": "Stock report"}
+              "targets": "Targets and commission", "cashflow": "Cash flow", "stock": "Stock report", "receivables": "Receivables aging",
+              "payables": "Payables aging"}
 GENERIC_LABELS = {"", "Unnamed business", "Untitled analysis"}
 STEPS = ("Upload", "Check", "Save", "Explore")
 # Home's area keys -> the dashboard tab that shows each area (insights/dashboard.py TABS).

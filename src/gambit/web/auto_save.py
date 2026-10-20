@@ -32,8 +32,8 @@ from gambit.sales_import.ai_suggest import Suggestion
 
 log = logging.getLogger(__name__)
 
-AUTO_KINDS = frozenset({"sales", "pl", "balance", "cashflow", "pipeline", "targets", "stock"})
-DOC_AUTO_KINDS = frozenset({"cashflow", "pipeline", "targets", "stock"})   # saved through DocsFlow
+AUTO_KINDS = frozenset({"sales", "pl", "balance", "cashflow", "pipeline", "targets", "stock", "receivables", "payables"})
+DOC_AUTO_KINDS = frozenset({"cashflow", "pipeline", "targets", "stock", "receivables", "payables"})   # saved through DocsFlow
 SAVED_NOTICE = "Saved. Solwise read this file on its own. “How we read your file” on this page shows what it assumed."
 NOTICE_KEY = "fin_notice"   # the same session slot the P&L report's set_notice uses, so one mechanism serves every report
 
@@ -131,7 +131,9 @@ class AutoSave:
     def run(self, record: Any) -> Any | None:
         """A redirect to the saved report, or None: show the check page as today."""
         if (not auto_on(self.environ()) or record.kind not in AUTO_KINDS
-                or record.pdf is not None or self._flow(record.kind) is None):
+                or (record.pdf is not None and not getattr(record.pdf, "validated", False)) or self._flow(record.kind) is None):
+            # 2026-10-19: a PDF reading saves on its own only when it was read offline AND the statement's own arithmetic checks
+            # it (pdf_import.document.validate); an AI reading, or an unchecked one, always waits for the owner on the check page.
             return None
         contact: frozenset[int] = frozenset()
         duplicate = None

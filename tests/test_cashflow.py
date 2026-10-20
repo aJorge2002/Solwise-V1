@@ -194,7 +194,7 @@ def test_a_wide_cash_flow_goes_through_the_whole_flow_and_the_ai_sees_months_not
     form = {"csrf": env.csrf(client), "return_to": "dashboard", "business_label": "Harbor", "file": (io.BytesIO(WIDE), "cash.csv")}
     check = client.post("/financials/upload", data=form, content_type="multipart/form-data").headers["Location"]
     page = text(client.get(check))
-    assert "cash flow statement" in page and "3 months" in page
+    assert "cash flow statement" in page and "3 periods" in page   # 2026-10-19: months, quarters or years are "periods"
     client.post(check + "/review", data={"csrf": env.csrf(client), "ai_consent": "1"})
     view = json.loads(reviewer.calls[0])
     assert view["file_kind"] == "cash_flow_statement" and any(f["period"] == "2026-02" for f in view["figures"])

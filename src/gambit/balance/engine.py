@@ -121,6 +121,8 @@ def evaluate(statement: Statement) -> Evaluation:
                     sums[section] = stated.values[k].amount
                     section_rows[section] = (stated.row,)
                     issues.append(Issue("SECTION_FROM_PRINTED_TOTAL", "info", f"{SECTION_LABELS[section].capitalize()} comes from its printed total (row {stated.row}); no lines were listed.", stated.row, iso))
+                elif section != "equity" and section.rsplit("_", 1)[1] in statement.listed_without_split:
+                    sums[section] = Decimal(0)   # the file lists this side without a split: every line of it is in the other part
                 else:
                     sums[section] = None
                     reasons[section] = (f"No lines are listed for {SECTION_LABELS[section]}. If there are none, add a line with 0.00.")
@@ -154,7 +156,12 @@ def evaluate(statement: Statement) -> Evaluation:
                 rows_involved = item.scope_rows
             else:
                 continue
-            if computed is None:
+            if computed is not None and computed != stated.amount and statement.rounding_unit is not None \
+                    and abs(computed - stated.amount) <= statement.rounding_unit:
+                issues.append(Issue("TOTAL_WITHIN_ROUNDING", "info", f'The printed total "{item.label}" (row {item.row}) is {_text(stated.amount)} '
+                                    f'and its lines add up to {_text(computed)} for {iso}: within one printed unit, the rounding this file '
+                                    'declares. The lines are used; nothing was changed.', item.row, iso))
+            elif computed is None:
                 issues.append(Issue("TOTAL_NOT_VERIFIABLE", "warning", f'The printed total "{item.label}" (row {item.row}) cannot be verified for {iso} because some of its lines are missing; it is treated as unverified and is not used.', item.row, iso))
             elif computed != stated.amount:
                 blocked = True
@@ -169,6 +176,11 @@ def evaluate(statement: Statement) -> Evaluation:
             difference = assets - (liabilities + equity)
             if difference == 0:
                 check = "balanced"
+            elif statement.rounding_unit is not None and abs(difference) <= statement.rounding_unit:
+                check = "balanced"
+                issues.append(Issue("BALANCED_WITHIN_ROUNDING", "info", f"For {iso} assets {_text(assets)} and liabilities plus equity "
+                                    f"{_text(liabilities + equity)} are {_text(abs(difference))} apart: within one printed unit, the rounding "
+                                    "this file declares, so it is treated as balanced. Nothing was changed to make it balance.", None, iso))
             else:
                 check = "not_balanced"
                 blocked = True
@@ -177,9 +189,17 @@ def evaluate(statement: Statement) -> Evaluation:
             check = "cannot_be_confirmed"
 
         metrics = _metrics(details, k, sums, reasons, section_rows, assets, liabilities)
+        shown_sections = dict(sums)
+        for side in statement.unsplit:
+            # The file never splits this side: its total is real, its current / non-current split is not, so liquidity is withheld.
+            why = f"The file does not split {'assets' if side == 'asset' else 'liabilities'} into current and non-current, so this is not worked out."
+            for name in ((("current_assets", "non_current_assets") if side == "asset" else ("current_liabilities", "non_current_liabilities"))
+                         + ("working_capital", "current_ratio", "quick_ratio")):
+                metrics[name] = _missing(why)
+            shown_sections[f"{side}_total"] = assets if side == "asset" else liabilities
         incomplete = any(metrics[name].status != "ok" for name in _CORE_METRICS)
         state = "blocked" if blocked else ("partial" if incomplete or check == "cannot_be_confirmed" else "analysed")
-        results.append(DateResult(iso, state, dict(sums), metrics, check, difference))
+        results.append(DateResult(iso, state, shown_sections, metrics, check, difference))
     return Evaluation(tuple(results), tuple(issues))
 
 

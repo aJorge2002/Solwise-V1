@@ -31,13 +31,13 @@
   {% endif %}
 
   {% if saved.kind == "cashflow" %}
-  <section class="card signals" aria-labelledby="cash-title"><h2 id="cash-title" class="block-title">Month by month</h2>
+  <section class="card signals" aria-labelledby="cash-title"><h2 id="cash-title" class="block-title">Period by period</h2>
     <div class="cash-months">{% for m in v.months %}
       <article class="cash-card tone-{{ m.tone }}">
         <header><strong>{{ m.period }}</strong><span class="status-pill {{ 'is-ok' if m.status == 'balanced' else 'is-warn' }}">{{ m.status_text }}</span></header>
         <div class="cash-bar" role="img" aria-label="Opening {{ m.opening }}, closing {{ m.closing }}"><span class="cash-fill" style="width: {{ m.bar }}%"></span></div>
         <p class="rep-line">Opening <strong>{{ m.opening }}</strong> &rarr; closing <strong>{{ m.closing }}</strong></p>
-        <p class="rep-line quiet">Operating {{ m.operating }} &middot; investing {{ m.investing }} &middot; financing {{ m.financing }}</p>
+        <p class="rep-line quiet">Operating {{ m.operating }} &middot; investing {{ m.investing }} &middot; financing {{ m.financing }}{% if m.fx %} &middot; exchange rates {{ m.fx }}{% endif %}</p>
         {% if m.line %}<p class="rep-flag"><span aria-hidden="true">!</span> {{ m.line }}</p>{% endif %}
       </article>{% endfor %}</div>
   </section>
@@ -46,7 +46,7 @@
     <ul>{% for f in analysis.flags %}<li><span class="dot" aria-hidden="true">!</span><span>{{ f.text }}</span></li>{% endfor %}</ul>
   </details>
   {% endif %}
-  {% elif saved.kind == "stock" %}
+  {% elif saved.kind in ("stock", "receivables", "payables") %}
   {% for s in v.sections %}
   <section class="card signals" aria-labelledby="stock-{{ s.id }}-title">
     <h2 id="stock-{{ s.id }}-title" class="block-title">{{ s.title }} <span class="count">{{ s.count }}</span></h2>

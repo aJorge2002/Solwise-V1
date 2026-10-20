@@ -91,13 +91,15 @@ def test_the_read_costs_two_credits_shows_the_banner_and_hands_over_to_the_pl_ch
 
 
 def test_a_balance_sheet_pdf_reaches_a_saved_report_with_the_owners_figures(tmp_path):
+    # 2026-10-19: this balance sheet balances and its printed totals match its lines, so it is read offline from the PDF's text and
+    # nothing is sent to the AI (before, the owner had to tick the box and spend two credits). The figures saved are the same.
     model = PdfModel(["30 Sep 2026"], kind="balance_sheet")
     env = FinEnv(tmp_path, model=model)
     client = env.signed_in("alice@test.co")
     check = start(env, client, make_pdf([BALANCE_LINES])).headers["Location"]
-    read(env, client, check)
     page = client.get(check).get_data(as_text=True)
-    assert "Check your balance sheet" in page and "Read from a PDF by AI" in page
+    assert "Check your balance sheet" in page and "Read from your PDF" in page and "with no AI" in page
+    assert model.calls == [] and env.ledger_rows() == []
     answers = {"csrf": env.csrf(client)}
     for qid in set(re.findall(r'name="ans:([^"]+)"', page)):
         answers[f"ans:{qid}"] = {"units": "1", "currency": "USD"}[qid]

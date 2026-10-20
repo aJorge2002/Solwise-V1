@@ -19,8 +19,8 @@ from gambit.insights.ledger import utc_now_text
 
 SOURCES_DB_FILENAME = "sources.db"
 SOURCES_DB_PATH_ENV_VAR = "GAMBIT_SOURCES_DB_PATH"
-SCHEMA_VERSION = 2
-KINDS = ("sales", "pl", "balance", "pipeline", "targets", "cashflow", "stock")
+SCHEMA_VERSION = 3
+KINDS = ("sales", "pl", "balance", "pipeline", "targets", "cashflow", "stock", "receivables", "payables")
 MAX_BYTES = 20 * 1024 * 1024  # the sales upload limit
 
 _SCHEMA = f"""
@@ -82,14 +82,15 @@ class SourceStore:
             if version == 0 and tables == 0:
                 conn.execute("PRAGMA journal_mode = WAL")
                 conn.executescript(_SCHEMA)
-            elif version == 1 and tables:
+            elif version in (1, 2) and tables:
                 self._upgrade(conn)
             elif version != SCHEMA_VERSION:
                 raise SourceStoreError("This file is not a sources store this version understands.")
 
     @staticmethod
     def _upgrade(conn: sqlite3.Connection) -> None:
-        """Version 1 had no stock reports; version 2 allows them. Every saved row is copied across unchanged."""
+        """Version 1 had no stock reports, version 2 allows them, version 3 adds receivables and payables aging (2026-10-19). Every saved
+        row is copied across unchanged."""
         conn.executescript("BEGIN IMMEDIATE; ALTER TABLE sources RENAME TO sources_v1;" + _SCHEMA.replace(f"PRAGMA user_version = {SCHEMA_VERSION};", "") + f"""
             INSERT INTO sources SELECT * FROM sources_v1;
             DROP TABLE sources_v1;
