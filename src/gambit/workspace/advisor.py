@@ -37,7 +37,7 @@ from gambit.workspace.markdown import strip_links
 
 log = logging.getLogger(__name__)
 
-CONSENT_VERSION = 1
+CONSENT_VERSION = 2   # 2026-10-20: busy times from connected calendars may be included
 PROVIDER = "groq"
 PURPOSE = "workspace_chat"
 SCHEMA_NAME = "workspace_reply"

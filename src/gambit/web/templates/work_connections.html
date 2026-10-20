@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Connected calendars &middot; Workspace &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">{% endblock %}
+{% block content %}
+<div class="wk">
+  {% include "_work_head.html" %}
+  <div class="wk-page wk-detail wk-narrow">
+    <p class="back-to-overview"><a href="{{ url_for('work_calendar') }}">&larr; Calendar</a></p>
+    <header class="wk-detail-head"><div>
+      <h2 class="wk-detail-title">Connected calendars</h2>
+      <p class="wk-detail-meta">See your other calendars beside your Solwise plans. Solwise contacts them only when you press a button here or on an event.</p>
+    </div></header>
+
+    {% for r in rows %}{% set c = r.connection %}
+    <section class="card wk-card wk-conn" aria-labelledby="conn-{{ r.provider }}">
+      <div class="wk-sec-head">
+        <h3 id="conn-{{ r.provider }}">{{ r.name }}</h3>
+        {% if not r.offered %}<span class="pill pill-muted">Not set up on this server</span>
+        {% elif not c %}<span class="pill pill-muted">Not connected</span>
+        {% elif c.status == 'reconnect' %}<span class="pill pill-attention">Needs reconnecting</span>
+        {% else %}<span class="pill pill-ready">Connected</span>{% endif %}
+      </div>
+      {% if r.provider == 'google' %}
+      <p class="wk-conn-what">Shows the events on your primary Google Calendar in Solwise. You can also add a Solwise event to Google, one at a time, by pressing &ldquo;Also add to Google Calendar&rdquo; on it. Nothing is copied on its own.</p>
+      {% else %}
+      <p class="wk-conn-what">Shows the meetings people booked with you, and lists your booking links so you can copy one to share. Solwise does not book or send anything for you.</p>
+      {% endif %}
+      {% if not r.offered %}
+      <p class="hint">Whoever runs this Solwise server has not added the {{ r.name }} connection yet.</p>
+      {% elif c %}
+      <dl class="wk-dl wk-conn-dl">
+        {% if c.account %}<div><dt>Connected as</dt><dd>{{ c.account }}</dd></div>{% endif %}
+        <div><dt>Last read</dt><dd>{% if c.refreshed_at %}{{ c.refreshed_at[:16].replace('T', ' ') }} UTC, for {{ c.window_from }} to {{ c.window_to }}{% else %}Not yet{% endif %}</dd></div>
+      </dl>
+      {% if c.status == 'reconnect' %}<p class="wk-missing">{{ r.name }} asked you to sign in again. Your copies stay until you reconnect or disconnect.</p>{% endif %}
+      <div class="wk-form-actions">
+        {% if c.status == 'reconnect' %}
+        <form method="post" action="{{ url_for('work_connect', provider=r.provider) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-small" type="submit">Reconnect</button></form>
+        {% else %}
+        <form method="post" action="{{ url_for('work_connection_refresh', provider=r.provider) }}" data-busy-form><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ url_for('work_connections') }}">
+          <button class="btn btn-secondary btn-small" type="submit"><span class="btn-label">Refresh now</span><span class="spinner" aria-hidden="true"></span></button></form>
+        {% endif %}
+        <form method="post" action="{{ url_for('work_disconnect', provider=r.provider) }}" data-confirm="Disconnect {{ r.name }}? Solwise deletes its access and the copies it holds. Events you added to Google stay there.">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-link btn-small btn-danger-link" type="submit">Disconnect</button></form>
+      </div>
+      {% else %}
+      <form method="post" action="{{ url_for('work_connect', provider=r.provider) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <button class="btn btn-small" type="submit">Connect {{ r.name }}</button>
+        <span class="hint">You sign in on {{ r.name }}'s own page; Solwise never sees your password.</span>
+      </form>
+      {% endif %}
+    </section>
+    {% endfor %}
+
+    {% if links %}
+    <section class="card wk-card" aria-labelledby="links-h">
+      <h3 id="links-h">Your Calendly booking links</h3>
+      <ul class="wk-links">{% for l in links %}
+        <li><span><strong>{{ l.name }}</strong>{% if l.minutes %} <span class="quiet">&middot; {{ l.minutes }} min</span>{% endif %}</span>
+          <input type="text" readonly value="{{ l.url }}" aria-label="Booking link for {{ l.name }}">
+          <button class="btn btn-secondary btn-small" type="button" data-copy="{{ l.url }}">Copy</button></li>{% endfor %}
+      </ul>
+      <p class="hint">Share a link yourself; Solwise never sends it for you.</p>
+    </section>
+    {% endif %}
+    <p class="hint">What Solwise keeps and sends is on the <a href="{{ url_for('privacy') }}">privacy page</a>.</p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='workspace.js') }}" defer></script>{% endblock %}

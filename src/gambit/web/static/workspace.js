@@ -31,6 +31,18 @@
     }
   }
 
+  /* ---- copy a booking link (the owner shares it themself) ---- */
+  document.addEventListener('click', function (event) {
+    var button = event.target.closest && event.target.closest('[data-copy]');
+    if (!button) { return; }
+    var text = button.getAttribute('data-copy');
+    var field = button.parentNode.querySelector('input[readonly]');
+    if (field) { field.select(); }
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(function () { button.textContent = 'Copied'; setTimeout(function () { button.textContent = 'Copy'; }, 1500); });
+    }
+  });
+
   /* ---- toggles: conversation list and details panel ---- */
   var chat = document.querySelector('[data-work-chat]');
   if (chat) {

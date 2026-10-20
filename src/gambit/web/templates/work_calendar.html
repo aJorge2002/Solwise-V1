@@ -2,11 +2,17 @@
 {% block title %}Calendar &middot; Workspace &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">{% endblock %}
 {% macro item(e) %}{% set s = e.shown %}
+{% if e.external %}
+<li class="wk-ev is-{{ e.provider }}{% if e.all_day %} is-allday{% endif %}">
+  {% if e.link %}<a href="{{ e.link }}" target="_blank" rel="noopener noreferrer">{% else %}<span class="wk-ev-ext">{% endif %}<span class="wk-ev-time">{% if e.all_day %}All day{% elif s.start %}{{ time_words(s.start) }}{% endif %}</span>
+    <span class="wk-ev-title"><span class="sr-only">{{ 'Google Calendar' if e.provider == 'google' else 'Calendly' }}: </span>{{ e.title }}</span>{% if e.link %}</a>{% else %}</span>{% endif %}
+</li>
+{% else %}
 <li class="wk-ev {{ 'is-session' if e.kind == 'session' else 'is-event' }}{% if e.all_day %} is-allday{% endif %}">
   <a href="{{ url_for('work_event', eid=e.id) }}"><span class="wk-ev-time">{% if e.all_day %}All day{% elif s.start %}{{ time_words(s.start) }}{% endif %}</span>
     <span class="wk-ev-title">{% if e.kind == 'session' %}<span class="sr-only">Work session: </span>{% endif %}{{ e.title }}</span>
     {% if s.converted %}<span class="wk-ev-tz" title="Made in another timezone">({{ s.original }})</span>{% endif %}</a>
-</li>{% endmacro %}
+</li>{% endif %}{% endmacro %}
 {% macro due(t) %}
 <li class="wk-ev is-due"><a href="{{ url_for('work_plans', tab='tasks', filter='all') }}#task-{{ t.id }}"><span class="wk-ev-time">Due</span> <span class="wk-ev-title"><span class="sr-only">Task deadline, not booked: </span>{{ t.title }}</span></a></li>
 {% endmacro %}
@@ -48,7 +54,21 @@
       <li><span class="wk-key is-event" aria-hidden="true"></span>Event</li>
       <li><span class="wk-key is-session" aria-hidden="true"></span>Work session on a task</li>
       <li><span class="wk-key is-due" aria-hidden="true"></span>Task deadline (not booked time)</li>
+      {% for c in connected if c.connection %}<li><span class="wk-key is-{{ c.provider }}" aria-hidden="true"></span>{{ c.name }} (read only here)</li>{% endfor %}
     </ul>
+    {% if connected %}
+    <div class="wk-conn-strip" aria-label="Connected calendars">
+      {% for c in connected %}{% set k = c.connection %}
+      {% if k %}
+      <form method="post" action="{{ url_for('work_connection_refresh', provider=c.provider) }}" class="wk-conn-item" data-busy-form>
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+        <span><strong>{{ c.name }}</strong> {% if k.status == 'reconnect' %}<span class="pill pill-attention">Needs reconnecting</span>{% elif k.refreshed_at %}<span class="quiet">read {{ k.refreshed_at[:16].replace('T', ' ') }} UTC</span>{% endif %}</span>
+        {% if k.status != 'reconnect' %}<button class="btn btn-link btn-small" type="submit"><span class="btn-label">Refresh</span><span class="spinner" aria-hidden="true"></span></button>{% endif %}
+      </form>
+      {% endif %}{% endfor %}
+      <a class="btn btn-link btn-small" href="{{ url_for('work_connections') }}">{{ 'Manage connections' if connected|selectattr('connection')|list else 'Connect Google Calendar or Calendly' }}</a>
+    </div>
+    {% endif %}
 
     {% if view == 'month' %}
     <div class="wk-month" role="table" aria-label="{{ anchor.strftime('%B %Y') }}">
@@ -92,6 +112,14 @@
     </div>
     {% endif %}
 
+    {% if booking_links %}
+    <section class="wk-booking" aria-labelledby="bl-h">
+      <h3 id="bl-h">Calendly booking links</h3>
+      <ul class="wk-links">{% for l in booking_links %}<li><span><strong>{{ l.name }}</strong>{% if l.minutes %} <span class="quiet">&middot; {{ l.minutes }} min</span>{% endif %}</span>
+        <input type="text" readonly value="{{ l.url }}" aria-label="Booking link for {{ l.name }}"><button class="btn btn-secondary btn-small" type="button" data-copy="{{ l.url }}">Copy</button></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
     <section class="wk-tz" id="tz" aria-labelledby="tz-h">
       <h3 id="tz-h" class="sr-only">Timezone</h3>
       <form method="post" action="{{ url_for('work_settings') }}" class="wk-tz-form">
@@ -100,7 +128,7 @@
         <select id="tz-select" name="timezone">{% for z in zones %}<option value="{{ z }}"{% if z == tz %} selected{% endif %}>{{ z }}</option>{% endfor %}{% if tz not in zones %}<option value="{{ tz }}" selected>{{ tz }}</option>{% endif %}</select>
         <button class="btn btn-secondary btn-small" type="submit">Save</button>
       </form>
-      <p class="hint">This is your Solwise calendar. It is not connected to Google Calendar or Outlook, and Solwise does not send reminders.</p>
+      <p class="hint">{% if connected|selectattr('connection')|list %}Events from connected calendars are copies from your last refresh; change them in their own app. Solwise adds an event to Google only when you press &ldquo;Also add to Google Calendar&rdquo; on it.{% else %}This is your Solwise calendar.{% if connected %} You can <a href="{{ url_for('work_connections') }}">connect Google Calendar or Calendly</a>.{% endif %}{% endif %} It is not connected to Outlook, and Solwise does not send reminders.</p>
     </section>
   </div>
 </div>

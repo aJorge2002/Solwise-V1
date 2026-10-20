@@ -160,3 +160,11 @@ Anything saved on the PC after its final backup would be lost, so the PC app sto
   `/srv/solwise/data/incoming/`, run the `restore` line from part 6, `sudo docker compose up -d`.
 - **Watch it (optional):** a free uptime checker (for example UptimeRobot) on `https://solwise.org/healthz` emails you if it stops answering.
 - **Bigger plan:** Lightsail -> the instance -> **Snapshots** -> create one -> **Create new instance** from it on the 2 GB plan.
+
+## Connected calendars: Google Calendar and Calendly (optional, 2026-10-20)
+Off until all of its settings exist. Each provider needs an OAuth app you own; owners then press **Connect** in Workspace > Calendar > Connected calendars.
+
+1. **Token key (once).** On the PC: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Put it in the server's `.env` as `GAMBIT_INTEGRATIONS_KEY=`. Keep a copy somewhere safe: without it, saved connections cannot be opened (owners would reconnect). Never commit it.
+2. **Google Cloud** (console.cloud.google.com): create a project; *APIs & Services > Library*: enable **Google Calendar API**. *OAuth consent screen*: External; app name Solwise; support email; scopes `openid`, `email`, `https://www.googleapis.com/auth/calendar.events`; while in *Testing*, add each tester's Google account under *Test users* (up to 100). *Credentials > Create credentials > OAuth client ID*: type **Web application**; Authorized redirect URI **`https://solwise.org/work/connections/google/callback`** (add `http://127.0.0.1:5004/work/connections/google/callback` for local tests). Put the client ID and secret in `.env` as `GOOGLE_OAUTH_CLIENT_ID=` and `GOOGLE_OAUTH_CLIENT_SECRET=`. For more than 100 users or no "unverified app" warning, Google must verify the app (calendar.events is a sensitive scope).
+3. **Calendly** (developer.calendly.com): sign in, *Create new app*; kind **Web**; environment Production (Sandbox for tests); redirect URI **`https://solwise.org/work/connections/calendly/callback`**. Put the client ID and secret in `.env` as `CALENDLY_OAUTH_CLIENT_ID=` and `CALENDLY_OAUTH_CLIENT_SECRET=`.
+4. `GAMBIT_PUBLIC_URL=https://solwise.org` must be set (it already is) so the redirect URIs match exactly. Then `cd /opt/solwise/deploy && sudo docker compose up -d` and check `/work/connections`.

@@ -115,6 +115,11 @@ INVALID_NAME_MESSAGE = (
 # each needs a verified user; without accounts the app is one person's local tool and they stay open.
 from gambit.web.workspace_routes import ENDPOINTS as WORKSPACE_ENDPOINTS, daily_from_env as workspace_daily, register_workspace_routes
 from gambit.workspace.store import WorkspaceStore
+from gambit.integrations import config as integrations_config
+from gambit.integrations.http import default_opener as calendar_default_opener
+from gambit.integrations.service import Calendars
+from gambit.integrations.store import IntegrationsStore
+from gambit.web.calendar_connections import ENDPOINTS as CALENDAR_ENDPOINTS, register_calendar_connection_routes
 
 PRIVATE_ENDPOINTS = frozenset({
     "workspace", "explore", "discover", "businesses", "research_run", "research_view",
@@ -128,6 +133,7 @@ PRIVATE_ENDPOINTS = frozenset({
     "sales_overview", "sales_download", "sales_report", "sales_products_csv", "account_delete_data", "sales_delete", "sales_delete_names", "areas", "dashboard", "areas_retention", "areas_pricing",
     "business_diagnosis", "sol_panel", "sol_ask", "sol_consent", "sol_clear", "upload_summary_dismiss",
     *WORKSPACE_ENDPOINTS,   # 2026-10-20: the Workspace (chat, plans, calendar), all private and owner-scoped
+    *CALENDAR_ENDPOINTS,    # 2026-10-20: connected calendars (Google Calendar, Calendly)
 })
 # A POST-only route returns to its page after sign-in.
 _RETURN_AFTER_LOGIN = {
@@ -139,6 +145,7 @@ _RETURN_AFTER_LOGIN = {
     "sales_delete": "/workspace", "sales_delete_names": "/workspace",
     "sol_ask": "/workspace", "sol_consent": "/workspace", "sol_clear": "/workspace", "upload_summary_dismiss": "/workspace",
     **{endpoint: "/work/chat" for endpoint in WORKSPACE_ENDPOINTS},   # a Workspace POST returns to the Workspace after sign-in
+    **{endpoint: "/work/connections" for endpoint in CALENDAR_ENDPOINTS},
 }
 
 
@@ -283,6 +290,7 @@ def create_app(
     held_uploads: HeldUploads | None = None,
     upload_limit: UploadRateLimit | None = None,
     production: bool = False,
+    calendar_opener: Any = None,
 ) -> Flask:
     """Build the app. ``fetch`` and ``clock`` can be replaced in tests; paths default to the
     per-user app-data folder (never OneDrive), with demo data in its own file beside it.
@@ -330,6 +338,10 @@ def create_app(
         )
     state.production = production
     state.public_url = public_base_url(deploy_env)
+    try:   # 2026-10-20: Google Calendar and Calendly; a half-set or invalid setting stops startup (fail closed)
+        integrations = integrations_config.load(deploy_env)
+    except integrations_config.IntegrationsConfigError as error:
+        raise DeploymentConfigurationError(str(error)) from None
     if production and state.public_url and urllib.parse.urlsplit(state.public_url).hostname in _LOOPBACK_HOSTS:
         raise DeploymentConfigurationError(f"In production {PUBLIC_URL_VAR} cannot be this computer's own address.")
     if production and state.auth_config is not None and not state.public_url:
@@ -1687,6 +1699,22 @@ def create_app(
                 lazy["ledger"] = AiLedger(ai_db_path)
             return lazy["ledger"]
 
+    def calendars() -> Calendars | None:
+        """None unless this server has the token key (GAMBIT_INTEGRATIONS_KEY); each provider also needs its OAuth client."""
+        if integrations.key is None:
+            return None
+        with lazy_lock:
+            if "calendars" not in lazy:
+                lazy["calendars"] = Calendars(integrations, lambda: integrations_store(),
+                                              lambda: calendar_opener or calendar_default_opener())
+            return lazy["calendars"]
+
+    def integrations_store() -> IntegrationsStore:
+        with lazy_lock:
+            if "integrations" not in lazy:
+                lazy["integrations"] = IntegrationsStore(integrations.key)   # integrations.db (GAMBIT_INTEGRATIONS_DB_PATH)
+            return lazy["integrations"]
+
     def workspace_store() -> WorkspaceStore:
         with lazy_lock:
             if "workspace" not in lazy:
@@ -1801,7 +1829,8 @@ def create_app(
                              environ=lambda: state.environ, pricing=ai_pricing, limits=ai_limits, ensure_csrf=_ensure_csrf,
                              balance=balance_flow_obj),
         dashboard_page=dashboard_page, home_for=home_for, sources_store=sources_store,
-        extra_owner_deletes=lambda: [lambda owner: workspace_store().delete_owner(owner)],
+        extra_owner_deletes=lambda: [lambda owner: workspace_store().delete_owner(owner)]
+        + ([lambda owner: calendars().delete_owner(owner)] if integrations.key else []),
     )
 
     sales_flow.register_sales_routes(
@@ -1834,7 +1863,11 @@ def create_app(
         app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, store=workspace_store, books=books_service,
         sales_store=sales_store, ledger=ai_ledger, client_factory=lambda: state.client_factory, environ=lambda: state.environ,
-        pricing=ai_pricing, limits=ai_limits, limiter=lambda: state.workspace_limit)
+        pricing=ai_pricing, limits=ai_limits, limiter=lambda: state.workspace_limit, calendars=calendars)
+    register_calendar_connection_routes(
+        app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
+        check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, calendars=calendars,
+        workspace_store=workspace_store, public_url=lambda: state.public_url)
 
     def research_for_diagnosis(business_id: str) -> tuple[dict[str, Any] | None, str | None]:
         """This viewer's saved research for a business, or why it cannot be read. Reads one local file; never the network."""

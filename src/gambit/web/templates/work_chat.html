@@ -93,7 +93,7 @@
           {% elif context.has_reports %}<label class="check wk-context-opt"><input type="checkbox" name="use_reports" value="0"> Leave my reports out</label>{% endif %}
         </div>
         {% if not consented %}
-        <label class="check wk-consent"><input type="checkbox" name="consent" value="1" required> I agree that my messages, the recent conversation and, when included, Solwise's calculated figures (never my files) are sent to Groq, an AI provider, to answer. Conversations are saved to my account until I delete them.</label>
+        <label class="check wk-consent"><input type="checkbox" name="consent" value="1" required> I agree that my messages, the recent conversation and, when included, Solwise's calculated figures and the busy times of calendars I connect (never their event titles, never my files) are sent to Groq, an AI provider, to answer. Conversations are saved to my account until I delete them.</label>
         {% endif %}
         <label class="sr-only" for="wk-text">Message</label>
         <textarea id="wk-text" name="text" rows="3" maxlength="{{ 2000 }}" placeholder="Ask anything about your business…" data-work-text{% if not ai_on %} disabled{% endif %}>{{ prefill }}</textarea>

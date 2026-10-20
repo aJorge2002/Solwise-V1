@@ -61,7 +61,7 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
                               require_same_origin: Callable[[], None], store: Callable[[], WorkspaceStore],
                               books: Callable[[], Any], sales_store: Callable[[], Any], ledger: Callable[[], Any],
                               client_factory: Callable[[], Any], environ: Callable[[], Any], pricing: Any, limits: Any,
-                              limiter: Callable[[], ChatRateLimit]) -> None:
+                              limiter: Callable[[], ChatRateLimit], calendars: Callable[[], Any] = lambda: None) -> None:
 
     # ---------------------------------------------------------------- helpers
 
@@ -160,6 +160,15 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
                 items.append(f"Task ({TASK_STATUS_WORDS[t['status']]}): {t['title']}" + (f", due {t['due_date']}" if t["due_date"] else ""))
             for e in s.events(owner, today.isoformat(), (today + timedelta(days=14)).isoformat())[:6]:
                 items.append(f"Calendar: {e['title']} on {e['date']}" + (f" at {e['start_time']}" if e["start_time"] else ""))
+            busy = external_by_day(owner, tz, today, today + timedelta(days=14))
+            blocks = [(day, e) for day in sorted(busy) for e in busy[day]][:10]
+            for day, e in blocks:   # times only: the titles of the owner's other calendars are never sent to the AI
+                name = "Google Calendar" if e["provider"] == "google" else "Calendly"
+                items.append(f"Busy ({name}): {day}" + (" all day" if e["all_day"] else f" {e['shown'].start}" + (f"-{e['shown'].end}" if e["shown"].end else "")))
+            cal = calendars()
+            if cal is not None and cal.offered("calendly"):
+                for link in cal.store().links(owner)[:6]:
+                    items.append(f"Calendly booking link the owner can share: {link['name']}" + (f" ({link['minutes']} min)" if link["minutes"] else ""))
         return advisor.Context(today=today, timezone=tz, business=business, report=report, patterns=patterns or (), sales=sales,
                                line_refs=refs, sources=tuple(sources), items=tuple(items))
 
@@ -801,6 +810,47 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
 
     # ---------------------------------------------------------------- calendar
 
+    def connected(owner: str) -> list[dict[str, Any]]:
+        """The calendar connections this owner has (none when the server offers none)."""
+        cal = calendars()
+        if cal is None:
+            return []
+        out = []
+        for provider, name in (("google", "Google Calendar"), ("calendly", "Calendly")):
+            if cal.offered(provider):
+                c = cal.store().connection(owner, provider)
+                out.append({"provider": provider, "name": name, "connection": c})
+        return out
+
+    def external_by_day(owner: str, tz: str, first: date, last: date) -> dict[str, list[dict[str, Any]]]:
+        """Google and Calendly events from the last refresh, placed on the owner's own local days (read only here)."""
+        cal = calendars()
+        out: dict[str, list[dict[str, Any]]] = {}
+        if cal is None:
+            return out
+        from datetime import datetime as _dt
+        for e in cal.store().events(owner):
+            if e["all_day"]:
+                start, end = dates.parse_date(e["date"]), dates.parse_date(e["end_date"])
+                if start is None:
+                    continue
+                days = max(1, min(14, ((end or start + timedelta(days=1)) - start).days))
+                for i in range(days):
+                    d = start + timedelta(days=i)
+                    if first <= d <= last:
+                        out.setdefault(d.isoformat(), []).append({**e, "external": True, "all_day": True,
+                                                                  "shown": dates.Shown(d, "", "", False, "")})
+                continue
+            try:
+                begin = _dt.fromisoformat(e["start_utc"].replace("Z", "+00:00")).astimezone(dates.zone(tz))
+                finish = _dt.fromisoformat(e["end_utc"].replace("Z", "+00:00")).astimezone(dates.zone(tz)) if e["end_utc"] else None
+            except ValueError:
+                continue
+            if first <= begin.date() <= last:
+                out.setdefault(begin.date().isoformat(), []).append({**e, "external": True, "all_day": False, "shown": dates.Shown(
+                    begin.date(), begin.strftime("%H:%M"), finish.strftime("%H:%M") if finish else "", False, "")})
+        return out
+
     @app.get("/work/calendar", endpoint="work_calendar")
     def work_calendar() -> Any:
         if not auth_on():
@@ -831,6 +881,8 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
             shown = dates.shown_in(e, tz)
             if first <= shown.date <= last:
                 by_day.setdefault(shown.date.isoformat(), []).append({**e, "shown": shown})
+        for key, items in external_by_day(owner, tz, first, last).items():
+            by_day.setdefault(key, []).extend(items)
         for items in by_day.values():
             items.sort(key=lambda e: (not e["all_day"], e["shown"].start))
         deadlines: dict[str, list[dict[str, Any]]] = {}
@@ -838,7 +890,9 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
             if t["due_date"] and first.isoformat() <= t["due_date"] <= last.isoformat():
                 deadlines.setdefault(t["due_date"], []).append(t)
         open_tasks = [t for t in store().tasks(owner) if t["status"] != "done"]
-        return page("work_calendar.html", view=view, anchor=anchor, grid=grid, first=first, last=last, prev=prev, nxt=nxt,
+        cal = calendars()
+        links = cal.store().links(owner) if cal is not None and cal.offered("calendly") else []
+        return page("work_calendar.html", connected=connected(owner), booking_links=links, view=view, anchor=anchor, grid=grid, first=first, last=last, prev=prev, nxt=nxt,
                     by_day=by_day, deadlines=deadlines, open_tasks=open_tasks, plans=store().plans(owner, statuses=("draft", "active")),
                     zones=dates.common_zones(), agenda_days=[first + timedelta(days=i) for i in range((last - first).days + 1)],
                     long_date=dates.long_date, short_date=dates.short_date, time_words=dates.time_words, notice=notice(),
@@ -854,7 +908,9 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
             abort(404)
         task = store().task(owner, event["task_id"]) if event["task_id"] else None
         plan = store().plan(owner, event["plan_id"]) if event["plan_id"] else None
+        from gambit.web.calendar_connections import google_status
         return page("work_event.html", event=event, task=task, plan=plan, shown=dates.shown_in(event, owner_tz()),
+                    google=google_status(calendars(), owner, event),
                     zones=dates.common_zones(), long_date=dates.long_date, time_words=dates.time_words, notice=notice())
 
     @app.post("/work/calendar/events/new", endpoint="work_event_new")
@@ -903,7 +959,19 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
         post_guard()
         owner = g.user.id
         event = store().event(owner, check_id(eid))
-        if event is None or not store().delete_event(owner, eid):
+        if event is None:
             abort(404)
-        flash("Event deleted.")
+        also = ""
+        cal = calendars()
+        if request.form.get("also_google") == "1" and cal is not None and cal.offered("google"):
+            from gambit.integrations.http import ProviderError
+            try:
+                also = " It was also removed from Google Calendar." if cal.remove_from_google(owner, eid) else ""
+            except ProviderError:
+                also = " Google Calendar could not be reached, so it is still there; remove it in Google if you want it gone."
+        if not store().delete_event(owner, eid):
+            abort(404)
+        if cal is not None and cal.offered("google"):
+            cal.store().forget_push(owner, eid)
+        flash("Event deleted." + also)
         return redirect(url_for("work_calendar", view="week", date=event["date"]))

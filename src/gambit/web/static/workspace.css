@@ -271,3 +271,24 @@
   .wk-day { min-height: 72px; }
   .wk-ev-time { display: none; }
 }
+
+
+/* ---------------------------------------------------------------- connected calendars (2026-10-20) */
+.wk-key.is-google { background: color-mix(in srgb, #8e6cc6 16%, var(--surface)); box-shadow: inset 3px 0 0 #8e6cc6; }
+.wk-key.is-calendly { background: color-mix(in srgb, #0b7f8f 16%, var(--surface)); box-shadow: inset 3px 0 0 #0b7f8f; }
+.wk-ev.is-google a, .wk-ev.is-google .wk-ev-ext { background: color-mix(in srgb, #8e6cc6 12%, var(--surface)); box-shadow: inset 3px 0 0 #8e6cc6; }
+.wk-ev.is-calendly a, .wk-ev.is-calendly .wk-ev-ext { background: color-mix(in srgb, #0b7f8f 12%, var(--surface)); box-shadow: inset 3px 0 0 #0b7f8f; }
+.wk-ev-ext { display: flex; gap: 6px; align-items: baseline; padding: 3px 6px; border-radius: 5px; font-size: 12.5px; color: var(--text-strong); overflow: hidden; }
+.wk-conn-strip { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); align-items: center; font-size: 13px; }
+.wk-conn-item { display: inline-flex; gap: var(--sp-2); align-items: center; margin: 0; }
+.wk-conn-what { margin: 0 0 var(--sp-3); font-size: 14px; color: var(--text-muted); }
+.wk-conn-dl { margin-bottom: var(--sp-3); }
+.wk-conn form { margin: 0; display: inline-flex; gap: var(--sp-3); align-items: center; flex-wrap: wrap; }
+.wk-links { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.wk-links li { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 1.4fr) auto; gap: var(--sp-2); align-items: center; font-size: 14px; }
+.wk-links input { width: 100%; font-size: 13px; }
+.wk-booking { display: grid; gap: var(--sp-2); }
+.wk-booking h3 { margin: 0; font-size: 15px !important; }
+.wk-google .wk-saved { margin-bottom: var(--sp-2); }
+.wk-delete-row .check { display: inline-flex; gap: 6px; align-items: center; margin-right: var(--sp-3); font-size: 13.5px; }
+.wk-form input[type="checkbox"], .wk-pop-body input[type="checkbox"], .wk-edit input[type="checkbox"] { width: auto; }
