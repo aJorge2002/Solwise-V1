@@ -43,26 +43,41 @@
     }
   });
 
-  /* ---- a task's smaller steps: sent in place, the list redrawn from the server's answer ---- */
+  /* ---- a task's smaller steps: sent in place, one change at a time per task, the list redrawn from the server's answer.
+     Each change names the step's text as well as its place, so a stale click is refused instead of changing another step;
+     focus stays on the control the owner used, and the result is announced. ---- */
+  function stepForm(url, csrf, next, op, index, item) {
+    var f = document.createElement('form');
+    f.method = 'post'; f.action = url; f.setAttribute('data-step-form', '');
+    [['csrf', csrf], ['next', next], ['op', op], ['index', String(index)], ['expect', item.text]].concat(op === 'toggle' ? [['done', item.done ? '0' : '1']] : [])
+      .forEach(function (pair) { var i = document.createElement('input'); i.type = 'hidden'; i.name = pair[0]; i.value = pair[1]; f.appendChild(i); });
+    return f;
+  }
   function drawSteps(box, data) {
     var list = box.querySelector('[data-steps-list]');
-    var template = list.querySelector('.wk-step');
-    var csrf = box.querySelector('input[name="csrf"]').value;
+    var add = box.querySelector('.wk-step-add');
+    var csrf = add.querySelector('input[name="csrf"]').value;
+    var next = add.querySelector('input[name="next"]').value;
     var url = box.getAttribute('data-url');
     list.textContent = '';
     data.checklist.forEach(function (item, index) {
       var li = document.createElement('li');
       li.className = 'wk-step' + (item.done ? ' is-done' : '');
-      li.innerHTML = '<form method="post" data-step-form><input type="hidden" name="csrf"><input type="hidden" name="op" value="toggle">' +
-        '<input type="hidden" name="index"><button type="submit" class="wk-step-check"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button></form>' +
-        '<span class="wk-step-text"></span><form method="post" data-step-form><input type="hidden" name="csrf"><input type="hidden" name="op" value="remove">' +
-        '<input type="hidden" name="index"><button type="submit" class="wk-step-remove">&times;</button></form>';
-      li.querySelectorAll('form').forEach(function (f) { f.action = url; f.querySelector('[name=csrf]').value = csrf; f.querySelector('[name=index]').value = index; });
-      li.querySelector('.wk-step-text').textContent = item.text;
-      var check = li.querySelector('.wk-step-check');
+      var tick = stepForm(url, csrf, next, 'toggle', index, item);
+      var check = document.createElement('button');
+      check.type = 'submit'; check.className = 'wk-step-check';
       check.setAttribute('aria-pressed', String(item.done));
       check.setAttribute('aria-label', (item.done ? 'Mark not done: ' : 'Mark done: ') + item.text);
-      li.querySelector('.wk-step-remove').setAttribute('aria-label', 'Remove step: ' + item.text);
+      check.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>';
+      tick.appendChild(check);
+      var span = document.createElement('span');
+      span.className = 'wk-step-text'; span.textContent = item.text;
+      var remove = stepForm(url, csrf, next, 'remove', index, item);
+      var x = document.createElement('button');
+      x.type = 'submit'; x.className = 'wk-step-remove'; x.innerHTML = '&times;';
+      x.setAttribute('aria-label', 'Remove step: ' + item.text);
+      remove.appendChild(x);
+      li.appendChild(tick); li.appendChild(span); li.appendChild(remove);
       list.appendChild(li);
     });
     var count = box.querySelector('[data-steps-count]');
@@ -75,23 +90,53 @@
       count.textContent = 'Break it into smaller steps';
       if (bar) { bar.remove(); }
     }
-    return template;
+  }
+  function stepNote(box, text, isError) {
+    var note = box.querySelector('[data-steps-note]');
+    if (!note) { return; }
+    note.textContent = text || '';
+    note.classList.toggle('is-error', !!isError);
   }
   document.addEventListener('submit', function (event) {
     var f = event.target;
     if (!f.matches || !f.matches('[data-step-form]') || !window.fetch) { return; }
     event.preventDefault();
     var box = f.closest('[data-steps]');
+    if (box.getAttribute('aria-busy') === 'true') { return; }   // one change at a time: a double click is not a second change
     var body = new FormData(f);
+    var op = body.get('op'), index = parseInt(body.get('index') || '0', 10);
+    box.setAttribute('aria-busy', 'true');
     fetch(box.getAttribute('data-url'), { method: 'POST', body: body, headers: { Accept: 'application/json' }, credentials: 'same-origin' })
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        if (!data.ok) { return; }
-        var op = body.get('op');
-        drawSteps(box, data);
-        if (op === 'add') { var input = box.querySelector('.wk-step-add input[name=text]'); input.value = ''; input.focus(); }
+      .then(function (r) {
+        if (r.redirected || (r.headers.get('content-type') || '').indexOf('json') < 0) { throw new Error('signed-out'); }
+        return r.json();
       })
-      .catch(function () { f.submit(); });
+      .then(function (data) {
+        box.removeAttribute('aria-busy');
+        if (!data.ok) {
+          var errors = data.errors || {};
+          stepNote(box, Object.keys(errors).map(function (k) { return errors[k]; }).join(' ') || 'That change was not saved.', true);
+          return;
+        }
+        drawSteps(box, data);
+        var rows = box.querySelectorAll('.wk-step');
+        if (op === 'add') {
+          var input = box.querySelector('.wk-step-add input[name=text]'); input.value = ''; input.focus();
+          stepNote(box, 'Step added. ' + data.done + ' of ' + data.total + ' done.');
+        } else if (op === 'toggle') {
+          if (rows[index]) { rows[index].querySelector('.wk-step-check').focus(); }
+          stepNote(box, data.done + ' of ' + data.total + ' steps done.');
+        } else {
+          var target = rows[Math.min(index, rows.length - 1)];
+          (target ? target.querySelector('.wk-step-check') : box.querySelector('.wk-step-add input[name=text]')).focus();
+          stepNote(box, 'Step removed.');
+        }
+      })
+      .catch(function (error) {
+        box.removeAttribute('aria-busy');
+        if (error && error.message === 'signed-out') { stepNote(box, 'You were signed out. Sign in again, then reload this page.', true); return; }
+        f.submit();
+      });
   });
 
   /* ---- toggles: conversation list and details panel ---- */
@@ -128,6 +173,15 @@
     else { toBottom(); }
   }
   if (log) { place(); window.addEventListener('load', function () { setTimeout(place, 0); }); }   // after the browser's own jump
+
+  /* ---- the "what the assistant reads" popover closes on a click outside, on Escape and when a message is sent ---- */
+  var ctxPop = document.querySelector('.wk-ctx-pop');
+  if (ctxPop) {
+    document.addEventListener('click', function (event) { if (ctxPop.open && !ctxPop.contains(event.target)) { ctxPop.open = false; } });
+    ctxPop.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && ctxPop.open) { ctxPop.open = false; ctxPop.querySelector('summary').focus(); }
+    });
+  }
 
   /* ---- the composer ---- */
   var form = document.querySelector('[data-work-composer]');
@@ -193,14 +247,15 @@
     if (!message) { say('Type a message first.', true); return; }
     var consent = form.elements.namedItem('consent');   // on the welcome screen it sits outside the form (form="wk-composer")
     if (consent && !consent.checked) { say('Tick the box to agree first. Your message is still here.', true); consent.focus(); return; }
+    var data = new FormData(form);   // first: the agreement box lives on the welcome screen, which is hidden next
+    if (ctxPop) { ctxPop.open = false; }
     var start = log.querySelector('.wk-start');
-    if (start) { start.remove(); }
+    if (start) { start.hidden = true; }   // hidden, not removed: it comes back if the send fails
     pendingNodes(message).forEach(function (n) { log.appendChild(n); });
     toBottom();
     busy(true);
     say('');
     controller = new AbortController();
-    var data = new FormData(form);
     fetch(form.action, { method: 'POST', body: data, headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: controller.signal })
       .then(function (response) {
         return response.json().catch(function () { return { ok: false, message: 'Something went wrong. Your message is still here; send it again.' }; });
@@ -208,7 +263,8 @@
       .then(function (reply) {
         clearTemp();
         busy(false);
-        if (!reply.ok) { say(reply.message || 'That did not go through. Your message is still here.', true); return; }
+        if (!reply.ok) { if (start) { start.hidden = false; } say(reply.message || 'That did not go through. Your message is still here.', true); return; }
+        if (start) { start.remove(); }
         var holder = document.createElement('div');
         holder.innerHTML = reply.html;
         Array.prototype.slice.call(holder.children).forEach(function (n) { log.appendChild(n); });
@@ -236,6 +292,7 @@
       .catch(function (error) {
         clearTemp();
         busy(false);
+        if (start && start.isConnected) { start.hidden = false; }
         // the same key stays, so sending again returns the saved message instead of a second copy
         say(error && error.name === 'AbortError'
           ? 'Stopped waiting. Your message is still here. If the assistant finishes, its reply appears when you reload; sending again will not duplicate it.'

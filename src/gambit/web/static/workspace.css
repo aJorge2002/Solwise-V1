@@ -360,3 +360,22 @@ body.app .wk-compose textarea { width: 100%; min-height: 52px; max-height: 30vh;
 .wk-send .icon { width: 15px; height: 15px; }
 .wk-composer .wk-hint { text-align: center; font-size: 11.5px; }
 @media (max-width: 640px) { .wk-composer .wk-hint { display: none; } .wk-ctx-chip { max-width: 46vw; } }
+
+/* review fixes (2026-10-20) */
+.wk-steps-note { margin: 4px 0 0 4px; font-size: 12.5px; color: var(--text-muted); }
+.wk-steps-note:empty { display: none; }
+.wk-steps-note.is-error { color: var(--danger-ink); font-weight: 600; }
+.wk-steps[aria-busy="true"] .wk-steps-list, .wk-steps[aria-busy="true"] .wk-step-add { opacity: .6; pointer-events: none; }
+body.app .wk-step-add input[type="text"] { min-width: 0; }
+@media (max-width: 760px) {
+  .wk-task { grid-template-columns: auto minmax(0, 1fr); }
+  .wk-task-tools { grid-column: 2; flex-wrap: wrap; }
+}
+.wk-detail-grid .wk-task { grid-template-columns: auto minmax(0, 1fr); }
+.wk-detail-grid .wk-task-tools { grid-column: 2; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .wk-compose-bar { flex-wrap: wrap; }
+  .wk-compose-bar .wk-status { order: 3; flex-basis: 100%; text-align: left; }
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wk-step.is-done .wk-step-check { color: var(--bg); } }
+:root[data-theme="dark"] .wk-step.is-done .wk-step-check { color: var(--bg); }

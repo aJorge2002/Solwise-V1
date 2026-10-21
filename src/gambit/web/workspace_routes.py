@@ -30,7 +30,7 @@ from gambit.web.areas_page import load_owner_data
 from gambit.web.chat_limits import ChatRateLimit
 from gambit.web.owner_refs import saved_owner_refs
 from gambit.web.work_map import build_map
-from gambit.web.plans_board import build_board
+from gambit.web.plans_board import build_board, workflow
 from gambit.web.plan_builder import ENDPOINTS as BUILDER_ENDPOINTS, headlines, money, payback_phrase, payback_text, register_plan_builder_routes, roi_text
 from gambit.web.sales_flow import upload_currency
 from gambit.workspace import actions, advisor, dates
@@ -619,6 +619,7 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
         return page("work_plan.html", plan=plan, idea=idea, conversation=conversation, tasks=tasks, sessions=sessions,
                     plans=plans, plan_names={p["id"]: p["title"] for p in plans},
                     source=plan_source(owner, plan), plan_statuses=PLAN_STATUSES, task_statuses=TASK_STATUSES,
+                    flow=workflow(plan, headlines(store(), owner).get(pid), tasks),
                     head=headlines(store(), owner).get(pid), money=money, payback_text=payback_text, payback_phrase=payback_phrase, roi_text=roi_text,
                     editing=request.args.get("edit") == "1", notice=notice())
 
@@ -758,7 +759,8 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
         if wants_json():
             done = sum(1 for i in checklist if i["done"])
             return no_store(jsonify({"ok": True, "checklist": checklist, "done": done, "total": len(checklist)}))
-        target = back_target(url_for("work_plans", tab="tasks")).split("#")[0]
+        target = re.sub(r"[?&]steps=[^&#]*", "", back_target(url_for("work_plans", tab="tasks")).split("#")[0]).rstrip("?&")
+        target = target.replace("?&", "?") if "?" in target else target.replace("&", "?", 1)
         return redirect(target + ("&" if "?" in target else "?") + f"steps={tid}#task-{tid}")   # its steps stay open
 
     @app.post("/work/tasks/<tid>/delete", endpoint="work_task_delete")

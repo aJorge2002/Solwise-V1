@@ -104,7 +104,8 @@
           <textarea id="wk-text" name="text" rows="1" maxlength="{{ 2000 }}" placeholder="Ask anything about your business…" data-work-text{% if not ai_on %} disabled{% endif %}>{{ prefill }}</textarea>
           <div class="wk-compose-bar">
             <details class="wk-ctx-pop">
-              <summary class="wk-ctx-chip" aria-label="What the assistant can read">
+              <summary class="wk-ctx-chip">
+                <span class="sr-only">What the assistant reads: </span>
                 <svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>
                 <span class="wk-ctx-chip-text">{% if context.has_reports and context.use_reports %}{{ context.business or 'Your business' }}{% if context.reports %} &middot; {{ context.reports|length }} report{{ 's' if context.reports|length != 1 }}{% endif %}{% elif context.has_reports %}Reports left out{% else %}No reports yet{% endif %}{% if context.use_items %} &middot; plans and calendar{% endif %}</span>
               </summary>

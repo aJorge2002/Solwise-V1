@@ -111,7 +111,7 @@
           <div class="pb-why">
             <label class="pb-full">Goal: what success looks like <textarea name="goal" rows="2" maxlength="2000" data-plan-field="goal" placeholder="Raise prices about 5% while keeping orders steady.">{{ plan.goal }}</textarea></label>
             <label>Decide by <input type="date" name="target_date" value="{{ plan.target_date }}" data-plan-field="target_date"></label>
-            <label>How sure are you? <span class="pb-confidence"><input type="range" name="confidence" min="1" max="5" step="1" value="{{ model.confidence }}" data-setting="confidence" aria-valuetext="{{ model.confidence }} of 5"><output data-confidence-out>{{ ['', 'A hunch', 'Somewhat', 'Fairly', 'Quite', 'Very'][model.confidence] }}</output></span></label>
+            <label>How sure are you? <span class="pb-confidence"><input type="range" name="confidence" min="1" max="5" step="1" value="{{ model.confidence }}" data-setting="confidence" aria-valuetext="{{ model.confidence }} of 5, {{ ['', 'a hunch', 'somewhat', 'fairly', 'quite', 'very'][model.confidence] }}"><output data-confidence-out>{{ ['', 'A hunch', 'Somewhat', 'Fairly', 'Quite', 'Very'][model.confidence] }}</output></span></label>
           </div>
           {% endif %}
           <div class="pb-stack" data-stack="{{ lane }}">
@@ -162,7 +162,7 @@
               <line class="pb-payback" x1="{{ chart.payback_x or 0 }}" x2="{{ chart.payback_x or 0 }}" y1="0" y2="{{ chart.height }}" data-chart-payback{% if not chart.payback_x %} visibility="hidden"{% endif %}></line>
             </svg>
             <div class="pb-ticks" aria-hidden="true" data-chart-ticks>{% for t in chart.ticks %}<span style="left: {{ (t.x / chart.width * 100)|round(2) }}%">{{ t.label }}</span>{% endfor %}</div>
-            <figcaption id="pb-chart-cap"><span class="pb-key pb-key-line"></span> Running total by month <span data-cash-key{% if not chart.cash %} hidden{% endif %}><span class="pb-key pb-key-cash"></span> Cash, with a loan</span>{% if track %} <span class="pb-key pb-key-planned"></span> Baseline <span class="pb-key pb-key-actual"></span> Actual{% endif %}</figcaption>
+            <figcaption id="pb-chart-cap"><span class="pb-key pb-key-line"></span> Running total by month <span data-cash-key{% if not chart.cash %} hidden{% endif %}><span class="pb-key pb-key-cash"></span> Cash in hand</span>{% if track %} <span class="pb-key pb-key-planned"></span> Baseline <span class="pb-key pb-key-actual"></span> Actual{% endif %}</figcaption>
           </figure>
           <div class="pb-cases" data-cases>
             {% for key in ('cautious', 'likely', 'hopeful') %}{% set r = scenarios[key] %}
@@ -221,7 +221,7 @@
       <form method="post" action="{{ url_for('work_build_reviews', pid=plan.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}">
         <button class="pb-do-btn" type="submit"><strong>Add monthly check-ins</strong><span>30 minutes on the 1st, for {{ [model.horizon, 12]|min }} months</span></button>
       </form>
-      <a class="pb-do-btn" href="{{ url_for('work_chat', plan=plan.id) }}"><strong>Pressure-test it with the assistant</strong><span>It sees this plan's numbers</span></a>
+      <a class="pb-do-btn" href="{{ url_for('work_chat', plan=plan.id) }}"><strong>Pressure-test it with the assistant</strong><span>It sees your open plans' numbers</span></a>
       {% if tasks_made %}<a class="pb-do-btn" href="{{ url_for('work_plan', pid=plan.id) }}"><strong>See tasks and sessions</strong><span>On the plan page</span></a>{% endif %}
     </div>
   </section>

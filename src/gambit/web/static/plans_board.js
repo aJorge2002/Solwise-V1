@@ -7,6 +7,11 @@
   if (!board || !window.fetch) { return; }
   board.classList.add('js');
 
+  var live = document.createElement('p');
+  live.className = 'sr-only'; live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite');
+  board.appendChild(live);
+  function announce(text) { live.textContent = ''; setTimeout(function () { live.textContent = text; }, 50); }
+
   function post(url, body) {
     return fetch(url, { method: 'POST', body: body, credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(function (r) { if (!r.ok) { throw new Error(String(r.status)); } return r.json(); });
@@ -31,10 +36,19 @@
     var form = event.target;
     if (form.matches('[data-tick]')) {
       event.preventDefault();
-      var item = form.closest('[data-next-item]');
+      var item = form.closest('[data-next-item]') || form.closest('.pl-card-next');
       form.querySelector('.pl-tick').classList.add('is-done');
       post(form.action, new FormData(form))
-        .then(function () { item.classList.add('is-leaving'); setTimeout(refresh, 260); })
+        .then(function () {
+          if (item) { item.classList.add('is-leaving'); }
+          setTimeout(function () {
+            refresh().then(function () {
+              var nextTick = board.querySelector('[data-next-item] .pl-tick, .pl-card-next .pl-tick');
+              if (nextTick) { nextTick.focus(); }
+              announce('Done. ' + (nextTick ? 'Next: ' + nextTick.getAttribute('aria-label').replace(/^Done: /, '') : 'Nothing else waiting.'));
+            });
+          }, 260);
+        })
         .catch(function () { form.submit(); });
     } else if (form.matches('.pl-move')) {
       event.preventDefault();
@@ -52,7 +66,12 @@
     if (target && card.parentNode !== target) { target.insertBefore(card, target.querySelector('[data-drop-hint]')); card.classList.add('is-moved'); }
     if (!target) { card.remove(); }   // archived: off the board
     counts();
-    post(card.getAttribute('data-edit'), body).then(refresh).catch(function () { location.reload(); });
+    var id = card.getAttribute('data-card');
+    post(card.getAttribute('data-edit'), body).then(refresh).then(function () {
+      var select = document.getElementById('move-' + id);
+      if (select) { select.focus(); }
+      announce('Moved to ' + ({ draft: 'Weighing up', active: 'Doing', completed: 'Done', archived: 'Archive' }[status] || status) + '.');
+    }).catch(function () { location.reload(); });
   }
   function counts() {
     board.querySelectorAll('[data-column]').forEach(function (col) {
@@ -65,9 +84,7 @@
 
   var dragging = null;
   function wire() {
-    board.querySelectorAll('[data-move-select]').forEach(function (select) {
-      select.onchange = function () { move(select.closest('[data-card]'), select.value); };
-    });
+    /* the Move button confirms: arrowing through the list (which fires change on Windows) moves nothing */
   }
   board.addEventListener('dragstart', function (event) {
     var card = event.target.closest && event.target.closest('[data-card]');

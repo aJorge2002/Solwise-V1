@@ -2,6 +2,18 @@
 {% block title %}{{ {'plans': 'Plans', 'tasks': 'Tasks', 'ideas': 'Ideas'}[tab] }} &middot; Workspace &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='plan_builder.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='plans_board.css') }}">{% endblock %}
 {% import "_work_task.html" as wt with context %}
+{% macro flow_action(a, csrf, cls='pl-action') -%}
+{%- if a.post -%}
+<form method="post" action="{{ a.post }}" class="{{ cls }}-form"><input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in a.fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button class="btn btn-small {{ cls }}" type="submit">{{ a.label }} <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></form>
+{%- else -%}
+<a class="btn btn-small {{ cls }}" href="{{ a.url }}">{{ a.label }} <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+{%- endif -%}
+{%- endmacro %}
+{% macro flow_steps(flow) -%}
+<ol class="pl-flow" aria-label="Stage {{ flow.position }} of 5: {{ flow.current_label }}">
+  {% for st in flow.stages %}<li class="{{ 'is-done' if st.done else '' }}{{ ' is-current' if st.current else '' }}"><span class="pl-flow-dot" aria-hidden="true"></span><span class="pl-flow-label">{{ st.label }}</span></li>{% endfor %}
+</ol>
+{%- endmacro %}
 {% block content %}
 {% set section = 'plans' %}
 <div class="wk">
@@ -37,6 +49,14 @@
       {# ---- next steps: tick them here ---- #}
       <section class="pl-next" aria-labelledby="pl-next-h" data-board-next>
         <div class="pl-next-head"><h3 id="pl-next-h">Next steps</h3><p>The next thing to do in each plan, overdue first. Tick it off here.</p></div>
+        {% if board.ready or board.next %}
+        {% if board.ready %}
+        <ul class="pl-ready" role="list">
+          {% for c in board.ready %}<li class="pl-next-item pl-ready-item"><span class="pl-ready-mark" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span>
+            <div class="pl-next-body"><strong>Every task in &ldquo;{{ c.title }}&rdquo; is done</strong><span>{{ 'Record what it really returned, then it moves to Done.' if c.head else 'Mark it done to move it to Done.' }}</span></div>
+            {% if c.flow.action %}{{ flow_action(c.flow.action, csrf_token, 'pl-ready-btn') }}{% endif %}</li>{% endfor %}
+        </ul>
+        {% endif %}
         {% if board.next %}
         <ol class="pl-next-list" role="list">
           {% for n in board.next %}
@@ -55,13 +75,14 @@
             {% endif %}
             <div class="pl-next-body">
               <strong>{{ n.step or n.task }}</strong>
-              <span>{% if n.step %}{{ n.task }} &middot; {% endif %}<a href="{{ url_for('work_build', pid=n.plan_id) }}">{{ n.plan }}</a>{% if n.due %} &middot; <span class="pl-due">{{ 'Overdue, was due' if n.overdue else 'Due' }} {{ n.due }}</span>{% endif %}{% if n.left > 1 %} &middot; {{ n.left - 1 }} more step{{ 's' if n.left - 1 != 1 }}{% endif %}</span>
+              <span>{% if n.step %}{{ n.task }} &middot; {% endif %}<a href="{{ url_for('work_plan', pid=n.plan_id) }}">{{ n.plan }}</a>{% if n.due %} &middot; <span class="pl-due">{{ 'Overdue, was due' if n.overdue else 'Due' }} {{ n.due }}</span>{% endif %}{% if n.left > 1 %} &middot; {{ n.left - 1 }} more step{{ 's' if n.left - 1 != 1 }}{% endif %}</span>
             </div>
           </li>
           {% endfor %}
         </ol>
+        {% endif %}
         {% else %}
-        <p class="pl-next-empty">Nothing waiting. {% if board.counts.draft or board.counts.active %}Open a plan's builder and use <strong>Make tasks from milestones</strong> to get its steps here.{% else %}Build a plan to get started.{% endif %}</p>
+        <p class="pl-next-empty">Nothing waiting. {% if board.counts.draft or board.counts.active %}Each plan's card below says what to do next.{% else %}Build a plan to get started.{% endif %}</p>
         {% endif %}
       </section>
 
@@ -73,38 +94,50 @@
           <div class="pl-cards" data-drop="{{ col.key }}">
             {% for c in col.cards %}
             <article class="pl-card{{ ' pl-v-' ~ c.verdict.key if c.verdict else '' }}" data-card="{{ c.id }}" data-edit="{{ c.edit_url }}" draggable="true" aria-labelledby="card-{{ c.id }}">
-              <span class="pl-card-studs" aria-hidden="true"></span>
               <header class="pl-card-head">
                 <h4 id="card-{{ c.id }}"><a href="{{ c.builder_url if c.head else c.plan_url }}">{{ c.title }}</a></h4>
                 {% if c.verdict %}<span class="pill pb-verdict-pill pb-verdict-{{ c.verdict.key }}">{{ c.verdict.word }}</span>{% endif %}
               </header>
-              {% if c.numbers %}<dl class="pl-nums">{% for k, v in c.numbers %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>
+              {{ flow_steps(c.flow) }}
+              {% if c.numbers %}<dl class="pl-nums{{ ' is-real' if c.real else '' }}">{% for k, v in c.numbers %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>
               {% elif c.goal %}<p class="pl-goal">{{ c.goal[:140] }}</p>{% endif %}
               {% if c.progress.tasks %}
               <div class="pl-progress" aria-label="{{ c.progress.pct }}% done">
                 <span class="pl-bar"><i style="width: {{ c.progress.pct }}%"></i></span>
                 <span class="pl-progress-text">{{ c.progress.tasks_done }}/{{ c.progress.tasks }} tasks{% if c.progress.steps %} &middot; {{ c.progress.steps_done }}/{{ c.progress.steps }} steps{% endif %}</span>
               </div>
-              <ul class="pl-miles" role="list">
-                {% for m in c.milestones %}<li class="{{ 'is-done' if m.done else '' }}"><span class="pl-dot" aria-hidden="true"></span><span class="pl-mile-title">{{ m.title }}</span>{% if m.steps %}<span class="pl-mile-steps">{{ m.steps_done }}/{{ m.steps }}</span>{% endif %}</li>{% endfor %}
-                {% if c.more %}<li class="pl-more">and {{ c.more }} more</li>{% endif %}
-              </ul>
-              {% if c.next %}<p class="pl-card-next{{ ' is-overdue' if c.next.overdue else '' }}"><span>Next</span> {{ c.next.step or c.next.task }}</p>{% endif %}
-              {% elif c.status != 'completed' %}
-              {% if c.head %}
-              <form method="post" action="{{ url_for('work_build_tasks', pid=c.id) }}" class="pl-make">
-                <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="/work/plans">
-                <button class="pl-make-btn" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> <span><strong>Make tasks from its milestones</strong><span>Each comes broken into smaller steps</span></span></button>
-              </form>
-              {% else %}<p class="pl-card-hint">No tasks yet. <a href="{{ c.plan_url }}">Add tasks</a>.</p>{% endif %}
               {% endif %}
+              {% if c.next and not c.flow.all_done %}
+              <div class="pl-card-next{{ ' is-overdue' if c.next.overdue else '' }}">
+                {% if c.next.index is not none %}
+                <form method="post" action="{{ c.next_url }}" data-tick><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="/work/plans"><input type="hidden" name="op" value="toggle"><input type="hidden" name="index" value="{{ c.next.index }}"><input type="hidden" name="done" value="1">
+                  <button type="submit" class="pl-tick pl-tick-sm" aria-label="Done: {{ c.next.step }}"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button></form>
+                {% else %}
+                <form method="post" action="{{ c.next_status_url }}" data-tick><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="/work/plans"><input type="hidden" name="status" value="done">
+                  <button type="submit" class="pl-tick pl-tick-sm" aria-label="Done: {{ c.next.task }}"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button></form>
+                {% endif %}
+                <div><span class="pl-card-next-kicker">Next{% if c.next.overdue %}, overdue{% endif %}</span><span class="pl-card-next-text">{{ c.next.step or c.next.task }}</span></div>
+              </div>
+              {% endif %}
+              {% if c.milestones %}
+              <details class="pl-miles-box">
+                <summary>Tasks <span>{{ c.progress.tasks_done }}/{{ c.progress.tasks }}</span></summary>
+                <ul class="pl-miles" role="list">
+                  {% for m in c.milestones %}<li class="{{ 'is-done' if m.done else '' }}"><span class="pl-dot" aria-hidden="true"></span><span class="pl-mile-title" title="{{ m.title }}">{{ m.title }}</span>{% if m.steps %}<span class="pl-mile-steps">{{ m.steps_done }}/{{ m.steps }}</span>{% endif %}</li>{% endfor %}
+                  {% if c.more %}<li class="pl-more"><a href="{{ c.plan_url }}">and {{ c.more }} more</a></li>{% endif %}
+                </ul>
+              </details>
+              {% endif %}
+              {% if c.flow.action %}
+              <div class="pl-card-action">{{ flow_action(c.flow.action, csrf_token) }}{% if c.flow.note %}<p>{{ c.flow.note }}</p>{% endif %}</div>
+              {% elif c.flow.note %}<p class="pl-card-hint">{{ c.flow.note }}</p>{% endif %}
               <footer class="pl-card-foot">
-                {% if c.head %}<a class="btn btn-secondary btn-small" href="{{ c.builder_url }}">Builder</a>{% endif %}
-                <a class="btn btn-link btn-small" href="{{ c.plan_url }}">Tasks</a>
+                <a class="btn btn-link btn-small" href="{{ c.builder_url }}">{{ 'Builder' if c.head else 'Payback' }}</a>
+                <a class="btn btn-link btn-small" href="{{ c.plan_url }}">Plan page</a>
                 <form method="post" action="{{ c.edit_url }}" class="pl-move">
                   <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="/work/plans">
                   <label class="sr-only" for="move-{{ c.id }}">Move {{ c.title }} to</label>
-                  <select id="move-{{ c.id }}" name="status" data-move-select>{% for k, t, _ in [('draft', 'Weighing up', ''), ('active', 'Doing', ''), ('completed', 'Done', ''), ('archived', 'Archive', '')] %}<option value="{{ k }}"{% if k == c.status %} selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+                  <select id="move-{{ c.id }}" name="status" data-move-select>{% for k, t in [('draft', 'Weighing up'), ('active', 'Doing'), ('completed', 'Done'), ('archived', 'Archive')] %}<option value="{{ k }}"{% if k == c.status %} selected{% endif %}>{{ t }}</option>{% endfor %}</select>
                   <button class="btn btn-link btn-small" type="submit" data-move-button>Move</button>
                 </form>
               </footer>

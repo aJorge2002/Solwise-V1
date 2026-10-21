@@ -16,10 +16,10 @@
     {% if rows %}
     <ol class="pb-rank" role="list">
       {% for row in rows %}{% set hd = row.head %}
-      <li class="pb-rank-row{{ ' is-first' if loop.first and rows|length > 1 else '' }}">
+      <li class="pb-rank-row{{ ' is-first' if row.plan.id == first_id else '' }}">
         <div class="pb-rank-score" aria-label="Score {{ row.score.total }} out of 100"><strong>{{ row.score.total }}</strong><span>/100</span></div>
         <div class="pb-rank-main">
-          <p class="pb-rank-title"><a href="{{ url_for('work_build', pid=row.plan.id) }}">{{ row.plan.title }}</a> <span class="pill pb-verdict-pill pb-verdict-{{ hd.verdict.key }}">{{ hd.verdict.word }}</span>{% if loop.first and rows|length > 1 %} <span class="pill pill-ready">Do this first</span>{% endif %}</p>
+          <p class="pb-rank-title"><a href="{{ url_for('work_build', pid=row.plan.id) }}">{{ row.plan.title }}</a> <span class="pill pb-verdict-pill pb-verdict-{{ hd.verdict.key }}">{{ hd.verdict.word }}</span>{% if row.plan.id == first_id %} <span class="pill pill-ready">Do this first</span>{% endif %}{% if row.plan.status == 'completed' %} <span class="pill pill-muted">Done</span>{% endif %}</p>
           <dl class="pb-rank-kpis">
             <div><dt>Pays back</dt><dd>{{ payback_text(hd.payback, hd.horizon) }}</dd></div>
             <div><dt>Net gain ({{ hd.horizon }} mo)</dt><dd>{{ money(hd.net, row.currency, sign=True) }}</dd></div>

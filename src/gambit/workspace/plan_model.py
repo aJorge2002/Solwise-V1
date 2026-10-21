@@ -159,6 +159,8 @@ def clean_block(raw: Mapping[str, Any], block_id: str) -> dict[str, Any]:
             values[name] = "\n".join(line for line in lines if line)[:1200]
         elif field_kind == "level":
             values[name] = value if value in LEVELS else default
+        elif isinstance(value, str) and not value.strip():   # an emptied box means nothing, not the block's example value
+            values[name] = _number(_K[field_kind][0], field_kind, default)
         else:
             values[name] = _number(value, field_kind, default)
     sources = raw.get("src") if isinstance(raw.get("src"), Mapping) else {}
@@ -275,7 +277,8 @@ def clean_model(raw: Mapping[str, Any]) -> dict[str, Any]:
     started = raw.get("started")
     if isinstance(started, Mapping) and re.fullmatch(r"\d{4}-\d{2}", str(started.get("month", ""))):
         model["started"] = dict(started)
-    model["checkins"] = [dict(c) for c in raw.get("checkins") or [] if isinstance(c, Mapping)][:MAX_CHECKINS]
+    model["checkins"] = [dict(c) for c in raw.get("checkins") or [] if isinstance(c, Mapping)
+                         and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(c.get("month", "")))][:MAX_CHECKINS]
     model["changes"] = [dict(c) for c in raw.get("changes") or [] if isinstance(c, Mapping)][-MAX_CHANGES:]
     model["closing"] = dict(raw["closing"]) if isinstance(raw.get("closing"), Mapping) else None
     return model
@@ -337,7 +340,10 @@ def block_series(block: Mapping[str, Any], horizon: int, scenario: str = "likely
         elif kind == "one_time":
             cost[i] = v["amount"] * c if t == v["month"] else 0.0
         elif kind in ("monthly", "marketing"):
-            end = horizon if v["months"] <= 0 else v["start"] + v["months"] - 1
+            if v["months"] <= 0:   # a monthly cost with 0 months runs to the end; marketing for 0 months is no spend
+                end = horizon if kind == "monthly" else v["start"] - 1
+            else:
+                end = v["start"] + v["months"] - 1
             cost[i] = v["amount"] * c if v["start"] <= t <= end else 0.0
         elif kind == "hire":
             cost[i] = v["hours"] * WEEKS_PER_MONTH * v["pay"] * (1 + v["extras"] / 100) * c if t >= v["start"] else 0.0
@@ -361,6 +367,7 @@ def _project(blocks: list[Mapping[str, Any]], horizon: int, scenario: str) -> di
     gain = [0.0] * horizon
     cost = [0.0] * horizon
     cash = [0.0] * horizon
+    noncash = [0.0] * horizon   # gains that are not money in the bank (time freed up): counted in ROI, not in cash
     per_block: dict[str, tuple[float, float]] = {}
     for block in blocks:
         if block["type"] not in MONEY_TYPES:
@@ -370,8 +377,10 @@ def _project(blocks: list[Mapping[str, Any]], horizon: int, scenario: str) -> di
             gain[i] += bg[i]
             cost[i] += bc[i]
             cash[i] += bk[i]
+            if block["type"] == "time":
+                noncash[i] += bg[i]
         per_block[block["id"]] = (add_up(bg), add_up(bc))
-    return {"gain": gain, "cost": cost, "cash": cash, "per_block": per_block}
+    return {"gain": gain, "cost": cost, "cash": cash, "noncash": noncash, "per_block": per_block}
 
 
 def _payback(cumulative: list[float], any_gain: bool) -> int | None:
@@ -388,7 +397,7 @@ def _totals(p: dict[str, Any], horizon: int, rate: float) -> dict[str, Any]:
     for i in range(horizon):
         net = p["gain"][i] - p["cost"][i]
         cum += net
-        cum_cash += net + p["cash"][i]
+        cum_cash += net + p["cash"][i] - p["noncash"][i]
         cums.append(cum)
         cash_cums.append(cum_cash)
         months.append({"t": i + 1, "gain": r2(p["gain"][i]), "cost": r2(p["cost"][i]), "net": r2(net), "cum": r2(cum),
@@ -437,7 +446,7 @@ def _verdict(t: dict[str, Any], horizon: int, has_gain: bool, has_cost: bool) ->
 
 
 def _beliefs(blocks: list[Mapping[str, Any]], per_block: Mapping[str, tuple[float, float]], total_gain: float,
-             total_cost: float) -> list[dict[str, Any]]:
+             total_cost: float, horizon: int = 24, scenario: str = "likely") -> list[dict[str, Any]]:
     """For each block whose gain grows in step with one input: the least that input can be, with every other block as
     expected, for the plan to break even over the horizon."""
     out = []
@@ -452,12 +461,19 @@ def _beliefs(blocks: list[Mapping[str, Any]], per_block: Mapping[str, tuple[floa
         factor = max(0.0, need / own)
         out.append({"id": block["id"], "field": key, "value": block["v"][key], "needed": r2(block["v"][key] * factor),
                     "covered": need <= 0, "gain": r2(own)})
+    g, c, _ = SCENARIOS[scenario]
     for block in blocks:
-        if block["type"] == "price" and block["v"]["change"] > 0:
+        # a price rise: the change in orders at which the WHOLE plan breaks even, every other block as expected. The block's
+        # monthly profit change is revenue x (p + q(p + m)), linear in the order change q, so it solves directly.
+        if block["type"] == "price" and block["v"]["change"] > 0 and block["v"]["revenue"] > 0 and horizon > 0:
             p = block["v"]["change"] / 100
             m = block["v"]["margin"] / 100
-            out.append({"id": block["id"], "field": "orders", "value": block["v"]["orders"], "needed": r2(-100 * p / (m + p)),
-                        "covered": False, "gain": r2(per_block.get(block["id"], (0.0, 0.0))[0]), "price": True})
+            own_gain, own_cost = per_block.get(block["id"], (0.0, 0.0))
+            need = (total_cost - own_cost) - (total_gain - own_gain)
+            k = g if need >= 0 else c
+            q = (need / (horizon * k * block["v"]["revenue"]) - p) / (p + m)
+            out.append({"id": block["id"], "field": "orders", "value": block["v"]["orders"], "needed": r2(max(-100.0, 100 * q)),
+                        "covered": False, "gain": r2(own_gain), "price": True})
     out.sort(key=lambda item: -item["gain"])
     return out[:3]
 
@@ -501,7 +517,10 @@ def block_effects(blocks: list[Mapping[str, Any]], horizon: int, scenario: str =
         if block["type"] not in MONEY_TYPES:
             continue
         gain, cost, cash = block_series(block, horizon, scenario)
-        if block["type"] == "one_time":
+        when = block["v"].get("month") if block["type"] == "one_time" else block["v"].get("start")
+        if when is not None and when > horizon:   # dated after the plan ends: not counted, and the chip says so
+            out[block["id"]] = {"kind": "later", "amount": 0.0, "month": when}
+        elif block["type"] == "one_time":
             out[block["id"]] = {"kind": "once", "amount": r2(add_up(cost))}
         elif block["type"] == "loan":
             out[block["id"]] = {"kind": "loan", "amount": r2(block["v"]["amount"]), "interest": r2(add_up(cost))}
@@ -526,7 +545,7 @@ def compute(model: Mapping[str, Any], scenario: str | None = None) -> dict[str, 
     return {
         "scenario": chosen, "horizon": horizon, **totals,
         "verdict": _verdict(totals, horizon, has_gain, has_cost),
-        "beliefs": _beliefs(blocks, p["per_block"], add_up(p["gain"]), add_up(p["cost"])),
+        "beliefs": _beliefs(blocks, p["per_block"], add_up(p["gain"]), add_up(p["cost"]), horizon, chosen),
         "levers": _levers(blocks, horizon, chosen, add_up(p["gain"]) - add_up(p["cost"])),
         "effects": block_effects(blocks, horizon, chosen),
         "risk": _risk(blocks),

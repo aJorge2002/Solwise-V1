@@ -64,7 +64,7 @@
 .wm-node:hover { background: color-mix(in srgb, var(--c) 8%, transparent); }
 .wm-node-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .wm-node-label { font-size: 14px; font-weight: 560; color: var(--text-strong); line-height: 1.35; overflow-wrap: anywhere; }
-.wm-node-value { flex: none; font-size: 14px; font-weight: 720; color: var(--c); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wm-node-value { flex: 0 1 auto; max-width: 55%; font-size: 14px; font-weight: 720; color: var(--c); font-variant-numeric: tabular-nums; text-align: right; }
 .wm-node.is-down .wm-node-value, .wm-node.is-down .wm-pill { color: var(--down); }
 .wm-node-sub { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .wm-node-meaning { font-size: 12.5px; color: var(--text-muted); line-height: 1.4; }
@@ -103,3 +103,4 @@
 .wm-steps li::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--border-strong); transform: translateY(1px); }
 .wm-steps li.is-done { color: var(--text-muted); text-decoration: line-through; }
 .wm-steps li.is-done::before { background: var(--fact); border-color: var(--fact); }
+.wm-plan-more { margin: var(--sp-2) 0 0; font-size: 13px; text-align: center; }

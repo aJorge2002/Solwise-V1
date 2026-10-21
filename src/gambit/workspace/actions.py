@@ -156,6 +156,9 @@ def checklist_change(checklist: list[dict[str, Any]], op: str, data: Mapping[str
     if not raw.isdigit() or int(raw) >= len(items):
         raise Invalid({"index": "That step is no longer there. Reload the page."})
     i = int(raw)
+    expect = data.get("expect")
+    if expect is not None and clean(expect, LIMITS["step"]) != items[i]["text"]:   # the list changed since the page was drawn
+        raise Invalid({"index": "That step has changed. Reload the page and try again."})
     if op == "toggle":
         items[i]["done"] = not items[i]["done"] if "done" not in data else str(data.get("done")) in ("1", "true", "on")
     elif op == "remove":

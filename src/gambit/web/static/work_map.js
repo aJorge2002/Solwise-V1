@@ -8,6 +8,7 @@
   var svg = map.querySelector('[data-map-lines]');
   var center = map.querySelector('[data-map-center]');
   var NS = 'http://www.w3.org/2000/svg';
+  var drawn = false;
 
   function draw() {
     while (svg.firstChild) { svg.removeChild(svg.firstChild); }
@@ -33,14 +34,19 @@
       try { path.style.setProperty('--len', Math.ceil(path.getTotalLength())); } catch (e) { /* older browsers: no draw-in */ }
       var dot = document.createElementNS(NS, 'circle');
       dot.setAttribute('cx', x2); dot.setAttribute('cy', y2); dot.setAttribute('r', 4);
+      if (lit[branch.getAttribute('data-branch')]) { path.classList.add('is-hot'); }
+      if (drawn) { path.style.animation = 'none'; }
       dot.setAttribute('class', 'wm-' + branch.getAttribute('data-branch'));
       if (colour) { dot.style.fill = colour; }
       svg.appendChild(dot);
     });
+    drawn = true;   // the draw-in plays once, not on every resize
 
   }
 
+  var lit = {};   // ids lit by hover, focus or the address, re-applied after every redraw
   function hot(id, on) {
+    if (on) { lit[id] = true; } else { delete lit[id]; }
     var path = svg.querySelector('path[data-for="' + id + '"]');
     if (path) { path.classList.toggle('is-hot', on); }
   }

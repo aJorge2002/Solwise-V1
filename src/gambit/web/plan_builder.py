@@ -14,6 +14,7 @@ import calendar
 import json
 import logging
 import math
+import re
 import secrets
 from collections.abc import Mapping
 from datetime import date
@@ -104,6 +105,8 @@ def effect_text(effect: Mapping[str, Any] | None, currency: str) -> str:
         return ""
     if effect["kind"] == "once":
         return f"{money(effect['amount'], currency)} once"
+    if effect["kind"] == "later":
+        return f"Month {effect['month']}: after the plan ends"
     if effect["kind"] == "loan":
         return f"{money(effect['amount'], currency)} in, {money(effect['interest'], currency)} interest"
     return f"{money(effect['amount'], currency, sign=True)} a month"
@@ -120,8 +123,11 @@ def belief_text(belief: Mapping[str, Any], blocks: Mapping[str, Mapping[str, Any
     block = blocks[belief["id"]]
     title = pm.block_title(block)
     if belief.get("price"):
-        return (f"{title}: you can lose up to {abs(belief['needed']):,.1f}% of orders before it stops paying "
-                f"(you expect {belief['value']:,.1f}%).").replace(".0%", "%")
+        text = (f"{title}: the whole plan still pays if orders fall by no more than {abs(belief['needed']):,.1f}% "
+                f"(you expect {belief['value']:,.1f}%).") if belief["needed"] < 0 else (
+                f"{title}: orders must grow by at least {belief['needed']:,.1f}% for the whole plan to pay "
+                f"(you expect {belief['value']:,.1f}%).")
+        return text.replace(".0%", "%")
     label = pm.field_label(block["type"], belief["field"])
     kind = field_kind(block["type"], belief["field"])
     if belief["covered"]:
@@ -208,8 +214,11 @@ def register_plan_builder_routes(app: Any, h: SimpleNamespace) -> None:
         if plan is None:
             abort(404)
         raw = h.store().plan_model(owner, pid)
-        if raw is None:
-            return plan, pm.new_model(currency=owner_figures(owner).currency), False
+        if raw is None:   # a plan made without the builder: its own steps become milestones, so nothing it had is lost
+            model = pm.new_model(currency=owner_figures(owner).currency)
+            for step in plan["steps"][:pm.MAX_BLOCKS]:
+                pm.add_block(model, "milestone", {"title": step[:200], "month": 1})
+            return plan, model, False
         return plan, pm.clean_model(raw), True
 
     def this_month() -> str:
@@ -218,7 +227,9 @@ def register_plan_builder_routes(app: Any, h: SimpleNamespace) -> None:
     def sync_plan(owner: str, plan: Mapping[str, Any], model: Mapping[str, Any], fields: Mapping[str, Any] | None = None) -> None:
         """The Workspace plan mirrors the model: its steps are the milestones in month order."""
         milestones = sorted((b for b in model["blocks"] if b["type"] == "milestone" and b["v"]["title"]), key=lambda b: b["v"]["month"])
-        merged = {**plan, **(fields or {}), "steps": "\n".join(b["v"]["title"] for b in milestones)}
+        merged = {**plan, **(fields or {})}
+        if milestones:   # with no milestones the plan keeps the steps it has: a save never blanks them
+            merged["steps"] = "\n".join(b["v"]["title"] for b in milestones)
         h.store().update_plan(owner, plan["id"], **actions.plan_fields(merged))
 
     def view(owner: str, plan: Mapping[str, Any], model: dict[str, Any]) -> dict[str, Any]:
@@ -391,6 +402,7 @@ def register_plan_builder_routes(app: Any, h: SimpleNamespace) -> None:
         if not milestones:
             return h.error_or_back({"milestones": "Add a milestone first."}, url_for("work_build", pid=pid))
         made = added = 0
+        titles = {t["title"].casefold() for t in h.store().tasks(owner, plan_id=pid)}
         for position, block in enumerate(sorted(milestones, key=lambda b: b["v"]["month"])):
             steps = actions.checklist_items(block["v"].get("steps", ""))
             key = f"build:{pid}:{block['id']}"
@@ -401,6 +413,8 @@ def register_plan_builder_routes(app: Any, h: SimpleNamespace) -> None:
                 if new:
                     h.store().update_task(owner, existing["id"], checklist=actions.checklist_items((existing.get("checklist") or []) + new))
                     added += len(new)
+                continue
+            if block["v"]["title"].casefold() in titles:   # a task of that name already exists (e.g. made from the plan's steps)
                 continue
             try:   # one key per milestone block, so a repeat (or a reordered plan) never makes a second task
                 fields = actions.task_fields({"title": block["v"]["title"], "due_date": due_for(model, block["v"]["month"]),
@@ -476,8 +490,8 @@ def register_plan_builder_routes(app: Any, h: SimpleNamespace) -> None:
         if not started:
             return h.error_or_back({"start": "Start the plan first, so there is a baseline to compare with."}, url_for("work_build", pid=pid))
         month = str(request.form.get("month") or "")
-        try:
-            index = pm.month_index(started["month"], month)
+        try:   # a real month (01-12) only
+            index = pm.month_index(started["month"], month) if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month) else 0
         except ValueError:
             index = 0
         if index < 1 or index > 60 or month > this_month():
@@ -565,7 +579,10 @@ def register_plan_builder_routes(app: Any, h: SimpleNamespace) -> None:
             head = pm.headline(model)
             rows.append({"plan": plan, "head": head, "score": pm.score(model, head), "currency": model["currency"]})
         rows.sort(key=lambda r: (-r["score"]["total"], r["plan"]["title"]))
-        return h.page("work_compare.html", rows=rows, weights=pm.WEIGHTS, notice=h.notice(), **fmt())
+        # "Do this first" only for a plan still to do that brings something in and pays back
+        first = next((r["plan"]["id"] for r in rows if r["plan"]["status"] != "completed"
+                      and r["head"]["verdict"]["key"] not in ("empty", "no")), None)
+        return h.page("work_compare.html", rows=rows, first_id=first if len(rows) > 1 else None, weights=pm.WEIGHTS, notice=h.notice(), **fmt())
 
 
 def headlines(store: Any, owner: str) -> dict[str, dict[str, Any]]:
@@ -575,7 +592,10 @@ def headlines(store: Any, owner: str) -> dict[str, dict[str, Any]]:
         try:
             model = pm.clean_model(raw)
             out[plan_id] = {**pm.headline(model), "currency": model["currency"], "started": bool(model.get("started")),
-                            "blocks": len(model["blocks"])}
+                            "blocks": len(model["blocks"]), "closed": bool(model.get("closing")),
+                            "actual_net": (model.get("closing") or {}).get("actual_net"), "actual_roi": (model.get("closing") or {}).get("actual_roi"),
+                            "met": (model.get("closing") or {}).get("met", ""),
+                            "milestones": sum(1 for b in model["blocks"] if b["type"] == "milestone" and b["v"]["title"])}
         except Exception as exc:
             log.warning("Plan Builder: a model could not be read (%s)", type(exc).__name__)
     return out

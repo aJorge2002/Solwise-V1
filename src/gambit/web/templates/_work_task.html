@@ -26,26 +26,27 @@
         {% for item in cl %}
         <li class="wk-step{{ ' is-done' if item.done else '' }}">
           <form method="post" action="{{ url_for('work_task_steps', tid=t.id) }}" data-step-form>
-            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ request.path }}">
-            <input type="hidden" name="op" value="toggle"><input type="hidden" name="index" value="{{ loop.index0 }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+            <input type="hidden" name="op" value="toggle"><input type="hidden" name="index" value="{{ loop.index0 }}"><input type="hidden" name="expect" value="{{ item.text }}"><input type="hidden" name="done" value="{{ '0' if item.done else '1' }}">
             <button type="submit" class="wk-step-check" aria-pressed="{{ 'true' if item.done else 'false' }}" aria-label="{{ 'Mark not done: ' if item.done else 'Mark done: ' }}{{ item.text }}"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button>
           </form>
           <span class="wk-step-text">{{ item.text }}</span>
           <form method="post" action="{{ url_for('work_task_steps', tid=t.id) }}" data-step-form>
-            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ request.path }}">
-            <input type="hidden" name="op" value="remove"><input type="hidden" name="index" value="{{ loop.index0 }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+            <input type="hidden" name="op" value="remove"><input type="hidden" name="index" value="{{ loop.index0 }}"><input type="hidden" name="expect" value="{{ item.text }}">
             <button type="submit" class="wk-step-remove" aria-label="Remove step: {{ item.text }}">&times;</button>
           </form>
         </li>
         {% endfor %}
       </ol>
       <form method="post" action="{{ url_for('work_task_steps', tid=t.id) }}" class="wk-step-add" data-step-form>
-        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="op" value="add">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ request.full_path }}"><input type="hidden" name="op" value="add">
         <label class="sr-only" for="step-{{ t.id }}">Add a smaller step to {{ t.title }}</label>
         <input id="step-{{ t.id }}" type="text" name="text" maxlength="300" placeholder="Add a smaller step, then Enter" required>
         <button class="btn btn-secondary btn-small" type="submit">Add</button>
       </form>
-      <p class="wk-steps-help">Small enough to finish in one sitting? Then it's a good step. <a href="{{ url_for('work_chat', task=t.id) }}">Break it down with the assistant</a></p>
+      <p class="wk-steps-note" data-steps-note role="status" aria-live="polite"></p>
+      <p class="wk-steps-help">Small enough to finish in one sitting? Then it's a good step. <a href="{{ url_for('work_chat', task=t.id) }}">Ask the assistant for ideas</a> and add the ones you like here.</p>
     </details>
   </div>
   <div class="wk-task-tools">

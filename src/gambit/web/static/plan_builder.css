@@ -356,3 +356,12 @@ body.app .pb input.pb-title:hover, body.app .pb input.pb-block-name:hover { bord
 body.app .pb input.pb-title:focus, body.app .pb input.pb-block-name:focus { border-color: var(--focus); background: var(--surface); }
 body.app .pb input.pb-text:focus { border-bottom-color: var(--focus); }
 body.app .pb select.pb-level { min-height: 32px; padding: 4px 8px; }
+
+/* review fix: white on the dark-mode mint (--fact) is unreadable; use the page colour as ink on light fills */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pb-stages a.is-done span, :root:not([data-theme="light"]) .pb-rank-row.is-first .pb-rank-score,
+  :root:not([data-theme="light"]) .pb-mini-word.pb-verdict-strong, :root:not([data-theme="light"]) .pb-mini-word.pb-verdict-pays { color: var(--bg); }
+  :root:not([data-theme="light"]) .pb-crumbs a, :root:not([data-theme="light"]) .pb-kit-go { color: var(--accent); }
+}
+:root[data-theme="dark"] .pb-stages a.is-done span, :root[data-theme="dark"] .pb-rank-row.is-first .pb-rank-score { color: var(--bg); }
+:root[data-theme="dark"] .pb-crumbs a, :root[data-theme="dark"] .pb-kit-go { color: var(--accent); }

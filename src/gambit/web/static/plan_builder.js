@@ -68,7 +68,7 @@
       } else if (kind === 'one_time') {
         cost[i] = t === v.month ? v.amount * c : 0.0;
       } else if (kind === 'monthly' || kind === 'marketing') {
-        var end = v.months <= 0 ? horizon : v.start + v.months - 1;
+        var end = v.months <= 0 ? (kind === 'monthly' ? horizon : v.start - 1) : v.start + v.months - 1;
         cost[i] = (v.start <= t && t <= end) ? v.amount * c : 0.0;
       } else if (kind === 'hire') {
         cost[i] = t >= v.start ? v.hours * WEEKS_PER_MONTH * v.pay * (1 + v.extras / 100) * c : 0.0;
@@ -92,15 +92,18 @@
   }
 
   function project(blocks, horizon, scenario, specs) {
-    var gain = zeros(horizon), cost = zeros(horizon), cash = zeros(horizon), perBlock = {};
+    var gain = zeros(horizon), cost = zeros(horizon), cash = zeros(horizon), noncash = zeros(horizon), perBlock = {};
     blocks.forEach(function (block) {
       var lane = specs[block.type].lane;
       if (lane !== 'in' && lane !== 'out') { return; }
       var s = blockSeries(block, horizon, scenario);
-      for (var i = 0; i < horizon; i++) { gain[i] += s[0][i]; cost[i] += s[1][i]; cash[i] += s[2][i]; }
+      for (var i = 0; i < horizon; i++) {
+        gain[i] += s[0][i]; cost[i] += s[1][i]; cash[i] += s[2][i];
+        if (block.type === 'time') { noncash[i] += s[0][i]; }
+      }
       perBlock[block.id] = [addUp(s[0]), addUp(s[1])];
     });
-    return { gain: gain, cost: cost, cash: cash, perBlock: perBlock };
+    return { gain: gain, cost: cost, cash: cash, noncash: noncash, perBlock: perBlock };
   }
 
   function payback(cumulative, anyGain) {
@@ -115,7 +118,7 @@
     for (var i = 0; i < horizon; i++) {
       var net = p.gain[i] - p.cost[i];
       cum += net;
-      cumCash += net + p.cash[i];
+      cumCash += net + p.cash[i] - p.noncash[i];
       cums.push(cum);
       cashCums.push(cumCash);
       months.push({ t: i + 1, gain: r2(p.gain[i]), cost: r2(p.cost[i]), net: r2(net), cum: r2(cum), cash: r2(cumCash) });
@@ -156,7 +159,7 @@
     return { key: 'pays', word: 'Pays off', line: 'Pays for itself within the plan and leaves a gain.' };
   }
 
-  function beliefs(blocks, perBlock, totalGain, totalCost, specs) {
+  function beliefs(blocks, perBlock, totalGain, totalCost, specs, horizon, scenario) {
     var out = [];
     blocks.forEach(function (block) {
       var key = specs[block.type].key;
@@ -167,11 +170,16 @@
       var factor = Math.max(0.0, need / own);
       out.push({ id: block.id, field: key, value: block.v[key], needed: r2(block.v[key] * factor), covered: need <= 0, gain: r2(own) });
     });
+    var sc = SCENARIOS[scenario || 'likely'];
     blocks.forEach(function (block) {
-      if (block.type === 'price' && block.v.change > 0) {
+      if (block.type === 'price' && block.v.change > 0 && block.v.revenue > 0 && horizon > 0) {
         var p = block.v.change / 100, m = block.v.margin / 100;
-        out.push({ id: block.id, field: 'orders', value: block.v.orders, needed: r2(-100 * p / (m + p)), covered: false,
-          gain: r2((perBlock[block.id] || [0.0, 0.0])[0]), price: true });
+        var own = perBlock[block.id] || [0.0, 0.0];
+        var need = (totalCost - own[1]) - (totalGain - own[0]);
+        var k = need >= 0 ? sc[0] : sc[1];
+        var q = (need / (horizon * k * block.v.revenue) - p) / (p + m);
+        out.push({ id: block.id, field: 'orders', value: block.v.orders, needed: r2(Math.max(-100.0, 100 * q)), covered: false,
+          gain: r2(own[0]), price: true });
       }
     });
     out.sort(function (a, b) { return b.gain - a.gain; });
@@ -220,7 +228,9 @@
       var lane = specs[block.type].lane;
       if (lane !== 'in' && lane !== 'out') { return; }
       var s = blockSeries(block, horizon, scenario);
-      if (block.type === 'one_time') { out[block.id] = { kind: 'once', amount: r2(addUp(s[1])) }; }
+      var when = block.type === 'one_time' ? block.v.month : block.v.start;
+      if (when !== undefined && when > horizon) { out[block.id] = { kind: 'later', amount: 0.0, month: when }; }
+      else if (block.type === 'one_time') { out[block.id] = { kind: 'once', amount: r2(addUp(s[1])) }; }
       else if (block.type === 'loan') { out[block.id] = { kind: 'loan', amount: r2(block.v.amount), interest: r2(addUp(s[1])) }; }
       else { out[block.id] = { kind: 'month', amount: r2(Math.max.apply(null, s[0]) - Math.max.apply(null, s[1])) }; }
     });
@@ -241,7 +251,7 @@
     t.scenario = chosen;
     t.horizon = horizon;
     t.verdict = verdict(t, horizon, hasGain, hasCost);
-    t.beliefs = beliefs(blocks, p.perBlock, gainAll, costAll, specs);
+    t.beliefs = beliefs(blocks, p.perBlock, gainAll, costAll, specs, horizon, chosen);
     t.levers = levers(blocks, horizon, chosen, gainAll - costAll, specs);
     t.effects = effects(blocks, horizon, chosen, specs);
     t.risk = risk(blocks);
@@ -285,6 +295,7 @@
   function effectText(effect, currency) {
     if (!effect) { return ''; }
     if (effect.kind === 'once') { return money(effect.amount, currency) + ' once'; }
+    if (effect.kind === 'later') { return 'Month ' + effect.month + ': after the plan ends'; }
     if (effect.kind === 'loan') { return money(effect.amount, currency) + ' in, ' + money(effect.interest, currency) + ' interest'; }
     return money(effect.amount, currency, true) + ' a month';
   }
@@ -298,7 +309,9 @@
   function beliefText(b, byId, specs, currency) {
     var block = byId[b.id], title = titleOf(block, specs);
     if (b.price) {
-      return (title + ': you can lose up to ' + oneDecimal(Math.abs(b.needed)) + '% of orders before it stops paying (you expect ' + oneDecimal(b.value) + '%).');
+      return b.needed < 0
+        ? title + ': the whole plan still pays if orders fall by no more than ' + oneDecimal(Math.abs(b.needed)) + '% (you expect ' + oneDecimal(b.value) + '%).'
+        : title + ': orders must grow by at least ' + oneDecimal(b.needed) + '% for the whole plan to pay (you expect ' + oneDecimal(b.value) + '%).';
     }
     var f = fieldOf(specs, block.type, b.field);
     if (b.covered) { return title + ': your other gains already cover the costs, even without this.'; }
@@ -361,7 +374,7 @@
 
   if (closed) {
     form.querySelectorAll('input, textarea, select, button').forEach(function (el) {
-      if (!el.closest('.pb-results') || el.matches('[data-setting]')) { el.disabled = true; }
+      if ((!el.closest('.pb-results') || el.matches('[data-setting]')) && el.getAttribute('form') !== 'pb-dup') { el.disabled = true; }
     });
   }
 
@@ -375,6 +388,7 @@
       if (f[1] === 'text') { v[f[0]] = String(raw || '').split(/\s+/).filter(Boolean).join(' ').slice(0, 200); }
       else if (f[1] === 'lines') { v[f[0]] = String(raw || '').split('\n').map(function (l) { return l.split(/\s+/).filter(Boolean).join(' '); }).filter(Boolean).join('\n'); }
       else if (f[1] === 'level') { v[f[0]] = LEVELS.indexOf(raw) >= 0 ? raw : f[2]; }
+      else if (String(raw).trim() === '') { v[f[0]] = number(RANGES[f[1]][0], f[1], f[2]); }   // an emptied box means nothing
       else { v[f[0]] = number(raw, f[1], f[2]); }
     });
     var name = el.querySelector('.pb-block-name');
@@ -501,8 +515,10 @@
     stateEl.classList.toggle('is-error', !!isError);
   }
 
+  var dirty = false;   // cleared only by a successful save
   function schedule(delay) {
     if (closed) { return; }
+    dirty = true;
     say('Unsaved changes');
     clearTimeout(timer);
     timer = setTimeout(save, delay === undefined ? 700 : delay);
@@ -518,7 +534,10 @@
     inFlight = true;
     say('Saving…');
     fetch(root.getAttribute('data-save-url'), { method: 'POST', body: body, credentials: 'same-origin', headers: { Accept: 'application/json' } })
-      .then(function (response) { return response.json().then(function (json) { return { ok: response.ok, json: json }; }); })
+      .then(function (response) {
+        if (response.redirected || (response.headers.get('content-type') || '').indexOf('json') < 0) { throw new Error('signed-out'); }
+        return response.json().then(function (json) { return { ok: response.ok, json: json }; });
+      })
       .then(function (res) {
         inFlight = false;
         if (!res.ok || !res.json.ok) {
@@ -540,11 +559,13 @@
             });
           });
         }
+        if (!again) { dirty = false; }
         say('Saved');
         if (again) { again = false; save(); }
       })
-      .catch(function () {
+      .catch(function (error) {
         inFlight = false;
+        if (error && error.message === 'signed-out') { say('Not saved: you were signed out. Sign in again in another tab, then press any key here to save.', true); return; }
         say('Not saved: no connection. It will retry.', true);
         clearTimeout(timer);
         timer = setTimeout(save, 5000);
@@ -574,7 +595,9 @@
     sizeInput(el);
     if (el.matches('[data-setting="confidence"]')) {
       var out = root.querySelector('[data-confidence-out]');
-      if (out) { out.textContent = ['', 'A hunch', 'Somewhat', 'Fairly', 'Quite', 'Very'][parseInt(el.value, 10)] || ''; }
+      var word = ['', 'A hunch', 'Somewhat', 'Fairly', 'Quite', 'Very'][parseInt(el.value, 10)] || '';
+      if (out) { out.textContent = word; }
+      el.setAttribute('aria-valuetext', el.value + ' of 5, ' + word.toLowerCase());
     }
     var tok = el.closest('.pb-tok');
     if (tok && tok.closest('[data-block]')) { tok.className = tok.className.replace(/pb-src-\w+/g, '').trim() + ' pb-src-estimate'; }
@@ -752,7 +775,7 @@
   });
 
   window.addEventListener('beforeunload', function (event) {
-    if (inFlight || (stateEl && stateEl.textContent === 'Unsaved changes')) { save(); event.preventDefault(); event.returnValue = ''; }
+    if (inFlight || dirty) { save(); event.preventDefault(); event.returnValue = ''; }
   });
 
   form.querySelectorAll('.pb-tok input').forEach(sizeInput);

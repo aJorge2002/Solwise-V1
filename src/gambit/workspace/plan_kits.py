@@ -83,11 +83,12 @@ def figures_from(report: Mapping[str, Any] | None, upload: Any = None, lines: It
                 out.labels["margin"] = f"{label[0].upper()}{label[1:]}: gross margin."
             if out.labels:
                 out.pl_label = f"Profit and loss, {period_words(latest)}"
-    if upload is not None:
+    if upload is not None and str(getattr(upload, "kind", "")) != "summary":   # a summary row is a total, not one sale
         sold = [l for l in lines if not getattr(l, "refund", False) and getattr(l, "amount", None) is not None and l.amount > 0]
         if sold:
             ids = {l.order_id for l in sold if getattr(l, "order_id", None)}
-            count = len(ids) if ids and len(ids) >= len(sold) // 10 else len(sold)
+            # one sale per order id only when every line has one; otherwise each line is a sale
+            count = len(ids) if ids and all(getattr(l, "order_id", None) for l in sold) else len(sold)
             total = sum((Decimal(l.amount) for l in sold), Decimal(0))
             span = _months(upload.date_from, upload.date_to)
             out.sale = pm.r2(float(total) / count)

@@ -480,7 +480,7 @@ def test_a_task_breaks_into_smaller_steps_that_can_be_ticked_renamed_moved_and_r
     post(op="remove", index="0")
     assert ws().task(OWNER, task["id"])["checklist"] == [{"text": "List what it must do", "done": False}]
     page = text(alice.get("/work/plans?tab=tasks"))
-    assert "0 of 1 step" in page and "Break it down with the assistant" in page
+    assert "0 of 1 step" in page and "Ask the assistant for ideas" in page
     plain = alice.post(url, data={"csrf": csrf, "op": "add", "text": "Compare totals", "next": "/work/plans"})   # without JavaScript
     assert plain.status_code == 302 and plain.headers["Location"].endswith(f"?steps={task['id']}#task-{task['id']}")
     edited = alice.post(f"/work/tasks/{task['id']}/edit", data={"csrf": csrf, "title": "Get quotes"})   # editing keeps the steps
@@ -570,3 +570,139 @@ def test_the_map_links_to_the_board_and_each_plan_page_has_its_own_map(env, alic
     plan_page = text(alice.get(f"/work/plans/{pid}"))
     assert "Plan map" in plan_page and plan_page.count('class="wm-branch wm-task') == 4 and "0 of 4 tasks done" in plan_page
     assert "List the must-have skills" in plan_page
+
+
+def test_each_plan_has_a_workflow_with_one_next_action_and_a_finished_plan_is_offered_to_wrap_up(env, alice):
+    csrf = env.csrf(alice)
+    # a quick plan (no builder) whose five tasks are all done: the screenshot's case
+    made = alice.post("/work/plans/new", data={"csrf": csrf, "title": "May Profit Turnaround Plan", "goal": "Break even in May",
+                                               "steps": "Analyse costs\nNegotiate rates\nCheaper shipping\nPromotion\nWatch cash", "request_key": key(9)})
+    pid = made.headers["Location"].rsplit("/", 1)[-1]
+    board = text(alice.get("/work/plans"))
+    assert "Make tasks from its steps" in board and 'class="pl-flow"' in board
+    alice.post(f"/work/plans/{pid}/tasks", data={"csrf": csrf})
+    assert "Start: move to Doing" in text(alice.get("/work/plans"))
+    for t in ws().tasks(OWNER, plan_id=pid):
+        alice.post(f"/work/tasks/{t['id']}/status", data={"csrf": csrf, "status": "done"})
+    board = text(alice.get("/work/plans"))
+    assert "Every task in &ldquo;May Profit Turnaround Plan&rdquo; is done" in board and "Mark it done" in board
+    alice.post(f"/work/plans/{pid}/edit", data={"csrf": csrf, "status": "completed", "next": "/work/plans"})
+    assert ws().plan(OWNER, pid)["status"] == "completed" and "is done" not in text(alice.get("/work/plans")).split("pl-board")[0]
+    # a builder plan walks Plan -> Do -> Track
+    bid = create(env, alice, "cut", 10)
+    assert "Make tasks from its milestones" in text(alice.get("/work/plans"))
+    alice.post(f"/work/plans/{bid}/build/tasks", data={"csrf": csrf, "next": "/work/plans"})
+    page = text(alice.get(f"/work/plans/{bid}"))
+    assert "Now: Track" in page and "Start the plan" in page
+    blank = create(env, alice, "blank", 11)
+    assert "Work out the payback" in text(alice.get(f"/work/plans/{blank}"))
+
+
+def test_opening_the_builder_on_a_quick_plan_keeps_its_steps_and_never_duplicates_its_tasks(env, alice):
+    csrf = env.csrf(alice)
+    made = alice.post("/work/plans/new", data={"csrf": csrf, "title": "Quick one", "steps": "Call suppliers\nGet quotes\nPick one",
+                                               "request_key": key(12)})
+    pid = made.headers["Location"].rsplit("/", 1)[-1]
+    alice.post(f"/work/plans/{pid}/tasks", data={"csrf": csrf})
+    page = text(alice.get(f"/work/plans/{pid}/build"))
+    assert page.count('data-type="milestone"') >= 3 and 'value="Get quotes"' in page   # its steps arrive as milestones
+    model = pm.new_model()
+    for step in ("Call suppliers", "Get quotes", "Pick one"):
+        pm.add_block(model, "milestone", {"title": step})
+    pm.add_block(model, "saving", {"amount": 100})
+    save_json(env, alice, pid, {"blocks": model["blocks"]})   # the first autosave
+    assert ws().plan(OWNER, pid)["steps"] == ["Call suppliers", "Get quotes", "Pick one"]
+    save_json(env, alice, pid, {"blocks": [b for b in ws().plan_model(OWNER, pid)["blocks"] if b["type"] != "milestone"]})
+    assert ws().plan(OWNER, pid)["steps"] == ["Call suppliers", "Get quotes", "Pick one"]   # no milestones: steps kept
+    save_json(env, alice, pid, {"blocks": model["blocks"]})
+    alice.post(f"/work/plans/{pid}/build/tasks", data={"csrf": csrf})
+    assert len(ws().tasks(OWNER, plan_id=pid)) == 3   # the builder made no second copy
+
+
+def test_a_finished_plan_is_offered_to_wrap_up_even_without_a_goal_or_numbers(env, alice):
+    csrf = env.csrf(alice)
+    made = alice.post("/work/plans/new", data={"csrf": csrf, "title": "Title only", "request_key": key(13)})
+    pid = made.headers["Location"].rsplit("/", 1)[-1]
+    alice.post("/work/tasks/new", data={"csrf": csrf, "title": "Only task", "plan_id": pid, "request_key": key(14)})
+    task = ws().tasks(OWNER, plan_id=pid)[0]
+    alice.post(f"/work/tasks/{task['id']}/status", data={"csrf": csrf, "status": "done"})
+    board = text(alice.get("/work/plans"))
+    ready = board[board.index("Every task in &ldquo;Title only&rdquo;"):][:900]
+    assert "Mark it done" in ready and "Work out the payback" not in ready
+
+
+# ---------------------------------------------------------------- 6. review fixes (2026-10-20)
+
+def test_time_freed_up_is_not_cash_and_a_cost_after_the_plan_ends_is_flagged():
+    model = model_with(("one_time", {"amount": 3000}), ("time", {"hours": 10, "value": 30}))
+    r = pm.compute(model)
+    assert r["cash_needed"] == 3000 and r["months"][-1]["cash"] == -3000   # the hours saved never reach the bank
+    assert r["roi"] is not None and r["net"] > 0                          # but they still count in the return
+    later = pm.compute(model_with(("one_time", {"amount": 500, "month": 20}), ("saving", {"amount": 100})))
+    assert later["effects"]["b1"] == {"kind": "later", "amount": 0.0, "month": 20} and later["total_cost"] == 0
+
+
+def test_the_price_break_even_counts_the_plans_other_costs():
+    alone = pm.compute(model_with(("price", {"revenue": 10000, "change": 5, "orders": -3.5, "margin": 60})))
+    costly = pm.compute(model_with(("price", {"revenue": 10000, "change": 5, "orders": -3.5, "margin": 60}),
+                                   ("one_time", {"amount": 3000})))
+    price = lambda r: next(b for b in r["beliefs"] if b.get("price"))
+    # 12 months: (3,000 / (12 x 10,000) - 5%) / 65% = -3.85%: less room once the menu boards are paid for
+    assert price(alone)["needed"] == -7.69 and price(costly)["needed"] == -3.85
+
+
+def test_an_emptied_box_counts_as_nothing_and_marketing_for_0_months_spends_nothing():
+    block = pm.clean_block({"type": "one_time", "v": {"amount": "", "month": ""}}, "b1")
+    assert block["v"] == {"amount": 0, "month": 1}
+    r = pm.compute(model_with(("marketing", {"amount": 500, "months": 0})))
+    assert r["total_cost"] == 0
+
+
+def test_a_check_in_month_must_be_a_real_month(env, alice):
+    pid = create(env, alice, "cut")
+    csrf = env.csrf(alice)
+    month = re.search(r'<option value="(\d{4}-\d{2})" selected>', text(alice.get(f"/work/plans/{pid}/build"))).group(1)
+    alice.post(f"/work/plans/{pid}/build/start", data={"csrf": csrf, "month": month})
+    alice.post(f"/work/plans/{pid}/build/checkin", data={"csrf": csrf, "month": month[:4] + "-21", "gain": "1", "cost": "1"})
+    assert ws().plan_model(OWNER, pid)["checkins"] == [] and alice.get(f"/work/plans/{pid}/build").status_code == 200
+
+
+def test_a_stale_step_click_is_refused_instead_of_changing_another_step(env, alice):
+    csrf = env.csrf(alice)
+    alice.post("/work/tasks/new", data={"csrf": csrf, "title": "Quotes", "request_key": key(15)})
+    task = ws().tasks(OWNER)[0]
+    url = f"/work/tasks/{task['id']}/steps"
+    post = lambda **form: alice.post(url, data={"csrf": csrf, **form}, headers={"Accept": "application/json"})
+    post(op="add", text="A\nB\nC")
+    assert post(op="remove", index="1", expect="B").get_json()["total"] == 2
+    stale = post(op="remove", index="1", expect="B")   # the double click: index 1 is now C
+    assert stale.status_code == 400 and [i["text"] for i in ws().task(OWNER, task["id"])["checklist"]] == ["A", "C"]
+    assert post(op="toggle", index="0", expect="A", done="1").get_json()["done"] == 1
+    assert post(op="toggle", index="0", expect="A", done="1").get_json()["done"] == 1   # explicit: a repeat stays done
+
+
+def test_the_workflow_follows_the_builder_and_compare_only_recommends_a_plan_still_to_do(env, alice):
+    csrf = env.csrf(alice)
+    pid = create(env, alice, "cut", 16)
+    alice.post(f"/work/plans/{pid}/build/tasks", data={"csrf": csrf})
+    alice.post(f"/work/plans/{pid}/edit", data={"csrf": csrf, "status": "active"})   # dragged to Doing, never started
+    assert "Start the plan" in text(alice.get("/work/plans"))
+    alice.post(f"/work/plans/{pid}/edit", data={"csrf": csrf, "status": "completed"})   # dropped in Done, never wrapped up
+    page = text(alice.get(f"/work/plans/{pid}"))
+    assert "Wrap up and record the real ROI" in page
+    create(env, alice, "blank", 17)
+    compare = text(alice.get("/work/plans/compare"))
+    assert "Do this first" not in compare   # neither the unwrapped Done plan nor an empty one is recommended
+
+
+def test_summary_sales_files_give_no_average_sale():
+    from types import SimpleNamespace
+    from datetime import date
+    from decimal import Decimal
+    upload = SimpleNamespace(kind="summary", date_from=date(2025, 1, 1), date_to=date(2025, 12, 31))
+    lines = [SimpleNamespace(refund=False, amount=Decimal("40000"), order_id=None) for _ in range(12)]
+    fig = plan_kits.figures_from(None, upload, lines)
+    assert fig.sale is None and fig.orders is None
+    detail = SimpleNamespace(kind="detail", date_from=date(2025, 1, 1), date_to=date(2025, 1, 31))
+    mixed = [SimpleNamespace(refund=False, amount=Decimal("10"), order_id="A"), SimpleNamespace(refund=False, amount=Decimal("30"), order_id=None)]
+    assert plan_kits.figures_from(None, detail, mixed).sale == 20   # not every line has an order id: each line is a sale

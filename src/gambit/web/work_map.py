@@ -59,12 +59,16 @@ def build_map(owner: str, *, store: Any, books: Callable[[], Any], sales_store: 
     # ---------------------------------------------------------------- Money (the latest profit and loss)
     money_nodes: list[dict[str, Any]] = []
     money_url = ""
+    money_summary = "From your profit and loss"
     if report is not None and data.summary is not None:
         money_url = url_for("financial_report", report_id=data.summary.report_id)
         try:
             patterns = notable_patterns(report)
             dash = build_dashboard(report, patterns)
             cards = {c["label"]: c for c in dash.get("kpis", [])}
+            latest = dash.get("latest_period") or ""
+            several = pl_period_text(report) != latest
+            money_summary = f"From your profit and loss: {latest}" + (" (the latest period)" if several and latest else "")
             for label in MONEY_KPIS:
                 card = cards.get(label)
                 if card and card["available"]:
@@ -80,7 +84,7 @@ def build_map(owner: str, *, store: Any, books: Callable[[], Any], sales_store: 
         except Exception as exc:   # a report this page cannot read is left out, never a broken page
             log.warning("Workspace map: the profit and loss was not read (%s)", type(exc).__name__)
     branches.append({"id": "money", "title": "Money", "icon": "i-calc", "url": money_url,
-                     "summary": "From your profit and loss" + (f", {pl_period_text(report)}" if report else ""),
+                     "summary": money_summary,
                      "nodes": money_nodes, "empty": ("Add your profit and loss to see sales, margin and profit.", url_for("workspace"))})
 
     # ---------------------------------------------------------------- Sales and customers
@@ -129,7 +133,10 @@ def build_map(owner: str, *, store: Any, books: Callable[[], Any], sales_store: 
         mine = [t for t in all_tasks if t["plan_id"] == p["id"]]
         progress = round(sum(1 for t in mine if t["status"] == "done") * 100 / len(mine)) if mine else None
         doing = "Doing" if p["status"] == "active" else "Weighing up"
-        if head:
+        if head and head["verdict"]["key"] == "empty":
+            plan_nodes.append(_node(p["title"], "Not priced yet", f"{doing} · add what it brings in to see the payback",
+                                    url_for("work_build", pid=p["id"]), progress=progress))
+        elif head:
             plan_nodes.append(_node(p["title"], payback_phrase(head['payback'], head['horizon']).capitalize(),
                                     f"{doing} · net {money(head['net'], head['currency'], sign=True)} over {head['horizon']} months"
                                     + (f" · {progress}% of tasks done" if progress is not None else ""),
@@ -153,7 +160,8 @@ def build_map(owner: str, *, store: Any, books: Callable[[], Any], sales_store: 
         done = sum(1 for i in steps if i["done"])
         when = ("Overdue" if t in overdue else f"Due {t['due_date']}") if t["due_date"] else "No date"
         task_nodes.append(_node(t["title"], when, f"{done} of {len(steps)} smaller steps done" if steps else "",
-                                url_for("work_plans", tab="tasks") + f"#task-{t['id']}", "down" if t in overdue else "",
+                                url_for("work_plans", tab="tasks", filter="overdue" if t in overdue else "all") + f"#task-{t['id']}",
+                                "down" if t in overdue else "",
                                 progress=round(done * 100 / len(steps)) if steps else None))
     branches.append({"id": "tasks", "title": "To do", "icon": "i-check", "url": url_for("work_plans", tab="tasks"),
                      "summary": (f"{len(tasks)} open" + (f", {len(overdue)} overdue" if overdue else "") + (f", {len(this_week)} this week" if this_week else ""))
@@ -185,7 +193,7 @@ def build_map(owner: str, *, store: Any, books: Callable[[], Any], sales_store: 
                       "why": f"Start with “{overdue[0]['title']}”.", "url": url_for("work_plans", tab="tasks", filter="overdue"), "tone": "tasks"})
     for p in plans:
         head = heads.get(p["id"])
-        if head and not head["started"] and head["verdict"]["key"] in ("strong", "pays"):
+        if head and not head["started"] and head["verdict"]["key"] in ("strong", "pays") and head["total_cost"] > 0:
             nexts.append({"title": f"Start “{p['title']}”", "why": f"It {payback_phrase(head['payback'], head['horizon'])}. "
                           "Starting saves the baseline to track against.", "url": url_for("work_build", pid=p["id"]) + "#track", "tone": "plans"})
             break
