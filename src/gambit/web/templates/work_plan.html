@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_work_task.html" as wt with context %}
 {% block title %}{{ plan.title }} &middot; Plans &middot; Solwise{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='plan_builder.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='work_map.css') }}">{% endblock %}
 {% block content %}
 {% set section = 'plans' %}
 <div class="wk">
@@ -27,6 +27,47 @@
       </form>
     </header>
 
+    {% if head %}
+    <a class="pb-summary card" href="{{ url_for('work_build', pid=plan.id) }}">
+      <span class="pill pb-verdict-pill pb-verdict-{{ head.verdict.key }}">{{ head.verdict.word }}</span>
+      <span class="pb-summary-kpi"><span>Pays back</span><strong>{{ payback_text(head.payback, head.horizon) }}</strong></span>
+      <span class="pb-summary-kpi"><span>Net gain ({{ head.horizon }} mo)</span><strong>{{ money(head.net, head.currency, sign=True) }}</strong></span>
+      <span class="pb-summary-kpi"><span>ROI</span><strong>{{ roi_text(head.roi) }}</strong></span>
+      <span class="pb-summary-kpi"><span>Cash needed</span><strong>{{ money(head.cash_needed, head.currency) }}</strong></span>
+      <span class="pb-summary-go">Open the builder <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span>
+    </a>
+    {% else %}
+    <p class="pb-summary-empty">Want the payback and ROI before you commit? <a href="{{ url_for('work_build_kits') }}">Build it from blocks</a>.</p>
+    {% endif %}
+    {% if tasks %}
+    <section class="wm wm-plan" aria-labelledby="plan-map-h">
+      <div class="wk-sec-head"><h3 id="plan-map-h">Plan map</h3><a class="btn btn-link btn-small" href="{{ url_for('work_plans') }}">Plans board &rarr;</a></div>
+      <div class="wm-map" data-map>
+        <svg class="wm-lines" data-map-lines aria-hidden="true" focusable="false"></svg>
+                {% macro task_branch(t, idx) -%}{% set cl = t.checklist or [] %}{% set iso = today.isoformat() %}
+        <article class="wm-branch wm-task{{ ' is-done' if t.status == 'done' else (' is-overdue' if t.due_date and t.due_date < iso else '') }}" data-branch="t{{ idx }}">
+          <header class="wm-branch-head">
+            <span class="wm-branch-icon" aria-hidden="true"><svg class="icon"><use href="#{{ 'i-check' if t.status == 'done' else 'i-dot' }}"/></svg></span>
+            <div><h3><a href="#task-{{ t.id }}">{{ t.title }}</a></h3>
+              <p>{% if t.status == 'done' %}Done{% elif t.due_date %}{{ 'Overdue, was due' if t.due_date < iso else 'Due' }} {{ t.due_date }}{% else %}No date{% endif %}{% if cl %} &middot; {{ cl|selectattr('done')|list|length }}/{{ cl|length }} steps{% endif %}</p></div>
+          </header>
+          {% if cl %}<ul class="wm-steps">{% for i in cl[:5] %}<li class="{{ 'is-done' if i.done else '' }}">{{ i.text }}</li>{% endfor %}{% if cl|length > 5 %}<li>and {{ cl|length - 5 }} more</li>{% endif %}</ul>{% endif %}
+        </article>
+        {%- endmacro %}
+        <div class="wm-col wm-left">{% for t in tasks[:8] %}{% if loop.index0 % 2 == 0 %}{{ task_branch(t, loop.index0) }}{% endif %}{% endfor %}</div>
+        <div class="wm-center-wrap">
+          <div class="wm-center" data-map-center>
+            <span class="wm-center-kicker">{{ {'draft': 'Weighing up', 'active': 'Doing', 'completed': 'Done', 'archived': 'Archived'}[plan.status] }}</span>
+            <p class="wm-center-title">{{ plan.title }}</p>
+            {% set done = tasks|selectattr('status', 'equalto', 'done')|list|length %}
+            <p class="wm-center-line">{{ done }} of {{ tasks|length }} tasks done{% if head %} &middot; {{ payback_phrase(head.payback, head.horizon) }}{% endif %}</p>
+            <span class="wm-progress" style="width: 100%"><i style="width: {{ (done * 100 / tasks|length)|round|int }}%; background: var(--fact)"></i></span>
+          </div>
+        </div>
+        <div class="wm-col wm-right">{% for t in tasks[:8] %}{% if loop.index0 % 2 == 1 %}{{ task_branch(t, loop.index0) }}{% endif %}{% endfor %}</div>
+      </div>
+    </section>
+    {% endif %}
     <div class="wk-detail-grid">
       <section class="card wk-card" aria-labelledby="plan-what">
         <div class="wk-sec-head"><h3 id="plan-what">The plan</h3>{% if not editing %}<a class="btn btn-link btn-small" href="{{ url_for('work_plan', pid=plan.id, edit='1') }}">Edit</a>{% endif %}</div>
@@ -54,7 +95,7 @@
 
       <section class="card wk-card" aria-labelledby="plan-tasks">
         <div class="wk-sec-head"><h3 id="plan-tasks">Tasks</h3>
-          {% if plan.steps %}<form method="post" action="{{ url_for('work_plan_tasks', pid=plan.id) }}" data-busy-form>
+          {% if plan.steps and not head %}<form method="post" action="{{ url_for('work_plan_tasks', pid=plan.id) }}" data-busy-form>
             <input type="hidden" name="csrf" value="{{ csrf_token }}">
             <button class="btn btn-secondary btn-small" type="submit"><span class="btn-label">Create tasks from steps</span><span class="spinner" aria-hidden="true"></span></button>
           </form>{% endif %}
@@ -90,3 +131,4 @@
   </div>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='workspace.js') }}" defer></script><script src="{{ url_for('static', filename='work_map.js') }}" defer></script>{% endblock %}

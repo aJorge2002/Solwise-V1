@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{# 2026-10-20: Plan Builder comparison: every built plan ranked by the course's weighted scoring. #}
+{% block title %}Compare plans &middot; Workspace &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='plan_builder.css') }}">{% endblock %}
+{% block content %}
+{% set section = 'plans' %}
+<div class="wk pb">
+  {% include "_work_head.html" %}
+  <div class="wk-page">
+    <p class="back-to-overview"><a href="{{ url_for('work_plans') }}">&larr; All plans</a></p>
+    <header class="pb-intro">
+      <p class="kicker">Plan Builder</p>
+      <h2 class="pb-intro-title">Which plan first?</h2>
+      <p class="pb-intro-lede">Each built plan gets a score out of 100 (Likely case), weighted the way project teams pick between options: {% for name, weight in weights %}{{ name|lower }} {{ (weight * 100)|round|int }}%{{ ', ' if not loop.last else '.' }}{% endfor %}</p>
+    </header>
+    {% if rows %}
+    <ol class="pb-rank" role="list">
+      {% for row in rows %}{% set hd = row.head %}
+      <li class="pb-rank-row{{ ' is-first' if loop.first and rows|length > 1 else '' }}">
+        <div class="pb-rank-score" aria-label="Score {{ row.score.total }} out of 100"><strong>{{ row.score.total }}</strong><span>/100</span></div>
+        <div class="pb-rank-main">
+          <p class="pb-rank-title"><a href="{{ url_for('work_build', pid=row.plan.id) }}">{{ row.plan.title }}</a> <span class="pill pb-verdict-pill pb-verdict-{{ hd.verdict.key }}">{{ hd.verdict.word }}</span>{% if loop.first and rows|length > 1 %} <span class="pill pill-ready">Do this first</span>{% endif %}</p>
+          <dl class="pb-rank-kpis">
+            <div><dt>Pays back</dt><dd>{{ payback_text(hd.payback, hd.horizon) }}</dd></div>
+            <div><dt>Net gain ({{ hd.horizon }} mo)</dt><dd>{{ money(hd.net, row.currency, sign=True) }}</dd></div>
+            <div><dt>ROI</dt><dd>{{ roi_text(hd.roi) }}</dd></div>
+            <div><dt>Cash needed</dt><dd>{{ money(hd.cash_needed, row.currency) }}</dd></div>
+            <div><dt>Risk</dt><dd>{{ {'none': 'None listed', 'low': 'Low', 'medium': 'Medium', 'high': 'High'}[hd.risk] }}</dd></div>
+          </dl>
+          <div class="pb-rank-bars" aria-hidden="true">{% for part in row.score.parts %}<span title="{{ part.name }}: {{ part.points }} of 5" style="--w: {{ part.weight * 100 }}; --p: {{ part.points / 5 }}"><i></i></span>{% endfor %}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    <details class="pb-finance pb-scale"><summary>How each part is scored (0 to 5)</summary>
+      <ul>
+        <li><strong>Return:</strong> ROI 200% or more 5, 100% 4, 50% 3, 20% 2, above 0 1, a loss 0 (no costs: 3 if it gains).</li>
+        <li><strong>Payback speed:</strong> within 3 months 5, 6 months 4, 12 months 3, 18 months 2, 36 months 1, never 0.</li>
+        <li><strong>Cash needed:</strong> none 5, up to 10% of the net gain 4, 25% 3, 50% 2, 100% 1, more 0.</li>
+        <li><strong>Risk:</strong> from the plan's worst risk (likelihood &times; impact): low 5, medium or none listed 3, high 1.</li>
+        <li><strong>Confidence:</strong> how sure you said you are, 1 to 5.</li>
+      </ul>
+    </details>
+    {% else %}
+    <div class="wk-empty"><p><strong>No built plans yet.</strong> <a href="{{ url_for('work_build_kits') }}">Build a plan</a> for each option you're weighing, then compare them here.</p></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

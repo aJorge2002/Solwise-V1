@@ -1,8 +1,9 @@
-{# 2026-10-20: the Workspace's own header: one title and its three places. Ideas live inside Chat and Plans, not here. #}
+{# 2026-10-20: the Workspace's own header: one title and its four places (Map first). Ideas live inside Chat and Plans. #}
 <header class="wk-head">
   <div class="wk-head-title">
     <h1>Workspace</h1>
     <nav class="wk-tabs" aria-label="Workspace">
+      <a href="{{ url_for('work_home') }}"{% if section == 'map' %} aria-current="page"{% endif %}>Map</a>
       <a href="{{ url_for('work_chat') }}"{% if section == 'chat' %} aria-current="page"{% endif %}>Chat</a>
       <a href="{{ url_for('work_plans') }}"{% if section == 'plans' %} aria-current="page"{% endif %}>Plans</a>
       <a href="{{ url_for('work_calendar') }}"{% if section == 'calendar' %} aria-current="page"{% endif %}>Calendar</a>

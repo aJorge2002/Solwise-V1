@@ -1,4 +1,5 @@
-{# 2026-10-20: one task row (done toggle, schedule a work session, edit, delete), shared by Plans and a plan page. #}
+{# 2026-10-20: one task row (done toggle, smaller steps, schedule a work session, edit, delete), shared by Plans and a plan page.
+   The smaller steps are plain forms; workspace.js sends them in place. #}
 {% macro task_row(t) %}
 <li class="wk-task{% if t.status == 'done' %} is-done{% endif %}{% if t.status != 'done' and t.due_date and t.due_date < today.isoformat() %} is-overdue{% endif %}" id="task-{{ t.id }}">
   <form method="post" action="{{ url_for('work_task_status', tid=t.id) }}" class="wk-task-check">
@@ -14,6 +15,38 @@
       {% if t.minutes %}<span>about {{ t.minutes }} min</span>{% endif %}
       {% if t.plan_id and plan_names.get(t.plan_id) %}<a href="{{ url_for('work_plan', pid=t.plan_id) }}">{{ plan_names[t.plan_id] }}</a>{% endif %}
     </p>
+    {% set cl = t.checklist or [] %}{% set cl_done = cl|selectattr('done')|list|length %}
+    <details class="wk-steps" data-steps data-url="{{ url_for('work_task_steps', tid=t.id) }}" data-task="{{ t.id }}"{% if request.args.get('steps') == t.id %} open{% endif %}>
+      <summary>
+        {% if cl %}<span class="wk-steps-bar" aria-hidden="true"><i style="width: {{ (cl_done * 100 / cl|length)|round|int }}%"></i></span>
+        <span data-steps-count>{{ cl_done }} of {{ cl|length }} step{{ 's' if cl|length != 1 }}</span>
+        {% else %}<span data-steps-count>Break it into smaller steps</span>{% endif %}
+      </summary>
+      <ol class="wk-steps-list" data-steps-list>
+        {% for item in cl %}
+        <li class="wk-step{{ ' is-done' if item.done else '' }}">
+          <form method="post" action="{{ url_for('work_task_steps', tid=t.id) }}" data-step-form>
+            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ request.path }}">
+            <input type="hidden" name="op" value="toggle"><input type="hidden" name="index" value="{{ loop.index0 }}">
+            <button type="submit" class="wk-step-check" aria-pressed="{{ 'true' if item.done else 'false' }}" aria-label="{{ 'Mark not done: ' if item.done else 'Mark done: ' }}{{ item.text }}"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button>
+          </form>
+          <span class="wk-step-text">{{ item.text }}</span>
+          <form method="post" action="{{ url_for('work_task_steps', tid=t.id) }}" data-step-form>
+            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ request.path }}">
+            <input type="hidden" name="op" value="remove"><input type="hidden" name="index" value="{{ loop.index0 }}">
+            <button type="submit" class="wk-step-remove" aria-label="Remove step: {{ item.text }}">&times;</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ol>
+      <form method="post" action="{{ url_for('work_task_steps', tid=t.id) }}" class="wk-step-add" data-step-form>
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="op" value="add">
+        <label class="sr-only" for="step-{{ t.id }}">Add a smaller step to {{ t.title }}</label>
+        <input id="step-{{ t.id }}" type="text" name="text" maxlength="300" placeholder="Add a smaller step, then Enter" required>
+        <button class="btn btn-secondary btn-small" type="submit">Add</button>
+      </form>
+      <p class="wk-steps-help">Small enough to finish in one sitting? Then it's a good step. <a href="{{ url_for('work_chat', task=t.id) }}">Break it down with the assistant</a></p>
+    </details>
   </div>
   <div class="wk-task-tools">
     {% if t.status != 'done' %}

@@ -19,6 +19,7 @@
         <input type="hidden" name="csrf" value="{{ csrf_token }}">
         <button class="btn" type="submit"><span class="btn-label">{{ 'Open its plan' if plans else 'Develop into a plan' }}</span><span class="spinner" aria-hidden="true"></span></button>
       </form>
+      <a class="btn btn-secondary" href="{{ url_for('work_build_kits', idea=idea.id) }}">Build it with blocks</a>
     </header>
 
     <div class="wk-detail-grid">

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{# 2026-10-20: the Workspace map. The business in the middle, its branches around it; work_map.js draws the connecting lines
+   (without it the branches are plain cards). Every node links to where its figure or item lives. #}
+{% block title %}Map &middot; Workspace &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='plan_builder.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='work_map.css') }}">{% endblock %}
+
+{% macro branch(b) -%}
+<article class="wm-branch wm-{{ b.id }}" data-branch="{{ b.id }}" aria-labelledby="wm-{{ b.id }}-h">
+  <header class="wm-branch-head">
+    <span class="wm-branch-icon" aria-hidden="true"><svg class="icon"><use href="#{{ b.icon }}"/></svg></span>
+    <div>
+      <h3 id="wm-{{ b.id }}-h">{% if b.url %}<a href="{{ b.url }}">{{ b.title }}</a>{% else %}{{ b.title }}{% endif %}</h3>
+      <p>{{ b.summary }}</p>
+    </div>
+  </header>
+  {% if b.nodes %}
+  <ul class="wm-nodes" role="list">
+    {% for n in b.nodes %}
+    <li>
+      <a class="wm-node{{ ' is-' ~ n.tone if n.tone else '' }}" href="{{ n.url or b.url or '#' }}">
+        <span class="wm-node-top">
+          <span class="wm-node-label">{{ n.label }}</span>
+          {% if n.value %}<span class="wm-node-value">{{ n.value }}</span>{% endif %}
+        </span>
+        {% if n.meaning or n.pill %}<span class="wm-node-sub">{% if n.pill %}<span class="wm-pill">{{ n.pill }}</span>{% endif %}{% if n.meaning %}<span class="wm-node-meaning">{{ n.meaning }}</span>{% endif %}</span>{% endif %}
+        {% if n.progress is not none %}<span class="wm-progress" aria-hidden="true"><i style="width: {{ n.progress }}%"></i></span>{% endif %}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="wm-empty">{{ b.empty[0] }}{% if b.empty[1] %} <a href="{{ b.empty[1] }}">Start here &rarr;</a>{% endif %}</p>
+  {% endif %}
+  {% if b.id == 'plans' and b.nodes %}<p class="wm-branch-foot"><a href="{{ url_for('work_plans') }}">Open the Plans board &rarr;</a> &middot; <a href="{{ url_for('work_build_kits') }}">Build another</a></p>{% endif %}
+</article>
+{%- endmacro %}
+
+{% block content %}
+{% set section = 'map' %}
+<div class="wk wm">
+  {% include "_work_head.html" %}
+  <div class="wk-page">
+    {% if map.next %}
+    <section class="wm-next" aria-labelledby="wm-next-h">
+      <h2 id="wm-next-h">What to do next</h2>
+      <ol class="wm-next-list" role="list">
+        {% for n in map.next %}
+        <li><a class="wm-next-card wm-tone-{{ n.tone }}" href="{{ n.url }}">
+          <span class="wm-next-num" aria-hidden="true">{{ loop.index }}</span>
+          <span class="wm-next-body"><strong>{{ n.title }}</strong><span>{{ n.why }}</span></span>
+          <svg class="icon wm-next-go" aria-hidden="true"><use href="#i-arrow"/></svg>
+        </a></li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% endif %}
+
+    <section class="wm-map" data-map aria-labelledby="wm-map-h">
+      <h2 id="wm-map-h" class="sr-only">Map of your business</h2>
+      <svg class="wm-lines" data-map-lines aria-hidden="true" focusable="false"></svg>
+      <div class="wm-col wm-left">{% for b in map.branches[:3] %}{{ branch(b) }}{% endfor %}</div>
+      <div class="wm-center-wrap">
+        <div class="wm-center{{ ' has-data' if map.center.has_data else '' }}" data-map-center>
+          <span class="wm-center-kicker">Your business</span>
+          <p class="wm-center-title">{{ map.center.title }}</p>
+          <p class="wm-center-line">{{ map.center.line }}</p>
+          <div class="wm-center-actions">
+            <a class="btn btn-small" href="{{ url_for('work_chat') }}"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg> Ask about it</a>
+            <a class="btn btn-secondary btn-small" href="{{ url_for('work_build_kits') }}"><svg class="icon" aria-hidden="true"><use href="#i-calc"/></svg> Build a plan</a>
+          </div>
+          {% if not map.center.has_data %}<a class="wm-center-add" href="{{ map.center.url }}">Add your reports</a>{% endif %}
+        </div>
+      </div>
+      <div class="wm-col wm-right">{% for b in map.branches[3:] %}{{ branch(b) }}{% endfor %}</div>
+    </section>
+    <p class="wm-legend"><strong>How to read this map:</strong> your business sits in the middle. Each branch is one part of it; every item opens where it comes from. Figures come from the reports you saved, and red marks something going the wrong way or overdue.</p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='workspace.js') }}" defer></script><script src="{{ url_for('static', filename='work_map.js') }}" defer></script>{% endblock %}

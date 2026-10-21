@@ -27,6 +27,8 @@ Dashboard (2026-10-16): `/dashboard?tab=overview|revenue|marketing|customers|eff
 Upload (M5.2): `/workspace` (Home, upload card) -> POST `/financials/upload` (held in memory, `web/held_uploads.py`) -> `/financials/check/<upload_id>` (+ `/answers`, `/analyse`, `/cancel`; view model `web/check_view.py`) -> `/financials/reports/<id>`.
 Report chat (D4): POST `/financials/reports/<id>/chat` (`financial_chat`, one question, redirect to `#chat-latest`) and POST `/financials/reports/<id>/chat/clear` (`financial_chat_clear`); limits in `web/chat_limits.py`.
 Owner flow: `/owner`, `/owner/find`, `/owner/confirm/<id>`, `/owner/goals/<id>`, `/owner/preview/<id>`, `/owner/not-found`.
+Workspace map (2026-10-20): `/work` (tab Map, `web/work_map.py`); task smaller steps POST `/work/tasks/<id>/steps` (`tasks.checklist`, workspace.db v3).
+Plan Builder (2026-10-20): `/work/plans/build` (kits) -> `/work/plans/<id>/build` (blocks, live ROI; POST saves; `/tasks`, `/reviews`, `/start`, `/checkin`, `/close`, `/duplicate`) and `/work/plans/compare`; engine `workspace/plan_model.py`, kits `workspace/plan_kits.py`, routes `web/plan_builder.py`, models in `workspace.db` v2 `plan_models`.
 Account: `/signup`, `/login`, `/logout`, `/check-email`, `/account`. Other: `/`, `/about`, `/workspace`.
 Public (top nav, no sidebar; `_public_base.html`): `/`, `/start` (welcome questions), `/for/owners`, `/for/analysts`, `/demo/apple` (`?step=1-5&guess=`), `/demo/apple/summary`, `/demo/apple/dashboard`, `/about`, owner flow, sign-in pages.
 

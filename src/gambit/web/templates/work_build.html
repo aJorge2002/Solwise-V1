@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+{# 2026-10-20: the Plan Builder. One form holds the blocks (works without JavaScript: Save recalculates on the server);
+   plan_builder.js recalculates as the owner types, autosaves, adds and removes blocks in place, scrubs numbers and drags blocks.
+   Do, Track and Close are their own forms below the builder. #}
+{% block title %}{{ plan.title }} &middot; Plan Builder &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='plan_builder.css') }}">{% endblock %}
+
+{% macro field_input(b, name, kind, label, wide=false) -%}
+{%- set value = b.v[name] -%}
+{%- set fid = 'f-' ~ b.id ~ '-' ~ name -%}
+{%- if kind == 'text' -%}
+<input id="{{ fid }}" class="pb-text{{ ' pb-text-wide' if wide else '' }}" type="text" name="b.{{ b.id }}.{{ name }}" value="{{ value }}" maxlength="200" data-field="{{ name }}" aria-label="{{ label }}" placeholder="{{ label|capitalize }}">
+{%- elif kind == 'lines' -%}
+<textarea id="{{ fid }}" class="pb-lines" name="b.{{ b.id }}.{{ name }}" rows="3" data-field="{{ name }}" aria-label="{{ label }}">{{ value }}</textarea>
+{%- elif kind == 'level' -%}
+<select id="{{ fid }}" class="pb-level" name="b.{{ b.id }}.{{ name }}" data-field="{{ name }}" aria-label="{{ label }}">{% for l in ('low', 'medium', 'high') %}<option value="{{ l }}"{% if l == value %} selected{% endif %}>{{ l|capitalize }}</option>{% endfor %}</select>
+{%- else -%}
+<span class="pb-tok pb-tok-{{ kind }} pb-src-{{ b.src.get(name, 'estimate') }}" title="{{ label|capitalize }}{% if b.notes.get(name) %}: {{ b.notes[name] }}{% endif %}">
+{%- if kind == 'money' %}<span class="pb-sym" aria-hidden="true">{{ symbol }}</span>{% endif -%}
+<input id="{{ fid }}" type="number" step="any" inputmode="decimal" name="b.{{ b.id }}.{{ name }}" value="{{ value }}" data-field="{{ name }}" data-kind="{{ kind }}" aria-label="{{ label|capitalize }}" style="--len: {{ (value|string)|length }}">
+</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro block_card(b) -%}
+{%- set spec = specs[b.type] -%}
+<article class="pb-block pb-lane-{{ spec.lane }} pb-type-{{ b.type }}" data-block data-id="{{ b.id }}" data-type="{{ b.type }}" id="block-{{ b.id }}" aria-label="{{ b.name or spec.title }}">
+  <input type="hidden" name="order" value="{{ b.id }}"><input type="hidden" name="b.{{ b.id }}.type" value="{{ b.type }}">
+  <span class="pb-studs" aria-hidden="true"></span>
+  <header class="pb-block-head">
+    <span class="pb-grip" data-grip title="Drag to move" aria-hidden="true"><svg viewBox="0 0 10 16" width="10" height="16"><circle cx="2" cy="3" r="1.4"/><circle cx="8" cy="3" r="1.4"/><circle cx="2" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="2" cy="13" r="1.4"/><circle cx="8" cy="13" r="1.4"/></svg></span>
+    <span class="pb-block-kind">{{ spec.title }}</span>
+    <input class="pb-block-name" type="text" name="b.{{ b.id }}.name" value="{{ b.name }}" maxlength="80" placeholder="Name it (optional)" aria-label="Name of this {{ spec.title|lower }} block">
+    {% if spec.lane in ('in', 'out') %}<span class="pb-chip" data-effect>{{ effect_text(result.effects.get(b.id), model.currency) }}</span>{% endif %}
+    <span class="pb-block-tools">
+      <button class="pb-icon-btn" type="submit" name="up" value="{{ b.id }}" data-move="up" title="Move up" aria-label="Move up"><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg></button>
+      <button class="pb-icon-btn" type="submit" name="down" value="{{ b.id }}" data-move="down" title="Move down" aria-label="Move down"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+      <button class="pb-icon-btn pb-remove" type="submit" name="remove" value="{{ b.id }}" data-remove title="Remove" aria-label="Remove this block"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </span>
+  </header>
+  {% if spec.sentence %}
+  {%- set used = [] -%}
+  <p class="pb-sentence">{% for part, text in sentence_parts(b.type) %}{% if part == 'text' %}{{ text }}{% else %}{% set _ = used.append(text) %}{% set f = (spec.fields|selectattr(0, 'equalto', text)|first) %}{{ field_input(b, text, f[1], f[3], wide=(b.type == 'milestone')) }}{% endif %}{% endfor %}</p>
+  {% set more = spec.fields|rejectattr(0, 'in', used)|list %}
+  {% if more %}<div class="pb-more">{% for f in more %}<label class="pb-more-field">{{ f[3]|capitalize }} {{ field_input(b, f[0], f[1], f[3]) }}</label>{% endfor %}</div>{% endif %}
+  {% elif b.type == 'risk' %}
+  <div class="pb-risk">
+    <label class="pb-full">What could go wrong {{ field_input(b, 'title', 'text', 'what could go wrong', wide=true) }}</label>
+    <label>How likely {{ field_input(b, 'likelihood', 'level', 'how likely') }}</label>
+    <label>How bad {{ field_input(b, 'impact', 'level', 'how bad') }}</label>
+    <label class="pb-full">What you'll do {{ field_input(b, 'response', 'text', "what you'll do about it", wide=true) }}</label>
+  </div>
+  {% else %}
+  <div class="pb-scope">
+    {% for f in spec.fields %}<label>{{ f[3] }} {{ field_input(b, f[0], f[1], f[3]) }}</label>{% endfor %}
+  </div>
+  {% endif %}
+  {% set sourced = b.src.items()|rejectattr(1, 'equalto', 'estimate')|list %}
+  {% set guessed = b.notes.items()|list %}
+  {% if sourced or guessed %}
+  <ul class="pb-sources">
+    {% for name, note in b.notes.items() %}{% set tag = b.src.get(name, 'estimate') %}
+    <li class="pb-source pb-source-{{ tag }}"><span class="pb-source-tag">{{ {'figures': 'Your figures', 'typical': 'Typical figure', 'estimate': 'Guess'}[tag] }}</span> {{ note }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</article>
+{%- endmacro %}
+
+{% block content %}
+{% set section = 'plans' %}
+<div class="wk pb" data-pb data-save-url="{{ url_for('work_build_save', pid=plan.id) }}" data-csrf="{{ csrf_token }}"{% if model.closing %} data-closed{% endif %}>
+  {% include "_work_head.html" %}
+  <form id="pb-dup" method="post" action="{{ url_for('work_build_duplicate', pid=plan.id) }}" hidden><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="request_key" value="{{ form_key() }}"></form>
+
+  <form id="pb-form" method="post" action="{{ url_for('work_build_save', pid=plan.id) }}" class="pb-builder" novalidate>
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <header class="pb-top">
+      <div class="pb-top-main">
+        <p class="pb-crumbs"><a href="{{ url_for('work_plans') }}">Plans</a> <span aria-hidden="true">/</span> <a href="{{ url_for('work_plan', pid=plan.id) }}">Plan page</a> <span aria-hidden="true">/</span> Builder</p>
+        <label class="sr-only" for="pb-title">Plan name</label>
+        <input id="pb-title" class="pb-title" type="text" name="title" value="{{ plan.title }}" maxlength="160" required data-plan-field="title">
+        <nav class="pb-stages" aria-label="Plan stages">
+          <a href="{{ url_for('work_build_kits') }}" class="is-done"><span>1</span> Start</a>
+          <a href="#blocks" class="is-here"><span>2</span> Plan</a>
+          <a href="#do" class="{{ 'is-done' if tasks_made else '' }}"><span>3</span> Do</a>
+          <a href="#track" class="{{ 'is-done' if model.started else '' }}"><span>4</span> Track</a>
+          <a href="#close" class="{{ 'is-done' if model.closing else '' }}"><span>5</span> Close</a>
+        </nav>
+      </div>
+      <div class="pb-top-tools">
+        <span class="pb-undo" data-undo role="status" aria-live="polite"></span>
+        <span class="pb-save-state" data-save-state role="status" aria-live="polite">{% if not saved %}Not saved yet{% endif %}</span>
+        <button class="btn btn-secondary btn-small" type="submit" form="pb-dup" title="Copy this plan to try a variant">Duplicate</button>
+        <button class="btn btn-small pb-save-btn" type="submit" data-save-button>Save and recalculate</button>
+      </div>
+    </header>
+    {% if notice %}<div class="wk-notice" role="status">{{ notice }}</div>{% endif %}
+    {% if model.closing %}<p class="pb-closed-note">This plan is wrapped up, so its blocks are read-only. <button class="btn btn-link btn-small" type="submit" form="pb-dup">Duplicate it</button> to try a variant.</p>{% endif %}
+
+    <div class="pb-layout">
+      <div class="pb-canvas" id="blocks">
+        {% for lane, lane_title, lane_hint in lanes %}
+        <section class="pb-lane pb-lane-{{ lane }}" aria-labelledby="lane-{{ lane }}" data-lane="{{ lane }}">
+          <header class="pb-lane-head">
+            <h3 id="lane-{{ lane }}">{{ lane_title }}</h3>
+            <p>{{ lane_hint }}</p>
+            {% if lane in ('in', 'out') %}<span class="pb-lane-total" data-lane-total="{{ lane }}">{{ money(result.total_gain if lane == 'in' else result.total_cost, model.currency) }} over {{ result.horizon }} months</span>{% endif %}
+          </header>
+          {% if lane == 'why' %}
+          <div class="pb-why">
+            <label class="pb-full">Goal: what success looks like <textarea name="goal" rows="2" maxlength="2000" data-plan-field="goal" placeholder="Raise prices about 5% while keeping orders steady.">{{ plan.goal }}</textarea></label>
+            <label>Decide by <input type="date" name="target_date" value="{{ plan.target_date }}" data-plan-field="target_date"></label>
+            <label>How sure are you? <span class="pb-confidence"><input type="range" name="confidence" min="1" max="5" step="1" value="{{ model.confidence }}" data-setting="confidence" aria-valuetext="{{ model.confidence }} of 5"><output data-confidence-out>{{ ['', 'A hunch', 'Somewhat', 'Fairly', 'Quite', 'Very'][model.confidence] }}</output></span></label>
+          </div>
+          {% endif %}
+          <div class="pb-stack" data-stack="{{ lane }}">
+            {% for b in model.blocks if specs[b.type].lane == lane %}{{ block_card(b) }}{% endfor %}
+          </div>
+          <div class="pb-palette" role="group" aria-label="Add to {{ lane_title }}">
+            {% for kind, spec in specs.items() if spec.lane == lane %}
+            <button class="pb-add pb-add-{{ lane }}" type="submit" name="add" value="{{ kind }}" data-add="{{ kind }}"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> {{ spec.title }}</button>
+            {% endfor %}
+          </div>
+        </section>
+        {% endfor %}
+      </div>
+
+      <aside class="pb-results" aria-labelledby="pb-results-h" data-results>
+        <div class="pb-results-inner">
+          <div class="pb-results-head">
+            <h3 id="pb-results-h">Is it worth it?</h3>
+            <fieldset class="pb-seg" aria-label="Which case">
+              {% for key in ('cautious', 'likely', 'hopeful') %}
+              <label><input type="radio" name="scenario" value="{{ key }}"{% if model.scenario == key %} checked{% endif %} data-setting="scenario"><span>{{ scenario_words[key] }}</span></label>
+              {% endfor %}
+            </fieldset>
+          </div>
+          <div class="pb-verdict pb-verdict-{{ result.verdict.key }}" data-verdict-class>
+            <span class="pb-verdict-word" data-out="verdict-word">{{ result.verdict.word }}</span>
+            <span class="pb-verdict-line" data-out="verdict-line">{{ result.verdict.line }}</span>
+          </div>
+          <div class="pb-hero">
+            <span class="pb-hero-label">Pays back</span>
+            <span class="pb-hero-value" data-out="payback">{{ payback_text(result.payback, result.horizon) }}</span>
+          </div>
+          <dl class="pb-kpis">
+            <div><dt>Net gain <span class="pb-kpi-sub">over <span data-out="horizon">{{ result.horizon }}</span> months</span></dt><dd data-out="net" class="{{ 'is-neg' if result.net < 0 else 'is-pos' }}">{{ money(result.net, model.currency, sign=True) }}</dd></div>
+            <div><dt>ROI <span class="pb-kpi-sub">return on each $1</span></dt><dd data-out="roi">{{ roi_text(result.roi) }}</dd></div>
+            <div><dt>Cash needed <span class="pb-kpi-sub" data-out="cash-when">{% if result.cash_low_month %}lowest in month {{ result.cash_low_month }}{% else %}never dips{% endif %}</span></dt><dd data-out="cash">{{ money(result.cash_needed, model.currency) }}</dd></div>
+            <div><dt>Still works <span class="pb-kpi-sub">if gains fall short</span></dt><dd data-out="works">{{ works_text(result.works_at) }}</dd></div>
+          </dl>
+          <figure class="pb-chart" aria-labelledby="pb-chart-cap">
+            <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="Running total of gains minus costs, month by month" data-chart preserveAspectRatio="none">
+              <line class="pb-zero" x1="0" x2="{{ chart.width }}" y1="{{ chart.zero }}" y2="{{ chart.zero }}" data-chart-zero></line>
+              <path class="pb-area" d="{{ chart.area }}" data-chart-area></path>
+              <path class="pb-planned" d="{{ chart.planned }}" data-chart-planned></path>
+              <path class="pb-cash" d="{{ chart.cash }}" data-chart-cash></path>
+              <path class="pb-line" d="{{ chart.line }}" data-chart-line></path>
+              <path class="pb-actual" d="{{ chart.actual }}" data-chart-actual></path>
+              {% for d in chart.actual_dots %}<circle class="pb-actual-dot" cx="{{ d.x }}" cy="{{ d.y }}" r="4"></circle>{% endfor %}
+              <line class="pb-payback" x1="{{ chart.payback_x or 0 }}" x2="{{ chart.payback_x or 0 }}" y1="0" y2="{{ chart.height }}" data-chart-payback{% if not chart.payback_x %} visibility="hidden"{% endif %}></line>
+            </svg>
+            <div class="pb-ticks" aria-hidden="true" data-chart-ticks>{% for t in chart.ticks %}<span style="left: {{ (t.x / chart.width * 100)|round(2) }}%">{{ t.label }}</span>{% endfor %}</div>
+            <figcaption id="pb-chart-cap"><span class="pb-key pb-key-line"></span> Running total by month <span data-cash-key{% if not chart.cash %} hidden{% endif %}><span class="pb-key pb-key-cash"></span> Cash, with a loan</span>{% if track %} <span class="pb-key pb-key-planned"></span> Baseline <span class="pb-key pb-key-actual"></span> Actual{% endif %}</figcaption>
+          </figure>
+          <div class="pb-cases" data-cases>
+            {% for key in ('cautious', 'likely', 'hopeful') %}{% set r = scenarios[key] %}
+            <button type="button" class="pb-case{{ ' is-on' if model.scenario == key else '' }}" data-case="{{ key }}">
+              <span class="pb-case-name">{{ scenario_words[key] }}</span>
+              <span class="pb-case-pay" data-case-pay>{{ payback_text(r.payback, r.horizon) }}</span>
+              <span class="pb-case-net" data-case-net>{{ money(r.net, model.currency, sign=True) }}</span>
+            </button>
+            {% endfor %}
+          </div>
+          <p class="pb-cases-note">Cautious: gains 30% lower, costs 15% higher, slower start. Hopeful: gains 20% higher, faster start.</p>
+
+          <section class="pb-insight" aria-labelledby="pb-true-h">
+            <h4 id="pb-true-h">What has to be true</h4>
+            <ul data-out="beliefs">{% for item in result.beliefs %}<li>{{ belief_text(item, blockmap, model.currency) }}</li>{% else %}<li class="pb-muted">Add a gain to see what the plan depends on.</li>{% endfor %}</ul>
+          </section>
+          <section class="pb-insight" aria-labelledby="pb-levers-h">
+            <h4 id="pb-levers-h">What matters most</h4>
+            <ul data-out="levers">{% for item in result.levers %}<li>{{ lever_text(item, blockmap, model.currency) }}</li>{% else %}<li class="pb-muted">Add money blocks to see which number moves the result most.</li>{% endfor %}</ul>
+          </section>
+          <div class="pb-triple" aria-label="Scope, time and cost">
+            <span><strong data-out="t-scope">{{ result.triple.scope }}</strong> in scope</span>
+            <span>Done by month <strong data-out="t-time">{{ result.triple.time or '–' }}</strong></span>
+            <span><strong data-out="t-cost">{{ money(result.triple.cost, model.currency) }}</strong> total cost</span>
+          </div>
+          <details class="pb-finance">
+            <summary>Finance view (today's dollars)</summary>
+            <dl class="pb-kpis pb-kpis-small">
+              <div><dt>Net present value</dt><dd data-out="npv">{{ money(result.npv, model.currency, sign=True) }}</dd></div>
+              <div><dt>Discounted ROI</dt><dd data-out="droi">{{ roi_text(result.droi) }}</dd></div>
+              <div><dt>Discounted payback</dt><dd data-out="dpayback">{{ payback_text(result.dpayback, result.horizon) }}</dd></div>
+            </dl>
+            <div class="pb-settings">
+              <label>Discount rate <span class="pb-tok"><input type="number" name="rate" min="0" max="60" step="0.5" value="{{ model.rate }}" data-setting="rate" style="--len: 3"></span>% a year</label>
+              <label>Plan length <select name="horizon" data-setting="horizon">{% for hz in horizons %}<option value="{{ hz }}"{% if hz == model.horizon %} selected{% endif %}>{{ hz }} months</option>{% endfor %}</select></label>
+            </div>
+            <p class="pb-muted">Money later is worth less than money now. Each month's result is divided by (1 + rate) to the power of years from now, and a typical rate is 5% to 15%, higher for riskier plans. Risk level: <strong data-out="risk">{{ {'none': 'none listed', 'low': 'low', 'medium': 'medium', 'high': 'high'}[result.risk.level] }}</strong>.</p>
+          </details>
+        </div>
+      </aside>
+    </div>
+    <a class="pb-mini" href="#pb-results-h" aria-label="See the full result">
+      <span class="pb-mini-word pb-verdict-{{ result.verdict.key }}" data-out="verdict-word" data-verdict-class>{{ result.verdict.word }}</span>
+      <span class="pb-mini-pay">Pays back <strong data-out="payback">{{ payback_text(result.payback, result.horizon) }}</strong></span>
+      <span>Net <strong data-out="net">{{ money(result.net, model.currency, sign=True) }}</strong></span>
+    </a>
+  </form>
+
+  <section class="pb-stage card" id="do" aria-labelledby="do-h">
+    <header class="pb-stage-head"><span class="pb-stage-num">3</span><div><h3 id="do-h">Do: make it real</h3><p>Turn milestones into tasks and put a monthly check-in on your calendar.</p></div></header>
+    <div class="pb-do">
+      {% set milestones = model.blocks|selectattr('type', 'equalto', 'milestone')|list %}
+      <form method="post" action="{{ url_for('work_build_tasks', pid=plan.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <button class="pb-do-btn" type="submit"{% if not milestones %} disabled{% endif %}><strong>Make tasks from {{ milestones|length }} milestone{{ 's' if milestones|length != 1 }}</strong><span>{% if tasks_made %}{{ tasks_done }} of {{ tasks_made }} done{% else %}Each is due at the end of its month{% endif %}</span></button>
+      </form>
+      <form method="post" action="{{ url_for('work_build_reviews', pid=plan.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <button class="pb-do-btn" type="submit"><strong>Add monthly check-ins</strong><span>30 minutes on the 1st, for {{ [model.horizon, 12]|min }} months</span></button>
+      </form>
+      <a class="pb-do-btn" href="{{ url_for('work_chat', plan=plan.id) }}"><strong>Pressure-test it with the assistant</strong><span>It sees this plan's numbers</span></a>
+      {% if tasks_made %}<a class="pb-do-btn" href="{{ url_for('work_plan', pid=plan.id) }}"><strong>See tasks and sessions</strong><span>On the plan page</span></a>{% endif %}
+    </div>
+  </section>
+
+  <section class="pb-stage card" id="track" aria-labelledby="track-h">
+    <header class="pb-stage-head"><span class="pb-stage-num">4</span><div><h3 id="track-h">Track: plan against actual</h3><p>Starting the plan saves today's numbers as the baseline. Each month, enter what you really gained and spent.</p></div></header>
+    {% if not track %}
+    <form method="post" action="{{ url_for('work_build_start', pid=plan.id) }}" class="pb-start"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label>Month 1 is <select name="month">{% for m in month_options %}<option value="{{ m }}"{% if m == this_month %} selected{% endif %}>{{ month_words(m) }}</option>{% endfor %}</select></label>
+      <button class="btn" type="submit"{% if model.closing %} disabled{% endif %}>Start this plan</button>
+      <p class="pb-muted">The baseline {{ payback_phrase(scenarios.likely.payback, scenarios.likely.horizon) }}, net gain {{ money(scenarios.likely.net, model.currency, sign=True) }} (Likely case).</p>
+    </form>
+    {% else %}
+    {% set base = track.baseline %}
+    <div class="pb-track-sum">
+      <div><span>Started</span><strong>{{ month_words(track.start) }}</strong></div>
+      <div><span>Baseline</span><strong>{{ payback_text(base.payback, base.horizon) }}, {{ money(base.net, model.currency, sign=True) }}</strong></div>
+      <div><span>Actual so far</span><strong class="{{ 'is-neg' if track.actual_net < 0 else 'is-pos' }}">{{ money(track.actual_net, model.currency, sign=True) }}</strong></div>
+      <div><span>ROI so far</span><strong>{{ roi_text(track.roi) }}</strong></div>
+      <div><span>Against the plan</span><strong class="{{ 'is-neg' if track.status == 'behind' else 'is-pos' }}">{% if track.status %}{{ money(track.gap|abs, model.currency) }} {{ track.status }}{% else %}No months entered{% endif %}</strong></div>
+    </div>
+    {% if track.rows %}
+    <div class="pb-table-wrap"><table class="pb-table">
+      <thead><tr><th scope="col">Month</th><th scope="col">Gained</th><th scope="col">Spent</th><th scope="col">Running total</th><th scope="col">Plan said</th><th scope="col">Note</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead>
+      <tbody>{% for r in track.rows %}<tr><th scope="row">{{ month_words(r.month) }} <span class="pb-muted">(month {{ r.t }})</span></th><td>{{ money(r.gain, model.currency) }}</td><td>{{ money(r.cost, model.currency) }}</td><td class="{{ 'is-neg' if r.cum < 0 else '' }}">{{ money(r.cum, model.currency) }}</td><td>{{ money(r.plan_cum, model.currency) }}</td><td>{{ r.note }}</td>
+        <td><form method="post" action="{{ url_for('work_build_checkin', pid=plan.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="month" value="{{ r.month }}"><input type="hidden" name="delete" value="1"><button class="btn btn-link btn-small btn-danger-link" type="submit">Remove</button></form></td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+    {% set months_open = [] %}{% for i in range(0, 60) %}{% set m = add_months(track.start, i) %}{% if m <= this_month %}{% set _ = months_open.append(m) %}{% endif %}{% endfor %}
+    {% if months_open %}
+    <form method="post" action="{{ url_for('work_build_checkin', pid=plan.id) }}" class="pb-checkin"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label>Month <select name="month">{% for m in months_open|reverse %}<option value="{{ m }}">{{ month_words(m) }}</option>{% endfor %}</select></label>
+      <label>Gained from this plan <span class="pb-tok"><span class="pb-sym">{{ symbol }}</span><input type="number" name="gain" min="0" step="any" inputmode="decimal" required style="--len: 6"></span></label>
+      <label>Spent on it <span class="pb-tok"><span class="pb-sym">{{ symbol }}</span><input type="number" name="cost" min="0" step="any" inputmode="decimal" required style="--len: 6"></span></label>
+      <label class="pb-checkin-note">Note (optional) <input type="text" name="note" maxlength="200"></label>
+      <button class="btn btn-small" type="submit">Save month</button>
+    </form>
+    {% else %}<p class="pb-muted">Check-ins open in {{ month_words(track.start) }}.</p>{% endif %}
+    {% if model.changes %}
+    <details class="pb-changes"><summary>Changes since the start ({{ model.changes|length }})</summary>
+      <ul>{% for c in model.changes|reverse %}<li><span class="pb-muted">{{ c.at }}</span> {{ c.what }}{% if c['from'] is not none %}: {{ c['from'] }} &rarr; {{ c.to }}{% endif %}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+    {% endif %}
+  </section>
+
+  <section class="pb-stage card" id="close" aria-labelledby="close-h">
+    <header class="pb-stage-head"><span class="pb-stage-num">5</span><div><h3 id="close-h">Close: wrap up</h3><p>Record whether it worked, the real ROI, and what you'd do differently next time.</p></div></header>
+    {% if model.closing %}{% set c = model.closing %}
+    <div class="pb-track-sum">
+      <div><span>Goal met</span><strong>{{ {'yes': 'Yes', 'partly': 'Partly', 'no': 'No'}[c.met] }}</strong></div>
+      <div><span>Actual net gain</span><strong>{{ money(c.actual_net, model.currency, sign=True) if c.actual_net is not none else 'No months entered' }}</strong></div>
+      <div><span>Actual ROI</span><strong>{{ roi_text(c.actual_roi) }}</strong></div>
+      <div><span>Wrapped up</span><strong>{{ c.at }}</strong></div>
+    </div>
+    {% if c.went_well %}<p><strong>What went well:</strong> {{ c.went_well }}</p>{% endif %}
+    {% if c.improve %}<p><strong>What to improve:</strong> {{ c.improve }}</p>{% endif %}
+    <form method="post" action="{{ url_for('work_build_close', pid=plan.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="reopen" value="1"><button class="btn btn-secondary btn-small" type="submit">Reopen the plan</button></form>
+    {% else %}
+    <form method="post" action="{{ url_for('work_build_close', pid=plan.id) }}" class="pb-close-form"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <fieldset class="pb-seg pb-seg-plain"><legend>Did it meet the goal?</legend>
+        {% for v, w in (('yes', 'Yes'), ('partly', 'Partly'), ('no', 'No')) %}<label><input type="radio" name="met" value="{{ v }}" required><span>{{ w }}</span></label>{% endfor %}
+      </fieldset>
+      <label>What went well? <textarea name="went_well" rows="2" maxlength="600"></textarea></label>
+      <label>What would you do differently? <textarea name="improve" rows="2" maxlength="600"></textarea></label>
+      <button class="btn btn-secondary" type="submit">Wrap up this plan</button>
+      {% if not track or not track.rows %}<p class="pb-muted">Best after a few monthly check-ins, so the ROI is real.</p>{% endif %}
+    </form>
+    {% endif %}
+  </section>
+
+  {# one template per block type, for adding a block without a page load #}
+  {% for kind, spec in specs.items() %}<template data-block-template="{{ kind }}">{{ block_card({'id': '__ID__', 'type': kind, 'name': '', 'v': defaults[kind], 'src': {}, 'notes': {}}) }}</template>{% endfor %}
+  <script type="application/json" id="pb-data" nonce="{{ csp_nonce }}">{{ payload|safe }}</script>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='workspace.js') }}" defer></script><script src="{{ url_for('static', filename='plan_builder.js') }}" defer></script>{% endblock %}

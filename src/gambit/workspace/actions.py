@@ -21,6 +21,7 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 LIMITS = {"title": 160, "description": 4000, "goal": 600, "rationale": 1500, "step": 300, "notes": 2000, "tag": 30}
 MAX_STEPS = 20
 MAX_TASKS = 12
+MAX_CHECKLIST = 30   # smaller steps in one task
 MAX_TAGS = 8
 _MONTH = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{1,2}(st|nd|rd|th)?\s+(of\s+)?"
                     r"(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{1,2}\b", re.I)
@@ -120,8 +121,57 @@ def task_fields(data: Mapping[str, Any]) -> dict[str, Any]:
             minutes = int(raw)
     if errors:
         raise Invalid(errors)
-    return {"title": title, "description": clean(data.get("description"), LIMITS["description"], lines=True), "status": status,
-            "due_date": _iso_or_blank(due), "minutes": minutes}
+    fields = {"title": title, "description": clean(data.get("description"), LIMITS["description"], lines=True), "status": status,
+              "due_date": _iso_or_blank(due), "minutes": minutes}
+    if "checklist" in data:
+        fields["checklist"] = checklist_items(data.get("checklist"))
+    return fields
+
+
+def checklist_items(raw: object) -> list[dict[str, Any]]:
+    """A task's smaller steps: [{"text", "done"}], from a list of those, a list of strings, or lines of text. Empty steps are
+    dropped; each is cut to a step's length; at most MAX_CHECKLIST."""
+    if isinstance(raw, str):
+        raw = raw.splitlines()
+    out: list[dict[str, Any]] = []
+    for item in raw if isinstance(raw, list) else []:
+        text = clean(item.get("text") if isinstance(item, Mapping) else item, LIMITS["step"])
+        if text:
+            out.append({"text": text, "done": bool(item.get("done")) if isinstance(item, Mapping) else False})
+    return out[:MAX_CHECKLIST]
+
+
+def checklist_change(checklist: list[dict[str, Any]], op: str, data: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """One change to a task's smaller steps: add (text; several lines add several), toggle, remove, up or down (index),
+    rename (index, text). An index that is not there is refused."""
+    items = [dict(i) for i in checklist_items(checklist)]
+    if op == "add":
+        new = checklist_items(str(data.get("text") or ""))
+        if not new:
+            raise Invalid({"text": "Write the step first."})
+        if len(items) + len(new) > MAX_CHECKLIST:
+            raise Invalid({"text": f"A task holds up to {MAX_CHECKLIST} smaller steps."})
+        return items + new
+    raw = str(data.get("index", ""))
+    if not raw.isdigit() or int(raw) >= len(items):
+        raise Invalid({"index": "That step is no longer there. Reload the page."})
+    i = int(raw)
+    if op == "toggle":
+        items[i]["done"] = not items[i]["done"] if "done" not in data else str(data.get("done")) in ("1", "true", "on")
+    elif op == "remove":
+        items.pop(i)
+    elif op == "rename":
+        text = clean(data.get("text"), LIMITS["step"])
+        if not text:
+            raise Invalid({"text": "A step needs some words."})
+        items[i]["text"] = text
+    elif op in ("up", "down"):
+        j = i - 1 if op == "up" else i + 1
+        if 0 <= j < len(items):
+            items[i], items[j] = items[j], items[i]
+    else:
+        raise Invalid({"op": "Unknown change."})
+    return items
 
 
 def event_fields(data: Mapping[str, Any], default_tz: str) -> dict[str, Any]:
@@ -280,4 +330,4 @@ def execute(store: WorkspaceStore, owner: str, kind: str, data: Mapping[str, Any
 
 
 __all__ = ["Invalid", "LimitReached", "Proposal", "Saved", "execute", "normalise_proposal", "idea_fields", "plan_fields",
-           "task_fields", "event_fields", "clean"]
+           "task_fields", "event_fields", "clean", "checklist_items", "checklist_change"]

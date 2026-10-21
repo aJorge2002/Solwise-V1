@@ -15,6 +15,7 @@ import re
 import secrets
 from collections.abc import Callable, Mapping
 from datetime import date, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 from flask import abort, g, jsonify, make_response, redirect, render_template, request, url_for
@@ -28,6 +29,9 @@ from gambit.research import groq
 from gambit.web.areas_page import load_owner_data
 from gambit.web.chat_limits import ChatRateLimit
 from gambit.web.owner_refs import saved_owner_refs
+from gambit.web.work_map import build_map
+from gambit.web.plans_board import build_board
+from gambit.web.plan_builder import ENDPOINTS as BUILDER_ENDPOINTS, headlines, money, payback_phrase, payback_text, register_plan_builder_routes, roi_text
 from gambit.web.sales_flow import upload_currency
 from gambit.workspace import actions, advisor, dates
 from gambit.workspace.markdown import render as render_markdown
@@ -46,9 +50,9 @@ TASK_STATUS_WORDS = {"todo": "To do", "in_progress": "In progress", "done": "Don
 ENDPOINTS = ("work_home", "work_chat", "work_conversation", "work_send", "work_retry", "work_rename", "work_archive",
              "work_conversation_delete", "work_context", "work_proposal_save", "work_save_idea_from", "work_settings",
              "work_plans", "work_plan", "work_plan_new", "work_plan_edit", "work_plan_delete", "work_plan_tasks",
-             "work_task_new", "work_task_edit", "work_task_status", "work_task_delete", "work_task_schedule",
+             "work_task_new", "work_task_edit", "work_task_status", "work_task_delete", "work_task_schedule", "work_task_steps",
              "work_ideas", "work_idea", "work_idea_new", "work_idea_edit", "work_idea_delete", "work_idea_develop",
-             "work_calendar", "work_event", "work_event_new", "work_event_edit", "work_event_delete")
+             "work_calendar", "work_event", "work_event_new", "work_event_edit", "work_event_delete", *BUILDER_ENDPOINTS)
 
 
 def daily_from_env(environ: Mapping[str, str] | None) -> int:
@@ -154,8 +158,15 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
         items: list[str] = []
         if conversation.get("use_items", True):
             s = store()
+            heads = headlines(s, owner)
             for p in s.plans(owner, statuses=("draft", "active"))[:5]:
-                items.append(f"Plan ({p['status']}): {p['title']}" + (f", target {p['target_date']}" if p["target_date"] else ""))
+                head = heads.get(p["id"])
+                numbers = ""
+                if head is not None:   # the Plan Builder's own calculation (Likely view), labelled as the owner's plan, not a fact
+                    numbers = (f"; owner's Plan Builder estimate over {head['horizon']} months: net gain {money(head['net'], head['currency'])}, "
+                               f"{payback_phrase(head['payback'], head['horizon'])}, ROI {roi_text(head['roi'])}, "
+                               f"cash needed {money(head['cash_needed'], head['currency'])}")
+                items.append(f"Plan ({p['status']}): {p['title']}" + (f", target {p['target_date']}" if p["target_date"] else "") + numbers)
             for t in [t for t in s.tasks(owner) if t["status"] != "done"][:8]:
                 items.append(f"Task ({TASK_STATUS_WORDS[t['status']]}): {t['title']}" + (f", due {t['due_date']}" if t["due_date"] else ""))
             for e in s.events(owner, today.isoformat(), (today + timedelta(days=14)).isoformat())[:6]:
@@ -275,9 +286,13 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
 
     @app.get("/work", endpoint="work_home")
     def work_home() -> Any:
+        """The Workspace's first tab: a map of the owner's business (``web/work_map.py``). Reading only."""
         if not auth_on():
             return disabled_page()
-        return redirect(url_for("work_chat"))
+        owner = g.user.id
+        view = build_map(owner, store=store(), books=books, sales_store=sales_store, today=dates.today_in(owner_tz()),
+                         heads=headlines(store(), owner))
+        return page("work_map.html", map=view, notice=notice())
 
     @app.get("/work/chat", endpoint="work_chat")
     def work_chat() -> Any:
@@ -291,6 +306,17 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
             pattern = next((p for p in notable_patterns(report) if p.id == finding), None) if report else None
             if pattern is not None:
                 prefill = f"Help me turn this finding into an action plan: {chat.owner_words(report, pattern.text)}"
+        task_arg = str(request.args.get("task", ""))[:40]
+        if task_arg and _ID.fullmatch(task_arg):
+            task = store().task(owner, task_arg)   # this owner's only
+            if task is not None:
+                prefill = f"Break this task into small, concrete steps I can check off, in order: \"{task['title']}\""
+        plan_arg = str(request.args.get("plan", ""))[:40]
+        if plan_arg and _ID.fullmatch(plan_arg):
+            built = store().plan(owner, plan_arg)   # this owner's only
+            if built is not None:
+                prefill = (f"Pressure-test my plan \"{built['title']}\": what am I assuming that could be wrong, and what "
+                           "should I check first?")
         return chat_page(owner, None, prefill=prefill)
 
     @app.get("/work/chat/<cid>", endpoint="work_conversation")
@@ -546,7 +572,15 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
         today = dates.today_in(owner_tz())
         all_tasks = store().tasks(owner)
         plans = store().plans(owner)
-        return page("work_plans.html", tab=tab, which=which, plans=plans, plan_names={p["id"]: p["title"] for p in plans},
+        heads = headlines(store(), owner)
+        board = None
+        if tab == "plans":   # the board, with the map's findings and ideas that could become plans
+            view = build_map(owner, store=store(), books=books, sales_store=sales_store, today=today, heads=heads)
+            sparks = [{"kind": b["id"], "label": n["label"], "url": n["url"] if b["id"] == "signals" else url_for("work_build_kits", idea=n["url"].rsplit("/", 1)[-1])}
+                      for b in view["branches"] if b["id"] in ("signals", "ideas") for n in b["nodes"]]
+            board = build_board(store(), owner, heads, today, sparks)
+        return page("work_plans.html", tab=tab, which=which, plans=plans, plan_names={p["id"]: p["title"] for p in plans}, board=board,
+                    heads=heads, money=money, payback_text=payback_text, payback_phrase=payback_phrase, roi_text=roi_text,
                     tasks=task_filter(all_tasks, which, today), counts={w: len(task_filter(all_tasks, w, today))
                                                                          for w in ("upcoming", "overdue", "completed", "all")},
                     plan_progress={p["id"]: (sum(1 for t in all_tasks if t["plan_id"] == p["id"] and t["status"] == "done"),
@@ -585,6 +619,7 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
         return page("work_plan.html", plan=plan, idea=idea, conversation=conversation, tasks=tasks, sessions=sessions,
                     plans=plans, plan_names={p["id"]: p["title"] for p in plans},
                     source=plan_source(owner, plan), plan_statuses=PLAN_STATUSES, task_statuses=TASK_STATUSES,
+                    head=headlines(store(), owner).get(pid), money=money, payback_text=payback_text, payback_phrase=payback_phrase, roi_text=roi_text,
                     editing=request.args.get("edit") == "1", notice=notice())
 
     @app.post("/work/plans/new", endpoint="work_plan_new")
@@ -621,6 +656,8 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
         except actions.Invalid as error:
             return error_or_back(error.errors, url_for("work_plan", pid=pid))
         store().update_plan(owner, pid, **fields)
+        if wants_json():   # the Plans board moves a card without a page load
+            return no_store(jsonify({"ok": True, "status": fields.get("status", plan["status"])}))
         flash("Plan saved.")
         return back(url_for("work_plan", pid=pid))
 
@@ -702,6 +739,27 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
         if wants_json():
             return no_store(jsonify({"ok": True, "status": status}))
         return back(url_for("work_plans", tab="tasks"))
+
+    @app.post("/work/tasks/<tid>/steps", endpoint="work_task_steps")
+    def work_task_steps(tid: str) -> Any:
+        """Break a task down: add, tick, rename, move or remove its smaller steps (``op``). JSON for the page script."""
+        if not auth_on():
+            return disabled_page()
+        post_guard()
+        owner = g.user.id
+        task = store().task(owner, check_id(tid))
+        if task is None:
+            abort(404)
+        try:
+            checklist = actions.checklist_change(task.get("checklist") or [], str(request.form.get("op", "")), request.form)
+        except actions.Invalid as error:
+            return error_or_back(error.errors, back_target(url_for("work_plans", tab="tasks")) + f"#task-{tid}")
+        store().update_task(owner, tid, checklist=checklist)
+        if wants_json():
+            done = sum(1 for i in checklist if i["done"])
+            return no_store(jsonify({"ok": True, "checklist": checklist, "done": done, "total": len(checklist)}))
+        target = back_target(url_for("work_plans", tab="tasks")).split("#")[0]
+        return redirect(target + ("&" if "?" in target else "?") + f"steps={tid}#task-{tid}")   # its steps stay open
 
     @app.post("/work/tasks/<tid>/delete", endpoint="work_task_delete")
     def work_task_delete(tid: str) -> Any:
@@ -975,3 +1033,10 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
             cal.store().forget_push(owner, eid)
         flash("Event deleted." + also)
         return redirect(url_for("work_calendar", view="week", date=event["date"]))
+
+    # ---------------------------------------------------------------- the Plan Builder (2026-10-20)
+
+    register_plan_builder_routes(app, SimpleNamespace(
+        auth_on=auth_on, disabled_page=disabled_page, page=page, post_guard=post_guard, store=store, check_id=check_id,
+        form_key=form_key, owner_tz=owner_tz, flash=flash, error_or_back=error_or_back, wants_json=wants_json, no_store=no_store,
+        notice=notice, books=books, sales_store=sales_store, today=lambda: dates.today_in(owner_tz())))

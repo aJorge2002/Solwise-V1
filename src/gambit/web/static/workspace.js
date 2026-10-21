@@ -43,6 +43,57 @@
     }
   });
 
+  /* ---- a task's smaller steps: sent in place, the list redrawn from the server's answer ---- */
+  function drawSteps(box, data) {
+    var list = box.querySelector('[data-steps-list]');
+    var template = list.querySelector('.wk-step');
+    var csrf = box.querySelector('input[name="csrf"]').value;
+    var url = box.getAttribute('data-url');
+    list.textContent = '';
+    data.checklist.forEach(function (item, index) {
+      var li = document.createElement('li');
+      li.className = 'wk-step' + (item.done ? ' is-done' : '');
+      li.innerHTML = '<form method="post" data-step-form><input type="hidden" name="csrf"><input type="hidden" name="op" value="toggle">' +
+        '<input type="hidden" name="index"><button type="submit" class="wk-step-check"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button></form>' +
+        '<span class="wk-step-text"></span><form method="post" data-step-form><input type="hidden" name="csrf"><input type="hidden" name="op" value="remove">' +
+        '<input type="hidden" name="index"><button type="submit" class="wk-step-remove">&times;</button></form>';
+      li.querySelectorAll('form').forEach(function (f) { f.action = url; f.querySelector('[name=csrf]').value = csrf; f.querySelector('[name=index]').value = index; });
+      li.querySelector('.wk-step-text').textContent = item.text;
+      var check = li.querySelector('.wk-step-check');
+      check.setAttribute('aria-pressed', String(item.done));
+      check.setAttribute('aria-label', (item.done ? 'Mark not done: ' : 'Mark done: ') + item.text);
+      li.querySelector('.wk-step-remove').setAttribute('aria-label', 'Remove step: ' + item.text);
+      list.appendChild(li);
+    });
+    var count = box.querySelector('[data-steps-count]');
+    var bar = box.querySelector('.wk-steps-bar');
+    if (data.total) {
+      count.textContent = data.done + ' of ' + data.total + ' step' + (data.total === 1 ? '' : 's');
+      if (!bar) { bar = document.createElement('span'); bar.className = 'wk-steps-bar'; bar.setAttribute('aria-hidden', 'true'); bar.appendChild(document.createElement('i')); count.parentNode.insertBefore(bar, count); }
+      bar.firstChild.style.width = Math.round(data.done * 100 / data.total) + '%';
+    } else {
+      count.textContent = 'Break it into smaller steps';
+      if (bar) { bar.remove(); }
+    }
+    return template;
+  }
+  document.addEventListener('submit', function (event) {
+    var f = event.target;
+    if (!f.matches || !f.matches('[data-step-form]') || !window.fetch) { return; }
+    event.preventDefault();
+    var box = f.closest('[data-steps]');
+    var body = new FormData(f);
+    fetch(box.getAttribute('data-url'), { method: 'POST', body: body, headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (!data.ok) { return; }
+        var op = body.get('op');
+        drawSteps(box, data);
+        if (op === 'add') { var input = box.querySelector('.wk-step-add input[name=text]'); input.value = ''; input.focus(); }
+      })
+      .catch(function () { f.submit(); });
+  });
+
   /* ---- toggles: conversation list and details panel ---- */
   var chat = document.querySelector('[data-work-chat]');
   if (chat) {
@@ -72,7 +123,9 @@
   function place() {
     var at = new URLSearchParams(location.search).get('at') || location.hash.slice(1);   // ?at=m-<id> (no page jump)
     var target = at && /^m-[A-Za-z0-9_-]+$/.test(at) && document.getElementById(at);
-    if (target && log.contains(target)) { log.scrollTop = target.offsetTop - 16; window.scrollTo(0, 0); } else { toBottom(); }
+    if (target && log.contains(target)) { log.scrollTop = target.offsetTop - 16; window.scrollTo(0, 0); }
+    else if (log.querySelector('.wk-start')) { log.scrollTop = 0; }   // the welcome reads from the top
+    else { toBottom(); }
   }
   if (log) { place(); window.addEventListener('load', function () { setTimeout(place, 0); }); }   // after the browser's own jump
 
@@ -90,6 +143,8 @@
   function say(message, isError) { status.textContent = message || ''; status.classList.toggle('is-error', !!isError); }
 
   if (text && !text.value) { var saved = store(draftKey()); if (saved) { text.value = saved; } }
+  function grow() { if (!text) { return; } text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight + 2, Math.round(window.innerHeight * 0.3)) + 'px'; }
+  if (text) { text.addEventListener('input', grow); grow(); }
   var timer = null;
   if (text) {
     text.addEventListener('input', function () {
@@ -105,7 +160,7 @@
   }
   document.addEventListener('click', function (event) {
     var starter = event.target.closest && event.target.closest('[data-work-starter]');
-    if (starter && text) { text.value = starter.getAttribute('data-work-starter') + ' '; text.focus(); text.dispatchEvent(new Event('input')); }
+    if (starter && text) { text.value = starter.getAttribute('data-work-starter') + ' '; text.focus(); text.setSelectionRange(text.value.length, text.value.length); text.dispatchEvent(new Event('input')); }
   });
   if (keyInput) { keyInput.value = newKey(); }
 
@@ -136,7 +191,7 @@
     event.preventDefault();
     var message = text.value.trim();
     if (!message) { say('Type a message first.', true); return; }
-    var consent = form.querySelector('input[name="consent"]');
+    var consent = form.elements.namedItem('consent');   // on the welcome screen it sits outside the form (form="wk-composer")
     if (consent && !consent.checked) { say('Tick the box to agree first. Your message is still here.', true); consent.focus(); return; }
     var start = log.querySelector('.wk-start');
     if (start) { start.remove(); }
@@ -158,8 +213,7 @@
         holder.innerHTML = reply.html;
         Array.prototype.slice.call(holder.children).forEach(function (n) { log.appendChild(n); });
         store(draftKey(), null);
-        var agreed = form.querySelector('.wk-consent');
-        if (agreed) { agreed.remove(); }   // agreed once, for this account
+        document.querySelectorAll('.wk-consent').forEach(function (n) { n.remove(); });   // agreed once, for this account
         if (!cidInput.value && reply.conversation_id) {
           cidInput.value = reply.conversation_id;
           chat.setAttribute('data-conversation', reply.conversation_id);
@@ -173,6 +227,7 @@
           }
         }
         text.value = '';
+        grow();
         keyInput.value = newKey();   // a new message gets a new key; a retry of this one would have kept it
         say(reply.state === 'failed' ? 'The assistant could not answer. Your message is saved: use Try again below.' : '', reply.state === 'failed');
         toBottom();

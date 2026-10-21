@@ -3,10 +3,12 @@
 
 What is kept, per owner: settings (timezone, AI consent, what the assistant may read), conversations and their messages
 (the owner's words as written, the assistant's checked reply as JSON), saved ideas, plans, tasks and calendar events, and the
-links between them. Never a prompt or a raw model reply. Every read and write filters by ``owner_id``, and a link to another
+links between them, and (version 2, 2026-10-20) each plan's Plan Builder model. Never a prompt or a raw model reply. Every read and write filters by ``owner_id``, and a link to another
 item (a task's plan, an event's task) is accepted only when that item is the same owner's: another account's id is treated as
 missing. Every create takes an optional ``request_key``, unique per owner, so a retried request or a double click returns the
-item it already made instead of a second one. ``secure_delete`` is on; one connection per call. Version 1."""
+item it already made instead of a second one. ``secure_delete`` is on; one connection per call. Version 2: a version-1 file gains the ``plan_models`` table in place, in one
+transaction that also bumps the version (additive, forward-only). Version 3 (2026-10-20): a task's ``checklist``, its smaller
+steps ([{"text", "done"}]), added the same way."""
 
 from __future__ import annotations
 
@@ -23,7 +25,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "workspace.db"
 DB_PATH_ENV_VAR = "GAMBIT_WORKSPACE_DB_PATH"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 3
 
 IDEA_STATUSES = ("exploring", "planned", "archived")
 PLAN_STATUSES = ("draft", "active", "completed", "archived")
@@ -139,15 +141,29 @@ CREATE TABLE events (
 CREATE INDEX events_by_owner ON events (owner_id, date);
 PRAGMA user_version = {SCHEMA_VERSION};
 """
+_V2 = """
+CREATE TABLE plan_models (
+    plan_id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL CHECK (length(owner_id) > 0),
+    model TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX plan_models_by_owner ON plan_models (owner_id);
+"""
+_V3 = """
+ALTER TABLE tasks ADD COLUMN checklist TEXT NOT NULL DEFAULT '[]';
+"""
 
-TABLES = {"ideas", "plans", "tasks", "events", "conversations", "messages", "settings"}
+V1_TABLES = {"ideas", "plans", "tasks", "events", "conversations", "messages", "settings"}
+TABLES = V1_TABLES | {"plan_models"}
 _FIELDS = {
     "ideas": ("title", "description", "tags", "status"),
     "plans": ("title", "goal", "rationale", "steps", "target_date", "status", "idea_id"),
-    "tasks": ("title", "description", "status", "due_date", "minutes", "plan_id"),
+    "tasks": ("title", "description", "status", "due_date", "minutes", "plan_id", "checklist"),
     "events": ("title", "kind", "date", "start_time", "end_time", "all_day", "timezone", "notes", "plan_id", "task_id"),
 }
-_JSON = {"tags", "steps"}
+_JSON = {"tags", "steps", "checklist"}
 
 
 class WorkspaceStoreError(Exception):
@@ -196,8 +212,15 @@ class WorkspaceStore:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
             if version == 0 and not tables:
-                conn.executescript("BEGIN;\n" + _SCHEMA + "\nCOMMIT;")
-            elif version != SCHEMA_VERSION or not TABLES <= tables:
+                conn.executescript("BEGIN;\n" + _SCHEMA + _V2 + _V3 + "\nCOMMIT;")
+            elif version in (1, 2, SCHEMA_VERSION) and V1_TABLES <= tables:
+                # additive upgrades in one transaction: version 2 adds the Plan Builder's table, version 3 a task's
+                # checklist; each piece only when missing, so a version-2 file made before its table existed is repaired
+                columns = {row[1] for row in conn.execute("PRAGMA table_info(tasks)")}
+                missing = ("" if "plan_models" in tables else _V2) + ("" if "checklist" in columns else _V3)
+                if missing or version != SCHEMA_VERSION:
+                    conn.executescript("BEGIN IMMEDIATE;\n" + missing + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+            else:
                 raise WorkspaceStoreError(f"This file is not a Solwise workspace store (version {version}). It was not changed.")
 
     def _open(self) -> sqlite3.Connection:
@@ -532,7 +555,58 @@ class WorkspaceStore:
         return self._update("plans", owner_id, plan_id, changes)
 
     def delete_plan(self, owner_id: str, plan_id: str) -> bool:
-        return self._delete("plans", owner_id, plan_id, (("tasks", "plan_id"), ("events", "plan_id")))
+        found = self._delete("plans", owner_id, plan_id, (("tasks", "plan_id"), ("events", "plan_id")))
+        if found:
+            with closing(self._open()) as conn:
+                conn.execute("DELETE FROM plan_models WHERE plan_id = ? AND owner_id = ?", (plan_id, _owner(owner_id)))
+        return found
+
+    # plan models (the Plan Builder)
+    def plan_model(self, owner_id: str, plan_id: str) -> dict[str, Any] | None:
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            row = conn.execute("SELECT model FROM plan_models WHERE plan_id = ? AND owner_id = ?", (plan_id, owner)).fetchone()
+        if row is None:
+            return None
+        try:
+            model = json.loads(row["model"])
+        except ValueError:
+            return None
+        return model if isinstance(model, dict) else None
+
+    def plan_models(self, owner_id: str) -> dict[str, dict[str, Any]]:
+        owner = _owner(owner_id)
+        out: dict[str, dict[str, Any]] = {}
+        with closing(self._open()) as conn:
+            for row in conn.execute("SELECT plan_id, model FROM plan_models WHERE owner_id = ?", (owner,)).fetchall():
+                try:
+                    model = json.loads(row["model"])
+                except ValueError:
+                    continue
+                if isinstance(model, dict):
+                    out[row["plan_id"]] = model
+        return out
+
+    def save_plan_model(self, owner_id: str, plan_id: str, model: Mapping[str, Any]) -> bool:
+        """Insert or replace a plan's model. False when the plan is not this owner's (nothing is saved)."""
+        owner = _owner(owner_id)
+        now = self._clock()
+        text = json.dumps(model, sort_keys=True, ensure_ascii=False)
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                if conn.execute("SELECT 1 FROM plans WHERE id = ? AND owner_id = ?", (plan_id, owner)).fetchone() is None:
+                    conn.execute("ROLLBACK")
+                    return False
+                conn.execute("INSERT INTO plan_models (plan_id, owner_id, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?) "
+                             "ON CONFLICT (plan_id) DO UPDATE SET model = excluded.model, updated_at = excluded.updated_at "
+                             "WHERE plan_models.owner_id = excluded.owner_id", (plan_id, owner, text, now, now))
+                conn.execute("UPDATE plans SET updated_at = ? WHERE id = ? AND owner_id = ?", (now, plan_id, owner))
+                conn.execute("COMMIT")
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+        return True
 
     # tasks
     def create_task(self, owner_id: str, request_key: str | None = None, **fields: Any) -> tuple[dict[str, Any], bool]:
@@ -587,7 +661,7 @@ class WorkspaceStore:
         with closing(self._open()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
-                for table in ("messages", "conversations", "ideas", "plans", "tasks", "events", "settings"):
+                for table in ("messages", "conversations", "ideas", "plans", "plan_models", "tasks", "events", "settings"):
                     removed += conn.execute(f"DELETE FROM {table} WHERE owner_id = ?", (owner,)).rowcount
                 conn.execute("COMMIT")
             except BaseException:
