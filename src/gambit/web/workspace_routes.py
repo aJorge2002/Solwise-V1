@@ -65,7 +65,8 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
                               require_same_origin: Callable[[], None], store: Callable[[], WorkspaceStore],
                               books: Callable[[], Any], sales_store: Callable[[], Any], ledger: Callable[[], Any],
                               client_factory: Callable[[], Any], environ: Callable[[], Any], pricing: Any, limits: Any,
-                              limiter: Callable[[], ChatRateLimit], calendars: Callable[[], Any] = lambda: None) -> None:
+                              limiter: Callable[[], ChatRateLimit], calendars: Callable[[], Any] = lambda: None,
+                              other_reports: Callable[[str], int] = lambda owner: 0) -> None:
 
     # ---------------------------------------------------------------- helpers
 
@@ -189,10 +190,19 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
         uploads = sales_store().list_uploads(owner)
         newest = reports[-1] if reports else None
         label = (newest.business_label or "").strip() if newest else ""
+        span = ""
+        if newest is not None:
+            try:
+                span = pl_period_text(books().get_report(owner, newest.report_id))
+            except Exception as exc:   # the label falls back to the saved date
+                log.warning("Workspace: a report period could not be read (%s)", type(exc).__name__)
+        read = (["Profit and loss, " + (span or "saved " + newest.created_at[:10])] if newest else [])             + ([f"Sales, {uploads[0].date_from.strftime('%b %Y')} to {uploads[0].date_to.strftime('%b %Y')}"] if uploads else [])
+        # 2026-10-24: the assistant reads the newest profit and loss and the newest sales file only; say how many saved
+        # reports that leaves out (older versions, balance sheets, cash flow, aging, stock), so "2 reports" is not a mystery
+        saved = len(reports) + len(uploads) + other_reports(owner)
         return {"business": label if label and label.casefold() != "unnamed business" else "",
                 "has_reports": bool(reports or uploads),
-                "reports": (["Profit and loss saved " + newest.created_at[:10]] if newest else [])
-                           + ([f"Sales {uploads[0].date_from.strftime('%b %Y')} to {uploads[0].date_to.strftime('%b %Y')}"] if uploads else []),
+                "reports": read, "saved": saved, "left_out": max(0, saved - len(read)),
                 "use_reports": bool(conversation["use_reports"]) if conversation else True,
                 "use_items": bool(conversation["use_items"]) if conversation else True}
 
@@ -299,8 +309,8 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
         if not auth_on():
             return disabled_page()
         owner = g.user.id
-        prefill = ""
-        report_id, finding = str(request.args.get("report", ""))[:40], str(request.args.get("finding", ""))[:12]
+        prefill = str(request.args.get("ask", ""))[:500].strip()   # 2026-10-24: a follow-up from the Overview (no scripts)
+        report_id, finding =str(request.args.get("report", ""))[:40], str(request.args.get("finding", ""))[:12]
         if report_id and re.fullmatch(r"N\d{3}", finding) and _ID.fullmatch(report_id):
             report = books().get_report(owner, report_id)   # this owner's only; anything else is ignored
             pattern = next((p for p in notable_patterns(report) if p.id == finding), None) if report else None

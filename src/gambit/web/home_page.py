@@ -79,6 +79,19 @@ def _held_rows(held: list[Any], link: Callable[..., str], seconds_left: Callable
     return rows
 
 
+def doc_period(kind: str, report: dict[str, Any] | None) -> str:
+    """What a saved document report covers, from what its reader recorded (2026-10-24): an aging report's "as of" date, a
+    cash flow's first and last period. "" when the saved report records none (shown as "Period not detected")."""
+    analysis = (report or {}).get("analysis") or {}
+    if kind in ("receivables", "payables") and analysis.get("as_of"):
+        return f"As of {date_text(str(analysis['as_of'])[:10])}"
+    if kind == "cashflow":
+        months = [str(m.get("period") or "") for m in analysis.get("months") or [] if m.get("period")]
+        if months:
+            return months[0] if months[0] == months[-1] else f"{months[0]} to {months[-1]}"
+    return ""
+
+
 _CONFIRM = "Delete this report? Its figures, findings and saved answers are removed for good. This cannot be undone."
 PL_STATUS = {"complete": ("Report available", "good"), "partial": ("Limited: some figures missing", "warn"),
              "blocked": ("Needs review", "warn")}
@@ -110,7 +123,8 @@ def _saved_rows(reports: list[Any], sales: list[Any], balance: list[Any], docs: 
         created, kind = _get(d, "created_at"), _get(d, "kind")
         when = created[:10]
         saved.append((created, FileRow(_title(_get(d, "label"), kind, when), KIND_NAMES.get(kind, kind), "Report available", "good", date_text(when), "",
-                                       link("financial_document_report", doc_id=_get(d, "doc_id")), "Open report", "",
+                                       link("financial_document_report", doc_id=_get(d, "doc_id")), "Open report",
+                                       (d.get("period", "") if isinstance(d, dict) else ""),
                                        link("financial_document_delete", doc_id=_get(d, "doc_id")), (), _CONFIRM)))
     return [row for _, row in sorted(saved, key=lambda item: item[0], reverse=True)]
 

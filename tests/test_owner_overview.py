@@ -60,7 +60,7 @@ def test_a_missing_value_is_not_available_never_zero():
 def test_a_profit_change_from_a_loss_is_shown_in_money_not_percent():
     data = statement((2023, "100000.00", "60000.00", {"Payroll": "50000.00"}), (2024, "120000.00", "60000.00", {"Payroll": "50000.00"}))
     profit = metric(overview(report_for(data)), "Net profit")
-    assert profit.value == "$10,000.00" and profit.comparison.startswith("+$20,000.00 vs 2023") and "in money" in profit.comparison
+    assert profit.value == "$10,000.00" and profit.comparison == "a profit, after a $10,000.00 loss in 2023"
 
 
 def test_the_starting_point_is_a_suggestion_with_evidence_and_says_what_it_does_not_show():

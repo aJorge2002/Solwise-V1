@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ {'plans': 'Plans', 'tasks': 'Tasks', 'ideas': 'Ideas'}[tab] }} &middot; Workspace &middot; Solwise{% endblock %}
+{% block title %}{{ {'plans': 'Plans', 'tasks': 'Tasks', 'ideas': 'Ideas'}[tab] }} &middot; Assistant &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='plan_builder.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='plans_board.css') }}">{% endblock %}
 {% import "_work_task.html" as wt with context %}
 {% macro flow_action(a, csrf, cls='pl-action') -%}
@@ -53,7 +53,7 @@
         {% if board.ready %}
         <ul class="pl-ready" role="list">
           {% for c in board.ready %}<li class="pl-next-item pl-ready-item"><span class="pl-ready-mark" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span>
-            <div class="pl-next-body"><strong>Every task in &ldquo;{{ c.title }}&rdquo; is done</strong><span>{{ 'Record what it really returned, then it moves to Done.' if c.head else 'Mark it done to move it to Done.' }}</span></div>
+            <div class="pl-next-body"><strong>Every task in &ldquo;{{ c.title }}&rdquo; is done: review the outcome</strong><span>{{ 'Finished tasks do not prove the goal was met. Record what it really returned, then it moves to Done.' if c.head else 'Finished tasks do not prove the goal was met. Check the result, then mark it done.' }}</span></div>
             {% if c.flow.action %}{{ flow_action(c.flow.action, csrf_token, 'pl-ready-btn') }}{% endif %}</li>{% endfor %}
         </ul>
         {% endif %}
@@ -98,6 +98,7 @@
                 <h4 id="card-{{ c.id }}"><a href="{{ c.builder_url if c.head else c.plan_url }}">{{ c.title }}</a></h4>
                 {% if c.verdict %}<span class="pill pb-verdict-pill pb-verdict-{{ c.verdict.key }}">{{ c.verdict.word }}</span>{% endif %}
               </header>
+              {% if c.flow.all_done and c.status != 'completed' %}<p class="pl-card-state"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg> {{ c.flow.state }}</p>{% endif %}
               {{ flow_steps(c.flow) }}
               {% if c.numbers %}<dl class="pl-nums{{ ' is-real' if c.real else '' }}">{% for k, v in c.numbers %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>
               {% elif c.goal %}<p class="pl-goal">{{ c.goal[:140] }}</p>{% endif %}

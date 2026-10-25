@@ -69,7 +69,7 @@
         <div class="wm-col wm-left">{% for t in shown[:half] %}{{ task_branch(t, loop.index0) }}{% endfor %}</div>
         <div class="wm-center-wrap">
           <div class="wm-center" data-map-center>
-            <span class="wm-center-kicker">{{ {'draft': 'Weighing up', 'active': 'Doing', 'completed': 'Done', 'archived': 'Archived'}[plan.status] }}</span>
+            <span class="wm-center-kicker">{{ flow.state if flow.all_done and plan.status in ('draft', 'active') else {'draft': 'Weighing up', 'active': 'Doing', 'completed': 'Done', 'archived': 'Archived'}[plan.status] }}</span>
             <p class="wm-center-title">{{ plan.title }}</p>
             {% set done = tasks|selectattr('status', 'equalto', 'done')|list|length %}
             <p class="wm-center-line">{{ done }} of {{ tasks|length }} tasks done{% if head %} &middot; {{ payback_phrase(head.payback, head.horizon) }}{% endif %}</p>

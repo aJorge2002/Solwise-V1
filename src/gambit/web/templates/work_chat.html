@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if conversation %}{{ conversation.title }}{% else %}Chat{% endif %} &middot; Workspace &middot; Solwise{% endblock %}
+{% block title %}{% if conversation %}{{ conversation.title }}{% else %}Chat{% endif %} &middot; Assistant &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">{% endblock %}
 {% block content %}
 {% set section = 'chat' %}
@@ -107,7 +107,7 @@
               <summary class="wk-ctx-chip">
                 <span class="sr-only">What the assistant reads: </span>
                 <svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>
-                <span class="wk-ctx-chip-text">{% if context.has_reports and context.use_reports %}{{ context.business or 'Your business' }}{% if context.reports %} &middot; {{ context.reports|length }} report{{ 's' if context.reports|length != 1 }}{% endif %}{% elif context.has_reports %}Reports left out{% else %}No reports yet{% endif %}{% if context.use_items %} &middot; plans and calendar{% endif %}</span>
+                <span class="wk-ctx-chip-text">{% if context.has_reports and context.use_reports %}{{ context.business or 'Your business' }}{% if context.reports %} &middot; {{ context.reports|length }} of {{ context.saved }} report{{ 's' if context.saved != 1 }}{% endif %}{% elif context.has_reports %}Reports left out{% else %}No reports yet{% endif %}{% if context.use_items %} &middot; plans and calendar{% endif %}</span>
               </summary>
               <div class="wk-ctx-body wk-context" aria-label="What the assistant can read">
                 <p class="wk-context-label">The assistant reads</p>
@@ -117,7 +117,7 @@
                 {% if context.use_items %}<span class="wk-chip">Your plans, tasks and calendar</span>{% else %}<span class="wk-chip is-off">Plans and tasks left out</span>{% endif %}
                 {% if conversation %}<button class="btn btn-link btn-small" type="button" data-work-toggle="panel" aria-controls="wk-panel" aria-expanded="false">Change</button>
                 {% elif context.has_reports %}<label class="check wk-context-opt"><input type="checkbox" name="use_reports" value="0"> Leave my reports out</label>{% endif %}
-                <p class="hint">Only figures Solwise calculated, never your files.</p>
+                <p class="hint">Only figures Solwise calculated, never your files.{% if context.use_reports and context.left_out %} It reads your newest profit and loss and newest sales file; your {{ context.left_out }} other saved report{{ "s are" if context.left_out != 1 else " is" }} not included (older versions, balance sheets, cash flow, aging and stock reports).{% endif %}</p>
               </div>
             </details>
             <p class="wk-status" data-work-status aria-live="polite"></p>
@@ -141,7 +141,7 @@
           <label class="check"><input type="checkbox" name="use_items" value="1"{% if context.use_items %} checked{% endif %}> Your plans, tasks and calendar</label>
           <button class="btn btn-secondary btn-small" type="submit">Save</button>
         </form>
-        <p class="hint">Only your own reports, newest first. The assistant never sees your uploaded files: only the figures Solwise calculated.</p>
+        <p class="hint">Your newest profit and loss and newest sales file{% if context.left_out %}; your {{ context.left_out }} other saved report{{ "s are" if context.left_out != 1 else " is" }} not included{% endif %}. The assistant never sees your uploaded files: only the figures Solwise calculated. To ask about a different report or period, use "Ask about these results" on the Overview.</p>
       </section>
       <section class="wk-panel-sec" aria-labelledby="saved-h">
         <h3 id="saved-h">Saved from this conversation</h3>

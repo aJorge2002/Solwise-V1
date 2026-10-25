@@ -85,7 +85,7 @@ def rows(summary: dict[str, Any] | None, *, files: Sequence[Any], held_get: Call
         if row is None:
             continue   # deleted since, or not this owner's: nothing to show
         ok = row.tone == "good"
-        out.append({"name": saved.get("name") or row.title, "kind": row.kind, "period": row.period or "Not stated in the file",
+        out.append({"name": saved.get("name") or row.title, "kind": row.kind, "period": row.period or "Period not detected",
                     "status": "ready" if ok else "attention", "status_text": "Ready" if ok else row.status,
                     "detail": "" if ok else "Saved. Some figures could not be calculated; the report says which.",
                     "action": "Open report", "url": row.url})

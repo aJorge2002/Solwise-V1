@@ -16,7 +16,7 @@
   {% if endpoint.startswith('owner_') and endpoint != 'owner_start' %}{% set switch_path = url_for('owner_start') %}
   {% elif endpoint == 'company' %}{% set switch_path = url_for('companies') %}
   {% else %}{% set switch_path = request.path %}{% endif %}
-  {# 2026-10-20 redesign: two places (Overview, Reports) and one action (Add reports); help and account stay secondary. #}
+  {# 2026-10-20 redesign, 2026-10-24 simplified: three places (Overview, Reports, Assistant); help and account stay secondary. #}
   {% set can_add = auth_on and nav_user %}
 
 {% include "_icons.html" %}
@@ -36,10 +36,10 @@
 
       <nav class="nav" aria-label="Main">
         {% if auth_on %}
-        {% if can_add %}<a class="nav-cta" href="{{ url_for('workspace') }}#add-reports" data-dialog-open="add-reports"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span class="nav-label">Add reports</span></a>{% endif %}
+        {# 2026-10-24: three places; adding reports is each page's own primary action (Overview, Reports), not a second copy here #}
         <a href="{{ url_for('workspace') }}"{% if page in ('workspace', 'dashboard', 'areas', 'pricing', 'retention') %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Overview</span></a>
         <a href="{{ url_for('financials') }}"{% if page == 'financials' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-data"/></svg><span class="nav-label">Reports</span></a>
-        {% if nav_user %}<a href="{{ url_for('work_home') }}"{% if page == 'work' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-chat"/></svg><span class="nav-label">Workspace</span></a>{% endif %}
+        {% if nav_user %}<a href="{{ url_for('work_chat') }}"{% if page == 'work' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-chat"/></svg><span class="nav-label">Assistant</span></a>{% endif %}
         {% else %}
         <a href="{{ mode_url('workspace') }}"{% if page == 'workspace' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Home</span></a>
         {% if not search_paused %}<a href="{{ mode_url('explore') }}"{% if page == 'discover' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-explore"/></svg><span class="nav-label">Find your business</span></a>{% endif %}

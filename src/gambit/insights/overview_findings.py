@@ -58,6 +58,13 @@ class Finding:
     next_check: str     # a practical next check
     caution: str        # what it does not show; possible explanations are never presented as causes
     evidence: Evidence
+    # 2026-10-24 (simpler Overview): the engine pattern behind a P&L finding (for "Make a plan"), its rule, and whether it
+    # touches the period the Overview leads with; repeated rules are folded into one trend (``consolidate``)
+    pattern: str = ""
+    rule: str = ""
+    latest: bool = False
+    position: int = -1
+    count: int = 1
 
 
 # ---------------------------------------------------------------- profit and loss
@@ -130,9 +137,11 @@ def _plain(text: str, words: dict[str, str]) -> str:
 
 def pl_findings(dashboard: dict[str, Any], report: dict[str, Any], *, source: str, report_url: str) -> list[Finding]:
     """The rule-based patterns of a saved profit and loss (``build_dashboard``'s findings of kind "pattern"), each with its
-    calculations and the owner's own cells behind it: the most serious first and, among equals, the most recent first (an
-    owner acts on last month before the month before). Period labels are in the owner's words."""
+    calculations and the owner's own cells behind it. Order (2026-10-24): what touches the latest period first (the Overview
+    leads with that period, so a January loss never leads a June summary), then the most serious, then the most recent.
+    Period labels are in the owner's words."""
     words, position = _period_words(report)
+    last = max(position.values(), default=-1)
     labels = {p["period_id"]: words.get(p["label"], p["label"]) for p in report.get("reporting_periods") or []}
     ranked: list[tuple[int, int, int, Finding]] = []
     for n, f in enumerate(dashboard.get("findings") or []):
@@ -153,9 +162,57 @@ def pl_findings(dashboard: dict[str, Any], report: dict[str, Any], *, source: st
             f"pl-{f['id']}", title, _plain(f["text"], words), PL_TONE[rule], PL_WHY[rule], f.get("next_action") or "",
             PL_CAUTION[rule],
             Evidence(source, " and ".join(periods), PL_CALCULATION[rule], calcs, rows, note,
-                     PL_LIMITS + ((_plain(str(f["uncertainty"]), words),) if f.get("uncertainty") else ()), report_url))
-        ranked.append((0 if f.get("severity") == "high" else 1, -latest, n, finding))
-    return [f for *_, f in sorted(ranked, key=lambda item: item[:3])]
+                     PL_LIMITS + ((_plain(str(f["uncertainty"]), words),) if f.get("uncertainty") else ()), report_url),
+            pattern=str(f.get("id") or ""), rule=rule, latest=latest == last and last >= 0, position=latest)
+        ranked.append((0 if finding.latest else 1, 0 if f.get("severity") == "high" else 1, -latest, n, finding))
+    return [f for *_, f in sorted(ranked, key=lambda item: item[:4])]
+
+
+TREND_TITLES = {"net_loss": "A loss in {n} of {total} {unit}s", "revenue_decline": "Net revenue fell in {n} {unit}s",
+                "expenses_outpace_revenue": "Costs grew faster than revenue in {n} {unit}s",
+                "expense_group_increase": "Cost groups rose sharply in {n} {unit}s"}
+
+
+def consolidate(findings: Sequence[Finding], *, total: int, unit: str) -> list[Finding]:
+    """One finding per repeated P&L rule: six monthly "A loss for the period" cards become "A loss in 6 of 6 months", led by
+    the latest one's figures, with every period's calculations and rows in its evidence. Distinct rules (and distinct
+    margins or cost groups) stay separate; a rule seen once is unchanged. The order of ``findings`` is kept (each group sits
+    where its first member was). ``total``: periods in the report; ``unit``: "month", "quarter", "year" or "period"."""
+    groups: dict[str, list[Finding]] = {}
+    for f in findings:
+        key = f"{f.rule}|{f.title}" if f.rule and f.rule != "expense_group_increase" else f"{f.rule}|" if f.rule else f.id
+        groups.setdefault(key, []).append(f)
+    out: list[Finding] = []
+    for members in groups.values():
+        if len(members) == 1:
+            out.append(members[0])
+            continue
+        lead = max(members, key=lambda f: f.position)          # the most recent says what the latest period looks like
+        oldest = sorted(members, key=lambda f: f.position)
+        n = len(members)
+        rule = lead.rule
+        if rule == "margin_compression":
+            title = f"{lead.title} in {n} {unit}s"
+        else:
+            title = TREND_TITLES.get(rule, f"{lead.title} ({n} times)").format(n=n, total=total, unit=unit)
+        span = f"{oldest[0].evidence.period.split(' and ')[0]} to {lead.evidence.period.split(' and ')[-1]}"
+        amount = re.search(r"a loss of (\S+?)\.?$", lead.statement)
+        last_period = lead.evidence.period.split(" and ")[-1]
+        if rule == "net_loss" and amount:
+            statement = (f"{'Every' if n == total else str(n) + ' of the'} {unit}{'' if n == total else 's'} in this report "
+                         f"ended in a loss. The latest, {last_period}, was a loss of {amount.group(1)}.")
+        else:
+            statement = f"Seen {n} times in this report. Most recent: {lead.statement}"
+        calcs = tuple(c for m in oldest for c in m.evidence.calcs)
+        rows = tuple(r for m in reversed(oldest) for r in m.evidence.rows)[:MAX_EVIDENCE_ROWS]
+        every = sum(len(m.evidence.rows) for m in members)
+        note = f"Showing {len(rows)} of {every} lines, the latest first." if every > len(rows) else ""
+        e = lead.evidence
+        out.append(Finding(
+            f"{lead.id}-trend", title, statement, lead.tone, lead.why, lead.next_check, lead.caution,
+            Evidence(e.source, span, e.calculation, calcs, rows, note, e.limits, e.report_url),
+            pattern=lead.pattern, rule=rule, latest=any(m.latest for m in members), position=lead.position, count=n))
+    return out
 
 
 def pl_priority_finding(priority: Any, *, report_url: str, source: str = "", lines: Sequence[dict[str, Any]] = (),
@@ -174,7 +231,8 @@ def pl_priority_finding(priority: Any, *, report_url: str, source: str = "", lin
                    priority.caution,
                    Evidence(source or ev.source, ev.period, ev.formula,
                             tuple(Calc(label, ev.period, value, "") for label, value in ev.inputs),
-                            rows, note, tuple(ev.limits) + ("Profit is not the same as cash in the bank.",), report_url))
+                            rows, note, tuple(ev.limits) + ("Profit is not the same as cash in the bank.",), report_url),
+                   latest=True)
 
 
 # ---------------------------------------------------------------- sales file

@@ -56,22 +56,22 @@
 </dialog>
 {% endmacro %}
 
-{% macro card(f, compact=False) %}
-<article class="fx fx-{{ f.tone }}{% if compact %} is-compact{% endif %}" aria-labelledby="fd-{{ f.id }}">
+{# 2026-10-24: a finding reads headline, period, the measured fact, why it matters, one next step; what the numbers do not
+   show stays in the evidence panel. The actions are secondary: evidence, a follow-up question (opens Sol with this page's
+   reports), and a plan. ``compact`` (the "All findings" list) keeps the fact and the actions only. #}
+{% macro card(f, compact=False, question="") %}{% set fid = f.id ~ ('-all' if compact else '') %}
+<article class="fx fx-{{ f.tone }}{% if compact %} is-compact{% endif %}" aria-labelledby="fd-{{ fid }}">
   <header class="fx-head">
     <span class="fx-mark" aria-hidden="true"><svg class="icon"><use href="#{{ {'down': 'i-down', 'up': 'i-up', 'attention': 'i-alert'}.get(f.tone, 'i-dot') }}"/></svg></span>
-    <h3 id="fd-{{ f.id }}">{{ f.title }}</h3>
+    <div><h3 id="fd-{{ fid }}">{{ f.title }}</h3>{% if f.evidence.period %}<p class="fx-period">{{ f.evidence.source.split(' · ')[0] }} &middot; {{ f.evidence.period }}</p>{% endif %}</div>
   </header>
-  <p class="fx-label">What changed</p>
   <p class="fx-statement">{{ f.statement }}</p>
   {% if not compact %}
-  <dl class="fx-parts">
-    <div><dt>Why it matters</dt><dd>{{ f.why }}</dd></div>
-    <div><dt>What to check next</dt><dd>{{ f.next_check }}</dd></div>
-  </dl>
-  <p class="fx-caution"><strong>Not shown by the numbers:</strong> {{ f.caution }}</p>
+  <p class="fx-why"><span class="fx-label">Why it matters</span> {{ f.why }}</p>
+  {% if f.next_check %}<p class="fx-next"><span class="fx-label">Next step</span> {{ f.next_check }}</p>{% endif %}
   {% endif %}
-  <footer class="fx-foot">{{ trigger(f) }}{% if f.id.startswith('pl-N') and f.evidence.report_url and nav_user %}
-    <a class="btn btn-link btn-small" href="{{ url_for('work_chat', report=f.evidence.report_url.rsplit('/', 1)[-1], finding=f.id[3:]) }}">Make a plan</a>{% endif %}</footer>
+  <footer class="fx-foot">{{ trigger(f) }}
+    {% if question and nav_user %}<a class="btn btn-link btn-small" href="{{ url_for('work_chat', ask=question) }}" data-sol-ask="{{ question }}" data-sol-kind="ai">Ask about this</a>{% endif %}
+    {% if f.pattern and f.evidence.report_url and nav_user and not compact %}<a class="btn btn-link btn-small" href="{{ url_for('work_chat', report=f.evidence.report_url.rsplit('/', 1)[-1], finding=f.pattern) }}">Make a plan</a>{% endif %}</footer>
 </article>
 {% endmacro %}

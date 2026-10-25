@@ -326,4 +326,24 @@
     if (panel.hidden) { open(); }
     ask(chip.getAttribute("data-sol-ask"), chip.getAttribute("data-sol-kind"));
   });
+  // 2026-10-24: a question asked from the page itself (the Overview's follow-up box, "Ask about this" on a finding) opens
+  // Sol and asks it, with the reports the page shows (data-report / data-sales). Without scripts they are plain links.
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest("[data-sol-ask]");
+    if (!link || root.contains(link)) { return; }
+    event.preventDefault();
+    if (panel.hidden) { open(); }
+    ask(link.getAttribute("data-sol-ask"), link.getAttribute("data-sol-kind") || "ai");
+  });
+  document.addEventListener("submit", function (event) {
+    var pageForm = event.target.closest("form[data-sol-form]");
+    if (!pageForm) { return; }
+    var field = pageForm.querySelector("[name=ask]");
+    var value = field ? field.value.trim() : "";
+    event.preventDefault();
+    if (!value) { if (field) { field.focus(); } return; }
+    field.value = "";
+    if (panel.hidden) { open(); }
+    ask(value, "ai");
+  });
 })();

@@ -180,16 +180,18 @@ def _pl_metrics(report: dict[str, Any], idx: _Index, source: str) -> tuple[list[
                       _direction(_dec(change)) if change else "",
                       "" if change else (why_not if prev is None or not comparable else
                                          f"The change from {prev_label} could not be worked out.")))
-    # net profit: a percentage only when the earlier profit was positive; otherwise the change in money
+    story: dict[str, Any] = {"period": label, "previous": prev_label if comparable else None,
+                             "revenue": _dec(now) if now else None, "revenue_change": _dec(change) if change else None}
+    # net profit: a percentage only when both periods were profits; a loss is said as a loss that narrowed or widened
     now, before = metric("net_profit", "Net profit")
     comparison, direction = None, ""
     if now and before and comparable:
         a, b = _dec(now), _dec(before)
-        if b > 0:
-            comparison, direction = f"{_signed_pct(_div(a - b, b))} vs {prev_label}", _direction(a - b)
-        else:
-            comparison, direction = f"{_signed_money(a - b)} vs {prev_label} (in money: {prev_label} was not a profit)", _direction(a - b)
-    out.append(Metric("Net profit", money_text(_dec(now)) if now else None, "" if now else unavailable_reason("net_profit"),
+        comparison, direction = profit_change_text(a, b, prev_label), _direction(a - b)
+    story.update(profit=_dec(now) if now else None, profit_before=_dec(before) if now and before and comparable else None)
+    loss = bool(now) and _dec(now) < 0   # a loss is named as one and shown as a positive amount, never "-$121.00 profit"
+    out.append(Metric("Net loss" if loss else "Net profit", money_text(abs(_dec(now))) if now else None,
+                      "" if now else unavailable_reason("net_profit"),
                       label, source, comparison, direction,
                       "" if comparison else (why_not if not comparable or prev is None else
                                              f"Net profit for {prev_label} is not available, so there is no comparison.")))
@@ -198,13 +200,75 @@ def _pl_metrics(report: dict[str, Any], idx: _Index, source: str) -> tuple[list[
     comparison, direction = None, ""
     if now and before and comparable:
         points = (_dec(now) - _dec(before)) * 100
-        comparison = f"{'+' if points > 0 else ''}{points.quantize(Decimal('0.1'))} percentage points vs {prev_label}"
+        shown = points.quantize(Decimal('0.1'))
+        comparison = (f"{'+' if points > 0 else ''}{shown} percentage points vs {prev_label}" if shown else f"unchanged vs {prev_label}")
         direction = _direction(points)
     out.append(Metric("Gross margin", _pct(_dec(now)) if now else None, "" if now else unavailable_reason("gross_margin"),
                       label, source, comparison, direction,
                       "" if comparison else (why_not if not comparable or prev is None else
                                              f"Gross margin for {prev_label} is not available, so there is no comparison.")))
-    return out, label, (prev_label if comparable else None)
+    return out, label, (prev_label if comparable else None), story
+
+
+def profit_change_text(now: Decimal, before: Decimal, prev_label: str) -> str:
+    """A change in net profit in words an owner reads at a glance: a percentage between two profits, and between losses a
+    loss that narrowed or widened (a percentage of a negative number reads backwards)."""
+    if before > 0 and now >= 0:
+        return f"{_signed_pct(_div(now - before, before))} vs {prev_label}"
+    if before < 0 and now < 0:
+        if now == before:
+            return f"same loss as {prev_label}"
+        return f"loss {'narrowed' if now > before else 'widened'} by {money_text(abs(now - before))} vs {prev_label}"
+    if before < 0:
+        return f"a profit, after a {money_text(-before)} loss in {prev_label}"
+    if before > 0:
+        return f"a loss, after a {money_text(before)} profit in {prev_label}"
+    return f"{_signed_money(now - before)} vs {prev_label}"
+
+
+def _whole(value: Decimal) -> str:
+    """Money to the whole unit for a sentence ("$3,522"); the exact figure stays on the metric and in the report."""
+    return money_text(value.quantize(Decimal(1))).removesuffix(".00")
+
+
+def takeaway_text(story: dict[str, Any] | None) -> str:
+    """The Overview's one-sentence result, from the latest period's engine figures only: how revenue moved and what
+    happened to profit, a loss said as narrowing or widening. Nothing is calculated beyond the difference of two figures."""
+    if not story or story.get("revenue") is None and story.get("profit") is None:
+        return ""
+    period = str(story["period"])
+    words = period.split()
+    short = words[0] if len(words) == 2 and words[1].isdigit() and not words[0].isdigit() else period   # "June 2025" -> "June"
+    change, revenue = story.get("revenue_change"), story.get("revenue")
+    if revenue is None:
+        first = f"in {period}"
+    elif change is None:
+        first = f"{short} revenue was {_whole(revenue)}"
+    elif change == 0:
+        first = f"{short} revenue held steady at {_whole(revenue)}"
+    else:
+        first = f"{short} revenue {'rose' if change > 0 else 'fell'} {_pct(abs(change))}"
+    profit, before = story.get("profit"), story.get("profit_before")
+    if profit is None:
+        second = ""
+    elif before is None:
+        second = f"you made a loss of {_whole(-profit)}" if profit < 0 else f"net profit was {_whole(profit)}"
+    elif profit < 0 and before < 0:
+        second = (f"your loss narrowed to {_whole(-profit)}" if profit > before else
+                  f"your loss widened to {_whole(-profit)}" if profit < before else f"your loss stayed at {_whole(-profit)}")
+    elif profit < 0:
+        second = f"you made a loss of {_whole(-profit)}"
+    elif before < 0:
+        second = f"you returned to a profit of {_whole(profit)}"
+    elif before > 0 and profit != before:
+        second = f"net profit {'rose' if profit > before else 'fell'} {_pct(abs(_div(profit - before, before)))} to {_whole(profit)}"
+    else:
+        second = f"net profit was {_whole(profit)}"
+    if revenue is None:
+        text = f"In {period}, {second}." if second else ""
+    else:
+        text = f"{first}, and {second}." if second else f"{first}."
+    return text[:1].upper() + text[1:]
 
 
 def _pl_priority(report: dict[str, Any], idx: _Index, source: str, report_url: str, units: str) -> Priority | None:
@@ -295,7 +359,7 @@ def build_owner_overview(*, report: dict[str, Any] | None, summary: Any | None, 
         scale = (report.get("snapshot") or {}).get("unit_scale")
         units = f"{currency}" + ("" if scale in (None, 1, "1") else f", in units of {scale}")
         with currency_context(currency):
-            metrics, latest, compared = _pl_metrics(report, idx, source)
+            metrics, latest, compared, story = _pl_metrics(report, idx, source)
             priority = _pl_priority(report, idx, source, report_url, units)
             chart = _pl_chart(idx, currency, source, report_url)
         first, last = _date(idx.periods[0]["start_date"]), _date(idx.periods[-1]["end_date"])
@@ -303,7 +367,9 @@ def build_owner_overview(*, report: dict[str, Any] | None, summary: Any | None, 
             pl_span = (first, last)
         period_parts.append(f"Profit and loss: {latest}" + (f", compared with {compared}" if compared else ", no comparison period"))
         extra.update(pl_latest=latest, pl_compared=compared, pl_span=_months(*pl_span) if pl_span else latest,
-                     pl_saved=saved, priority=priority)
+                     pl_saved=saved, priority=priority, pl_story=story, pl_count=len(idx.periods),
+                     pl_unit={"month": "month", "quarter": "quarter", "year": "year"}.get(
+                         str(idx.periods[-1].get("period_type")), "period"))
         kind = "pl"
         if priority is not None:
             steps.append(Step(priority.action, "Start with the " + ("loss" if "loss" in priority.headline else "largest cost")

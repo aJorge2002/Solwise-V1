@@ -132,7 +132,8 @@ def build_map(owner: str, *, store: Any, books: Callable[[], Any], sales_store: 
         head = heads.get(p["id"])
         mine = [t for t in all_tasks if t["plan_id"] == p["id"]]
         progress = round(sum(1 for t in mine if t["status"] == "done") * 100 / len(mine)) if mine else None
-        doing = "Doing" if p["status"] == "active" else "Weighing up"
+        doing = ("Tasks done: outcome to review" if progress == 100 else   # 2026-10-24: never "Weighing up" at 100%
+                 "Doing" if p["status"] == "active" else "Weighing up")
         if head and head["verdict"]["key"] == "empty":
             plan_nodes.append(_node(p["title"], "Not priced yet", f"{doing} · add what it brings in to see the payback",
                                     url_for("work_build", pid=p["id"]), progress=progress))

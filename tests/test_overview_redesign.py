@@ -69,7 +69,7 @@ def test_the_add_reports_dialog_is_on_every_signed_in_page_except_the_first_visi
 def test_the_navigation_is_overview_and_reports_with_one_add_action(env, alice):
     nav = text(alice.get("/financials")).split('aria-label="Main"', 1)[1].split("</nav>", 1)[0]
     labels = re.findall(r'<span class="nav-label">([^<]+)</span>', nav)
-    assert labels == ["Add reports", "Overview", "Reports", "Workspace"]   # 2026-10-20: Workspace beside the analysis
+    assert labels == ["Overview", "Reports", "Assistant"]   # 2026-10-24: three places; adding reports is each page's own action
 
 
 # ---------------------------------------------------------------- upload, just added, partial failure
@@ -142,8 +142,8 @@ def test_a_finding_says_what_changed_why_it_matters_and_what_to_check_with_evide
     add(env, alice, ("pl.csv", DECLINING))
     body = main_of(text(alice.get("/workspace")))
     findings = body.split('id="findings-title"', 1)[1].split('class="ovx-lower', 1)[0]
-    assert "Net revenue fell" in findings and "What changed" in findings and "Why it matters" in findings
-    assert "What to check next" in findings and "Not shown by the numbers" in findings
+    assert "Net revenue fell" in findings and "Why it matters" in findings and "Next step" in findings
+    assert "Not shown by the numbers" not in findings   # 2026-10-24: the caution lives in the evidence panel
     opener = re.search(r'data-dialog-open="(ev-pl-[^"]+)"', findings).group(1)
     drawer = body.split(f'id="{opener}"', 1)[1].split("</dialog>", 1)[0]
     assert "How it is calculated" in drawer and "Where it is in your file" in drawer and "What this does not tell you" in drawer

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {# 2026-10-20: the Workspace map. The business in the middle, its branches around it; work_map.js draws the connecting lines
    (without it the branches are plain cards). Every node links to where its figure or item lives. #}
-{% block title %}Map &middot; Workspace &middot; Solwise{% endblock %}
+{% block title %}Map &middot; Assistant &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='plan_builder.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='work_map.css') }}">{% endblock %}
 
 {% macro branch(b) -%}

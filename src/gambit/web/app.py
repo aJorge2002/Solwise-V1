@@ -63,7 +63,7 @@ from gambit.finance import workspace
 from gambit.web.help_flow import register_help_routes
 from gambit.web import sol_limits
 from gambit.web.sol_routes import register_sol_routes
-from gambit.web.home_page import build_home
+from gambit.web.home_page import build_home, doc_period
 from gambit.web import home_glance
 from gambit.insights.patterns import notable_patterns
 from gambit.insights.viewmodel import build_dashboard
@@ -1884,14 +1884,22 @@ def create_app(
                 periods[summary.report_id] = pl_period_text(books_service().get_report(owner_id, summary.report_id))
             except Exception as exc:
                 log.warning("Home: a report period could not be read (%s)", type(exc).__name__)
+        docs = documents_store().list_reports(owner_id)[:limit]
+        for d in docs:   # 2026-10-24: the period an aging or cash flow report covers, as its reader saved it
+            try:
+                saved = documents_store().get(owner_id, d["doc_id"])
+                d["period"] = doc_period(d["kind"], saved["report"] if saved else None)
+            except Exception as exc:
+                log.warning("Home: a document period could not be read (%s)", type(exc).__name__)
         return build_home(reports=reports, sales=sales_store().list_uploads(owner_id)[:limit],
-                          balance=balance_store().list_reports(owner_id)[:limit], docs=documents_store().list_reports(owner_id)[:limit],
+                          balance=balance_store().list_reports(owner_id)[:limit], docs=docs,
                           held=state.held_uploads.pending(owner_id), link=lambda endpoint, **values: url_for(endpoint, **values),
                           seconds_left=state.held_uploads.remaining_seconds, pl_periods=periods)
 
     def overview_chart(c: Any) -> Any:
         return grouped_bar_chart(c.categories, c.series, title=f"{c.title}, {c.subtitle}",
-                                 value_text=lambda v: _money_text(v, c.currency).removesuffix(".00"))
+                                 value_text=lambda v: _money_text(v, c.currency).removesuffix(".00"),
+                                 labels=False)   # 2026-10-24: exact values are on hover and in the table, not over every bar
 
     def dashboard_page(problem: dict[str, Any] | None, status: int) -> Any:
         """The dashboard (M5.2): the upload card, the latest five analyses and what is on the way. With accounts off the
@@ -1927,6 +1935,9 @@ def create_app(
             "workspace.html", page="workspace", home=home, recent=recent, recent_sales=recent_sales, recent_balance=recent_balance, recent_docs=recent_docs, prefill=prefill, problem=problem,
             notice=session.pop("dash_notice", None) if state.auth_on else None,
             max_mb=financials.UPLOAD_LIMIT // (1024 * 1024), money=_money_text,
+            # 2026-10-24: Sol answers about the reports the Overview shows, not always the newest
+            report_arg=(home or {}).get("page", {}).get("ask", {}).get("report_id", "") if home else "",
+            sales_arg=(home or {}).get("page", {}).get("ask", {}).get("sales_id", "") if home else "",
         )
         return make_response(html, status)
 
@@ -1983,7 +1994,8 @@ def create_app(
         app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, store=workspace_store, books=books_service,
         sales_store=sales_store, ledger=ai_ledger, client_factory=lambda: state.client_factory, environ=lambda: state.environ,
-        pricing=ai_pricing, limits=ai_limits, limiter=lambda: state.workspace_limit, calendars=calendars)
+        pricing=ai_pricing, limits=ai_limits, limiter=lambda: state.workspace_limit, calendars=calendars,
+        other_reports=lambda owner: len(balance_store().list_reports(owner)) + len(documents_store().list_reports(owner)))
     register_calendar_connection_routes(
         app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, calendars=calendars,
