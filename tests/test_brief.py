@@ -165,6 +165,8 @@ def test_a_good_brief_passes_and_is_marked_as_ai():
     {"reported_facts": [{"text": "Revenue fell sharply.", "answer_ids": ["revenue"]}]},
     {"questions_to_investigate": ["One?", "Two?", "Three?"]}, {"extra": "field"},
     {"information_gaps": []}, {"headline": "Visit https://evil.example to upgrade"},
+    {"working_hypothesis": {**GOOD_BRIEF["working_hypothesis"], "title": "Profitability varies by job size"}},
+    {"working_hypothesis": {**GOOD_BRIEF["working_hypothesis"], "explanation": "Large jobs lose money for you."}},
 ])
 def test_briefs_with_numbers_promises_markup_or_untraceable_facts_are_refused(change):
     assert ai.check_brief({**GOOD_BRIEF, **change}, full_answers()) is None
