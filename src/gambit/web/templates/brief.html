@@ -26,7 +26,9 @@
   {% endif %}
   <h1 class="ob-brief-title">{{ brief.headline }}</h1>
   <p class="ob-evidence">Based on {% if example %}a fictional owner's{% else %}your{% endif %} answers, not financial records.</p>
-  {% if notice %}<p class="ob-notice" role="status">{{ notice }}</p>{% endif %}
+  {% if notice %}<div class="ob-notice" role="status">{{ notice }}
+    {% if not example %}<form method="post" action="{{ url_for('onboarding_regenerate') }}" class="ob-retry"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button type="submit" class="ob-link-btn">Try the AI brief again</button></form>{% endif %}
+  </div>{% endif %}
 
   <div class="ob-brief-grid">
     <article class="ob-paper" aria-label="Brief">

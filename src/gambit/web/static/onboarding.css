@@ -143,6 +143,8 @@ body.ob-page { background: var(--ob-bg); color: var(--ob-text); }
 .ob-cta-row .ob-small { margin: 0; }
 .ob-cta-row a:not(.ob-btn), .ob-brief-page .ob-small a { color: var(--ob-primary); }
 .ob-start-over { margin-top: 8px; }
+.ob-retry { display: inline; margin-left: 8px; }
+.ob-retry .ob-link-btn { padding: 0 4px; min-height: 0; color: var(--ob-primary); }
 
 /* ---- opening ---- */
 .ob-hero { max-width: 1120px; margin: 0 auto; padding: clamp(32px, 6vw, 72px) clamp(24px, 4vw, 56px) 48px; text-align: center; }

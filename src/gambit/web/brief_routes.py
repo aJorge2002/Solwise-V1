@@ -267,13 +267,13 @@ def register_brief_routes(app: Flask, *, auth_on: Callable[[], bool], current_us
         except StaleDraft:
             return draft
 
-    def make_brief(draft: Any) -> Any:
+    def make_brief(draft: Any, regenerate: bool = False) -> Any:
         answers = draft.answers
         if q.next_step(answers) is not None:
             return draft
         key = hashlib.sha256(json.dumps({k: v for k, v in answers.items() if k != "_steps"}, sort_keys=True).encode()).hexdigest()
-        if draft.brief and draft.brief_key == key:
-            return draft            # unchanged answers: the same brief, no new call
+        if draft.brief and draft.brief_key == key and (draft.brief.get("source") != "basic" or not regenerate):
+            return draft            # unchanged answers: the same brief, no new call (a template may be retried once on request)
         record("preview_requested", subject(draft))
         made = None
         if (client := ai_client()) is not None and store().reserve_call(draft.token_hash, "brief", BRIEFS_PER_DRAFT, daily_cap()) \
@@ -294,7 +294,7 @@ def register_brief_routes(app: Flask, *, auth_on: Callable[[], bool], current_us
         draft, _ = current()
         if draft is None:
             return redirect(url_for("onboarding_quiz"))
-        make_brief(draft)
+        make_brief(draft, regenerate=True)
         return redirect(url_for("onboarding_brief"))
 
     @app.get("/get-started/brief", endpoint="onboarding_brief")

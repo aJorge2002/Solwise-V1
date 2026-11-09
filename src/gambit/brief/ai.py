@@ -205,12 +205,14 @@ def _check_brief(data: Any, answers: dict[str, Any]) -> tuple[dict[str, Any] | N
         return None, "minutes"
     hyp_ids, act_ids = _ids(hyp.get("answer_ids"), allowed) or [], _ids(action.get("answer_ids"), allowed) or []
     asks, gaps = data.get("questions_to_investigate"), data.get("information_gaps")
-    if not isinstance(asks, list) or len(asks) != 2 or not isinstance(gaps, list) or not 1 <= len(gaps) <= 3:
-        return None, "questions_or_gaps_count"
-    clean_asks = [_clean(a, 100) for a in asks]
-    clean_gaps = [_clean(g, 100) for g in gaps]
-    if None in clean_asks or None in clean_gaps:
-        return None, "questions_or_gaps_text"
+    if not isinstance(asks, list) or not isinstance(gaps, list):
+        return None, "questions_or_gaps_shape"
+    # Exactly two questions and at most three gaps are shown: extra usable items are dropped rather than throwing the
+    # whole brief away; a brief with fewer than two usable questions is refused.
+    clean_asks = [a for a in (_clean(a, 100) for a in asks) if a][:2]
+    clean_gaps = [g for g in (_clean(g, 100) for g in gaps) if g][:3]
+    if len(clean_asks) < 2:
+        return None, "questions_count"
     clean_asks = [a if a.endswith("?") else a.rstrip(".") + "?" for a in clean_asks]  # type: ignore[union-attr]
     prose = " ".join([summary, hyp_text, act_text, *(f["text"] for f in clean_facts), *clean_asks, *clean_gaps])  # type: ignore[list-item]
     if _words(prose) > 240:

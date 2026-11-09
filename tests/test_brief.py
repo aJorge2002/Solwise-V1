@@ -163,8 +163,8 @@ def test_a_good_brief_passes_and_is_marked_as_ai():
     {"headline": "<script>alert(1)</script>"}, {"headline": "Connect QuickBooks for automatic insight"},
     {"first_action": {**GOOD_BRIEF["first_action"], "minutes": 45}},
     {"reported_facts": [{"text": "Revenue fell sharply.", "answer_ids": ["revenue"]}]},
-    {"questions_to_investigate": ["One?", "Two?", "Three?"]}, {"extra": "field"},
-    {"information_gaps": []}, {"headline": "Visit https://evil.example to upgrade"},
+    {"questions_to_investigate": ["Only one?"]}, {"extra": "field"},
+    {"headline": "Visit https://evil.example to upgrade"},
     {"working_hypothesis": {**GOOD_BRIEF["working_hypothesis"], "title": "Profitability varies by job size"}},
     {"working_hypothesis": {**GOOD_BRIEF["working_hypothesis"], "explanation": "Large jobs lose money for you."}},
 ])
@@ -178,6 +178,13 @@ def test_input_key_aliases_are_accepted_and_unknown_citations_dropped():
     brief["questions_to_investigate"] = ["Which jobs need a closer look", "What would make them comparable?"]
     made = ai.check_brief(brief, full_answers())
     assert made["first_action"]["answer_ids"] == ["time_available"] and made["questions_to_investigate"][0].endswith("?")
+
+
+def test_extra_questions_and_gaps_are_trimmed_not_refused():
+    made = ai.check_brief({**GOOD_BRIEF, "questions_to_investigate": ["One?", "Two?", "Three?"],
+                           "information_gaps": ["a", "b", "c", "d"]}, full_answers())
+    assert made["questions_to_investigate"] == ["One?", "Two?"] and len(made["information_gaps"]) == 3
+    assert ai.check_brief({**GOOD_BRIEF, "information_gaps": []}, full_answers())["information_gaps"] == []
 
 
 def test_the_model_sees_the_same_answer_ids_it_must_cite():
@@ -290,6 +297,20 @@ def test_a_failing_model_gives_the_honest_basic_brief(env):
     page = text(client.get("/get-started/brief"))
     assert "AI personalization is temporarily unavailable" in page and "Line up three recent sales or jobs" in page
     assert "Which part is hardest to see clearly?" in text(client.get("/get-started/q/4"))   # default follow-up
+
+
+def test_a_template_brief_can_be_retried_with_the_ai_once(env):
+    env.fake.fail = True
+    client = env.app.test_client()
+    finish(client)
+    assert "AI personalization is temporarily unavailable" in text(client.get("/get-started/brief"))
+    env.fake.fail = False
+    client.post("/get-started/brief", data={"csrf": csrf_of(client)})
+    page = text(client.get("/get-started/brief"))
+    assert "Start with the jobs that leave you less." in page and "temporarily unavailable" not in page
+    calls = len(env.fake.calls)
+    client.post("/get-started/brief", data={"csrf": csrf_of(client)})   # an AI brief is kept: no new call
+    assert len(env.fake.calls) == calls
 
 
 def test_editing_the_goal_replaces_the_follow_up_and_the_old_brief(env):
