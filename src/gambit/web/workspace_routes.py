@@ -35,7 +35,7 @@ from gambit.web.plan_builder import ENDPOINTS as BUILDER_ENDPOINTS, headlines, m
 from gambit.web.sales_flow import upload_currency
 from gambit.workspace import actions, advisor, dates
 from gambit.workspace.markdown import render as render_markdown
-from gambit.workspace.store import IDEA_STATUSES, PLAN_STATUSES, TASK_STATUSES, LimitReached, WorkspaceStore
+from gambit.workspace.store import IDEA_STATUSES, PLAN_STATUSES, TASK_STATUSES, LimitReached, PlanCapReached, WorkspaceStore, cap_message
 
 log = logging.getLogger(__name__)
 _ID = re.compile(r"[A-Za-z0-9_-]{6,40}")
@@ -644,8 +644,8 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
                                     links={"idea_id": request.form.get("idea_id") or None})
         except actions.Invalid as error:
             return error_or_back(error.errors, url_for("work_plans"))
-        except (LimitReached, KeyError):
-            return error_or_back({"plan": "That plan could not be saved."}, url_for("work_plans"))
+        except (LimitReached, KeyError) as error:
+            return error_or_back({"plan": cap_message(error, "That plan could not be saved.")}, url_for("work_plans"))
         return redirect(url_for("work_plan", pid=saved.items[0]["id"]))
 
     @app.post("/work/plans/<pid>/edit", endpoint="work_plan_edit")
@@ -666,7 +666,12 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
                 fields = actions.plan_fields({**plan, **request.form.to_dict()})
         except actions.Invalid as error:
             return error_or_back(error.errors, url_for("work_plan", pid=pid))
-        store().update_plan(owner, pid, **fields)
+        try:
+            store().update_plan(owner, pid, **fields)
+        except PlanCapReached as error:
+            if wants_json():
+                return no_store(jsonify({"ok": False, "error": cap_message(error, "")})), 409
+            return error_or_back({"status": cap_message(error, "")}, url_for("work_plan", pid=pid))
         if wants_json():   # the Plans board moves a card without a page load
             return no_store(jsonify({"ok": True, "status": fields.get("status", plan["status"])}))
         flash("Plan saved.")

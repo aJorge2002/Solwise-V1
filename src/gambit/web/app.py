@@ -121,6 +121,9 @@ from gambit.integrations.http import default_opener as calendar_default_opener
 from gambit.integrations.service import Calendars
 from gambit.integrations.store import IntegrationsStore
 from gambit.web.calendar_connections import ENDPOINTS as CALENDAR_ENDPOINTS, register_calendar_connection_routes
+from gambit.billing.gateway import config_from_env as stripe_config_from_env
+from gambit.billing.store import BillingStore
+from gambit.web.billing_routes import ENDPOINTS as BILLING_ENDPOINTS, Billing, MeteredLedger, register_billing_routes
 
 PRIVATE_ENDPOINTS = frozenset({
     "workspace", "explore", "discover", "businesses", "research_run", "research_view",
@@ -135,6 +138,7 @@ PRIVATE_ENDPOINTS = frozenset({
     "business_diagnosis", "sol_panel", "sol_ask", "sol_consent", "sol_clear", "upload_summary_dismiss",
     *WORKSPACE_ENDPOINTS,   # 2026-10-20: the Workspace (chat, plans, calendar), all private and owner-scoped
     *CALENDAR_ENDPOINTS,    # 2026-10-20: connected calendars (Google Calendar, Calendly)
+    *BILLING_ENDPOINTS,     # 2026-11-08: billing, checkout return and access codes (signed in, never behind the paywall)
 })
 # 2026-10-20 (owner): with the beta access code on, these need an account that has entered the code (or is older than the gate).
 ACCESS_GATED_ENDPOINTS = PRIVATE_ENDPOINTS | {"deep_research_home", "deep_research_start", "deep_research_report"}
@@ -242,6 +246,8 @@ class _State:
         self.access_code: str = ""
         self.access_store: Any = None  # access.AccessStore when the gate is on, else None
         self.access_throttle: Any = None
+        # Paywall (2026-11-08): on in production with accounts on (or with GAMBIT_PAYWALL=1); None leaves the app free.
+        self.billing: Any = None
         # Deep Research: owner-scoped reports beside the database; one run at a time.
         self.deep_research_dir: Any = None
         self.deep_research_lock = threading.Lock()
@@ -298,6 +304,8 @@ def create_app(
     upload_limit: UploadRateLimit | None = None,
     production: bool = False,
     calendar_opener: Any = None,
+    billing_db_path: str | None = None,
+    stripe_gateway_factory: Any = None,
 ) -> Flask:
     """Build the app. ``fetch`` and ``clock`` can be replaced in tests; paths default to the
     per-user app-data folder (never OneDrive), with demo data in its own file beside it.
@@ -375,6 +383,16 @@ def create_app(
         if not state.access_code:
             log.warning("%s is not set: new accounts cannot enter a code and can only join the waitlist.",
                         access.CODE_ENV_VAR)
+    # Paywall (2026-11-08): with accounts on, production always charges (GAMBIT_PAYWALL=1 turns it on locally). Missing
+    # Stripe settings close checkout only; paid routes stay locked, so turning sales off never opens them.
+    paywall_wanted = str(deploy_env.get("GAMBIT_PAYWALL", "") or "").strip().lower() in ("1", "true", "yes", "on")
+    if state.auth_config is not None and (production or paywall_wanted):
+        billing_store = BillingStore(billing_db_path or deploy_env.get("GAMBIT_BILLING_DB_PATH") or live_path.with_name("billing.db"))
+        billing_store.fixed_time("paywall_started_at")
+        stripe_config, stripe_missing = stripe_config_from_env(deploy_env, state.public_url)
+        if stripe_missing:
+            log.warning("Checkout is closed until these settings are present: %s", ", ".join(stripe_missing))
+        state.billing = Billing(billing_store, stripe_config, stripe_missing, gateway_factory=stripe_gateway_factory)
     # The client factory builds a stateless AuthClient from the config; tests inject a fake.
     state.auth_client_factory = auth_client_factory or (lambda cfg: auth_client.AuthClient(cfg))
 
@@ -487,9 +505,23 @@ def create_app(
             g.user = user
             if user is None:
                 return redirect(url_for("login", next=back))
+        if user is not None and state.billing is not None:
+            if not state.billing.entitlement_for(user.id).active:
+                state.billing.beta_grace(user.id, state.access_store is not None and let_in(user))
+            blocked = state.billing.gate(user, request.endpoint, back)
+            return None if blocked is None else _no_store(make_response(blocked))
         if user is not None and not let_in(user):
             return _no_store(make_response(redirect(url_for("access_page", next=back))))
         return None
+
+    @app.teardown_request
+    def billing_usage(_error: BaseException | None) -> None:
+        """Count the analysis or AI reply this request completed; release any hold it did not use."""
+        if state.billing is not None and request.endpoint is not None:
+            try:
+                state.billing.finish_request()
+            except Exception as error:  # noqa: BLE001 - a counting failure must not turn a finished page into an error
+                log.error("Usage could not be recorded (%s)", type(error).__name__)
 
     def let_in(user: Any) -> bool:
         """Whether this account may see private pages: always without the gate; with it, once the code was entered, or
@@ -525,7 +557,10 @@ def create_app(
             "style-src 'self' 'unsafe-inline'",   # style attributes only; no stylesheet comes from elsewhere
             "img-src 'self' data:", "font-src 'self'",
             "connect-src 'self' https://cloudflareinsights.com",
-            "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+            # 2026-11-08: a plan button posts here and is redirected to Stripe's hosted checkout or billing portal; browsers
+            # apply form-action to that redirect, so exactly those two Stripe pages are allowed as well.
+            "object-src 'none'", "base-uri 'self'", "form-action 'self' https://checkout.stripe.com https://billing.stripe.com",
+            "frame-ancestors 'none'",
         )))
         headers.setdefault("X-Frame-Options", "DENY")
         headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -1374,7 +1409,15 @@ def create_app(
         # 2026-10-20: the Add reports panel warns that a new upload replaces a file still waiting for an answer (held_uploads)
         waiting = len(state.held_uploads.pending(stored.user_id)) if user is not None else 0
         # Signed-in visitors see the info pages (files, about, privacy) inside the app, with the sidebar and a way home.
-        return {"auth_on": state.auth_on, "access_gate": state.access_store is not None, "nav_user": user, "csrf_token": _ensure_csrf() if user is not None else session.get("csrf", ""),
+        billing_nav = None
+        if user is not None and state.billing is not None:  # the plan chip and the "no access" / "test access" notes
+            try:
+                billing_nav = state.billing.entitlement_for(stored.user_id)
+            except Exception as error:  # noqa: BLE001 - a page still draws; the gate itself fails closed
+                log.error("Billing state could not be read for the page (%s)", type(error).__name__)
+        return {"auth_on": state.auth_on, "access_gate": state.access_store is not None, "nav_user": user,
+                "billing_nav": billing_nav, "paywall_on": state.billing is not None,
+                "sales_open": state.billing is not None and state.billing.sales_open, "csrf_token": _ensure_csrf() if user is not None else session.get("csrf", ""),
                 "layout_template": "base.html" if user is not None else "_public_base.html", "add_waiting": waiting,
                 "last_business_name": (lambda: last_business_name(stored.user_id)) if user is not None else (lambda: "")}
 
@@ -1437,6 +1480,9 @@ def create_app(
         if not state.auth_on:
             return _auth_disabled_page()
         _ensure_csrf()
+        wanted = auth_security.safe_redirect(request.args.get("next"), default="")
+        if wanted:  # 2026-11-08: a plan or setup chosen before the account existed comes back after the first sign-in
+            session["after_signup"] = wanted
         return _no_store(make_response(render_template("signup.html", page="account", error=None, email="")))
 
     @app.post("/signup")
@@ -1461,6 +1507,8 @@ def create_app(
             return again(error.message if error.code in ("invalid_input", "rate_limited") else
                          "We could not create the account. If you already have one, try signing in.",
                          503 if error.retryable else 400)
+        if state.billing is not None and result.user is not None:  # 2026-11-08 funnel: an opaque account id only
+            state.billing.store.record("signup_completed", result.user.id)
         if not result.needs_confirmation:  # Supabase's "Confirm email" is off: the account is ready now
             session["login_notice"] = "Your account is ready. Sign in."
             return redirect(url_for("login"))
@@ -1570,7 +1618,7 @@ def create_app(
         if not state.auth_on:
             return _auth_disabled_page()
         _ensure_csrf()
-        nxt = auth_security.safe_redirect(request.args.get("next"), default="/workspace")
+        nxt = auth_security.safe_redirect(request.args.get("next") or session.get("after_signup"), default="/workspace")
         return _no_store(make_response(render_template("login.html", page="account", error=None, email="", next=nxt,
                                                        notice=session.pop("login_notice", None))))
 
@@ -1609,16 +1657,22 @@ def create_app(
         except sqlite3.Error as error:
             log.error("The sessions store could not save a sign-in (%s)", type(error).__name__)
             return again("Sign-in is not available right now. Try again shortly.", 503)
+        setup = session.get("setup")  # 2026-11-08: the setup answers given before sign-in (low-sensitivity, never access)
         session.clear()
         session["sid"] = sid
         session["csrf"] = auth_security.new_csrf_token()
+        if setup:
+            session["setup"] = setup
         session.permanent = True  # the cookie lasts as long as the session may (PERMANENT_SESSION_LIFETIME)
         return _no_store(make_response(redirect(nxt)))
 
     # ---------------------------------------------------------------- 2026-10-20: the beta access code
 
     def _access_user(next_path: str) -> tuple[Any, Any]:
-        """(user, None) for a signed-in account while the gate is on; otherwise (None, response)."""
+        """(user, None) for a signed-in account while the gate is on; otherwise (None, response). With the paywall on the
+        shared beta code is retired: these pages lead to plan choice (where a personal test code can be entered)."""
+        if state.billing is not None:
+            return None, redirect(url_for("plans"))
         if state.access_store is None:
             return None, _auth_disabled_page()
         user = current_user()
@@ -1816,7 +1870,7 @@ def create_app(
     def ai_ledger() -> AiLedger:
         with lazy_lock:
             if "ledger" not in lazy:
-                lazy["ledger"] = AiLedger(ai_db_path)
+                lazy["ledger"] = MeteredLedger(ai_db_path, billing=state.billing) if state.billing is not None else AiLedger(ai_db_path)
             return lazy["ledger"]
 
     def calendars() -> Calendars | None:
@@ -1839,6 +1893,9 @@ def create_app(
         with lazy_lock:
             if "workspace" not in lazy:
                 lazy["workspace"] = WorkspaceStore()  # 2026-10-20: workspace.db (GAMBIT_WORKSPACE_DB_PATH)
+                if state.billing is not None:  # 2026-11-08: each plan allows a number of unarchived saved plans
+                    lazy["workspace"].plan_cap = state.billing.plan_cap
+                    lazy["workspace"].plan_saved = lambda owner: state.billing.store.record("first_plan_saved", owner)
             return lazy["workspace"]
 
     def chat_store() -> ChatStore:
@@ -1960,7 +2017,8 @@ def create_app(
                              environ=lambda: state.environ, pricing=ai_pricing, limits=ai_limits, ensure_csrf=_ensure_csrf,
                              balance=balance_flow_obj),
         dashboard_page=dashboard_page, home_for=home_for, sources_store=sources_store,
-        extra_owner_deletes=lambda: [lambda owner: workspace_store().delete_owner(owner)]
+        extra_owner_deletes=lambda: [lambda owner: workspace_store().delete_owner(owner),
+                                     *([state.billing.store.forget_user] if state.billing is not None else [])]
         + ([lambda owner: calendars().delete_owner(owner)] if integrations.key else []),
     )
 
@@ -1996,6 +2054,10 @@ def create_app(
         sales_store=sales_store, ledger=ai_ledger, client_factory=lambda: state.client_factory, environ=lambda: state.environ,
         pricing=ai_pricing, limits=ai_limits, limiter=lambda: state.workspace_limit, calendars=calendars,
         other_reports=lambda owner: len(balance_store().list_reports(owner)) + len(documents_store().list_reports(owner)))
+    register_billing_routes(
+        app, billing=state.billing, current_user=current_user, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
+        same_origin=_require_same_origin, no_store=_no_store, auth_on=lambda: state.auth_on,
+        throttle=auth_security.LoginThrottle(max_attempts=5, window_seconds=3600))
     register_calendar_connection_routes(
         app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, calendars=calendars,

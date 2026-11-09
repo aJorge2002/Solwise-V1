@@ -24,6 +24,7 @@
       <div class="pub-menu" id="pub-menu">
         <nav class="pub-links" aria-label="Main">
           <a href="{{ url_for('home') }}#how">How it works</a>
+          <a href="{{ url_for('plans') }}"{% if page == 'plans' %} aria-current="page"{% endif %}>Pricing</a>
         </nav>
         <div class="pub-actions">
           <div class="theme-switch" role="group" aria-label="Theme">
@@ -33,7 +34,7 @@
           </div>
           {% if auth_on and not nav_user %}<a class="pub-signin" href="{{ url_for('login') }}"{% if page == 'account' %} aria-current="page"{% endif %}>Sign in</a>
           {% elif not access_locked %}<a class="pub-signin" href="{{ url_for('workspace') }}">{{ 'Workspace' if nav_user else 'Open workspace' }}</a>{% endif %}
-          {% if page != 'account' %}<a class="btn btn-small pub-cta" href="{{ url_for('workspace') }}">Upload your statement</a>{% endif %}
+          {% if page != 'account' %}{% if paywall_on and not nav_user %}<a class="btn btn-small pub-cta" href="{{ url_for('onboarding_quiz') }}">Get started</a>{% else %}<a class="btn btn-small pub-cta" href="{{ url_for('workspace') }}">Upload your statement</a>{% endif %}{% endif %}
         </div>
       </div>
     </div>
@@ -58,6 +59,7 @@
       <nav class="pub-foot-links" aria-label="Footer">
         <h2 class="foot-h">Product</h2>
         <a href="{{ url_for('home') }}#how">How it works</a>
+        <a href="{{ url_for('plans') }}">Pricing</a>
         <a href="{{ url_for('about') }}">Data &amp; attribution</a>
         <a href="{{ url_for('privacy') }}">Privacy</a>
         <a href="{{ url_for('terms') }}">Terms</a>

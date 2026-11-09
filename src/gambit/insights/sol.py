@@ -66,6 +66,7 @@ MESSAGES = {
     "too_long": f"That's a bit long for me. Could you shorten it to {MAX_QUESTION_CHARS} characters or fewer?",
     "too_large": "That needs more of your figures than I can read at once. Could you ask about one month or one area?",
     "limit": "Sol has used today's AI allowance for Solwise's testing. The Help page can still answer a lot.",
+    "plan_limit": "You have used this billing period's AI replies on your plan. They renew on your next billing date (shown in Billing), and nothing was charged.",
     "busy": "Sol is busy right now. Nothing was charged and your question is still in the box. Try again in a minute.",
     "rejected": "I couldn't support the AI's wording from your figures, so here is only what Solwise calculated and checked, with where each figure comes from.",
     "failed": "Sol could not answer this time and nothing was changed. Try again in a minute.",
@@ -231,8 +232,9 @@ def ask(
         try:
             reservation = ledger.reserve(owner_id, provider=PROVIDER, model=model_id, purpose=PURPOSE_FIRST if number == 1 else PURPOSE_STEP,
                                          max_cost_micro=worst, limits=limits, credits=0)
-        except BudgetExceeded:
-            return SolReply("limit", MESSAGES["limit"], reserved=reserved_any, calls=calls)
+        except BudgetExceeded as exceeded:
+            key = "plan_limit" if exceeded.scope.startswith("plan_") else "limit"
+            return SolReply("limit", MESSAGES[key], reserved=reserved_any, calls=calls)
         reserved_any = True
         calls += 1
         try:

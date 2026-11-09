@@ -912,3 +912,6 @@ input[aria-invalid="true"] { border-color: var(--danger-ink); }
 /* M5.2: a small "Soon" tag beside a sidebar item whose feature is on the way */
 .nav-tag { margin-left: auto; padding: 1px var(--s2); border-radius: var(--r-pill); border: 1px solid var(--border); font-size: 0.75rem; line-height: 1.4; color: inherit; opacity: 0.8; }
 [data-sidebar="collapsed"] .nav-tag { display: none; }
+
+/* 2026-11-08: the "Test" chip beside Billing in the sidebar */
+.nav-test { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--warn-soft); color: var(--warn-ink); font-size: 0.7rem; font-weight: 650; }

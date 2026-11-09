@@ -1,0 +1,43 @@
+{% extends "_public_base.html" %}
+{# 2026-11-08 setup questionnaire: four questions, one per screen. Every answer is a plain link carrying the answers so far
+   in the address, so it works without JavaScript and Back/refresh keep progress (web/billing_routes.py). #}
+{% block title %}Question {{ step }} of {{ total }}: {{ question }} &middot; Solwise{% endblock %}
+{% block body_class %} pub-focus{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='billing.css') }}">{% endblock %}
+
+{% block header %}
+<header class="focus-bar">
+  <div class="wrap-pub focus-bar-inner">
+    <a class="brand" href="{{ url_for('home') }}" aria-label="Solwise home">solwise<span class="dot">.</span></a>
+    <a class="ask-link" href="{{ url_for('plans') }}">Pricing</a>
+  </div>
+</header>
+{% endblock %}
+
+{% block content %}
+<section class="ask" aria-labelledby="ask-title">
+  <div class="ask-inner">
+    <div class="bq-progress" role="progressbar" aria-valuemin="1" aria-valuemax="{{ total }}" aria-valuenow="{{ step }}" aria-label="Question {{ step }} of {{ total }}">
+      <span class="bq-progress-bar" style="width: {{ (step / total * 100) | round | int }}%"></span>
+    </div>
+    <p class="ask-progress">Question {{ step }} of {{ total }} &middot; about a minute in all</p>
+    {% if said %}<p class="ask-said"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span class="sr-only">Your answers so far: </span>{{ said | join(' · ') }}</p>{% endif %}
+    <h1 id="ask-title" class="ask-title">{{ question }}</h1>
+    <ul class="answers">
+      {% for c in choices %}
+      <li><a class="answer" href="{{ c.href }}">
+        <span class="answer-text"><span class="answer-label">{{ c.label }}</span>{% if c.hint %}<span class="answer-hint">{{ c.hint }}</span>{% endif %}</span>
+        <svg class="icon answer-go" aria-hidden="true"><use href="#i-arrow"/></svg>
+      </a></li>
+      {% endfor %}
+    </ul>
+    <div class="ask-foot">
+      <a class="ask-link ask-back" href="{{ back }}"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Back</a>
+      <span class="bq-skip">Skip to <a class="ask-link" href="{{ url_for('apple_demo') }}">a real example</a> or <a class="ask-link" href="{{ url_for('plans') }}">pricing</a></span>
+    </div>
+    <p class="bq-fine">No files or sign-in needed for these questions. Plans start at $9.99 a month.</p>
+  </div>
+</section>
+{% endblock %}
+
+{% block footer %}{% endblock %}

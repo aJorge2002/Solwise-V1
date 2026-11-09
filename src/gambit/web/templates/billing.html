@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{# 2026-11-08: plan, allowance left, next reset, and the way to Stripe's billing portal (card, invoices, cancel). #}
+{% block title %}Billing &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='billing.css') }}">{% endblock %}
+
+{% macro meter(title, u, unit) %}
+<div class="bb-meter card">
+  <p class="bb-meter-title">{{ title }}</p>
+  <p class="bb-meter-num"><strong>{{ u.remaining }}</strong> of {{ u.limit }} left</p>
+  <div class="bb-bar" role="meter" aria-valuemin="0" aria-valuemax="{{ u.limit }}" aria-valuenow="{{ u.remaining }}" aria-label="{{ title }} left">
+    <span style="width: {{ ((u.remaining / u.limit * 100) if u.limit else 0) | round | int }}%"></span>
+  </div>
+  <p class="bb-meter-note">{{ u.used }} {{ unit }} used</p>
+</div>
+{% endmacro %}
+
+{% block content %}
+{% set ent = view.ent %}
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Account</p>
+    <h1>Billing</h1>
+  </div>
+</section>
+<div class="wrap bb">
+  {% if notice %}<div class="alert alert-info" role="status"><div>{{ notice }}</div></div>{% endif %}
+
+  {% if ent.kind == 'paid' %}
+  <section class="card bb-plan" aria-labelledby="bb-plan-title">
+    <h2 id="bb-plan-title" class="bb-plan-name">{{ ent.plan.name }} <span class="bb-price">{{ ent.plan.price_label }} / month</span></h2>
+    {% if ent.status == 'past_due' %}<p class="bb-warn">Your latest payment did not go through.</p>{% endif %}
+    {% if ent.cancel_at_period_end %}
+    <p>Your subscription is canceled and ends on <strong>{{ view.resets }}</strong>. Until then everything keeps working.</p>
+    {% else %}
+    <p>Renews on <strong>{{ view.resets }}</strong>. Your allowances reset then.</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('billing_portal') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button class="btn btn-secondary" type="submit">Manage billing</button>
+    </form>
+    <p class="bb-fine">Opens Stripe's secure page to change your card, see invoices or cancel.</p>
+  </section>
+  {% elif ent.kind == 'tester' %}
+  <section class="card bb-plan" aria-labelledby="bb-plan-title">
+    <h2 id="bb-plan-title" class="bb-plan-name">Test access <span class="bq-tag">Test</span></h2>
+    <p>{{ ent.plan.name }} allowances until <strong>{{ view.resets }}</strong>{% if ent.grant_source == 'beta' %}, as thanks for testing Solwise during the beta{% endif %}. This is not a paid subscription and nothing will be charged.</p>
+    <p><a class="btn" href="{{ url_for('plans') }}">Choose a plan</a></p>
+  </section>
+  {% else %}
+  <section class="card bb-plan" aria-labelledby="bb-plan-title">
+    <h2 id="bb-plan-title" class="bb-plan-name">No active plan</h2>
+    {% if ent.reason == 'payment_recovery' %}
+    <p class="bb-warn">Your last payment did not go through, so new reports and AI answers are paused. Your saved work is still here.</p>
+    <form method="post" action="{{ url_for('billing_portal') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button class="btn" type="submit">Update payment method</button>
+    </form>
+    {% else %}
+    <p>Choose a plan to add reports, ask the assistant and keep plans moving.{% if ent.ever %} Everything you saved before stays readable and downloadable.{% endif %}</p>
+    <p><a class="btn" href="{{ url_for('plans') }}">See plans</a></p>
+    {% if view.has_customer %}
+    <form method="post" action="{{ url_for('billing_portal') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button class="btn btn-secondary btn-small" type="submit">Past invoices</button>
+    </form>
+    {% endif %}
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if ent.active %}
+  <section aria-labelledby="bb-use-title">
+    <h2 id="bb-use-title" class="block-title">{% if ent.kind == 'tester' %}This test period{% else %}This billing period{% endif %}</h2>
+    <div class="bb-meters">
+      {{ meter("Analyses", view.analysis, "completed") }}
+      {{ meter("AI replies", view.reply, "answered") }}
+      <div class="bb-meter card">
+        <p class="bb-meter-title">Active plans</p>
+        <p class="bb-meter-num"><strong>{{ ent.plan.active_plans }}</strong> at a time</p>
+        <p class="bb-meter-note">Archive a plan to make room; archived plans stay readable.</p>
+      </div>
+    </div>
+    <p class="bb-fine">{% if ent.kind == 'tester' %}Test allowances cover the whole test period and end on {{ view.resets }}.{% else %}Next reset: {{ view.resets }}.{% endif %} When an allowance runs out, everything you saved stays open; nothing is charged automatically.</p>
+    <p><a class="btn btn-secondary" href="{{ next_url }}">{{ next_label }}</a></p>
+  </section>
+  {% endif %}
+
+  <section aria-labelledby="bb-rules-title">
+    <h2 id="bb-rules-title" class="block-title">How usage is counted</h2>
+    <ul class="bp-list">{% for r in rules %}<li>{{ r }}</li>{% endfor %}</ul>
+  </section>
+</div>
+{% endblock %}

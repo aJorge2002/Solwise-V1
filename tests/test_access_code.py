@@ -298,14 +298,15 @@ def test_without_an_access_code_setting_signing_in_works_as_before(tmp_path):
     assert client.get("/access").status_code == 404
 
 
-def test_in_production_the_gate_is_on_even_without_a_code_and_no_code_opens_it(tmp_path):
-    app, holder = build(tmp_path, environ=AUTH_ENV, production=True)
+def test_in_production_the_paywall_replaces_the_gate_and_no_shared_code_opens_it(tmp_path):
+    """2026-11-08: production always charges. A new account goes to plan choice, and the old shared beta code (or none)
+    opens nothing: /access only leads back to pricing."""
+    app, holder = build(tmp_path, environ={**AUTH_ENV, "GAMBIT_ACCESS_CODE": CODE}, production=True)
     client, fake = sign_in(app, holder)
-    assert client.get("/workspace").headers["Location"].startswith("/access")
-    assert enter(client, "").status_code == 400
-    assert enter(client, CODE).status_code == 400
-    client.post("/access/waitlist", data={"csrf": csrf(client, "/access")})
-    assert fake.waitlisted == [("new@example.com", "signup", "id-new@example.com")]
+    assert client.get("/workspace").headers["Location"].startswith("/pricing")
+    assert client.get("/access").headers["Location"].endswith("/pricing")
+    assert client.post("/access", data={"code": CODE}).headers["Location"].endswith("/pricing")
+    assert client.get("/workspace").headers["Location"].startswith("/pricing")
 
 
 def test_signup_says_a_code_is_needed(tmp_path):

@@ -70,6 +70,7 @@ from gambit.crm_import.detect import DOC_KINDS, crm_kind
 from gambit.web import pdf_flow, review_flow
 from gambit.insights.upload_help import fact_sheet
 from gambit.web.file_kind import TRANSACTION_LIST_MESSAGE, is_balance_sheet, is_transaction_list, looks_like
+from gambit.web.billing_routes import analysis_saved
 
 log = logging.getLogger(__name__)
 
@@ -1166,6 +1167,8 @@ def register_financial_routes(
                 "This file could not be analyzed. Fix the problems marked Must fix: change how a line was read below, "
                 "or correct the file and upload it again. Nothing was saved."))
         held().discard(g.user.id, record.upload_id)
+        if not outcome.duplicate:
+            analysis_saved()  # 2026-11-08: a new report (one analysis on the owner's plan); the same file again is not
         if outcome.duplicate:
             set_notice(outcome.report_id, "info", "You have already analyzed this exact file, so the saved report is shown.")
         if request.form.get("ai_consent") == "1":

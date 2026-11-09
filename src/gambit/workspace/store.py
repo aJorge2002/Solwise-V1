@@ -174,6 +174,23 @@ class LimitReached(Exception):
     """An owner has as many of these items as Solwise keeps. Nothing was saved."""
 
 
+def cap_message(error: BaseException, fallback: str) -> str:
+    """The owner-facing words for a refused plan: the plan cap explained, or ``fallback``."""
+    if isinstance(error, PlanCapReached):
+        noun = "plan" if error.cap == 1 else "plans"
+        return (f"Your subscription keeps {error.cap} active {noun} at a time. Archive one (it stays readable), "
+                "or choose a larger plan in Billing.")
+    return fallback
+
+
+class PlanCapReached(LimitReached):
+    """2026-11-08: the owner's plan allows this many unarchived saved plans at once. Nothing was saved."""
+
+    def __init__(self, cap: int):
+        super().__init__("plans")
+        self.cap = cap
+
+
 def _owner(owner_id: object) -> str:
     if not isinstance(owner_id, str) or not owner_id.strip():
         raise ValueError("An owner id is required.")
@@ -208,6 +225,9 @@ class WorkspaceStore:
         chosen = path or os.environ.get(DB_PATH_ENV_VAR)
         self.path = resolve_db_path(chosen) if chosen else resolve_db_path(default_db_path().with_name(DB_FILENAME))
         self._clock = clock
+        # 2026-11-08: set by the app when the paywall is on: owner id -> most unarchived plans allowed (None: no cap)
+        self.plan_cap: Callable[[str], int | None] | None = None
+        self.plan_saved: Callable[[str], Any] | None = None  # told after a new plan is saved (the launch funnel)
         with closing(self._open()) as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -430,6 +450,8 @@ class WorkspaceStore:
             try:
                 if conn.execute(f"SELECT COUNT(*) FROM {table} WHERE owner_id = ?", (owner,)).fetchone()[0] >= MAX_ITEMS:
                     raise LimitReached(table)
+                if table == "plans":
+                    self._check_plan_cap(conn, owner, fields.get("status", "draft"))
                 values = self._links(conn, owner, dict(fields))
                 values = {k: (json.dumps(v, ensure_ascii=False) if k in _JSON else (int(v) if k == "all_day" else v))
                           for k, v in values.items()}
@@ -538,7 +560,10 @@ class WorkspaceStore:
 
     # plans
     def create_plan(self, owner_id: str, request_key: str | None = None, **fields: Any) -> tuple[dict[str, Any], bool]:
-        return self._create("plans", owner_id, fields, request_key)
+        item, created = self._create("plans", owner_id, fields, request_key)
+        if created and self.plan_saved is not None:
+            self.plan_saved(owner_id)
+        return item, created
 
     def plan(self, owner_id: str, plan_id: str) -> dict[str, Any] | None:
         return self._get("plans", owner_id, plan_id)
@@ -552,7 +577,25 @@ class WorkspaceStore:
                 (owner, *wanted)).fetchall()]
 
     def update_plan(self, owner_id: str, plan_id: str, **changes: Any) -> dict[str, Any] | None:
+        if self.plan_cap is not None and changes.get("status") not in (None, "archived"):
+            current = self.plan(owner_id, plan_id)
+            if current is not None and current.get("status") == "archived":   # bringing an archived plan back
+                with closing(self._open()) as conn:
+                    self._check_plan_cap(conn, _owner(owner_id), changes["status"])
         return self._update("plans", owner_id, plan_id, changes)
+
+    def open_plans(self, owner_id: str) -> int:
+        with closing(self._open()) as conn:
+            return conn.execute("SELECT COUNT(*) FROM plans WHERE owner_id = ? AND status != 'archived'",
+                                (_owner(owner_id),)).fetchone()[0]
+
+    def _check_plan_cap(self, conn: sqlite3.Connection, owner: str, status: object) -> None:
+        if self.plan_cap is None or status == "archived":
+            return
+        cap = self.plan_cap(owner)
+        if cap is not None and conn.execute("SELECT COUNT(*) FROM plans WHERE owner_id = ? AND status != 'archived'",
+                                            (owner,)).fetchone()[0] >= cap:
+            raise PlanCapReached(cap)
 
     def delete_plan(self, owner_id: str, plan_id: str) -> bool:
         found = self._delete("plans", owner_id, plan_id, (("tasks", "plan_id"), ("events", "plan_id")))

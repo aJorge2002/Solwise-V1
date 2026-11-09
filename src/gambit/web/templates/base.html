@@ -49,7 +49,8 @@
       <div class="side-foot">
         <nav class="nav nav-account" aria-label="Help and account">
           <a href="{{ url_for('help_page') }}"{% if page in ('help', 'files', 'about') %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-question"/></svg><span class="nav-label">Help</span></a>
-          {% if not auth_on %}{% elif nav_user %}<a href="{{ url_for('account') }}"{% if page == 'account' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-user"/></svg><span class="nav-label">Account</span></a>
+          {% if paywall_on and nav_user %}<a href="{{ url_for('billing_home') }}"{% if request.endpoint == 'billing_home' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-calc"/></svg><span class="nav-label">Billing{% if billing_nav and billing_nav.kind == 'tester' %} <span class="nav-test">Test</span>{% endif %}</span></a>{% endif %}
+          {% if not auth_on %}{% elif nav_user %}<a href="{{ url_for('account') }}"{% if page == 'account' and request.endpoint not in ('billing_home', 'billing_return') %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-user"/></svg><span class="nav-label">Account</span></a>
           {% else %}<a href="{{ url_for('login') }}"{% if page == 'account' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-login"/></svg><span class="nav-label">Log in</span></a>{% endif %}
         </nav>
         <div class="theme-switch" role="group" aria-label="Theme">
@@ -79,6 +80,11 @@
       </div>
       {% endif %}
 
+      {% if billing_nav and not billing_nav.active and request.endpoint not in ('billing_home', 'billing_return', 'plans') %}
+      <div class="demo-banner billing-banner" role="note">
+        <div class="wrap">{% if billing_nav.reason == 'payment_recovery' %}<strong>Payment needed.</strong> Your last payment did not go through, so new reports and AI answers are paused. <a href="{{ url_for('billing_home') }}">Update payment method</a>{% else %}<strong>No active plan.</strong> Your saved work is here to read and download. To add reports or ask the assistant, <a href="{{ url_for('plans') }}">choose a plan</a>.{% endif %}</div>
+      </div>
+      {% endif %}
       <main id="main">{% block content %}{% endblock %}</main>
 
       <footer class="site-footer">

@@ -1,0 +1,103 @@
+{% extends layout_template %}
+{# 2026-11-08 pricing: three monthly plans from gambit/billing/plans.py (the one source of truth). Checkout is Stripe-hosted;
+   the buttons post a plan id only, and the server maps it to the configured Price. #}
+{% block title %}Pricing &middot; Solwise{% endblock %}
+{% block description %}Three monthly plans: $9.99, $14.99 and $29.99. Every plan includes analysis, clear answers and a next step.{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='billing.css') }}"><script src="{{ url_for('static', filename='billing.js') }}" defer></script>{% endblock %}
+
+{% macro hidden_answers() %}{% for k, v in answers.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endmacro %}
+
+{% block content %}
+{% set ent = view.ent if view else none %}
+<section class="bp">
+  <div class="bp-inner">
+    <header class="bp-head">
+      <h1>Choose how you want to run your business.</h1>
+      <p class="bp-sub">Every plan includes analysis, clear answers, and a next step.</p>
+    </header>
+
+    {% if reason == 'plan_required' %}<div class="alert alert-info" role="status"><div>Choose a plan to add reports and ask the assistant. Anything you saved before stays yours to read and download.</div></div>{% endif %}
+    {% if reason == 'payment_recovery' %}<div class="alert alert-warn" role="status"><div>Your last payment did not go through. <a href="{{ url_for('billing_home') }}">Update your payment method in Billing</a> to keep going.</div></div>{% endif %}
+    {% if notice %}<div class="alert alert-info" role="status"><div>{{ notice }}</div></div>{% endif %}
+    {% if paywall and not sales_open %}<div class="alert alert-info" role="status"><div>Online checkout opens shortly. Testers with an access code can start now below.</div></div>{% endif %}
+    {% if ent and ent.kind == 'paid' %}<div class="alert alert-success" role="status"><div>You are on <strong>{{ ent.plan.name }}</strong>. <a href="{{ url_for('billing_home') }}">See usage or manage billing</a>.</div></div>{% endif %}
+    {% if ent and ent.kind == 'tester' %}<div class="alert alert-info" role="status"><div>You have <strong>test access</strong> ({{ ent.plan.name }} allowances) until {{ view.resets }}. Choosing a plan replaces it with a real subscription.</div></div>{% endif %}
+
+    <ul class="bp-cards" role="list">
+      {% for p in plans %}
+      {% set is_rec = p.id == recommended %}
+      {% set is_chosen = chosen and chosen.id == p.id %}
+      <li class="bp-card{% if is_rec %} bp-card-rec{% endif %}{% if is_chosen %} bp-card-chosen{% endif %}" aria-labelledby="plan-{{ p.id }}">
+        <div class="bp-card-top">
+          <h2 id="plan-{{ p.id }}" class="bp-name">{{ p.name }}{% if is_rec %} <span class="bp-rec">Recommended</span>{% endif %}</h2>
+          <p class="bp-price"><span class="bp-amount">{{ p.price_label }}</span> <span class="bp-per">/ month</span></p>
+          <p class="bp-promise">{{ p.promise }}</p>
+          <p class="bp-for">{{ p.for_whom }}</p>
+        </div>
+        <dl class="bp-rows">
+          <div><dt>Completed analyses</dt><dd>{{ p.analyses }} a month</dd></div>
+          <div><dt>AI replies</dt><dd>{{ p.ai_replies }} a month</dd></div>
+          <div><dt>Active action plans</dt><dd>{{ p.active_plans }} at a time</dd></div>
+        </dl>
+        <div class="bp-action">
+          {% if not paywall %}
+            <p class="bp-note">This local build of Solwise has no accounts or billing.</p>
+          {% elif ent and ent.kind == 'paid' %}
+            {% if ent.plan.id == p.id %}<p class="bp-current">Your plan</p>{% else %}<p class="bp-note">Changing plans online is not available yet.</p>{% endif %}
+          {% elif not user %}
+            <a class="btn btn-wide{% if not is_rec %} btn-secondary{% endif %}" href="{{ url_for('signup', next=query_for(p)) }}">Choose {{ p.name }}</a>
+          {% elif not sales_open %}
+            <button class="btn btn-wide btn-secondary" type="button" disabled>Checkout opens soon</button>
+          {% else %}
+            <form method="post" action="{{ url_for('billing_checkout') }}" data-once>
+              <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="plan" value="{{ p.id }}">{{ hidden_answers() }}
+              <button class="btn btn-wide{% if not (is_rec or is_chosen) %} btn-secondary{% endif %}" type="submit">{% if is_chosen %}Continue with {{ p.name }}{% else %}Choose {{ p.name }}{% endif %}</button>
+            </form>
+          {% endif %}
+          {% if paywall %}<p class="bp-billed">{{ p.price_label }} billed monthly until you cancel.</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if paywall and not user %}<p class="bp-signin">Already have an account? <a href="{{ login_url }}">Sign in</a> and your choice comes with you.</p>{% endif %}
+
+    <section class="bp-every" aria-labelledby="every-title">
+      <h2 id="every-title" class="bq-h2">Every plan includes</h2>
+      <ul class="bp-ticks">{% for line in every %}<li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{ line }}</li>{% endfor %}</ul>
+      <p class="bp-fine">Plans differ only in how much you can do each month. Accuracy, privacy and your ability to download or delete your data are the same on every plan.</p>
+    </section>
+
+    <section class="bp-terms" aria-labelledby="terms-title">
+      <h2 id="terms-title" class="bq-h2">Billing, plainly</h2>
+      <ul class="bp-list">
+        <li>Prices are in US dollars and renew every month on the day you subscribed. Payment is taken by Stripe; Solwise never sees your card.</li>
+        <li>Cancel any time in Billing. Your plan keeps working until the end of the month you have paid for, and your saved work stays readable afterwards.</li>
+        <li>There is no free trial, no automatic overage charge and no long-term contract.</li>
+        {% for r in rules %}<li>{{ r }}</li>{% endfor %}
+      </ul>
+    </section>
+
+    {% if paywall %}
+    <details class="bp-code" id="access-code"{% if redeem_error %} open{% endif %}>
+      <summary>Have an access code?</summary>
+      {% if user %}
+      <form method="post" action="{{ url_for('billing_redeem') }}" class="bp-code-form">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <label for="code">Access code</label>
+        <div class="bp-code-row">
+          <input id="code" name="code" type="text" autocomplete="off" spellcheck="false" maxlength="40" required{% if redeem_error %} aria-invalid="true" aria-describedby="code-error"{% endif %}>
+          <button class="btn btn-secondary" type="submit">Use code</button>
+        </div>
+        {% if redeem_error %}<p class="field-error" id="code-error" role="alert">{{ redeem_error }}</p>{% endif %}
+        <p class="bp-fine">Codes are personal and give test access for a limited time. They work only for the email address they were sent to.</p>
+      </form>
+      {% else %}
+      <p><a href="{{ login_url }}">Sign in</a> or <a href="{{ signup_url }}">create a free account</a> first, then enter your code here.</p>
+      {% endif %}
+    </details>
+    {% endif %}
+
+    <p class="bp-fine bp-help">Questions about billing? See <a href="{{ url_for('terms') }}">Terms</a> and <a href="{{ url_for('privacy') }}">Privacy</a>{% if not user %}, or <a href="{{ url_for('onboarding_quiz') }}">answer four quick questions</a> to see where to start{% endif %}.</p>
+  </div>
+</section>
+{% endblock %}

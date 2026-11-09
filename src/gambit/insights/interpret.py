@@ -324,6 +324,8 @@ BUDGET_MESSAGES = {
     "user_credits": "You have used your beta allowance for AI explanations. The calculations are unaffected.",
     "app_daily": "Solwise's AI budget for today is used up. The calculations are unaffected; try again tomorrow.",
     "app_monthly": "Solwise's AI budget for this month is used up. The calculations are unaffected.",
+    "plan_replies": "You have used this billing period's AI replies on your plan. They renew on your next billing date (shown in Billing), and nothing was charged.",
+    "plan_required": "AI answers need an active plan or test access. Choose one in Billing; nothing was charged.",
 }
 
 _locks: dict[tuple[str, str, str], threading.Lock] = {}

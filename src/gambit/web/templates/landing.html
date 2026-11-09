@@ -18,8 +18,10 @@
           <h1 id="hero-title">Upload your books. See what they <mark class="ln-mark">actually</mark> show.</h1>
           <p class="hero-lead">Every finding points to the row it came from. Nothing is guessed. When your file can't answer a question, Solwise says so.</p>
           <div class="hero-actions">
-            <a class="btn btn-hero" href="{{ url_for('workspace') }}">Upload your statement</a>
-            <a class="ln-link ln-mono" href="#how">See a finding in full <span class="ln-arrow" aria-hidden="true">→</span></a>
+            {% if paywall_on %}<a class="btn btn-hero" href="{{ url_for('onboarding_quiz') }}">Get started</a>
+            <a class="ln-link ln-mono" href="{{ url_for('plans') }}">Pricing from $9.99/month <span class="ln-arrow" aria-hidden="true">→</span></a>
+            {% else %}<a class="btn btn-hero" href="{{ url_for('workspace') }}">Upload your statement</a>
+            <a class="ln-link ln-mono" href="#how">See a finding in full <span class="ln-arrow" aria-hidden="true">→</span></a>{% endif %}
           </div>
         </div>
         <div class="preview-card" role="group" aria-labelledby="preview-figure">
@@ -121,6 +123,17 @@
 
 <section class="ln-cta" id="waitlist" aria-labelledby="waitlist-title">
   <div class="wrap-pub ln-cta-grid">
+    {% if sales_open %}
+    <div>
+      <p class="ln-mono ln-kicker"><span class="ln-tick" aria-hidden="true"></span>Start today</p>
+      <h2 id="waitlist-title" class="ln-cta-title">Got a spreadsheet you've been avoiding?</h2>
+      <p class="ln-lead">Answer four quick questions and see where Solwise would start for you, before you sign up. Plans from $9.99 a month.</p>
+    </div>
+    <div class="ln-cta-form">
+      <a class="btn ln-submit" href="{{ url_for('onboarding_quiz') }}">Get started <span aria-hidden="true">→</span></a>
+      <p class="waitlist-fine ln-mono"><a href="{{ url_for('plans') }}">See pricing</a></p>
+    </div>
+    {% else %}
     <div>
       <p class="ln-mono ln-kicker"><span class="ln-tick" aria-hidden="true"></span>Early access</p>
       <h2 id="waitlist-title" class="ln-cta-title">Got a spreadsheet you've been avoiding?</h2>
@@ -139,6 +152,7 @@
       </form>
       <p class="waitlist-fine ln-mono">Your email is used only to invite you. See <a href="{{ url_for('privacy') }}">Privacy</a>.</p>
     </div>
+    {% endif %}
   </div>
   <p class="ln-wordmark" aria-hidden="true">solwise<span>.</span></p>
 </section>

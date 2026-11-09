@@ -25,6 +25,7 @@ from gambit.documents_store import DocumentLimitReached
 from gambit.spreadsheet import xlsx
 from gambit.web.auto_save import NOTICE_KEY, take_notice
 from gambit.web.balance_flow import money
+from gambit.web.billing_routes import analysis_saved
 
 CURRENCIES = {"USD": "US dollars (USD)", "GBP": "British pounds (GBP)", "EUR": "Euros (EUR)"}
 DOC_NAMES = {"pipeline": "Sales pipeline", "targets": "Sales targets and commission", "cashflow": "Cash flow statement", "stock": "Stock report",
@@ -203,6 +204,7 @@ class DocsFlow:
             doc_id = self.store().save(g.user.id, record.kind, label, record.sha256, report)
         except DocumentLimitReached:
             return self.render_check(record, 400, "You have reached the limit of saved reports. Delete one to add another.")
+        analysis_saved()  # 2026-11-08: this request finished a new report (one analysis on the owner's plan)
         self.held().discard(g.user.id, record.upload_id)
         return redirect(url_for("financial_document_report", doc_id=doc_id))
 

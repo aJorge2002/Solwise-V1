@@ -28,7 +28,7 @@ from gambit.insights.patterns import report_currency
 from gambit.web.areas_page import load_owner_data
 from gambit.web.sales_flow import upload_currency
 from gambit.workspace import actions, plan_kits, plan_model as pm
-from gambit.workspace.store import LimitReached
+from gambit.workspace.store import LimitReached, cap_message
 
 log = logging.getLogger(__name__)
 
@@ -278,8 +278,8 @@ def register_plan_builder_routes(app: Any, h: SimpleNamespace) -> None:
         try:
             saved = actions.execute(h.store(), owner, "plan", {**fields, "rationale": plan_kits.KIT_IDS[kit].question},
                                     request_key=key, default_tz=h.owner_tz(), links={"idea_id": idea["id"] if idea else None})
-        except (actions.Invalid, LimitReached, KeyError):
-            return h.error_or_back({"plan": "That plan could not be made."}, url_for("work_build_kits"))
+        except (actions.Invalid, LimitReached, KeyError) as error:
+            return h.error_or_back({"plan": cap_message(error, "That plan could not be made.")}, url_for("work_build_kits"))
         plan = saved.items[0]
         h.store().save_plan_model(owner, plan["id"], model)
         sync_plan(owner, plan, model)
@@ -554,8 +554,8 @@ def register_plan_builder_routes(app: Any, h: SimpleNamespace) -> None:
             saved = actions.execute(h.store(), owner, "plan", {"title": ("Variant of " + plan["title"])[:160], "goal": plan["goal"],
                                                                 "rationale": plan["rationale"], "target_date": plan["target_date"]},
                                     request_key=key, default_tz=h.owner_tz(), links={"idea_id": plan["idea_id"]})
-        except (actions.Invalid, LimitReached, KeyError):
-            return h.error_or_back({"plan": "That copy could not be made."}, url_for("work_build", pid=pid))
+        except (actions.Invalid, LimitReached, KeyError) as error:
+            return h.error_or_back({"plan": cap_message(error, "That copy could not be made.")}, url_for("work_build", pid=pid))
         copy = {**model, "started": None, "checkins": [], "changes": [], "closing": None}
         new_plan = saved.items[0]
         h.store().save_plan_model(owner, new_plan["id"], copy)

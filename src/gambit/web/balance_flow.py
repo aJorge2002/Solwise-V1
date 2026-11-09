@@ -17,6 +17,7 @@ from gambit.balance.api import analyze_balance_sheet, to_dict
 from gambit.balance.model import SECTION_LABELS, BalanceOptions
 from gambit.balance_store import BalanceLimitReached
 from gambit.web.auto_save import take_notice
+from gambit.web.billing_routes import analysis_saved
 
 METRIC_LABELS = {
     "current_assets": "Current assets", "non_current_assets": "Non-current assets",
@@ -262,6 +263,7 @@ class BalanceFlow:
             report_id = self.store().save(g.user.id, label, record.sha256, view)
         except BalanceLimitReached:
             return self.render_check(record, 400, "You have reached the limit of saved balance sheets. Delete one to add another.")
+        analysis_saved()  # 2026-11-08: this request finished a new report (one analysis on the owner's plan)
         self.held().discard(g.user.id, record.upload_id)
         return redirect(url_for("financial_balance_report", report_id=report_id))
 

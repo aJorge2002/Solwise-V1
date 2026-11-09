@@ -99,6 +99,7 @@ MESSAGES = {
     "unavailable": "The assistant's AI is switched off on this server, so it cannot answer right now. Your conversation is saved, "
                    "and you can still save ideas, plans, tasks and events yourself.",
     "limit": "You have reached today's AI allowance for the assistant. Your message is saved; try again tomorrow. Nothing was charged.",
+    "plan_limit": "You have used this billing period's AI replies on your plan. They renew on your next billing date (shown in Billing), and nothing was charged. Your message is saved.",
     "busy": "The AI service is busy right now. Your message is saved and nothing was charged. Try again in a minute.",
     "too_large": "That needs more context than the assistant can read at once. Try a shorter message, or turn off reports for this conversation.",
     "failed": "The assistant could not answer this time. Your message is saved and nothing was changed. Try again.",
@@ -205,8 +206,8 @@ def ask(*, question: str, history: Sequence[Mapping[str, str]], ctx: Context, ow
     try:
         reservation = ledger.reserve(owner_id, provider=PROVIDER, model=model_id, purpose=PURPOSE, max_cost_micro=worst,
                                      limits=limits, credits=0)
-    except BudgetExceeded:
-        return Reply("limit", message=MESSAGES["limit"])
+    except BudgetExceeded as exceeded:
+        return Reply("limit", message=MESSAGES["plan_limit" if exceeded.scope.startswith("plan_") else "limit"])
     try:
         raw = _client_reply(client, prompt)
     except groq.GroqError as error:

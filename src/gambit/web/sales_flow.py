@@ -44,6 +44,7 @@ from gambit.web.check_view import CURRENCY_CHOICES
 from gambit.web.cleaned_data import csv_bytes, saved_sales_data, sales_data, xlsx_bytes
 from gambit.sales_import.reader import import_sales, read_sales_grid
 from gambit.sales_store import UploadLimitReached
+from gambit.web.billing_routes import analysis_saved
 
 PREVIEW_ROWS = 10
 log = logging.getLogger(__name__)
@@ -609,6 +610,7 @@ class SalesFlow:
                 replace_upload_id=overlaps[-1].upload_id if overlaps and record.overlap_choice == "replace" else None)
         except UploadLimitReached as full:
             return self.render(record, 400, str(full))
+        analysis_saved()  # 2026-11-08: this request finished a new report (one analysis on the owner's plan)
         if overlaps and record.overlap_choice == "replace" and self.sources_store is not None:
             self.sources_store().delete(owner, "sales", overlaps[-1].upload_id)
         if not auto:
