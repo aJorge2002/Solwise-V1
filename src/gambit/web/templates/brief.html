@@ -51,7 +51,7 @@
       <section class="ob-quiet">
         <h2>Questions to investigate next</h2>
         <ul>{% for item in brief.questions_to_investigate %}<li>{{ item }}</li>{% endfor %}</ul>
-        {% if brief.information_gaps %}<p class="ob-small">What would help: {{ brief.information_gaps | join(' ') }}</p>{% endif %}
+        {% if brief.information_gaps %}<p class="ob-small ob-gaps-title">What would help</p><ul class="ob-gaps">{% for g in brief.information_gaps %}<li>{{ g }}</li>{% endfor %}</ul>{% endif %}
       </section>
     </article>
 
