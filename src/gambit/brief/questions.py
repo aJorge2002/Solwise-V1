@@ -164,6 +164,22 @@ def goal_phrase(answers: dict[str, Any]) -> str:
     return "Find a clearer starting point"
 
 
+WORK_ON = {"profit": "your profit", "sales": "your sales", "priorities": "your next priority",
+           "decision": "your business decision"}
+PRELAUNCH_WORK_ON = {"profit": "your costs and pricing", "sales": "finding your first customers"}
+
+
+def work_on_phrase(answers: dict[str, Any]) -> str:
+    """The goal as the object of "Let's work on ...": "your profit", or the owner's own words."""
+    goal = answers.get("primary_goal")
+    if answers.get("business_type") == "prelaunch" and goal in PRELAUNCH_WORK_ON:
+        return PRELAUNCH_WORK_ON[goal]
+    if goal in WORK_ON:
+        return WORK_ON[goal]
+    text = (answers.get("goal_text") or "").rstrip(".")
+    return f"\u201c{text[:80]}\u201d" if text else "your business"
+
+
 @dataclass
 class StepResult:
     changes: dict[str, Any] = field(default_factory=dict)

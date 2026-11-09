@@ -7,7 +7,9 @@ always wins over a grant."""
 
 from __future__ import annotations
 
+import calendar
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from gambit.billing import plans
 from gambit.billing.store import BillingStore, Subscription
@@ -36,6 +38,8 @@ class Entitlement:
     cancel_at_period_end: bool = False
     grant_source: str = ""         # "code", "beta" or "admin" for a tester
     ever: bool = False             # had a subscription or grant before (keeps reading saved work)
+    interval: str = ""             # "month" or "year" for a subscription
+    period_end: float | None = None   # when the paid period (a month or a year) ends or renews
 
     @property
     def active(self) -> bool:
@@ -47,12 +51,42 @@ class Entitlement:
         return self.plan.analyses if kind == "analysis" else self.plan.ai_replies
 
 
+YEARLY_PERIOD_DAYS = 300   # a billing period longer than this is a yearly one
+
+
+def add_months(ts: float, months: int) -> float:
+    """``ts`` moved forward by whole calendar months, same day and time (clamped to the month's last day), in UTC."""
+    moment = datetime.fromtimestamp(ts, timezone.utc)
+    month = moment.month - 1 + months
+    year, month = moment.year + month // 12, month % 12 + 1
+    day = min(moment.day, calendar.monthrange(year, month)[1])
+    return moment.replace(year=year, month=month, day=day).timestamp()
+
+
+def allowance_window(period_start: float, period_end: float, now: float) -> tuple[int, float]:
+    """(month number within the billing period, when that month's allowance renews). A monthly plan's period is one
+    window; a yearly plan's year is cut into calendar months from its start, so its allowance renews every month."""
+    if period_end - period_start <= YEARLY_PERIOD_DAYS * 86400:
+        return 0, period_end
+    n = 0
+    while n < 12 and add_months(period_start, n + 1) <= now:
+        n += 1
+    return n, min(add_months(period_start, n + 1), period_end)
+
+
+def is_yearly(sub: Subscription) -> bool:
+    return sub.period_end - sub.period_start > YEARLY_PERIOD_DAYS * 86400
+
+
 def resolve(store: BillingStore, user_id: str, now: float | None = None) -> Entitlement:
     moment = store.clock() if now is None else now
     sub = store.subscription(user_id)
     if sub is not None and subscription_grants_access(sub, moment):
-        return Entitlement("paid", plans.get(sub.plan_id), f"s:{sub.stripe_subscription_id}:{int(sub.period_start)}",
-                           sub.period_end, sub.status, cancel_at_period_end=sub.cancel_at_period_end, ever=True)
+        window, resets = allowance_window(sub.period_start, sub.period_end, moment)
+        period = f"s:{sub.stripe_subscription_id}:{int(sub.period_start)}" + (f":m{window}" if is_yearly(sub) else "")
+        return Entitlement("paid", plans.get(sub.plan_id), period, resets, sub.status,
+                           cancel_at_period_end=sub.cancel_at_period_end, ever=True,
+                           interval=plans.YEAR if is_yearly(sub) else plans.MONTH, period_end=sub.period_end)
     grant = store.active_grant(user_id, moment)
     if grant is not None and plans.get(grant.plan_id) is not None:
         return Entitlement("tester", plans.get(grant.plan_id), f"g:{grant.id}", grant.ends_at, "test",

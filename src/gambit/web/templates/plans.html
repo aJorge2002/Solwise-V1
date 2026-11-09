@@ -2,17 +2,22 @@
 {# 2026-11-08 pricing: three monthly plans from gambit/billing/plans.py (the one source of truth). The suggestion follows
    the owner's stated check-in frequency only. Buttons post a plan id; the server maps it to the configured Stripe Price. #}
 {% block title %}Pricing &middot; Solwise{% endblock %}
-{% block description %}Three monthly plans: $9.99, $14.99 and $29.99. Monthly billing, renews until canceled, no automatic overage charges.{% endblock %}
+{% block description %}Three plans: $9.99, $14.99 and $24.99 a month, or 30% less billed yearly. Renews until canceled, no automatic overage charges.{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='onboarding.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='billing.css') }}"><script src="{{ url_for('static', filename='billing.js') }}" defer></script>{% endblock %}
 
 {% block content %}
 {% set ent = view.ent if view else none %}
-<div class="ob-page-wrap ob-pricing">
+<div class="ob-page-wrap ob-pricing" data-billing="{{ interval }}">
   <header class="ob-pricing-head">
     <h1>Turn your next step into a routine.</h1>
     {% if goal %}<p class="ob-pricing-goal">Your goal: {{ goal[0] | lower }}{{ goal[1:] }}.</p>
-    {% else %}<p class="ob-pricing-goal">Three monthly plans. Every one includes analysis, clear answers and a next step.</p>{% endif %}
+    {% else %}<p class="ob-pricing-goal">Three plans. Every one includes analysis, clear answers and a next step.</p>{% endif %}
   </header>
+
+  <div class="ob-toggle" role="group" aria-label="Billing period">
+    <a class="ob-toggle-opt" href="{{ request.path }}?billing=month{% if chosen %}&amp;plan={{ chosen.id }}{% endif %}" data-billing-choice="month" aria-pressed="{{ 'true' if interval == 'month' else 'false' }}">Monthly</a>
+    <a class="ob-toggle-opt" href="{{ request.path }}?billing=year{% if chosen %}&amp;plan={{ chosen.id }}{% endif %}" data-billing-choice="year" aria-pressed="{{ 'true' if interval == 'year' else 'false' }}">Yearly <span class="ob-toggle-save">{{ saving }}</span></a>
+  </div>
 
   {% if reason == 'plan_required' %}<div class="alert alert-info" role="status"><div>Choose a plan to add reports and ask the assistant. Anything you saved before stays yours to read and download.</div></div>{% endif %}
   {% if reason == 'payment_recovery' %}<div class="alert alert-warn" role="status"><div>Your last payment did not go through. <a href="{{ url_for('billing_home') }}">Update your payment method in Billing</a> to keep going.</div></div>{% endif %}
@@ -29,7 +34,13 @@
     <li class="ob-plan{% if accent %} ob-plan-accent{% endif %}{% if is_chosen %} ob-plan-chosen{% endif %}" aria-labelledby="plan-{{ p.id }}">
       {% if is_suggested %}<p class="ob-plan-badge">{{ badge }}</p>{% elif not suggested and p.id == recommended %}<p class="ob-plan-badge">Recommended</p>{% endif %}
       <h2 id="plan-{{ p.id }}" class="ob-plan-name">{{ p.name }}</h2>
-      <p class="ob-plan-price"><span>{{ p.price_label }}</span> / month</p>
+      <div data-interval="month">
+        <p class="ob-plan-price"><span>{{ p.price_label }}</span> / month</p>
+      </div>
+      <div data-interval="year">
+        <p class="ob-plan-price"><span>{{ p.yearly_monthly_label }}</span> / month</p>
+        <p class="ob-plan-faint">{{ p.yearly_label }} billed yearly</p>
+      </div>
       <p class="ob-plan-for">{{ {'starter': 'For an occasional business review.', 'growth': 'For a weekly business check-in.', 'operator': 'For frequent business decisions.'}[p.id] }}</p>
       <p class="ob-plan-promise">{{ {'starter': 'Understand your numbers and choose a useful next step.', 'growth': 'Review regularly, ask follow-up questions, and track several priorities.', 'operator': 'More room for regular analysis and ongoing work.'}[p.id] }}</p>
       <ul class="ob-plan-rows">
@@ -45,19 +56,29 @@
         {% elif not sales_open %}
           <button class="ob-btn ob-btn-outline ob-btn-wide" type="button" disabled>Opening soon</button>
         {% elif not user %}
-          <a class="ob-btn {{ 'ob-btn-primary' if accent or is_chosen else 'ob-btn-outline' }} ob-btn-wide" href="{{ url_for('signup', next=query_for(p)) }}">Choose {{ p.name }}</a>
+          {% for iv in ('month', 'year') %}
+          <a data-interval="{{ iv }}" class="ob-btn {{ 'ob-btn-primary' if accent or is_chosen else 'ob-btn-outline' }} ob-btn-wide" href="{{ url_for('signup', next=url_for('plans', plan=p.id, billing=iv)) }}">Choose {{ p.name }}{% if iv == 'year' %} yearly{% endif %}</a>
+          {% endfor %}
         {% else %}
+          {% for iv in ('month', 'year') %}
+          <div data-interval="{{ iv }}">
+          {% if iv == 'year' and not yearly_open %}
+            <button class="ob-btn ob-btn-outline ob-btn-wide" type="button" disabled>Yearly billing opening soon</button>
+          {% else %}
           <form method="post" action="{{ url_for('billing_checkout') }}" data-once>
-            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="plan" value="{{ p.id }}">
-            <button class="ob-btn {{ 'ob-btn-primary' if accent or is_chosen else 'ob-btn-outline' }} ob-btn-wide" type="submit">{% if is_chosen %}Continue with {{ p.name }}{% else %}Choose {{ p.name }}{% endif %}</button>
+            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="plan" value="{{ p.id }}"><input type="hidden" name="interval" value="{{ iv }}">
+            <button class="ob-btn {{ 'ob-btn-primary' if accent or is_chosen else 'ob-btn-outline' }} ob-btn-wide" type="submit">{% if is_chosen %}Continue with {{ p.name }}{% else %}Choose {{ p.name }}{% endif %}{% if iv == 'year' %} yearly{% endif %}</button>
           </form>
+          {% endif %}
+          </div>
+          {% endfor %}
         {% endif %}
       </div>
     </li>
     {% endfor %}
   </ul>
-  <p class="ob-pricing-fine">Monthly billing. Renews until canceled. No automatic overage charges.</p>
-  <p class="ob-pricing-fine">Cancel any time in Billing; your plan keeps working until the end of the month you paid for, and your saved work stays readable. Prices are in US dollars; payment is handled by Stripe, and Solwise never sees your card. No free trial.</p>
+  <p class="ob-pricing-fine">Prices in USD. Renews until canceled. No overage charges.</p>
+  <p class="ob-pricing-fine">Allowances are monthly on every plan. Cancel any time; access lasts to the end of the period you paid for.</p>
   {% if paywall and not user %}<p class="ob-pricing-fine">Already have an account? <a href="{{ login_url }}">Log in</a> and your choice comes with you.</p>{% endif %}
 
   <details class="ob-disclose" id="usage">

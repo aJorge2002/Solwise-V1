@@ -27,19 +27,32 @@ PRICE_CHECK_SECONDS = 600
 class StripeConfig:
     secret_key: str = field(repr=False)
     webhook_secret: str = field(repr=False)
-    prices: Mapping[str, str]          # plan id -> Stripe Price id
+    prices: Mapping[str, str]          # plan id -> monthly Stripe Price id
     base_url: str                      # GAMBIT_PUBLIC_URL, where Stripe sends the owner back
+    yearly: Mapping[str, str] = field(default_factory=dict)   # plan id -> yearly Price id (all three, or none)
 
     @property
     def live(self) -> bool:
         return self.secret_key.startswith(("sk_live_", "rk_live_"))
 
+    @property
+    def yearly_open(self) -> bool:
+        return all(self.yearly.get(plan.id) for plan in plans.PLANS)
+
+    def price_for(self, plan_id: str, interval: str) -> str | None:
+        return (self.yearly if interval == plans.YEAR else self.prices).get(plan_id) or None
+
     def plan_for_price(self, price_id: str | None) -> str | None:
-        return next((plan_id for plan_id, price in self.prices.items() if price and price == price_id), None)
+        for table in (self.prices, self.yearly):
+            found = next((plan_id for plan_id, price in table.items() if price and price == price_id), None)
+            if found:
+                return found
+        return None
 
 
 def config_from_env(environ: Mapping[str, str], base_url: str | None) -> tuple[StripeConfig | None, list[str]]:
-    """(config, []) when everything checkout needs is set; otherwise (None, the missing names)."""
+    """(config, []) when everything monthly checkout needs is set; otherwise (None, the missing names). The three yearly
+    Prices are optional as a set: yearly checkout opens only when all three are present."""
     def value(name: str) -> str:
         return str(environ.get(name, "") or "").strip()
 
@@ -49,8 +62,13 @@ def config_from_env(environ: Mapping[str, str], base_url: str | None) -> tuple[S
         missing.append("GAMBIT_PUBLIC_URL")
     if missing:
         return None, missing
+    yearly = {plan.id: value(plan.yearly_env) for plan in plans.PLANS}
+    if not all(yearly.values()):
+        if any(yearly.values()):
+            log.warning("Only some STRIPE_PRICE_*_YEARLY are set; yearly checkout stays closed until all three are")
+        yearly = {}
     return StripeConfig(value(SECRET_KEY_VAR), value(WEBHOOK_SECRET_VAR),
-                        {plan.id: value(plan.price_env) for plan in plans.PLANS}, str(base_url)), []
+                        {plan.id: value(plan.price_env) for plan in plans.PLANS}, str(base_url), yearly), []
 
 
 class SignatureError(Exception):
@@ -78,10 +96,12 @@ class StripeGateway:
 
     # ----------------------------------------------------------- prices
 
-    def price_ok(self, plan: plans.Plan) -> bool:
-        """The configured Price for ``plan`` is active, USD, the plan's exact amount and monthly. Checked against Stripe at
-        most every 10 minutes; any mismatch closes checkout for that plan."""
-        price_id = self.config.prices.get(plan.id) or ""
+    def price_ok(self, plan: plans.Plan, interval: str = plans.MONTH) -> bool:
+        """The configured Price for ``plan`` and ``interval`` is active, USD, the plan's exact amount for that interval and
+        billed every one month or year. Checked against Stripe at most every 10 minutes; any mismatch closes that checkout."""
+        price_id = self.config.price_for(plan.id, interval) or ""
+        if not price_id:
+            return False
         with self._lock:
             if time.monotonic() - self._price_checked.get(price_id, -PRICE_CHECK_SECONDS * 2) < PRICE_CHECK_SECONDS:
                 return True
@@ -92,13 +112,13 @@ class StripeGateway:
             return False
         recurring = price.get("recurring") or {}
         ok = (price.get("active") is True and price.get("currency") == plans.CURRENCY
-              and price.get("unit_amount") == plan.price_cents and recurring.get("interval") == plans.INTERVAL
+              and price.get("unit_amount") == plan.cents(interval) and recurring.get("interval") == interval
               and int(recurring.get("interval_count") or 1) == 1)
         if ok:
             with self._lock:
                 self._price_checked[price_id] = time.monotonic()
         else:
-            log.error("Stripe Price for %s does not match the plan (USD %s cents, monthly)", plan.id, plan.price_cents)
+            log.error("Stripe Price for %s (%s) does not match the plan (USD %s cents)", plan.id, interval, plan.cents(interval))
         return ok
 
     # --------------------------------------------------------- customers
@@ -111,17 +131,18 @@ class StripeGateway:
 
     # ---------------------------------------------------------- checkout
 
-    def create_checkout(self, *, user_id: str, customer_id: str, plan: plans.Plan, nonce: str, cancel_query: str) -> dict[str, Any]:
+    def create_checkout(self, *, user_id: str, customer_id: str, plan: plans.Plan, nonce: str, cancel_query: str,
+                        interval: str = plans.MONTH) -> dict[str, Any]:
         base = self.config.base_url
         session = plain(self.client.v1.checkout.sessions.create(
             params={
                 "mode": "subscription",
                 "customer": customer_id,
                 "client_reference_id": user_id,
-                "line_items": [{"price": self.config.prices[plan.id], "quantity": 1}],
+                "line_items": [{"price": self.config.price_for(plan.id, interval), "quantity": 1}],
                 "payment_method_types": ["card"],   # cards and card wallets only: no delayed payment methods at launch
-                "metadata": {"solwise_user_id": user_id, "plan_id": plan.id},
-                "subscription_data": {"metadata": {"solwise_user_id": user_id, "plan_id": plan.id}},
+                "metadata": {"solwise_user_id": user_id, "plan_id": plan.id, "interval": interval},
+                "subscription_data": {"metadata": {"solwise_user_id": user_id, "plan_id": plan.id, "interval": interval}},
                 "success_url": f"{base}/billing/return?session_id={{CHECKOUT_SESSION_ID}}",
                 "cancel_url": f"{base}/pricing?{cancel_query}" if cancel_query else f"{base}/pricing?checkout=canceled",
             },

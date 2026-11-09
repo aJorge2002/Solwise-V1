@@ -253,7 +253,8 @@ class Billing:
         sub = self.store.subscription(user_id)
         return {
             "ent": ent, "plan": ent.plan, "analysis": analysis, "reply": reply,
-            "resets": _when(ent.resets_at), "sub": sub, "sub_plan": plans.get(sub.plan_id) if sub else None,
+            "resets": _when(ent.resets_at), "period_end": _when(ent.period_end or ent.resets_at),
+            "sub": sub, "sub_plan": plans.get(sub.plan_id) if sub else None,
             "has_customer": self.store.customer_id(user_id) is not None,
         }
 
@@ -301,8 +302,11 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
         answers = (info or {}).get("answers") or {}
         suggested, badge = suggested_plan(answers)
         chosen = plans.get(request.args.get("plan"))
+        interval = plans.YEAR if request.args.get("billing") == plans.YEAR else plans.MONTH
         user = current_user() if auth_on() else None
+        yearly_open = billing is not None and billing.config is not None and billing.config.yearly_open
         common = {"page": "plans", "plans": plans.PLANS, "chosen": chosen, "suggested": suggested, "badge": badge,
+                  "interval": interval, "yearly_open": yearly_open, "saving": plans.YEARLY_SAVING,
                   "goal": (info or {}).get("goal") or "", "has_brief": bool((info or {}).get("brief")),
                   "every": plans.EVERY_PLAN, "rules": plans.USAGE_RULES, "recommended": plans.RECOMMENDED,
                   "query_for": lambda p: url_for("plans", plan=p.id)}
@@ -341,17 +345,18 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
         check_csrf()
         user = g.user
         plan = plans.get(request.form.get("plan"))
-        if plan is None:
+        interval = request.form.get("interval") or plans.MONTH
+        if plan is None or interval not in plans.INTERVALS:
             abort(400)
-        back = url_for("plans") + "?" + query(plan=plan.id, checkout="unavailable")
+        back = url_for("plans") + "?" + query(plan=plan.id, billing=interval, checkout="unavailable")
         ent = billing.entitlement_for(user.id)
         sub = billing.store.subscription(user.id)
         if ent.kind == "paid" or (sub is not None and sub.status in entitlement.RECOVERY_STATUSES):
             return redirect(url_for("billing_home"))   # one subscription per account: manage it, never buy a second
         gateway = billing.gateway()
-        if gateway is None or not gateway.price_ok(plan):
+        if gateway is None or not gateway.price_ok(plan, interval):
             return redirect(back)
-        action, current = billing.store.claim_checkout(user.id, plan.id)
+        action, current = billing.store.claim_checkout(user.id, f"{plan.id}:{interval}")
         if action == "reuse" and current and current.url:
             return redirect(current.url, 303)
         if action == "wait":
@@ -367,7 +372,8 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
             if customer is None:
                 customer = billing.store.save_customer(user.id, gateway.create_customer(user.id, user.email))
             made = gateway.create_checkout(user_id=user.id, customer_id=customer, plan=plan, nonce=current.nonce,
-                                           cancel_query=query(plan=plan.id, checkout="canceled"))
+                                           cancel_query=query(plan=plan.id, billing=interval, checkout="canceled"),
+                                           interval=interval)
         except Exception as error:  # noqa: BLE001 - any Stripe failure: nothing charged, the owner may try again
             log.error("Stripe checkout could not start (%s)", type(error).__name__)
             billing.store.drop_checkout(user.id, current.nonce)

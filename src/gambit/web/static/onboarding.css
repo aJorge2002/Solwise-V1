@@ -27,8 +27,9 @@ body.ob-page { background: var(--ob-bg); color: var(--ob-text); }
 .ob-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 24px; border-radius: 12px;
   font: inherit; font-weight: 650; font-size: 1rem; text-decoration: none; cursor: pointer; border: 1px solid transparent;
   transition: background 160ms, border-color 160ms, color 160ms; }
-.ob-btn-primary { background: var(--ob-primary); color: #fff; }
+.ob-btn-primary, a.ob-btn-primary:visited { background: var(--ob-primary); color: #fff; }
 .ob-btn-primary:hover { background: var(--ob-primary-hover); color: #fff; }
+.ob-first a.ob-btn-primary, .ob-paper a.ob-btn-primary { color: #fff; }   /* the app's link colour must not win on a blue button */
 .ob-btn-secondary, .ob-btn-outline { background: var(--ob-surface); color: var(--ob-text); border-color: var(--ob-border); }
 .ob-btn-outline { color: var(--ob-primary); }
 .ob-btn-secondary:hover, .ob-btn-outline:hover { border-color: var(--ob-primary); color: var(--ob-primary); }
@@ -59,8 +60,7 @@ body.ob-page { background: var(--ob-bg); color: var(--ob-text); }
 
 /* ---- questionnaire ---- */
 .pub-focus main.ob-main, .pub-focus main.ob-brief-page { display: block; min-width: 0; }   /* the public focus layout makes <main> a flex row */
-.ob-layout { max-width: 1120px; margin: 0 auto; padding: 32px clamp(24px, 4vw, 56px) 64px; display: grid; grid-template-columns: minmax(0, 640px); justify-content: center; gap: 48px; }
-.ob-layout:has(.ob-rail) { grid-template-columns: 220px minmax(0, 640px); }
+.ob-layout { max-width: 1120px; margin: 0 auto; padding: 32px clamp(24px, 4vw, 56px) 64px; display: grid; grid-template-columns: 220px minmax(0, 640px); justify-content: center; gap: 48px; }
 .ob-rail-box { border: 0; }
 .ob-rail-title { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ob-muted); cursor: pointer; min-height: 32px; list-style: none; }
 .ob-rail-title::-webkit-details-marker { display: none; }
@@ -147,9 +147,9 @@ body.ob-page { background: var(--ob-bg); color: var(--ob-text); }
 /* ---- opening ---- */
 .ob-hero { max-width: 1120px; margin: 0 auto; padding: clamp(32px, 6vw, 72px) clamp(24px, 4vw, 56px) 48px; text-align: center; }
 .ob-hero-title { margin: 0 auto; font-size: clamp(2.3rem, 1.2rem + 4.6vw, 4.5rem); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; }
-.ob-hero-lead { margin: 20px auto 0; max-width: 40rem; color: var(--ob-muted); font-size: clamp(1.05rem, 0.95rem + 0.5vw, 1.35rem); line-height: 1.5; }
+.ob-hero-lead { margin: 20px auto 0; max-width: 40rem; text-wrap: balance; color: var(--ob-muted); font-size: clamp(1.05rem, 0.95rem + 0.5vw, 1.35rem); line-height: 1.5; }
 .ob-hero-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px 40px; margin-top: 32px; }
-.ob-hero-fine { margin: 20px 0 0; color: var(--ob-muted); font-size: 0.98rem; }
+.ob-hero-fine { text-wrap: balance; margin: 20px 0 0; color: var(--ob-muted); font-size: 0.98rem; }
 .ob-hero-visual { margin: 56px auto 0; max-width: 640px; text-align: left; }
 .ob-paper-hero { padding: 32px; }
 .ob-hero-brief-title { font-size: 1.5rem; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 16px !important; }
@@ -157,8 +157,13 @@ body.ob-page { background: var(--ob-bg); color: var(--ob-text); }
 .ob-hero-brief dt { font-weight: 700; }
 .ob-hero-brief dd { margin: 2px 0 0; color: var(--ob-muted); line-height: 1.5; }
 .ob-hero-visual figcaption { text-align: center; margin-top: 12px; }
-.ob-how { max-width: 760px; margin: 0 auto; padding: 24px clamp(24px, 4vw, 56px) 72px; }
-.ob-how-list { margin: 0; padding-left: 1.3rem; display: grid; gap: 12px; line-height: 1.55; font-size: 1.05rem; }
+.ob-how { max-width: 1120px; margin: 0 auto; padding: 32px clamp(24px, 4vw, 56px) 80px; text-align: center; }
+.ob-how-title { margin: 0 0 28px; font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem); font-weight: 600; letter-spacing: -0.02em; }
+.ob-how-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; text-align: left; }
+.ob-how-list li { display: grid; gap: 6px; align-content: start; padding: 24px; background: var(--ob-surface); border: 1px solid var(--ob-border); border-radius: 18px; }
+.ob-how-list strong { font-size: 1.1rem; }
+.ob-how-list li > span:last-child { color: var(--ob-muted); line-height: 1.5; }
+.ob-how-n { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 8px; border-radius: 50%; background: var(--ob-primary-soft); color: var(--ob-primary); font-weight: 700; }
 
 /* ---- pricing ---- */
 .ob-pricing .alert > div > strong:first-child { display: inline; }
@@ -183,9 +188,19 @@ body.ob-page { background: var(--ob-bg); color: var(--ob-text); }
 .ob-plan-current { margin: 0; padding: 12px; text-align: center; border-radius: 12px; background: var(--ob-primary-soft); color: var(--ob-primary); font-weight: 650; }
 .ob-pricing-fine { text-align: center; color: var(--ob-muted); font-size: 0.95rem; margin: 8px auto; max-width: 52rem; line-height: 1.5; }
 .ob-pricing-fine a, .ob-disclose a { color: var(--ob-primary); }
-.ob-disclose { max-width: 52rem; margin: 20px auto 0; padding: 4px 24px; background: var(--ob-surface); border: 1px solid var(--ob-border); border-radius: 14px; }
+.ob-disclose { max-width: none; margin: 20px auto 0; padding: 4px 24px; background: var(--ob-surface); border: 1px solid var(--ob-border); border-radius: 14px; }
 .ob-disclose summary { cursor: pointer; min-height: 56px; display: flex; align-items: center; font-weight: 500; font-size: 1.05rem; }
 .ob-disclose[open] { padding-bottom: 20px; }
+
+/* the Monthly / Yearly switch: both prices are in the page; the switch shows one (works as two links without scripts) */
+.ob-toggle { display: flex; width: max-content; max-width: 100%; margin: 0 auto 8px; padding: 4px; gap: 4px; border: 1px solid var(--ob-border); border-radius: 999px; background: var(--ob-surface); }
+.ob-toggle-opt { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 999px; color: var(--ob-text); text-decoration: none; font-weight: 600; }
+.ob-toggle-opt[aria-pressed="true"] { background: var(--ob-primary); color: #fff; }
+.ob-toggle-opt:focus-visible { outline: 3px solid var(--ob-primary); outline-offset: 2px; }
+.ob-toggle-save { padding: 2px 8px; border-radius: 999px; background: var(--ob-primary-soft); color: var(--ob-primary); font-size: 0.78rem; font-weight: 700; }
+.ob-toggle-opt[aria-pressed="true"] .ob-toggle-save { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.ob-pricing[data-billing="month"] [data-interval="year"], .ob-pricing[data-billing="year"] [data-interval="month"] { display: none; }
+.ob-plan-faint { margin: -4px 0 10px; color: var(--ob-muted); opacity: 0.85; font-size: 0.88rem; }
 
 /* ---- first paid task ---- */
 .ob-first { max-width: 760px; padding-top: 40px; padding-bottom: 64px; }
@@ -196,7 +211,8 @@ body.ob-page { background: var(--ob-bg); color: var(--ob-text); }
 .ob-first-brief { margin-top: 24px; }
 
 @media (max-width: 1023px) {
-  .ob-layout:has(.ob-rail) { grid-template-columns: minmax(0, 640px); gap: 24px; }
+  .ob-layout { grid-template-columns: minmax(0, 640px); gap: 24px; }
+  .ob-rail-empty { display: none; }
   .ob-rail-box:not([open]) .ob-rail-list { display: none; }
   .ob-rail-box { border: 1px solid var(--ob-border); border-radius: 14px; padding: 12px 16px; background: var(--ob-surface); }
   .ob-rail-title::after { content: " (show)"; text-transform: none; letter-spacing: 0; font-weight: 400; }
@@ -204,6 +220,7 @@ body.ob-page { background: var(--ob-bg); color: var(--ob-text); }
   .ob-brief-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
+  .ob-how-list { grid-template-columns: minmax(0, 1fr); max-width: 32rem; margin-inline: auto; }
   .ob-plans { grid-template-columns: minmax(0, 1fr); max-width: 32rem; margin-inline: auto; }
   .ob-plan-promise { min-height: 0; }
 }
@@ -215,7 +232,7 @@ body.ob-page { background: var(--ob-bg); color: var(--ob-text); }
   .ob-actions [data-ob-submit] { flex: 1 1 100%; order: -1; margin-left: 0; }
   .ob-actions .ob-btn-secondary { flex: 1; }
   .ob-final-note { text-align: left; }
-  .ob-hero-actions .ob-btn { width: 100%; }
+  .ob-hero-actions .ob-btn, .ob-cta-row .ob-btn, .ob-first-actions .ob-btn { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ob-progress span, .ob-tile, .ob-btn { transition: none; }

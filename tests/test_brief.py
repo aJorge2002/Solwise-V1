@@ -362,7 +362,7 @@ def test_the_first_paid_session_names_the_goal_and_what_they_said(env):
     client.get("/pricing")                                      # claims the brief
     env.app.extensions["gambit"].billing.store.add_grant("id-payer@test.co", "growth", source="admin", days=7)
     page = text(client.get("/start-here"))
-    assert "Let's work on understand my profit." in page and "We are busy but I cannot tell which jobs are worth it" in page
+    assert "Let's work on your profit." in page and "We are busy but I cannot tell which jobs are worth it" in page
     assert "Add your first report" in page or "Ask your question" in page
 
 

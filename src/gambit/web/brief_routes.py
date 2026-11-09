@@ -350,7 +350,7 @@ def register_brief_routes(app: Flask, *, auth_on: Callable[[], bool], current_us
         task = first_task(answers)
         return no_store(make_response(render_template(
             "first_task.html", page="workspace", answers=answers, task=task,
-            goal=q.goal_phrase(answers) if answers.get("primary_goal") else "",
+            goal=q.work_on_phrase(answers) if answers.get("primary_goal") else "",
             obstacle=answers.get("obstacle") or answers.get("goal_text") or "", brief=draft.brief if draft else None)))
 
 

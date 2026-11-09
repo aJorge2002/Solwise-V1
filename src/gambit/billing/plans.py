@@ -1,7 +1,9 @@
-"""The three monthly plans (launch 2026-11-08): the one source of truth for the pricing cards, server entitlements, the
-usage page and the Stripe Price each plan checks out with.
+"""The three plans (launch 2026-11-08): the one source of truth for the pricing cards, server entitlements, the usage page
+and the Stripe Price each plan checks out with.
 
-Pure data, no I/O. Prices are integer cents in USD; every plan is billed monthly. The allowances are starting figures
+Pure data, no I/O. Prices are integer cents in USD. Each plan is billed monthly, or yearly at about 30% off (owner,
+2026-11-08: the yearly price is the monthly price x 0.7, rounded to a per-month figure ending in 9, times 12). Allowances
+are per month on both: a yearly plan's allowance renews every month of its year. The allowances are starting figures
 chosen at launch, not measured demand (see docs/launch-2026-11-08.md for the cost check behind them)."""
 
 from __future__ import annotations
@@ -13,37 +15,57 @@ from dataclasses import dataclass
 class Plan:
     id: str                 # stable internal id; never shown as a price or trusted from the browser
     name: str
-    price_cents: int        # USD, per month
+    price_cents: int        # USD, per month when billed monthly
+    yearly_cents: int       # USD, per year when billed yearly
     analyses: int           # completed report generations per billing period
     ai_replies: int         # completed assistant replies per billing period
     active_plans: int       # saved action plans that are not archived, at any one time
     promise: str            # the card's one-line promise
     for_whom: str
-    price_env: str          # environment variable holding this plan's Stripe Price id
+    price_env: str          # environment variable holding this plan's monthly Stripe Price id
+    yearly_env: str = ""    # and its yearly one
 
     @property
     def price_label(self) -> str:
-        return f"${self.price_cents // 100}.{self.price_cents % 100:02d}"
+        return money(self.price_cents)
+
+    @property
+    def yearly_label(self) -> str:
+        return money(self.yearly_cents)
+
+    @property
+    def yearly_monthly_label(self) -> str:
+        """The yearly price per month, as the pricing card shows it in small print."""
+        return money(self.yearly_cents // 12)
+
+    def cents(self, interval: str) -> int:
+        return self.yearly_cents if interval == YEAR else self.price_cents
 
 
-STARTER = Plan("starter", "Starter", 999, 5, 100, 1,
+def money(cents: int) -> str:
+    return f"${cents // 100:,}.{cents % 100:02d}"
+
+
+STARTER = Plan("starter", "Starter", 999, 8388, 5, 100, 1,
                "Understand your numbers and choose your next step.",
                "For an owner reviewing how the business is doing now and then.",
-               "STRIPE_PRICE_STARTER_MONTHLY")
-GROWTH = Plan("growth", "Growth", 1499, 20, 300, 5,
+               "STRIPE_PRICE_STARTER_MONTHLY", "STRIPE_PRICE_STARTER_YEARLY")
+GROWTH = Plan("growth", "Growth", 1499, 12588, 20, 300, 5,
               "Turn regular reviews into a plan you can follow.",
               "For an owner running a weekly review and following through.",
-              "STRIPE_PRICE_GROWTH_MONTHLY")
-OPERATOR = Plan("operator", "Operator", 2999, 60, 800, 20,
+              "STRIPE_PRICE_GROWTH_MONTHLY", "STRIPE_PRICE_GROWTH_YEARLY")
+OPERATOR = Plan("operator", "Operator", 2499, 20988, 60, 800, 20,
                 "Keep more of your business moving in one place.",
                 "For an owner making frequent decisions across several priorities.",
-                "STRIPE_PRICE_OPERATOR_MONTHLY")
+                "STRIPE_PRICE_OPERATOR_MONTHLY", "STRIPE_PRICE_OPERATOR_YEARLY")
 
 PLANS: tuple[Plan, ...] = (STARTER, GROWTH, OPERATOR)
 BY_ID: dict[str, Plan] = {plan.id: plan for plan in PLANS}
 RECOMMENDED = GROWTH.id
 CURRENCY = "usd"
-INTERVAL = "month"
+MONTH, YEAR = "month", "year"
+INTERVALS = (MONTH, YEAR)
+YEARLY_SAVING = "Save 30%"
 
 # What every plan includes. Each line is something the app does today (checked in the launch audit); nothing here is a
 # promise of a feature that is not built.
@@ -59,7 +81,7 @@ USAGE_RULES = (
     "An analysis is one report Solwise finishes and saves. Uploading, re-checking, viewing or downloading a report does not count, and neither does a failed attempt.",
     "An AI reply is one answer the assistant finishes, in report chat, Sol, the Workspace or an AI plan review. Editing tasks, viewing saved work and exports never count.",
     "Active plans are saved plans that are not archived. Archived plans stay readable.",
-    "Allowances reset at the start of each billing period. Unused allowance does not roll over, and there is never an automatic overage charge.",
+    "Allowances renew every month, on yearly plans too. Unused allowance does not roll over, and there is never an automatic overage charge.",
 )
 
 

@@ -27,12 +27,12 @@
 
   {% if ent.kind == 'paid' %}
   <section class="card bb-plan" aria-labelledby="bb-plan-title">
-    <h2 id="bb-plan-title" class="bb-plan-name">{{ ent.plan.name }} <span class="bb-price">{{ ent.plan.price_label }} / month</span></h2>
+    <h2 id="bb-plan-title" class="bb-plan-name">{{ ent.plan.name }} <span class="bb-price">{% if ent.interval == 'year' %}{{ ent.plan.yearly_label }} / year{% else %}{{ ent.plan.price_label }} / month{% endif %}</span></h2>
     {% if ent.status == 'past_due' %}<p class="bb-warn">Your latest payment did not go through.</p>{% endif %}
     {% if ent.cancel_at_period_end %}
-    <p>Your subscription is canceled and ends on <strong>{{ view.resets }}</strong>. Until then everything keeps working.</p>
+    <p>Your subscription is canceled and ends on <strong>{{ view.period_end }}</strong>. Until then everything keeps working.</p>
     {% else %}
-    <p>Renews on <strong>{{ view.resets }}</strong>. Your allowances reset then.</p>
+    <p>Renews on <strong>{{ view.period_end }}</strong>.{% if ent.interval == 'year' %} Your monthly allowances next renew on <strong>{{ view.resets }}</strong>.{% else %} Your allowances reset then.{% endif %}</p>
     {% endif %}
     <form method="post" action="{{ url_for('billing_portal') }}">
       <input type="hidden" name="csrf" value="{{ csrf_token }}">

@@ -22,8 +22,9 @@ from gambit.insights.ledger import BudgetExceeded, Limits
 from gambit.workspace.store import PlanCapReached, WorkspaceStore
 
 PRICES = {"starter": "price_starter", "growth": "price_growth", "operator": "price_operator"}
+YEARLY = {"starter": "price_starter_y", "growth": "price_growth_y", "operator": "price_operator_y"}
 STRIPE_ENV = {"STRIPE_SECRET_KEY": "sk_test_x", "STRIPE_WEBHOOK_SECRET": "whsec_test", "GAMBIT_PUBLIC_URL": "http://127.0.0.1:5000",
-              **{p.price_env: PRICES[p.id] for p in plans.PLANS}}
+              **{p.price_env: PRICES[p.id] for p in plans.PLANS}, **{p.yearly_env: YEARLY[p.id] for p in plans.PLANS}}
 NOW = 1_800_000_000.0
 
 
@@ -46,15 +47,15 @@ class FakeGateway:
         self.price_good = True
         self.fail_checkout = False
 
-    def price_ok(self, plan):
+    def price_ok(self, plan, interval="month"):
         return self.price_good
 
     def create_customer(self, user_id, email):
         self.calls.append(("customer", user_id))
         return "cus_" + hashlib.sha256(user_id.encode()).hexdigest()[:10]
 
-    def create_checkout(self, *, user_id, customer_id, plan, nonce, cancel_query):
-        self.calls.append(("checkout", user_id, plan.id, nonce))
+    def create_checkout(self, *, user_id, customer_id, plan, nonce, cancel_query, interval="month"):
+        self.calls.append(("checkout", user_id, plan.id, nonce, interval))
         if self.fail_checkout:
             raise RuntimeError("stripe down")
         sid = f"cs_test_{len(self.sessions) + 1}"
@@ -98,8 +99,10 @@ def store(tmp_path):
 # ============================================================== plans: one source of truth
 
 def test_plans_are_three_monthly_usd_prices_in_cents():
-    assert [(p.id, p.price_cents) for p in plans.PLANS] == [("starter", 999), ("growth", 1499), ("operator", 2999)]
-    assert [p.price_label for p in plans.PLANS] == ["$9.99", "$14.99", "$29.99"]
+    assert [(p.id, p.price_cents) for p in plans.PLANS] == [("starter", 999), ("growth", 1499), ("operator", 2499)]
+    assert [p.price_label for p in plans.PLANS] == ["$9.99", "$14.99", "$24.99"]
+    assert [(p.yearly_label, p.yearly_monthly_label) for p in plans.PLANS] == [("$83.88", "$6.99"), ("$125.88", "$10.49"), ("$209.88", "$17.49")]
+    assert all(0.295 <= 1 - p.yearly_cents / (p.price_cents * 12) <= 0.305 for p in plans.PLANS)   # 30% off
     assert [(p.analyses, p.ai_replies, p.active_plans) for p in plans.PLANS] == [(5, 100, 1), (20, 300, 5), (60, 800, 20)]
     assert plans.get("enterprise") is None and plans.get(None) is None and plans.get(["growth"]) is None
 
@@ -390,7 +393,7 @@ def test_signed_in_without_a_plan_goes_to_plan_choice(paid_env):
     response = client.get("/workspace")
     assert response.status_code == 302 and "/pricing?reason=plan_required" in response.headers["Location"]
     page = text(client.get(response.headers["Location"]))
-    for price in ("$9.99", "$14.99", "$29.99"):
+    for price in ("$9.99", "$14.99", "$24.99", "$6.99", "$83.88 billed yearly"):
         assert price in page
     assert "Turn your next step into a routine." in page and "Have an access code?" in page
 
@@ -406,7 +409,7 @@ def test_paid_routes_refuse_without_access_also_as_json(paid_env):
 
 def test_signed_out_visitors_see_prices_without_the_quiz(paid_env):
     page = text(paid_env.app.test_client().get("/pricing?plan=operator"))
-    assert "$29.99" in page and "/signup?next=" in page and "Continue with" not in page
+    assert "$24.99" in page and "/signup?next=" in page and "Continue with" not in page
 
 
 def test_checkout_maps_the_plan_on_the_server_and_a_double_click_reuses_it(paid_env):
@@ -419,6 +422,35 @@ def test_checkout_maps_the_plan_on_the_server_and_a_double_click_reuses_it(paid_
     assert len(checkouts) == 1 and checkouts[0][2] == "growth"
     assert client.post("/billing/checkout", data={"csrf": csrf, "plan": "platinum"}).status_code == 400
     assert client.post("/billing/checkout", data={"plan": "growth"}).status_code in (400, 403)   # no CSRF token
+
+
+def test_yearly_checkout_uses_the_yearly_price_and_is_a_separate_click(paid_env):
+    client = paid_env.signed_in("yearly@test.co")
+    csrf = paid_env.csrf(client)
+    assert client.post("/billing/checkout", data={"csrf": csrf, "plan": "growth", "interval": "year"}).status_code == 303
+    assert client.post("/billing/checkout", data={"csrf": csrf, "plan": "growth", "interval": "month"}).status_code == 303
+    intervals = [c[4] for c in paid_env.gateway().calls if c[0] == "checkout"]
+    assert intervals == ["year", "month"]
+    assert client.post("/billing/checkout", data={"csrf": csrf, "plan": "growth", "interval": "week"}).status_code == 400
+    assert config().price_for("operator", "year") == "price_operator_y" and config().plan_for_price("price_growth_y") == "growth"
+
+
+def test_yearly_checkout_stays_closed_until_all_three_yearly_prices_exist():
+    made, _ = config_from_env({**STRIPE_ENV, "STRIPE_PRICE_GROWTH_YEARLY": ""}, "https://solwise.org")
+    assert made is not None and not made.yearly_open and made.price_for("starter", "year") is None
+
+
+def test_a_yearly_plan_renews_its_allowance_every_month(store):
+    year = 365 * 86400
+    store.apply_subscription(Subscription("u1", "sub_y", "cus_1", "starter", "active", NOW, NOW + year, NOW + year, False, 0.0),
+                             grants_access=lambda s: False)
+    first = entitlement.resolve(store, "u1", now=NOW + 5 * 86400)
+    later = entitlement.resolve(store, "u1", now=NOW + 40 * 86400)
+    assert first.interval == "year" and first.period != later.period and first.period_end == NOW + year
+    assert 27 * 86400 < first.resets_at - NOW < 32 * 86400
+    store.reserve("u1", first.period, "analysis", "a", 5)
+    store.complete("u1", "analysis", "a")
+    assert entitlement.usage(store, "u1", later, "analysis").used == 0   # a new month: a fresh 5
 
 
 def test_a_stripe_failure_charges_nothing_and_can_be_retried(paid_env):

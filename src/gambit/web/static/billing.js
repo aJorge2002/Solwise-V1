@@ -39,6 +39,25 @@
     window.setTimeout(check, 1200);
   }
 
+  // Monthly / Yearly: switch in place (the links still work without scripts) and keep the choice in the address.
+  document.addEventListener("click", function (event) {
+    var choice = event.target.closest && event.target.closest("[data-billing-choice]");
+    if (!choice) return;
+    var page = document.querySelector("[data-billing]");
+    if (!page) return;
+    event.preventDefault();
+    var value = choice.getAttribute("data-billing-choice");
+    page.setAttribute("data-billing", value);
+    document.querySelectorAll("[data-billing-choice]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b === choice ? "true" : "false");
+    });
+    if (window.history && history.replaceState) {
+      var url = new URL(window.location.href);
+      url.searchParams.set("billing", value);
+      history.replaceState(null, "", url.toString());
+    }
+  });
+
   document.addEventListener("DOMContentLoaded", function () {
     var box = document.querySelector("[data-billing-confirm]");
     if (box) confirmSubscription(box);

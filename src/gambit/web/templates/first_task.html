@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="wrap ob-first">
-  <h1 class="ob-first-title">{% if goal %}Let's work on {{ goal[0] | lower }}{{ goal[1:] }}.{% else %}Let's get started.{% endif %}</h1>
+  <h1 class="ob-first-title">{% if goal %}Let's work on {{ goal }}.{% else %}Let's get started.{% endif %}</h1>
   {% if obstacle %}<p class="ob-first-said">You said: &ldquo;{{ obstacle }}&rdquo;</p>{% endif %}
   <section class="ob-paper ob-first-card" aria-labelledby="task-title">
     <span class="ob-tab" aria-hidden="true"></span>

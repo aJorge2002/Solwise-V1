@@ -32,7 +32,7 @@
 
 {% block content %}
 <div class="ob-layout">
-  {% if recap %}
+  {% if not recap %}<div class="ob-rail ob-rail-empty" aria-hidden="true"></div>{% else %}
   <aside class="ob-rail" aria-label="Your answers so far">
     <details class="ob-rail-box" open>
       <summary class="ob-rail-title">Your context</summary>
