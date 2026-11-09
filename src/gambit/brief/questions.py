@@ -299,11 +299,11 @@ def model_input(answers: dict[str, Any], capabilities: list[str]) -> dict[str, A
         "primary_goal": "" if answers.get("primary_goal") == UNSURE else goal_phrase(answers),
         "goal_text": answers.get("goal_text") or "",
         "obstacle": answers.get("obstacle") or "",
-        "follow_up_question": follow.get("question", ""),
-        "follow_up_answer": follow_up_answer_text(answers),
+        "follow_up_answer": (f"{follow['question']} {follow_up_answer_text(answers)}".strip()
+                             if follow.get("question") else follow_up_answer_text(answers)),
         "available_records": [label_of(RECORDS, r) for r in answers.get("available_records") or []],
         "review_frequency": label_of(FREQUENCIES, answers.get("review_frequency")),
-        "time_available_minutes": minutes(answers),
+        "time_available": f"{minutes(answers)} minutes",
         "verified_capabilities": capabilities,
     }
 

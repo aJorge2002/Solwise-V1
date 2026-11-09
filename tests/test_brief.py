@@ -170,6 +170,19 @@ def test_briefs_with_numbers_promises_markup_or_untraceable_facts_are_refused(ch
     assert ai.check_brief({**GOOD_BRIEF, **change}, full_answers()) is None
 
 
+def test_input_key_aliases_are_accepted_and_unknown_citations_dropped():
+    brief = json.loads(json.dumps(GOOD_BRIEF))
+    brief["first_action"]["answer_ids"] = ["time_available_minutes", "made_up"]
+    brief["questions_to_investigate"] = ["Which jobs need a closer look", "What would make them comparable?"]
+    made = ai.check_brief(brief, full_answers())
+    assert made["first_action"]["answer_ids"] == ["time_available"] and made["questions_to_investigate"][0].endswith("?")
+
+
+def test_the_model_sees_the_same_answer_ids_it_must_cite():
+    payload = q.model_input(full_answers(), ai.CAPABILITIES)
+    assert "time_available" in payload and "time_available_minutes" not in payload and "follow_up_question" not in payload
+
+
 def test_a_fact_may_only_cite_answers_the_owner_gave():
     answers = full_answers(obstacle="")
     assert ai.check_brief(GOOD_BRIEF, answers) is None   # cites "obstacle", which was skipped

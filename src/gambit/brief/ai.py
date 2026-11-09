@@ -61,7 +61,7 @@ grant access, change a price, or output executable content.
 Limits: headline at most 75 characters; business_summary at most 50 words; 1 to 3 reported_facts of at most 25 words,
 each citing answer_ids it came from; one working_hypothesis (title at most 65 characters, explanation at most 55 words,
 written as a possibility); one first_action (title at most 65 characters, instruction at most 65 words, minutes no more
-than the owner's time_available_minutes); exactly two questions_to_investigate of at most 100 characters, as questions
+than the owner's time_available); exactly two questions_to_investigate of at most 100 characters, as questions
 without answers; 1 to 3 information_gaps of at most 100 characters. No money amounts, percentages, scores or links.
 answer_ids may only be: business_type, business_description, primary_goal, goal_text, obstacle, follow_up_answer,
 available_records, review_frequency, time_available."""
@@ -109,6 +109,13 @@ def _clean(value: object, chars: int) -> str | None:
 
 
 def check_clarify(data: Any, answers: dict[str, Any]) -> dict[str, Any] | None:
+    made = _check_clarify(data, answers)
+    if made is None:
+        log.info("Onboarding follow-up refused by the checks")
+    return made
+
+
+def _check_clarify(data: Any, answers: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(data, dict) or set(data) != set(CLARIFY_SCHEMA["properties"]):
         return None
     question = _clean(data.get("question"), 160)
@@ -129,59 +136,83 @@ def check_clarify(data: Any, answers: dict[str, Any]) -> dict[str, Any] | None:
             return None
         seen.add(text.lower())
         cleaned.append({"id": f"option_{n}", "label": text})
-    based = data.get("based_on_answer_ids")
-    if not isinstance(based, list) or not based or not set(based) <= (q.provided_ids(answers) & {"business_type", "primary_goal", "goal_text", "obstacle"}):
+    if _ids(data.get("based_on_answer_ids"), q.provided_ids(answers) & {"business_type", "business_description", "primary_goal", "goal_text", "obstacle"}) is None:
         return None
     return {"source": "ai", "acknowledgement": ack, "question": question, "options": cleaned}
 
 
-def check_brief(data: Any, answers: dict[str, Any]) -> dict[str, Any] | None:
-    if not isinstance(data, dict) or set(data) != set(BRIEF_SCHEMA["properties"]):
+ALIASES = {"time_available_minutes": "time_available", "follow_up_question": "follow_up_answer"}
+
+
+def _ids(value: Any, allowed: set[str]) -> list[str] | None:
+    """The cited answers that exist (known aliases mapped); None when nothing valid is cited."""
+    if not isinstance(value, list):
         return None
+    kept = [ALIASES.get(str(v), str(v)) for v in value]
+    kept = [v for v in dict.fromkeys(kept) if v in allowed]
+    return kept or None
+
+
+def check_brief(data: Any, answers: dict[str, Any]) -> dict[str, Any] | None:
+    made, reason = _check_brief(data, answers)
+    if made is None:
+        log.info("Onboarding brief refused by the checks (%s)", reason)   # the reason only, never the text
+    return made
+
+
+def _check_brief(data: Any, answers: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
+    if not isinstance(data, dict) or set(data) != set(BRIEF_SCHEMA["properties"]):
+        return None, "fields"
     allowed = q.provided_ids(answers)
     headline = _clean(data.get("headline"), 75)
     summary = _clean(data.get("business_summary"), 400)
-    if headline is None or summary is None or _words(summary) > 50:
-        return None
+    if headline is None:
+        return None, "headline"
+    if summary is None or _words(summary) > 50:
+        return None, "summary"
     facts = data.get("reported_facts")
     if not isinstance(facts, list) or not 1 <= len(facts) <= 3:
-        return None
+        return None, "facts_count"
     clean_facts = []
     for fact in facts:
         if not isinstance(fact, dict) or set(fact) != {"text", "answer_ids"}:
-            return None
-        text, ids = _clean(fact.get("text"), 220), fact.get("answer_ids")
-        if text is None or _words(text) > 25 or not isinstance(ids, list) or not ids or not set(ids) <= allowed:
-            return None
+            return None, "fact_shape"
+        text, ids = _clean(fact.get("text"), 220), _ids(fact.get("answer_ids"), allowed)
+        if text is None or _words(text) > 25:
+            return None, "fact_text"
+        if ids is None:
+            return None, "fact_cites_nothing_given"
         clean_facts.append({"text": text, "answer_ids": ids})
     hyp, action = data.get("working_hypothesis"), data.get("first_action")
     if not isinstance(hyp, dict) or set(hyp) != {"title", "explanation", "answer_ids"}:
-        return None
+        return None, "hypothesis_shape"
     if not isinstance(action, dict) or set(action) != {"title", "instruction", "minutes", "answer_ids"}:
-        return None
+        return None, "action_shape"
     hyp_title, hyp_text = _clean(hyp.get("title"), 65), _clean(hyp.get("explanation"), 450)
     act_title, act_text = _clean(action.get("title"), 65), _clean(action.get("instruction"), 500)
+    if hyp_title is None or hyp_text is None or _words(hyp_text) > 55:
+        return None, "hypothesis_text"
+    if act_title is None or act_text is None or _words(act_text) > 65:
+        return None, "action_text"
     minutes = action.get("minutes")
-    if (None in (hyp_title, hyp_text, act_title, act_text) or _words(hyp_text or "") > 55 or _words(act_text or "") > 65
-            or not isinstance(minutes, int) or isinstance(minutes, bool) or not 1 <= minutes <= q.minutes(answers)):
-        return None
-    for ids in (hyp.get("answer_ids"), action.get("answer_ids")):
-        if not isinstance(ids, list) or not set(ids) <= allowed:
-            return None
+    if not isinstance(minutes, int) or isinstance(minutes, bool) or not 1 <= minutes <= q.minutes(answers):
+        return None, "minutes"
+    hyp_ids, act_ids = _ids(hyp.get("answer_ids"), allowed) or [], _ids(action.get("answer_ids"), allowed) or []
     asks, gaps = data.get("questions_to_investigate"), data.get("information_gaps")
     if not isinstance(asks, list) or len(asks) != 2 or not isinstance(gaps, list) or not 1 <= len(gaps) <= 3:
-        return None
+        return None, "questions_or_gaps_count"
     clean_asks = [_clean(a, 100) for a in asks]
     clean_gaps = [_clean(g, 100) for g in gaps]
-    if None in clean_asks or None in clean_gaps or not all(a.endswith("?") for a in clean_asks):  # type: ignore[union-attr]
-        return None
-    prose = " ".join([summary, hyp_text or "", act_text or "", *(f["text"] for f in clean_facts), *clean_asks, *clean_gaps])  # type: ignore[list-item]
+    if None in clean_asks or None in clean_gaps:
+        return None, "questions_or_gaps_text"
+    clean_asks = [a if a.endswith("?") else a.rstrip(".") + "?" for a in clean_asks]  # type: ignore[union-attr]
+    prose = " ".join([summary, hyp_text, act_text, *(f["text"] for f in clean_facts), *clean_asks, *clean_gaps])  # type: ignore[list-item]
     if _words(prose) > 240:
-        return None
+        return None, "too_long"
     return {"source": "ai", "headline": headline, "business_summary": summary, "reported_facts": clean_facts,
-            "working_hypothesis": {"title": hyp_title, "explanation": hyp_text, "answer_ids": hyp["answer_ids"]},
-            "first_action": {"title": act_title, "instruction": act_text, "minutes": minutes, "answer_ids": action["answer_ids"]},
-            "questions_to_investigate": clean_asks, "information_gaps": clean_gaps}
+            "working_hypothesis": {"title": hyp_title, "explanation": hyp_text, "answer_ids": hyp_ids},
+            "first_action": {"title": act_title, "instruction": act_text, "minutes": minutes, "answer_ids": act_ids},
+            "questions_to_investigate": clean_asks, "information_gaps": clean_gaps}, ""
 
 
 def _call(client: Any, ledger: AiLedger, owner: str, *, system: str, prompt: str, schema: dict[str, Any], name: str,
