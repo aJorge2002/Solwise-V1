@@ -111,7 +111,7 @@ def _clean(value: object, chars: int) -> str | None:
 def check_clarify(data: Any, answers: dict[str, Any]) -> dict[str, Any] | None:
     made = _check_clarify(data, answers)
     if made is None:
-        log.info("Onboarding follow-up refused by the checks")
+        log.warning("Onboarding follow-up refused by the checks")
     return made
 
 
@@ -156,7 +156,7 @@ def _ids(value: Any, allowed: set[str]) -> list[str] | None:
 def check_brief(data: Any, answers: dict[str, Any]) -> dict[str, Any] | None:
     made, reason = _check_brief(data, answers)
     if made is None:
-        log.info("Onboarding brief refused by the checks (%s)", reason)   # the reason only, never the text
+        log.warning("Onboarding brief refused by the checks (%s)", reason)   # the reason only, never the text
     return made
 
 
@@ -229,7 +229,8 @@ def _call(client: Any, ledger: AiLedger, owner: str, *, system: str, prompt: str
     try:
         raw = client.generate_json(system, prompt, schema=schema, schema_name=name, max_completion_tokens=max_output)
     except Exception as error:  # provider text is never logged: it could echo the answers
-        log.info("Onboarding AI call failed (%s)", getattr(error, "code", type(error).__name__))
+        log.warning("Onboarding AI call failed (%s, provider %s, HTTP %s)", getattr(error, "code", type(error).__name__),
+                    getattr(error, "provider_code", None), getattr(error, "status", None))   # codes only: provider text could echo answers
         ledger.fail(reservation, error_code="failed", charge_micro=worst)
         return None
     usage = getattr(client, "usage", None)
