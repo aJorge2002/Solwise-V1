@@ -123,7 +123,9 @@ from gambit.integrations.store import IntegrationsStore
 from gambit.web.calendar_connections import ENDPOINTS as CALENDAR_ENDPOINTS, register_calendar_connection_routes
 from gambit.billing.gateway import config_from_env as stripe_config_from_env
 from gambit.billing.store import BillingStore
+from gambit.brief.store import DraftStore
 from gambit.web.billing_routes import ENDPOINTS as BILLING_ENDPOINTS, Billing, MeteredLedger, register_billing_routes
+from gambit.web.brief_routes import ENDPOINTS as BRIEF_ENDPOINTS, register_brief_routes
 
 PRIVATE_ENDPOINTS = frozenset({
     "workspace", "explore", "discover", "businesses", "research_run", "research_view",
@@ -139,6 +141,7 @@ PRIVATE_ENDPOINTS = frozenset({
     *WORKSPACE_ENDPOINTS,   # 2026-10-20: the Workspace (chat, plans, calendar), all private and owner-scoped
     *CALENDAR_ENDPOINTS,    # 2026-10-20: connected calendars (Google Calendar, Calendly)
     *BILLING_ENDPOINTS,     # 2026-11-08: billing, checkout return and access codes (signed in, never behind the paywall)
+    *BRIEF_ENDPOINTS,       # 2026-11-08: the first paid task after the free brief
 })
 # 2026-10-20 (owner): with the beta access code on, these need an account that has entered the code (or is older than the gate).
 ACCESS_GATED_ENDPOINTS = PRIVATE_ENDPOINTS | {"deep_research_home", "deep_research_start", "deep_research_report"}
@@ -1093,6 +1096,8 @@ def create_app(
     def home() -> str:
         """The public landing page. It holds no live data, so it is the same in both data modes."""
         _ensure_csrf()  # the waitlist form posts back here
+        if state.billing is not None:   # 2026-11-08: the paid launch opens on the free business brief
+            return render_template("opening.html", page="home", sales_open=state.billing.sales_open)
         status = request.args.get("waitlist", "")
         return render_template("landing.html", page="home", preview=apple_story.stage(2),
                                waitlist=status if status in ("joined", "invalid", "later") else "")
@@ -1483,7 +1488,10 @@ def create_app(
         wanted = auth_security.safe_redirect(request.args.get("next"), default="")
         if wanted:  # 2026-11-08: a plan or setup chosen before the account existed comes back after the first sign-in
             session["after_signup"] = wanted
-        return _no_store(make_response(render_template("signup.html", page="account", error=None, email="")))
+        lookup = app.extensions.get("brief_lookup")
+        saved = lookup() if lookup else None   # 2026-11-08: "Keep your brief" when one was just made
+        return _no_store(make_response(render_template("signup.html", page="account", error=None, email="",
+                                                       saved_brief=(saved or {}).get("brief"))))
 
     @app.post("/signup")
     def signup_submit() -> Any:
@@ -2018,6 +2026,7 @@ def create_app(
                              balance=balance_flow_obj),
         dashboard_page=dashboard_page, home_for=home_for, sources_store=sources_store,
         extra_owner_deletes=lambda: [lambda owner: workspace_store().delete_owner(owner),
+                                     lambda owner: DraftStore().delete_owner(owner),
                                      *([state.billing.store.forget_user] if state.billing is not None else [])]
         + ([lambda owner: calendars().delete_owner(owner)] if integrations.key else []),
     )
@@ -2058,6 +2067,11 @@ def create_app(
         app, billing=state.billing, current_user=current_user, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
         same_origin=_require_same_origin, no_store=_no_store, auth_on=lambda: state.auth_on,
         throttle=auth_security.LoginThrottle(max_attempts=5, window_seconds=3600))
+    register_brief_routes(
+        app, auth_on=lambda: state.auth_on, current_user=current_user, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
+        same_origin=_require_same_origin, no_store=_no_store, billing=state.billing, ledger=ai_ledger,
+        client_factory=lambda: state.client_factory, environ=lambda: state.environ, pricing=ai_pricing, limits=ai_limits,
+        production=state.production)
     register_calendar_connection_routes(
         app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, calendars=calendars,

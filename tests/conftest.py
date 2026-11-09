@@ -71,6 +71,7 @@ def _point_private_databases_at(monkeypatch: pytest.MonkeyPatch, folder: Path) -
     monkeypatch.setenv("GAMBIT_WORKSPACE_DB_PATH", str(folder / "workspace.db"))
     monkeypatch.setenv("GAMBIT_INTEGRATIONS_DB_PATH", str(folder / "integrations.db"))
     monkeypatch.setenv("GAMBIT_BILLING_DB_PATH", str(folder / "billing.db"))
+    monkeypatch.setenv("GAMBIT_DRAFTS_DB_PATH", str(folder / "drafts.db"))
 
 
 @pytest.fixture(scope="session", autouse=True)

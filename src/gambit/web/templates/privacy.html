@@ -51,6 +51,9 @@
     <h2>Connected calendars (Google Calendar, Calendly)</h2>
     <p>Only if you connect one in the Workspace. Solwise keeps the access it was granted, encrypted, and a copy of your events for the two months it last read (title and time; never invitees). It contacts Google or Calendly only when you press Connect, Refresh, Also add to Google, Update on Google, Delete from Google or Disconnect. It writes to Google Calendar only when you press one of those buttons, and never to Calendly. Disconnect deletes the access and the copies, and asks the provider to withdraw the access; events you added to Google stay there. Delete all my data does the same.</p>
 
+    <h2 id="brief">The free business brief</h2>
+    <p>Your answers to the seven setup questions are kept on Solwise's server, found by a cookie (<code>solwise_brief</code>) that holds only a random key. Unless you create an account, they are deleted after 24 hours, or straight away with Start over. To make the brief, your answers (not any file) are sent to Groq, the AI provider above, at most once for the follow-up question and at most twice for the brief; nothing is sent while you choose options. Leave out private customer details. If you create an account, the brief is kept with it until you delete your data.</p>
+
     <h2>Paying for Solwise</h2>
     <p>Payments are taken by Stripe on its own secure pages; Solwise never sees or stores your card. Solwise keeps your Stripe customer and subscription ids, your plan, its status and billing dates, how many analyses and AI replies you used each period (counts only), any test access you were given, and your answers to the four setup questions. It also counts, without any content, which steps of signing up and choosing a plan each account reached. Stripe handles payment details under its own terms. Records of what was bought are kept after you delete your data, as billing records.</p>
 

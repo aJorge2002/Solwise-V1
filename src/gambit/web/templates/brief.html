@@ -1,0 +1,87 @@
+{% extends "_public_base.html" %}
+{# 2026-11-08: the free business brief (or a fictional example). Readable before any account; built from answers only. #}
+{% block title %}{% if example %}Example brief{% else %}Your business brief{% endif %} &middot; Solwise{% endblock %}
+{% block body_class %} pub-focus ob-page{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='onboarding.css') }}">{% endblock %}
+
+{% block header %}
+<header class="ob-bar">
+  <div class="ob-bar-inner">
+    <a class="brand" href="{{ url_for('home') }}" aria-label="Solwise home">solwise<span class="dot">.</span></a>
+    <nav class="ob-bar-links" aria-label="Brief">
+      <a href="{{ url_for('plans') }}">Pricing</a>
+      {% if not example %}<a href="{{ url_for('onboarding_step', step=1) }}">Edit answers</a>{% endif %}
+    </nav>
+  </div>
+</header>
+{% endblock %}
+
+{% block content %}
+<main class="ob-brief-page">
+  <p class="ob-eyebrow">{% if example %}Example business &middot; fictional{% else %}Your business brief{% endif %}</p>
+  {% if example %}
+  <nav class="ob-cases" aria-label="Example briefs">
+    {% for key, ex in examples.items() %}<a href="{{ url_for('onboarding_example', case=key) }}"{% if key == case %} aria-current="page"{% endif %}>{{ ex.label }}</a>{% endfor %}
+  </nav>
+  {% endif %}
+  <h1 class="ob-brief-title">{{ brief.headline }}</h1>
+  <p class="ob-evidence">Based on {% if example %}a fictional owner's{% else %}your{% endif %} answers, not financial records.</p>
+  {% if notice %}<p class="ob-notice" role="status">{{ notice }}</p>{% endif %}
+
+  <div class="ob-brief-grid">
+    <article class="ob-paper" aria-label="Brief">
+      <span class="ob-tab" aria-hidden="true"></span>
+      <section>
+        <h2>What you told us</h2>
+        <p>{{ told }}</p>
+        {% if brief.reported_facts %}<ul class="ob-facts">{% for f in brief.reported_facts %}<li>{{ f.text }}</li>{% endfor %}</ul>{% endif %}
+      </section>
+      <section>
+        <h2>A useful place to look</h2>
+        <p class="ob-sub">{{ brief.working_hypothesis.title }}</p>
+        <p>{{ brief.working_hypothesis.explanation }}</p>
+      </section>
+      <section>
+        <h2>One step to take today</h2>
+        <p class="ob-sub">{{ brief.first_action.title }} <span class="ob-minutes">about {{ brief.first_action.minutes }} minutes</span></p>
+        <p>{{ brief.first_action.instruction }}</p>
+      </section>
+      <section class="ob-quiet">
+        <h2>Questions to investigate next</h2>
+        <ul>{% for item in brief.questions_to_investigate %}<li>{{ item }}</li>{% endfor %}</ul>
+        {% if brief.information_gaps %}<p class="ob-small">What would help: {{ brief.information_gaps | join(' ') }}</p>{% endif %}
+      </section>
+    </article>
+
+    <aside class="ob-deeper" aria-labelledby="deeper-title">
+      <h2 id="deeper-title">Go deeper with Solwise</h2>
+      <ul>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg><span><strong>Review your records</strong>Reports from CSV, Excel or text PDFs, every total checked.</span></li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-quote"/></svg><span><strong>Ask follow-up questions</strong>Answers about your own reports, with the figures used.</span></li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span><strong>Build your next steps</strong>Plans with tasks, steps and a calendar.</span></li>
+      </ul>
+      {% if bridge and not example %}<p class="ob-bridge">{{ bridge }}</p>{% endif %}
+    </aside>
+  </div>
+
+  <div class="ob-cta-row">
+    {% if example %}
+      <a class="ob-btn ob-btn-primary" href="{{ url_for('onboarding_quiz') }}">Find my next move</a>
+      <p class="ob-small">This example is fictional. Seven short questions make one for your business.</p>
+    {% else %}
+      <a class="ob-btn ob-btn-primary" href="{{ continue_url }}">Save my brief and continue</a>
+      <p class="ob-small">{% if sales_open %}Free account. Full workspace from $9.99/month.{% else %}Free account. Paid plans are opening soon.{% endif %}
+        <a href="{{ pricing_url }}">View plans</a> &middot; <a href="{{ url_for('onboarding_step', step=1) }}">Edit answers</a></p>
+    {% endif %}
+  </div>
+  {% if not example %}
+    {% if not signed_in %}<p class="ob-small">Already have an account? <a href="{{ login_url }}">Log in</a>.</p>{% endif %}
+    <form method="post" action="{{ url_for('onboarding_start_over') }}" class="ob-start-over">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button type="submit" class="ob-link-btn">Start over (deletes these answers)</button>
+    </form>
+  {% endif %}
+</main>
+{% endblock %}
+
+{% block footer %}{% endblock %}

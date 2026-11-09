@@ -34,6 +34,12 @@ PUBLIC_POST_ENDPOINTS = {
     "waitlist_join": "2026-10-12: stores an email address only; CSRF, spam trap, 5 per visitor an hour; no AI provider",
     "access_submit": "2026-10-20: signed-in only (checked in the route); compares the access code, 5 tries an hour; no AI provider",
     "access_waitlist_join": "2026-10-20: signed-in only (checked in the route); the account's own email to the waitlist; no AI provider",
+    # 2026-11-08 owner-approved exception (onboarding spec): a bounded AI preview before sign-up. At most one follow-up
+    # and two brief calls per draft, 12 per network address an hour, GAMBIT_ONBOARDING_DAILY_AI_CALLS per day, all through
+    # the AI ledger's app-wide dollar caps; CSRF and same origin. See tests/test_brief.py.
+    "onboarding_answer": "2026-11-08: setup answers; question 3 may make one capped AI follow-up call, question 7 one capped brief call",
+    "onboarding_regenerate": "2026-11-08: one capped brief call; unchanged answers reuse the saved brief",
+    "onboarding_start_over": "2026-11-08: deletes this visitor's own draft; no AI provider",
 }
 # Self-gated inside the route (not in PRIVATE_ENDPOINTS) because the signed-out answer differs:
 SELF_GATED_POST_ENDPOINTS = {"deep_research_start": "refuses when accounts are off, redirects to sign-in when signed out"}

@@ -21,7 +21,7 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from flask import Flask, abort, g, has_request_context, jsonify, make_response, redirect, render_template, request, session, url_for
+from flask import Flask, abort, current_app, g, has_request_context, jsonify, make_response, redirect, render_template, request, session, url_for
 
 from gambit.billing import entitlement, plans
 from gambit.billing.entitlement import Entitlement
@@ -58,75 +58,6 @@ ANALYSIS_POSTS = frozenset({
 REPLY_PURPOSES = frozenset({
     "financial_chat", "financial_interpretation", "sol_question", "sol_step", "workspace_chat", "deep_research_analysis",
 })
-
-# --------------------------------------------------------------------------- questionnaire
-
-QUESTIONS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
-    ("b", "What kind of business are you running?", (
-        ("services", "Services"), ("retail", "Retail or ecommerce"), ("food", "Food and hospitality"), ("other", "Something else"))),
-    ("h", "What would you like help with first?", (
-        ("profit", "Understanding profit"), ("sales", "Understanding sales"), ("next", "Deciding what to do next"),
-        ("decision", "Organizing a business decision"))),
-    ("i", "What do you already have?", (
-        ("spreadsheet", "A spreadsheet or export"), ("report", "A report"), ("notes", "Notes and questions"),
-        ("scratch", "Starting from scratch"))),
-    ("f", "How often would you use a business check-in?", (
-        ("monthly", "Monthly"), ("weekly", "Weekly"), ("several", "Several times a week"))),
-)
-HINTS = {
-    "spreadsheet": "CSV or Excel from your bookkeeping, POS or online store",
-    "report": "A profit and loss, balance sheet or sales report (CSV, Excel or a PDF with selectable text)",
-    "notes": "Questions you want answered or a decision you are weighing",
-    "scratch": "No files yet: start from a question or a sample",
-}
-ANSWER_KEYS = tuple(q[0] for q in QUESTIONS)
-
-
-def clean_answers(source: Any) -> dict[str, str]:
-    """Only known answers to known questions; anything else is dropped, never echoed."""
-    out: dict[str, str] = {}
-    for key, _q, options in QUESTIONS:
-        value = source.get(key) if source is not None else None
-        if isinstance(value, str) and value in {o[0] for o in options}:
-            out[key] = value
-    return out
-
-
-def label(key: str, value: str) -> str:
-    for k, _q, options in QUESTIONS:
-        if k == key:
-            return dict(options).get(value, "")
-    return ""
-
-
-FIRST_STEPS = {
-    # (help, have) -> (headline, first action, where it goes, button)
-    "profit": ("See where your profit goes", "Add your profit and loss (CSV, Excel or a PDF with selectable text). Solwise checks every total, then shows profit, margin and what changed between periods."),
-    "sales": ("See what is driving your sales", "Add a sales or order export. Solwise shows sales by month, top items and customers, and how much came from price, volume and mix."),
-    "next": ("Turn your numbers into a next step", "Add your latest profit and loss or sales export, then ask the assistant what to look at first. It answers from your own figures and can turn the answer into a plan."),
-    "decision": ("Lay a decision out before you make it", "Start a plan from a ready-made kit (hire, new product, price change and more): money in and out, payback and what has to be true, with tasks and check-ins."),
-}
-
-
-def first_step(answers: dict[str, str]) -> dict[str, str]:
-    goal = answers.get("h", "profit")
-    have = answers.get("i", "spreadsheet")
-    headline, action = FIRST_STEPS.get(goal, FIRST_STEPS["profit"])
-    if have in ("notes", "scratch") and goal != "decision":
-        action = ("No files needed to begin: ask the assistant your first question, or walk through the sample below. "
-                  "When you have an export from your bookkeeping or store, add it and the answers use your own figures.")
-    return {"headline": headline, "action": action}
-
-
-def first_task(answers: dict[str, str]) -> tuple[str, str]:
-    """(endpoint, button) for the first real task after access starts, matching the setup answers."""
-    goal, have = answers.get("h"), answers.get("i")
-    if goal == "decision":
-        return "work_build_kits", "Start your first plan"
-    if have in ("notes", "scratch"):
-        return "work_chat", "Ask your first question"
-    return "workspace", "Add your first report"
-
 
 # --------------------------------------------------------------------------- metered AI ledger
 
@@ -356,97 +287,28 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
     if billing is not None:
         billing.redeem_throttle = throttle
 
-    def anon_subject() -> str:
-        if "anon" not in session:
-            session["anon"] = secrets.token_hex(12)
-        return "a:" + session["anon"]
+    def brief_info() -> dict[str, Any] | None:
+        lookup = current_app.extensions.get("brief_lookup")
+        return lookup() if lookup else None
 
-    def setup_from_request() -> dict[str, str]:
-        answers = clean_answers(request.args)
-        if not answers:
-            answers = clean_answers(session.get("setup") or {})
-        return answers
-
-    def keep_setup(answers: dict[str, str], plan_id: str | None) -> None:
-        """Anonymous answers live in the signed session cookie (they survive sign-in); a signed-in account's go to
-        billing.db, validated, never as access."""
-        if answers:
-            session["setup"] = answers
-        user = current_user() if auth_on() else None
-        if user is not None and billing is not None and (answers or plan_id):
-            saved = billing.store.setup(user.id)
-            billing.store.save_setup(user.id, answers or (saved[0] if saved else {}), plan_id)
-
-    def saved_setup(user_id: str) -> dict[str, str]:
-        if billing is None:
-            return {}
-        saved = billing.store.setup(user_id)
-        return clean_answers(saved[0]) if saved else {}
-
-    def query(answers: dict[str, str], **extra: str) -> str:
-        return urllib.parse.urlencode({**answers, **{k: v for k, v in extra.items() if v}})
-
-    # ----------------------------------------------------------- questionnaire
-
-    @app.get("/get-started", endpoint="onboarding_quiz")
-    def onboarding_quiz() -> Any:
-        """Four quick questions, one per screen; the answers ride in the address so Back and refresh keep them."""
-        user = current_user() if auth_on() else None
-        if user is not None and billing is not None and billing.entitlement_for(user.id).active:
-            return redirect(url_for("workspace"))   # a returning customer never repeats the setup
-        answers = clean_answers(request.args)
-        if billing is not None and not answers:
-            billing.store.record("onboarding_started", anon_subject())
-        step = next((n for n, (key, _q, _o) in enumerate(QUESTIONS) if key not in answers), None)
-        if step is None:
-            return redirect(url_for("onboarding_preview") + "?" + query(answers))
-        key, question, options = QUESTIONS[step]
-        before = {k: v for k, v in answers.items() if ANSWER_KEYS.index(k) < step}
-        back = (url_for("onboarding_quiz") + "?" + query({k: v for k, v in before.items() if ANSWER_KEYS.index(k) < step - 1})
-                if step else url_for("home"))
-        choices = [{"value": value, "label": text, "hint": HINTS.get(value, ""),
-                    "href": url_for("onboarding_quiz") + "?" + query({**before, key: value})} for value, text in options]
-        said = [label(k, v) for k, v in before.items()]
-        return render_template("get_started.html", page="get_started", step=step + 1, total=len(QUESTIONS), question=question,
-                               choices=choices, back=back, said=said, suggested=plans.GROWTH)
-
-    @app.get("/get-started/preview", endpoint="onboarding_preview")
-    def onboarding_preview() -> Any:
-        answers = clean_answers(request.args) or clean_answers(session.get("setup") or {})
-        if len(answers) < len(QUESTIONS):
-            return redirect(url_for("onboarding_quiz") + "?" + query(answers))
-        keep_setup(answers, None)
-        if billing is not None:
-            subject = anon_subject()
-            billing.store.record("onboarding_completed", subject)
-            billing.store.record("preview_viewed", subject)
-        suggested = plans.get(plans.suggested_for(answers.get("f"))) or plans.GROWTH
-        user = current_user() if auth_on() else None
-        pricing_url = url_for("plans") + "?" + query(answers, plan=suggested.id)
-        if user is not None or not auth_on():
-            continue_url = pricing_url
-        else:
-            continue_url = url_for("signup") + "?" + urllib.parse.urlencode({"next": url_for("plans") + "?" + query(answers, plan=suggested.id)})
-        return render_template("get_started_preview.html", page="get_started", answers=answers,
-                               said=[label(k, v) for k, v in answers.items()], step_info=first_step(answers),
-                               suggested=suggested, continue_url=continue_url, pricing_url=pricing_url,
-                               login_url=url_for("login", next=url_for("plans") + "?" + query(answers, plan=suggested.id)),
-                               signed_in=user is not None, sample=answers.get("h") == "sales" and "sales" or "profit",
-                               restart_url=url_for("onboarding_quiz"))
-
-    # ----------------------------------------------------------------- pricing
+    def query(**extra: str) -> str:
+        return urllib.parse.urlencode({k: v for k, v in extra.items() if v})
 
     @app.get("/pricing", endpoint="plans")
     def pricing_page() -> Any:
-        answers = setup_from_request()
+        from gambit.web.brief_routes import suggested_plan   # one rule for the suggestion, shared with the brief page
+        info = brief_info() if auth_on() or billing is None else None
+        answers = (info or {}).get("answers") or {}
+        suggested, badge = suggested_plan(answers)
         chosen = plans.get(request.args.get("plan"))
         user = current_user() if auth_on() else None
+        common = {"page": "plans", "plans": plans.PLANS, "chosen": chosen, "suggested": suggested, "badge": badge,
+                  "goal": (info or {}).get("goal") or "", "has_brief": bool((info or {}).get("brief")),
+                  "every": plans.EVERY_PLAN, "rules": plans.USAGE_RULES, "recommended": plans.RECOMMENDED,
+                  "query_for": lambda p: url_for("plans", plan=p.id)}
         if billing is None:   # the local single-person app (no accounts): the page still states the prices
-            return render_template("plans.html", page="pricing", plans=plans.PLANS, chosen=chosen, answers=answers, user=None,
-                                   view=None, sales_open=False, paywall=False, reason="", every=plans.EVERY_PLAN,
-                                   rules=plans.USAGE_RULES, recommended=plans.RECOMMENDED, notice="", login_url="",
-                                   query_for=lambda p: "")
-        keep_setup(answers, chosen.id if chosen else None)
+            return render_template("plans.html", user=None, view=None, sales_open=False, paywall=False, reason="",
+                                   notice="", login_url="", signup_url="", **common)
         view = billing.view(user.id) if user is not None else None
         if user is not None:
             ensure_csrf()
@@ -456,20 +318,16 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
                 billing.store.record("plan_selected", user.id, plan_id=chosen.id)
         reason = request.args.get("reason", "")
         notices = {
-            "canceled": "Checkout was closed before paying, so nothing was charged. Your setup is saved; pick a plan when you are ready.",
+            "canceled": "Checkout was closed before paying, so nothing was charged. Your brief is saved; pick a plan when you are ready.",
             "unavailable": "Checkout could not start just now, and nothing was charged. Please try again in a minute.",
         }
-        notice = notices.get(request.args.get("checkout", ""), "")
-        login_url = url_for("login", next=request.full_path.rstrip("?"))
-
-        def query_for(plan: plans.Plan) -> str:
-            return url_for("plans") + "?" + query(answers, plan=plan.id)
-
+        if request.args.get("checkout") == "canceled" and user is not None:
+            billing.store.record("checkout_abandoned", user.id, plan_id=chosen.id if chosen else "")
         response = make_response(render_template(
-            "plans.html", page="pricing", plans=plans.PLANS, chosen=chosen, answers=answers, user=user, view=view,
-            sales_open=billing.sales_open, paywall=True, reason=reason if reason in ("plan_required", "payment_recovery", "analyses") else "",
-            every=plans.EVERY_PLAN, rules=plans.USAGE_RULES, recommended=plans.RECOMMENDED, notice=notice, login_url=login_url,
-            query_for=query_for, redeem_error=session.pop("redeem_error", ""), signup_url=url_for("signup", next=request.full_path.rstrip("?"))))
+            "plans.html", user=user, view=view, sales_open=billing.sales_open, paywall=True,
+            reason=reason if reason in ("plan_required", "payment_recovery") else "",
+            notice=notices.get(request.args.get("checkout", ""), ""), login_url=url_for("login", next=request.full_path.rstrip("?")),
+            redeem_error=session.pop("redeem_error", ""), signup_url=url_for("signup", next=request.full_path.rstrip("?")), **common))
         return no_store(response) if user is not None else response
 
     if billing is None:
@@ -485,8 +343,7 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
         plan = plans.get(request.form.get("plan"))
         if plan is None:
             abort(400)
-        answers = clean_answers(request.form) or saved_setup(user.id)
-        back = url_for("plans") + "?" + query(answers, plan=plan.id, checkout="unavailable")
+        back = url_for("plans") + "?" + query(plan=plan.id, checkout="unavailable")
         ent = billing.entitlement_for(user.id)
         sub = billing.store.subscription(user.id)
         if ent.kind == "paid" or (sub is not None and sub.status in entitlement.RECOVERY_STATUSES):
@@ -494,7 +351,6 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
         gateway = billing.gateway()
         if gateway is None or not gateway.price_ok(plan):
             return redirect(back)
-        billing.store.save_setup(user.id, answers, plan.id)
         action, current = billing.store.claim_checkout(user.id, plan.id)
         if action == "reuse" and current and current.url:
             return redirect(current.url, 303)
@@ -511,7 +367,7 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
             if customer is None:
                 customer = billing.store.save_customer(user.id, gateway.create_customer(user.id, user.email))
             made = gateway.create_checkout(user_id=user.id, customer_id=customer, plan=plan, nonce=current.nonce,
-                                           cancel_query=query(answers, plan=plan.id, checkout="canceled"))
+                                           cancel_query=query(plan=plan.id, checkout="canceled"))
         except Exception as error:  # noqa: BLE001 - any Stripe failure: nothing charged, the owner may try again
             log.error("Stripe checkout could not start (%s)", type(error).__name__)
             billing.store.drop_checkout(user.id, current.nonce)
@@ -547,10 +403,9 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
                 log.warning("Reconciling a returned checkout failed (%s)", type(error).__name__)
             billing.store.drop_checkout(user.id)
             billing.forget_cached(user.id)
-        endpoint, button = first_task(saved_setup(user.id))
         return no_store(make_response(render_template(
             "billing_return.html", page="account", view=billing.view(user.id), paid=checkout.get("status") == "complete",
-            next_url=url_for(endpoint), next_label=button)))
+            next_url=url_for("first_task_page"), next_label="Start your first task")))
 
     @app.get("/billing/status", endpoint="billing_status")
     def billing_status() -> Any:
@@ -562,10 +417,9 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
     def billing_home() -> Any:
         ensure_csrf()
         user = g.user
-        endpoint, button = first_task(saved_setup(user.id))
         return no_store(make_response(render_template(
             "billing.html", page="account", view=billing.view(user.id), rules=plans.USAGE_RULES, plans=plans.PLANS,
-            sales_open=billing.sales_open, next_url=url_for(endpoint), next_label=button, notice=session.pop("billing_notice", ""))))
+            sales_open=billing.sales_open, next_url=url_for("first_task_page"), next_label="Your first task", notice=session.pop("billing_notice", ""))))
 
     @app.post("/billing/portal", endpoint="billing_portal")
     def billing_portal() -> Any:
@@ -590,7 +444,7 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
         same_origin()
         check_csrf()
         user = g.user
-        back = url_for("plans") + "?" + query(saved_setup(user.id))
+        back = url_for("plans")
         key = "redeem:" + user.id
         if throttle.blocked(key):
             session["redeem_error"] = "Too many tries. Please wait an hour and try again."
@@ -613,8 +467,9 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
         throttle.reset(key)
         billing.forget_cached(user.id)
         billing.store.record("test_access_started", user.id, plan_id=grant.plan_id, tester=True)
+        billing.store.record("tester_grant_activated", user.id, plan_id=grant.plan_id, tester=True)
         session["billing_notice"] = f"Test access is on until {_when(grant.ends_at)}."
-        return redirect(url_for("billing_home"))
+        return redirect(url_for("first_task_page"))
 
     # ----------------------------------------------------------------- webhook
 

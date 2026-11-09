@@ -1,0 +1,54 @@
+{% extends "_public_base.html" %}
+{# 2026-11-08: the paid launch's opening screen. The hero visual is a real brief component on example data, labelled. #}
+{% block title %}Solwise &middot; Your business. A clearer next move.{% endblock %}
+{% block description %}Tell us what feels stuck. Get a focused starting point for your business. Free preview, no card needed.{% endblock %}
+{% block body_class %} ob-page{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='onboarding.css') }}">{% endblock %}
+
+{% block header %}
+<header class="ob-bar ob-bar-plain">
+  <div class="ob-bar-inner">
+    <a class="brand" href="{{ url_for('home') }}" aria-label="Solwise home">solwise<span class="dot">.</span></a>
+    <nav class="ob-bar-links" aria-label="Main">
+      <a href="{{ url_for('plans') }}">Pricing</a>
+      {% if nav_user %}<a href="{{ url_for('workspace') }}">Workspace</a>{% else %}<a href="{{ url_for('login') }}">Log in</a>{% endif %}
+    </nav>
+  </div>
+</header>
+{% endblock %}
+
+{% block content %}
+<section class="ob-hero" aria-labelledby="hero-title">
+  <p class="ob-eyebrow">A clearer starting point</p>
+  <h1 id="hero-title" class="ob-hero-title">Your business.<br>A clearer next move.</h1>
+  <p class="ob-hero-lead">Tell us what feels stuck. Get a focused starting point for your business.</p>
+  <div class="ob-hero-actions">
+    <a class="ob-btn ob-btn-primary ob-btn-large" href="{{ url_for('onboarding_quiz') }}">Find my next move</a>
+    <a class="ob-text-link" href="{{ url_for('onboarding_example') }}">See an example</a>
+  </div>
+  <p class="ob-hero-fine">Free preview &middot; No card needed &middot; {% if sales_open %}Plans from $9.99/month{% else %}Paid plans opening soon{% endif %}</p>
+
+  <figure class="ob-hero-visual" aria-label="An example brief">
+    <div class="ob-paper ob-paper-hero">
+      <span class="ob-tab" aria-hidden="true"></span>
+      <p class="ob-eyebrow">Example business &middot; fictional</p>
+      <p class="ob-hero-brief-title">Start with the jobs that leave you less.</p>
+      <dl class="ob-hero-brief">
+        <div><dt>What you told us</dt><dd>Work is steady, but it is unclear which jobs leave enough after the work involved.</dd></div>
+        <div><dt>A useful place to look</dt><dd>Some jobs may take more time or direct costs than their price reflects.</dd></div>
+        <div><dt>One step to take today</dt><dd>Choose three recent jobs. Write down each price, direct costs and hours.</dd></div>
+      </dl>
+    </div>
+    <figcaption class="ob-small">A real brief layout, filled with a fictional example.</figcaption>
+  </figure>
+</section>
+
+<section class="ob-how" aria-labelledby="how-title">
+  <h2 id="how-title" class="bq-h2">How it works</h2>
+  <ol class="ob-how-list">
+    <li><strong>Seven short questions.</strong> Your business, what you want to understand and what you have to work with. No files, no card.</li>
+    <li><strong>A free brief.</strong> One possibility worth checking and one small step you can take today, based on your answers.</li>
+    <li><strong>Then your real records.</strong> With a plan, Solwise reads your reports, answers follow-up questions and keeps your next steps.</li>
+  </ol>
+</section>
+{% endblock %}

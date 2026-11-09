@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{# 2026-11-08: the first paid session. The task follows the setup answers and only points at features that work. #}
+{% block title %}Your first task &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='onboarding.css') }}">{% endblock %}
+
+{% block content %}
+<div class="wrap ob-first">
+  <h1 class="ob-first-title">{% if goal %}Let's work on {{ goal[0] | lower }}{{ goal[1:] }}.{% else %}Let's get started.{% endif %}</h1>
+  {% if obstacle %}<p class="ob-first-said">You said: &ldquo;{{ obstacle }}&rdquo;</p>{% endif %}
+  <section class="ob-paper ob-first-card" aria-labelledby="task-title">
+    <span class="ob-tab" aria-hidden="true"></span>
+    <h2 id="task-title">Your first task</h2>
+    <p>{{ task.text }}</p>
+    <p class="ob-first-actions">
+      <a class="ob-btn ob-btn-primary" href="{{ url_for(task.endpoint, **task.args) }}">{{ task.button }}</a>
+      <a class="ob-text-link" href="{{ url_for(task.second[0], **task.second[1]) }}">{{ task.second[2] }}</a>
+    </p>
+  </section>
+  {% if brief %}
+  <details class="ob-review ob-first-brief">
+    <summary>Your free brief (based on your answers, not your records)</summary>
+    <p><strong>{{ brief.headline }}</strong></p>
+    <p>{{ brief.first_action.title }}: {{ brief.first_action.instruction }}</p>
+    <p class="ob-small">A starting point only. Reports you add are what Solwise actually checks.</p>
+  </details>
+  {% endif %}
+</div>
+{% endblock %}

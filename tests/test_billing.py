@@ -392,7 +392,7 @@ def test_signed_in_without_a_plan_goes_to_plan_choice(paid_env):
     page = text(client.get(response.headers["Location"]))
     for price in ("$9.99", "$14.99", "$29.99"):
         assert price in page
-    assert "Choose how you want to run your business." in page and "Have an access code?" in page
+    assert "Turn your next step into a routine." in page and "Have an access code?" in page
 
 
 def test_paid_routes_refuse_without_access_also_as_json(paid_env):
@@ -487,7 +487,7 @@ def test_an_access_code_unlocks_only_for_its_own_verified_tester(paid_env):
     assert stranger.get("/workspace").status_code == 302
     tester = paid_env.signed_in("tester@test.co")
     response = tester.post("/billing/redeem", data={"csrf": paid_env.csrf(tester), "code": code})
-    assert response.headers["Location"].endswith("/billing")
+    assert response.headers["Location"].endswith("/start-here")
     assert tester.get("/workspace").status_code == 200
     assert "Test access" in text(tester.get("/billing"))
     assert paid_env.billing.store.subscription("id-tester@test.co") is None   # never a paying subscriber
@@ -592,7 +592,7 @@ def test_checkout_stays_closed_without_stripe_settings_and_paid_routes_stay_lock
     env = FinEnv(tmp_path, extra_env={"GAMBIT_PAYWALL": "1"})
     client = env.signed_in("new@test.co")
     page = text(client.get("/pricing"))
-    assert "Checkout opens soon" in page
+    assert "Paid plans are opening soon" in page and "Opening soon" in page
     response = client.post("/billing/checkout", data={"csrf": env.csrf(client), "plan": "growth"})
     assert "checkout=unavailable" in response.headers["Location"]
     assert client.get("/workspace").status_code == 302
@@ -607,35 +607,7 @@ def test_without_the_paywall_the_app_is_unchanged(tmp_path):
     assert "$14.99" in text(env.app.test_client().get("/pricing"))
 
 
-# ============================================================== setup questionnaire
-
-def test_the_questionnaire_asks_four_questions_and_keeps_answers_in_the_address(paid_env):
-    client = paid_env.app.test_client()
-    page = text(client.get("/get-started"))
-    assert "Question 1 of 4" in page and "What kind of business are you running?" in page
-    page = text(client.get("/get-started?b=food&h=evil"))   # unknown answers are dropped, never echoed
-    assert "Question 2 of 4" in page and "evil" not in page
-    response = client.get("/get-started?b=food&h=profit&i=spreadsheet&f=weekly")
-    assert response.status_code == 302 and "/get-started/preview?" in response.headers["Location"]
-    preview = text(client.get(response.headers["Location"]))
-    assert "Example business data" in preview and "$24,000" in preview and "20.0% margin" in preview
-    assert "Save my setup and continue" in preview and "$9.99" in preview
-    assert "/signup?next=" in preview and "plan%3Dgrowth" in preview
-
-
-def test_setup_answers_survive_sign_in_and_are_saved_for_the_account(paid_env):
-    client = paid_env.app.test_client()
-    client.get("/get-started/preview?b=retail&h=sales&i=notes&f=several")
-    client.get("/login")
-    with client.session_transaction() as sess:
-        csrf = sess["csrf"]
-    client.post("/signup", data={"csrf": csrf, "email": "quiz@test.co", "password": "longenough"})
-    paid_env.holder["client"].confirm("quiz@test.co")
-    client.post("/login", data={"csrf": csrf, "email": "quiz@test.co", "password": "longenough"})
-    client.get("/pricing")
-    answers, _plan = paid_env.billing.store.setup("id-quiz@test.co")
-    assert answers == {"b": "retail", "h": "sales", "i": "notes", "f": "several"}
-
+# ============================================================== returning customers
 
 def test_a_paying_customer_never_repeats_the_setup(paid_env):
     client = paid_env.signed_in("payer@test.co")
