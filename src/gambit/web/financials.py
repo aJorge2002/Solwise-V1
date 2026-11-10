@@ -603,6 +603,12 @@ def register_financial_routes(
             response.headers["Retry-After"] = str(wait)
             return response
         limits.record(user.id)
+        billing = getattr(app.extensions.get("gambit"), "billing", None)
+        if billing is not None:   # 2026-11-10 funnel: the first time this account sends a file (saved or not)
+            try:
+                billing.store.record("first_upload", user.id)
+            except Exception as error:  # noqa: BLE001 - a lost funnel row must never block an upload
+                log.warning("Funnel step not recorded (%s)", type(error).__name__)
         def intake(upload: Any, batch_id: str | None, selected_sheet: Any = None) -> tuple[HeldUpload | None, dict[str, Any] | None, int]:
             """``_intake``, plus one privacy-safe diagnostic line for a refused file (2026-10-19): the stage that refused it
             (extraction, classification, normalization, capacity) and a short code. Never the file name or any of its content."""

@@ -1092,11 +1092,19 @@ def create_app(
 
     waitlist = Waitlist(state.paths["live"].with_name("waitlist.db"))
 
+    def _funnel(name: str, subject: str) -> None:
+        """2026-11-10: one funnel row (once per visitor, no content); a lost row never breaks the page."""
+        try:
+            state.billing.store.record(name, subject)
+        except Exception as error:  # noqa: BLE001
+            log.warning("Funnel step not recorded (%s)", type(error).__name__)
+
     @app.get("/")
     def home() -> str:
         """The public landing page. It holds no live data, so it is the same in both data modes."""
         _ensure_csrf()  # the waitlist form posts back here
         if state.billing is not None:   # 2026-11-08: the paid launch opens on the free business brief
+            _funnel("home_viewed", "v:" + hashlib.sha256((request.remote_addr or "").encode()).hexdigest()[:12])
             return render_template("opening.html", page="home", sales_open=state.billing.sales_open)
         status = request.args.get("waitlist", "")
         return render_template("landing.html", page="home", preview=apple_story.stage(2),
