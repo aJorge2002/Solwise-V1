@@ -71,8 +71,8 @@
       <a class="ob-btn ob-btn-primary" href="{{ url_for('onboarding_quiz') }}">Find my next move</a>
       <p class="ob-small">This example is fictional. Four short questions make one for your business.</p>
     {% else %}
-      <a class="ob-btn ob-btn-primary" href="{{ continue_url }}">Save my brief and continue</a>
-      <p class="ob-small">{% if sales_open %}Free account. Full workspace from $9.99/month.{% else %}Free account. Paid plans are opening soon.{% endif %}
+      <a class="ob-btn ob-btn-primary" href="{{ continue_url }}">Save your brief and next steps</a>
+      <p class="ob-small">{% if signed_in %}Your brief is saved to your account.{% else %}Free account, no card. Your brief stays saved.{% endif %} {% if sales_open %}Uploading your reports needs a plan, from $9.99/month.{% else %}Paid plans are opening soon.{% endif %}
         <a href="{{ pricing_url }}">View plans</a> &middot; <a href="{{ url_for('onboarding_step', step=1) }}">Edit answers</a></p>
     {% endif %}
   </div>

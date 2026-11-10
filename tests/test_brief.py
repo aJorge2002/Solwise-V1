@@ -314,7 +314,7 @@ def test_the_full_journey_is_four_screens_and_one_brief_call(env):
     assert names == ["business_brief"]
     page = text(client.get("/get-started/brief"))
     assert "Start with the jobs that leave you less." in page and "Based on your answers, not financial records." in page
-    assert "Save my brief and continue" in page and "AI personalization is temporarily unavailable" not in page
+    assert "Save your brief and next steps" in page and "Free account, no card." in page and "AI personalization is temporarily unavailable" not in page
     assert "Where do you think the money goes?" in text(client.get("/get-started/q/3"))
     # unchanged answers reuse the brief; no new call
     client.post("/get-started/brief", data={"csrf": csrf_of(client)})
@@ -327,7 +327,7 @@ def test_answer_text_never_goes_into_an_address(env):
     for step, data in ANSWERS:
         response = answer(client, step, data, token)
         assert "busy" not in response.headers.get("Location", "").lower()
-    assert "worth it" not in text(client.get("/get-started/brief")).split("Save my brief")[1].split("href=")[1][:200]
+    assert "worth it" not in text(client.get("/get-started/brief")).split("Save your brief")[1].split("href=")[1][:200]
 
 
 def test_a_failing_model_gives_the_honest_basic_brief(env):
