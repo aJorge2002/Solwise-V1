@@ -1285,7 +1285,11 @@ def create_app(
 
     @app.get("/about")
     def about() -> str:
-        return render_template("about.html", page="about")
+        """Public: what happens to uploaded files, in plain words (2026-11-10)."""
+        environ = state.environ if state.environ is not None else os.environ
+        contact = str(environ.get("GAMBIT_PRIVACY_CONTACT") or "").strip()
+        return render_template("about.html", page="about",
+                               contact=contact if re.fullmatch(r"[^@\s<>\"']+@[^@\s<>\"']+\.[a-z]{2,}", contact) else "")
 
     @app.get("/files")
     def accepted_files() -> str:

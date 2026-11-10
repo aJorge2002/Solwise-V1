@@ -20,7 +20,7 @@ def _description(html: str) -> str:
     return match.group(1)
 
 
-@pytest.mark.parametrize("path", ["/terms", "/privacy", "/about"])
+@pytest.mark.parametrize("path", ["/terms", "/privacy"])
 def test_public_pages_describe_the_brief_not_an_upload(client, path):
     description = _description(client.get(path).get_data(as_text=True))
     assert "Upload your profit and loss" not in description
@@ -43,7 +43,10 @@ def test_privacy_is_not_dated_to_the_beta(client):
     assert "During the beta" not in body
 
 
-def test_about_says_business_search_is_paused_first(client):
-    body = text(client.get("/about"))
-    assert body.index("Business search is paused") < body.index("Where the data comes from")
-    assert "your own answers and your own files" in body
+def test_the_data_page_is_about_uploaded_files(client):
+    body = " ".join(text(client.get("/about")).split())
+    for words in ("What happens to your files", "up to 15 minutes", "Amazon Web Services in Oregon", "keeps the last 14",
+                  "Only you, when you are signed in", "Your file itself is never sent", "Delete all my data"):
+        assert words in body, words
+    assert "TODO" not in body                       # owner TODOs live in a template comment, never on the page
+    assert body.index("How to delete it") < body.index("Older business listings")

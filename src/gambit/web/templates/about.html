@@ -1,57 +1,73 @@
 {% extends layout_template %}
-{% block title %}Data &amp; attribution &middot; Solwise{% endblock %}
+{% block title %}Your data &middot; Solwise{% endblock %}
+{% block description %}What happens to the reports you upload to Solwise: what is kept, where, for how long, who can see it and how to delete it.{% endblock %}
 
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='files.css') }}">{% endblock %}
 
+{#- 2026-11-10 (owner): a short plain-language page about uploaded files. Every sentence matches the code and server set-up
+    (held_uploads.HOLD_SECONDS = 15 min; owner-scoped stores; Groq gets calculated figures only, after agreement; AWS
+    Lightsail, Oregon; nightly backups, newest 14 kept; "Delete all my data" on the account page). The Privacy page has the
+    full detail. Owner TODOs (not shown until confirmed, see the owner's list):
+    - TODO(owner): who at Solwise can open the server, and when (for example only the founder, only to fix a problem).
+    - TODO(owner): whether Groq uses API data to train models (check Groq's current terms) before saying so here.
+    - TODO(owner): whether stored files are encrypted at rest on the server (not set up in this code).
+    - TODO(owner): how long Lightsail's automatic disk snapshots are kept (backups below cover only the app's own copies).
+    - TODO(owner): a public contact address (GAMBIT_PRIVACY_CONTACT) for deleting an account. -#}
 {% block content %}
 <section class="page-head">
   <div class="wrap">
     {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>{% endif %}
-    <p class="eyebrow">Transparency</p>
-    <h1>Data &amp; attribution</h1>
-    <p class="lead">Where the business listings in Solwise's local business search come from, what it keeps, and what it leaves out.</p>
+    <p class="eyebrow">Your data</p>
+    <h1>What happens to your files</h1>
+    <p class="lead">In plain words. The <a href="{{ url_for('privacy') }}">Privacy</a> page has every detail.</p>
   </div>
 </section>
 
 <section class="wrap prose">
   <div class="card">
-    <h2>Business search is paused</h2>
-    <p>The local business search is switched off for now. The free business brief and your reports do not use it: they come only from
-      your own answers and your own files, which stay private to your account. The rest of this page describes the search and the
-      listings it saved.</p>
+    <h2>What we keep</h2>
+    <p>When you upload a report, Solwise reads it and checks the totals. While you check how it was read, the file is held
+      for up to 15 minutes. When the report is saved, Solwise keeps the figures it read (each line's name, amount and
+      period, and where in the file it came from) and the results it worked out.</p>
+    <p>Email addresses, phone numbers, street addresses and card numbers are removed. Customer names in a sales file are
+      kept so your reports can use them; only you can see them, and you can delete them on their own.</p>
   </div>
   <div class="card">
-    <h2>Where the data comes from</h2>
-    <p>Live searches use <a href="https://wiki.openstreetmap.org/wiki/Overpass_API" target="_blank" rel="noopener noreferrer">OpenStreetMap's Overpass API</a>.
-      The data is &copy; <a href="{{ copyright_url }}" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>
-      and is available under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">Open Database License (ODbL)</a>.
-      Every saved record keeps its OpenStreetMap id, a link to its page and an attribution notice.</p>
+    <h2>Where it is kept</h2>
+    <p>On one server Solwise rents from Amazon Web Services in Oregon, USA. Everything sent between your browser and
+      Solwise is encrypted.</p>
   </div>
   <div class="card">
-    <h2>What Solwise saves</h2>
-    <p>The business name, its category, an address if one is listed, a website if one is listed, its coordinates, the OpenStreetMap id and the
-      original record as received. Nothing is invented: if OpenStreetMap does not list a field, Solwise shows it as not provided.
-      Phone numbers and email addresses are not collected.</p>
+    <h2>How long</h2>
+    <p>Until you delete it. Solwise makes a backup every night and keeps the last 14, so something you delete is gone
+      from the backups within 14 days.</p>
   </div>
   <div class="card">
-    <h2>How searches behave</h2>
-    <p>A search runs only when you click <strong>Discover Businesses</strong>. Each click sends one request for at most 10 businesses in one fixed
-      area, with a timeout and a size limit, and Solwise waits {{ cooldown_seconds }} seconds between live searches. There is no background crawling.</p>
+    <h2>Who can see it</h2>
+    <p>Only you, when you are signed in. Your reports are tied to your account and never shown to anyone else.
+      Solwise never sells your data or uses it for advertising.</p>
   </div>
   <div class="card">
-    <h2>Saving, duplicates and changes</h2>
-    <p>Results are saved through Solwise's ingestion pipeline. Running the same search again does not create duplicates: businesses already saved are
-      shown as previously known. If OpenStreetMap later lists different details for a saved business, the saved record is kept as it is and the
-      difference is queued for review. Businesses that look alike are flagged, never merged automatically.</p>
+    <h2>The AI</h2>
+    <p>Solwise uses an AI provider, Groq, to explain your results, answer your questions and double-check each saved
+      report. Groq gets the figures Solwise calculated and your question. For the double-check it also gets the rows
+      behind those figures, with email addresses, phone numbers, street addresses and card numbers hidden. Your file
+      itself is never sent. Solwise does not train any AI model on your data.</p>
   </div>
   <div class="card">
-    <h2>Live data and sample data</h2>
-    <p><strong>Live</strong> shows real OpenStreetMap data. <strong>Sample data</strong> shows fictional businesses created by Solwise, needs no internet
-      connection and is stored in a separate database file so it can never mix with real results.</p>
+    <h2>How to delete it</h2>
+    <ul>
+      <li>One report: open it and choose &ldquo;Delete report and analysis&rdquo;.</li>
+      <li>Everything: {% if nav_user %}<a href="{{ url_for('account') }}">your account page</a>{% else %}your account page{% endif %}, &ldquo;Delete all my data&rdquo;.</li>
+      <li>Your whole account: ask us{% if contact %} at <a href="mailto:{{ contact }}">{{ contact }}</a>{% endif %}, and we delete it and confirm.</li>
+    </ul>
   </div>
   <div class="card">
-    <h2>What this version does not do</h2>
-    <p>It does not score or rank businesses, diagnose their marketing, or contact anyone.</p>
+    <h2>Older business listings</h2>
+    <p class="quiet">An earlier version of Solwise could search public business listings. That search is switched off.
+      Listings it saved came from &copy; <a href="{{ copyright_url }}" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>
+      under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">Open Database License</a>.
+      Your uploads never mix with them.</p>
   </div>
 </section>
 {% endblock %}

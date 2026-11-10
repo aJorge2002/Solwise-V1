@@ -188,8 +188,8 @@ def test_unsafe_website_links_are_never_rendered(tmp_path):
 def test_about_page_explains_the_data_and_its_limits(env):
     status, html = env.page("/about")
     assert status == 200
-    for expected in ("Open Database License", "OpenStreetMap contributors", "5 seconds",
-                     "Phone numbers and email addresses are not collected"):
+    for expected in ("Open Database License", "OpenStreetMap contributors", "What happens to your files",
+                     "Email addresses, phone numbers, street addresses and card numbers are removed"):
         assert expected in html
 
 

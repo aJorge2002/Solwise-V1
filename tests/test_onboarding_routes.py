@@ -59,7 +59,7 @@ STATIC_PAGES = [
     ("/owner", "Let's get to know your business."),
     ("/owner/not-found?name=Harbor&location=San+Luis+Obispo", "Let's try another way."),
     ("/businesses", "Your businesses"),
-    ("/about", "Data &amp; attribution"),
+    ("/about", "What happens to your files"),
 ]
 
 
