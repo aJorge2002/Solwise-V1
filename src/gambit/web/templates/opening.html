@@ -1,7 +1,9 @@
 {% extends "_public_base.html" %}
-{# 2026-11-08: the paid launch's opening screen. The hero visual is a real brief component on example data, labelled. #}
-{% block title %}Solwise &middot; Your business. A clearer next move.{% endblock %}
-{% block description %}Tell us what feels stuck. Get a focused starting point for your business. Free preview, no card needed.{% endblock %}
+{# 2026-11-08: the paid launch's opening screen. 2026-11-10 (owner, after a real owner's test): says what Solwise is first,
+   who it is for, a fictional sample report (every figure checked by hand: 9,800 / 18,400 = 53%; 1,640 / 1,190 = +38%;
+   18,400 - 14,900 = 3,500, 19%), how it works, why not a general chatbot (each point true in the code), then the button. #}
+{% block title %}Solwise &middot; See where your money goes{% endblock %}
+{% block description %}Upload your profit and loss and see where your money goes, with the number behind every finding. Start with a free brief, no card needed.{% endblock %}
 {% block body_class %} ob-page{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='onboarding.css') }}">{% endblock %}
 
@@ -19,36 +21,76 @@
 
 {% block content %}
 <section class="ob-hero" aria-labelledby="hero-title">
-  <p class="ob-eyebrow">A clearer starting point</p>
-  <h1 id="hero-title" class="ob-hero-title">Your business.<br>A clearer next move.</h1>
-  <p class="ob-hero-lead">Tell us what feels stuck. Get a focused starting point for your business.</p>
+  <h1 id="hero-title" class="ob-hero-title ob-hero-title-tight">Upload your P&amp;L. See where your money goes.<span class="ob-hero-sub">With the number behind every finding.</span></h1>
+  <p class="ob-hero-lead">Start with a free brief: four quick questions, no card needed.</p>
   <div class="ob-hero-actions">
-    <a class="ob-btn ob-btn-primary ob-btn-large" href="{{ url_for('onboarding_quiz') }}">Find my next move</a>
-    <a class="ob-text-link" href="{{ url_for('onboarding_example') }}">See an example</a>
+    <a class="ob-btn ob-btn-primary ob-btn-large" href="{{ url_for('onboarding_quiz') }}">Get my free brief</a>
+    <a class="ob-text-link" href="#sample">See a sample report</a>
   </div>
-  <p class="ob-hero-fine">Free preview &middot; No card needed &middot; {% if sales_open %}Plans from $9.99/month{% else %}Paid plans opening soon{% endif %}</p>
-
-  <figure class="ob-hero-visual" aria-label="An example brief">
-    <div class="ob-paper ob-paper-hero">
-      <span class="ob-tab" aria-hidden="true"></span>
-      <p class="ob-eyebrow">Example business &middot; fictional</p>
-      <p class="ob-hero-brief-title">Start with the jobs that leave you less.</p>
-      <dl class="ob-hero-brief">
-        <div><dt>What you told us</dt><dd>Work is steady, but it is unclear which jobs leave enough after the work involved.</dd></div>
-        <div><dt>A useful place to look</dt><dd>Some jobs may take more time or direct costs than their price reflects.</dd></div>
-        <div><dt>One step to take today</dt><dd>Choose three recent jobs. Write down each price, direct costs and hours.</dd></div>
-      </dl>
-    </div>
-    <figcaption class="ob-small">A real brief layout, filled with a fictional example.</figcaption>
-  </figure>
+  <p class="ob-hero-fine">Free brief &middot; No card needed &middot; {% if sales_open %}Plans from $9.99/month{% else %}Paid plans opening soon{% endif %}</p>
+  <p class="ob-who">For cleaners, contractors, salons, shops and other small businesses.</p>
 </section>
 
-<section class="ob-how" aria-labelledby="how-title">
+<section class="ob-sample" id="sample" aria-labelledby="sample-title">
+  <div class="ob-paper">
+    <p class="ob-eyebrow">Example report &middot; fictional business, made-up numbers</p>
+    <h2 id="sample-title">Bright Day Cleaning, June</h2>
+    <p class="ob-small">P&amp;L means profit and loss: what came in, what went out, and what was left.</p>
+    <dl class="ob-sample-figures">
+      <div><dt>Money in</dt><dd>$18,400</dd></div>
+      <div><dt>Costs</dt><dd>$14,900</dd></div>
+      <div><dt>Left over</dt><dd>$3,500</dd></div>
+    </dl>
+    <h3 class="ob-sample-h">What stands out</h3>
+    <ol class="ob-findings">
+      <li><strong>Wages take 53 cents of every dollar you bring in.</strong>
+        <span class="ob-source">From your file: Wages $9,800 &divide; Money in $18,400</span></li>
+      <li><strong>Vehicle and fuel went up 38% from May.</strong>
+        <span class="ob-source">From your file: Vehicle &amp; fuel, May $1,190 &rarr; June $1,640</span></li>
+      <li><strong>You kept about 19 cents of every dollar.</strong>
+        <span class="ob-source">From your file: Money in $18,400 &minus; Costs $14,900 = $3,500</span></li>
+    </ol>
+    <h3 class="ob-sample-h">Your next steps</h3>
+    <ol class="ob-steps">
+      <li>Match June fuel receipts to the jobs they were for. <span class="ob-small">15 minutes</span></li>
+      <li>Compare hours worked with what you charged your four biggest clients.</li>
+      <li>Decide whether far-away jobs need a travel charge.</li>
+    </ol>
+  </div>
+  <p class="ob-small ob-sample-note">This is a made-up example. With a plan, Solwise builds this from the report you upload.</p>
+</section>
+
+<section class="ob-how" id="how" aria-labelledby="how-title">
   <h2 id="how-title" class="ob-how-title">How it works</h2>
   <ol class="ob-how-list">
-    <li><span class="ob-how-n" aria-hidden="true">1</span><strong>Four short questions</strong><span>Your business, your goal and what you have. No files, no card.</span></li>
-    <li><span class="ob-how-n" aria-hidden="true">2</span><strong>A free brief</strong><span>One possibility to check and one small step for today.</span></li>
-    <li><span class="ob-how-n" aria-hidden="true">3</span><strong>Your real records</strong><span>With a plan, Solwise reads your reports, answers questions and keeps your next steps.</span></li>
+    <li><span class="ob-how-n" aria-hidden="true">1</span><strong>Four quick questions</strong><span>About your business. No files, no card.</span></li>
+    <li><span class="ob-how-n" aria-hidden="true">2</span><strong>A free brief</strong><span>One thing to check and one small step for today.</span></li>
+    <li><span class="ob-how-n" aria-hidden="true">3</span><strong>Your own reports</strong><span>With a plan, upload your P&amp;L or sales and get findings and next steps.</span></li>
   </ol>
+</section>
+
+<section class="ob-why" aria-labelledby="why-title">
+  <h2 id="why-title" class="ob-how-title">Why not just use ChatGPT?</h2>
+  <ul class="ob-why-list">
+    <li><strong>Totals are checked.</strong> Solwise adds up the lines in your file and checks them against the file's own totals before it shows anything.</li>
+    <li><strong>Every finding shows its number.</strong> You can see the rows in your file it came from.</li>
+    <li><strong>Your plan is saved.</strong> Next steps, tasks and a calendar stay in your account.</li>
+    <li><strong>Your data stays private.</strong> Only you see your reports. They are never sold, and you can delete them any time. The AI gets calculated figures, never your file.</li>
+  </ul>
+</section>
+
+{# TODO(owner): founder note. Add your name, a photo and 2-3 sentences on why you built Solwise, then remove the
+   "if false" so it shows. Photo: put it in static/ and use url_for('static', filename=...). #}
+{% if false %}
+<section class="ob-founder" aria-labelledby="founder-title">
+  <h2 id="founder-title" class="ob-how-title">Why I built Solwise</h2>
+  <p>TODO: 2-3 sentences from the founder.</p>
+  <p class="ob-small">TODO: founder name</p>
+</section>
+{% endif %}
+
+<section class="ob-close" aria-label="Get started">
+  <a class="ob-btn ob-btn-primary ob-btn-large" href="{{ url_for('onboarding_quiz') }}">Get my free brief</a>
+  <p class="ob-small"><a href="{{ url_for('plans') }}">See pricing</a> &middot; <a href="{{ url_for('onboarding_example') }}">See an example brief</a></p>
 </section>
 {% endblock %}

@@ -214,6 +214,29 @@ body.ob-page { background: var(--ob-bg); color: var(--ob-text); }
 .ob-first-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; margin-top: 16px !important; }
 .ob-first-brief { margin-top: 24px; }
 
+/* 2026-11-10 opening page: what Solwise is, who it is for, a fictional sample report, why not a chatbot. */
+.ob-hero-title-tight { font-size: clamp(2rem, 1.1rem + 3.6vw, 3.6rem); max-width: 18ch; }
+.ob-hero-sub { display: block; margin-top: 14px; color: var(--ob-muted); font-size: clamp(1.15rem, 0.95rem + 1vw, 1.7rem); letter-spacing: -0.01em; line-height: 1.25; }
+.ob-who { margin: 14px 0 0; font-weight: 600; }
+.ob-sample { max-width: 680px; margin: 0 auto; padding: 8px clamp(16px, 4vw, 24px) 32px; scroll-margin-top: 24px; }
+.ob-sample .ob-paper { padding: clamp(20px, 5vw, 32px); }
+.ob-sample-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0 8px; }
+.ob-sample-figures div { padding: 12px; border: 1px solid var(--ob-border); border-radius: 12px; }
+.ob-sample-figures dt { color: var(--ob-muted); font-size: 0.875rem; }
+.ob-sample-figures dd { margin: 2px 0 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ob-sample-h { margin: 20px 0 8px; font-size: 1.1rem; }
+.ob-findings, .ob-steps { margin: 0; padding-left: 1.3em; display: grid; gap: 12px; line-height: 1.5; }
+.ob-source { display: block; margin-top: 4px; padding: 4px 10px; border-left: 3px solid var(--ob-primary); background: var(--ob-primary-soft); color: var(--ob-text); font-size: 0.9rem; font-variant-numeric: tabular-nums; border-radius: 0 8px 8px 0; }
+.ob-sample-note { text-align: center; margin-top: 12px; }
+.ob-why { max-width: 760px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 24px) 56px; }
+.ob-why .ob-how-title { text-align: center; }
+.ob-why-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ob-why-list li { padding: 16px 20px; background: var(--ob-surface); border: 1px solid var(--ob-border); border-radius: 14px; line-height: 1.5; }
+.ob-founder { max-width: 640px; margin: 0 auto; padding: 0 24px 56px; text-align: center; }
+.ob-close { padding: 0 24px 80px; text-align: center; }
+.ob-close .ob-small { margin-top: 14px; }
+@media (max-width: 520px) { .ob-sample-figures dd { font-size: 1.05rem; } .ob-sample-figures div { padding: 10px 8px; } }
+
 @media (max-width: 1023px) {
   .ob-layout { grid-template-columns: minmax(0, 640px); gap: 24px; }
   .ob-rail-empty { display: none; }
