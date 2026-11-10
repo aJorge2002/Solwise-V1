@@ -9,11 +9,17 @@
     {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>{% endif %}
     <p class="eyebrow">Transparency</p>
     <h1>Data &amp; attribution</h1>
-    <p class="lead">Where Solwise's business data comes from, what it keeps, and what it deliberately leaves out.</p>
+    <p class="lead">Where the business listings in Solwise's local business search come from, what it keeps, and what it leaves out.</p>
   </div>
 </section>
 
 <section class="wrap prose">
+  <div class="card">
+    <h2>Business search is paused</h2>
+    <p>The local business search is switched off for now. The free business brief and your reports do not use it: they come only from
+      your own answers and your own files, which stay private to your account. The rest of this page describes the search and the
+      listings it saved.</p>
+  </div>
   <div class="card">
     <h2>Where the data comes from</h2>
     <p>Live searches use <a href="https://wiki.openstreetmap.org/wiki/Overpass_API" target="_blank" rel="noopener noreferrer">OpenStreetMap's Overpass API</a>.
@@ -45,7 +51,7 @@
   </div>
   <div class="card">
     <h2>What this version does not do</h2>
-    <p>It does not score or rank businesses, diagnose their marketing, or contact anyone. Your own uploads need an account and stay private to it. Business search is paused for now.</p>
+    <p>It does not score or rank businesses, diagnose their marketing, or contact anyone.</p>
   </div>
 </section>
 {% endblock %}

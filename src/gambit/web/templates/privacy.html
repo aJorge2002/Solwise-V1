@@ -8,7 +8,7 @@
   <div class="wrap-pub prose">
     {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>{% endif %}
     <h1>Privacy</h1>
-    <p class="lead">What Solwise keeps, for how long, what it sends to others, and how to remove it. Written for the private beta, October 2026.</p>
+    <p class="lead">What Solwise keeps, for how long, what it sends to others, and how to remove it. Last updated 9 November 2026.</p>
 
     <h2>The waitlist</h2>
     <p>If you join the waitlist, Solwise keeps only your email address, the date you joined, where you joined (the home page or after signing up) and, if you made an account, its id, to invite you. The list is stored with Supabase, our sign-in provider, with a copy on Solwise's own server. It is never shared or shown to anyone else. Ask us to remove it at any time.</p>
@@ -55,13 +55,13 @@
     <p>Your answers to the seven setup questions are kept on Solwise's server, found by a cookie (<code>solwise_brief</code>) that holds only a random key. Unless you create an account, they are deleted after 24 hours, or straight away with Start over. To make the brief, your answers (not any file) are sent to Groq, the AI provider above, at most once for the follow-up question and at most twice for the brief; nothing is sent while you choose options. Leave out private customer details. If you create an account, the brief is kept with it until you delete your data.</p>
 
     <h2>Paying for Solwise</h2>
-    <p>Payments are taken by Stripe on its own secure pages; Solwise never sees or stores your card. Solwise keeps your Stripe customer and subscription ids, your plan, its status and billing dates, how many analyses and AI replies you used each period (counts only), any test access you were given, and your answers to the four setup questions. It also counts, without any content, which steps of signing up and choosing a plan each account reached. Stripe handles payment details under its own terms. Records of what was bought are kept after you delete your data, as billing records.</p>
+    <p>Payments are taken by Stripe on its own secure pages; Solwise never sees or stores your card. Solwise keeps your Stripe customer and subscription ids, your plan, its status and billing dates, how many analyses and AI replies you used each period (counts only), any test access you were given, and any answers you gave to setup questions. It also counts, without any content, which steps of signing up and choosing a plan each account reached. Stripe handles payment details under its own terms. Records of what was bought are kept after you delete your data, as billing records.</p>
 
     <h2>Cookies and your browser</h2>
     <p>One cookie, <code>gambit_session</code>, keeps you signed in (before you sign in, it also holds your setup answers and a random id). It ends when you sign out, after 12 hours without use, or 7 days after you signed in. Your light or dark theme and sidebar choice are remembered in your own browser and never sent to Solwise. No advertising or tracking cookies are used.</p>
 
     <h2>Where it runs</h2>
-    <p>During the beta Solwise runs on one server rented from Amazon Web Services in Oregon, USA. Traffic to solwise.org is encrypted and carried by Cloudflare. The server keeps a short log of requests (address and page) to fix problems; older lines are overwritten, usually within days. Saved data is backed up every night and each backup is kept for 14 days, so something you delete is gone from backups within 14 days. Solwise does not sell your data or use it for advertising.</p>
+    <p>Solwise runs on one server rented from Amazon Web Services in Oregon, USA. Traffic to solwise.org is encrypted and carried by Cloudflare. The server keeps a short log of requests (address and page) to fix problems; older lines are overwritten, usually within days. Saved data is backed up every night and each backup is kept for 14 days, so something you delete is gone from backups within 14 days. Solwise does not sell your data or use it for advertising.</p>
 
     <h2>Deleting your data</h2>
     <ul>
