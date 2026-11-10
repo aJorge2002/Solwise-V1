@@ -1,1 +1,1 @@
-"""The free business brief: seven setup questions, a bounded AI follow-up and brief, and server-side drafts."""
+"""The free business brief: four setup questions, a bounded AI brief, and server-side drafts."""

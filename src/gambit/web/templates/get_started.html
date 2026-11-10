@@ -1,5 +1,5 @@
 {% extends "_public_base.html" %}
-{# 2026-11-08 onboarding: seven questions, one screen each, plain forms (web/brief_routes.py). Answers are kept on the
+{# 2026-11-08 onboarding (four screens since 2026-11-10): one question per screen, each option with a muted example line, plain forms (web/brief_routes.py). Answers are kept on the
    server; this page only shows them back. Nothing auto-advances: Continue is always the owner's click. #}
 {% block title %}Question {{ step }} of {{ total }}{% if heading %}: {{ heading }}{% endif %} &middot; Solwise{% endblock %}
 {% block body_class %} pub-focus ob-page{% endblock %}
@@ -48,66 +48,44 @@
   <main class="ob-main" id="question">
     {% if notice %}<div class="ob-notice" role="status">{{ notice }}</div>{% endif %}
     {% if errors.get('form') %}<p class="ob-error" role="alert">{{ errors['form'] }}</p>{% endif %}
-    <form method="post" action="{{ url_for('onboarding_answer', step=step) }}" class="ob-form" novalidate{% if step == 7 %} data-ob-final{% endif %}>
+    <form method="post" action="{{ url_for('onboarding_answer', step=step) }}" class="ob-form" novalidate{% if step == total %} data-ob-final{% endif %}>
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
       <input type="hidden" name="revision" value="{{ revision }}">
       <fieldset class="ob-fieldset">
         <legend><h1 class="ob-q" tabindex="-1" data-ob-heading>
-          {% if step == 4 and follow.acknowledgement %}<span class="ob-ack">{{ follow.acknowledgement }}</span>{% endif %}
+          {% if step == 3 and follow.acknowledgement %}<span class="ob-ack">{{ follow.acknowledgement }}</span>{% endif %}
           {{ heading }}</h1></legend>
         <p class="ob-helper">{{ helper }}</p>
 
         {% if step == 1 %}
-        <div class="ob-tiles">{% for o in business_types %}{{ tile('radio', 'business_type', o.id, o.label, val('business_type') == o.id) }}{% endfor %}</div>
+        <div class="ob-tiles">{% for o in business_types %}{{ tile('radio', 'business_type', o.id, o.label, val('business_type') == o.id, o.hint) }}{% endfor %}</div>
         {{ err('business_type') }}
         <div class="ob-field">
-          <label for="business_description">Want to be more specific? Add a few words. <span class="ob-optional">Needed for Something else</span></label>
+          <label for="business_description">What does the business do? <span class="ob-optional">optional, needed for Something else</span></label>
           <input id="business_description" name="business_description" type="text" maxlength="240" value="{{ val('business_description') }}"{% if errors.get('business_description') %} aria-invalid="true" aria-describedby="err-business_description"{% endif %}>
           {{ err('business_description') }}
         </div>
 
         {% elif step == 2 %}
-        <div class="ob-tiles">{% for o in goals %}{{ tile('radio', 'primary_goal', o.id, o.label, val('primary_goal') == o.id and not (o.id == 'unsure' and val('goal_text'))) }}{% endfor %}</div>
+        <div class="ob-tiles">{% for o in goals %}{{ tile('radio', 'primary_goal', o.id, o.label, val('primary_goal') == o.id, o.hint) }}{% endfor %}</div>
         {{ err('primary_goal') }}
-        <div class="ob-field">
-          <label for="goal_text">Prefer to explain? Use your own words.</label>
-          <textarea id="goal_text" name="goal_text" rows="2" maxlength="500" placeholder="For example, tell us what you are trying to figure out">{{ val('goal_text') }}</textarea>
-        </div>
 
         {% elif step == 3 %}
-        <p class="ob-privacy">Please leave out private customer details. <a href="{{ url_for('privacy') }}#brief">How your answers are used</a></p>
-        <div class="ob-chips" role="group" aria-label="Starting points">
-          {% for c in chips %}<button type="button" class="ob-chip" data-ob-chip="{{ c }}">{{ c }}</button>{% endfor %}
-        </div>
+        <div class="ob-tiles">{% for o in follow_options %}{{ tile('radio', 'follow_up_answer', o.id, o.label, val('follow_up_answer') == o.id, o.hint) }}{% endfor %}</div>
+        {{ err('follow_up_answer') }}
         <div class="ob-field">
-          <label for="obstacle">In your words <span class="ob-optional">optional</span></label>
-          <textarea id="obstacle" name="obstacle" rows="3" maxlength="500" data-ob-chip-target>{{ val('obstacle') }}</textarea>
+          <label for="obstacle">Anything else? <span class="ob-optional">optional</span></label>
+          <textarea id="obstacle" name="obstacle" rows="2" maxlength="500" placeholder="For example: we're busy every weekend but still short at the end of the month" aria-describedby="obstacle-note">{{ val('obstacle') }}</textarea>
+          <p class="ob-small" id="obstacle-note">Leave out customer names. <a href="{{ url_for('privacy') }}#brief">How your answers are used</a></p>
         </div>
 
         {% elif step == 4 %}
-        <div class="ob-tiles">{% for o in follow_options %}{{ tile('radio', 'follow_up_answer', o.id, o.label, val('follow_up_answer') == o.id) }}{% endfor %}</div>
-        {{ err('follow_up_answer') }}
-        <div class="ob-field">
-          <label for="follow_up_text">Answer in my own words</label>
-          <textarea id="follow_up_text" name="follow_up_text" rows="2" maxlength="500">{{ val('follow_up_text') }}</textarea>
-        </div>
-
-        {% elif step == 5 %}
         {% set picked = (form.getlist('available_records') if form else answers.get('available_records')) or [] %}
-        <div class="ob-tiles">{% for o in records %}{{ tile('checkbox', 'available_records', o.id, o.label, o.id in picked) }}{% endfor %}</div>
+        <div class="ob-tiles">{% for o in records %}{{ tile('checkbox', 'available_records', o.id, o.label, o.id in picked, o.hint) }}{% endfor %}</div>
         {{ err('available_records') }}
-        <p class="ob-small">Later, Solwise can read profit and loss, sales or order exports, balance sheets, cash-flow and aging reports as CSV, Excel or PDFs with selectable text. It does not connect to accounting software.</p>
-
-        {% elif step == 6 %}
-        <div class="ob-tiles">{% for o in frequencies %}{{ tile('radio', 'review_frequency', o.id, o.label, val('review_frequency') == o.id) }}{% endfor %}</div>
-        {{ err('review_frequency') }}
-
-        {% elif step == 7 %}
-        <div class="ob-tiles">{% for o in times %}{{ tile('radio', 'time_available', o.id, o.label, val('time_available') == o.id) }}{% endfor %}</div>
-        {{ err('time_available') }}
         {% if recap %}
         <details class="ob-review">
-          <summary>Review answers</summary>
+          <summary>Check your answers</summary>
           <dl>{% for n, name, value in recap %}<div><dt>{{ name }}</dt><dd>{{ value }} <a href="{{ url_for('onboarding_step', step=n) }}">Edit<span class="sr-only"> {{ name | lower }}</span></a></dd></div>{% endfor %}</dl>
         </details>
         {% endif %}
@@ -116,10 +94,9 @@
 
       <div class="ob-actions">
         <a class="ob-btn ob-btn-secondary" href="{{ back }}">Back</a>
-        {% if step == 3 %}<button class="ob-link-btn" type="submit" name="skip" value="1">Skip for now</button>{% endif %}
-        <button class="ob-btn ob-btn-primary" type="submit" data-ob-submit>{% if step == 7 %}Create my business brief{% else %}Continue{% endif %}</button>
+        <button class="ob-btn ob-btn-primary" type="submit" data-ob-submit>{% if step == total %}Show my free brief{% else %}Continue{% endif %}</button>
       </div>
-      {% if step == 7 %}<p class="ob-small ob-final-note">Based on your answers. No financial records are analyzed yet.</p>{% endif %}
+      {% if step == total %}<p class="ob-small ob-final-note">Free. No account or card needed to see it.</p>{% endif %}
     </form>
     <p class="ob-foot">{% if sales_open %}Plans from $9.99/month.{% else %}Paid plans opening soon.{% endif %} <a href="{{ url_for('plans') }}">See pricing</a></p>
   </main>

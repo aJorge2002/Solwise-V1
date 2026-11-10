@@ -1,4 +1,4 @@
-"""2026-11-08 onboarding: seven questions, a bounded AI follow-up and brief before sign-up, server-side drafts claimed on
+"""2026-11-08 onboarding (four questions since 2026-11-10): a bounded AI brief before sign-up, server-side drafts claimed on
 sign-in, and the first paid task. Real Flask routes and SQLite; a fake model; no network."""
 
 from __future__ import annotations
@@ -53,12 +53,9 @@ class FakeModel:
 
 ANSWERS = [
     (1, {"business_type": "service", "business_description": ""}),
-    (2, {"primary_goal": "profit", "goal_text": ""}),
-    (3, {"obstacle": "We are busy but I cannot tell which jobs are worth it"}),
-    (4, {"follow_up_answer": "option_2"}),
-    (5, {"available_records": ["costs", "notes"]}),
-    (6, {"review_frequency": "weekly"}),
-    (7, {"time_available": "10"}),
+    (2, {"primary_goal": "money_left"}),
+    (3, {"follow_up_answer": "prices_low", "obstacle": "We are busy but I cannot tell which jobs are worth it"}),
+    (4, {"available_records": ["costs", "notes"]}),
 ]
 
 
@@ -96,7 +93,7 @@ def finish(client, answers=ANSWERS):
 
 def test_question_one_needs_a_description_for_something_else():
     out = q.read_step(1, Form(business_type="other"), {})
-    assert out.errors == {"business_description": "Describe your business in a sentence."}
+    assert out.errors == {"business_description": "Tell us in a few words what the business does."}
     out = q.read_step(1, Form(business_type="other", business_description="  Mobile   dog grooming "), {})
     assert out.changes == {"business_type": "other", "business_description": "Mobile dog grooming"}
     assert q.read_step(1, Form(business_type="bank"), {}).errors
@@ -111,36 +108,68 @@ def test_a_goal_in_own_words_is_kept_without_forcing_a_choice():
 
 
 def test_i_need_help_getting_started_is_exclusive_and_text_is_capped():
-    assert q.read_step(5, Form(available_records=["nothing_yet", "costs"]), {}).errors
-    assert q.read_step(5, Form(available_records=["costs", "evil"]), {}).changes == {"available_records": ["costs"]}
-    assert len(q.read_step(3, Form(obstacle="z" * 900), {}).changes["obstacle"]) == 500   # field limits keep the total under 2,500
+    assert q.read_step(4, Form(available_records=["nothing_yet", "costs"]), {}).errors
+    assert q.read_step(4, Form(available_records=["costs", "evil"]), {}).changes == {"available_records": ["costs"]}
+    capped = q.read_step(3, Form(follow_up_answer="not_sure", obstacle="z" * 900), {"primary_goal": "money_left"})
+    assert len(capped.changes["obstacle"]) == 500   # field limits keep the total under 2,500
 
 
 def test_changing_the_goal_clears_the_follow_up_and_the_brief():
-    answers = {"_steps": [1, 2, 3, 4], "primary_goal": "profit", "follow_up": {"question": "x"}, "follow_up_answer": "option_1"}
-    merged, follow_stale, brief_stale = q.apply(answers, 2, {"primary_goal": "sales", "goal_text": ""})
-    assert follow_stale and brief_stale and "follow_up" not in merged and 4 not in merged["_steps"]
-    same, follow_stale, brief_stale = q.apply(merged, 6, {"review_frequency": "weekly"})
-    assert not follow_stale and brief_stale and same["primary_goal"] == "sales"
+    answers = {"_steps": [1, 2, 3, 4], "primary_goal": "money_left", "follow_up": {"question": "x"},
+               "follow_up_answer": "prices_low", "obstacle": "my words"}
+    merged, follow_stale, brief_stale = q.apply(answers, 2, {"primary_goal": "sales_change", "goal_text": ""})
+    assert follow_stale and brief_stale and "follow_up" not in merged and 3 not in merged["_steps"]
+    assert merged["obstacle"] == "my words"            # the owner's own words are kept for the repeated step
+    same, follow_stale, brief_stale = q.apply(merged, 4, {"available_records": ["notes"]})
+    assert not follow_stale and brief_stale and same["primary_goal"] == "sales_change"
 
 
 @pytest.mark.parametrize("business,goal,expected", [
-    ("service", "profit", "Which part is hardest to see clearly?"), ("retail", "sales", "Where would you like more clarity?"),
-    ("service", "priorities", "What most often stops the next step?"), ("service", "decision", "What decision are you weighing?"),
-    ("service", "unsure", "Which starting point feels most useful?"),
-    ("prelaunch", "profit", "What do you need to work out first?"), ("prelaunch", "sales", "What do you need to test first?"),
+    ("service", "money_left", "Where do you think the money goes?"), ("retail", "worth_it", "What are you trying to compare?"),
+    ("retail", "sales_change", "What happened?"), ("service", "priorities", "What gets in the way most?"),
+    ("service", "decision", "What is the decision about?"), ("service", "unsure", "Which sounds most like you?"),
+    ("service", "profit", "Where do you think the money goes?"), ("service", "sales", "What happened?"),   # ids saved before 2026-11-10
+    ("prelaunch", "profit", "What do you need to work out first?"), ("prelaunch", "sales", "What do you need to figure out first?"),
 ])
-def test_every_branch_has_a_default_follow_up_with_an_uncertain_choice(business, goal, expected):
-    answers = {"business_type": business, "primary_goal": goal}
-    follow = q.default_follow_up(answers)
-    labels = [o["label"] for o in q.follow_up_options(follow)]
-    assert follow["question"] == expected and (labels[-1] in (q.NOT_SURE, "Something else"))
-    assert len(q.chips(answers)) == 4
+def test_every_goal_has_a_simple_next_question_ending_in_not_sure(business, goal, expected):
+    follow = q.default_follow_up({"business_type": business, "primary_goal": goal})
+    options = q.follow_up_options(follow)
+    assert follow["question"] == expected and options[-1]["id"] == "not_sure" and options[-1]["label"] == "Not sure"
+    assert all(o["hint"] for o in options)
 
 
-def test_prelaunch_relabels_profit_and_sales():
+def test_every_option_shows_an_example_and_the_goal_question_offers_not_sure():
+    for group in (q.BUSINESS_TYPES, q.GOALS, q.PRELAUNCH_GOALS, q.RECORDS):
+        assert all(o.hint for o in group)
+    assert q.GOALS[-1].id == "unsure" and q.GOALS[-1].label.startswith("Not sure")
+    assert q.PRELAUNCH_GOALS[-1].id == "unsure"
+
+
+def test_step_three_needs_a_choice_but_not_sure_is_one():
+    answers = {"primary_goal": "money_left"}
+    assert q.read_step(3, Form(obstacle="words only"), answers).errors
+    out = q.read_step(3, Form(follow_up_answer="not_sure"), answers)
+    assert out.changes["follow_up_answer"] == "not_sure" and out.changes["follow_up"]["question"]
+
+
+@pytest.mark.parametrize("pick,template", [("tight", "profit"), ("slow", "sales"), ("overwhelmed", "priorities"),
+                                           ("not_sure", "unsure")])
+def test_not_sure_then_a_situation_picks_the_matching_brief(pick, template):
+    assert q.branch({"primary_goal": "unsure", "follow_up_answer": pick}) == template
+
+
+def test_new_goal_ids_map_to_the_old_templates_and_old_ids_still_work():
+    assert {q.branch({"primary_goal": g}) for g in ("money_left", "worth_it", "profit")} == {"profit"}
+    assert {q.branch({"primary_goal": g}) for g in ("sales_change", "sales")} == {"sales"}
+    assert q.goal_phrase({"primary_goal": "profit"}) == "Understand my profit"      # a draft saved before 2026-11-10
+    assert q.work_on_phrase({"primary_goal": "worth_it"}) == "which work is worth it"
+    assert q.next_step({"_steps": [1, 2, 3, 4, 5, 6, 7]}) is None                    # an old finished draft stays finished
+
+
+def test_prelaunch_shows_its_own_goals():
     labels = {o.id: o.label for o in q.goal_options({"business_type": "prelaunch"})}
-    assert labels["profit"] == "Understand my likely costs and pricing" and labels["sales"] == "Plan how to find my first customers"
+    assert labels["profit"] == "Work out my costs and what to charge" and labels["sales"] == "Find my first customers"
+    assert q.goal_phrase({"business_type": "prelaunch", "primary_goal": "sales"}) == "Find my first customers"
 
 
 # ============================================================== AI output checks
@@ -200,7 +229,7 @@ def test_a_fact_may_only_cite_answers_the_owner_gave():
 def test_follow_up_checks():
     answers = full_answers()
     assert ai.check_clarify(GOOD_FOLLOW, answers)["options"][1]["label"] == "Larger projects"
-    repeat = {**GOOD_FOLLOW, "question": "What would make the biggest difference right now?"}
+    repeat = {**GOOD_FOLLOW, "question": q.HEADINGS[2][0]}
     assert ai.check_clarify(repeat, answers) is None
     assert ai.check_clarify({**GOOD_FOLLOW, "options": GOOD_FOLLOW["options"][:1]}, answers) is None
     assert ai.check_clarify({**GOOD_FOLLOW, "based_on_answer_ids": ["review_frequency"]}, answers) is None
@@ -219,6 +248,16 @@ def test_meaningfully_different_answers_make_different_basic_briefs():
     heads = {fallback.basic_brief(full_answers(primary_goal=g))["headline"] for g in ("profit", "sales", "priorities", "decision")}
     assert len(heads) == 4
     assert fallback.basic_brief(full_answers(business_type="prelaunch", primary_goal="sales"))["headline"] == "Make your first customer specific."
+
+
+def test_not_sure_then_work_is_slow_gives_the_sales_brief_and_repeats_the_pick():
+    answers = full_answers(primary_goal="unsure", follow_up_answer="slow", obstacle="",
+                           follow_up=q.default_follow_up({"primary_goal": "unsure"}))
+    brief = fallback.basic_brief(answers)
+    assert brief["headline"] == "Find where the sales pattern changes."
+    assert "What you picked: Work is slow." in [f["text"] for f in brief["reported_facts"]]
+    not_sure = fallback.basic_brief(full_answers(primary_goal="unsure", follow_up_answer="not_sure", obstacle=""))
+    assert not any(f["text"].startswith("What you picked") for f in not_sure["reported_facts"])
 
 
 # ============================================================== drafts
@@ -266,19 +305,20 @@ def test_the_example_is_a_labelled_fictional_brief(env):
     assert "Example business" in page and "fictional" in page and "Make the next decision small enough to test." in page
 
 
-def test_the_full_journey_uses_one_follow_up_and_one_brief_call(env):
+def test_the_full_journey_is_four_screens_and_one_brief_call(env):
     client = env.app.test_client()
+    assert "Question 1 of 4" in text(client.get("/get-started/q/1"))
     response = finish(client)
     assert response.headers["Location"].endswith("/get-started/brief")
     names = [c[0] for c in env.fake.calls]
-    assert names == ["onboarding_follow_up", "business_brief"]
+    assert names == ["business_brief"]
     page = text(client.get("/get-started/brief"))
     assert "Start with the jobs that leave you less." in page and "Based on your answers, not financial records." in page
     assert "Save my brief and continue" in page and "AI personalization is temporarily unavailable" not in page
-    assert "Which jobs tend to take longer than you expected?" in text(client.get("/get-started/q/4"))
+    assert "Where do you think the money goes?" in text(client.get("/get-started/q/3"))
     # unchanged answers reuse the brief; no new call
     client.post("/get-started/brief", data={"csrf": csrf_of(client)})
-    assert len(env.fake.calls) == 2
+    assert len(env.fake.calls) == 1
 
 
 def test_answer_text_never_goes_into_an_address(env):
@@ -296,7 +336,7 @@ def test_a_failing_model_gives_the_honest_basic_brief(env):
     finish(client)
     page = text(client.get("/get-started/brief"))
     assert "AI personalization is temporarily unavailable" in page and "Line up three recent sales or jobs" in page
-    assert "Which part is hardest to see clearly?" in text(client.get("/get-started/q/4"))   # default follow-up
+    assert "Customers pay late" in text(client.get("/get-started/q/3"))
 
 
 def test_a_template_brief_can_be_retried_with_the_ai_once(env):
@@ -317,8 +357,8 @@ def test_editing_the_goal_replaces_the_follow_up_and_the_old_brief(env):
     client = env.app.test_client()
     finish(client)
     token = csrf_of(client)
-    response = answer(client, 2, {"primary_goal": "sales", "goal_text": ""}, token)
-    assert response.headers["Location"].endswith("/get-started/q/4")
+    response = answer(client, 2, {"primary_goal": "sales_change", "goal_text": ""}, token)
+    assert response.headers["Location"].endswith("/get-started/q/3")
     assert client.get("/get-started/brief").status_code == 302   # the old brief is no longer shown as current
 
 
@@ -350,7 +390,7 @@ def test_signing_in_claims_the_brief_for_that_account_only(env):
     env.holder["client"].confirm("owner@test.co")
     visitor.post("/login", data={"csrf": csrf, "email": "owner@test.co", "password": "longenough"})
     page = text(visitor.get("/pricing"))
-    assert "Your goal: understand my profit." in page and "Suggested for weekly reviews" in page
+    assert "Your goal: keep more of what you earn." in page and "Suggested for" not in page
     thief = env.signed_in("thief@test.co")
     thief.set_cookie(COOKIE, cookie)
     assert thief.get("/get-started/brief").status_code == 302     # someone else's brief is never shown
@@ -383,7 +423,7 @@ def test_the_first_paid_session_names_the_goal_and_what_they_said(env):
     client.get("/pricing")                                      # claims the brief
     env.app.extensions["gambit"].billing.store.add_grant("id-payer@test.co", "growth", source="admin", days=7)
     page = text(client.get("/start-here"))
-    assert "Let's work on your profit." in page and "We are busy but I cannot tell which jobs are worth it" in page
+    assert "Let's work on keeping more of what you earn." in page and "We are busy but I cannot tell which jobs are worth it" in page
     assert "Add your first report" in page or "Ask your question" in page
 
 
@@ -391,4 +431,7 @@ def test_anonymous_ai_respects_the_daily_cap(tmp_path):
     model = FakeModel()
     env = FinEnv(tmp_path, model=model, extra_env={"GAMBIT_PAYWALL": "1", "GAMBIT_ONBOARDING_DAILY_AI_CALLS": "1", **STRIPE_ENV})
     finish(env.app.test_client())
-    assert [c[0] for c in model.calls] == ["onboarding_follow_up"]   # the brief fell back to the template
+    second = env.app.test_client()
+    finish(second)
+    assert [c[0] for c in model.calls] == ["business_brief"]        # the second visitor got the template brief
+    assert "AI personalization is temporarily unavailable" in text(second.get("/get-started/brief"))

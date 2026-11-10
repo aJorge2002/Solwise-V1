@@ -1,4 +1,4 @@
-"""The free business brief flow (2026-11-08 onboarding spec): opening -> seven questions -> brief -> free account ->
+"""The free business brief flow (2026-11-08 onboarding spec): opening -> four questions -> brief -> free account ->
 plans -> checkout -> the first paid task.
 
 Every screen is a plain form (works without scripts; Back, refresh and the keyboard just work). Answers live on the
@@ -172,20 +172,18 @@ def register_brief_routes(app: Flask, *, auth_on: Callable[[], bool], current_us
     def render_step(step: int, draft: Any, *, errors: dict[str, str] | None = None, form: Any = None, status: int = 200,
                     notice: str = "") -> Any:
         answers = dict(draft.answers) if draft else {}
-        if step == 4 and not answers.get("follow_up"):
-            answers["follow_up"] = q.default_follow_up(answers)
         heading, helper = q.HEADINGS[step]
-        follow = answers.get("follow_up") or {}
-        if step == 4:
-            heading = follow.get("question", "")
+        follow = q.default_follow_up(answers) if step == 3 else {}
+        if step == 3:
+            heading = follow["question"]
         ensure_csrf()
         context = {
             "step": step, "total": q.TOTAL, "heading": heading, "helper": helper, "answers": answers, "form": form,
             "errors": errors or {}, "notice": notice, "revision": draft.revision if draft else 0,
-            "recap": [r for r in q.recap(answers) if r[0] < step] if step < 7 else q.recap(answers),
-            "business_types": q.BUSINESS_TYPES, "goals": q.goal_options(answers), "chips": q.chips(answers),
-            "follow": follow, "follow_options": q.follow_up_options(follow) if step == 4 else [],
-            "records": q.RECORDS, "frequencies": q.FREQUENCIES, "times": q.TIMES,
+            "recap": [r for r in q.recap(answers) if r[0] < step] if step < q.TOTAL else q.recap(answers),
+            "business_types": q.BUSINESS_TYPES, "goals": q.goal_options(answers),
+            "follow": follow, "follow_options": q.follow_up_options(follow) if step == 3 else [],
+            "records": q.RECORDS,
             "back": url_for("onboarding_step", step=step - 1) if step > 1 else url_for("home"),
             "sales_open": billing is not None and billing.sales_open,
         }
@@ -201,7 +199,7 @@ def register_brief_routes(app: Flask, *, auth_on: Callable[[], bool], current_us
             record("onboarding_started", "v:" + hashlib.sha256((request.remote_addr or "").encode()).hexdigest()[:12])
         nxt = q.next_step(draft.answers) if draft else 1
         if draft is not None and nxt is None:
-            return redirect(url_for("onboarding_brief") if draft.brief else url_for("onboarding_step", step=7))
+            return redirect(url_for("onboarding_brief") if draft.brief else url_for("onboarding_step", step=q.TOTAL))
         return redirect(url_for("onboarding_step", step=nxt or 1))
 
     @app.get("/get-started/q/<int:step>", endpoint="onboarding_step")
@@ -243,29 +241,12 @@ def register_brief_routes(app: Flask, *, auth_on: Callable[[], bool], current_us
             fresh, _ = current()
             return with_cookie(render_step(step, fresh, status=409, notice=(
                 "These answers were changed in another tab, so nothing was overwritten. Here is the latest version.")), new_token)
-        record(("question_skipped:" if step == 3 and not result.changes.get("obstacle") else "question_answered:") + f"q{step}", subject(draft))
-        if step == 3 or (follow_stale and 3 in draft.answers.get("_steps", [])):
-            draft = add_follow_up(draft)
-        if step == 7:
+        record(f"question_answered:q{step}", subject(draft))
+        nxt = q.next_step(draft.answers)
+        if nxt is None:
             draft = make_brief(draft)
             return with_cookie(redirect(url_for("onboarding_brief")), new_token)
-        nxt = q.next_step(draft.answers)
-        return with_cookie(redirect(url_for("onboarding_step", step=nxt or 7)), new_token)
-
-    def add_follow_up(draft: Any) -> Any:
-        """Question 4: one AI-worded follow-up when there is something to clarify, else the goal's default."""
-        answers = dict(draft.answers)
-        follow = None
-        if (answers.get("obstacle") or answers.get("goal_text")) and (client := ai_client()) is not None:
-            if store().reserve_call(draft.token_hash, "clarify", CLARIFY_PER_DRAFT, daily_cap()) and addresses.take(request.remote_addr or ""):
-                follow = ai.clarify(answers, client=client, ledger=ledger(), owner="anon:" + draft.token_hash[:16],
-                                    pricing=pricing, limits=limits)
-                record("clarification_completed" if follow else "clarification_fallback", subject(draft))
-        answers["follow_up"] = follow or q.default_follow_up(answers)
-        try:
-            return store().save(draft.token_hash, draft.revision, answers, clear_brief=True)
-        except StaleDraft:
-            return draft
+        return with_cookie(redirect(url_for("onboarding_step", step=nxt)), new_token)
 
     def make_brief(draft: Any, regenerate: bool = False) -> Any:
         answers = draft.answers

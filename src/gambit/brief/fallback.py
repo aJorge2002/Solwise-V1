@@ -109,8 +109,11 @@ def basic_brief(answers: dict[str, Any]) -> dict[str, Any]:
         business = answers["business_description"]
     facts.append({"text": f"Business: {business}.", "answer_ids": ["business_type"]})
     facts.append({"text": f"Goal: {q.goal_phrase(answers)}.", "answer_ids": ["primary_goal"]})
+    picked = q.follow_up_answer_text(answers) if answers.get("follow_up_answer") not in (None, "", "not_sure") else ""
+    if picked:
+        facts.append({"text": f"What you picked: {picked}.", "answer_ids": ["follow_up_answer"]})
     if answers.get("obstacle"):
-        facts.append({"text": f"What makes it hard: {answers['obstacle']}", "answer_ids": ["obstacle"]})
+        facts.append({"text": f"In your words: {answers['obstacle']}", "answer_ids": ["obstacle"]})
     summary = f"You told us about your business ({business}) and that you want to: {q.goal_phrase(answers).lower()}."
     return {
         "source": "basic",
@@ -119,7 +122,7 @@ def basic_brief(answers: dict[str, Any]) -> dict[str, Any]:
         "reported_facts": facts[:3],
         "working_hypothesis": {"title": t["hyp_title"], "explanation": t["hyp"], "answer_ids": ["primary_goal"]},
         "first_action": {"title": t["action_title"], "instruction": t["action"]["records" if has_records else "none"],
-                         "minutes": q.minutes(answers), "answer_ids": ["available_records", "time_available"]},
+                         "minutes": q.minutes(answers), "answer_ids": ["available_records"]},
         "questions_to_investigate": list(t["questions"]),
         "information_gaps": [t["gap"]],
     }
