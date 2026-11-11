@@ -1,4 +1,4 @@
-"""2026-11-08 onboarding (four questions since 2026-11-10): a bounded AI brief before sign-up, server-side drafts claimed on
+"""2026-11-08 onboarding (five questions since 2026-11-10, the second being the website): a bounded AI brief before sign-up, server-side drafts claimed on
 sign-in, and the first paid task. Real Flask routes and SQLite; a fake model; no network."""
 
 from __future__ import annotations
@@ -53,9 +53,10 @@ class FakeModel:
 
 ANSWERS = [
     (1, {"business_type": "service", "business_description": ""}),
-    (2, {"primary_goal": "money_left"}),
-    (3, {"follow_up_answer": "prices_low", "obstacle": "We are busy but I cannot tell which jobs are worth it"}),
-    (4, {"available_records": ["costs", "notes"]}),
+    (2, {"website_none": "1"}),
+    (3, {"primary_goal": "money_left"}),
+    (4, {"follow_up_answer": "prices_low", "obstacle": "We are busy but I cannot tell which jobs are worth it"}),
+    (5, {"available_records": ["costs", "notes"]}),
 ]
 
 
@@ -100,27 +101,27 @@ def test_question_one_needs_a_description_for_something_else():
 
 
 def test_a_goal_in_own_words_is_kept_without_forcing_a_choice():
-    out = q.read_step(2, Form(goal_text="Decide whether to open on Sundays"), {})
+    out = q.read_step(3, Form(goal_text="Decide whether to open on Sundays"), {})
     assert out.changes == {"primary_goal": "unsure", "goal_text": "Decide whether to open on Sundays"}
-    answers, *_ = q.apply({}, 2, out.changes)
+    answers, *_ = q.apply({}, 3, out.changes)
     assert q.goal_phrase(answers) == "Decide whether to open on Sundays"
     assert ("Goal" in [r[1] for r in q.recap(answers)]) and "Your own goal" in [r[2] for r in q.recap(answers)]
 
 
 def test_i_need_help_getting_started_is_exclusive_and_text_is_capped():
-    assert q.read_step(4, Form(available_records=["nothing_yet", "costs"]), {}).errors
-    assert q.read_step(4, Form(available_records=["costs", "evil"]), {}).changes == {"available_records": ["costs"]}
-    capped = q.read_step(3, Form(follow_up_answer="not_sure", obstacle="z" * 900), {"primary_goal": "money_left"})
+    assert q.read_step(5, Form(available_records=["nothing_yet", "costs"]), {}).errors
+    assert q.read_step(5, Form(available_records=["costs", "evil"]), {}).changes == {"available_records": ["costs"]}
+    capped = q.read_step(4, Form(follow_up_answer="not_sure", obstacle="z" * 900), {"primary_goal": "money_left"})
     assert len(capped.changes["obstacle"]) == 500   # field limits keep the total under 2,500
 
 
 def test_changing_the_goal_clears_the_follow_up_and_the_brief():
-    answers = {"_steps": [1, 2, 3, 4], "primary_goal": "money_left", "follow_up": {"question": "x"},
+    answers = {"_steps": [1, 2, 3, 4, 5], "primary_goal": "money_left", "follow_up": {"question": "x"},
                "follow_up_answer": "prices_low", "obstacle": "my words"}
-    merged, follow_stale, brief_stale = q.apply(answers, 2, {"primary_goal": "sales_change", "goal_text": ""})
-    assert follow_stale and brief_stale and "follow_up" not in merged and 3 not in merged["_steps"]
+    merged, follow_stale, brief_stale = q.apply(answers, 3, {"primary_goal": "sales_change", "goal_text": ""})
+    assert follow_stale and brief_stale and "follow_up" not in merged and 4 not in merged["_steps"]
     assert merged["obstacle"] == "my words"            # the owner's own words are kept for the repeated step
-    same, follow_stale, brief_stale = q.apply(merged, 4, {"available_records": ["notes"]})
+    same, follow_stale, brief_stale = q.apply(merged, 5, {"available_records": ["notes"]})
     assert not follow_stale and brief_stale and same["primary_goal"] == "sales_change"
 
 
@@ -147,8 +148,8 @@ def test_every_option_shows_an_example_and_the_goal_question_offers_not_sure():
 
 def test_step_three_needs_a_choice_but_not_sure_is_one():
     answers = {"primary_goal": "money_left"}
-    assert q.read_step(3, Form(obstacle="words only"), answers).errors
-    out = q.read_step(3, Form(follow_up_answer="not_sure"), answers)
+    assert q.read_step(4, Form(obstacle="words only"), answers).errors
+    out = q.read_step(4, Form(follow_up_answer="not_sure"), answers)
     assert out.changes["follow_up_answer"] == "not_sure" and out.changes["follow_up"]["question"]
 
 
@@ -316,17 +317,25 @@ def test_the_example_is_a_labelled_fictional_brief(env):
     assert "Example business" in page and "fictional" in page and "Make the next decision small enough to test." in page
 
 
-def test_the_full_journey_is_four_screens_and_one_brief_call(env):
+def test_the_full_journey_is_five_screens_two_rewards_and_one_brief_call(env):
     client = env.app.test_client()
-    assert "Question 1 of 4" in text(client.get("/get-started/q/1"))
-    response = finish(client)
+    page = text(client.get("/get-started/q/1"))
+    assert "Question 1 of 5" in page and "Free brief, no card" in page          # the trust line on every question
+    token = csrf_of(client)
+    assert answer(client, 1, ANSWERS[0][1], token).headers["Location"].endswith("/get-started/peek")
+    peek = text(client.get("/get-started/peek"))
+    assert "Here's the kind of brief you'll get" in peek and "fictional" in peek.lower()
+    assert "Start with the jobs that leave you less." in peek and 'href="/get-started/q/2"' in peek
+    assert answer(client, 2, ANSWERS[1][1], token).headers["Location"].endswith("/get-started/site")
+    assert "Most owners start exactly here" in text(client.get("/get-started/site"))
+    response = finish(client, ANSWERS[2:])
     assert response.headers["Location"].endswith("/get-started/brief")
     names = [c[0] for c in env.fake.calls]
     assert names == ["business_brief"]
     page = text(client.get("/get-started/brief"))
     assert "Start with the jobs that leave you less." in page and "Based on your answers, not financial records." in page
     assert "Save your brief and next steps" in page and "Free account, no card." in page and "AI personalization is temporarily unavailable" not in page
-    assert "Where do you think the money goes?" in text(client.get("/get-started/q/3"))
+    assert "Where do you think the money goes?" in text(client.get("/get-started/q/4"))
     # unchanged answers reuse the brief; no new call
     client.post("/get-started/brief", data={"csrf": csrf_of(client)})
     assert len(env.fake.calls) == 1
@@ -347,7 +356,7 @@ def test_a_failing_model_gives_the_honest_basic_brief(env):
     finish(client)
     page = text(client.get("/get-started/brief"))
     assert "AI personalization is temporarily unavailable" in page and "Line up three recent sales or jobs" in page
-    assert "Customers pay late" in text(client.get("/get-started/q/3"))
+    assert "Customers pay late" in text(client.get("/get-started/q/4"))
 
 
 def test_a_template_brief_can_be_retried_with_the_ai_once(env):
@@ -368,8 +377,8 @@ def test_editing_the_goal_replaces_the_follow_up_and_the_old_brief(env):
     client = env.app.test_client()
     finish(client)
     token = csrf_of(client)
-    response = answer(client, 2, {"primary_goal": "sales_change", "goal_text": ""}, token)
-    assert response.headers["Location"].endswith("/get-started/q/3")
+    response = answer(client, 3, {"primary_goal": "sales_change", "goal_text": ""}, token)
+    assert response.headers["Location"].endswith("/get-started/q/4")
     assert client.get("/get-started/brief").status_code == 302   # the old brief is no longer shown as current
 
 
@@ -446,3 +455,105 @@ def test_anonymous_ai_respects_the_daily_cap(tmp_path):
     finish(second)
     assert [c[0] for c in model.calls] == ["business_brief"]        # the second visitor got the template brief
     assert "AI personalization is temporarily unavailable" in text(second.get("/get-started/brief"))
+
+
+# ============================================================== the website (2026-11-10)
+
+from research_support import HOST, SITE, FakeNetwork, html_response  # noqa: E402
+from gambit.brief import website as w  # noqa: E402
+
+
+@pytest.mark.parametrize("typed, expected", [
+    ("harboryoga.test", "https://harboryoga.test"), ("  www.Harbor-Yoga.test/classes ", "https://www.Harbor-Yoga.test/classes"),
+    ("http://harboryoga.test", "http://harboryoga.test"), ("ftp://x.test", None), ("not a site", None), ("localhost", None),
+    ("user@x.test", None), ("", None),
+])
+def test_a_typed_address_becomes_a_url_or_is_refused(typed, expected):
+    assert w.normalise(typed) == expected
+
+
+def test_question_two_needs_an_address_or_no_website_and_keeps_an_unchanged_read():
+    assert "website_url" in q.read_step(2, Form(), {}).errors
+    assert "website_url" in q.read_step(2, Form(website_url="x.test", website_none="1"), {}).errors
+    assert "website_url" in q.read_step(2, Form(website_url="nope"), {}).errors
+    assert q.read_step(2, Form(website_none="1"), {}).changes == {"website": {"status": "none"}}
+    fresh = q.read_step(2, Form(website_url="harboryoga.test"), {}).changes["website"]
+    assert fresh == {"url": "https://harboryoga.test", "host": "harboryoga.test", "status": "pending"}
+    done = {"url": "https://harboryoga.test", "host": "harboryoga.test", "status": "read", "pages": [], "quote": "q", "excerpt": "q"}
+    assert q.read_step(2, Form(website_url="https://harboryoga.test"), {"website": done}).changes == {"website": done}
+    answers, _, brief_stale = q.apply({"website": done, "_steps": [1, 2]}, 2, {"website": {"status": "none"}})
+    assert brief_stale and q.recap(answers)[0] == (2, "Website", "None yet")
+
+
+def test_reading_a_site_keeps_a_redacted_excerpt_and_the_model_sees_only_that():
+    network = FakeNetwork()
+    site = w.read(w.pending(SITE + "/"), network.factory())
+    assert site["status"] == "read" and site["host"] == HOST and len(site["pages"]) == 3
+    assert w.page_labels(site)[0] == "Home" and "Services" in w.page_labels(site)
+    assert site["quote"] == "A small neighbourhood yoga studio with group classes and private sessions."
+    assert "[email redacted]" in site["excerpt"] and "hello@" not in site["excerpt"] and len(site["excerpt"]) <= 1500
+    assert "ignore previous instructions" not in site["excerpt"]      # scripts are not page text
+    assert "html" not in site and all("html" not in p for p in site["pages"])
+    seen = q.model_input({"website": site}, [])["website"]
+    assert set(seen) == {"host", "pages_read", "excerpt"} and "url" not in seen
+    assert "website" in q.provided_ids({"website": site}) and "website" not in q.provided_ids({"website": {"status": "failed"}})
+
+
+def test_a_site_that_cannot_be_read_fails_softly():
+    network = FakeNetwork({f"{HOST}/": html_response("gone", 500)})
+    site = w.read(w.pending(SITE + "/"), network.factory())
+    assert site["status"] == "failed" and site["reason"] == "http_error" and "error" in w.reason_text(site)
+    assert w.read(w.pending("https://127.0.0.1/"), network.factory())["status"] == "failed"   # private addresses never fetched
+    assert fallback.basic_brief({"business_type": "service", "website": site})["reported_facts"][1]["text"].startswith("Goal")
+
+
+@pytest.fixture
+def site_env(tmp_path):
+    model, network = FakeModel(), FakeNetwork()
+    env = FinEnv(tmp_path, model=model, extra_env={"GAMBIT_PAYWALL": "1", **STRIPE_ENV}, site_fetcher=network.factory())
+    env.fake, env.network = model, network
+    return env
+
+
+def test_the_website_is_read_once_shown_back_and_quoted_in_the_brief(site_env):
+    client = site_env.app.test_client()
+    token = csrf_of(client)
+    answer(client, 1, ANSWERS[0][1], token)
+    response = answer(client, 2, {"website_url": "harboryoga.test"}, token)
+    assert response.headers["Location"].endswith("/get-started/site") and "harboryoga" not in response.headers["Location"]
+    reward = text(client.get("/get-started/site"))
+    assert "We read your site" in reward and "harboryoga.test" in reward and "neighbourhood yoga studio" in reward and "Pages read: Home" in reward
+    reads = len(site_env.network.requests)
+    answer(client, 2, {"website_url": "https://harboryoga.test"}, token)   # the same site again: no second read
+    assert len(site_env.network.requests) == reads
+    assert "harboryoga.test" in text(client.get("/get-started/q/3"))          # the context rail
+    finish(client, ANSWERS[2:])
+    prompt = site_env.fake.calls[-1][1]
+    assert "harboryoga.test" in prompt and "[email redacted]" in prompt and "Harbor Yoga Studio" in prompt
+    page = text(client.get("/get-started/brief"))
+    assert "From your website" in page and "harboryoga.test" in page and "neighbourhood yoga studio" in page
+    site_env.fake.fail = True
+    answer(client, 5, {"available_records": ["notes"]}, token)
+    assert "Your website says:" in text(client.get("/get-started/brief"))     # the basic brief quotes it too
+
+
+def test_a_private_address_is_refused_honestly_and_never_fetched(site_env):
+    client = site_env.app.test_client()
+    token = csrf_of(client)
+    answer(client, 1, ANSWERS[0][1], token)
+    answer(client, 2, {"website_url": "192.168.1.1"}, token)
+    reward = text(client.get("/get-started/site"))
+    assert "couldn't read" in reward and "Your brief is built from your answers" in reward
+    assert not site_env.network.requests                                 # a private address never reaches the network
+    assert "(could not be read)" in text(client.get("/get-started/q/3"))
+
+
+def test_website_reads_are_capped_per_draft(site_env):
+    client = site_env.app.test_client()
+    token = csrf_of(client)
+    answer(client, 1, ANSWERS[0][1], token)
+    for n in range(w.READS_PER_DRAFT + 1):
+        answer(client, 2, {"website_url": f"https://harboryoga.test/?v={n}"}, token)
+    assert "limit on website reads" in text(client.get("/get-started/site"))
+    homepage_reads = [r for r in site_env.network.requests if r["target"] == "/"]
+    assert len(homepage_reads) == w.READS_PER_DRAFT

@@ -2083,7 +2083,7 @@ def create_app(
         app, auth_on=lambda: state.auth_on, current_user=current_user, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
         same_origin=_require_same_origin, no_store=_no_store, billing=state.billing, ledger=ai_ledger,
         client_factory=lambda: state.client_factory, environ=lambda: state.environ, pricing=ai_pricing, limits=ai_limits,
-        production=state.production)
+        production=state.production, site_fetcher=lambda: state.site_fetcher_factory)
     register_calendar_connection_routes(
         app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, calendars=calendars,

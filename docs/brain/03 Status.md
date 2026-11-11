@@ -2,6 +2,9 @@
 
 > **COPY (2026-10-19): this folder is Solwise V3**, a full copy of `C:\Users\ajorg\Solwise V2` at `edabc7e` (branch `feat/sol-everywhere-dashboard`, with its uncommitted notes and both worktrees). Dated entries below that name `Solwise V2` record work done in that folder. V3 shares V2's GitHub remotes and its `%LOCALAPPDATA%\Gambit` databases.
 
+> **LATEST (2026-11-10): the free brief sells and reads the owner's website; committed on `feat/sol-everywhere-dashboard`, not pushed or released.** Five questions (website is q2) with two reward screens: `/get-started/peek` (the matching fictional example brief) and `/get-started/site` (pages read + a homepage quote, or the honest reason not). `brief/website.py` reuses the Research reader (8 s, 3 reads per draft, hourly per-address cap); the redacted excerpt rides in the one brief call; brief page shows "From your website". Trust line on every question; privacy page updated. Spec `docs/superpowers/specs/2026-11-10-selling-brief-and-website-design.md`. Full suite passes; browser-checked at phone width with fake site and model.
+> Not checked: real Groq, a real website, live. Next: owner reviews the wording on the peek and site screens, then release.
+
 > **RELEASED (2026-11-08, ~17:35 Pacific): `63decd0` paid plans, paywall, Stripe checkout, test codes, setup questions; on AWS and both remotes.** See `docs/launch-2026-11-08.md`. Backup `solwise-backup-20261109T013049Z.tar.gz` first; live healthy; `billing.db` created; paywall started 2026-11-09 01:3x UTC, so beta accounts' 30-day Growth grace ends ~2026-12-09. Suite 5,667 + 1 skip; Node 16/16.
 > Not done: **checkout is closed** (no STRIPE_* in the server `.env`), so new accounts cannot buy yet; testers need `python -m gambit.billing.admin new-code`. Not checked: Stripe sandbox, real Groq, signed-in pages live.
 > Next: owner sets up Stripe (sandbox test on the PC, then live keys in `.env`, restart), raises GAMBIT_AI_APP_* caps, one real-card purchase.

@@ -24,6 +24,7 @@ from flask import Flask, abort, current_app, g, make_response, redirect, render_
 from gambit.billing import plans
 from gambit.brief import ai, fallback
 from gambit.brief import questions as q
+from gambit.brief import website as w
 from gambit.brief.store import DraftStore, StaleDraft
 from gambit.research import groq
 
@@ -98,7 +99,7 @@ def register_brief_routes(app: Flask, *, auth_on: Callable[[], bool], current_us
                           ensure_csrf: Callable[[], str], check_csrf: Callable[[], None], same_origin: Callable[[], None],
                           no_store: Callable[[Any], Any], billing: Any, ledger: Callable[[], Any],
                           client_factory: Callable[[], Any], environ: Callable[[], Any], pricing: Any, limits: Any,
-                          production: bool) -> None:
+                          production: bool, site_fetcher: Callable[[], Any] | None = None) -> None:
     lazy: dict[str, Any] = {}
     lock = threading.Lock()
     addresses = AddressLimit()
@@ -173,16 +174,17 @@ def register_brief_routes(app: Flask, *, auth_on: Callable[[], bool], current_us
                     notice: str = "") -> Any:
         answers = dict(draft.answers) if draft else {}
         heading, helper = q.HEADINGS[step]
-        follow = q.default_follow_up(answers) if step == 3 else {}
-        if step == 3:
+        follow = q.default_follow_up(answers) if step == 4 else {}
+        if step == 4:
             heading = follow["question"]
         ensure_csrf()
         context = {
             "step": step, "total": q.TOTAL, "heading": heading, "helper": helper, "answers": answers, "form": form,
+            "site": answers.get("website") or {}, "site_host": w.host_of,
             "errors": errors or {}, "notice": notice, "revision": draft.revision if draft else 0,
             "recap": [r for r in q.recap(answers) if r[0] < step] if step < q.TOTAL else q.recap(answers),
             "business_types": q.BUSINESS_TYPES, "goals": q.goal_options(answers),
-            "follow": follow, "follow_options": q.follow_up_options(follow) if step == 3 else [],
+            "follow": follow, "follow_options": q.follow_up_options(follow) if step == 4 else [],
             "records": q.RECORDS,
             "back": url_for("onboarding_step", step=step - 1) if step > 1 else url_for("home"),
             "sales_open": billing is not None and billing.sales_open,
@@ -242,11 +244,65 @@ def register_brief_routes(app: Flask, *, auth_on: Callable[[], bool], current_us
             return with_cookie(render_step(step, fresh, status=409, notice=(
                 "These answers were changed in another tab, so nothing was overwritten. Here is the latest version.")), new_token)
         record(f"question_answered:q{step}", subject(draft))
+        if step == 2 and (draft.answers.get("website") or {}).get("status") == "pending":
+            draft = read_site(draft)
         nxt = q.next_step(draft.answers)
+        if step in q.REWARDS and (nxt is None or nxt > step):   # a reward after a fresh answer, not after an edit of an earlier one
+            if nxt is None:
+                draft = make_brief(draft)
+            return with_cookie(redirect(url_for(q.REWARDS[step])), new_token)
         if nxt is None:
             draft = make_brief(draft)
             return with_cookie(redirect(url_for("onboarding_brief")), new_token)
         return with_cookie(redirect(url_for("onboarding_step", step=nxt)), new_token)
+
+    def read_site(draft: Any) -> Any:
+        """Read the website the owner just typed (bounded: per draft, per address, by time) and save what was found."""
+        answers = dict(draft.answers)
+        site = answers["website"]
+        reads = int(answers.get("_site_reads") or 0)
+        factory = site_fetcher() if site_fetcher is not None else None
+        if factory is None or reads >= w.READS_PER_DRAFT or not addresses.take(request.remote_addr or ""):
+            answers["website"] = {**site, "status": "failed", "reason": "limit"}
+        else:
+            answers["_site_reads"] = reads + 1
+            answers["website"] = w.read(site, factory)
+        record("website_read" if answers["website"]["status"] == "read" else "website_failed", subject(draft))
+        try:
+            return store().save(draft.token_hash, draft.revision, answers, clear_brief=True)
+        except StaleDraft:
+            fresh, _ = current()
+            return fresh or draft
+
+    @app.get("/get-started/peek", endpoint="onboarding_peek")
+    def onboarding_peek() -> Any:
+        """After question 1: the fictional example brief closest to this business, so the owner sees what is coming."""
+        draft, _ = current()
+        if draft is None or not draft.answers.get("business_type"):
+            return redirect(url_for("onboarding_quiz"))
+        kind = draft.answers["business_type"]
+        case = kind if kind in fallback.EXAMPLES else "service"
+        record("peek_viewed", subject(draft))
+        return render_reward("peek", draft, example=fallback.EXAMPLES[case], case=case, business=PEEK_NAMES[case])
+
+    @app.get("/get-started/site", endpoint="onboarding_site")
+    def onboarding_site() -> Any:
+        """After question 2: what was read from the website, or an honest reason it was not."""
+        draft, _ = current()
+        site = (draft.answers.get("website") if draft else None) or {}
+        if not site.get("status") or site["status"] == "pending":
+            return redirect(url_for("onboarding_quiz"))
+        record("site_viewed", subject(draft))
+        return render_reward("site", draft, site=site, pages=w.page_labels(site), reason=w.reason_text(site))
+
+    def render_reward(kind: str, draft: Any, **extra: Any) -> Any:
+        nxt = q.next_step(draft.answers)
+        ensure_csrf()
+        return no_store(make_response(render_template(
+            "brief_reward.html", page="get_started", kind=kind, total=q.TOTAL, answers=draft.answers,
+            step={"peek": 1, "site": 2}[kind],
+            next_url=url_for("onboarding_step", step=nxt) if nxt else url_for("onboarding_brief"),
+            sales_open=billing is not None and billing.sales_open, **extra)))
 
     def make_brief(draft: Any, regenerate: bool = False) -> Any:
         answers = draft.answers
@@ -307,7 +363,8 @@ def register_brief_routes(app: Flask, *, auth_on: Callable[[], bool], current_us
         return no_store(make_response(render_template(
             "brief.html", page="get_started", brief=brief, answers=answers, example=example, case=case,
             examples=fallback.EXAMPLES, notice=fallback.BASIC_NOTICE if brief.get("source") == "basic" else "",
-            told=_told(brief, answers), continue_url=continue_url, pricing_url=pricing_url, signed_in=user is not None,
+            told=_told(brief, answers), site_pages=w.page_labels(answers.get("website")) if w.was_read(answers.get("website")) else [],
+            continue_url=continue_url, pricing_url=pricing_url, signed_in=user is not None,
             login_url=url_for("login", next=pricing_url), sales_open=billing is not None and billing.sales_open,
             bridge=_bridge(answers))))
 
@@ -333,6 +390,9 @@ def register_brief_routes(app: Flask, *, auth_on: Callable[[], bool], current_us
             "first_task.html", page="workspace", answers=answers, task=task,
             goal=q.work_on_phrase(answers) if answers.get("primary_goal") else "",
             obstacle=answers.get("obstacle") or answers.get("goal_text") or "", brief=draft.brief if draft else None)))
+
+
+PEEK_NAMES = {"service": "service business", "retail": "shop", "prelaunch": "business getting ready to launch"}
 
 
 def _told(brief: dict[str, Any], answers: dict[str, Any]) -> str:

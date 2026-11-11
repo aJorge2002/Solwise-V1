@@ -197,6 +197,10 @@ class SiteFetcher:
 
     # -- public ---------------------------------------------------------------------------
 
+    def limit_total(self, seconds: float) -> None:
+        """Tighten this fetcher's whole-run deadline (it can only get shorter)."""
+        self._deadline = min(self._deadline, self._clock() + seconds)
+
     def same_site(self, url: str) -> bool:
         """True when the URL is acceptable and on an approved host (no network use)."""
         try:

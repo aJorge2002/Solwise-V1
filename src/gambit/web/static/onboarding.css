@@ -264,3 +264,15 @@ body.ob-page { background: var(--ob-bg); color: var(--ob-text); }
 @media (prefers-reduced-motion: reduce) {
   .ob-progress span, .ob-tile, .ob-btn { transition: none; }
 }
+
+/* ---- 2026-11-10: website question, reward screens, trust line ---- */
+.ob-field-first { margin-top: 0; }
+.ob-tiles-one { grid-template-columns: minmax(0, 1fr); margin-top: 12px; }
+.ob-trust { margin: 28px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; color: var(--ob-muted); font-size: 0.875rem; }
+.ob-trust li { padding-left: 22px; position: relative; }
+.ob-trust li::before { content: ""; position: absolute; left: 0; top: 0.45em; width: 10px; height: 6px; border: 2px solid var(--ob-success); border-top: 0; border-right: 0; transform: rotate(-45deg); }
+.ob-layout-one { grid-template-columns: minmax(0, 640px); }
+.ob-reward .ob-paper-peek { margin-top: 24px; }
+.ob-reward .ob-paper-peek h3 { margin: 16px 0 4px; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ob-muted); }
+.ob-brief-title-small { font-size: clamp(1.4rem, 1rem + 1.4vw, 1.9rem); margin: 4px 0 8px; }
+.ob-quote { margin: 8px 0 12px; padding: 0 0 0 16px; border-left: 3px solid var(--ob-primary); font-size: 1.05rem; line-height: 1.5; color: var(--ob-text); }

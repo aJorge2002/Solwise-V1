@@ -1,0 +1,86 @@
+{% extends "_public_base.html" %}
+{# 2026-11-10: the two reward screens between questions. "peek" (after question 1) shows the fictional example brief
+   closest to the owner's business type; "site" (after question 2) shows what was read from their website, or why it
+   was not. Neither holds an answer: Continue is a plain link. Every claim here is true in the code (no counts, no
+   testimonials). #}
+{% block title %}{% if kind == 'peek' %}What your brief will look like{% else %}Your website{% endif %} &middot; Solwise{% endblock %}
+{% block body_class %} pub-focus ob-page{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='onboarding.css') }}"><script src="{{ url_for('static', filename='onboarding.js') }}" defer></script>{% endblock %}
+
+{% block header %}
+<header class="ob-bar">
+  <div class="ob-bar-inner">
+    <a class="brand" href="{{ url_for('home') }}" aria-label="Solwise home">solwise<span class="dot">.</span></a>
+    <nav class="ob-bar-links" aria-label="Brief"><a href="{{ url_for('plans') }}">Pricing</a></nav>
+  </div>
+</header>
+<div class="ob-progress-row">
+  <div class="ob-progress-inner">
+    <span class="ob-progress-label">Question {{ step }} of {{ total }} done</span>
+    <span class="ob-progress" role="progressbar" aria-label="Question {{ step }} of {{ total }} done" aria-valuemin="1" aria-valuemax="{{ total }}" aria-valuenow="{{ step }}"><span style="width: {{ (step / total * 100) | round | int }}%"></span></span>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="ob-layout ob-layout-one">
+  <main class="ob-main ob-reward" id="question">
+  {% if kind == 'peek' %}
+    <p class="ob-eyebrow">Here's the kind of brief you'll get</p>
+    <h1 class="ob-q" tabindex="-1" data-ob-heading>Yours is built from your answers. This one is for a made-up {{ business }}.</h1>
+    <article class="ob-paper ob-paper-peek" aria-label="Example brief">
+      <span class="ob-tab" aria-hidden="true"></span>
+      <p class="ob-small">Example &middot; fictional business</p>
+      <h2 class="ob-brief-title ob-brief-title-small">{{ example.headline }}</h2>
+      <section>
+        <h3>A useful place to look</h3>
+        <p class="ob-sub">{{ example.working_hypothesis.title }}</p>
+        <p>{{ example.working_hypothesis.explanation }}</p>
+      </section>
+      <section>
+        <h3>One step to take today</h3>
+        <p class="ob-sub">{{ example.first_action.title }} <span class="ob-minutes">about {{ example.first_action.minutes }} minutes</span></p>
+        <p>{{ example.first_action.instruction }}</p>
+      </section>
+    </article>
+    <ul class="ob-trust" aria-label="What makes it yours">
+      <li>Built only from what you tell us: nothing guessed about your money</li>
+      <li>One possibility to check, never a verdict</li>
+      <li>A first step that fits the records and time you have</li>
+    </ul>
+    <p class="ob-small">Four more questions. <a href="{{ url_for('onboarding_example', case=case) }}">Read the whole example</a></p>
+  {% elif site.status == 'read' %}
+    <p class="ob-eyebrow">We read your site</p>
+    <h1 class="ob-q" tabindex="-1" data-ob-heading>{{ pages | length }} page{% if pages | length != 1 %}s{% endif %} of {{ site.host }}, read the way a customer would.</h1>
+    <article class="ob-paper ob-paper-peek" aria-label="What was read">
+      <span class="ob-tab" aria-hidden="true"></span>
+      <p class="ob-small">Pages read: {{ pages | join(', ') }}</p>
+      {% if site.quote %}<h3>Your homepage says</h3><blockquote class="ob-quote">&ldquo;{{ site.quote }}&rdquo;</blockquote>{% endif %}
+      <p>Your brief can quote your site to fit its first step to what you actually offer. We keep a short excerpt, not the pages, and only you see it.</p>
+    </article>
+    <p class="ob-small">Not your site? <a href="{{ url_for('onboarding_step', step=2) }}">Change the address</a></p>
+  {% elif site.status == 'failed' %}
+    <p class="ob-eyebrow">Your website</p>
+    <h1 class="ob-q" tabindex="-1" data-ob-heading>We couldn't read {{ site.host }}: {{ reason }}.</h1>
+    <article class="ob-paper ob-paper-peek" aria-label="What happens now">
+      <span class="ob-tab" aria-hidden="true"></span>
+      <p>No problem. Your brief is built from your answers, which is what matters most. You can <a href="{{ url_for('onboarding_step', step=2) }}">try another address</a> or carry on.</p>
+    </article>
+  {% else %}
+    <p class="ob-eyebrow">No website yet</p>
+    <h1 class="ob-q" tabindex="-1" data-ob-heading>No worries. Most owners start exactly here.</h1>
+    <article class="ob-paper ob-paper-peek" aria-label="What happens now">
+      <span class="ob-tab" aria-hidden="true"></span>
+      <p>Your brief is built from what you tell us about the business, not from a website. When you have one, add it from Edit answers and your brief can quote it.</p>
+    </article>
+  {% endif %}
+    <div class="ob-actions">
+      <a class="ob-btn ob-btn-secondary" href="{{ url_for('onboarding_step', step=step) }}">Back</a>
+      <a class="ob-btn ob-btn-primary" href="{{ next_url }}" data-ob-submit>Continue</a>
+    </div>
+    <p class="ob-foot">{% if sales_open %}Plans from $9.99/month.{% else %}Paid plans opening soon.{% endif %} <a href="{{ url_for('plans') }}">See pricing</a></p>
+  </main>
+</div>
+{% endblock %}
+
+{% block footer %}{% endblock %}

@@ -38,6 +38,13 @@
         <p>{{ told }}</p>
         {% if brief.reported_facts %}<ul class="ob-facts">{% for f in brief.reported_facts %}<li>{{ f.text }}</li>{% endfor %}</ul>{% endif %}
       </section>
+      {% if site_pages %}
+      <section>
+        <h2>From your website</h2>
+        <p class="ob-small">{{ answers.website.host }} &middot; pages read: {{ site_pages | join(', ') }}</p>
+        {% if answers.website.quote %}<blockquote class="ob-quote">&ldquo;{{ answers.website.quote }}&rdquo;</blockquote>{% endif %}
+      </section>
+      {% endif %}
       <section>
         <h2>A useful place to look</h2>
         <p class="ob-sub">{{ brief.working_hypothesis.title }}</p>

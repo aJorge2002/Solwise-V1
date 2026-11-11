@@ -6,16 +6,23 @@ Check-in frequency and time-for-a-first-step are no longer asked (neither change
 10 minutes and Pricing simply shows no suggested plan). Old answer ids stay valid: ``GOAL_BRANCH`` maps every goal id,
 old and new, to the brief template it uses, so saved drafts and briefs keep working.
 
+2026-11-10 (owner, later): five screens. Question 2 takes the owner's website address (optional); the app reads it the
+way Research does (``brief/website.py``) and the brief may quote it. Two reward screens sit between questions (a
+fictional example brief after question 1, what was read after question 2); they hold no answers.
+
 Answers are stable ids plus short free text the owner typed. Nothing here infers revenue, size, location or maturity from
-a category; the brief may only repeat what the owner said. Editing an answer clears whatever depended on it (step 3's
-options depend on steps 1-2; the brief depends on everything)."""
+a category; the brief may only repeat what the owner said. Editing an answer clears whatever depended on it (step 4's
+options depend on steps 1 and 3; the brief depends on everything)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
 
-TOTAL = 4
+from gambit.brief import website as w
+
+TOTAL = 5
+WEBSITE_CHARS = 200
 DESCRIPTION_CHARS = 240
 GOAL_TEXT_CHARS = 500
 OBSTACLE_CHARS = 500
@@ -129,17 +136,20 @@ TIMES = (
 
 HEADINGS = {
     1: ("What kind of business do you run?", "Pick the closest fit."),
-    2: ("What's bugging you most right now?", "Pick the closest. There's no wrong answer."),
-    3: ("", "Pick one. Add a few words if you like."),
-    4: ("What do you have on hand?", "Pick any. No files needed today."),
+    2: ("Got a website? Drop it in.", "We'll read it, and your brief can quote it. No website is fine too."),
+    3: ("What's bugging you most right now?", "Pick the closest. There's no wrong answer."),
+    4: ("", "Pick one. Add a few words if you like."),
+    5: ("What do you have on hand?", "Pick any. No files needed today."),
 }
 # Which answers each step owns.
 STEP_FIELDS = {
-    1: ("business_type", "business_description"), 2: ("primary_goal", "goal_text"),
-    3: ("follow_up_answer", "follow_up_text", "obstacle"), 4: ("available_records",),
+    1: ("business_type", "business_description"), 2: ("website",), 3: ("primary_goal", "goal_text"),
+    4: ("follow_up_answer", "follow_up_text", "obstacle"), 5: ("available_records",),
 }
-ANSWER_IDS = ("business_type", "business_description", "primary_goal", "goal_text", "obstacle", "follow_up_answer",
-              "available_records", "review_frequency", "time_available")
+ANSWER_IDS = ("business_type", "business_description", "website", "primary_goal", "goal_text", "obstacle",
+              "follow_up_answer", "available_records", "review_frequency", "time_available")
+# The reward screen shown after a question, when it has one (routes in web/brief_routes.py).
+REWARDS = {1: "onboarding_peek", 2: "onboarding_site"}
 
 
 def _clip(value: object, limit: int) -> str:
@@ -241,6 +251,23 @@ def read_step(step: int, form: Any, answers: dict[str, Any]) -> StepResult:
             return out
         out.changes = {"business_type": value, "business_description": description}
     elif step == 2:
+        url, none = _clip(get("website_url"), WEBSITE_CHARS), bool(get("website_none"))
+        if url and none:
+            out.errors["website_url"] = "Either the address or No website yet, not both."
+            return out
+        if not url and not none:
+            out.errors["website_url"] = "Type your website address, or tick No website yet."
+            return out
+        normal = w.normalise(url) if url else None
+        if url and normal is None:
+            out.errors["website_url"] = "That does not look like a website address. Try something like example.com."
+            return out
+        current = answers.get("website") or {}
+        if normal and current.get("url") == normal and current.get("status") in ("read", "failed"):
+            out.changes = {"website": current}          # the same site again: nothing to read
+        else:
+            out.changes = {"website": w.pending(normal) if normal else w.NONE}
+    elif step == 3:
         value = get("primary_goal")
         text = _clip(get("goal_text"), GOAL_TEXT_CHARS)
         if value not in {o.id for o in goal_options(answers)}:
@@ -250,7 +277,7 @@ def read_step(step: int, form: Any, answers: dict[str, Any]) -> StepResult:
                 out.errors["primary_goal"] = "Pick one. Not sure is fine too."
                 return out
         out.changes = {"primary_goal": value, "goal_text": text}
-    elif step == 3:
+    elif step == 4:
         follow = default_follow_up(answers)
         value = get("follow_up_answer")
         if value not in {o["id"] for o in follow_up_options(follow)}:
@@ -258,7 +285,7 @@ def read_step(step: int, form: Any, answers: dict[str, Any]) -> StepResult:
             return out
         out.changes = {"follow_up": follow, "follow_up_answer": value, "follow_up_text": "",
                        "obstacle": _clip(get("obstacle"), OBSTACLE_CHARS)}
-    elif step == 4:
+    elif step == 5:
         picked = [v for v in form.getlist("available_records") if v in {o.id for o in RECORDS}]
         if not picked:
             out.errors["available_records"] = "Pick at least one, or Nothing yet."
@@ -283,10 +310,10 @@ def apply(answers: dict[str, Any], step: int, changes: dict[str, Any]) -> tuple[
     done.add(step)
     merged["_steps"] = sorted(done)
     follow_stale = bool(changed & {"business_type", "primary_goal", "goal_text"})
-    if follow_stale:            # step 3's options depend on these: ask it again (the owner's own words are kept)
+    if follow_stale:            # step 4's options depend on these: ask it again (the owner's own words are kept)
         for key in ("follow_up", "follow_up_answer", "follow_up_text"):
             merged.pop(key, None)
-        merged["_steps"] = [s for s in merged["_steps"] if s != 3]
+        merged["_steps"] = [s for s in merged["_steps"] if s != 4]
     return merged, follow_stale, bool(changed) or follow_stale
 
 
@@ -303,15 +330,17 @@ def recap(answers: dict[str, Any]) -> list[tuple[int, str, str]]:
         if answers.get("business_description"):
             value = answers["business_description"] if answers["business_type"] == "other" else f"{value}: {answers['business_description']}"
         rows.append((1, "Business", value))
+    if site_text := w.recap_text(answers.get("website")):
+        rows.append((2, "Website", site_text))
     if answers.get("primary_goal"):
-        rows.append((2, "Goal", "Your own goal" if answers["primary_goal"] == UNSURE and answers.get("goal_text")
+        rows.append((3, "Goal", "Your own goal" if answers["primary_goal"] == UNSURE and answers.get("goal_text")
                      else goal_phrase(answers)))
     if answers.get("follow_up_answer") or answers.get("follow_up_text"):
-        rows.append((3, "More detail", follow_up_answer_text(answers)))
+        rows.append((4, "More detail", follow_up_answer_text(answers)))
     if answers.get("obstacle"):
-        rows.append((3, "In your words", answers["obstacle"]))
+        rows.append((4, "In your words", answers["obstacle"]))
     if answers.get("available_records"):
-        rows.append((4, "You have", ", ".join(label_of(RECORDS, r) for r in answers["available_records"])))
+        rows.append((5, "You have", ", ".join(label_of(RECORDS, r) for r in answers["available_records"])))
     return rows
 
 
@@ -334,6 +363,7 @@ def model_input(answers: dict[str, Any], capabilities: list[str]) -> dict[str, A
         "schema_version": 1,
         "business_type": label_of(BUSINESS_TYPES, answers.get("business_type")),
         "business_description": answers.get("business_description") or "",
+        "website": w.for_model(answers.get("website")),
         "primary_goal": "" if answers.get("primary_goal") == UNSURE else goal_phrase(answers),
         "goal_text": answers.get("goal_text") or "",
         "obstacle": answers.get("obstacle") or "",
@@ -348,7 +378,9 @@ def model_input(answers: dict[str, Any], capabilities: list[str]) -> dict[str, A
 
 def provided_ids(answers: dict[str, Any]) -> set[str]:
     """Answer ids that hold something the owner actually said (a brief may only cite these)."""
-    present = {k for k in ANSWER_IDS if answers.get(k)}
+    present = {k for k in ANSWER_IDS if answers.get(k) and k != "website"}
     if answers.get("follow_up_text"):
         present.add("follow_up_answer")
+    if w.was_read(answers.get("website")):
+        present.add("website")
     return present

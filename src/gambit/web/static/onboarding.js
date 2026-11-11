@@ -14,11 +14,13 @@
 
   document.addEventListener("submit", function (event) {
     var form = event.target;
-    if (!form.matches || !form.matches("form[data-ob-final]")) return;
+    if (!form.matches || !form.matches("form[data-ob-final], form[data-ob-site]")) return;
     if (form.dataset.sent) { event.preventDefault(); return; }
     form.dataset.sent = "1";
     var button = form.querySelector("[data-ob-submit]");
-    if (button) { button.setAttribute("aria-disabled", "true"); button.textContent = "Creating your brief…"; }
+    var url = form.querySelector("#website_url");
+    var busy = form.matches("form[data-ob-site]") ? (url && url.value.trim() ? "Reading your site…" : "Continuing…") : "Creating your brief…";
+    if (button) { button.setAttribute("aria-disabled", "true"); button.textContent = busy; }
   });
 
   document.addEventListener("DOMContentLoaded", function () {

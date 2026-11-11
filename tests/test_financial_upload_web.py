@@ -36,8 +36,9 @@ def no_real_network(monkeypatch):
 
 
 class FinEnv:
-    def __init__(self, tmp_path, *, model=None, extra_env=None, accounts=True):
+    def __init__(self, tmp_path, *, model=None, extra_env=None, accounts=True, site_fetcher=None):
         self.tmp_path = tmp_path
+        self.site_fetcher = site_fetcher
         self.model = model or FakeInsightModel(grounded_reply)
         self.extra_env = {"GAMBIT_AUTO_SAVE": "off", **(extra_env or {})}
         self.accounts = accounts
@@ -56,6 +57,7 @@ class FinEnv:
             books_db_path=str(self.tmp_path / "books.db"), ai_db_path=str(self.tmp_path / "ai.db"),
             auth_client_factory=auth_factory, client_factory=lambda key: self.model,
             environ={**(AUTH_ENV if self.accounts else {}), "GROQ_API_KEY": "gsk_FAKE_TEST_KEY", **self.extra_env},
+            **({"site_fetcher_factory": self.site_fetcher} if self.site_fetcher else {}),
         )
         self.app.testing = True
 

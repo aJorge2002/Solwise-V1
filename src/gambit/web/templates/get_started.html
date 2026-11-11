@@ -48,7 +48,7 @@
   <main class="ob-main" id="question">
     {% if notice %}<div class="ob-notice" role="status">{{ notice }}</div>{% endif %}
     {% if errors.get('form') %}<p class="ob-error" role="alert">{{ errors['form'] }}</p>{% endif %}
-    <form method="post" action="{{ url_for('onboarding_answer', step=step) }}" class="ob-form" novalidate{% if step == total %} data-ob-final{% endif %}>
+    <form method="post" action="{{ url_for('onboarding_answer', step=step) }}" class="ob-form" novalidate{% if step == total %} data-ob-final{% elif step == 2 %} data-ob-site{% endif %}>
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
       <input type="hidden" name="revision" value="{{ revision }}">
       <fieldset class="ob-fieldset">
@@ -67,10 +67,20 @@
         </div>
 
         {% elif step == 2 %}
+        {% set typed = form.get('website_url') if form else (site.url if site.status in ('read', 'failed', 'pending') else '') %}
+        <div class="ob-field ob-field-first">
+          <label for="website_url">Your website address</label>
+          <input id="website_url" name="website_url" type="text" inputmode="url" autocomplete="url" spellcheck="false" maxlength="200" placeholder="yourbusiness.com" value="{{ typed or '' }}"{% if errors.get('website_url') %} aria-invalid="true" aria-describedby="err-website_url"{% endif %}>
+          {{ err('website_url') }}
+        </div>
+        <div class="ob-tiles ob-tiles-one">{{ tile('checkbox', 'website_none', '1', 'No website yet', (form.get('website_none') if form else site.status == 'none'), "That's fine. Most owners start here") }}</div>
+        <p class="ob-small">We read your public pages the way a customer would: the homepage and up to two more. Your brief can quote them. Nothing is sent to the AI until you ask for your brief.</p>
+
+        {% elif step == 3 %}
         <div class="ob-tiles">{% for o in goals %}{{ tile('radio', 'primary_goal', o.id, o.label, val('primary_goal') == o.id, o.hint) }}{% endfor %}</div>
         {{ err('primary_goal') }}
 
-        {% elif step == 3 %}
+        {% elif step == 4 %}
         <div class="ob-tiles">{% for o in follow_options %}{{ tile('radio', 'follow_up_answer', o.id, o.label, val('follow_up_answer') == o.id, o.hint) }}{% endfor %}</div>
         {{ err('follow_up_answer') }}
         <div class="ob-field">
@@ -79,7 +89,7 @@
           <p class="ob-small" id="obstacle-note">Leave out customer names. <a href="{{ url_for('privacy') }}#brief">How your answers are used</a></p>
         </div>
 
-        {% elif step == 4 %}
+        {% elif step == 5 %}
         {% set picked = (form.getlist('available_records') if form else answers.get('available_records')) or [] %}
         <div class="ob-tiles">{% for o in records %}{{ tile('checkbox', 'available_records', o.id, o.label, o.id in picked, o.hint) }}{% endfor %}</div>
         {{ err('available_records') }}
@@ -98,6 +108,11 @@
       </div>
       {% if step == total %}<p class="ob-small ob-final-note">Free. No account or card needed to see it.</p>{% endif %}
     </form>
+    <ul class="ob-trust" aria-label="What you get">
+      <li>Free brief, no card</li>
+      <li>One thing to check and one step for today</li>
+      <li>Your answers are deleted in 24 hours unless you save them</li>
+    </ul>
     <p class="ob-foot">{% if sales_open %}Plans from $9.99/month.{% else %}Paid plans opening soon.{% endif %} <a href="{{ url_for('plans') }}">See pricing</a></p>
   </main>
 </div>
