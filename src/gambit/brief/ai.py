@@ -75,6 +75,9 @@ without answers; 1 to 3 information_gaps of at most 100 characters. No money amo
 answer_ids may only be: business_type, business_description, website, primary_goal, goal_text, obstacle,
 follow_up_answer, available_records, review_frequency, time_available."""
 
+# Lists the checks accept empty: a reply missing one of them is filled in rather than thrown away.
+OPTIONAL_LISTS: dict[str, list[Any]] = {"information_gaps": []}
+
 _STR = {"type": "string"}
 _IDS = {"type": "array", "items": {"type": "string"}}
 
@@ -247,6 +250,17 @@ def _call(client: Any, ledger: AiLedger, owner: str, *, system: str, prompt: str
         log.warning("Onboarding AI call failed (%s, provider %s, HTTP %s)", getattr(error, "code", type(error).__name__),
                     getattr(error, "provider_code", None), getattr(error, "status", None))   # codes only: provider text could echo answers
         ledger.fail(reservation, error_code="failed", charge_micro=worst)
+        # Groq's strict schema rejects a reply that only lacks a list we treat as optional (seen live 2026-11-10:
+        # information_gaps missing). The reply itself is in the error; our own checks decide whether it is usable.
+        salvaged = getattr(error, "failed_generation", None)
+        if isinstance(salvaged, str):
+            try:
+                data = json.loads(salvaged)
+            except ValueError:
+                return None
+            if isinstance(data, dict):
+                log.info("Onboarding AI reply salvaged from a schema rejection")
+                return {**OPTIONAL_LISTS, **data}
         return None
     usage = getattr(client, "usage", None)
     if isinstance(usage, dict) and isinstance(usage.get("prompt_tokens"), int) and isinstance(usage.get("completion_tokens"), int):

@@ -150,3 +150,13 @@ def test_a_429_without_a_permitted_retry_fails_without_sleeping(tmp_path):
     env = Env(tmp_path, model=model, limits=Limits(max_transient_retries=0))
     report = env.run().report
     assert len(model.calls) == 1 and env.slept == [] and report["stop_reason"] == "groq_error:quota"
+
+
+def test_a_schema_rejection_keeps_the_models_reply_for_callers_with_their_own_checks():
+    # 2026-11-10: Groq's strict schema refused live briefs that only lacked information_gaps.
+    body = {"error": {"code": "json_validate_failed", "message": "Generated JSON does not match the expected schema.",
+                      "failed_generation": '{"headline": "x"}'}}
+    failure = groq._http_error(http_error(400, body))
+    assert failure.provider_code == "json_validate_failed" and failure.failed_generation == '{"headline": "x"}'
+    other = groq._http_error(http_error(400, {"error": {"code": "invalid_request_error", "failed_generation": "{}"}}))
+    assert other.failed_generation is None          # only a schema rejection carries a reply worth reading

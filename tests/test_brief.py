@@ -38,16 +38,22 @@ GOOD_BRIEF = {"schema_version": 1, "headline": "Start with the jobs that leave y
 
 
 class FakeModel:
-    """Answers the onboarding schemas; every call is recorded."""
+    """Answers the onboarding schemas; every call is recorded. ``reject`` plays Groq's strict schema refusing a reply
+    that lacks a field, with the reply attached the way GroqError carries it."""
 
-    def __init__(self, follow=GOOD_FOLLOW, brief=GOOD_BRIEF, fail=False):
-        self.follow, self.brief, self.fail, self.calls = follow, brief, fail, []
+    def __init__(self, follow=GOOD_FOLLOW, brief=GOOD_BRIEF, fail=False, reject=None):
+        self.follow, self.brief, self.fail, self.reject, self.calls = follow, brief, fail, reject, []
         self.usage = None
 
     def generate_json(self, system, prompt, *, schema=None, schema_name="", max_completion_tokens=None):
         self.calls.append((schema_name, prompt))
         if self.fail:
             raise RuntimeError("provider down")
+        if self.reject is not None:
+            from gambit.research.groq import GroqError
+            error = GroqError("rejected", "x", status=400, provider_code="json_validate_failed")
+            error.failed_generation = self.reject
+            raise error
         return json.dumps(self.follow if schema_name == "onboarding_follow_up" else self.brief)
 
 
@@ -557,3 +563,24 @@ def test_website_reads_are_capped_per_draft(site_env):
     assert "limit on website reads" in text(client.get("/get-started/site"))
     homepage_reads = [r for r in site_env.network.requests if r["target"] == "/"]
     assert len(homepage_reads) == w.READS_PER_DRAFT
+
+
+def test_a_reply_groq_rejected_only_for_a_missing_gaps_list_is_salvaged(tmp_path):
+    """2026-11-10 live: every brief fell back because the model left out information_gaps. The reply in the error
+    is filled in and checked by our own rules; one that is really broken still falls back."""
+    model = FakeModel(reject=json.dumps({k: v for k, v in GOOD_BRIEF.items() if k != "information_gaps"}))
+    env = FinEnv(tmp_path, model=model, extra_env={"GAMBIT_PAYWALL": "1", **STRIPE_ENV})
+    client = env.app.test_client()
+    finish(client)
+    page = text(client.get("/get-started/brief"))
+    assert "Start with the jobs that leave you less." in page and "temporarily unavailable" not in page
+    model.reject = json.dumps({"headline": "only this"})
+    env2 = FinEnv(tmp_path / "b", model=model, extra_env={"GAMBIT_PAYWALL": "1", **STRIPE_ENV})
+    client = env2.app.test_client()
+    finish(client)
+    assert "temporarily unavailable" in text(client.get("/get-started/brief"))
+    model.reject = "not json {"
+    env3 = FinEnv(tmp_path / "c", model=model, extra_env={"GAMBIT_PAYWALL": "1", **STRIPE_ENV})
+    client = env3.app.test_client()
+    finish(client)
+    assert "temporarily unavailable" in text(client.get("/get-started/brief"))

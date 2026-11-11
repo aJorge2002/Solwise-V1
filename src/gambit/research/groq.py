@@ -59,6 +59,9 @@ class GroqError(Exception):
         self.provider_code = provider_code
         self.request_id = request_id
         self.diagnostic = diagnostic
+        # Groq's json_validate_failed (HTTP 400) carries the model's text that missed the schema. Kept raw for a caller
+        # that has its own checks (the free brief fills a missing list and re-validates); never logged or shown.
+        self.failed_generation: str | None = None
 
 
 _SECRET_PATTERNS = (
@@ -68,6 +71,7 @@ _SECRET_PATTERNS = (
     re.compile(r"(?i)api[_-]?key\s*[:=]\s*\S+"),
 )
 MAX_DIAGNOSTIC_CHARS = 300
+MAX_ERROR_BODY_BYTES = 64_000   # room for json_validate_failed's failed_generation (a whole model reply)
 
 
 def sanitize_diagnostic(text: Any) -> str | None:
@@ -86,7 +90,7 @@ def _provider_details(error: urllib.error.HTTPError) -> dict[str, Any]:
     if isinstance(request_id, str) and re.fullmatch(r"[A-Za-z0-9_.\-]{1,80}", request_id):
         details["request_id"] = request_id
     try:
-        body = json.loads(error.read(8192))
+        body = json.loads(error.read(MAX_ERROR_BODY_BYTES))
         info = body.get("error") if isinstance(body, dict) else None
     except (OSError, ValueError, AttributeError):
         info = None
@@ -95,6 +99,9 @@ def _provider_details(error: urllib.error.HTTPError) -> dict[str, Any]:
         if isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_.\-]{1,60}", code):
             details["provider_code"] = code
         details["diagnostic"] = sanitize_diagnostic(info.get("message"))
+        generation = info.get("failed_generation")
+        if code == "json_validate_failed" and isinstance(generation, str) and generation.strip():
+            details["failed_generation"] = generation
     return details
 
 
