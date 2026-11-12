@@ -16,8 +16,11 @@
 </header>
 <div class="ob-progress-row">
   <div class="ob-progress-inner">
+    <a class="ob-back-chevron" href="{{ url_for('onboarding_step', step=step) }}" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    <span class="ob-segments" role="progressbar" aria-label="Question {{ step }} of {{ total }} done" aria-valuemin="1" aria-valuemax="{{ total }}" aria-valuenow="{{ step }}">
+      {% for n in range(1, total + 1) %}<span class="ob-seg{% if n <= step %} is-done{% endif %}"></span>{% endfor %}
+    </span>
     <span class="ob-progress-label">Question {{ step }} of {{ total }} done</span>
-    <span class="ob-progress" role="progressbar" aria-label="Question {{ step }} of {{ total }} done" aria-valuemin="1" aria-valuemax="{{ total }}" aria-valuenow="{{ step }}"><span style="width: {{ (step / total * 100) | round | int }}%"></span></span>
   </div>
 </div>
 {% endblock %}
@@ -74,9 +77,9 @@
       <p>Your brief is built from what you tell us about the business, not from a website. When you have one, add it from Edit answers and your brief can quote it.</p>
     </article>
   {% endif %}
-    <div class="ob-actions">
-      <a class="ob-btn ob-btn-secondary" href="{{ url_for('onboarding_step', step=step) }}">Back</a>
-      <a class="ob-btn ob-btn-primary" href="{{ next_url }}" data-ob-submit>Continue</a>
+    <div class="ob-actions ob-actions-pill">
+      <a class="ob-btn ob-btn-primary ob-btn-pill" href="{{ next_url }}" data-ob-submit>Continue<svg class="ob-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      <a class="ob-text-back" href="{{ url_for('onboarding_step', step=step) }}">Back</a>
     </div>
     <p class="ob-foot">{% if sales_open %}Plans from $9.99/month.{% else %}Paid plans opening soon.{% endif %} <a href="{{ url_for('plans') }}">See pricing</a></p>
   </main>

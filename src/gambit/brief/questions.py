@@ -141,6 +141,30 @@ HEADINGS = {
     4: ("", "Pick one. Add a few words if you like."),
     5: ("What do you have on hand?", "Pick any. No files needed today."),
 }
+# 2026-11-12 (owner: "sleek, friendly", after a consumer onboarding example): one emoji per answer, shown in a tinted
+# circle beside the option. Decoration only (hidden from screen readers); an id without one gets the generic mark.
+ICONS = {
+    # question 1
+    "service": "\U0001f9f9", "retail": "\U0001f6cd️", "hospitality": "☕", "digital": "\U0001f4bb",
+    "prelaunch": "\U0001f680", "other": "✨",
+    # question 3
+    "money_left": "\U0001f4b8", "worth_it": "⚖️", "sales_change": "\U0001f4c9", "priorities": "\U0001f5c2️",
+    "decision": "\U0001f914", "unsure": "\U0001f9ed", "profit": "\U0001f9ee", "sales": "\U0001f44b",
+    # question 4
+    "costs_up": "\U0001f4c8", "prices_low": "\U0001f3f7️", "late_pay": "⏳", "job_size": "\U0001f4cf",
+    "products": "\U0001f4e6", "customers": "\U0001f465", "dropped": "\U0001f4c9", "up_no_money": "\U0001f937",
+    "swings": "\U0001f3a2", "too_many": "\U0001f939", "what_matters": "\U0001f3af", "follow_through": "⏰",
+    "prices": "\U0001f3f7️", "spending": "\U0001f690", "new_thing": "✨", "tight": "\U0001f4b8", "slow": "\U0001f422",
+    "overwhelmed": "\U0001f635", "one_sale": "\U0001f9ee", "price": "\U0001f3f7️", "startup": "\U0001f6e0️",
+    "who": "\U0001f64b", "offer": "\U0001f381", "where": "\U0001f4cd", "not_sure": "\U0001f914",
+    # question 5
+    "sales_records": "\U0001f4c8", "costs": "\U0001f9fe", "business_report": "\U0001f4ca", "notes": "\U0001f4dd",
+    "nothing_yet": "\U0001f331",
+    # question 2
+    "website_none": "\U0001f310",
+}
+DEFAULT_ICON = "•"
+
 # Which answers each step owns.
 STEP_FIELDS = {
     1: ("business_type", "business_description"), 2: ("website",), 3: ("primary_goal", "goal_text"),

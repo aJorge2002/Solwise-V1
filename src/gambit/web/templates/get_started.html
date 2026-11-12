@@ -1,6 +1,8 @@
 {% extends "_public_base.html" %}
-{# 2026-11-08 onboarding (four screens since 2026-11-10): one question per screen, each option with a muted example line, plain forms (web/brief_routes.py). Answers are kept on the
-   server; this page only shows them back. Nothing auto-advances: Continue is always the owner's click. #}
+{# 2026-11-08 onboarding (five screens since 2026-11-10): one question per screen, each option with a muted example line, plain forms (web/brief_routes.py). Answers are kept on the
+   server; this page only shows them back. Nothing auto-advances: Continue is always the owner's click.
+   2026-11-12 look (owner: homepage + a consumer onboarding example): segmented progress, one column of rounded rows with an
+   emoji in a tinted circle and the mark on the right, a chevron Back, one full-width pill Continue. #}
 {% block title %}Question {{ step }} of {{ total }}{% if heading %}: {{ heading }}{% endif %} &middot; Solwise{% endblock %}
 {% block body_class %} pub-focus ob-page{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='onboarding.css') }}"><script src="{{ url_for('static', filename='onboarding.js') }}" defer></script>{% endblock %}
@@ -10,8 +12,9 @@
 {% macro tile(type, name, value, label, checked, hint='') %}
 <label class="ob-tile">
   <input type="{{ type }}" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}{% if errors.get(name) %} aria-describedby="err-{{ name }}"{% endif %}>
-  <span class="ob-mark" aria-hidden="true"></span>
+  <span class="ob-icon" aria-hidden="true">{{ icons.get(name if name == 'website_none' else value, default_icon) }}</span>
   <span class="ob-tile-text"><span class="ob-tile-label">{{ label }}</span>{% if hint %}<span class="ob-tile-hint">{{ hint }}</span>{% endif %}</span>
+  <span class="ob-mark" aria-hidden="true"></span>
 </label>
 {% endmacro %}
 
@@ -24,8 +27,11 @@
 </header>
 <div class="ob-progress-row">
   <div class="ob-progress-inner">
+    <a class="ob-back-chevron" href="{{ back }}" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    <span class="ob-segments" role="progressbar" aria-label="Question {{ step }} of {{ total }}" aria-valuemin="1" aria-valuemax="{{ total }}" aria-valuenow="{{ step }}">
+      {% for n in range(1, total + 1) %}<span class="ob-seg{% if n < step %} is-done{% elif n == step %} is-now{% endif %}"></span>{% endfor %}
+    </span>
     <span class="ob-progress-label">Question {{ step }} of {{ total }}</span>
-    <span class="ob-progress" role="progressbar" aria-label="Question {{ step }} of {{ total }}" aria-valuemin="1" aria-valuemax="{{ total }}" aria-valuenow="{{ step }}"><span style="width: {{ (step / total * 100) | round | int }}%"></span></span>
   </div>
 </div>
 {% endblock %}
@@ -53,7 +59,7 @@
       <input type="hidden" name="revision" value="{{ revision }}">
       <fieldset class="ob-fieldset">
         <legend><h1 class="ob-q" tabindex="-1" data-ob-heading>
-          {% if step == 3 and follow.acknowledgement %}<span class="ob-ack">{{ follow.acknowledgement }}</span>{% endif %}
+          {% if step == 4 and follow.acknowledgement %}<span class="ob-ack">{{ follow.acknowledgement }}</span>{% endif %}
           {{ heading }}</h1></legend>
         <p class="ob-helper">{{ helper }}</p>
 
@@ -102,9 +108,9 @@
         {% endif %}
       </fieldset>
 
-      <div class="ob-actions">
-        <a class="ob-btn ob-btn-secondary" href="{{ back }}">Back</a>
-        <button class="ob-btn ob-btn-primary" type="submit" data-ob-submit>{% if step == total %}Show my free brief{% else %}Continue{% endif %}</button>
+      <div class="ob-actions ob-actions-pill">
+        <button class="ob-btn ob-btn-primary ob-btn-pill" type="submit" data-ob-submit>{% if step == total %}Show my free brief{% else %}Continue{% endif %}<svg class="ob-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <a class="ob-text-back" href="{{ back }}">Back</a>
       </div>
       {% if step == total %}<p class="ob-small ob-final-note">Free. No account or card needed to see it.</p>{% endif %}
     </form>

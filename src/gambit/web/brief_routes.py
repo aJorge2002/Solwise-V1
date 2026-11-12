@@ -180,7 +180,7 @@ def register_brief_routes(app: Flask, *, auth_on: Callable[[], bool], current_us
         ensure_csrf()
         context = {
             "step": step, "total": q.TOTAL, "heading": heading, "helper": helper, "answers": answers, "form": form,
-            "site": answers.get("website") or {}, "site_host": w.host_of,
+            "site": answers.get("website") or {}, "site_host": w.host_of, "icons": q.ICONS, "default_icon": q.DEFAULT_ICON,
             "errors": errors or {}, "notice": notice, "revision": draft.revision if draft else 0,
             "recap": [r for r in q.recap(answers) if r[0] < step] if step < q.TOTAL else q.recap(answers),
             "business_types": q.BUSINESS_TYPES, "goals": q.goal_options(answers),

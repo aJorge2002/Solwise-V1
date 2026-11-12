@@ -276,3 +276,77 @@ body.ob-page { background: var(--ob-bg); color: var(--ob-text); }
 .ob-reward .ob-paper-peek h3 { margin: 16px 0 4px; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ob-muted); }
 .ob-brief-title-small { font-size: clamp(1.4rem, 1rem + 1.4vw, 1.9rem); margin: 4px 0 8px; }
 .ob-quote { margin: 8px 0 12px; padding: 0 0 0 16px; border-left: 3px solid var(--ob-primary); font-size: 1.05rem; line-height: 1.5; color: var(--ob-text); }
+
+/* ---- 2026-11-12: friendlier onboarding (owner: this homepage + a consumer onboarding example) ----
+   Pill buttons everywhere in the flow, segmented progress with a chevron Back, one column of big rounded answer rows
+   with an emoji in a tinted circle and the mark on the right, one full-width Continue. Same tokens, both themes. */
+.ob-page, .ob-pricing, .ob-first {
+  --ob-tint-1: #e6f0ff; --ob-tint-2: #efe9ff; --ob-tint-3: #ffe9e3; --ob-tint-4: #e5f6ec; --ob-tint-5: #fde8f4; --ob-tint-6: #fff4d9;
+  --ob-navy: #1b2433;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ob-page {
+    --ob-tint-1: #1d2b45; --ob-tint-2: #2a2445; --ob-tint-3: #3a2620; --ob-tint-4: #1c3327; --ob-tint-5: #3a2232; --ob-tint-6: #3a3120;
+  }
+}
+:root[data-theme="dark"] .ob-page {
+  --ob-tint-1: #1d2b45; --ob-tint-2: #2a2445; --ob-tint-3: #3a2620; --ob-tint-4: #1c3327; --ob-tint-5: #3a2232; --ob-tint-6: #3a3120;
+}
+.ob-btn { border-radius: 999px; }
+
+/* progress: chevron, five segments, a small label */
+.ob-progress-row { border-bottom: 0; }
+.ob-progress-inner { gap: 14px; padding-top: 6px; padding-bottom: 6px; max-width: 760px; }
+.ob-back-chevron { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: var(--ob-text); text-decoration: none; }
+.ob-back-chevron:hover { background: var(--ob-surface); }
+.ob-back-chevron:focus-visible { outline: 3px solid var(--ob-primary); outline-offset: 2px; }
+.ob-back-chevron svg { width: 22px; height: 22px; }
+.ob-segments { flex: 1; display: flex; gap: 6px; }
+.ob-seg { flex: 1; height: 6px; border-radius: 999px; background: var(--ob-border); overflow: hidden; }
+.ob-seg.is-done { background: var(--ob-primary); }
+.ob-seg.is-now { background: linear-gradient(to right, var(--ob-primary) 40%, var(--ob-border) 40%); }
+.ob-progress-label { font-size: 0.82rem; color: var(--ob-muted); white-space: nowrap; }
+
+/* the question */
+.ob-layout { padding-top: 20px; }
+.ob-q { font-weight: 700; }
+.ob-helper { margin-bottom: 20px; }
+
+/* answer rows */
+.ob-tiles { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.ob-tile { min-height: 76px; padding: 12px 18px 12px 14px; gap: 16px; border-radius: 20px; border-color: transparent;
+  box-shadow: 0 1px 2px rgba(23, 43, 54, 0.05), 0 0 0 1px var(--ob-border); transition: box-shadow 160ms, background 160ms, transform 120ms; }
+.ob-tile:hover { border-color: transparent; box-shadow: 0 4px 14px rgba(23, 43, 54, 0.08), 0 0 0 1px var(--ob-primary); }
+.ob-tile:active { transform: scale(0.995); }
+.ob-tile:has(input:checked) { box-shadow: 0 0 0 2px var(--ob-primary); }
+.ob-icon { flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 1.85rem; line-height: 1;
+  background: var(--ob-tint-1); font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+.ob-tile:nth-child(6n+2) .ob-icon { background: var(--ob-tint-2); }
+.ob-tile:nth-child(6n+3) .ob-icon { background: var(--ob-tint-3); }
+.ob-tile:nth-child(6n+4) .ob-icon { background: var(--ob-tint-4); }
+.ob-tile:nth-child(6n+5) .ob-icon { background: var(--ob-tint-5); }
+.ob-tile:nth-child(6n+6) .ob-icon { background: var(--ob-tint-6); }
+.ob-tile-text { flex: 1; }
+.ob-tile-label { font-size: 1.05rem; }
+.ob-mark { width: 26px; height: 26px; margin-left: auto; }
+.ob-tile:has(input:checked) .ob-mark::after { width: 11px; height: 6px; }
+
+/* one big Continue, Back as quiet text */
+.ob-actions-pill { flex-direction: column; align-items: stretch; gap: 6px; border-top: 0; padding-top: 8px; }
+.ob-actions-pill [data-ob-submit] { margin-left: 0; }
+.ob-btn-pill { width: 100%; min-height: 58px; font-size: 1.08rem; gap: 6px; }
+.ob-chev { width: 18px; height: 18px; }
+.ob-text-back { align-self: center; padding: 10px 16px; color: var(--ob-muted); text-decoration: none; font-weight: 500; min-height: 44px; }
+.ob-text-back:hover { color: var(--ob-primary); }
+.ob-final-note { text-align: center; }
+
+/* phones: the question first, Continue always in reach */
+@media (max-width: 1023px) {
+  .ob-progress-label { display: none; }
+  .ob-actions-pill { position: sticky; bottom: 0; z-index: 2; margin: 24px -4px 0; padding: 14px 4px calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(to bottom, transparent, var(--ob-bg) 22%); }
+}
+@media (max-width: 480px) {
+  .ob-tile { min-height: 68px; padding: 10px 14px 10px 10px; gap: 12px; }
+  .ob-icon { width: 48px; height: 48px; font-size: 1.65rem; }
+}
