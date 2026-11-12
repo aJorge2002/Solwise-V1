@@ -131,7 +131,7 @@ def test_the_public_footer_drops_promo_links_and_states_privacy(env):
     footer = footer_of(env.page("/")[1])
     for gone in ("Apple example", "For business owners", "For analysts", "Ask simply"):
         assert gone not in footer, gone
-    assert "Business listings are public. Your uploaded figures stay private to your account." in footer
+    assert "Your uploaded figures stay private to your account." in footer and "Business listings" not in footer
     assert 'href="/about"' in footer
 
 

@@ -50,3 +50,9 @@ def test_the_data_page_is_about_uploaded_files(client):
         assert words in body, words
     assert "TODO" not in body                       # owner TODOs live in a template comment, never on the page
     assert body.index("How to delete it") < body.index("Older business listings")
+
+
+@pytest.mark.parametrize("path", ["/", "/pricing", "/privacy", "/terms", "/get-started/q/1", "/get-started/example"])
+def test_public_pages_no_longer_mention_business_listings(client, path):
+    body = client.get(path).get_data(as_text=True)
+    assert "OpenStreetMap" not in body and "Business listings" not in body and "business listings" not in body
