@@ -3,7 +3,7 @@
    who it is for, a fictional sample report (every figure checked by hand: 9,800 / 18,400 = 53%; 1,640 / 1,190 = +38%;
    18,400 - 14,900 = 3,500, 19%), how it works, why not a general chatbot (each point true in the code), then the button. #}
 {% block title %}Solwise &middot; See where your money goes{% endblock %}
-{% block description %}Upload your profit and loss and see where your money goes, with the number behind every finding. Start with a free brief, no card needed.{% endblock %}
+{% block description %}Upload your reports and see where your money goes, with the number behind every finding. Start with a free brief, no card needed.{% endblock %}
 {% block body_class %} ob-page{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='onboarding.css') }}">{% endblock %}
 
@@ -21,8 +21,8 @@
 
 {% block content %}
 <section class="ob-hero" aria-labelledby="hero-title">
-  <h1 id="hero-title" class="ob-hero-title ob-hero-title-tight">Upload your P&amp;L. See where your money goes.<span class="ob-hero-sub">With the number behind every finding.</span></h1>
-  <p class="ob-hero-lead">Start with a free brief: four quick questions, no card needed.</p>
+  <h1 id="hero-title" class="ob-hero-title ob-hero-title-tight">Upload your reports. See where your money goes.<span class="ob-hero-sub">With the number behind every finding.</span></h1>
+  <p class="ob-hero-lead">Start with a free brief: five quick questions, no card needed.</p>
   <div class="ob-hero-actions">
     <a class="ob-btn ob-btn-primary ob-btn-large" href="{{ url_for('onboarding_quiz') }}">Get my free brief</a>
     <a class="ob-text-link" href="#sample">See a sample report</a>
@@ -35,7 +35,7 @@
   <div class="ob-paper">
     <p class="ob-eyebrow">Example report &middot; fictional business, made-up numbers</p>
     <h2 id="sample-title">Bright Day Cleaning, June</h2>
-    <p class="ob-small">P&amp;L means profit and loss: what came in, what went out, and what was left.</p>
+    <p class="ob-small">This report is a profit and loss: what came in, what went out, and what was left.</p>
     <dl class="ob-sample-figures">
       <div><dt>Money in</dt><dd>$18,400</dd></div>
       <div><dt>Costs</dt><dd>$14,900</dd></div>
@@ -63,9 +63,9 @@
 <section class="ob-how" id="how" aria-labelledby="how-title">
   <h2 id="how-title" class="ob-how-title">How it works</h2>
   <ol class="ob-how-list">
-    <li><span class="ob-how-n" aria-hidden="true">1</span><strong>Four quick questions</strong><span>About your business. No files, no card.</span></li>
+    <li><span class="ob-how-n" aria-hidden="true">1</span><strong>Five quick questions</strong><span>About your business, and your website if you have one. No files, no card.</span></li>
     <li><span class="ob-how-n" aria-hidden="true">2</span><strong>A free brief</strong><span>One thing to check and one small step for today.</span></li>
-    <li><span class="ob-how-n" aria-hidden="true">3</span><strong>Your own reports</strong><span>With a plan, upload your P&amp;L or sales and get findings and next steps.</span></li>
+    <li><span class="ob-how-n" aria-hidden="true">3</span><strong>Your own reports</strong><span>With a plan, upload your reports and get findings and next steps.</span></li>
   </ol>
 </section>
 

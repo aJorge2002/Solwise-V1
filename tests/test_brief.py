@@ -297,7 +297,8 @@ def test_ai_calls_are_capped_per_draft_and_per_day(tmp_path):
 
 def test_the_opening_screen_states_price_and_availability(env):
     page = text(env.app.test_client().get("/"))
-    assert "Upload your P&amp;L. See where your money goes." in page and "Get my free brief" in page
+    assert "Upload your reports. See where your money goes." in page and "Get my free brief" in page
+    assert "P&amp;L" not in page and "five quick questions" in page
     assert "Free brief" in page and "No card needed" in page and "Plans from $9.99/month" in page
     assert "For cleaners, contractors, salons, shops and other small businesses." in page
     assert "/get-started/example" in page and "/pricing" in page and 'id="how"' in page
@@ -540,7 +541,8 @@ def test_the_website_is_read_once_shown_back_and_quoted_in_the_brief(site_env):
     assert "From your website" in page and "harboryoga.test" in page and "neighbourhood yoga studio" in page
     site_env.fake.fail = True
     answer(client, 5, {"available_records": ["notes"]}, token)
-    assert "Your website says:" in text(client.get("/get-started/brief"))     # the basic brief quotes it too
+    page = text(client.get("/get-started/brief"))                              # the basic brief shows the quote once
+    assert "From your website" in page and page.count("neighbourhood yoga studio") == 1 and "Your website says:" not in page
 
 
 def test_a_private_address_is_refused_honestly_and_never_fetched(site_env):

@@ -109,9 +109,6 @@ def basic_brief(answers: dict[str, Any]) -> dict[str, Any]:
         business = answers["business_description"]
     facts.append({"text": f"Business: {business}.", "answer_ids": ["business_type"]})
     facts.append({"text": f"Goal: {q.goal_phrase(answers)}.", "answer_ids": ["primary_goal"]})
-    site = answers.get("website") or {}
-    if site.get("status") == "read" and site.get("quote"):
-        facts.append({"text": f"Your website says: “{site['quote']}”", "answer_ids": ["website"]})
     picked = q.follow_up_answer_text(answers) if answers.get("follow_up_answer") not in (None, "", "not_sure") else ""
     if picked:
         facts.append({"text": f"What you picked: {picked}.", "answer_ids": ["follow_up_answer"]})
