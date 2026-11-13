@@ -15,15 +15,6 @@ def env(tmp_path, monkeypatch):
     return Env(tmp_path)
 
 
-@pytest.mark.parametrize("path, label", [
-    ("/workspace", "Home"), ("/explore", "Find your business"),
-])  # M5.2: /businesses is no longer in the sidebar  # /about is a public page since Phase 2B (no sidebar); see test_public_shell
-def test_sidebar_marks_exactly_the_current_page(env, path, label):
-    status, html = env.page(path)
-    assert status == 200
-    current = re.findall(r'<a [^>]*aria-current="page"[^>]*>.*?<span class="nav-label">(.*?)</span>', html)
-    assert current == [label]
-
 
 def test_hidden_pages_mark_no_sidebar_item(env):
     _, html = env.page("/companies")
@@ -42,11 +33,6 @@ def test_shell_has_theme_switch_drawer_controls_and_no_flash_script(env):
     assert head.index("gambit.theme") < head.index("gambit.css")
     assert '<span class="dot">.</span>' in html
 
-
-def test_demo_mode_links_are_preserved_in_the_shell(env):
-    _, html = env.page("/explore?mode=demo")
-    assert 'href="/workspace?mode=demo"' in html and 'href="/explore?mode=demo"' in html
-    assert "Sample data." in html  # the fictional-data label (renamed from "Demo mode."; ?mode=demo is unchanged)
 
 
 @pytest.mark.parametrize("asset, marker", [("gambit.css", b"--brand-green: #20a36b"), ("gambit.js", b"gambit.theme")])

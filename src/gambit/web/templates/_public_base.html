@@ -42,7 +42,7 @@
   {% endblock %}
   {% if mode == 'demo' %}
   {# Sample data stays labelled on public pages too. Leaving it goes to the flow's start: the two modes hold different records. #}
-  {% set live_path = url_for('owner_start') if (request.endpoint or '').startswith('owner_') else request.path %}
+  {% set live_path = request.path %}
   <div class="demo-banner pub-demo" role="note">
     <div class="wrap-pub"><strong>Sample data.</strong> The businesses here are fictional, created by Solwise to show how the tools work. <a href="{{ live_path }}">Use real data</a></div>
   </div>

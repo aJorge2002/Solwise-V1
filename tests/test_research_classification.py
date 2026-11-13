@@ -242,27 +242,3 @@ def test_researching_again_corrects_the_saved_file_without_asking_the_ai(tmp_pat
     assert saved["hypotheses"] == legacy["hypotheses"] and saved["cache_key"] == legacy["cache_key"]
 
 
-def test_the_page_shows_the_corrected_report_without_fetching_asking_or_writing(tmp_path):
-    env = Env(tmp_path)
-    env.run()
-    path = tmp_path / "research" / f"{env.yoga}.json"
-    report = json.loads(path.read_text(encoding="utf-8"))
-    report.pop("classification_version")
-    report["source_pages"][1].update(url=SITE + "/schedule", topic="services")
-    report["topic_coverage"] = [
-        {"topic": "services", "status": "read", "page_id": "p2", "url": SITE + "/schedule"},
-        {"topic": "pricing", "status": "read", "page_id": "p3", "url": SITE + "/pricing"},
-        {"topic": "booking", "status": "not_read_page_limit", "url": SITE + "/schedule"},
-        {"topic": "faq", "status": "not_found_on_homepage"},
-        {"topic": "about", "status": "not_read_page_limit", "url": SITE + "/about-us"},
-    ]
-    path.write_text(json.dumps(report), encoding="utf-8")
-    before = path.read_bytes()
-    requests, calls = len(env.network.requests), len(env.model.calls)
-    status, html = env.get(f"/research/{env.yoga}")
-    assert status == 200 and "(chosen as services)" in html and "Not rechecked" in html
-    assert "p2" in html and "Linked on the homepage but not read" in html  # about is still genuinely unread
-    booking = html[html.index("<strong>Booking</strong>"):][:200]
-    assert "Read" in booking and "not yet investigated" not in booking
-    assert path.read_bytes() == before  # a GET writes nothing
-    assert (len(env.network.requests), len(env.model.calls)) == (requests, calls)

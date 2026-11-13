@@ -100,23 +100,6 @@ def login_next(response):
 # ---------------------------------------------------------------- private pages need a verified user
 
 
-@pytest.mark.parametrize("path", [
-    "/workspace", "/explore", "/businesses", "/companies", "/explore?mode=demo", "/businesses?mode=demo",
-])
-def test_signed_out_visitors_are_sent_to_sign_in_for_workspace_pages(tmp_path, path):
-    env = Env(tmp_path)
-    response = env.app.test_client().get(path)
-    assert login_next(response) == path
-
-
-def test_signed_out_visitors_cannot_open_a_company_research_or_website_page(tmp_path):
-    env = Env(tmp_path)
-    business_id = env.saved()
-    company_id = next(iter(finance_companies.COMPANIES.values())).cik
-    visitor = env.app.test_client()
-    for path in (f"/companies/{company_id}", f"/research/{business_id}", f"/website/{business_id}"):
-        assert login_next(visitor.get(path)) == path
-
 
 class _Clock:
     def __init__(self):
@@ -160,117 +143,17 @@ def test_an_ended_session_is_treated_as_signed_out(tmp_path, end):
     assert login_next(analyst.get("/workspace")) == "/workspace"
 
 
-def test_signed_in_workspace_pages_work_and_are_never_cached(tmp_path):
-    env = Env(tmp_path)
-    business_id = env.saved()
-    analyst = env.signed_in("alice@test.co")
-    for path in ("/workspace", "/explore", "/businesses", "/companies", f"/research/{business_id}", f"/website/{business_id}"):
-        response = analyst.get(path)
-        assert response.status_code == 200, path
-        assert response.headers["Cache-Control"] == "no-store", path
-
 
 # ---------------------------------------------------------------- no paid or external call without a user
 
-
-def test_a_signed_out_discover_post_searches_nothing_and_saves_nothing(tmp_path):
-    env = Env(tmp_path)
-    visitor = env.app.test_client()
-    for form in (
-        {"category": "cafe", "area": "san-luis-obispo"},
-        {"business_type": "cafe", "area": "san-luis-obispo"},
-        {"business_type": "cafe", "location": "San Luis Obispo"},
-    ):
-        assert login_next(visitor.post("/discover", data=form)) == "/explore"
-    assert env.spend() == (0, 0, 0, 0)
-    assert not (tmp_path / "live.db").exists() or sqlite3.connect(tmp_path / "live.db").execute(
-        "SELECT COUNT(*) FROM businesses").fetchone()[0] == 0
-
-
-def test_a_signed_out_research_post_calls_no_model_and_fetches_no_page(tmp_path):
-    env = Env(tmp_path)
-    business_id = env.saved()
-    before = env.spend()
-    response = env.app.test_client().post(f"/research/{business_id}", data={"search_again": "1"})
-    assert login_next(response) == f"/research/{business_id}"
-    assert env.spend() == before
-    assert not (tmp_path / "research").exists()
-
-
-def test_a_signed_out_website_check_fetches_nothing(tmp_path):
-    env = Env(tmp_path)
-    business_id = env.saved()
-    before = env.spend()
-    response = env.app.test_client().post(f"/website/{business_id}", data={"url": "https://example.test/", "attest": "1"})
-    assert login_next(response) == f"/website/{business_id}"
-    assert env.spend() == before
-
-
-def test_a_signed_in_analyst_can_still_research(tmp_path):
-    env = Env(tmp_path)
-    business_id = env.saved()
-    analyst = env.signed_in("alice@test.co")
-    page = analyst.post(f"/research/{business_id}", follow_redirects=True).get_data(as_text=True)
-    assert "Potential consulting opportunities" in page
-    assert len(env.model.calls) == 1
 
 
 # ---------------------------------------------------------------- website research is private to its owner
 
 
-def test_one_analysts_research_report_is_invisible_to_another(tmp_path):
-    env = Env(tmp_path)
-    business_id = env.saved()
-    alice, bob = env.signed_in("alice@test.co"), env.signed_in("bob@test.co")
-    alice.post(f"/research/{business_id}")
-
-    page = bob.get(f"/research/{business_id}").get_data(as_text=True)  # before Alice reads her run notice
-    assert "Potential consulting opportunities" not in page and "Not researched yet" in page
-    assert "Research complete." not in page
-    assert "View research" not in bob.get("/businesses").get_data(as_text=True)
-
-    mine = alice.get(f"/research/{business_id}").get_data(as_text=True)
-    assert "Research complete." in mine and "Potential consulting opportunities" in mine
-    assert "View research" in alice.get("/businesses").get_data(as_text=True)
-
-
-def test_the_public_owner_preview_never_shows_someone_elses_research(tmp_path):
-    env = Env(tmp_path)
-    business_id = env.saved()
-    env.signed_in("alice@test.co").post(f"/research/{business_id}")
-    query = {"name": "Harbor Yoga Studio", "location": "San Luis Obispo", "focus": onboarding.UNSURE}
-    for viewer in (env.app.test_client(), env.signed_in("bob@test.co")):
-        page = viewer.get(f"/owner/preview/{business_id}", query_string=query)
-        html = page.get_data(as_text=True)
-        assert page.status_code == 200 and "No research has been run for this business yet." in html
-        assert "Read the full research report" not in html
-
-
-def test_one_analysts_latest_search_results_are_not_shown_to_another(tmp_path):
-    env = Env(tmp_path)
-    alice, bob = env.signed_in("alice@test.co"), env.signed_in("bob@test.co")
-    alice.post("/discover", data={"category": "cafe", "area": "san-luis-obispo"})
-    assert "Harbor Yoga Studio" in alice.get("/explore").get_data(as_text=True)
-    assert "Harbor Yoga Studio" not in bob.get("/explore").get_data(as_text=True)
-
 
 # ---------------------------------------------------------------- public pages stay public
 
-
-@pytest.mark.parametrize("path", PUBLIC_PAGES)
-def test_public_pages_still_open_signed_out_with_accounts_on(tmp_path, path):
-    env = Env(tmp_path)
-    assert env.app.test_client().get(path).status_code == 200
-
-
-def test_the_owner_flow_still_works_signed_out(tmp_path):
-    env = Env(tmp_path)
-    business_id = env.saved()
-    visitor = env.app.test_client()
-    query = {"name": "Harbor Yoga Studio", "location": "San Luis Obispo"}
-    assert visitor.get("/owner/find", query_string=query).status_code == 200
-    assert visitor.get(f"/owner/confirm/{business_id}", query_string=query).status_code == 200
-    assert visitor.get(f"/owner/goals/{business_id}", query_string=query).status_code == 200
 
 
 # ---------------------------------------------------------------- account configuration fails closed
@@ -312,8 +195,3 @@ def test_run_py_exits_with_an_error_when_accounts_are_misconfigured(tmp_path, mo
     assert "GAMBIT_AUTH_ENABLED" in capsys.readouterr().err
 
 
-def test_without_accounts_the_local_single_person_app_is_unchanged(tmp_path):
-    app = create_app(db_path=str(tmp_path / "l.db"), demo_db_path=str(tmp_path / "d.db"), environ={})
-    client = app.test_client()
-    for path in ("/workspace", "/explore", "/businesses", "/companies"):
-        assert client.get(path).status_code == 200

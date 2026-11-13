@@ -1,9 +1,0 @@
-{# The company search box, shared by the home page and the companies page. #}
-<form class="omni{% if compact %} omni-compact{% endif %}" action="{{ url_for('companies') }}" method="get" role="search" aria-label="Company search">
-  {% if mode == 'demo' %}<input type="hidden" name="mode" value="demo">{% endif %}
-  <label class="sr-only" for="company-q">Company name, ticker or CIK</label>
-  <svg class="icon omni-icon" aria-hidden="true"><use href="#i-explore"/></svg>
-  <input id="company-q" name="q" type="search" value="{{ query or '' }}" placeholder="Company name, ticker or CIK" autocomplete="off" spellcheck="false" maxlength="80" data-search-input>
-  <kbd class="omni-key" aria-hidden="true">/</kbd>
-  <button class="btn" type="submit">Search</button>
-</form>

@@ -164,7 +164,7 @@ def test_a_supabase_waitlist_failure_is_reported_as_an_auth_error(failure):
 def test_a_new_account_is_asked_for_the_code_before_any_private_page(tmp_path):
     app, holder = build(tmp_path)
     client, _ = sign_in(app, holder)
-    for path in ("/workspace", "/dashboard", "/work", "/financials", "/deep-research"):
+    for path in ("/workspace", "/dashboard", "/work", "/financials"):
         response = client.get(path)
         assert response.status_code == 302, path
         assert response.headers["Location"].startswith("/access"), path
@@ -315,11 +315,3 @@ def test_signup_says_a_code_is_needed(tmp_path):
     assert "access code" in body and "waitlist" in body
 
 
-def test_the_landing_waitlist_also_goes_to_supabase(tmp_path):
-    app, holder = build(tmp_path)
-    client = app.test_client()
-    fake = fake_client(app)
-    response = client.post("/waitlist", data={"csrf": csrf(client, "/"), "email": "Fan@Example.com"})
-    assert "waitlist=joined" in response.headers["Location"]
-    assert fake.waitlisted == [("fan@example.com", "landing", None)]
-    assert local_waitlist(tmp_path) == ["fan@example.com"]

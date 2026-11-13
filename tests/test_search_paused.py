@@ -40,27 +40,6 @@ def paused(tmp_path, monkeypatch):
     return app, fetch
 
 
-def test_the_explore_page_shows_the_on_the_way_panel_instead_of_the_search_form(paused):
-    app, fetch = paused
-    html = app.test_client().get("/explore").get_data(as_text=True)
-    assert PANEL in html and 'id="discover-form"' not in html
-    assert re.search(r'<a class="btn[^"]*" href="/workspace">Upload a statement</a>', html)
-    assert fetch.calls == 0
-
-
-@pytest.mark.parametrize("form", [
-    {"category": "cafe", "area": "san-luis-obispo"},
-    {"business_type": "cafe", "location": "San Luis Obispo", "zip": "93401", "radius": "10"},
-    {"business_type": "plumber", "area": "san-luis-obispo"},
-])
-def test_a_posted_search_runs_nothing_and_shows_the_panel(paused, form):
-    app, fetch = paused
-    client = app.test_client()
-    response = client.post("/discover", data=form, headers={"Origin": "http://localhost"})
-    html = response.get_data(as_text=True)
-    assert response.status_code == 200 and PANEL in html
-    assert fetch.calls == 0
-
 
 def test_the_sidebar_leaves_business_search_out_while_it_is_paused(paused):
     app, _ = paused
@@ -68,13 +47,6 @@ def test_the_sidebar_leaves_business_search_out_while_it_is_paused(paused):
     side = html.split('id="sidebar"', 1)[1].split("</aside>", 1)[0]
     assert "Find your business" not in side
 
-
-def test_search_still_works_when_not_paused(tmp_path, monkeypatch):
-    block_network(monkeypatch)
-    env = Env(tmp_path)  # the shared test app: search_paused defaults to False
-    env.client.post("/discover", data={"category": "cafe", "area": "san-luis-obispo"})
-    assert env.calls == 1
-    assert PANEL not in env.page("/explore")[1]
 
 
 def test_the_real_app_starts_with_search_paused(monkeypatch):

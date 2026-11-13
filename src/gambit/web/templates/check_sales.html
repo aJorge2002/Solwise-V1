@@ -75,7 +75,7 @@
     <p>{% if result.layout_label %}This looks like a {{ result.layout_label }} export.{% else %}Solwise did not recognise this file's layout.{% endif %}</p>
     <dl class="finding-dl check-summary">
       <div><dt>Kind of file</dt><dd>{% if result.layout == 'shopify_orders' %}Order totals counted once &middot; {{ result.counts.orders }} unique order{{ 's' if result.counts.orders != 1 }}{% elif result.kind %}{{ "One row per sale or item (detail)" if result.kind == "detail" else "One row per customer or item for a period (summary)" }}{% else %}Not decided yet{% endif %}</dd></div>
-      {% if business %}<div><dt>Linked business</dt><dd><a class="plain-link" href="{{ url_for('research_view', business_id=business.business_id) }}">{{ business.name }}</a></dd></div>{% endif %}
+      {% if business %}<div><dt>Linked business</dt><dd>{{ business.name }}</dd></div>{% endif %}
       {% if result.lines %}
       <div><dt>Rows read</dt><dd>{{ result.counts.rows_read }}{% if result.counts.rows_left_out %} ({{ result.counts.rows_left_out }} left out, see Problems){% endif %}</dd></div>
       <div><dt>Dates</dt><dd>{{ result.counts.date_from }} to {{ result.counts.date_to }}</dd></div>

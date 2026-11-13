@@ -30,7 +30,7 @@
 </section>
 
 <div class="wrap fin-page report-page">
-  {% if business %}<p class="quiet"><a class="plain-link" href="{{ url_for('financials', business_id=business.business_id) }}">&larr; Financial analyses for {{ business.name }}</a> &middot; <a class="plain-link" href="{{ url_for('research_view', business_id=business.business_id) }}">Research page</a> &middot; <a class="plain-link" href="{{ url_for('business_diagnosis', business_id=business.business_id) }}">Business diagnosis</a></p>{% endif %}
+  {% if business %}<p class="quiet"><a class="plain-link" href="{{ url_for('financials', business_id=business.business_id) }}">&larr; Financial analyses for {{ business.name }}</a></p>{% endif %}
   {% if notice and notice.kind == 'info' %}<div class="alert alert-ok" role="status"><div>{{ notice.message }}</div></div>{% endif %}
   {% if read_strip and read_strip.confirm %}{% include "_read_strip.html" %}{% endif %}
 

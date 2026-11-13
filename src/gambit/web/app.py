@@ -12,7 +12,6 @@ Demo mode uses fictional records and a separate database file, never the real on
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import hashlib
 import logging
 import math
@@ -47,7 +46,7 @@ from gambit.documents_store import DocumentStore
 from gambit.sources_store import SourceStore
 from gambit.insights.chat_store import ChatStore
 from gambit.insights.ledger import AiLedger, limits_from_env, pricing_from_env
-from gambit.insights.metering import RunMeter, tool_fee_micro_from_env
+from gambit.insights.metering import tool_fee_micro_from_env
 
 from gambit.db.connection import (
     SchemaVersionError,
@@ -57,9 +56,6 @@ from gambit.db.connection import (
     resolve_db_path,
 )
 from gambit.discovery import business_types, geocoding, overpass, service, suggestions
-from gambit.finance import companies as finance_companies
-from gambit.finance import demo as finance_demo
-from gambit.finance import workspace
 from gambit.web.help_flow import register_help_routes
 from gambit.web import sol_limits
 from gambit.web.sol_routes import register_sol_routes
@@ -67,8 +63,7 @@ from gambit.web.home_page import build_home, doc_period
 from gambit.web import home_glance
 from gambit.insights.patterns import notable_patterns
 from gambit.insights.viewmodel import build_dashboard
-from gambit.web import apple_story, financials, onboarding, welcome
-from gambit.web.diagnosis import register_diagnosis_routes
+from gambit.web import apple_story, financials, onboarding
 from gambit.sales_store import SalesStore
 from gambit.web import balance_flow, docs_flow, pdf_flow, sales_flow
 from gambit.web.held_uploads import HeldUploads
@@ -82,16 +77,12 @@ from gambit.web import overview_page
 from gambit.insights.patterns import money_text as _money_text
 from gambit.insights.owner_overview import pl_period_text
 from gambit.web.sales_report import register_report_routes
-from gambit.research import groq
 from gambit.research import service as research_service
 from gambit.research import store as research_store
 from gambit.research import discovery as site_discovery
-from gambit.research import websites, workflow
-from gambit.research.pages import COVERAGE_LABELS, reclassify_saved_report
+from gambit.research import websites
 from gambit.research.safe_fetch import SiteFetcher
 from gambit.research.deep_research import store as deep_store
-from gambit.research.deep_research.agent import run_deep_research
-from gambit.research.deep_research.contracts import SOURCE_FIRST, ClarificationNeeded, DeepResearchError, ResearchRequest
 
 log = logging.getLogger(__name__)
 
@@ -128,8 +119,7 @@ from gambit.web.billing_routes import ENDPOINTS as BILLING_ENDPOINTS, Billing, M
 from gambit.web.brief_routes import ENDPOINTS as BRIEF_ENDPOINTS, register_brief_routes
 
 PRIVATE_ENDPOINTS = frozenset({
-    "workspace", "explore", "discover", "businesses", "research_run", "research_view",
-    "website_form", "website_submit", "companies", "company",
+    "workspace",
     "financials", "financials_template", "financials_upload", "financial_report", "financial_explain", "financial_delete",
     "source_change", "source_check",
     "financial_chat", "financial_chat_clear",
@@ -137,18 +127,18 @@ PRIVATE_ENDPOINTS = frozenset({
     "financial_check_kind", "financial_check_columns", "financial_check_ai_suggest", "financial_check_sheet",
     "financial_balance_report", "financial_balance_delete", "financial_check_help", "financial_check_pdf_read", "financial_check_review", "financial_check_review_decide", "financial_batch", "financial_batch_review", "financial_document_report", "financial_document_delete",
     "sales_overview", "sales_download", "sales_report", "sales_products_csv", "account_delete_data", "sales_delete", "sales_delete_names", "areas", "dashboard", "areas_retention", "areas_pricing",
-    "business_diagnosis", "sol_panel", "sol_ask", "sol_consent", "sol_clear", "upload_summary_dismiss",
+    "sol_panel", "sol_ask", "sol_consent", "sol_clear", "upload_summary_dismiss",
     *WORKSPACE_ENDPOINTS,   # 2026-10-20: the Workspace (chat, plans, calendar), all private and owner-scoped
     *CALENDAR_ENDPOINTS,    # 2026-10-20: connected calendars (Google Calendar, Calendly)
     *BILLING_ENDPOINTS,     # 2026-11-08: billing, checkout return and access codes (signed in, never behind the paywall)
     *BRIEF_ENDPOINTS,       # 2026-11-08: the first paid task after the free brief
 })
 # 2026-10-20 (owner): with the beta access code on, these need an account that has entered the code (or is older than the gate).
-ACCESS_GATED_ENDPOINTS = PRIVATE_ENDPOINTS | {"deep_research_home", "deep_research_start", "deep_research_report"}
+ACCESS_GATED_ENDPOINTS = PRIVATE_ENDPOINTS
 # A POST-only route returns to its page after sign-in.
 _RETURN_AFTER_LOGIN = {
     "source_change": "/workspace", "source_check": "/workspace", "account_delete_data": "/account",
-    "discover": "/explore", "financials_upload": "/workspace", "financial_explain": "/financials", "financial_delete": "/financials",
+    "financials_upload": "/workspace", "financial_explain": "/financials", "financial_delete": "/financials",
     "financial_chat": "/financials", "financial_chat_clear": "/financials", "financial_balance_delete": "/workspace", "financial_check_help": "/workspace", "financial_check_pdf_read": "/workspace", "financial_check_review": "/workspace", "financial_check_review_decide": "/workspace", "financial_batch_review": "/workspace", "financial_document_delete": "/workspace",
     "financial_check_answers": "/workspace", "financial_check_analyse": "/workspace", "financial_check_cancel": "/workspace",
     "financial_check_kind": "/workspace", "financial_check_sheet": "/workspace", "financial_check_columns": "/workspace", "financial_check_ai_suggest": "/workspace",
@@ -200,17 +190,6 @@ RESULT_FILTERS = (
     ("website", "Has website"),
 )
 
-
-def _matches(row: service.BusinessRow, show: str) -> bool:
-    if show == "new":
-        return row.status == "new"
-    if show == "saved":
-        return row.status in ("known", "known_changed")
-    if show == "review":
-        return row.status == "known_changed" or row.possible_duplicate
-    if show == "website":
-        return bool(row.website_url)
-    return True
 
 
 class _State:
@@ -577,10 +556,6 @@ def create_app(
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    def viewer() -> str:
-        """Whose private state a private endpoint uses: the verified user's id with accounts on, ""
-        for the local single-person app."""
-        return g.user.id if state.auth_on else ""
 
     def research_dir_for(user_id: str) -> Any:
         """Website-research reports: one folder per account with accounts on (named by a hash of the
@@ -640,36 +615,6 @@ def create_app(
                     )
         return outcome
 
-    def search(mode: str, category_key: str, area_key: str) -> dict[str, Any]:
-        outcome: dict[str, Any] = {"category": category_key, "area": area_key}
-        if category_key not in overpass.CATEGORIES or area_key not in overpass.AREAS:
-            outcome["error"] = {
-                "code": "invalid_choice",
-                "message": "Please choose a location and an industry from the lists.",
-            }
-            return outcome
-        return _run_bounded(outcome, mode, category_key, area_key=area_key)
-
-    def search_by_type(mode: str, typed_text: str, area_key: str) -> dict[str, Any]:
-        """Run a search for what an analyst typed against a fixed area. A supported category name searches
-        that category; any other text is a business-name search. Either way only a fixed category key, or
-        the strict pattern ``overpass.clean_name_query`` makes, can reach the Overpass query. Text with too
-        little to search is refused without a search or a cooldown."""
-        typed = onboarding.clean_text(typed_text, TYPE_INPUT_LIMIT)
-        category_key = business_types.resolve(typed)
-        if category_key is None:
-            refusal = name_search_refusal(typed)
-            if refusal is not None:
-                return {"category": "", "area": area_key, "typed": typed, "supported": business_types.supported_labels(), "error": refusal}
-            outcome: dict[str, Any] = {"category": "", "area": area_key, "typed": typed, "name_search": True,
-                                       "supported": business_types.supported_labels()}
-            if area_key not in overpass.AREAS:
-                outcome["error"] = {"code": "invalid_choice", "message": "Please choose a location from the list."}
-                return outcome
-            return _run_bounded(outcome, mode, None, area_key=area_key, name_category=overpass.name_category(typed))
-        outcome = search(mode, category_key, area_key)
-        outcome["typed"] = typed
-        return outcome
 
     def search_by_zip(
         outcome: dict[str, Any], mode: str, zip_typed: str, radius_text: str, category_key: str | None,
@@ -763,332 +708,11 @@ def create_app(
         outcome["location_label"] = place.display_name
         return _run_bounded(outcome, mode, category_key, area=place.area, name_category=name_category)
 
-    def search_by_type(mode: str, typed_text: str, area_key: str) -> dict[str, Any]:
-        """Run a search for what an analyst typed against a fixed area. A supported category name searches
-        that category; any other text is a business-name search. Either way only a fixed category key, or
-        the strict pattern ``overpass.clean_name_query`` makes, can reach the Overpass query. Text with too
-        little to search is refused without a search or a cooldown."""
-        typed = onboarding.clean_text(typed_text, TYPE_INPUT_LIMIT)
-        category_key = business_types.resolve(typed)
-        if category_key is None:
-            refusal = name_search_refusal(typed)
-            if refusal is not None:
-                return {"category": "", "area": area_key, "typed": typed, "supported": business_types.supported_labels(), "error": refusal}
-            outcome: dict[str, Any] = {"category": "", "area": area_key, "typed": typed, "name_search": True,
-                                       "supported": business_types.supported_labels()}
-            if area_key not in overpass.AREAS:
-                outcome["error"] = {"code": "invalid_choice", "message": "Please choose a location from the list."}
-                return outcome
-            return _run_bounded(outcome, mode, None, area_key=area_key, name_category=overpass.name_category(typed))
-        outcome = search(mode, category_key, area_key)
-        outcome["typed"] = typed
-        return outcome
-
-    @app.get("/explore")
-    def explore() -> str:
-        if state.search_paused:
-            return render_template("search_paused.html", page="discover")
-        mode = _mode()
-        last = state.last.get((mode, viewer()))
-        show = request.args.get("show", "all")
-        if show not in dict(RESULT_FILTERS):
-            show = "all"
-        all_rows = last["run"].rows if last and "run" in last else []
-        # The way forward from a result: its research page (a plain link; nothing runs until the
-        # button there is clicked). "Researched" is looked up in the viewer's own reports only.
-        saved = [row for row in all_rows if row.business_id and not row.is_demo]
-        researchable = {row.business_id for row in saved if research_service.is_eligible(row, mode)}
-        researched = {row.business_id for row in saved if research_store.has_report(row.business_id, research_dir_for(viewer()))}
-        return render_template(
-            "index.html",
-            researchable=researchable,
-            researched=researched,
-            page="discover",
-            categories=list(overpass.CATEGORIES.values()),
-            type_suggestions=business_types.suggestions(),
-            supported_types=business_types.supported_labels(),
-            areas=list(overpass.AREAS.values()),
-            stats=service.overview(database(mode)),
-            last=last,
-            filters=RESULT_FILTERS,
-            show=show,
-            counts={key: sum(_matches(row, key) for row in all_rows) for key, _ in RESULT_FILTERS},
-            rows=[row for row in all_rows if _matches(row, show)],
-        )
-
-    @app.post("/discover")
-    def discover() -> Any:
-        _require_same_origin()
-        if state.search_paused:  # nothing is searched, geocoded or saved
-            return render_template("search_paused.html", page="discover")
-        mode = _mode()
-        if "location" in request.form:  # the Discover page: typed business type + typed city
-            state.last[mode, viewer()] = search_by_type_and_location(
-                mode,
-                request.form.get("business_type", ""),
-                request.form["location"],
-                request.form.get("chosen_place") or None,
-                request.form.get("zip", ""),
-                request.form.get("radius", ""),
-            )
-        elif "business_type" in request.form:  # a typed type against a fixed area key
-            state.last[mode, viewer()] = search_by_type(mode, request.form["business_type"], request.form.get("area", ""))
-        else:  # a category key posted directly (still validated against the fixed list)
-            state.last[mode, viewer()] = search(mode, request.form.get("category", ""), request.form.get("area", ""))
-        return redirect(url_for("explore", mode="demo" if mode == "demo" else None, _anchor="results"))
-
-    @app.get("/businesses")
-    def businesses() -> str:
-        conn = database(_mode())
-        q = request.args.get("q", "").strip()[:80]
-        industry = request.args.get("industry", "").strip()
-        website_only = request.args.get("website") == "1"
-        mode = _mode()
-        confirmed = (
-            tuple(sorted({*websites.confirmed_ids(state.websites_dir), *site_discovery.selected_ids(state.discovery_dir)}))
-            if mode == "live"
-            else ()
-        )
-        rows = service.saved_businesses(
-            conn,
-            BUSINESS_LIST_LIMIT,
-            query=q or None,
-            industry=industry or None,
-            with_website=website_only,
-            also_with_website=confirmed,
-        )
-        if mode == "live":
-            site_discovery.apply_discovered(rows, state.discovery_dir)
-            websites.apply_confirmed(rows, state.websites_dir)
-        stats = service.overview(conn)
-        if confirmed:  # confirmed websites count as websites even though the database holds none
-            marks = ",".join("?" for _ in confirmed)
-            stats["with_website"] += conn.execute(
-                f"SELECT COUNT(*) FROM businesses WHERE primary_domain IS NULL AND id IN ({marks})", confirmed
-            ).fetchone()[0]
-        return render_template(
-            "businesses.html",
-            page="saved",
-            rows=rows,
-            researchable={row.business_id for row in rows if research_service.is_eligible(row, mode)},
-            researched={
-                row.business_id for row in rows
-                if row.business_id and research_store.has_report(row.business_id, research_dir_for(viewer()))
-            },
-            stats=stats,
-            industries=service.industries(conn),
-            q=q,
-            industry=industry,
-            website_only=website_only,
-            filtered=bool(q or industry or website_only),
-        )
-
-    def research_notice(business: service.BusinessRow, search_again: bool = False) -> dict[str, Any]:
-        """Research one business: find its website if needed, then analyse it. This is the only place
-        the web and the model are used for research."""
-        if not research_service.is_eligible(business, "live"):
-            return {"error": {"code": "not_eligible", "message": "Only saved, real businesses can be researched."}}
-        if not state.research_lock.acquire(blocking=False):
-            return {"error": {"code": "busy", "message": "Another research run is still in progress. Wait for it to finish, then try again."}}
-        try:
-            outcome = workflow.run_business_research(
-                database("live"),
-                business,
-                research_dir=research_dir_for(viewer()),
-                discovery_dir=state.discovery_dir,
-                websites_dir=state.websites_dir,
-                fetcher_factory=state.site_fetcher_factory,
-                client_factory=state.client_factory,
-                environ=state.environ,
-                search_again=search_again,
-            )
-            return {
-                "ok": True,
-                "from_cache": outcome.research.from_cache,
-                "searched": outcome.searched,
-                "found_by_search": outcome.discovery is not None and outcome.research.report.get("website_source") == "groq_discovery",
-            }
-        except research_service.ResearchError as error:
-            return {"error": {"code": error.code, "message": error.message}}
-        except Exception:  # never show a traceback to the page
-            app.logger.exception("research failed")
-            return {"error": {"code": "unexpected", "message": "Research stopped unexpectedly and nothing was saved."}}
-        finally:
-            state.research_lock.release()
-
-    @app.post("/research/<business_id>")
-    def research_run(business_id: str) -> Any:
-        """The only route that starts research. It never runs on GET, refresh or filtering."""
-        _require_same_origin()
-        if state.search_paused:  # launch gate D4: no paid call or shared write while search is paused
-            return _no_store(make_response(render_template("search_paused.html", page="discover")))
-        if _mode() != "live":
-            abort(404)
-        business = service.business_by_id(database("live"), business_id)
-        if business is None:
-            abort(404)
-        state.research_notes[viewer(), business_id] = research_notice(business, search_again=request.form.get("search_again") == "1")
-        return redirect(url_for("research_view", business_id=business_id))
-
-    @app.get("/research/<business_id>")
-    def research_view(business_id: str) -> str:
-        """Show the saved report. Read-only: no website or AI request is ever made here."""
-        if _mode() != "live":
-            abort(404)
-        business = service.business_by_id(database("live"), business_id)
-        if business is None:
-            abort(404)
-        site_discovery.apply_discovered([business], state.discovery_dir)
-        websites.apply_confirmed([business], state.websites_dir)
-        try:
-            search = site_discovery.load_discovery(business_id, state.discovery_dir)
-        except research_store.ReportError:
-            search = None
-        report, problem = None, None
-        try:
-            report = research_store.load_report(business_id, research_dir_for(viewer()))
-            if report is not None:
-                report = reclassify_saved_report(report)  # display only; nothing is written on a GET
-        except research_store.ReportError as error:
-            problem = str(error)
-        return render_template(
-            "research.html",
-            page="saved",
-            business=business,
-            report=report,
-            problem=problem,
-            notice=state.research_notes.pop((viewer(), business_id), None),
-            can_research=research_service.is_eligible(business, "live"),
-            model_id=groq.MODEL_ID,
-            coverage_labels=COVERAGE_LABELS,
-            search=search,
-            outcome_labels=site_discovery.OUTCOME_LABELS,
-        )
-
-    def render_website(business: service.BusinessRow, status: int = 200, **context: Any) -> tuple[str, int]:
-        """The add/confirm-website page. ``business`` is the plain database row."""
-        shown = dataclasses.replace(business)
-        site_discovery.apply_discovered([shown], state.discovery_dir)
-        websites.apply_confirmed([shown], state.websites_dir)
-        try:
-            record = websites.load_confirmed(business.business_id or "", state.websites_dir)
-        except research_store.ReportError:
-            record = None
-        return (
-            render_template(
-                "website.html",
-                page="saved",
-                business=shown,
-                osm_url=business.website_url,
-                record=record,
-                **context,
-            ),
-            status,
-        )
-
-    def live_business(business_id: str) -> service.BusinessRow:
-        if _mode() != "live":
-            abort(404)
-        business = service.business_by_id(database("live"), business_id)
-        if business is None or business.is_demo:
-            abort(404)
-        return business
-
-    @app.get("/website/<business_id>")
-    def website_form(business_id: str) -> tuple[str, int]:
-        """Read-only: shows the website status and the form. Nothing is fetched here."""
-        business = live_business(business_id)
-        return render_website(
-            business, notice=state.website_notes.pop((viewer(), business_id), None),
-            value=request.args.get("url", "")[:websites.MAX_URL_CHARS], outcome=None, error=None,
-        )
-
-    @app.post("/website/<business_id>")
-    def website_submit(business_id: str) -> Any:
-        """Check a website against the saved business and, if it matches, save it as confirmed."""
-        _require_same_origin()
-        if state.search_paused:  # launch gate D4: no paid call or shared write while search is paused
-            return _no_store(make_response(render_template("search_paused.html", page="discover")))
-        business = live_business(business_id)
-        value = request.form.get("url", "")[:websites.MAX_URL_CHARS + 50]
-        attest = request.form.get("attest") == "1"
-        replace = request.form.get("replace") == "1"
-        context: dict[str, Any] = {"notice": None, "value": value, "outcome": None, "error": None}
-        if not state.website_lock.acquire(blocking=False):
-            context["error"] = "Another website check is still running. Wait for it to finish, then try again."
-            return render_website(business, **context)
-        try:
-            outcome = websites.confirm_website(
-                database("live"),
-                business,
-                value,
-                directory=state.websites_dir,
-                fetcher_factory=state.site_fetcher_factory,
-                attest=attest,
-                replace=replace,
-                discovery_directory=state.discovery_dir,
-            )
-        except websites.WebsiteError as error:
-            context["error"] = error.message
-            return render_website(business, **context)
-        except Exception:  # never show a traceback to the page
-            app.logger.exception("website check failed")
-            context["error"] = "The website check stopped unexpectedly and nothing was saved."
-            return render_website(business, **context)
-        finally:
-            state.website_lock.release()
-        if outcome.status == "saved":
-            state.website_notes[viewer(), business_id] = outcome
-            return redirect(url_for("website_form", business_id=business_id))
-        context.update(outcome=outcome, replace=replace)
-        return render_website(business, **context)
 
     # ---- home, analyst entry and the guided business-owner flow -----------------------------------
     # The flow keeps its state in the page address (name, place, chosen business, chosen goals), so
     # nothing is stored, a refresh repeats only a read, and nothing here starts research by itself.
 
-    def with_websites(rows: list[service.BusinessRow], mode: str) -> list[service.BusinessRow]:
-        if mode == "live":
-            site_discovery.apply_discovered(rows, state.discovery_dir)
-            websites.apply_confirmed(rows, state.websites_dir)
-        return rows
-
-    def flow_args() -> dict[str, str]:
-        return {
-            "name": onboarding.clean_text(request.values.get("name")),
-            "location": onboarding.clean_text(request.values.get("location")),
-        }
-
-    def required_errors() -> dict[str, str]:
-        args, errors = flow_args(), {}
-        if not args["name"]:
-            errors["name"] = "Enter your business's name."
-        if not args["location"]:
-            errors["location"] = "Enter the city or area where it is located."
-        return errors
-
-    def render_start(errors: dict[str, str] | None = None, status: int = 200) -> tuple[str, int]:
-        return render_template("owner_start.html", page="owner", step=1, errors=errors or {}, **flow_args()), status
-
-    def find_context(extra: dict[str, Any] | None = None) -> dict[str, Any]:
-        mode, args = _mode(), flow_args()
-        rows = with_websites(service.saved_businesses(database(mode), 500), mode)
-        context: dict[str, Any] = {
-            "page": "owner", "step": 2, "searched": request.args.get("searched") == "1", "search_error": None,
-            "matches": onboarding.match_businesses(rows, args["name"], args["location"]),
-            "area": onboarding.area_for_location(args["location"]),
-            "categories": list(overpass.CATEGORIES.values()), "areas": list(overpass.AREAS.values()), **args,
-        }
-        context.update(extra or {})
-        return context
-
-    def owner_business(business_id: str) -> service.BusinessRow:
-        mode = _mode()
-        business = service.business_by_id(database(mode), business_id)
-        if business is None:
-            abort(404)
-        with_websites([business], mode)
-        return business
 
     waitlist = Waitlist(state.paths["live"].with_name("waitlist.db"))
 
@@ -1101,30 +725,13 @@ def create_app(
 
     @app.get("/")
     def home() -> str:
-        """The public landing page. It holds no live data, so it is the same in both data modes."""
-        _ensure_csrf()  # the waitlist form posts back here
-        if state.billing is not None:   # 2026-11-08: the paid launch opens on the free business brief
-            _funnel("home_viewed", "v:" + hashlib.sha256((request.remote_addr or "").encode()).hexdigest()[:12])
-            return render_template("opening.html", page="home", sales_open=state.billing.sales_open)
-        status = request.args.get("waitlist", "")
-        return render_template("landing.html", page="home", preview=apple_story.stage(2),
-                               waitlist=status if status in ("joined", "invalid", "later") else "")
+        """The public home page: the free business brief first (2026-11-08). 2026-11-12: the older landing page is gone,
+        so a build without billing shows the same page with paid plans "opening soon"."""
+        if state.billing is None:
+            return render_template("opening.html", page="home", sales_open=False)
+        _funnel("home_viewed", "v:" + hashlib.sha256((request.remote_addr or "").encode()).hexdigest()[:12])
+        return render_template("opening.html", page="home", sales_open=state.billing.sales_open)
 
-    @app.post("/waitlist", endpoint="waitlist_join")
-    def waitlist_join() -> Any:
-        """Join the waitlist: an email address only. A filled hidden field (a bot) is thanked and ignored."""
-        _require_same_origin()
-        _check_csrf_or_403()
-        if request.form.get("website"):
-            return redirect(url_for("home", waitlist="joined", _anchor="waitlist"))
-        email = clean_email(request.form.get("email", "")[:400])
-        if email is None:
-            return redirect(url_for("home", waitlist="invalid", _anchor="waitlist"))
-        if not waitlist.allow(request.remote_addr or "unknown"):
-            return redirect(url_for("home", waitlist="later", _anchor="waitlist"))
-        waitlist.add(email)
-        send_to_supabase_waitlist(email, "landing")
-        return redirect(url_for("home", waitlist="joined", _anchor="waitlist"))
 
     def send_to_supabase_waitlist(email: str, source: str, user_id: str | None = None) -> None:
         """2026-10-20 (owner): the waitlist lives in Supabase. The local copy (waitlist.db) is always written first, so a
@@ -1141,121 +748,7 @@ def create_app(
         """The dashboard: upload first, then this account's recent analyses. Read-only; never fetches or calls a model."""
         return dashboard_page(None, 200)
 
-    @app.get("/start", endpoint="welcome")
-    def welcome_flow() -> str:
-        """The two-question welcome flow. The answers are in the address; unknown ones are ignored."""
-        step, role, goal = welcome.step(request.args.get("role"), request.args.get("goal"))
-        context: dict[str, Any] = {"page": "start", "step": step, "role": role, "goal": goal, "roles": welcome.ROLES}
-        if step == "goal":
-            context.update(goals=welcome.GOALS[role.key], role_page=welcome.ROLE_PAGES[role.key])
-        elif step == "result":
-            result = welcome.result(role.key, goal.key)
-            action_url, action_label = url_for(result.endpoint), result.action
-            if result.endpoint == "workspace" and state.auth_on and _current_session() is None:
-                # Research needs an account when accounts are on: offer sign-in, then the workspace.
-                action_url, action_label = url_for("login") + "?next=" + url_for("workspace"), "Sign in to research"
-            context.update(result=result, action_url=action_url, action_label=action_label)
-        return render_template("start.html", **context)
 
-    @app.get("/for/owners")
-    def for_owners() -> str:
-        return render_template("for_owners.html", page="owners", goal=welcome.goal("owner", request.args.get("goal")))
-
-    @app.get("/for/analysts")
-    def for_analysts() -> str:
-        return render_template("for_analysts.html", page="analysts", goal=welcome.goal("analyst", request.args.get("goal")))
-
-    @app.get("/analyst")
-    def analyst() -> Any:
-        """The old analyst entry page; its tools now live on the workspace overview."""
-        return redirect(url_for("for_analysts"))
-
-    @app.get("/owner")
-    def owner_start() -> Any:
-        return render_start()
-
-    @app.get("/owner/find")
-    def owner_find() -> Any:
-        errors = required_errors()
-        if errors:
-            return render_start(errors, 400)
-        return render_template("owner_find.html", **find_context())
-
-    @app.post("/owner/find")
-    def owner_find_on_map() -> Any:
-        """The explicit "Find my business" action: one search of the public OpenStreetMap data."""
-        _require_same_origin()
-        if state.search_paused:  # launch gate D4: no paid call or shared write while search is paused
-            return _no_store(make_response(render_template("search_paused.html", page="discover")))
-        errors = required_errors()
-        if errors:
-            return render_start(errors, 400)
-        args, mode = flow_args(), _mode()
-        category, area = request.form.get("category", ""), onboarding.area_for_location(args["location"])
-        if category not in overpass.CATEGORIES:
-            return render_template("owner_find.html", **find_context({"search_error": "Choose the kind of business to look for."})), 400
-        if area is None:
-            covered = " and ".join(a.label for a in overpass.AREAS.values())
-            message = f"The public map search covers {covered} only, and \"{args['location']}\" is outside it. Nothing was searched."
-            return render_template("owner_find.html", **find_context({"search_error": message}))
-        outcome = search(mode, category, area.key)
-        if "error" in outcome:
-            return render_template("owner_find.html", **find_context({"search_error": outcome["error"]["message"]}))
-        return redirect(url_for("owner_find", name=args["name"], location=args["location"], searched=1, mode="demo" if mode == "demo" else None))
-
-    @app.get("/owner/confirm/<business_id>")
-    def owner_confirm(business_id: str) -> str:
-        business = owner_business(business_id)
-        return render_template(
-            "owner_confirm.html", page="owner", step=3, business=business,
-            website_status=onboarding.website_status(business), **flow_args(),
-        )
-
-    @app.get("/owner/not-found")
-    def owner_not_found() -> str:
-        args = flow_args()
-        return render_template(
-            "owner_not_found.html", page="owner", step=3, area=onboarding.area_for_location(args["location"]),
-            categories=list(overpass.CATEGORIES.values()), areas=list(overpass.AREAS.values()), search_error=None, **args,
-        )
-
-    def render_goals(business: service.BusinessRow, chosen: list[str], error: str | None = None, status: int = 200) -> tuple[str, int]:
-        return render_template(
-            "owner_goals.html", page="owner", step=4, business=business, goals=onboarding.GOALS,
-            chosen=chosen, error=error, unsure=onboarding.UNSURE, **flow_args(),
-        ), status
-
-    @app.get("/owner/goals/<business_id>")
-    def owner_goals(business_id: str) -> Any:
-        return render_goals(owner_business(business_id), onboarding.selected_goals(request.args.getlist("focus")))
-
-    @app.get("/owner/preview/<business_id>")
-    def owner_preview(business_id: str) -> Any:
-        business = owner_business(business_id)
-        chosen = onboarding.selected_goals(request.args.getlist("focus"))
-        if not chosen:
-            return render_goals(business, [], "Choose at least one area, or \"I'm not sure yet\".", 400)
-        mode, report = _mode(), None
-        # A public page: with accounts on it shows only the signed-in viewer's own research.
-        g.user = current_user() if state.auth_on else None
-        if mode == "live" and (g.user is not None or not state.auth_on):
-            try:
-                report = research_store.load_report(business_id, research_dir_for(viewer()))
-            except research_store.ReportError:
-                report = None
-            report = reclassify_saved_report(report) if report else None
-        wanted = [key for key in chosen if key != onboarding.UNSURE]
-        hypotheses = report["hypotheses"] if report else []
-        labels = research_service.validation.CATEGORIES
-        return render_template(
-            "owner_preview.html", page="owner", step=5, business=business, report=report, chosen=chosen,
-            website_status=onboarding.website_status(business), labels=labels, unsure=onboarding.UNSURE,
-            matched=[h for h in hypotheses if h["category"] in wanted],
-            others=[h for h in hypotheses if h["category"] not in wanted],
-            gaps=[(key, labels[key], onboarding.DATA_NEEDED[key]) for key in wanted if not any(h["category"] == key for h in hypotheses)],
-            observed=[s for s in (report["observed_signals"] if report else []) if s["origin"] == "page_quote"][:3],
-            can_research=research_service.is_eligible(business, mode), **flow_args(),
-        )
 
     # ---- the public Apple example: verified historical figures, no sign-in, no network, no model ----
 
@@ -1322,57 +815,6 @@ def create_app(
 
     # ---------------------------------------------------------------- public companies
 
-    def company_listings(mode: str) -> list[workspace.Listing]:
-        """Live mode offers the pilot public companies; demo mode only fictional ones."""
-        if mode == "demo":
-            return [workspace.Listing(key, ticker, name, None, True)
-                    for key, (ticker, name, _builder) in finance_demo.DEMO_COMPANIES.items()]
-        return [workspace.Listing(c.cik, c.ticker, c.name, c.cik, False) for c in finance_companies.COMPANIES.values()]
-
-    def company_data(listing: workspace.Listing) -> dict[str, Any] | None:
-        """The facts document behind a company, with when and where it came from, or None.
-
-        Only demo companies have data: no live financial data source is connected (the SEC EDGAR
-        integration was discontinued), so a live company always shows the unavailable state."""
-        if listing.demo:
-            return {"payload": finance_demo.demo_payload(listing.key), "retrieved_at": None, "source_url": None}
-        return None
-
-    def find_listing(company_id: str) -> workspace.Listing:
-        listing = next((item for item in company_listings(_mode()) if item.key == company_id), None)
-        if listing is None:
-            abort(404)
-        return listing
-
-    @app.get("/companies")
-    def companies() -> str:
-        mode, query = _mode(), onboarding.clean_text(request.args.get("q", ""), TYPE_INPUT_LIMIT)
-        listings = company_listings(mode)
-        results = workspace.find_companies(query, listings)
-        chosen = request.args.get("select", "")
-        selected = next((item for item in results if item.key == chosen), results[0] if results else None)
-        preview = None
-        if selected is not None:
-            data = company_data(selected)
-            preview = workspace.build_workspace(
-                selected, data["payload"] if data else None, retrieved_at=data and data["retrieved_at"],
-            )
-        return render_template(
-            "companies.html", page="companies", query=query, results=results, selected=selected,
-            preview=preview, total=len(listings),
-        )
-
-    @app.get("/companies/<company_id>")
-    def company(company_id: str) -> str:
-        listing = find_listing(company_id)
-        data = company_data(listing)
-        view = workspace.build_workspace(
-            listing, data["payload"] if data else None,
-            retrieved_at=data and data["retrieved_at"], source_url=data and data["source_url"],
-        )
-        return render_template(
-            "company.html", page="companies", view=view, classes=workspace.CLASSIFICATIONS,
-        )
 
     # ---------------------------------------------------------------- authentication
 
@@ -1771,7 +1213,7 @@ def create_app(
         except sqlite3.Error as error:
             log.error("The sessions store could not end a session (%s)", type(error).__name__)
         session.clear()
-        return _no_store(make_response(redirect(url_for("explore"))))
+        return _no_store(make_response(redirect(url_for("home"))))
 
     @app.get("/account")
     def account() -> Any:
@@ -1785,86 +1227,6 @@ def create_app(
 
     # ---------------------------------------------------------------- deep research (owners only)
 
-    def _deep_research_user(next_path: str) -> tuple[Any, Any]:
-        """(user, None) for a verified signed-in user; otherwise (None, response): 404 when accounts
-        are not configured, a login redirect when nobody is signed in. Reports are private, so
-        there is no anonymous access."""
-        if not state.auth_on:
-            return None, _auth_disabled_page()
-        user = current_user()
-        if user is None:
-            return None, redirect(url_for("login", next=next_path))
-        return user, None
-
-    def render_deep_research(user: Any, status: int = 200, preselect: str | None = None, **context: Any) -> Any:
-        rows = with_websites(service.saved_businesses(database("live"), BUSINESS_LIST_LIMIT), "live")
-        reports = deep_store.list_for_owner(user.id, state.deep_research_dir)
-        # Preselect only a business that is already offered in the list; anything else is ignored.
-        if preselect and "form" not in context and any(r.business_id == preselect and not r.is_demo for r in rows):
-            context["form"] = {"question": "", "business_id": preselect}
-        _ensure_csrf()
-        html = render_template("deep_research.html", page="deep_research", businesses=rows, reports=reports, **context)
-        return _no_store(make_response(html, status))
-
-    @app.get("/deep-research")
-    def deep_research_home() -> Any:
-        """The question form. ``?business_id=`` only preselects a saved business; a GET never runs research."""
-        wanted = request.args.get("business_id") or ""
-        wanted = wanted if _BUSINESS_REF.fullmatch(wanted) else None
-        user, response = _deep_research_user(url_for("deep_research_home", business_id=wanted))
-        if response is None and state.search_paused:  # launch gate D4: the form is closed while search is paused
-            return _no_store(make_response(render_template("search_paused.html", page="discover")))
-        return response if response is not None else render_deep_research(user, preselect=wanted)
-
-    @app.post("/deep-research")
-    def deep_research_start() -> Any:
-        """The only route that starts Deep Research: signed-in owner, same origin, valid CSRF token."""
-        _require_same_origin()
-        user, response = _deep_research_user("/deep-research")
-        if response is not None:
-            return response
-        if state.search_paused:  # launch gate D4: no paid call or shared write while search is paused
-            return _no_store(make_response(render_template("search_paused.html", page="discover")))
-        _check_csrf_or_403()
-        question = request.form.get("question", "")[:1000]
-        business_id = request.form.get("business_id") or None
-        mode = request.form.get("mode") or SOURCE_FIRST
-        form = {"question": question, "business_id": business_id}
-        if not state.deep_research_lock.acquire(blocking=False):
-            return render_deep_research(user, 409, form=form, error="Another research run is in progress. Try again in a moment.")
-        try:
-            result = run_deep_research(
-                ResearchRequest(owner_id=user.id, question=question, business_id=business_id, mode=mode),
-                conn=database("live"), store_dir=state.deep_research_dir, websites_dir=state.websites_dir,
-                discovery_dir=state.discovery_dir, client_factory=state.client_factory,
-                fetcher_factory=state.site_fetcher_factory, environ=state.environ,
-                # every provider request is recorded in the AI ledger against THIS signed-in account, never a form value
-                meter_factory=lambda report_id: RunMeter(
-                    ai_ledger(), user.id, pricing=ai_pricing, limits=ai_limits, model=groq.MODEL_ID,
-                    report_id=report_id, search_fee_micro=ai_search_fee),
-            )
-        except ClarificationNeeded as needed:
-            return render_deep_research(user, 409, form=form, error=needed.message, candidates=needed.candidates)
-        except DeepResearchError as error:
-            status = {"invalid_request": 400, "company_not_found": 404, "forbidden": 403, "mode_disabled": 403}.get(error.code, 503)
-            return render_deep_research(user, status, form=form, error=error.message)
-        except Exception:  # never show a traceback; the full error stays in the server log
-            app.logger.exception("deep research failed (business_id=%s, mode=%s)", (business_id or "")[:64], mode[:20])
-            return render_deep_research(user, 503, form=form, error=(
-                "An unexpected problem stopped the research before a report was saved. Try again later."))
-        finally:
-            state.deep_research_lock.release()
-        return redirect(url_for("deep_research_report", report_id=result.report["report_id"]))
-
-    @app.get("/deep-research/<report_id>")
-    def deep_research_report(report_id: str) -> Any:
-        user, response = _deep_research_user(f"/deep-research/{report_id}")
-        if response is not None:
-            return response
-        report = deep_store.load_for_owner(report_id, user.id, state.deep_research_dir)
-        if report is None:
-            abort(404)  # missing and not-yours look the same: a report's existence is not disclosed
-        return _no_store(make_response(render_template("deep_research_report.html", page="deep_research", report=report)))
 
     def show_error(title: str, message: str, status: int) -> tuple[str, int]:
         return render_template("error.html", page="", title=title, message=message), status
@@ -2088,18 +1450,6 @@ def create_app(
         app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, calendars=calendars,
         workspace_store=workspace_store, public_url=lambda: state.public_url)
-
-    def research_for_diagnosis(business_id: str) -> tuple[dict[str, Any] | None, str | None]:
-        """This viewer's saved research for a business, or why it cannot be read. Reads one local file; never the network."""
-        try:
-            return research_store.load_report(business_id, research_dir_for(viewer())), None
-        except research_store.ReportError as error:
-            return None, str(error)
-
-    register_diagnosis_routes(
-        app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf, books=books_service,
-        find_business=financial_business, load_research=research_for_diagnosis,
-    )
 
     @app.errorhandler(413)
     def too_large(_error: Exception) -> tuple[str, int]:

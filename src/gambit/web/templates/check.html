@@ -220,7 +220,7 @@
     <dl class="finding-dl check-summary">
       <div><dt>Layout</dt><dd>{{ v.summary.layout }}</dd></div>
       <div><dt>Periods found</dt><dd>{% for p in v.summary.periods %}{{ p.label }} ({{ p.start }} to {{ p.end }}){{ ", " if not loop.last }}{% else %}None yet{% endfor %}</dd></div>
-      {% if business %}<div><dt>Linked business</dt><dd><a class="plain-link" href="{{ url_for('research_view', business_id=business.business_id) }}">{{ business.name }}</a></dd></div>{% endif %}
+      {% if business %}<div><dt>Linked business</dt><dd>{{ business.name }}</dd></div>{% endif %}
       {% if v.summary.business_label %}<div><dt>Business name</dt><dd>{{ v.summary.business_label }}</dd></div>{% endif %}
       <div><dt>Held until</dt><dd>{{ v.summary.held_until }} (15 minutes from upload)</dd></div>
     </dl>

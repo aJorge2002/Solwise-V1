@@ -21,7 +21,6 @@ from pathlib import Path
 
 import pytest
 from insights_support import FakeInsightModel, grounded_reply
-from test_business_financials_web import BizEnv
 from test_financial_clarification_web import (
     AMBIGUOUS_LABELS,
     answer,
@@ -292,22 +291,6 @@ def test_a_signed_out_visitor_cannot_complete_a_check_even_with_its_address(tmp_
     assert visitor.get(check_url(page)).status_code == 302
     assert held_answers(env) == [{}] and nothing_saved(tmp_path)
 
-
-def test_business_ids_cannot_bypass_checks_and_reports_stay_with_their_business(tmp_path):
-    env = BizEnv(tmp_path).seed()
-    client = env.signed_in("alice@test.co")
-    harbor, daybreak = env.ids["Harbor Yoga Studio"], env.ids["Daybreak Cafe"]
-    data = long_variant()
-    for biz, label in ((harbor, "Harbor books"), (daybreak, "Daybreak books")):
-        page = text(env.upload_for(client, biz, data, label=label))
-        env.report_id(answer(env, client, page, {"row_role:6": "detail"}))
-    with sqlite3.connect(tmp_path / "books.db") as conn:
-        linked = dict(conn.execute("SELECT r.business_label, w.business_ref FROM reports r JOIN snapshots s ON s.id = r.snapshot_id "
-                                    "JOIN workspaces w ON w.id = s.workspace_id"))
-    assert linked == {"Harbor books": harbor, "Daybreak books": daybreak}  # each report sits in its own business's workspace
-    for bad in ("biz_" + "0" * 32, "nope", env.demo_id, "x" * 65, "' OR 1=1 --"):
-        assert env.upload_for(client, bad, data).status_code == 404  # refused before anything is held
-    assert len(env.workspaces()) == 2 and len(env.app.extensions["gambit"].held_uploads) == 0
 
 
 # ================================================================ 4. the held upload (replaces the signed token)

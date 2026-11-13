@@ -26,7 +26,7 @@
     <p class="eyebrow">Financial analysis &middot; private to your account</p>
     <h1>Financial analysis for {{ business.name }}</h1>
     <p class="lead">Upload this business's profit-and-loss statement. The result is saved in your account, linked to this business, and no one else can see it. Choosing a business here does not show that you own it or give you access to its private records. Nothing is estimated or filled in: a figure the file does not support is shown as unavailable.</p>
-    <p class="quiet"><a class="plain-link" href="{{ url_for('research_view', business_id=business.business_id) }}">&larr; Back to {{ business.name }}</a> &middot; <a class="plain-link" href="{{ url_for('financials') }}">All your analyses</a> &middot; <a class="plain-link" href="{{ url_for('business_diagnosis', business_id=business.business_id) }}">Business diagnosis</a></p>
+    <p class="quiet">{{ business.name }} &middot; <a class="plain-link" href="{{ url_for('financials') }}">All your analyses</a></p>
     {% else %}
     <p class="eyebrow">Financial analysis &middot; private to your account</p>
     <h1>Analyze your financial statement</h1>

@@ -98,18 +98,6 @@ def test_the_check_page_asks_for_the_units_and_preselects_none(alice):
     assert re.search(r'<button[^>]*disabled[^>]*>\s*<span class="btn-label">Answer the questions above first', html)
 
 
-def test_the_unit_choice_is_also_on_a_business_upload_form(tmp_path):
-    from test_business_financials_web import BizEnv
-
-    env = BizEnv(tmp_path).seed()
-    client = env.signed_in("alice@test.co")
-    html = text(env.page(client, env.ids["Harbor Yoga Studio"]))
-    assert 'name="business_id"' in html and 'name="unit_scale"' not in html  # M5.2: units are chosen on the check page
-    missing = env.upload_for(client, env.ids["Harbor Yoga Studio"], statement(), units=None)
-    assert missing.status_code == 400 and "Choose how the amounts are written" in text(missing)
-    assert "Linked business" in text(missing) and "Harbor Yoga Studio" in text(missing)  # still linked to that business
-    assert env.workspaces() == []  # and nothing was created
-
 
 # ---------------------------------------------------------------- 1, 2: missing or invalid choice blocks the upload
 
