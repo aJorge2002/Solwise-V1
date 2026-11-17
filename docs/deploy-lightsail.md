@@ -54,7 +54,7 @@ sudo chown -R 10001:10001 /srv/solwise/data
 If `apt upgrade` asks about restarting services, accept the defaults. If it says a reboot is needed: `sudo reboot`, then reconnect.
 
 ## 4. Copy the code to the server (5 minutes)
-**PC**, in the Solwise folder (`C:\Users\ajorg\Solwise V3`). Use the approved commit or branch name in place of `<commit>`:
+**PC**, in the Solwise folder (`C:\Users\ajorg\Solwise V4`). Use the approved commit or branch name in place of `<commit>`:
 ```powershell
 git archive --format=tar.gz -o "$env:USERPROFILE\solwise-code.tar.gz" <commit>
 New-Item -ItemType Directory -Force "$env:USERPROFILE\solwise-deploy" | Out-Null

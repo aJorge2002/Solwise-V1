@@ -1,6 +1,8 @@
-# Handoff: Solwise V3 (code name in the repository: Gambit)
+# Handoff: Solwise V4 (code name in the repository: Gambit)
 
-> **Solwise V3** is a full copy of `C:\Users\ajorg\Solwise V2` made on 2026-10-19 at `edabc7e`. History below that names V2 happened in that folder.
+> **Solwise V4** is a full copy of `C:\Users\ajorg\Solwise V3` made on 2026-11-17 at `c64f0d0`. History below that names V3 or V2 happened in those folders.
+
+> **Solwise V3** was a full copy of `C:\Users\ajorg\Solwise V2` made on 2026-10-19 at `edabc7e`. History below that names V2 happened in that folder.
 
 > **Current state lives in `docs/brain/03 Status.md` (its CURRENT line, 2026-10-16).** This file is the original handoff and its history: the D4 chat section below was finished and verified on 2026-10-13, and everything after it has its own section in the status file.
 
