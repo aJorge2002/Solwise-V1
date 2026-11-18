@@ -57,7 +57,7 @@ from gambit.db.connection import (
 )
 from gambit.discovery import business_types, geocoding, overpass, service, suggestions
 from gambit.web.help_flow import register_help_routes
-from gambit.web import sol_limits
+from gambit.web import owner_text, sol_limits
 from gambit.web.sol_routes import register_sol_routes
 from gambit.web.home_page import build_home, doc_period
 from gambit.web import home_glance
@@ -436,6 +436,8 @@ def create_app(
         for conn in g.pop("databases", {}).values():
             conn.close()
 
+    app.jinja_env.filters["plain"] = owner_text.plain   # 2026-11-17: dates in words, no engine tags (visible text only)
+    app.jinja_env.filters["day"] = owner_text.day_words
     app.jinja_env.globals["glossary"] = glossary.lookup  # V1 2A: fixed term explanations, also inside imported macros
 
     @app.url_defaults

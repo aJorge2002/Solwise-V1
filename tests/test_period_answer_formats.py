@@ -77,7 +77,7 @@ def test_typed_written_dates_are_applied_and_the_report_is_saved_with_both_years
     saved = post(env, alice, path + "/analyse")
     assert saved.status_code == 302, re.sub(r"<[^>]+>", " ", text(saved))[:400]
     page = " ".join(re.sub(r"<[^>]+>", " ", text(alice.get(saved.headers["Location"]))).split())
-    assert "2025-01-01" in page and "2024-01-01" in page
+    assert "2025" in page and "2024" in page and "2025-01-01" not in page   # 2026-11-17: whole years shown as "2025", never raw ISO
 
 
 def test_a_single_date_is_refused_with_the_example_and_nothing_changes(env, alice):

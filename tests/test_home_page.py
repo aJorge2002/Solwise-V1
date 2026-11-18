@@ -42,7 +42,7 @@ def test_every_kind_of_saved_report_is_in_one_list_newest_first_with_a_readable_
     docs = [{"doc_id": "d1", "kind": "cashflow", "label": "Harbor cash", "created_at": "2026-10-13T12:00:00"}]
     h = home(reports=[PL], sales=[SALES], docs=docs, balance=[NS(report_id="b1", label="Harbor bs", created_at="2026-10-11T00:00:00")])
     assert [f.kind for f in h["files"]] == ["Cash flow", "Sales", "Profit and loss", "Balance sheet"]
-    assert h["files"][2].title == "Profit and loss · saved 12 Oct 2026" and "Unnamed" not in "".join(f.title for f in h["files"])
+    assert h["files"][2].title == "Profit and loss" and h["files"][2].when == "12 Oct 2026" and "Unnamed" not in "".join(f.title for f in h["files"])
     assert h["files"][1].detail == "Jan – Jun 2026 · 420 rows" and h["files"][0].url == "/financial_document_report/d1"
 
 

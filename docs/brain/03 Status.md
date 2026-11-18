@@ -1,5 +1,8 @@
 # Status (update on "wrap up")
 
+> **LATEST (2026-11-17, evening, V4): design principles pass (course Topic 8.3), not committed.** Audit script crawled every signed-in page: all within 3 clicks, every field labelled, date fields are date pickers. Output: new `web/owner_text.py` (Jinja filters `plain`, `day`) turns ISO dates into "March 2025" / "28 Jun 2024" and drops "(opex)"-style tags on Explore, area, report, sales, balance, stock, map and Overview pages and the chat prefill; picker says "Don't use one", not "None"; Reports rows no longer repeat the saved date. Aesthetics: map figures neutral (red only when going the wrong way); new `--primary-text` (dark #7FA6F5) and light `--text-subtle` #5F6B7E so every signed-in page passes the contrast check in both themes. Tab title names the report.
+> Not checked: phone width, live. Next: owner reviews, then commit and release.
+
 > **RELEASED (2026-11-17, ~16:30 Pacific): `2d914fe` on AWS and both remotes: post-login design pass** (course Topic 8 patterns; also ships the unreleased `287d5d4` and `c64f0d0`, old public pages and business search removed). One finding order everywhere (`overview_findings.latest_first`); P&L report shows the top 3 findings, the rest and the workings one click away (~45,500px -> ~12,000px), months instead of ISO dates; "Add reports" everywhere; one report action row; "<- Overview"; map stacks below 1180px. Backup `solwise-backup-20261118T002921Z.tar.gz` first. Live: healthy, public pages 200, signed-in pages redirect, new CSS served, no log errors. Suite 4,884 + 1 skip.
 > Not checked: signed-in pages live (needs the owner's sign-in), phone width, dark mode. Files removed by `c64f0d0` may still sit unused under /opt/solwise (tar adds, never deletes).
 

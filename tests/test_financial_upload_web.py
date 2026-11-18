@@ -231,7 +231,7 @@ def test_a_consenting_upload_adds_an_ai_explanation_tied_to_the_calculations_and
     html = text(client.get(f"/financials/reports/{report_id}"))
     assert len(env.model.calls) == 1
     for expected in ("AI explanation", "AI-generated", "Net revenue went from $100,000.00 to $90,000.00.", "Hypothesis to check",
-                     "Based on:", "Net revenue (2023-01-01 to 2023-12-31)"):
+                     "Based on:", "Net revenue (2023)"):
         assert expected in html, expected
     assert "Generate AI explanation" not in html  # already done
     rows = env.ledger_rows()

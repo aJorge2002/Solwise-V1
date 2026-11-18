@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% block title %}{{ saved.label }} &middot; {{ kind_name }} &middot; Solwise{% endblock %}
+{% block title %}{{ saved.label|plain }} &middot; {{ kind_name|plain }} &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}?v=20261016"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('workspace') }}">Overview</a> <span aria-hidden="true">/</span> <a href="{{ url_for('financials') }}">Reports</a> <span aria-hidden="true">/</span> <span aria-current="page">{{ kind_name }}</span></nav>
-    <p class="eyebrow">{{ kind_name }} &middot; private to your account</p>
-    <h1>{{ saved.label }}</h1>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('workspace') }}">Overview</a> <span aria-hidden="true">/</span> <a href="{{ url_for('financials') }}">Reports</a> <span aria-hidden="true">/</span> <span aria-current="page">{{ kind_name|plain }}</span></nav>
+    <p class="eyebrow">{{ kind_name|plain }} &middot; private to your account</p>
+    <h1>{{ saved.label|plain }}</h1>
     {% set step = 3 %}{% include "_stepper.html" %}
-    <p class="lead">{{ scope }}</p>
-    <p class="hint">Saved {{ saved.created_at[:10] }}{% if analysis.as_of %} &middot; analysed as of {{ analysis.as_of }}{% endif %}</p>
-    {% if checks %}<p><span class="status-pill {{ 'is-ok' if 'and by AI' in checks else 'is-warn' }}">{{ checks }}</span></p>{% endif %}
+    <p class="lead">{{ scope|plain }}</p>
+    <p class="hint">Saved {{ saved.created_at[:10]|plain }}{% if analysis.as_of %} &middot; analysed as of {{ analysis.as_of|plain }}{% endif %}</p>
+    {% if checks %}<p><span class="status-pill {{ 'is-ok' if 'and by AI' in checks else 'is-warn' }}">{{ checks|plain }}</span></p>{% endif %}
     {# 2026-11-17: the same action row as every report; Delete stays at the top too (2026-10-19) #}
     <p class="report-actions"><a class="btn btn-secondary" href="{{ url_for('workspace') }}#add-reports" data-dialog-open="add-reports">Add reports</a></p>
     <form class="report-delete" method="post" action="{{ url_for('financial_document_delete', doc_id=saved.doc_id) }}" data-confirm="Delete this report? Its figures, findings and saved answers are removed for good. This cannot be undone.">
@@ -21,17 +21,17 @@
 
 <div class="wrap fin-page">
   {% include "_read_strip.html" %}
-  {% if notice and notice.message %}<div class="alert alert-ok" role="status"><div>{{ notice.message }}</div></div>{% endif %}
+  {% if notice and notice.message %}<div class="alert alert-ok" role="status"><div>{{ notice.message|plain }}</div></div>{% endif %}
   <div class="tiles">
-    {% for t in v.tiles %}<div class="tile {{ 'tone-' ~ t.tone if t.tone }}"><div class="tile-label">{{ t.label }}</div><div class="tile-value">{{ t.value }}</div><div class="tile-note">{{ t.note }}</div></div>{% endfor %}
+    {% for t in v.tiles %}<div class="tile {{ 'tone-' ~ t.tone if t.tone }}"><div class="tile-label">{{ t.label|plain }}</div><div class="tile-value">{{ t.value|plain }}</div><div class="tile-note">{{ t.note|plain }}</div></div>{% endfor %}
   </div>
 
   {% if analysis.findings %}
   <section class="card signals" aria-labelledby="doc-find-title"><h2 id="doc-find-title" class="block-title">What we found</h2>
     <div class="fcards">{% for f in analysis.findings %}
-      <article class="fcard"><h4>{{ f.finding }}</h4><dl>
-        <dt>Evidence</dt><dd>{{ f.evidence }}</dd><dt>Why it matters</dt><dd>{{ f.impact }}</dd>
-        <dt>Do this next</dt><dd class="do">{{ f.next_action }}</dd><dt>How sure</dt><dd>{{ f.uncertainty }}</dd></dl></article>{% endfor %}</div>
+      <article class="fcard"><h4>{{ f.finding|plain }}</h4><dl>
+        <dt>Evidence</dt><dd>{{ f.evidence|plain }}</dd><dt>Why it matters</dt><dd>{{ f.impact|plain }}</dd>
+        <dt>Do this next</dt><dd class="do">{{ f.next_action|plain }}</dd><dt>How sure</dt><dd>{{ f.uncertainty }}</dd></dl></article>{% endfor %}</div>
   </section>
   {% endif %}
 
@@ -39,50 +39,50 @@
   <section class="card signals" aria-labelledby="cash-title"><h2 id="cash-title" class="block-title">Period by period</h2>
     <div class="cash-months">{% for m in v.months %}
       <article class="cash-card tone-{{ m.tone }}">
-        <header><strong>{{ m.period }}</strong><span class="status-pill {{ 'is-ok' if m.status == 'balanced' else 'is-warn' }}">{{ m.status_text }}</span></header>
+        <header><strong>{{ m.period|plain }}</strong><span class="status-pill {{ 'is-ok' if m.status == 'balanced' else 'is-warn' }}">{{ m.status_text|plain }}</span></header>
         <div class="cash-bar" role="img" aria-label="Opening {{ m.opening }}, closing {{ m.closing }}"><span class="cash-fill" style="width: {{ m.bar }}%"></span></div>
-        <p class="rep-line">Opening <strong>{{ m.opening }}</strong> &rarr; closing <strong>{{ m.closing }}</strong></p>
-        <p class="rep-line quiet">Operating {{ m.operating }} &middot; investing {{ m.investing }} &middot; financing {{ m.financing }}{% if m.fx %} &middot; exchange rates {{ m.fx }}{% endif %}</p>
-        {% if m.line %}<p class="rep-flag"><span aria-hidden="true">!</span> {{ m.line }}</p>{% endif %}
+        <p class="rep-line">Opening <strong>{{ m.opening|plain }}</strong> &rarr; closing <strong>{{ m.closing|plain }}</strong></p>
+        <p class="rep-line quiet">Operating {{ m.operating|plain }} &middot; investing {{ m.investing|plain }} &middot; financing {{ m.financing|plain }}{% if m.fx %} &middot; exchange rates {{ m.fx }}{% endif %}</p>
+        {% if m.line %}<p class="rep-flag"><span aria-hidden="true">!</span> {{ m.line|plain }}</p>{% endif %}
       </article>{% endfor %}</div>
   </section>
   {% if analysis.flags %}
   <details class="issue-group" open><summary>Things to check in your file <span class="count">{{ analysis.flags|length }}</span></summary>
-    <ul>{% for f in analysis.flags %}<li><span class="dot" aria-hidden="true">!</span><span>{{ f.text }}</span></li>{% endfor %}</ul>
+    <ul>{% for f in analysis.flags %}<li><span class="dot" aria-hidden="true">!</span><span>{{ f.text|plain }}</span></li>{% endfor %}</ul>
   </details>
   {% endif %}
   {% elif saved.kind in ("stock", "receivables", "payables") %}
   {% for s in v.sections %}
   <section class="card signals" aria-labelledby="stock-{{ s.id }}-title">
-    <h2 id="stock-{{ s.id }}-title" class="block-title">{{ s.title }} <span class="count">{{ s.count }}</span></h2>
-    <p class="hint">{{ s.note }}</p>
-    <div class="fin-table check-scroll" role="region" aria-labelledby="stock-{{ s.id }}-title" tabindex="0"><table class="delta-table"><thead><tr>{% for h in s.headers %}<th scope="col"{% if loop.index > 2 and s.id not in ("left_out", "skipped", "same_sku", "identical", "no_date", "two_way", "unreadable") %} class="num"{% endif %}>{{ h }}</th>{% endfor %}</tr></thead><tbody>
-      {% for row in s.rows %}<tr>{% for cell in row %}{% if loop.first %}<th scope="row">{{ cell }}</th>{% else %}<td>{{ cell }}</td>{% endif %}{% endfor %}</tr>{% endfor %}
+    <h2 id="stock-{{ s.id }}-title" class="block-title">{{ s.title|plain }} <span class="count">{{ s.count|plain }}</span></h2>
+    <p class="hint">{{ s.note|plain }}</p>
+    <div class="fin-table check-scroll" role="region" aria-labelledby="stock-{{ s.id }}-title" tabindex="0"><table class="delta-table"><thead><tr>{% for h in s.headers %}<th scope="col"{% if loop.index > 2 and s.id not in ("left_out", "skipped", "same_sku", "identical", "no_date", "two_way", "unreadable") %} class="num"{% endif %}>{{ h|plain }}</th>{% endfor %}</tr></thead><tbody>
+      {% for row in s.rows %}<tr>{% for cell in row %}{% if loop.first %}<th scope="row">{{ cell|plain }}</th>{% else %}<td>{{ cell|plain }}</td>{% endif %}{% endfor %}</tr>{% endfor %}
     </tbody></table></div>
-    {% if s.more %}<p class="hint">and {{ s.more }} more not shown here. The count above is complete.</p>{% endif %}
+    {% if s.more %}<p class="hint">and {{ s.more|plain }} more not shown here. The count above is complete.</p>{% endif %}
   </section>
   {% endfor %}
   {% if analysis.flags %}
   <details class="issue-group" open><summary>Things to check in your file <span class="count">{{ analysis.flags|length }}</span></summary>
-    <ul>{% for f in analysis.flags %}<li><span class="dot" aria-hidden="true">!</span><span>{{ f.text }}</span></li>{% endfor %}</ul>
+    <ul>{% for f in analysis.flags %}<li><span class="dot" aria-hidden="true">!</span><span>{{ f.text|plain }}</span></li>{% endfor %}</ul>
   </details>
   {% endif %}
   {% elif saved.kind == "pipeline" %}
   <section class="card signals" aria-labelledby="funnel-title"><h2 id="funnel-title" class="block-title">Deals by stage</h2>
     <div class="funnel">{% for s in v.funnel %}
-      <div class="funnel-row"><span class="funnel-name">{{ s.stage }}</span>
+      <div class="funnel-row"><span class="funnel-name">{{ s.stage|plain }}</span>
         <span class="funnel-bar" role="img" aria-label="{{ s.count }} deals"><span class="funnel-fill grp-{{ s.group }}" style="width: {{ s.pct }}%"></span></span>
-        <span class="funnel-num">{{ s.count }} deal{{ "s" if s.count != 1 }}<span class="quiet"> &middot; {{ s.amount }}{% if s.unknown %} &middot; {{ s.unknown }} without amount{% endif %}</span></span></div>{% endfor %}</div>
+        <span class="funnel-num">{{ s.count|plain }} deal{{ "s" if s.count != 1 }}<span class="quiet"> &middot; {{ s.amount|plain }}{% if s.unknown %} &middot; {{ s.unknown|plain }} without amount{% endif %}</span></span></div>{% endfor %}</div>
     <p class="hint">Amounts are only those the file states. Deals with no amount are counted but never valued.</p>
   </section>
   <section class="card signals" aria-labelledby="owners-title"><h2 id="owners-title" class="block-title">By owner</h2>
     <div class="fin-table check-scroll" role="region" aria-labelledby="owners-title" tabindex="0"><table class="delta-table"><thead><tr><th scope="col">Owner</th><th scope="col" class="num">Deals</th><th scope="col" class="num">Open</th><th scope="col" class="num">Won</th><th scope="col" class="num">Lost</th><th scope="col" class="num">Open (stated)</th><th scope="col" class="num">Win rate</th></tr></thead><tbody>
-      {% for o in v.owners %}<tr><th scope="row">{{ o.owner }}</th><td class="num">{{ o.deals }}</td><td class="num">{{ o.open }}</td><td class="num">{{ o.won }}</td><td class="num">{{ o.lost }}</td><td class="num">{{ o.open_known }}</td><td class="num">{{ o.win_rate }}</td></tr>{% endfor %}
+      {% for o in v.owners %}<tr><th scope="row">{{ o.owner|plain }}</th><td class="num">{{ o.deals|plain }}</td><td class="num">{{ o.open|plain }}</td><td class="num">{{ o.won|plain }}</td><td class="num">{{ o.lost|plain }}</td><td class="num">{{ o.open_known|plain }}</td><td class="num">{{ o.win_rate|plain }}</td></tr>{% endfor %}
     </tbody></table></div>
   </section>
   {% if analysis.quality %}
   <details class="issue-group" open><summary>Data quality in your export <span class="count">{{ analysis.quality|length }}</span></summary>
-    <ul>{% for q in analysis.quality %}<li><span class="dot" aria-hidden="true">!</span><span>{{ q.label }}: <strong>{{ q.count }}</strong>
+    <ul>{% for q in analysis.quality %}<li><span class="dot" aria-hidden="true">!</span><span>{{ q.label|plain }}: <strong>{{ q.count|plain }}</strong>
       <details class="rows-more"><summary>show rows</summary><span class="quiet">rows {{ q.rows|join(", ") }}{% if q.count > q.rows|length %} and {{ q.count - q.rows|length }} more{% endif %}</span></details></span></li>{% endfor %}</ul>
   </details>
   {% endif %}
@@ -90,27 +90,27 @@
   <section class="card signals" aria-labelledby="reps-title"><h2 id="reps-title" class="block-title">Each rep against target</h2>
     <div class="reps">{% for r in v.reps %}
       <article class="rep-card tone-{{ r.tone }}">
-        <header><strong>{{ r.rep }}</strong><span class="quiet">{{ r.territory }}</span></header>
+        <header><strong>{{ r.rep|plain }}</strong><span class="quiet">{{ r.territory }}</span></header>
         <div class="rep-bar" role="img" aria-label="{{ r.rep }} is at {{ r.attainment_text }} of year-to-date target"><span class="rep-fill tone-{{ r.tone }}" style="width: {{ r.bar }}%"></span><i class="rep-mark" title="100% of target"></i></div>
-        <p class="rep-line"><strong>{{ r.attainment_text }}</strong> of year-to-date target &middot; {{ r.actual }} of {{ r.target }} a year</p>
-        <p class="rep-line quiet">Commission stated {{ r.comm_stated }} &middot; rate x actuals {{ r.comm_calc }}</p>
-        {% for f in r.flags %}<p class="rep-flag"><span aria-hidden="true">!</span> {{ f.text }}</p>{% endfor %}
+        <p class="rep-line"><strong>{{ r.attainment_text|plain }}</strong> of year-to-date target &middot; {{ r.actual|plain }} of {{ r.target|plain }} a year</p>
+        <p class="rep-line quiet">Commission stated {{ r.comm_stated|plain }} &middot; rate x actuals {{ r.comm_calc|plain }}</p>
+        {% for f in r.flags %}<p class="rep-flag"><span aria-hidden="true">!</span> {{ f.text|plain }}</p>{% endfor %}
       </article>{% endfor %}</div>
   </section>
   <section class="card signals" aria-labelledby="team-title"><h2 id="team-title" class="block-title">The sheet's team total row, checked</h2>
     <div class="fin-table check-scroll" role="region" aria-labelledby="team-title" tabindex="0"><table class="delta-table"><thead><tr><th scope="col">Figure</th><th scope="col" class="num">Stated on the sheet</th><th scope="col" class="num">Adding the reps</th><th scope="col">Result</th></tr></thead><tbody>
-      {% for t in v.team %}<tr><th scope="row">{{ t.label }}</th><td class="num">{{ t.stated }}</td><td class="num">{{ t.calculated }}</td><td>{% if t.ok %}<span class="delta up">&#10003; matches</span>{% else %}<span class="delta down">! differs</span>{% endif %}</td></tr>{% endfor %}
+      {% for t in v.team %}<tr><th scope="row">{{ t.label|plain }}</th><td class="num">{{ t.stated|plain }}</td><td class="num">{{ t.calculated|plain }}</td><td>{% if t.ok %}<span class="delta up">&#10003; matches</span>{% else %}<span class="delta down">! differs</span>{% endif %}</td></tr>{% endfor %}
     </tbody></table></div>
   </section>
   {% if analysis.tiers %}
   <details class="issue-group"><summary>Accelerator table as read <span class="count is-ok">{{ analysis.tiers|length }}</span></summary>
-    <ul>{% for t in analysis.tiers %}<li><span class="dot is-ok" aria-hidden="true">&ndash;</span><span>{{ t.name }}: from {{ (t.from|float * 100)|round(0)|int }}% attainment, rate {% if t.rate %}{{ (t.rate|float * 100)|round(1) }}%{% else %}not stated{% endif %}{% if t.pending %} (marked pending approval, not applied){% endif %}</span></li>{% endfor %}</ul>
+    <ul>{% for t in analysis.tiers %}<li><span class="dot is-ok" aria-hidden="true">&ndash;</span><span>{{ t.name|plain }}: from {{ (t.from|float * 100)|round(0)|int }}% attainment, rate {% if t.rate %}{{ (t.rate|float * 100)|round(1) }}%{% else %}not stated{% endif %}{% if t.pending %} (marked pending approval, not applied){% endif %}</span></li>{% endfor %}</ul>
   </details>
   {% endif %}
   {% endif %}
 
   {% if analysis.notes %}<details class="issue-group"><summary>What Solwise had to interpret <span class="count">{{ analysis.notes|length }}</span></summary>
-    <ul>{% for n in analysis.notes %}<li><span class="dot" aria-hidden="true">i</span><span>{{ n }}</span></li>{% endfor %}</ul></details>{% endif %}
+    <ul>{% for n in analysis.notes %}<li><span class="dot" aria-hidden="true">i</span><span>{{ n|plain }}</span></li>{% endfor %}</ul></details>{% endif %}
   {% if analysis.unread %}<p class="hint">Columns not read: {{ analysis.unread|join(", ") }}.</p>{% endif %}
 
   <section class="card signals">

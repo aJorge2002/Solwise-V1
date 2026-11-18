@@ -43,7 +43,7 @@
 .wm-center-wrap { position: relative; z-index: 1; display: grid; place-items: center; }
 .wm-center { display: grid; gap: 6px; justify-items: center; text-align: center; width: 100%; padding: 26px 20px 22px; border-radius: 28px;
   background: var(--surface); border: 2px solid var(--primary); box-shadow: 0 0 0 8px color-mix(in srgb, var(--primary) 10%, transparent), var(--shadow-pop); }
-.wm-center-kicker { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--primary); }
+.wm-center-kicker { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--primary-text, var(--primary)); }
 .wm-center-title { margin: 0; font-size: 22px; font-weight: 760; letter-spacing: -0.02em; color: var(--text-strong); line-height: 1.2; overflow-wrap: anywhere; }
 .wm-center-line { margin: 0; font-size: 13.5px; color: var(--text-muted); line-height: 1.45; }
 .wm-center-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; }
@@ -64,8 +64,8 @@
 .wm-node:hover { background: color-mix(in srgb, var(--c) 8%, transparent); }
 .wm-node-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .wm-node-label { font-size: 14px; font-weight: 560; color: var(--text-strong); line-height: 1.35; overflow-wrap: anywhere; }
-.wm-node-value { flex: 0 1 auto; max-width: 55%; font-size: 14px; font-weight: 720; color: var(--c); font-variant-numeric: tabular-nums; text-align: right; }
-.wm-node.is-down .wm-node-value, .wm-node.is-down .wm-pill { color: var(--down); }
+.wm-node-value { flex: 0 1 auto; max-width: 55%; font-size: 14px; font-weight: 720; color: var(--text-strong); font-variant-numeric: tabular-nums; text-align: right; }
+.wm-node.is-down .wm-node-value, .wm-node.is-down .wm-pill { color: var(--down); }   /* 2026-11-17: colour only where something goes the wrong way */
 .wm-node-sub { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .wm-node-meaning { font-size: 12.5px; color: var(--text-muted); line-height: 1.4; }
 .wm-pill { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--c); }

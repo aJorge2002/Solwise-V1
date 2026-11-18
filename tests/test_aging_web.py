@@ -25,7 +25,7 @@ def test_a_receivables_summary_saves_with_no_question_and_shows_the_hand_checked
     assert response.status_code == 302 and "/financials/documents/" in response.headers["Location"], response.headers.get("Location")
     page = text(client.get(response.headers["Location"]))
     for expected in ("Receivables aging", "Customers owe you", "USD 3,150.00", "Past due", "USD 1,550.00", "Over 90 days past due",
-                     "USD 1,000.00", "Credits shown apart", "USD -50.00", "Acme Corp", "2026-09-30"):
+                     "USD 1,000.00", "Credits shown apart", "USD -50.00", "Acme Corp", "30 Sep 2026"):
         assert expected in page, expected
     reports = DocumentStore().list_reports("id-alice@test.co")
     assert [r["kind"] for r in reports] == ["receivables"]

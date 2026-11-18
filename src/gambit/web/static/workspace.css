@@ -9,7 +9,7 @@
 .wk-tabs, .wk-subtabs, .wk-filters { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
 .wk-tabs a, .wk-subtabs a, .wk-filters a { padding: 6px 14px; border-radius: 7px; font-size: 14px; font-weight: 550; color: var(--text-muted); text-decoration: none; white-space: nowrap; }
 .wk-tabs a:hover, .wk-subtabs a:hover, .wk-filters a:hover { color: var(--text-strong); background: var(--surface-2); }
-.wk-tabs a[aria-current="page"], .wk-subtabs a[aria-current="page"], .wk-filters a[aria-current="page"] { background: var(--accent-soft); color: var(--primary); }
+.wk-tabs a[aria-current="page"], .wk-subtabs a[aria-current="page"], .wk-filters a[aria-current="page"] { background: var(--accent-soft); color: var(--primary-text, var(--primary)); }
 .wk-filters a { padding: 4px 10px; font-size: 13px; }
 .count { display: inline-block; min-width: 18px; margin-left: 4px; font-size: 12px; color: var(--text-subtle); }
 .wk-notice { margin: 0 0 var(--sp-4); padding: var(--sp-3) var(--sp-4); border-radius: var(--r); background: var(--accent-soft); color: var(--text); font-size: 14px; }
@@ -31,7 +31,7 @@
 .wk-conv-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; overflow-x: hidden; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1px; }
 .wk-conv-list a { display: block; padding: 8px 10px; border-radius: 7px; font-size: 14px; color: var(--text); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wk-conv-list a:hover { background: var(--surface-hover); }
-.wk-conv-list a[aria-current="page"] { background: var(--surface); color: var(--primary); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+.wk-conv-list a[aria-current="page"] { background: var(--surface); color: var(--primary-text, var(--primary)); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
 .wk-empty-list { padding: 8px 10px; font-size: 13px; color: var(--text-muted); }
 .wk-convs-foot { margin: 0; padding: 0 var(--sp-2); font-size: 13px; color: var(--text-muted); }
 
@@ -60,7 +60,7 @@
 .wk-kind { margin: 0 0 2px; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
 .wk-block:not(.k-answer) { padding-left: var(--sp-3); border-left: 2px solid var(--border); }
 .wk-block.k-fact, .wk-block.k-calculation { border-left-color: var(--primary); }
-.wk-block.k-fact .wk-kind, .wk-block.k-calculation .wk-kind { color: var(--primary); }
+.wk-block.k-fact .wk-kind, .wk-block.k-calculation .wk-kind { color: var(--primary-text, var(--primary)); }
 .wk-block.k-assumption, .wk-block.k-caution { border-left-color: var(--att-line); }
 .wk-block.k-question { border-left-color: var(--ok); }
 .wk-removed { margin: 0; font-size: 13px; color: var(--text-muted); }
@@ -77,7 +77,7 @@
 .wk-saved .icon { width: 16px; height: 16px; }
 
 .wk-prop { display: grid; gap: 6px; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--card-shadow); }
-.wk-prop-kind { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--primary); }
+.wk-prop-kind { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--primary-text, var(--primary)); }
 .wk-prop-title { margin: 0; font-weight: 620; color: var(--text-strong); }
 .wk-prop-text { margin: 0; font-size: 14px; color: var(--text); }
 .wk-prop-steps { margin: 2px 0 0; padding-left: 20px; font-size: 14px; display: grid; gap: 2px; }
@@ -297,7 +297,7 @@
 .wk-task { align-items: start; }
 .wk-task > .wk-task-check, .wk-task > .wk-task-tools { margin-top: 2px; }
 .wk-steps { margin-top: 6px; }
-.wk-steps > summary { display: inline-flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--primary); border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
+.wk-steps > summary { display: inline-flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--primary-text, var(--primary)); border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
 .wk-steps > summary::-webkit-details-marker { display: none; }
 .wk-steps > summary::after { content: "▸"; font-size: 10px; transition: transform .15s; }
 .wk-steps[open] > summary::after { transform: rotate(90deg); }
@@ -324,11 +324,11 @@ body.app .wk-step-add input[type="text"] { flex: 1; min-height: 32px; padding: 4
    the welcome screen, starters as cards; the conversation gets the height */
 .wk-start { padding: var(--sp-4) 0; }
 .wk-unavailable > span { flex: 1; min-width: 0; }
-.wk-start-mark { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--primary); margin-bottom: var(--sp-3); }
+.wk-start-mark { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--primary-text, var(--primary)); margin-bottom: var(--sp-3); }
 .wk-start-mark .icon { width: 20px; height: 20px; }
 .wk-starter { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; transition: transform .12s, box-shadow .12s, border-color .12s; }
 .wk-starter:hover { transform: translateY(-1px); box-shadow: var(--card-shadow); }
-.wk-starter-icon { flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); color: var(--primary); }
+.wk-starter-icon { flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); color: var(--primary-text, var(--primary)); }
 .wk-starter-icon .icon { width: 16px; height: 16px; }
 .wk-starter-text { display: grid; gap: 2px; }
 .wk-starter-text strong { font-weight: 600; font-size: 14px; color: var(--text-strong); }

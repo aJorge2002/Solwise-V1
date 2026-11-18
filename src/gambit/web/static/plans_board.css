@@ -2,7 +2,7 @@
    (Weighing up, Doing, Done) of plan cards with a coloured top like the map's branches, and the map's findings and ideas
    below. plans_board.js adds drag between columns and ticking in place; without it every control is a form. Prefix pl-. */
 
-.pl { --pl-draft: var(--hyp); --pl-active: var(--primary); --pl-completed: var(--fact); display: grid; gap: var(--sp-5); }
+.pl { --pl-draft: var(--hyp); --pl-active: var(--primary-text, var(--primary)); --pl-completed: var(--fact); display: grid; gap: var(--sp-5); }
 .pl .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .pl > .wk-sec-head { margin-bottom: 0; }
 .pl-next-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: var(--sp-3); }
@@ -53,7 +53,7 @@
 .pl-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .pl-card-head h4 { margin: 0; font-size: 15.5px !important; line-height: 1.3; }
 .pl-card-head h4 a { color: var(--text-strong); text-decoration: none; }
-.pl-card-head h4 a:hover { color: var(--primary); text-decoration: underline; }
+.pl-card-head h4 a:hover { color: var(--primary-text, var(--primary)); text-decoration: underline; }
 .pl-nums { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 14px; margin: 0; }
 .pl-nums > div:first-child { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; }
 .pl-nums dt { font-size: 11.5px; color: var(--text-muted); }
@@ -84,13 +84,13 @@ body.app .pl-move select { min-height: 30px; padding: 2px 6px; font-size: 12.5px
 .pl-spark-ideas { --c: #A16207; }
 .pl-spark-kind { font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; color: var(--c); }
 .pl-spark-text { font-size: 13.5px; line-height: 1.4; }
-.pl-spark-go { font-size: 13px; font-weight: 650; color: var(--primary); }
+.pl-spark-go { font-size: 13px; font-weight: 650; color: var(--primary-text, var(--primary)); }
 
 @media (max-width: 1000px) { .pl-board { grid-template-columns: minmax(0, 1fr); } .pl-col { min-height: 0; } }
 @media (max-width: 640px) { .pl-next { padding: var(--sp-3); } }
 .pl-make { margin: 0; }
 .pl-make-btn { display: flex; gap: 10px; align-items: center; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px dashed color-mix(in srgb, var(--primary) 55%, transparent);
-  background: var(--accent-soft); color: var(--primary); font: inherit; text-align: left; cursor: pointer; }
+  background: var(--accent-soft); color: var(--primary-text, var(--primary)); font: inherit; text-align: left; cursor: pointer; }
 .pl-make-btn:hover { border-style: solid; }
 .pl-make-btn > span { display: grid; gap: 1px; }
 .pl-make-btn strong { font-size: 13.5px; }
@@ -107,11 +107,11 @@ body.app .pl-move select { min-height: 30px; padding: 2px 6px; font-size: 12.5px
 .pl-flow li.is-done .pl-flow-dot { background: var(--fact); border-color: var(--fact); }
 .pl-flow li.is-done .pl-flow-label { color: var(--text-muted); }
 .pl-flow li.is-current .pl-flow-dot { border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 4px var(--accent-soft); }
-.pl-flow li.is-current .pl-flow-label { color: var(--primary); font-weight: 700; }
+.pl-flow li.is-current .pl-flow-label { color: var(--primary-text, var(--primary)); font-weight: 700; }
 .pl-card-next { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
 .pl-card-next form { margin: 0; }
 .pl-card-next > div { display: grid; gap: 1px; min-width: 0; }
-.pl-card-next-kicker { font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; color: var(--primary); margin: 0 !important; }
+.pl-card-next-kicker { font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; color: var(--primary-text, var(--primary)); margin: 0 !important; }
 .pl-card-next-text { font-size: 13.5px; color: var(--text-strong); overflow-wrap: anywhere; }
 .pl-card-next.is-overdue { background: var(--danger-soft); }
 .pl-card-next.is-overdue .pl-card-next-kicker { color: var(--danger-ink); }

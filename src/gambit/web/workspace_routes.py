@@ -26,6 +26,7 @@ from gambit.insights.owner_overview import pl_period_text
 from gambit.insights.patterns import notable_patterns
 from gambit.insights.sales_overview import build_overview
 from gambit.research import groq
+from gambit.web import owner_text
 from gambit.web.areas_page import load_owner_data
 from gambit.web.chat_limits import ChatRateLimit
 from gambit.web.owner_refs import saved_owner_refs
@@ -315,7 +316,7 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
             report = books().get_report(owner, report_id)   # this owner's only; anything else is ignored
             pattern = next((p for p in notable_patterns(report) if p.id == finding), None) if report else None
             if pattern is not None:
-                prefill = f"Help me turn this finding into an action plan: {chat.owner_words(report, pattern.text)}"
+                prefill = f"Help me turn this finding into an action plan: {owner_text.plain(chat.owner_words(report, pattern.text))}"
         task_arg = str(request.args.get("task", ""))[:40]
         if task_arg and _ID.fullmatch(task_arg):
             task = store().task(owner, task_arg)   # this owner's only

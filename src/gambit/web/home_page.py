@@ -56,7 +56,7 @@ def _title(label: str | None, kind: str, when: str) -> str:
     if text.casefold() == "standard sales":   # a layout's internal name, not something the owner wrote
         text = "Sales export"
     if text in GENERIC_LABELS:
-        return f"{KIND_NAMES.get(kind, kind)} · saved {date_text(when)}"
+        return KIND_NAMES.get(kind, kind)   # 2026-11-17: the "Uploaded" line and the period column already tell rows apart
     return text[:1].upper() + text[1:]
 
 
