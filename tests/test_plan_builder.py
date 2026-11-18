@@ -511,7 +511,7 @@ def test_kit_milestones_come_broken_down_and_their_tasks_carry_the_steps(env, al
 
 def test_the_workspace_opens_on_a_map_of_the_business(env, alice):
     empty = text(alice.get("/work"))
-    assert 'aria-current="page">Map<' in empty and "Add your reports" in empty and "Add your profit and loss" in empty
+    assert 'aria-current="page">Map of your business<' in empty and "Add your reports" in empty and "Add your profit and loss" in empty
     env.upload(alice, DECLINING, label="Harbor Bakery")
     pid = create(env, alice, "cut")
     alice.post(f"/work/plans/{pid}/build/tasks", data={"csrf": env.csrf(alice)})

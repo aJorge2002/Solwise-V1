@@ -169,7 +169,7 @@ def sidebar_labels(html):
 def test_the_sidebar_offers_only_the_one_flow_when_signed_in(tmp_path):
     member = AuthEnv(tmp_path).signed_in("member@test.co")
     labels = sidebar_labels(member.get("/workspace").get_data(as_text=True))
-    assert labels == ["Overview", "Reports", "Assistant", "Help", "Account"]   # 2026-10-24: three places, Help and Account secondary
+    assert labels == ["Overview", "Explore", "Reports", "Assistant", "Plans", "Tasks", "Calendar", "Help", "Account"]   # 2026-11-17: broad and shallow
 
 
 

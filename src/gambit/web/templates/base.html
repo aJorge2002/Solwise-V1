@@ -14,7 +14,7 @@
   {# Switching mode on a page tied to one record goes to that flow's start: live and demo hold different records. #}
   {% set endpoint = request.endpoint or '' %}
   {% set switch_path = request.path %}
-  {# 2026-10-20 redesign, 2026-10-24 simplified: three places (Overview, Reports, Assistant); help and account stay secondary. #}
+  {# 2026-10-20 redesign; 2026-11-17 broad and shallow: Overview, Explore, Reports, then Assistant, Plans, Tasks, Calendar. #}
   {% set can_add = auth_on and nav_user %}
 
 {% include "_icons.html" %}
@@ -34,10 +34,25 @@
 
       <nav class="nav" aria-label="Main">
         {% if auth_on %}
-        {# 2026-10-24: three places; adding reports is each page's own primary action (Overview, Reports), not a second copy here #}
-        <a href="{{ url_for('workspace') }}"{% if page in ('workspace', 'dashboard', 'areas', 'pricing', 'retention') %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Overview</span></a>
+        {# 2026-11-17 (design principles: broad and shallow, three-click rule): every main task is one click from any page,
+           grouped by what the owner is doing. Was three places with Explore, Plans, Tasks and Calendar two or three clicks deep. #}
+        {# which item is current, from the route (a page's own {% set section %} sits inside its content block, out of reach here) #}
+        {% set ep = request.endpoint or '' %}
+        {% if ep == 'work_plans' and request.args.get('tab') == 'tasks' or ep.startswith('work_task') %}{% set nav_here = 'tasks' %}
+        {% elif ep.startswith(('work_plan', 'work_build', 'work_compare', 'work_idea')) %}{% set nav_here = 'plans' %}
+        {% elif ep.startswith(('work_calendar', 'work_event', 'work_connect', 'work_disconnect')) %}{% set nav_here = 'calendar' %}
+        {% elif ep.startswith('work_') %}{% set nav_here = 'assistant' %}
+        {% else %}{% set nav_here = '' %}{% endif %}
+        <a href="{{ url_for('workspace') }}"{% if page == 'workspace' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Overview</span></a>
+        <a href="{{ url_for('dashboard') }}"{% if page in ('dashboard', 'areas', 'pricing', 'retention') %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-explore"/></svg><span class="nav-label">Explore</span></a>
         <a href="{{ url_for('financials') }}"{% if page == 'financials' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-data"/></svg><span class="nav-label">Reports</span></a>
-        {% if nav_user %}<a href="{{ url_for('work_chat') }}"{% if page == 'work' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-chat"/></svg><span class="nav-label">Assistant</span></a>{% endif %}
+        {% if nav_user %}
+        <p class="nav-group" aria-hidden="true">Plan and act</p>
+        <a href="{{ url_for('work_chat') }}"{% if nav_here == 'assistant' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-chat"/></svg><span class="nav-label">Assistant</span></a>
+        <a href="{{ url_for('work_plans') }}"{% if nav_here == 'plans' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-compass"/></svg><span class="nav-label">Plans</span></a>
+        <a href="{{ url_for('work_plans', tab='tasks') }}"{% if nav_here == 'tasks' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-tasks"/></svg><span class="nav-label">Tasks</span></a>
+        <a href="{{ url_for('work_calendar') }}"{% if nav_here == 'calendar' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-calendar"/></svg><span class="nav-label">Calendar</span></a>
+        {% endif %}
         {% else %}
         <a href="{{ mode_url('workspace') }}"{% if page == 'workspace' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Home</span></a>
         {% endif %}

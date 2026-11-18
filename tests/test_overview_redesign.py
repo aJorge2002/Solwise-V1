@@ -69,7 +69,7 @@ def test_the_add_reports_dialog_is_on_every_signed_in_page_except_the_first_visi
 def test_the_navigation_is_overview_and_reports_with_one_add_action(env, alice):
     nav = text(alice.get("/financials")).split('aria-label="Main"', 1)[1].split("</nav>", 1)[0]
     labels = re.findall(r'<span class="nav-label">([^<]+)</span>', nav)
-    assert labels == ["Overview", "Reports", "Assistant"]   # 2026-10-24: three places; adding reports is each page's own action
+    assert labels == ["Overview", "Explore", "Reports", "Assistant", "Plans", "Tasks", "Calendar"]   # 2026-11-17: broad and shallow, every main task one click away
 
 
 # ---------------------------------------------------------------- upload, just added, partial failure

@@ -1,14 +1,16 @@
-{# 2026-10-20: the Workspace's own header. 2026-10-24: named Assistant, Chat first; the Map is a secondary view, last. Ideas
-   live inside Chat and Plans. #}
+{# 2026-10-20: the Workspace's own header. 2026-10-24: named Assistant, Chat first; the Map is a secondary view, last.
+   2026-11-17 (broad and shallow): Plans, Tasks and Calendar are in the sidebar now, so the heading names the page you are
+   on and only the Assistant keeps tabs (Chat and Map), which the sidebar does not repeat. #}
+{% set head_title = {'plans': {'tasks': 'Tasks', 'ideas': 'Ideas'}.get(tab if tab is defined else '', 'Plans'), 'calendar': 'Calendar'}.get(section, 'Assistant') %}
 <header class="wk-head">
   <div class="wk-head-title">
-    <h1>Assistant</h1>
+    <h1>{{ head_title }}</h1>
+    {% if section in ('chat', 'map') %}
     <nav class="wk-tabs" aria-label="Assistant">
       <a href="{{ url_for('work_chat') }}"{% if section == 'chat' %} aria-current="page"{% endif %}>Chat</a>
-      <a href="{{ url_for('work_plans') }}"{% if section == 'plans' %} aria-current="page"{% endif %}>Plans</a>
-      <a href="{{ url_for('work_calendar') }}"{% if section == 'calendar' %} aria-current="page"{% endif %}>Calendar</a>
-      <a href="{{ url_for('work_home') }}"{% if section == 'map' %} aria-current="page"{% endif %}>Map</a>
+      <a href="{{ url_for('work_home') }}"{% if section == 'map' %} aria-current="page"{% endif %}>Map of your business</a>
     </nav>
+    {% endif %}
   </div>
 </header>
 {% if notice %}<div class="wk-notice" role="status">{{ notice }}</div>{% endif %}
