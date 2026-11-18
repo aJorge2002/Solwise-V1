@@ -145,7 +145,7 @@ def test_answering_units_then_analysing_saves_the_report_and_deletes_the_held_fi
     assert len(held_store(env)) == 0
     assert alice.get(path).status_code == 404
     report = text(alice.get(done.headers["Location"]))
-    assert "Add a newer report" in report
+    assert "Add reports" in report
 
 
 def test_units_given_with_the_upload_are_kept(env, alice):

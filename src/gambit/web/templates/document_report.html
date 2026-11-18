@@ -12,6 +12,8 @@
     <p class="lead">{{ scope }}</p>
     <p class="hint">Saved {{ saved.created_at[:10] }}{% if analysis.as_of %} &middot; analysed as of {{ analysis.as_of }}{% endif %}</p>
     {% if checks %}<p><span class="status-pill {{ 'is-ok' if 'and by AI' in checks else 'is-warn' }}">{{ checks }}</span></p>{% endif %}
+    {# 2026-11-17: the same action row as every report; Delete stays at the top too (2026-10-19) #}
+    <p class="report-actions"><a class="btn btn-secondary" href="{{ url_for('workspace') }}#add-reports" data-dialog-open="add-reports">Add reports</a></p>
     <form class="report-delete" method="post" action="{{ url_for('financial_document_delete', doc_id=saved.doc_id) }}" data-confirm="Delete this report? Its figures, findings and saved answers are removed for good. This cannot be undone.">
       <input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-link btn-danger-link btn-small" type="submit">Delete report</button></form>
   </div>

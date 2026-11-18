@@ -47,6 +47,7 @@ from gambit.books_import.grid import GridError, read_grid
 from gambit.books_store.repository import BooksStoreError, DeletionScope
 from gambit.insights import chat, interpret
 from gambit.insights.ledger import AiLedger, Limits, Pricing
+from gambit.insights.overview_findings import latest_first, owner_period_words, plain_text
 from gambit.insights.patterns import notable_patterns, report_currency
 from gambit.insights.sales_overview import build_overview
 from gambit.insights.viewmodel import build_dashboard
@@ -532,8 +533,27 @@ def register_financial_routes(
         saved = interpret.saved_interpretation(ledger(), user.id, report_id, report, patterns)
         usage = ledger().usage_for(user.id)
         refs = saved_owner_refs(report, books().line_sources(user.id, report_id))  # V1 2A: the owner's own cells
+        d = build_dashboard(report, latest_first(report, patterns), saved, refs)   # 2026-11-17: the Overview's order
+        words = owner_period_words(report)   # "March 2025", never "2025-03-01 to 2025-03-31"
+        for f in d["findings"]:
+            f["text"], f["next_action"], f["uncertainty"] = (plain_text(str(f[k]), words) for k in ("text", "next_action", "uncertainty"))
+            f["impact"] = {**f["impact"], "text": plain_text(str(f["impact"]["text"]), words)}
+            f["calculations"] = [{**c, "period": words.get(c["period"], c["period"])} for c in f["calculations"]]
+        chart = d.get("period_chart")
+        if chart:   # axis "Jan", "Feb" (with the year when the chart spans more than one), table rows "January 2025"
+            named = [words.get(grp["label"], grp["label"]).split() for grp in chart["groups"]]
+            years = {w[-1] for w in named if len(w) == 2}
+            for grp, w in zip(chart["groups"], named):
+                if len(w) == 2 and w[-1].isdigit():
+                    grp["short"] = w[0][:3] + (f" {w[1][2:]}" if len(years) > 1 else "")
+                elif len(w) == 1 and w[0].isdigit():   # a year
+                    grp["short"] = w[0]
+                for b in grp["bars"]:
+                    b["period"] = " ".join(w)
+            for row in chart["table"]["rows"]:
+                row[0] = words.get(row[0], row[0])
         html = render_template(
-            "financial_report.html", page="financials", report_id=report_id, d=build_dashboard(report, patterns, saved, refs),
+            "financial_report.html", page="financials", report_id=report_id, d=d,
             business=business_for_report(report_id),
             notice=notice or notice_for(report_id), credits_used=usage.credits_used, credits_limit=limits.user_credits,
             ai_available=bool(groq.api_key_from(environ())), chat=chat_view(report_id, report, patterns, chat_state or {}),

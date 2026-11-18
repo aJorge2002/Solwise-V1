@@ -268,3 +268,9 @@
 .fin-chat-analysis td.num { white-space: nowrap; }
 .fin-chat-status { font-weight: 600; }
 .fin-chat-status-incomplete, .fin-chat-status-does_not_reconcile { color: var(--warn-text, #8a4b00); }
+
+/* 2026-11-17 design pass: the rest of a report's findings, one click away */
+.fin-more { margin-top: var(--sp-3, 12px); }
+.fin-more > summary { cursor: pointer; display: inline-block; padding: 8px 0; font-weight: 650; color: var(--primary); }
+.fin-more > summary:hover { text-decoration: underline; }
+.fin-more[open] > summary { margin-bottom: var(--sp-3, 12px); }

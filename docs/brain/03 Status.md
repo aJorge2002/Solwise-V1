@@ -1,5 +1,8 @@
 # Status (update on "wrap up")
 
+> **LATEST (2026-11-17, V4): post-login design pass (course Topic 8: control and consistency patterns), not committed.** One ranking everywhere (`overview_findings.latest_first`: latest period, then severity, then recency) on the P&L report and the Assistant map. P&L report: top 3 findings open, the rest under "Show N more findings", engine workings under "Every calculation behind these figures" (page ~45,500px -> ~12,000px); months instead of "2025-03-01 to 2025-03-31" in findings and chart; findings before charts, AI box after. Same "Add reports" label everywhere; sales/balance/stock pages get the report action row (Delete kept at the top per 2026-10-19); "<- Overview" replaces "<- Home"; map stacks below 1180px (squeezed beside the sidebar).
+> Browser-checked at 1024 with fake sign-in and synthetic files; tests updated for the new labels. Not checked: phone width, dark mode, live. Next: owner reviews, then commit and release.
+
 > **COPY (2026-11-17): this folder is Solwise V4**, a full copy of `C:\Users\ajorg\Solwise V3` at `c64f0d0` (branch `feat/sol-everywhere-dashboard`, with the uncommitted `docs/outreach/` and all three worktrees, repaired to point here). Dated entries below that name `Solwise V3` or `V2` record work done in those folders. V4 shares V3's GitHub remotes and its `%LOCALAPPDATA%\Gambit` databases.
 
 > **Earlier copy (2026-10-19): Solwise V3**, a full copy of `C:\Users\ajorg\Solwise V2` at `edabc7e` (branch `feat/sol-everywhere-dashboard`, with its uncommitted notes and both worktrees). Dated entries below that name `Solwise V2` record work done in that folder. V3 shares V2's GitHub remotes and its `%LOCALAPPDATA%\Gambit` databases.

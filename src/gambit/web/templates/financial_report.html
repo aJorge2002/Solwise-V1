@@ -11,6 +11,36 @@
 </form>
 {% endmacro %}
 
+{% macro finding_card(f) %}
+      <li class="card fin-finding">
+        <div class="fin-finding-head">
+          <span class="tag {{ 'tag-ai' if f.kind in ('pattern', 'HYPOTHESIS') else 'tag-page' }}">{{ f.class_label }}</span>
+          {% if f.severity %}<span class="tag fin-sev-{{ f.severity }}">{{ f.severity|capitalize }} priority</span>{% endif %}
+        </div>
+        <dl class="fin-parts">
+          <dt>Finding</dt><dd><p class="fin-finding-text">{{ f.text }}</p></dd>
+          <dt>Evidence</dt><dd>
+          {% if f.calculations or f.evidence %}
+          <details class="fin-evidence">
+            <summary>Evidence and calculation</summary>
+            {% if f.calculations %}
+            <table><caption class="quiet">Calculations</caption><thead><tr><th scope="col">Figure</th><th scope="col">Period</th><th scope="col">Value</th><th scope="col">Formula</th></tr></thead>
+              <tbody>{% for c in f.calculations %}<tr><th scope="row">{{ gl.term(c.label) }}{% if c.subject %} &middot; {{ c.subject }}{% endif %}</th><td>{{ c.period }}</td><td class="num">{{ c.value }}</td><td>{{ c.formula }}</td></tr>{% endfor %}</tbody></table>
+            {% endif %}
+            {% if f.evidence %}
+            <table><caption class="quiet">Rows in your file</caption><thead><tr><th scope="col">In your file</th><th scope="col">Account</th><th scope="col">Category</th><th scope="col">Amount</th></tr></thead>
+              <tbody>{% for e in f.evidence %}<tr><th scope="row">{{ e.source_ref }}</th><td>{{ e.account }}</td><td>{{ e.category }}</td><td class="num">{{ e.amount }}</td></tr>{% endfor %}</tbody></table>
+            {% endif %}
+          </details>
+          {% else %}<p class="quiet fin-note">{{ f.evidence_note }}</p>{% endif %}
+          </dd>
+          <dt>Business impact</dt><dd><p class="fin-part">{{ f.impact.text }}</p></dd>
+          <dt>Next action</dt><dd><p class="fin-part">{{ f.next_action }}</p></dd>
+          <dt>Uncertainty and limits</dt><dd><p class="quiet fin-note">{{ f.uncertainty }}</p></dd>
+        </dl>
+      </li>
+{% endmacro %}
+
 {% block content %}
 <section class="page-head report-head">
   <div class="wrap">
@@ -21,7 +51,7 @@
     <p class="report-actions" id="report-actions">
       <a class="btn" href="#chat" data-dialog-open="ask-dialog">Ask about this report</a>
       <a class="btn btn-secondary" href="{{ url_for('dashboard', report=report_id) }}">Explore this report</a>
-      <a class="btn btn-secondary" href="{{ url_for('workspace') }}#add-reports" data-dialog-open="add-reports">Add a newer report</a>
+      <a class="btn btn-secondary" href="{{ url_for('workspace') }}#add-reports" data-dialog-open="add-reports">Add reports</a>
       <form class="report-delete" method="post" action="{{ url_for('financial_delete', report_id=report_id) }}" data-confirm="Delete this report? Its figures, findings and saved answers are removed for good. This cannot be undone.">
         <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="scope" value="all">
         <button class="btn btn-link btn-danger-link" type="submit">Delete report</button></form>
@@ -77,6 +107,29 @@
     </table></div></div>
   </section>
   {% endif %}
+
+  {# 2026-11-17 (design pass): the three findings that matter most for the latest period open; the rest one click away. #}
+  {% set main = d.findings|rejectattr('kind', 'in', ['CALCULATION', 'VERIFIED_FACT'])|list %}
+  {% set workings = d.findings|selectattr('kind', 'in', ['CALCULATION', 'VERIFIED_FACT'])|list %}
+  <section aria-labelledby="fin-findings-title">
+    <h2 id="fin-findings-title" class="block-title">Key findings</h2>
+    {% if main %}
+    <p class="quiet">{% if main|length > 3 %}The 3 most relevant to {{ d.latest_period or 'the latest period' }}. The rest are just below.{% else %}Most relevant to {{ d.latest_period or 'the latest period' }} first.{% endif %}</p>
+    <ol class="fin-findings">{% for f in main[:3] %}{{ finding_card(f) }}{% endfor %}</ol>
+    {% if main|length > 3 %}
+    <details class="fin-more">
+      <summary>Show {{ main|length - 3 }} more finding{{ '' if main|length == 4 else 's' }}</summary>
+      <ol class="fin-findings" start="4">{% for f in main[3:] %}{{ finding_card(f) }}{% endfor %}</ol>
+    </details>
+    {% endif %}
+    {% else %}<p class="quiet">Nothing stands out in this report. The calculations are below.</p>{% endif %}
+    {% if workings %}
+    <details class="fin-more">
+      <summary>Every calculation behind these figures ({{ workings|length }})</summary>
+      <ol class="fin-findings">{% for f in workings %}{{ finding_card(f) }}{% endfor %}</ol>
+    </details>
+    {% endif %}
+  </section>
 
   {% if d.period_chart %}
   <section class="fin-grid" aria-label="Charts">
@@ -145,40 +198,7 @@
     <p class="quiet">AI explanations used: {{ credits_used }} of {{ credits_limit }}.</p>
   </section>
 
-  <section aria-labelledby="fin-findings-title">
-    <h2 id="fin-findings-title" class="block-title">Key findings</h2>
-    <ol class="fin-findings">
-      {% for f in d.findings %}
-      <li class="card fin-finding">
-        <div class="fin-finding-head">
-          <span class="tag {{ 'tag-ai' if f.kind in ('pattern', 'HYPOTHESIS') else 'tag-page' }}">{{ f.class_label }}</span>
-          {% if f.severity %}<span class="tag fin-sev-{{ f.severity }}">{{ f.severity|capitalize }} priority</span>{% endif %}
-        </div>
-        <dl class="fin-parts">
-          <dt>Finding</dt><dd><p class="fin-finding-text">{{ f.text }}</p></dd>
-          <dt>Evidence</dt><dd>
-          {% if f.calculations or f.evidence %}
-          <details class="fin-evidence">
-            <summary>Evidence and calculation</summary>
-            {% if f.calculations %}
-            <table><caption class="quiet">Calculations</caption><thead><tr><th scope="col">Figure</th><th scope="col">Period</th><th scope="col">Value</th><th scope="col">Formula</th></tr></thead>
-              <tbody>{% for c in f.calculations %}<tr><th scope="row">{{ gl.term(c.label) }}{% if c.subject %} &middot; {{ c.subject }}{% endif %}</th><td>{{ c.period }}</td><td class="num">{{ c.value }}</td><td>{{ c.formula }}</td></tr>{% endfor %}</tbody></table>
-            {% endif %}
-            {% if f.evidence %}
-            <table><caption class="quiet">Rows in your file</caption><thead><tr><th scope="col">In your file</th><th scope="col">Account</th><th scope="col">Category</th><th scope="col">Amount</th></tr></thead>
-              <tbody>{% for e in f.evidence %}<tr><th scope="row">{{ e.source_ref }}</th><td>{{ e.account }}</td><td>{{ e.category }}</td><td class="num">{{ e.amount }}</td></tr>{% endfor %}</tbody></table>
-            {% endif %}
-          </details>
-          {% else %}<p class="quiet fin-note">{{ f.evidence_note }}</p>{% endif %}
-          </dd>
-          <dt>Business impact</dt><dd><p class="fin-part">{{ f.impact.text }}</p></dd>
-          <dt>Next action</dt><dd><p class="fin-part">{{ f.next_action }}</p></dd>
-          <dt>Uncertainty and limits</dt><dd><p class="quiet fin-note">{{ f.uncertainty }}</p></dd>
-        </dl>
-      </li>
-      {% endfor %}
-    </ol>
-  </section>
+
 
   {% if d.warnings %}
   <section aria-labelledby="fin-missing-title">

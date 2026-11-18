@@ -7,13 +7,17 @@
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>
     <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('workspace') }}">Overview</a> <span aria-hidden="true">/</span> <a href="{{ url_for('financials') }}">Reports</a> <span aria-hidden="true">/</span> <span aria-current="page">Sales</span></nav>
     <p class="eyebrow">Sales overview &middot; private to your account</p>
     <h1>{% if business %}{{ business.name }}{% else %}Your sales{% endif %}</h1>
-    <p class="lead">{{ upload.date_from }} to {{ upload.date_to }} &middot; {{ "Detail report (one row per sale)" if upload.kind == "detail" else "Summary report (one row per period)" }} &middot;
+    <p class="lead">{{ upload.date_from.day }} {{ upload.date_from.strftime('%b %Y') }} to {{ upload.date_to.day }} {{ upload.date_to.strftime('%b %Y') }} &middot; {{ "Detail report (one row per sale)" if upload.kind == "detail" else "Summary report (one row per period)" }} &middot;
       {% if read_strip and read_strip.reading_label %}{{ read_strip.reading_label }}{% elif upload.layout_label %}{{ upload.layout_label }}{% elif upload.matching_source == "ai_confirmed" %}Suggested by AI, confirmed by you{% else %}Matched by you{% endif %}
       &middot; {{ upload.rows_read }} rows read{% if upload.rows_left_out %}, {{ upload.rows_left_out }} left out{% endif %}</p>
+    {# 2026-11-17: the same action row, in the same place, as the profit and loss report; Delete stays at the top too (2026-10-19) #}
+    <p class="report-actions">
+      <a class="btn" href="{{ url_for('dashboard', sales=upload.upload_id) }}">Explore this report</a>
+      <a class="btn btn-secondary" href="{{ url_for('workspace') }}#add-reports" data-dialog-open="add-reports">Add reports</a>
+    </p>
     <form class="report-delete" method="post" action="{{ url_for('sales_delete', sales_id=upload.upload_id) }}" data-confirm="Delete this report? Its figures, findings and saved answers are removed for good. This cannot be undone.">
       <input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-link btn-danger-link btn-small" type="submit">Delete report</button></form>
   </div>
@@ -57,10 +61,8 @@
   {% endif %}{% endfor %}
 
   <section class="card signals" aria-labelledby="next-title">
-    <h2 id="next-title" class="block-title">What's next</h2>
-    <p>See what this file says about retention, revenue, marketing, efficiency, demand and pricing, alongside your profit and loss.</p>
-    <p><a class="btn btn-secondary btn-small" href="{{ url_for('dashboard', sales=upload.upload_id) }}">See your dashboard</a>
-      <a class="btn btn-secondary btn-small" href="{{ url_for('sales_report', sales_id=upload.upload_id, download=1) }}">Download the report</a>
+    <h2 id="next-title" class="block-title">Downloads</h2>
+    <p><a class="btn btn-secondary btn-small" href="{{ url_for('sales_report', sales_id=upload.upload_id, download=1) }}">Download the report</a>
       <a class="btn btn-secondary btn-small" href="{{ url_for('sales_products_csv', sales_id=upload.upload_id) }}">Download the product table (CSV)</a></p>
   </section>
 

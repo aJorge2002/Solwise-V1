@@ -80,8 +80,9 @@
   @keyframes wm-draw { to { stroke-dashoffset: 0; } }
 }
 
-/* ---------------------------------------------------------------- narrow: a tree */
-@media (max-width: 960px) {
+/* ---------------------------------------------------------------- narrow: a tree
+   2026-11-17: 1180px, not 960px: beside the sidebar the three columns squeezed labels to one letter a line. */
+@media (max-width: 1180px) {
   .wm-map { grid-template-columns: minmax(0, 1fr); padding: var(--sp-4); gap: var(--sp-4); background: var(--surface-2); }
   .wm-lines { display: none; }
   .wm-center-wrap { order: -1; }

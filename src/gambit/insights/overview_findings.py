@@ -124,6 +124,22 @@ def _period_words(report: dict[str, Any]) -> tuple[dict[str, str], dict[str, int
     return {p["label"]: period_words(p) for p in periods}, {p["label"]: i for i, p in enumerate(periods)}
 
 
+def latest_first(report: dict[str, Any], patterns: Sequence[Any]) -> list[Any]:
+    """Patterns in the Overview's order (2026-11-17, one ranking on every page): what touches the latest period first,
+    then the most serious, then the most recent, then the engine's own order. Nothing is dropped or reworded."""
+    periods = sorted(report.get("reporting_periods") or [], key=lambda p: (p["start_date"], p["end_date"]))
+    position = {p["period_id"]: i for i, p in enumerate(periods)}
+    metric_period = {m["id"]: m.get("period_id") for m in report.get("metrics") or [] if isinstance(m, dict)}
+    last = len(periods) - 1
+
+    def key(item: tuple[int, Any]) -> tuple[int, int, int, int]:
+        n, p = item
+        latest = max((position.get(metric_period.get(m), -1) for m in getattr(p, "metric_ids", ()) or ()), default=-1)
+        return (0 if latest == last and last >= 0 else 1, 0 if getattr(p, "severity", "") == "high" else 1, -latest, n)
+
+    return [p for _, p in sorted(enumerate(patterns), key=key)]
+
+
 _GROUP_TAG = re.compile(r" \((?:revenue|revenue_adjustment|cogs|opex|other_income|other_expense|tax)\)")
 
 
@@ -133,6 +149,16 @@ def _plain(text: str, words: dict[str, str]) -> str:
         if label != words[label]:
             text = text.replace(label, words[label])
     return _GROUP_TAG.sub("", text)
+
+
+def owner_period_words(report: dict[str, Any]) -> dict[str, str]:
+    """{engine period label: the owner's words} for a saved report, for pages outside the Overview."""
+    return _period_words(report)[0]
+
+
+def plain_text(text: str, words: dict[str, str]) -> str:
+    """Engine wording with periods in the owner's words and no internal group tag (see ``_plain``)."""
+    return _plain(text, words)
 
 
 def pl_findings(dashboard: dict[str, Any], report: dict[str, Any], *, source: str, report_url: str) -> list[Finding]:

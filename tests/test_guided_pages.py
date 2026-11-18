@@ -66,7 +66,7 @@ def test_signed_in_visitors_get_the_sidebar_and_a_way_home_on_the_info_pages(tmp
     client = env.signed_in("alice@test.co")
     for path in ("/files", "/about", "/privacy"):
         page = text(client.get(path))
-        assert 'id="sidebar"' in page and 'href="/workspace"' in page and "&larr; Home" in page, path
+        assert 'id="sidebar"' in page and 'href="/workspace"' in page and "&larr; Overview" in page, path
 
 
 def test_signed_out_visitors_keep_the_public_layout_on_those_pages(tmp_path):
@@ -74,7 +74,7 @@ def test_signed_out_visitors_keep_the_public_layout_on_those_pages(tmp_path):
     for path in ("/files", "/about", "/privacy"):
         page = text(env.app.test_client().get(path))
         assert 'id="sidebar"' not in page and 'class="pub-nav"' in page, path
-        assert "&larr; Home" not in page, path
+        assert "&larr; Overview" not in page, path
 
 
 def test_stylesheet_links_change_when_the_file_changes_so_browsers_never_show_old_styles(tmp_path):
@@ -96,13 +96,13 @@ def test_the_help_page_has_the_faq_the_word_guide_and_sol_for_everyone(tmp_path)
     env = FinEnv(tmp_path)
     page = text(env.app.test_client().get("/help"))
     assert "Questions people ask" in page and "The word guide" in page and "Net revenue" in page and 'id="sol"' in page
-    assert 'id="sidebar"' not in page and "&larr; Home" not in page      # signed out: the public layout
+    assert 'id="sidebar"' not in page and "&larr; Overview" not in page      # signed out: the public layout
 
 
 def test_signed_in_the_help_page_sits_inside_the_app_with_a_way_home(tmp_path):
     env = FinEnv(tmp_path)
     page = text(env.signed_in("alice@test.co").get("/help"))
-    assert 'id="sidebar"' in page and "&larr; Home" in page and "Help &amp; FAQ" in page
+    assert 'id="sidebar"' in page and "&larr; Overview" in page and "Help &amp; FAQ" in page
 
 
 def test_sol_is_on_the_six_areas_page_and_the_long_word_list_is_folded_away(tmp_path):

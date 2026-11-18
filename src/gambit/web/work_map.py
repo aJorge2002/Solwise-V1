@@ -17,6 +17,7 @@ from flask import url_for
 from werkzeug.exceptions import NotFound
 
 from gambit.insights import chat
+from gambit.insights.overview_findings import latest_first
 from gambit.insights.owner_overview import pl_period_text
 from gambit.insights.patterns import money_text, notable_patterns, report_currency
 from gambit.insights.sales_overview import build_overview
@@ -63,7 +64,7 @@ def build_map(owner: str, *, store: Any, books: Callable[[], Any], sales_store: 
     if report is not None and data.summary is not None:
         money_url = url_for("financial_report", report_id=data.summary.report_id)
         try:
-            patterns = notable_patterns(report)
+            patterns = latest_first(report, notable_patterns(report))   # the Overview's order
             dash = build_dashboard(report, patterns)
             cards = {c["label"]: c for c in dash.get("kpis", [])}
             latest = dash.get("latest_period") or ""

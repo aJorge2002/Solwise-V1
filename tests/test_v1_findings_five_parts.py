@@ -147,8 +147,10 @@ def env(tmp_path):
 
 
 def finding_cards(html):
-    block = html.split('id="fin-findings-title"', 1)[1].split("</ol>", 1)[0]
-    return re.findall(r'<li class="card fin-finding">(.*?)</li>\s*(?=<li class="card fin-finding">|$)', block, flags=re.S)
+    # 2026-11-17: the top three are open and the rest sit in fold-outs in the same section, so every list counts
+    section = html.split('id="fin-findings-title"', 1)[1].split("</section>", 1)[0]
+    return [card for block in re.findall(r'<ol class="fin-findings"[^>]*>(.*?)</ol>', section, flags=re.S)
+            for card in re.findall(r'<li class="card fin-finding">(.*?)</li>\s*(?=<li class="card fin-finding">|$)', block, flags=re.S)]
 
 
 def test_the_report_page_shows_the_five_labelled_parts_on_every_finding(env):
