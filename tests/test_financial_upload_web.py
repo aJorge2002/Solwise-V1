@@ -215,7 +215,8 @@ def test_the_dashboard_shows_charts_a_table_alternative_findings_evidence_and_fo
     client = env.signed_in("alice@test.co")
     html = text(client.get(f"/financials/reports/{env.report_id(env.upload(client, DECLINING))}"))
     assert "<svg" in html and 'role="img"' in html and "Net revenue" in html
-    assert "Pattern flagged by a rule" in html and "Net revenue fell 10.00%" in html
+    assert "Flagged by a Solwise rule" in html   # 2026-11-17: said once, in the limits, not as a tag too
+    assert "Net revenue fell 10.00%" in html
     # evidence rows (V1 2A: named in the owner's terms; this file has no recorded cell, so the row is labelled plainly)
     assert "of the file Solwise made from yours" in html and "csv:row" not in html and "Payroll" in html
     assert "Hypothesis to check" in html  # the engine's own hypothesis is labelled as one

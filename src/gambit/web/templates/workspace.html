@@ -145,7 +145,6 @@
   <section class="ovx-findings" aria-labelledby="findings-title">
     <div class="ovx-section-head">
       <h2 id="findings-title">What deserves your attention</h2>
-      {% if pg.findings|length > 3 %}<p class="quiet">The {{ 3 }} most relevant{% if ov.extra.pl_latest %} to {{ ov.extra.pl_latest|plain }}{% endif %}. The rest are under More detail.</p>{% endif %}
     </div>
     {% if pg.findings %}
     <div class="fx-grid fx-grid-{{ [pg.findings|length, 3]|min }}">
@@ -181,7 +180,7 @@
   {% if ov.kind != 'empty' and nav_user %}
   <section class="card ovx-ask" aria-labelledby="ask-title">
     <h2 id="ask-title">Ask about these results</h2>
-    <p class="ovx-ask-scope">Answers read the figures Solwise calculated from {{ pg.ask.scope|join(' and ') }}, never your files.{% if pg.ask.left_out %} Your {{ pg.ask.left_out|plain }} other saved report{{ "s are" if pg.ask.left_out != 1 else " is" }} not included.{% endif %}</p>
+    {% if pg.ask.scope %}<p class="ovx-ask-scope">Reads the figures from {{ pg.ask.scope|join(' and ') }}, never your files.</p>{% endif %}
     {% if pg.ask.questions %}
     <ul class="ovx-ask-qs" aria-label="Suggested questions">
       {% for q in pg.ask.questions %}<li><a class="ovx-ask-q" href="{{ url_for('work_chat', ask=q) }}" data-sol-ask="{{ q }}" data-sol-kind="ai">{{ q|plain }}</a></li>{% endfor %}
@@ -192,7 +191,6 @@
       <input id="ovx-ask-input" type="text" name="ask" maxlength="500" placeholder="Ask a question about these results" autocomplete="off">
       <button class="btn btn-secondary" type="submit">Ask</button>
     </form>
-    <p class="ovx-ask-foot">To plan next steps or put time on your calendar, <a href="{{ url_for('work_chat') }}">open the assistant</a>.</p>
   </section>
   {% endif %}
 
@@ -202,21 +200,18 @@
       {% if pg.all_findings|length > pg.findings[:3]|length %}
       <section aria-labelledby="all-findings-title">
         <h3 id="all-findings-title">All findings ({{ pg.all_findings|length }})</h3>
-        <p class="quiet">Each one on its own, most relevant first. Repeats are grouped above.</p>
         <div class="fx-list">{% for f in pg.all_findings %}{{ ev.card(f, compact=True, question=pg.finding_q.get(f.id, '')) }}{% endfor %}</div>
       </section>
       {% endif %}
       {% if pg.reports_used %}
       <section aria-labelledby="full-reports-title">
         <h3 id="full-reports-title">Full reports</h3>
-        <p class="quiet">Every figure, with the lines behind it.</p>
         <ul class="ovx-report-links">{% for name, url in pg.reports_used %}<li><a href="{{ url }}">{{ name|plain }} <span aria-hidden="true">&rarr;</span></a></li>{% endfor %}</ul>
       </section>
       {% endif %}
       {% if pg.deeper %}
       <section aria-labelledby="areas-title">
         <h3 id="areas-title">By area</h3>
-        <p class="quiet">What your reports can and cannot show.</p>
         <ul class="ax-list">
           {% for a in pg.deeper %}
           <li><a class="ax" href="{{ a.url }}">
@@ -270,8 +265,8 @@
     <div class="start-copy">
       <p class="kicker">Welcome to Solwise</p>
       <h1 id="start-title">See what your numbers are telling you</h1>
-      <p class="start-lead">Add the reports you already export from your accounting or sales system. Solwise checks the figures against their own totals, then shows your main result, what deserves attention and the evidence behind it.</p>
-      <p class="start-note">No setup and no questionnaire. Solwise asks a question only when your file leaves something open that would change a figure.</p>
+      <p class="start-lead">Add the reports you export from your accounting or sales system. Solwise checks them and shows what matters.</p>
+      
     </div>
     <div class="start-panel" id="add-reports">
       <h2 class="start-panel-title">Add reports</h2>

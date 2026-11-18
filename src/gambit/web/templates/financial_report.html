@@ -11,33 +11,36 @@
 </form>
 {% endmacro %}
 
+{# 2026-11-17 (less text, more direction): the finding and its next action are open; evidence, impact and limits sit
+   one click away in the same card. All five parts are still on every card. #}
 {% macro finding_card(f) %}
       <li class="card fin-finding">
-        <div class="fin-finding-head">
-          <span class="tag {{ 'tag-ai' if f.kind in ('pattern', 'HYPOTHESIS') else 'tag-page' }}">{{ f.class_label|plain }}</span>
+        {% if f.severity or f.kind != 'pattern' %}<div class="fin-finding-head">
+          {% if f.kind != 'pattern' %}<span class="tag {{ 'tag-ai' if f.kind == 'HYPOTHESIS' else 'tag-page' }}">{{ f.class_label|plain }}</span>{% endif %}
           {% if f.severity %}<span class="tag fin-sev-{{ f.severity }}">{{ f.severity|capitalize }} priority</span>{% endif %}
-        </div>
+        </div>{% endif %}
         <dl class="fin-parts">
           <dt>Finding</dt><dd><p class="fin-finding-text">{{ f.text|plain }}</p></dd>
+          <dt>Next action</dt><dd><p class="fin-part">{{ f.next_action|plain }}</p></dd>
+        </dl>
+        <details class="fin-evidence">
+          <summary>Evidence and limits</summary>
+          <dl class="fin-parts">
           <dt>Evidence</dt><dd>
-          {% if f.calculations or f.evidence %}
-          <details class="fin-evidence">
-            <summary>Evidence and calculation</summary>
-            {% if f.calculations %}
-            <table><caption class="quiet">Calculations</caption><thead><tr><th scope="col">Figure</th><th scope="col">Period</th><th scope="col">Value</th><th scope="col">Formula</th></tr></thead>
-              <tbody>{% for c in f.calculations %}<tr><th scope="row">{{ gl.term(c.label) }}{% if c.subject %} &middot; {{ c.subject|plain }}{% endif %}</th><td>{{ c.period|plain }}</td><td class="num">{{ c.value|plain }}</td><td>{{ c.formula|plain }}</td></tr>{% endfor %}</tbody></table>
-            {% endif %}
-            {% if f.evidence %}
-            <table><caption class="quiet">Rows in your file</caption><thead><tr><th scope="col">In your file</th><th scope="col">Account</th><th scope="col">Category</th><th scope="col">Amount</th></tr></thead>
-              <tbody>{% for e in f.evidence %}<tr><th scope="row">{{ e.source_ref|plain }}</th><td>{{ e.account|plain }}</td><td>{{ e.category }}</td><td class="num">{{ e.amount|plain }}</td></tr>{% endfor %}</tbody></table>
-            {% endif %}
-          </details>
-          {% else %}<p class="quiet fin-note">{{ f.evidence_note|plain }}</p>{% endif %}
+          {% if f.calculations %}
+          <table><caption class="quiet">Calculations</caption><thead><tr><th scope="col">Figure</th><th scope="col">Period</th><th scope="col">Value</th><th scope="col">Formula</th></tr></thead>
+            <tbody>{% for c in f.calculations %}<tr><th scope="row">{{ gl.term(c.label) }}{% if c.subject %} &middot; {{ c.subject|plain }}{% endif %}</th><td>{{ c.period|plain }}</td><td class="num">{{ c.value|plain }}</td><td>{{ c.formula|plain }}</td></tr>{% endfor %}</tbody></table>
+          {% endif %}
+          {% if f.evidence %}
+          <table><caption class="quiet">Rows in your file</caption><thead><tr><th scope="col">In your file</th><th scope="col">Account</th><th scope="col">Category</th><th scope="col">Amount</th></tr></thead>
+            <tbody>{% for e in f.evidence %}<tr><th scope="row">{{ e.source_ref|plain }}</th><td>{{ e.account|plain }}</td><td>{{ e.category }}</td><td class="num">{{ e.amount|plain }}</td></tr>{% endfor %}</tbody></table>
+          {% endif %}
+          {% if not (f.calculations or f.evidence) %}<p class="quiet fin-note">{{ f.evidence_note|plain }}</p>{% endif %}
           </dd>
           <dt>Business impact</dt><dd><p class="fin-part">{{ f.impact.text|plain }}</p></dd>
-          <dt>Next action</dt><dd><p class="fin-part">{{ f.next_action|plain }}</p></dd>
           <dt>Uncertainty and limits</dt><dd><p class="quiet fin-note">{{ f.uncertainty }}</p></dd>
-        </dl>
+          </dl>
+        </details>
       </li>
 {% endmacro %}
 
@@ -91,11 +94,9 @@
     </details>
   </section>
 
-  <p class="hint fin-method">Calculated from the file you supplied, using fixed formulas. It is parsed and checked, not audited, and it does not show that the records are complete.</p>
   {% if d.status != 'complete' %}
   <div class="alert alert-warn" role="status"><div><strong>Some figures are not available.</strong> They are shown as &ldquo;Not available&rdquo; with the reason, never as zero. See Missing information below.</div></div>
   {% endif %}
-  <p class="quiet fin-units"><span class="tag tag-rule">Reporting units</span> {{ d.units.text|plain }}</p>
 
   {% if d.status != 'complete' and d.known_figures %}
   <section aria-labelledby="fin-known-title">
@@ -209,37 +210,32 @@
   </section>
   {% endif %}
 
-  {% if d.glossary %}
-  <section aria-labelledby="fin-words-title">
-    <h2 id="fin-words-title" class="block-title">What these words mean</h2>
-    <div class="card signals">
-      <p class="quiet">Plain-English meanings of the terms on this page. Fixed text written by Solwise, not by an AI. You can also tap a dotted term above.</p>
-      <dl class="fin-glossary">{% for g in d.glossary %}<dt>{{ g.term|plain }}</dt><dd>{{ g.text|plain }}</dd>{% endfor %}</dl>
-    </div>
-  </section>
-  {% endif %}
-
+  {# 2026-11-17 (less text): method, units, limits, periods and the word guide in one fold-out at the foot #}
   <section aria-labelledby="fin-basis-title">
-    <h2 id="fin-basis-title" class="block-title">How this was made</h2>
-    <div class="card signals">
-      <ul class="plain-list">{% for line in d.explanation %}<li>{{ line|plain }}</li>{% endfor %}</ul>
-      <h3>Limits</h3>
-      <ul class="plain-list">{% for line in d.limitations %}<li>{{ line|plain }}</li>{% endfor %}</ul>
-      <h3>Periods read</h3>
-      <ul class="plain-list">{% for p in d.periods %}<li>{{ p.label|plain }} &middot; {{ p.type|plain }} &middot; basis {{ p.basis|plain }} &middot; {{ p.status|plain }}{% if p.blocked_by %} ({{ p.blocked_by|join(', ') }}){% endif %}</li>{% endfor %}</ul>
-    </div>
+    <details class="fin-more">
+      <summary id="fin-basis-title">How this was calculated</summary>
+      <div class="card signals">
+        <p class="hint fin-method">Calculated from the file you supplied, using fixed formulas. It is parsed and checked, not audited, and it does not show that the records are complete.</p>
+        <p class="quiet fin-units"><span class="tag tag-rule">Reporting units</span> {{ d.units.text|plain }}</p>
+        <ul class="plain-list">{% for line in d.explanation %}<li>{{ line|plain }}</li>{% endfor %}</ul>
+        <h3>Limits</h3>
+        <ul class="plain-list">{% for line in d.limitations %}<li>{{ line|plain }}</li>{% endfor %}</ul>
+        <h3>Periods read</h3>
+        <ul class="plain-list">{% for p in d.periods %}<li>{{ p.label|plain }} &middot; {{ p.type|plain }} &middot; basis {{ p.basis|plain }} &middot; {{ p.status|plain }}{% if p.blocked_by %} ({{ p.blocked_by|join(', ') }}){% endif %}</li>{% endfor %}</ul>
+        {% if d.glossary %}<h3 id="fin-words-title">What these words mean</h3>
+        <dl class="fin-glossary">{% for g in d.glossary %}<dt>{{ g.term|plain }}</dt><dd>{{ g.text|plain }}</dd>{% endfor %}</dl>{% endif %}
+      </div>
+    </details>
   </section>
 
   <section aria-labelledby="fin-manage-title">
     <h2 id="fin-manage-title" class="block-title">Your data</h2>
     <div class="card signals">
-      <p>This analysis is saved in your account only. Solwise does not keep the file you uploaded.</p>
       <details class="fin-manage">
         <summary>Delete this analysis</summary>
         {{ delete_form('all', 'Delete report and analysis', 'Removes the saved analysis, its evidence and any AI explanation. The record of AI spend, which holds no financial content, is kept.') }}
         {{ delete_form('original', 'Delete original file only', 'Solwise stores no original, so this changes nothing; it is here so the choice is explicit.') }}
       </details>
-      <p><a class="plain-link" href="{{ url_for('financials') }}">&larr; All analyses and upload</a></p>
     </div>
   </section>
 </div>

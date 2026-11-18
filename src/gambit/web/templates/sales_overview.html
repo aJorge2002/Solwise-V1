@@ -68,7 +68,7 @@
 
   <section class="card signals fin-manage" aria-labelledby="manage-title">
     <h2 id="manage-title" class="block-title">Your data</h2>
-    <p class="hint">Customer names are kept for your account only. Emails, phone numbers, addresses and card digits were dropped when you uploaded. Your uploaded file was deleted when this upload was saved.</p>
+    <p class="hint">Private to your account. Contact details were dropped when you uploaded.</p>
     <details><summary>Delete customer names for this business</summary>
       <form method="post" action="{{ url_for('sales_delete_names', sales_id=upload.upload_id) }}" data-confirm="Delete the customer names for this business? Figures stay; names cannot be brought back.">
         <input type="hidden" name="csrf" value="{{ csrf_token }}">

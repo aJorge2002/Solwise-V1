@@ -68,7 +68,7 @@
           {% if not conversation %}<button class="icon-btn wk-convs-show" type="button" data-work-toggle="convs" aria-controls="wk-convs" aria-expanded="false" aria-label="Show conversations"><svg class="icon"><use href="#i-panel"/></svg></button>{% endif %}
           <span class="wk-start-mark" aria-hidden="true"><svg class="icon"><use href="#i-chat"/></svg></span>
           <h2>What would you like to work on?</h2>
-          <p>Think an idea through, plan the week, or turn a finding into steps. Solwise can save what you decide as an idea, a plan, tasks or time on your calendar.</p>
+          <p>Think it through, plan the week, or turn a finding into steps.</p>
           {% set starter_info = {
             "Help me think through an idea.": ("i-bulb", "Talk it over before you commit"),
             "Plan my business priorities this week.": ("i-check", "The few things worth your time"),
@@ -125,7 +125,7 @@
             <button class="btn wk-send" type="submit" data-work-send{% if not ai_on %} disabled{% endif %}><span class="btn-label">Send</span><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg><span class="spinner" aria-hidden="true"></span></button>
           </div>
         </div>
-        <p class="wk-hint">Enter to send &middot; Shift+Enter for a new line &middot; Figures are checked against your reports; anything else is labelled as an assumption or suggestion.</p>
+        <p class="wk-hint">Enter to send &middot; Shift+Enter for a new line</p>
       </form>
     </section>
 

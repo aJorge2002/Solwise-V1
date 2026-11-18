@@ -19,18 +19,15 @@
 <div class="wk">
   {% include "_work_head.html" %}
   <div class="wk-page">
-    <nav class="wk-subtabs" aria-label="Plans, tasks and ideas">
-      <a href="{{ url_for('work_plans') }}"{% if tab == 'plans' %} aria-current="page"{% endif %}>Plans <span class="count">{{ plans|length }}</span></a>
-      <a href="{{ url_for('work_plans', tab='tasks') }}"{% if tab == 'tasks' %} aria-current="page"{% endif %}>Tasks <span class="count">{{ counts.upcoming + counts.overdue }}</span></a>
-      <a href="{{ url_for('work_plans', tab='ideas') }}"{% if tab == 'ideas' %} aria-current="page"{% endif %}>Ideas <span class="count">{{ ideas|length if not idea_status else '' }}</span></a>
-    </nav>
+    {# 2026-11-17: Plans and Tasks are in the sidebar, so no tab row repeats them here; Ideas open from the Plans tools. #}
+    {% if tab == 'ideas' %}<p class="wk-back"><a href="{{ url_for('work_plans') }}">&larr; Plans</a></p>{% endif %}
 
     {% if tab == 'plans' %}
     <section class="pl" aria-labelledby="plans-h" data-board>
       <div class="wk-sec-head">
-        <h2 id="plans-h">Plans</h2>
+        <h2 id="plans-h" class="sr-only">Plans</h2>
         <div class="pb-plans-tools">
-          <a class="btn btn-link btn-small" href="{{ url_for('work_home') }}#plans"><svg class="icon" aria-hidden="true"><use href="#i-compass"/></svg> See on the map</a>
+          <a class="btn btn-link btn-small" href="{{ url_for('work_plans', tab='ideas') }}"><svg class="icon" aria-hidden="true"><use href="#i-bulb"/></svg> Ideas{% if ideas %} ({{ ideas|length }}){% endif %}</a>
           {% if heads|length > 1 %}<a class="btn btn-secondary btn-small" href="{{ url_for('work_compare') }}">Compare plans</a>{% endif %}
           <a class="btn btn-small" href="{{ url_for('work_build_kits') }}"><svg class="icon" aria-hidden="true"><use href="#i-calc"/></svg> Build a plan</a>
           <details class="wk-pop wk-pop-right"><summary class="btn btn-secondary btn-small"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> Quick plan</summary>
@@ -48,7 +45,7 @@
 
       {# ---- next steps: tick them here ---- #}
       <section class="pl-next" aria-labelledby="pl-next-h" data-board-next>
-        <div class="pl-next-head"><h3 id="pl-next-h">Next steps</h3><p>The next thing to do in each plan, overdue first. Tick it off here.</p></div>
+        <div class="pl-next-head"><h3 id="pl-next-h">Next steps</h3></div>
         {% if board.ready or board.next %}
         {% if board.ready %}
         <ul class="pl-ready" role="list">
@@ -75,14 +72,14 @@
             {% endif %}
             <div class="pl-next-body">
               <strong>{{ n.step or n.task }}</strong>
-              <span>{% if n.step %}{{ n.task }} &middot; {% endif %}<a href="{{ url_for('work_plan', pid=n.plan_id) }}">{{ n.plan }}</a>{% if n.due %} &middot; <span class="pl-due">{{ 'Overdue, was due' if n.overdue else 'Due' }} {{ n.due }}</span>{% endif %}{% if n.left > 1 %} &middot; {{ n.left - 1 }} more step{{ 's' if n.left - 1 != 1 }}{% endif %}</span>
+              <span>{% if n.step %}{{ n.task }} &middot; {% endif %}<a href="{{ url_for('work_plan', pid=n.plan_id) }}">{{ n.plan }}</a>{% if n.due %} &middot; <span class="pl-due">{{ 'Overdue, was due' if n.overdue else 'Due' }} {{ n.due|plain }}</span>{% endif %}{% if n.left > 1 %} &middot; {{ n.left - 1 }} more step{{ 's' if n.left - 1 != 1 }}{% endif %}</span>
             </div>
           </li>
           {% endfor %}
         </ol>
         {% endif %}
         {% else %}
-        <p class="pl-next-empty">Nothing waiting. {% if board.counts.draft or board.counts.active %}Each plan's card below says what to do next.{% else %}Build a plan to get started.{% endif %}</p>
+        <p class="pl-next-empty">Nothing waiting.{% if not (board.counts.draft or board.counts.active) %} <a href="{{ url_for('work_build_kits') }}">Build a plan</a>{% endif %}</p>
         {% endif %}
       </section>
 
@@ -90,7 +87,7 @@
       <div class="pl-board" data-board-columns>
         {% for col in board.columns %}
         <section class="pl-col pl-col-{{ col.key }}" data-column="{{ col.key }}" aria-labelledby="col-{{ col.key }}">
-          <header class="pl-col-head"><h3 id="col-{{ col.key }}">{{ col.title }} <span class="count" data-col-count>{{ col.cards|length }}</span></h3><p>{{ col.hint }}</p></header>
+          <header class="pl-col-head"><h3 id="col-{{ col.key }}">{{ col.title }} <span class="count" data-col-count>{{ col.cards|length }}</span></h3></header>
           <div class="pl-cards" data-drop="{{ col.key }}">
             {% for c in col.cards %}
             <article class="pl-card{{ ' pl-v-' ~ c.verdict.key if c.verdict else '' }}" data-card="{{ c.id }}" data-edit="{{ c.edit_url }}" draggable="true" aria-labelledby="card-{{ c.id }}">
@@ -153,7 +150,7 @@
       {# ---- from the map: what could become a plan ---- #}
       {% if board.sparks %}
       <section class="pl-sparks" aria-labelledby="pl-sparks-h">
-        <div class="pl-next-head"><h3 id="pl-sparks-h">From your map</h3><p>Findings and ideas that could become plans.</p></div>
+        <div class="pl-next-head"><h3 id="pl-sparks-h">Could become plans</h3></div>
         <ul class="pl-spark-list" role="list">
           {% for s in board.sparks %}<li><a class="pl-spark pl-spark-{{ s.kind }}" href="{{ s.url }}"><span class="pl-spark-kind">{{ 'Finding' if s.kind == 'signals' else 'Idea' }}</span><span class="pl-spark-text">{{ s.label }}</span><span class="pl-spark-go">{{ 'Make a plan' if s.kind == 'signals' else 'Build it' }} &rarr;</span></a></li>{% endfor %}
         </ul>
@@ -166,7 +163,7 @@
     {% elif tab == 'tasks' %}
     <section aria-labelledby="tasks-h">
       <div class="wk-sec-head">
-        <h2 id="tasks-h">Tasks</h2>
+        <h2 id="tasks-h" class="sr-only">Tasks</h2>
         <nav class="wk-filters" aria-label="Show tasks">
           {% for key, label in (('upcoming', 'Upcoming'), ('overdue', 'Overdue'), ('completed', 'Completed'), ('all', 'All')) %}
           <a href="{{ url_for('work_plans', tab='tasks', filter=key) }}"{% if which == key %} aria-current="page"{% endif %}>{{ label }} <span class="count">{{ counts[key] }}</span></a>{% endfor %}
@@ -185,14 +182,14 @@
       {% if tasks %}
       <ul class="wk-task-list">{% for t in tasks %}{{ wt.task_row(t) }}{% endfor %}</ul>
       {% else %}
-      <div class="wk-empty"><p>{% if which == 'overdue' %}Nothing is overdue.{% elif which == 'completed' %}No completed tasks yet.{% else %}No tasks here. Add one above, or create tasks from a plan.{% endif %}</p></div>
+      <div class="wk-empty"><p>{% if which == 'overdue' %}Nothing is overdue.{% elif which == 'completed' %}No completed tasks yet.{% else %}No tasks yet.{% endif %}</p></div>
       {% endif %}
     </section>
 
     {% else %}
     <section aria-labelledby="ideas-h">
       <div class="wk-sec-head">
-        <h2 id="ideas-h">Saved ideas</h2>
+        <h2 id="ideas-h" class="sr-only">Saved ideas</h2>
         <nav class="wk-filters" aria-label="Show ideas">
           <a href="{{ url_for('work_plans', tab='ideas') }}"{% if not idea_status %} aria-current="page"{% endif %}>All</a>
           {% for s in idea_statuses %}<a href="{{ url_for('work_plans', tab='ideas', status=s) }}"{% if idea_status == s %} aria-current="page"{% endif %}>{{ s|capitalize }}</a>{% endfor %}

@@ -379,3 +379,6 @@ body.app .wk-step-add input[type="text"] { min-width: 0; }
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wk-step.is-done .wk-step-check { color: var(--bg); } }
 :root[data-theme="dark"] .wk-step.is-done .wk-step-check { color: var(--bg); }
+
+/* 2026-11-17: a plain way back from Ideas to Plans */
+.wk-back { margin: 0 0 var(--sp-3); font-size: 14px; }

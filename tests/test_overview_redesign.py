@@ -56,7 +56,7 @@ def test_a_first_visit_has_one_starting_point_and_no_empty_figures(env, alice):
     assert 'name="return_to" value="overview"' in form and 'type="file"' in form and "multiple" in form
     assert "CSV, Excel (.xlsx) or a PDF with selectable text" in form   # the formats the readers really take
     assert "metric-value" not in body and "ovx-chart" not in body and "chart-bars" not in body   # no empty figures or charts
-    assert "No setup and no questionnaire" in body
+    assert "No setup and no questionnaire" not in body   # 2026-11-17: less text; the drop zone is the direction
 
 
 def test_the_add_reports_dialog_is_on_every_signed_in_page_except_the_first_visit(env, alice):

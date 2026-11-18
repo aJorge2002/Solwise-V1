@@ -13,6 +13,7 @@
   </div>
   <div class="drawer-body">
     <p class="ev-statement">{{ f.statement|plain }}</p>
+    {% if f.why %}<p class="ev-why"><strong>Why it matters.</strong> {{ f.why }}</p>{% endif %}
     <dl class="ev-facts">
       <div><dt>Source</dt><dd>{{ e.source|plain }}</dd></div>
       {% if e.period %}<div><dt>Period</dt><dd>{{ e.period|plain }}</dd></div>{% endif %}
@@ -67,7 +68,7 @@
   </header>
   <p class="fx-statement">{{ f.statement|plain }}</p>
   {% if not compact %}
-  <p class="fx-why"><span class="fx-label">Why it matters</span> {{ f.why }}</p>
+  {# 2026-11-17 (less text, more direction): the card leads to the next step; "why it matters" sits in the evidence panel #}
   {% if f.next_check %}<p class="fx-next"><span class="fx-label">Next step</span> {{ f.next_check|plain }}</p>{% endif %}
   {% endif %}
   <footer class="fx-foot">{{ trigger(f) }}

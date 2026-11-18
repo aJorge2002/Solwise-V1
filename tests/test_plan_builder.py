@@ -543,10 +543,10 @@ def test_the_plans_board_shows_columns_next_steps_and_moves_plans(env, alice):
     csrf = env.csrf(alice)
     alice.post(f"/work/plans/{first}/build/tasks", data={"csrf": csrf})
     page = text(alice.get("/work/plans"))
-    for column in ("Weighing up", "Doing", "Done", "Next steps", "From your map"):
+    for column in ("Weighing up", "Doing", "Done", "Next steps", "Could become plans"):
         assert column in page, column
     assert page.count('data-card="') == 2 and "Get three quotes" in page and "Write down what the machine must do" in page
-    assert "See on the map" in page and "0/4 tasks" in page
+    assert "/work/plans?tab=ideas" in page and "0/4 tasks" in page   # 2026-11-17: Ideas is a button here; the map is the Assistant's tab
     # tick the next step from the strip: the task's first smaller step
     task = next(t for t in ws().tasks(OWNER, plan_id=first) if t["title"] == "Get three quotes")
     url = f"/work/tasks/{task['id']}/steps"
