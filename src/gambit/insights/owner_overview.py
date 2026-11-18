@@ -390,10 +390,10 @@ def build_owner_overview(*, report: dict[str, Any] | None, summary: Any | None, 
                 Metric("Refunds", money_text(refunds.value) if refunds and refunds.value is not None else None,
                        "" if refunds and refunds.value is not None else "Your sales file has no refund data. That is not the same as zero.",
                        span, source, None, "", ""),
-                Metric("Customers who bought on more than one day",
+                Metric("Repeat customers",   # 2026-11-17: a short name; what it means is the line under it
                        str(sales.repeat_customers.value) if sales.repeat_customers is not None else None,
                        "" if sales.repeat_customers is not None else "This file has no customer names or codes.",
-                       span, source, None, "", "Matched on the name or code in the file, which may not be unique."),
+                       span, source, None, "", "Bought on more than one day. Matched on the name or code in the file, which may not be unique."),
             ]
             chart = Chart(f"{lead.label if lead else 'Sales'} by month", f"Monthly · {currency}",
                           tuple(_month_word(r.label) for r in sales.by_month[-MAX_CHART_PERIODS:]),

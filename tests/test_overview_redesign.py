@@ -80,7 +80,7 @@ def test_a_saved_report_comes_back_to_the_overview_with_its_type_and_period(env,
     body = main_of(text(alice.get("/workspace")))
     rows = just_added(body)
     assert "pl.csv" in rows and "Profit and loss" in rows and "2023 to 2024" in rows and "Ready" in rows
-    assert "<h1>Harbor Cafe</h1>" in body and "Last upload" in body and "not the period the figures cover" in body
+    assert "<h1>Harbor Cafe</h1>" in body and "Last upload" not in body   # 2026-11-17: the upload date is on Reports, not repeated here
 
 
 def test_one_refused_file_does_not_stop_the_others_and_the_coverage_gap_is_said(env, alice):

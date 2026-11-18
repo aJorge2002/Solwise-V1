@@ -30,10 +30,14 @@
       {% elif ov.kind == 'sales' %}
       <p class="ovx-period"><span class="ovx-period-main">{{ ov.extra.sales_span|plain }}</span> <span class="ovx-period-vs">from your sales file</span></p>
       {% endif %}
+      {# 2026-11-17 (design principles, meaningful output): the period is said once, here. "Using ..." only when two
+         reports feed the page; the upload date lives on Reports, where it is a column. #}
+      {% if (pg.ask.scope and pg.ask.scope|length > 1) or pg.ask.left_out %}
       <p class="ovx-scope">
-        {% if pg.ask.scope %}<span>Using {{ pg.ask.scope|join(' and ') }}{% if pg.ask.left_out %} &middot; {{ pg.ask.left_out|plain }} other saved report{{ "s" if pg.ask.left_out != 1 }} not used here{% endif %}</span>{% endif %}
-        {% if pg.summary.updated %}<span class="ovx-updated">Last upload {{ pg.summary.updated|plain }}, not the period the figures cover</span>{% endif %}
+        {% if pg.ask.scope and pg.ask.scope|length > 1 %}<span>Using {{ pg.ask.scope|join(' and ') }}</span>{% endif %}
+        {% if pg.ask.left_out %}<span><a class="plain-link" href="{{ url_for('financials') }}">{{ pg.ask.left_out|plain }} other saved report{{ "s" if pg.ask.left_out != 1 }}</a> not used here</span>{% endif %}
       </p>
+      {% endif %}
     </div>
     <div class="ovx-actions">
       {% if data.reports|length > 1 or data.uploads|length > 1 or (data.reports and data.uploads) %}
@@ -118,7 +122,8 @@
     <div class="metrics metrics-{{ pg.metrics|length }}">
       {% for m in pg.metrics %}
       <div class="metric">
-        <p class="metric-name">{{ m.name|plain }}<span class="metric-period"> &middot; {{ m.period|plain }}</span></p>
+        {% set lead_period = ov.extra.pl_latest if ov.kind == 'pl' else ov.extra.sales_span %}
+        <p class="metric-name">{{ m.name|plain }}{% if m.period != lead_period %}<span class="metric-period"> &middot; {{ m.period|plain }}</span>{% endif %}</p>
         {% if m.value is not none %}<p class="metric-value">{{ m.value|plain }}</p>
         {% else %}<p class="metric-value is-missing">Not available</p><p class="metric-why">{{ m.unavailable|plain }}</p>{% endif %}
         {% if m.comparison %}<p class="metric-change is-{{ m.direction }}"><span aria-hidden="true">{{ {'up': '↑', 'down': '↓'}.get(m.direction, '→') }}</span><span class="sr-only">{{ {'up': 'Better or higher', 'down': 'Worse or lower'}.get(m.direction, 'Unchanged') }}: </span>{{ m.comparison|plain }}</p>
