@@ -54,4 +54,6 @@ def load(environ: Mapping[str, str] | None = None) -> IntegrationsConfig:
             raise IntegrationsConfigError(f"Set both {id_var} and {secret_var}, or neither.")
         if client_id:
             clients[provider] = Client(client_id, secret)
+    if "google" in clients:   # 2026-11-21: Gmail sending for the outreach tab uses the same Google OAuth client, separate consent
+        clients["gmail"] = clients["google"]
     return IntegrationsConfig(key, clients)

@@ -18,6 +18,7 @@ Local Flask app that helps independent consultants find prospective clients and 
 | `sources_store`, `assumptions`, `sales_import/proof`, `web/auto_save`, `web/source_routes` | Zero-input import: `sources.db` (`GAMBIT_SOURCES_DB_PATH`) keeps each saved report's contact-blanked cells, options and assumptions; assumptions record defaults; auto-save after upload (`GAMBIT_AUTO_SAVE`); the strip's two routes `POST /financials/source/<kind>/<report_id>/change` and `/check`. |
 | `pdf_import/positions`, `tables`, `document`, `ocr` | (2026-10-19) PDFs read offline: true text positions, statements split into sections, each routed through `classify`; validated by its own arithmetic before it may save alone; optional Tesseract OCR (`GAMBIT_TESSERACT_CMD`, `GAMBIT_OCR=off`). See `docs/accuracy/ingestion-hardening.md`. |
 | `auth` | Optional Supabase Auth (GoTrue) email/password. Off unless `GAMBIT_AUTH_ENABLED`. Opaque server-side sessions, HttpOnly cookie. |
+| `outreach` | (2026-11-21) Outreach tab: buyer kinds, qualification with evidence, drafting (offline or OpenAI), copy/send checks, render with CAN-SPAM block, sending (test outbox or Gmail), store `outreach.db` (`GAMBIT_OUTREACH_DB_PATH`). Routes `web/outreach_routes.py` (`/work/outreach*`, public `/u/<token>`). |
 | `web` | Flask app (`app.py`), onboarding, templates, `static/gambit.css`, `static/gambit.js`. |
 
 ## Web routes (`web/app.py`)

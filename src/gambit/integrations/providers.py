@@ -184,6 +184,37 @@ def google_revoke(opener: Opener, token: str) -> None:
     call(opener, "POST", GOOGLE_REVOKE, form={"token": token})
 
 
+# ---------------------------------------------------------------- Gmail (outreach tab, 2026-11-21)
+# A separate consent from Calendar: connecting Calendar never grants sending, and this asks for sending only.
+
+GMAIL_SCOPES = "openid email https://www.googleapis.com/auth/gmail.send"
+GMAIL_SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
+
+
+def gmail_auth_url(client_id: str, redirect_uri: str, state: str, challenge: str) -> str:
+    return GOOGLE_AUTH + "?" + urllib.parse.urlencode({
+        "client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": GMAIL_SCOPES,
+        "access_type": "offline", "prompt": "consent", "state": state, "code_challenge": challenge,
+        "code_challenge_method": "S256"})
+
+
+def gmail_exchange(opener: Opener, client_id: str, secret: str, code: str, redirect_uri: str, verifier: str) -> Tokens:
+    reply = call(opener, "POST", GOOGLE_TOKEN, form={"client_id": client_id, "client_secret": secret, "code": code,
+                                                     "redirect_uri": redirect_uri, "grant_type": "authorization_code",
+                                                     "code_verifier": verifier})
+    tokens = _token_reply(reply)
+    if "gmail.send" not in str(reply.get("scope", "")):
+        raise ProviderError("denied")   # the owner unticked sending on Google's screen
+    return Tokens(tokens.access, tokens.refresh, tokens.expires_at, _google_email(reply.get("id_token")))
+
+
+def gmail_send(opener: Opener, token: str, raw_b64url: str) -> str:
+    reply = call(opener, "POST", GMAIL_SEND, token=token, body={"raw": raw_b64url})
+    if not isinstance(reply, dict) or not isinstance(reply.get("id"), str):
+        raise ProviderError("malformed")
+    return reply["id"]
+
+
 # ---------------------------------------------------------------- Calendly
 
 def calendly_auth_url(client_id: str, redirect_uri: str, state: str, challenge: str) -> str:

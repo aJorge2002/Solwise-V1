@@ -100,6 +100,16 @@ OpenStreetMap often has no website for a business that has one, so "No website l
 
 ---
 
+## Outreach tab (AI prospecting emails)
+
+Signed in, open **Outreach** in the sidebar. Save your sender details (business name, your name, postal address, and the facts about your business that emails may use), then fill in the service, cities or ZIP codes, the kind of buyer, the next step you want and how many emails to prepare (1 to 25). Solwise finds businesses, reads up to three public pages of each one's own site (obeying robots.txt), keeps only an email address the business published on its own domain, and drafts one email per qualified prospect with the evidence beside it. Review each draft: Accept, Edit (checked again) or Reject; a held prospect with a general inbox can be approved. Only accepted drafts are sent, when you press Send, from your connected Gmail. Every email has an advertising line, your postal address and an unsubscribe link (`/u/<token>`).
+
+```powershell
+python scripts/outreach_demo.py
+```
+
+Settings: `GAMBIT_OUTREACH_MODE=demo` (fixture businesses and a local test outbox; nothing is sent). Live mode needs `GAMBIT_ENABLE_GEOCODING=1` for OpenStreetMap, and Gmail through the existing Google OAuth client (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GAMBIT_INTEGRATIONS_KEY`); add the `gmail.send` scope and the redirect URI `<GAMBIT_PUBLIC_URL>/work/outreach/gmail/callback` in Google Cloud. Until Google verifies the app, at most 100 test users can connect. AI search and writing are off unless `OPENAI_API_KEY`, `GAMBIT_OUTREACH_OPENAI_MODEL`, `GAMBIT_OUTREACH_PRICE_INPUT_USD_PER_MTOK` and `GAMBIT_OUTREACH_PRICE_OUTPUT_USD_PER_MTOK` are all set (a partial set stops startup); `GAMBIT_OUTREACH_RUN_MAX_USD` caps each run (default 0.50). `GAMBIT_OUTREACH_OPTOUT_SECRET` signs unsubscribe links (defaults to the Flask secret). Not verified live yet: Gmail sending, OpenAI and live OpenStreetMap discovery.
+
 ## Roadmap
 
 **Now:** gambit. Discovery v0.1 (find, save and review real local businesses) and preliminary AI website research.

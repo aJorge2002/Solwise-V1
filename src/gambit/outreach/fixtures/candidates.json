@@ -1,0 +1,10 @@
+[
+  {"name": "Valley Oak Property Group", "website": "fixture://valleypm.example/", "kinds": ["property_managers"]},
+  {"name": "Tulare Street Plaza Management", "website": "fixture://tulareplaza.example/", "kinds": ["property_managers"]},
+  {"name": "Kings River Holdings", "website": "fixture://kingsriver.example/", "kinds": ["property_managers"]},
+  {"name": "Cedar Court Apartments", "website": "fixture://cedarcourt.example/", "kinds": ["property_managers"]},
+  {"name": "Blossom Hall Offices", "website": "fixture://blossomhall.example/", "kinds": ["property_managers"]},
+  {"name": "Pinecrest Property Management", "website": "fixture://pinecrestpm.example/", "kinds": ["property_managers"]},
+  {"name": "Fig Garden Suites", "website": "fixture://oddmail.example/", "kinds": ["property_managers"]},
+  {"name": "Rivergate Property Services", "website": "fixture://rivergatepm.example/", "kinds": ["property_managers"]}
+]

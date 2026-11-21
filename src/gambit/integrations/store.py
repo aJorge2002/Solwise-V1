@@ -24,8 +24,8 @@ from gambit.integrations.providers import External, Tokens
 
 DB_FILENAME = "integrations.db"
 DB_PATH_ENV_VAR = "GAMBIT_INTEGRATIONS_DB_PATH"
-SCHEMA_VERSION = 1
-_SCHEMA = f"""
+SCHEMA_VERSION = 2
+_SCHEMA_V1 = """
 CREATE TABLE connections (
     owner_id TEXT NOT NULL CHECK (length(owner_id) > 0),
     provider TEXT NOT NULL CHECK (provider IN ('google', 'calendly')),
@@ -71,8 +71,13 @@ CREATE TABLE pushed (
     pushed_at TEXT NOT NULL,
     PRIMARY KEY (owner_id, event_id, provider)
 );
-PRAGMA user_version = {SCHEMA_VERSION};
+PRAGMA user_version = 1;
 """
+# Version 2 (2026-11-21, owner approved): the outreach tab's Gmail connection ('gmail' provider, gmail.send scope only).
+_SCHEMA = _SCHEMA_V1.replace("provider IN ('google', 'calendly')", "provider IN ('google', 'calendly', 'gmail')").replace(
+    "PRAGMA user_version = 1;", f"PRAGMA user_version = {SCHEMA_VERSION};")
+_CONNECTIONS_V2 = (_SCHEMA.split("CREATE TABLE external_events")[0].replace("CREATE TABLE connections", "CREATE TABLE connections_v2")
+                   .strip().rstrip(";"))
 _TABLES = {"connections", "external_events", "booking_links", "pushed"}
 
 
@@ -103,8 +108,27 @@ class IntegrationsStore:
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
             if version == 0 and not tables:
                 conn.executescript("BEGIN;\n" + _SCHEMA + "\nCOMMIT;")
+            elif version == 1 and _TABLES <= tables:
+                self._migrate_v1(conn)
             elif version != SCHEMA_VERSION or not _TABLES <= tables:
                 raise IntegrationsStoreError(f"This file is not a Solwise integrations store (version {version}). It was not changed.")
+
+    @staticmethod
+    def _migrate_v1(conn: sqlite3.Connection) -> None:
+        """v1 -> v2: rebuild ``connections`` so 'gmail' is allowed. Forward only, one transaction, rows kept as they were."""
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if conn.execute("PRAGMA user_version").fetchone()[0] == 1:
+                conn.execute(_CONNECTIONS_V2)
+                conn.execute("INSERT INTO connections_v2 SELECT * FROM connections")
+                conn.execute("DROP TABLE connections")
+                conn.execute("ALTER TABLE connections_v2 RENAME TO connections")
+                conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            conn.execute("COMMIT")
+        except BaseException:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
 
     def _open(self) -> sqlite3.Connection:
         self.path.parent.mkdir(parents=True, exist_ok=True)

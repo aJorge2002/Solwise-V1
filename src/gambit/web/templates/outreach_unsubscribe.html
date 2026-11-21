@@ -1,0 +1,16 @@
+{% extends "_public_base.html" %}
+{% block title %}Unsubscribe &middot; Solwise{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div class="wrap">
+    {% if done %}
+    <h1>You are unsubscribed</h1>
+    <p class="lead">That business will not email this address again through Solwise.</p>
+    {% else %}
+    <h1>Unsubscribe</h1>
+    <p class="lead">Stop emails from this business, sent through Solwise.</p>
+    <form method="post" action="{{ url_for('outreach_unsubscribe', token=token) }}"><button class="btn" type="submit">Unsubscribe</button></form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

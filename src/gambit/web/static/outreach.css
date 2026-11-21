@@ -1,0 +1,13 @@
+/* Outreach tab (2026-11-21) */
+.or-form { display: grid; gap: var(--sp-3, 12px); }
+.or-form label { display: grid; gap: 4px; font-size: 14px; }
+.or-form input, .or-form select, .or-form textarea { width: 100%; max-width: 100%; box-sizing: border-box; font: inherit; }
+.or-draft .or-to { margin: 0 0 var(--sp-2, 8px); font-size: 14px; }
+.or-email { white-space: pre-wrap; word-break: break-word; font: inherit; font-size: 14px; background: var(--surface-2, transparent);
+  border: 1px solid var(--border, #ddd); border-radius: var(--r, 8px); padding: var(--sp-3, 12px); margin: 0 0 var(--sp-3, 12px); }
+.or-problems { color: var(--danger, #b42318); font-size: 14px; }
+.or-evidence, .or-edit { margin: var(--sp-2, 8px) 0; font-size: 14px; }
+.or-evidence a { word-break: break-all; }
+.or-runs, .or-others { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--sp-2, 8px); }
+.or-inline { display: inline; }
+.or-sendbar { position: sticky; top: 0; z-index: 2; }

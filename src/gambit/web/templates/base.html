@@ -41,6 +41,7 @@
         {% if ep == 'work_plans' and request.args.get('tab') == 'tasks' or ep.startswith('work_task') %}{% set nav_here = 'tasks' %}
         {% elif ep.startswith(('work_plan', 'work_build', 'work_compare', 'work_idea')) %}{% set nav_here = 'plans' %}
         {% elif ep.startswith(('work_calendar', 'work_event', 'work_connect', 'work_disconnect')) %}{% set nav_here = 'calendar' %}
+        {% elif ep.startswith('work_outreach') %}{% set nav_here = 'outreach' %}
         {% elif ep.startswith('work_') %}{% set nav_here = 'assistant' %}
         {% else %}{% set nav_here = '' %}{% endif %}
         <a href="{{ url_for('workspace') }}"{% if page == 'workspace' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Overview</span></a>
@@ -52,6 +53,7 @@
         <a href="{{ url_for('work_plans') }}"{% if nav_here == 'plans' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-compass"/></svg><span class="nav-label">Plans</span></a>
         <a href="{{ url_for('work_plans', tab='tasks') }}"{% if nav_here == 'tasks' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-tasks"/></svg><span class="nav-label">Tasks</span></a>
         <a href="{{ url_for('work_calendar') }}"{% if nav_here == 'calendar' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-calendar"/></svg><span class="nav-label">Calendar</span></a>
+        <a href="{{ url_for('work_outreach') }}"{% if nav_here == 'outreach' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-mail"/></svg><span class="nav-label">Outreach</span></a>
         {% endif %}
         {% else %}
         <a href="{{ mode_url('workspace') }}"{% if page == 'workspace' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Home</span></a>

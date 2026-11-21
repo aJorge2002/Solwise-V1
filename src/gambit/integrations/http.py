@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 ALLOWED_HOSTS = frozenset({"oauth2.googleapis.com", "www.googleapis.com", "accounts.google.com", "auth.calendly.com",
-                           "api.calendly.com"})
+                           "api.calendly.com", "gmail.googleapis.com"})   # gmail: the outreach tab (2026-11-21)
 TIMEOUT = 15
 MAX_BYTES = 2 * 1024 * 1024
 USER_AGENT = "Solwise/1.0 (calendar connection)"

@@ -1,0 +1,101 @@
+"""Outreach (2026-11-21): configuration and the OpenAI client. A fake opener stands in for api.openai.com."""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+
+import pytest
+
+from gambit.outreach.config import OutreachConfig, OutreachConfigError
+from gambit.outreach.openai_client import OpenAIClient, OpenAIError
+
+FULL = {"OPENAI_API_KEY": "sk-test", "GAMBIT_OUTREACH_OPENAI_MODEL": "test-model",
+        "GAMBIT_OUTREACH_PRICE_INPUT_USD_PER_MTOK": "1.00", "GAMBIT_OUTREACH_PRICE_OUTPUT_USD_PER_MTOK": "4.00"}
+
+
+class Reply:
+    def __init__(self, data):
+        self.data = data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self, n=-1):
+        return json.dumps(self.data).encode()
+
+
+class Opener:
+    def __init__(self, data=None, status=None):
+        self.data, self.status, self.requests = data, status, []
+
+    def __call__(self, request, timeout=None):
+        self.requests.append(request)
+        if self.status:
+            raise urllib.error.HTTPError(request.full_url, self.status, "x", {}, None)
+        return Reply(self.data)
+
+
+def answer(obj, inp=900, out=200):
+    return {"output": [{"type": "web_search_call"},
+                       {"type": "message", "content": [{"type": "output_text", "text": json.dumps(obj)}]}],
+            "usage": {"input_tokens": inp, "output_tokens": out}}
+
+
+def client(opener):
+    return OpenAIClient(OutreachConfig.from_env(FULL).openai, opener)
+
+
+def test_not_configured_without_settings():
+    cfg = OutreachConfig.from_env({"OPENAI_API_KEY": "sk-only"})
+    assert cfg.openai is None and cfg.mode == "live"
+    assert OutreachConfig.from_env({"GAMBIT_OUTREACH_MODE": "demo"}).mode == "demo"
+
+
+def test_partial_config_raises():
+    for missing in FULL:
+        env = {k: v for k, v in FULL.items() if k != missing}
+        if missing == "OPENAI_API_KEY" or len(env) > 1:
+            with pytest.raises(OutreachConfigError):
+                OutreachConfig.from_env(env)
+    with pytest.raises(OutreachConfigError):
+        OutreachConfig.from_env({"GAMBIT_OUTREACH_MODE": "maybe"})
+
+
+def test_full_config_prices():
+    cfg = OutreachConfig.from_env(FULL)
+    assert cfg.openai.model == "test-model" and cfg.openai.pricing.cost_micro(1_000_000, 0) == 1_000_000
+    assert cfg.run_max_micro == 500_000
+
+
+def test_write_parses_structured_output():
+    opener = Opener(answer({"subject": "Hi", "body": "Body?", "facts_used": ["R1", "S1"]}))
+    draft, inp, out = client(opener).write({"recipient_facts": []})
+    assert draft == {"subject": "Hi", "body": "Body?", "facts_used": ["R1", "S1"]} and (inp, out) == (900, 200)
+    req = opener.requests[0]
+    sent = json.loads(req.data)
+    assert req.full_url == "https://api.openai.com/v1/responses" and req.get_header("Authorization") == "Bearer sk-test"
+    assert sent["model"] == "test-model" and sent["text"]["format"]["type"] == "json_schema" and "tools" not in sent
+
+
+def test_search_drops_emails_and_bad_sites():
+    opener = Opener(answer({"candidates": [
+        {"name": "Valley Oak Property Group", "website": "https://valleyoak.example/"},
+        {"name": "Mail Me", "website": "mailto:boss@x.example"},
+        {"name": "jane@x.example", "website": "https://x.example"},
+        {"name": "No Site", "website": "ftp://x.example"}]}))
+    found, _, _ = client(opener).search("property managers in Fresno")
+    assert [(c.name, c.website, c.source) for c in found] == [("Valley Oak Property Group", "https://valleyoak.example/", "openai_search")]
+    assert json.loads(opener.requests[0].data)["tools"] == [{"type": "web_search"}]
+
+
+def test_errors_are_coded():
+    with pytest.raises(OpenAIError) as e:
+        client(Opener(status=401)).write({})
+    assert e.value.code == "auth"
+    with pytest.raises(OpenAIError) as e:
+        client(Opener({"output": [], "usage": {}})).write({})
+    assert e.value.code == "malformed"

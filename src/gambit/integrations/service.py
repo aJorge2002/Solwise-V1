@@ -37,12 +37,12 @@ class Calendars:
         """(the provider's sign-in address, the PKCE verifier to keep server-side until the owner comes back)."""
         client = self.config.clients[provider]
         verifier, challenge = p.pkce()
-        builder = p.google_auth_url if provider == "google" else p.calendly_auth_url
+        builder = {"google": p.google_auth_url, "gmail": p.gmail_auth_url}.get(provider, p.calendly_auth_url)
         return builder(client.client_id, redirect_uri, state, challenge), verifier
 
     def finish(self, owner: str, provider: str, code: str, redirect_uri: str, verifier: str) -> p.Tokens:
         client = self.config.clients[provider]
-        exchange = p.google_exchange if provider == "google" else p.calendly_exchange
+        exchange = {"google": p.google_exchange, "gmail": p.gmail_exchange}.get(provider, p.calendly_exchange)
         tokens = exchange(self._opener(), client.client_id, client.client_secret, code, redirect_uri, verifier)
         self.store().save_connection(owner, provider, tokens)
         return tokens
@@ -59,7 +59,7 @@ class Calendars:
             self.store().mark_reconnect(owner, provider)
             raise ProviderError("auth")
         client = self.config.clients[provider]
-        refresher = p.google_refresh if provider == "google" else p.calendly_refresh
+        refresher = p.google_refresh if provider in ("google", "gmail") else p.calendly_refresh
         try:
             fresh = refresher(self._opener(), client.client_id, client.client_secret, tokens.refresh)
         except ProviderError as error:
@@ -142,7 +142,7 @@ class Calendars:
         if tokens is not None:
             client = self.config.clients.get(provider)
             try:
-                if provider == "google":
+                if provider in ("google", "gmail"):
                     p.google_revoke(self._opener(), tokens.refresh or tokens.access)
                 elif client is not None:
                     p.calendly_revoke(self._opener(), client.client_id, client.client_secret, tokens.access)
@@ -151,7 +151,13 @@ class Calendars:
         self.store().disconnect(owner, provider)
 
     def delete_owner(self, owner: str) -> None:
-        for provider in ("google", "calendly"):
+        for provider in ("google", "calendly", "gmail"):
             if self.store().connection(owner, provider):
                 self.disconnect(owner, provider)
         self.store().delete_owner(owner)
+
+    # ---------------------------------------------------------------- Gmail (outreach tab, 2026-11-21)
+
+    def send_gmail(self, owner: str, raw_b64url: str) -> str:
+        """Send one RFC 822 message from the owner's own Gmail. Only called from the outreach tab's Send press."""
+        return self._with_token(owner, "gmail", lambda tokens: p.gmail_send(self._opener(), tokens.access, raw_b64url))

@@ -38,6 +38,7 @@ PUBLIC_POST_ENDPOINTS = {
     "onboarding_answer": "2026-11-08: setup answers; question 3 may make one capped AI follow-up call, question 7 one capped brief call",
     "onboarding_regenerate": "2026-11-08: one capped brief call; unchanged answers reuse the saved brief",
     "onboarding_start_over": "2026-11-08: deletes this visitor's own draft; no AI provider",
+    "outreach_unsubscribe": "2026-11-21: a signed unsubscribe token records one suppression; no AI provider, no network",
 }
 # Self-gated inside the route (not in PRIVATE_ENDPOINTS) because the signed-out answer differs:
 SELF_GATED_POST_ENDPOINTS: dict[str, str] = {}

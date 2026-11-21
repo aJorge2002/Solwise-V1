@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Outreach &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='outreach.css') }}">{% endblock %}
+{% block content %}
+<div class="wk">
+  <header class="wk-head"><div class="wk-head-title"><h1>Outreach</h1></div></header>
+  {% if notice %}<div class="wk-notice" role="status">{{ notice }}</div>{% endif %}
+  <div class="wk-page wk-narrow">
+
+    <section class="card wk-card" aria-labelledby="or-send-from">
+      <div class="wk-sec-head"><h2 id="or-send-from">Send from</h2>
+      {% if gmail.mode == 'demo' %}<span class="pill pill-muted">Demo</span>
+      {% elif not gmail.offered %}<span class="pill pill-muted">Not set up</span>
+      {% elif gmail.connection and gmail.connection.status == 'ok' %}<span class="pill pill-ready">Gmail connected</span>
+      {% else %}<span class="pill pill-muted">Not connected</span>{% endif %}</div>
+      {% if gmail.mode == 'demo' %}
+      <p class="hint">Demo mode: accepted emails are saved to a test outbox. Nothing is sent.</p>
+      {% elif not gmail.offered %}
+      <p class="hint">Gmail sending is not set up on this server yet.</p>
+      {% elif gmail.connection and gmail.connection.status == 'ok' %}
+      <p>{{ gmail.connection.account }}</p>
+      <form method="post" action="{{ url_for('work_outreach_gmail_disconnect') }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-link btn-small btn-danger-link" type="submit">Disconnect</button></form>
+      {% else %}
+      <form method="post" action="{{ url_for('work_outreach_gmail_connect') }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-small" type="submit">Connect Gmail</button></form>
+      <p class="hint">Solwise asks Google only for permission to send. It sends only emails you accept, when you press Send.</p>
+      {% endif %}
+    </section>
+
+    <section class="card wk-card" aria-labelledby="or-sender">
+      <h2 id="or-sender">Your sender details</h2>
+      <form method="post" action="{{ url_for('work_outreach_sender') }}" class="or-form">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <label>Business name <input name="business_name" required maxlength="200" value="{{ sender.business_name if sender else '' }}"></label>
+        <label>Your name <input name="sender_name" required maxlength="200" value="{{ sender.sender_name if sender else '' }}"></label>
+        <label>Postal address <span class="hint">(required by law in every email)</span><input name="postal_address" required maxlength="300" value="{{ sender.postal_address if sender else '' }}"></label>
+        <label>Reply address <span class="hint">(optional)</span><input name="reply_to" type="email" maxlength="254" value="{{ sender.reply_to if sender else '' }}"></label>
+        {% if sender %}{% for key, label in [('business_name', 'Business name'), ('sender_name', 'Your name'), ('postal_address', 'Postal address')] %}{% if '-' in sender[key] %}
+        <label>{{ label }} without dashes <span class="hint">(emails cannot contain dashes)</span><input name="{{ key }}_alt" maxlength="300" value="{{ sender.alternatives.get(sender[key], '') }}"></label>
+        {% endif %}{% endfor %}{% endif %}
+        <label>Facts about your business <span class="hint">(one per line; only these are used in emails)</span>
+          <textarea name="facts" rows="4" maxlength="1500">{{ facts_text }}</textarea></label>
+        {% if suggested %}<p class="hint">Filled in from your setup answers. Check it, then save.</p>{% endif %}
+        <button class="btn btn-small" type="submit">Save</button>
+      </form>
+    </section>
+
+    <section class="card wk-card" aria-labelledby="or-run">
+      <h2 id="or-run">Find prospects</h2>
+      <form method="post" action="{{ url_for('work_outreach_run_start') }}" class="or-form" data-busy-form>
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <label>Service you offer <input name="service" required maxlength="200" placeholder="commercial window cleaning" value="{{ form.service or '' }}"></label>
+        <label>Cities <span class="hint">(comma separated)</span><input name="cities" maxlength="400" placeholder="Fresno, Clovis" value="{{ form.cities or '' }}"></label>
+        <label>ZIP codes <span class="hint">(optional)</span><input name="zips" maxlength="400" inputmode="numeric" value="{{ form.zips or '' }}"></label>
+        <label>Kind of buyer <select name="buyer_kind">{% for k in kinds %}<option value="{{ k.key }}"{% if form.buyer_kind == k.key %} selected{% endif %}>{{ k.label }}</option>{% endfor %}</select></label>
+        <label>Extra words <span class="hint">(optional; required for Other)</span><input name="extra_words" maxlength="400" value="{{ form.extra_words or '' }}"></label>
+        <label>Next step you want <input name="next_step" required maxlength="200" placeholder="a short call next week" value="{{ form.next_step or '' }}"></label>
+        <label>Emails to prepare <input name="count" type="number" min="1" max="{{ max_count }}" required value="{{ form.count or 10 }}"></label>
+        <button class="btn" type="submit"><span class="btn-label">Find and draft</span><span class="spinner" aria-hidden="true"></span></button>
+        <p class="hint">Nothing is sent until you review and accept each email.</p>
+      </form>
+    </section>
+
+    {% if runs %}
+    <section class="card wk-card" aria-labelledby="or-runs">
+      <h2 id="or-runs">Runs</h2>
+      <ul class="or-runs">{% for r in runs %}
+        <li><a href="{{ url_for('work_outreach_run', run_id=r.id) }}">{{ r.inputs.service }} in {{ (r.inputs.cities + r.inputs.zips)|join(', ') }}</a>
+          <span class="hint">{{ r.created_at[:10] }} &middot; {{ r.status }} &middot; {{ r.drafted }} drafts</span></li>
+      {% endfor %}</ul>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

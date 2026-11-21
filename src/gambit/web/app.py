@@ -117,6 +117,11 @@ from gambit.billing.store import BillingStore
 from gambit.brief.store import DraftStore
 from gambit.web.billing_routes import ENDPOINTS as BILLING_ENDPOINTS, Billing, MeteredLedger, register_billing_routes
 from gambit.web.brief_routes import ENDPOINTS as BRIEF_ENDPOINTS, register_brief_routes
+from gambit.outreach import runs as outreach_runs
+from gambit.outreach import sources as outreach_sources
+from gambit.outreach.config import OutreachConfig, OutreachConfigError
+from gambit.outreach.store import OutreachStore
+from gambit.web.outreach_routes import ENDPOINTS as OUTREACH_ENDPOINTS, register_outreach_routes
 
 PRIVATE_ENDPOINTS = frozenset({
     "workspace",
@@ -132,6 +137,7 @@ PRIVATE_ENDPOINTS = frozenset({
     *CALENDAR_ENDPOINTS,    # 2026-10-20: connected calendars (Google Calendar, Calendly)
     *BILLING_ENDPOINTS,     # 2026-11-08: billing, checkout return and access codes (signed in, never behind the paywall)
     *BRIEF_ENDPOINTS,       # 2026-11-08: the first paid task after the free brief
+    *OUTREACH_ENDPOINTS,    # 2026-11-21: the Outreach tab (drafts reviewed by the owner, sent from their own Gmail)
 })
 # 2026-10-20 (owner): with the beta access code on, these need an account that has entered the code (or is older than the gate).
 ACCESS_GATED_ENDPOINTS = PRIVATE_ENDPOINTS
@@ -146,6 +152,7 @@ _RETURN_AFTER_LOGIN = {
     "sol_ask": "/workspace", "sol_consent": "/workspace", "sol_clear": "/workspace", "upload_summary_dismiss": "/workspace",
     **{endpoint: "/work/chat" for endpoint in WORKSPACE_ENDPOINTS},   # a Workspace POST returns to the Workspace after sign-in
     **{endpoint: "/work/connections" for endpoint in CALENDAR_ENDPOINTS},
+    **{endpoint: "/work/outreach" for endpoint in OUTREACH_ENDPOINTS},
 }
 
 
@@ -286,6 +293,7 @@ def create_app(
     upload_limit: UploadRateLimit | None = None,
     production: bool = False,
     calendar_opener: Any = None,
+    outreach_runner: Any = None,
     billing_db_path: str | None = None,
     stripe_gateway_factory: Any = None,
 ) -> Flask:
@@ -338,6 +346,10 @@ def create_app(
     try:   # 2026-10-20: Google Calendar and Calendly; a half-set or invalid setting stops startup (fail closed)
         integrations = integrations_config.load(deploy_env)
     except integrations_config.IntegrationsConfigError as error:
+        raise DeploymentConfigurationError(str(error)) from None
+    try:   # 2026-11-21: the Outreach tab; a half-set OpenAI setting stops startup (fail closed)
+        outreach_config = OutreachConfig.from_env(deploy_env)
+    except OutreachConfigError as error:
         raise DeploymentConfigurationError(str(error)) from None
     if production and state.public_url and urllib.parse.urlsplit(state.public_url).hostname in _LOOPBACK_HOSTS:
         raise DeploymentConfigurationError(f"In production {PUBLIC_URL_VAR} cannot be this computer's own address.")
@@ -1273,6 +1285,13 @@ def create_app(
                 lazy["integrations"] = IntegrationsStore(integrations.key)   # integrations.db (GAMBIT_INTEGRATIONS_DB_PATH)
             return lazy["integrations"]
 
+    def outreach_store() -> OutreachStore:
+        with lazy_lock:
+            if "outreach" not in lazy:
+                lazy["outreach"] = OutreachStore()   # 2026-11-21: outreach.db (GAMBIT_OUTREACH_DB_PATH)
+                outreach_runs.recover(lazy["outreach"])   # a run cut off by a restart is marked interrupted
+            return lazy["outreach"]
+
     def workspace_store() -> WorkspaceStore:
         with lazy_lock:
             if "workspace" not in lazy:
@@ -1403,6 +1422,7 @@ def create_app(
         dashboard_page=dashboard_page, home_for=home_for, sources_store=sources_store,
         extra_owner_deletes=lambda: [lambda owner: workspace_store().delete_owner(owner),
                                      lambda owner: DraftStore().delete_owner(owner),
+                                     lambda owner: outreach_store().delete_owner(owner),
                                      *([state.billing.store.forget_user] if state.billing is not None else [])]
         + ([lambda owner: calendars().delete_owner(owner)] if integrations.key else []),
     )
@@ -1452,6 +1472,38 @@ def create_app(
         app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, calendars=calendars,
         workspace_store=workspace_store, public_url=lambda: state.public_url)
+
+    def outreach_deps(owner: str) -> outreach_runs.RunDeps:
+        """What one outreach run uses: fixtures in demo mode; OpenStreetMap, the safe fetcher and (when set up) OpenAI live."""
+        cfg = outreach_config
+        openai = None
+        if cfg.openai is not None:
+            from gambit.outreach.openai_client import OpenAIClient
+            openai = OpenAIClient(cfg.openai)
+        if cfg.demo:
+            candidates = lambda inputs: outreach_sources.fixture_candidates(cfg.fixtures_dir, inputs)  # noqa: E731
+            fetcher = outreach_sources.fixture_fetcher(cfg.fixtures_dir)
+        else:
+            candidates = lambda inputs: outreach_sources.osm_candidates(inputs, geocoder=state.geocoder)  # noqa: E731
+            fetcher = outreach_sources.live_fetcher()
+        return outreach_runs.RunDeps(config=cfg, ledger=ai_ledger(), limits=ai_limits, candidates=candidates,
+                                     fetcher_factory=fetcher, writer=openai, searcher=openai if not cfg.demo else None)
+
+    def outreach_onboarding(owner: str) -> dict[str, Any]:
+        draft = DraftStore().for_owner(owner)
+        return dict(draft.answers) if draft is not None and isinstance(draft.answers, dict) else {}
+
+    def outreach_start(owner: str, run_id: int, store: OutreachStore, deps: outreach_runs.RunDeps) -> Any:
+        return outreach_runs.start_background(owner, run_id, store=store, deps=deps)
+
+    outreach_secret = lambda: outreach_config.optout_secret or str(app.secret_key)  # noqa: E731
+    app.config["OUTREACH_STORE"] = outreach_store
+    app.config["OUTREACH_OPTOUT_SECRET"] = outreach_secret
+    register_outreach_routes(
+        app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
+        require_same_origin=_require_same_origin, store=outreach_store, config=outreach_config, deps_for=outreach_deps,
+        runner=outreach_runner or outreach_start, calendars=calendars, public_url=lambda: state.public_url,
+        secret=outreach_secret, onboarding=outreach_onboarding)
 
     @app.errorhandler(413)
     def too_large(_error: Exception) -> tuple[str, int]:
