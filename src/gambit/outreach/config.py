@@ -20,6 +20,9 @@ MODEL_VAR = "GAMBIT_OUTREACH_OPENAI_MODEL"
 PRICE_IN_VAR = "GAMBIT_OUTREACH_PRICE_INPUT_USD_PER_MTOK"
 PRICE_OUT_VAR = "GAMBIT_OUTREACH_PRICE_OUTPUT_USD_PER_MTOK"
 RUN_MAX_VAR = "GAMBIT_OUTREACH_RUN_MAX_USD"
+EFFORT_VAR = "GAMBIT_OUTREACH_OPENAI_EFFORT"   # how much a GPT-5 model thinks first; "off" sends no setting (older models)
+EFFORTS = ("none", "minimal", "low", "medium", "high", "off")
+DEFAULT_EFFORT = "low"
 SECRET_VAR = "GAMBIT_OUTREACH_OPTOUT_SECRET"
 OUTBOX_VAR = "GAMBIT_OUTREACH_OUTBOX_DIR"
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
@@ -35,6 +38,7 @@ class OpenAIConfig:
     api_key: str
     model: str
     pricing: Pricing
+    effort: str | None = DEFAULT_EFFORT   # None: no thinking setting is sent
 
 
 @dataclass(frozen=True)
@@ -69,7 +73,10 @@ class OutreachConfig:
                 pricing = Pricing(usd_to_micro(get(PRICE_IN_VAR), PRICE_IN_VAR), usd_to_micro(get(PRICE_OUT_VAR), PRICE_OUT_VAR))
             except ValueError as error:
                 raise OutreachConfigError(str(error)) from None
-            openai = OpenAIConfig(get(KEY_VAR), get(MODEL_VAR), pricing)
+            effort = get(EFFORT_VAR).lower() or DEFAULT_EFFORT
+            if effort not in EFFORTS:
+                raise OutreachConfigError(f"{EFFORT_VAR} must be one of {', '.join(EFFORTS)}.")
+            openai = OpenAIConfig(get(KEY_VAR), get(MODEL_VAR), pricing, None if effort == "off" else effort)
         try:
             run_max = usd_to_micro(get(RUN_MAX_VAR) or DEFAULT_RUN_MAX_USD, RUN_MAX_VAR)
         except ValueError as error:

@@ -99,3 +99,35 @@ def test_errors_are_coded():
     with pytest.raises(OpenAIError) as e:
         client(Opener({"output": [], "usage": {}})).write({})
     assert e.value.code == "malformed"
+
+
+# ---- thinking level and output limits (2026-11-21)
+def test_low_effort_and_room_for_thinking_by_default():
+    opener = Opener(answer({"subject": "Hi", "body": "Body?", "facts_used": ["R1", "S1"]}))
+    client(opener).write({})
+    sent = json.loads(opener.requests[0].data)
+    assert sent["reasoning"] == {"effort": "low"} and sent["max_output_tokens"] >= 2000
+    opener = Opener(answer({"candidates": []}))
+    client(opener).search("x")
+    sent = json.loads(opener.requests[0].data)
+    assert sent["reasoning"] == {"effort": "low"} and sent["max_output_tokens"] >= 4000
+
+
+def test_effort_setting_and_none_for_models_without_thinking():
+    cfg = OutreachConfig.from_env({**FULL, "GAMBIT_OUTREACH_OPENAI_EFFORT": "minimal"})
+    opener = Opener(answer({"subject": "Hi", "body": "B?", "facts_used": []}))
+    OpenAIClient(cfg.openai, opener).write({})
+    assert json.loads(opener.requests[0].data)["reasoning"] == {"effort": "minimal"}
+    cfg = OutreachConfig.from_env({**FULL, "GAMBIT_OUTREACH_OPENAI_EFFORT": "off"})
+    opener = Opener(answer({"subject": "Hi", "body": "B?", "facts_used": []}))
+    OpenAIClient(cfg.openai, opener).write({})
+    assert "reasoning" not in json.loads(opener.requests[0].data)
+    with pytest.raises(OutreachConfigError):
+        OutreachConfig.from_env({**FULL, "GAMBIT_OUTREACH_OPENAI_EFFORT": "huge"})
+
+
+def test_cut_off_reply_is_a_clear_error():
+    reply = {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}, "output": [], "usage": {}}
+    with pytest.raises(OpenAIError) as e:
+        client(Opener(reply)).write({})
+    assert e.value.code == "truncated"

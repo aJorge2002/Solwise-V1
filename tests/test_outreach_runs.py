@@ -89,7 +89,7 @@ def test_paid_writer_uses_ledger_and_budget_stops_run(env, tmp_path):
     store, deps = env
     cfg = OutreachConfig.from_env({"GAMBIT_OUTREACH_MODE": "demo", "OPENAI_API_KEY": "k", "GAMBIT_OUTREACH_OPENAI_MODEL": "m",
                                    "GAMBIT_OUTREACH_PRICE_INPUT_USD_PER_MTOK": "1000", "GAMBIT_OUTREACH_PRICE_OUTPUT_USD_PER_MTOK": "1000",
-                                   "GAMBIT_OUTREACH_RUN_MAX_USD": "2"})
+                                   "GAMBIT_OUTREACH_RUN_MAX_USD": "4"})
     writer = PaidWriter()
     deps = runs.RunDeps(config=cfg, ledger=deps.ledger, limits=LIMITS, candidates=deps.candidates,
                         fetcher_factory=deps.fetcher_factory, writer=writer)

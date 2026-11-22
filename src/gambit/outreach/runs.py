@@ -19,6 +19,7 @@ from gambit.outreach.buyers import RunInputs
 from gambit.outreach.checks import copy_problems, protected_spans
 from gambit.outreach.config import OutreachConfig
 from gambit.outreach.drafting import SYSTEM_PROMPT, Writer, build_packet, offline_repair, offline_write
+from gambit.outreach.openai_client import MAX_SEARCH_TOKENS, MAX_WRITE_TOKENS
 from gambit.outreach.qualify import qualify
 from gambit.outreach.sources import Candidate, collect_pages, dedupe, domain_of
 from gambit.outreach.store import OutreachStore
@@ -29,8 +30,8 @@ MAX_SECONDS = 600
 PROVIDER = "openai"
 PURPOSE_WRITE = "outreach_draft"
 PURPOSE_SEARCH = "outreach_search"
-MAX_WRITE_OUTPUT = 700
-MAX_SEARCH_INPUT, MAX_SEARCH_OUTPUT = 20_000, 1500
+MAX_WRITE_OUTPUT = MAX_WRITE_TOKENS     # worst case reserved = the most the client lets the model produce
+MAX_SEARCH_INPUT, MAX_SEARCH_OUTPUT = 20_000, MAX_SEARCH_TOKENS
 
 
 class BudgetStop(Exception):

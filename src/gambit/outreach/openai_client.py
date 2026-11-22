@@ -25,8 +25,9 @@ ENDPOINT = "https://api.openai.com/v1/responses"
 ALLOWED_HOSTS = frozenset({"api.openai.com"})
 TIMEOUT = 90
 MAX_BYTES = 2 * 1024 * 1024
-MAX_WRITE_TOKENS = 700
-MAX_SEARCH_TOKENS = 1500
+# GPT-5 models think before answering and that thinking counts as output, so the limits leave room for it.
+MAX_WRITE_TOKENS = 2000
+MAX_SEARCH_TOKENS = 4000
 MAX_CANDIDATES = 30
 Opener = Callable[..., Any]
 
@@ -71,6 +72,8 @@ class OpenAIClient:
         self.model = config.model
 
     def _post(self, payload: dict[str, Any]) -> tuple[Any, int, int]:
+        if self.config.effort:
+            payload = {**payload, "reasoning": {"effort": self.config.effort}}
         parts = urllib.parse.urlsplit(ENDPOINT)
         if parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS:
             raise OpenAIError("failed")
@@ -90,7 +93,9 @@ class OpenAIClient:
             raise OpenAIError("malformed")
         try:
             data = json.loads(raw)
-            texts = [c.get("text", "") for item in data.get("output", []) if isinstance(item, dict)
+            if data.get("status") == "incomplete":   # cut off (for example by max_output_tokens): never half an email
+                raise OpenAIError("truncated")
+            texts =[c.get("text", "") for item in data.get("output", []) if isinstance(item, dict)
                      for c in item.get("content", []) or [] if isinstance(c, dict) and c.get("type") == "output_text"]
             if any(isinstance(c, dict) and c.get("type") == "refusal" for item in data.get("output", []) if isinstance(item, dict)
                    for c in item.get("content", []) or []):
