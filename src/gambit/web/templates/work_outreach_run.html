@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Outreach run &middot; Solwise{% endblock %}
-{% block head_extra %}{% if run.status == 'running' %}<meta http-equiv="refresh" content="3">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='outreach.css') }}">{% endblock %}
+{% block head_extra %}{% if run.status == 'running' %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endif %}<script src="{{ url_for('static', filename='outreach.js') }}" defer></script><link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='outreach.css') }}">{% endblock %}
 {% block content %}
 <div class="wk">
   <header class="wk-head"><div class="wk-head-title"><h1>Outreach</h1></div></header>
@@ -9,11 +9,19 @@
     <p class="back-to-overview"><a href="{{ url_for('work_outreach') }}">&larr; Outreach</a></p>
     <header class="wk-detail-head"><div>
       <h2 class="wk-detail-title">{{ inputs.service }} &middot; {{ kind_label }} in {{ (inputs.cities + inputs.zips)|join(', ') }}</h2>
-      <p class="wk-detail-meta" role="status">
+      <p class="wk-detail-meta" id="or-counts">
         {% if run.status == 'running' %}Working&hellip; {% endif %}Found {{ run.found }} &middot; drafted {{ run.drafted }} of {{ inputs.count }} &middot; held {{ run.held }} &middot; skipped {{ run.skipped }}
         {% if run.message and (run.status != 'done' or run.found == 0) %}<br>{{ run.message }}{% endif %}
       </p>
     </div></header>
+
+    <section class="card wk-card or-feed-card" aria-labelledby="or-feed-title">
+      <details{% if run.status == 'running' %} open{% endif %}><summary id="or-feed-title">{% if run.status == 'running' %}What the agent is doing{% else %}How this search went{% endif %}</summary>
+        <ol id="or-feed" class="or-feed" aria-live="polite" data-url="{{ url_for('work_outreach_events', run_id=run.id) }}" data-status="{{ run.status }}" data-after="{{ events[-1].seq if events else 0 }}">
+          {% for e in events %}<li class="or-ev or-ev-{{ e.kind }}">{{ e.text }}</li>{% endfor %}
+        </ol>
+      </details>
+    </section>
 
     {% if run.status != 'running' and drafts %}
     <section class="card wk-card or-sendbar">

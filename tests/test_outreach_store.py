@@ -109,3 +109,102 @@ def test_refuses_foreign_schema(tmp_path):
         conn.execute("CREATE TABLE x (a)")
     with pytest.raises(OutreachStoreError):
         OutreachStore(path)
+
+
+# ---- quick delete (2026-11-22)
+def test_delete_run_keeps_sends_and_suppressions(store):
+    run, pid, did = seeded(store)
+    store.set_draft("alice", did, status="accepted")
+    assert store.claim_send("alice", did, "key-del")
+    store.finish_send("alice", did, status="sent", message_id="m", provider="outbox")
+    store.suppress("alice", "x@y.example", "unsubscribe")
+    store.update_run("alice", run, status="done")
+    assert store.delete_run("alice", run) is True
+    assert store.run("alice", run) is None and store.drafts("alice", run) == [] and store.prospects("alice", run) == []
+    assert store.contacted("alice", "vendors@valleypm.example") and store.is_suppressed("alice", "x@y.example")
+
+
+def test_delete_run_is_owner_scoped_and_refuses_running(store):
+    run = store.create_run("alice", INPUTS)
+    assert store.delete_run("alice", run) is False           # still running
+    store.update_run("alice", run, status="done")
+    assert store.delete_run("bob", run) is False and store.run("alice", run) is not None
+    assert store.delete_run("alice", run) is True
+
+
+def test_delete_all_runs(store):
+    for _ in range(3):
+        r = store.create_run("alice", INPUTS)
+        store.update_run("alice", r, status="done")
+    running = store.create_run("alice", INPUTS)
+    store.create_run("bob", INPUTS)
+    assert store.delete_all_runs("alice") == 3
+    assert [r["id"] for r in store.runs("alice")] == [running] and len(store.runs("bob")) == 1
+
+
+# ---- version 2 (2026-11-22): website profile, fit score, live events
+def test_v1_file_migrates_to_v2(tmp_path):
+    import sqlite3 as sq
+    from gambit.outreach import store as s
+    path = tmp_path / "old.db"
+    with sq.connect(path) as conn:
+        conn.executescript(s._SCHEMA_V1)
+        conn.execute("INSERT INTO sender_profiles (owner_id, updated_at) VALUES ('alice', 'now')")
+    st = OutreachStore(path)
+    with sq.connect(path) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert st.sender("alice")["website"] == "" and st.sender("alice")["profile"] == {}
+
+
+def test_profile_and_events(store):
+    store.save_sender("alice", business_name="B", sender_name="S", postal_address="P", reply_to="", facts=[], alternatives={})
+    store.save_profile("alice", website="https://clearview.example/", profile={"service": "analytics", "buyer_kind": "trades"},
+                       business_name="Clear View", facts=[{"id": "S1", "text": "We build dashboards.", "approved": False}])
+    s = store.sender("alice")
+    assert s["website"] == "https://clearview.example/" and s["profile"]["service"] == "analytics"
+    assert s["business_name"] == "B" and s["facts"][0]["approved"] is False   # an existing name is kept
+    store.save_profile("bob", website="https://x.example/", profile={}, business_name="X Co", facts=[])
+    assert store.sender("bob")["business_name"] == "X Co"
+    run = store.create_run("alice", INPUTS)
+    store.add_event("alice", run, "step", "Searching Fresno")
+    store.add_event("alice", run, "thought", "Looks like a fit.")
+    ev = store.events("alice", run)
+    assert [e["text"] for e in ev] == ["Searching Fresno", "Looks like a fit."]
+    assert store.events("alice", run, after=ev[0]["seq"])[0]["kind"] == "thought"
+    assert store.events("bob", run) == []
+    store.update_run("alice", run, status="done")
+    store.delete_run("alice", run)
+    assert store.events("alice", run) == []
+
+
+def test_prospect_fit_fields(store):
+    run = store.create_run("alice", INPUTS)
+    d = decision()
+    d.fit_score, d.fit_reason = 8, "Manages four office buildings."
+    pid = store.add_prospect("alice", run, "Valley Oak", "valleypm.example", "x", "fixture", d)
+    p = store.prospect("alice", pid)
+    assert p["fit_score"] == 8 and p["fit_reason"] == "Manages four office buildings."
+
+
+def test_read_again_keeps_approved_facts(store):
+    store.save_sender("alice", business_name="B", sender_name="S", postal_address="P", reply_to="",
+                      facts=[{"id": "S1", "text": "Approved fact.", "approved": True}], alternatives={})
+    store.save_profile("alice", website="w", profile={"service": "x"}, business_name="B",
+                       facts=[{"id": "S1", "text": "New suggestion.", "approved": False},
+                              {"id": "S2", "text": "Approved fact.", "approved": False}])
+    facts = store.sender("alice")["facts"]
+    assert [(f["text"], f["approved"]) for f in facts] == [("Approved fact.", True), ("New suggestion.", False)]
+    assert [f["id"] for f in facts] == ["S1", "S2"]
+    assert store.sender("alice")["profile"]["confirmed"] is False
+    store.confirm_profile("alice")
+    assert store.sender("alice")["profile"]["confirmed"] is True
+
+
+def test_delete_refused_while_a_send_is_unresolved(store):
+    run, pid, did = seeded(store)
+    store.update_run("alice", run, status="done")
+    store.set_draft("alice", did, status="accepted")
+    store.claim_send("alice", did, "k-unres")
+    store.finish_send("alice", did, status="uncertain")
+    assert store.delete_run("alice", run) is False
+    assert store.delete_all_runs("alice") == 0

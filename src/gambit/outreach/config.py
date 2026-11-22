@@ -26,7 +26,7 @@ DEFAULT_EFFORT = "low"
 SECRET_VAR = "GAMBIT_OUTREACH_OPTOUT_SECRET"
 OUTBOX_VAR = "GAMBIT_OUTREACH_OUTBOX_DIR"
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
-DEFAULT_RUN_MAX_USD = "0.50"
+DEFAULT_RUN_MAX_USD = "1.00"   # 2026-11-22: each prospect now gets one AI fit check
 
 
 class OutreachConfigError(ValueError):

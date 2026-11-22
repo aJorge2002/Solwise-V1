@@ -84,12 +84,12 @@ def live_fetcher() -> Callable[[str], Any]:
 
 
 # ---------------------------------------------------------------- reading a candidate's pages
-def collect_pages(fetcher: Any, start_url: str, max_pages: int = MAX_PAGES) -> list[Page]:
+def collect_pages(fetcher: Any, start_url: str, max_pages: int = MAX_PAGES, follow: re.Pattern[str] = FOLLOW_RE) -> list[Page]:
     """The homepage plus the most relevant linked pages on the same site, at most ``max_pages``. Raises FetchBlocked when
     the homepage cannot be read."""
     first = fetcher.fetch_page(start_url)
     pages = [parse(first.url, first.html)]
-    links = [link for link in pages[0].links if fetcher.same_site(link.href) and FOLLOW_RE.search(link.text + " " + link.href)]
+    links = [link for link in pages[0].links if fetcher.same_site(link.href) and follow.search(link.text + " " + link.href)]
     seen = {first.url.rstrip("/"), start_url.rstrip("/")}
     for link in links:
         if len(pages) >= max_pages:

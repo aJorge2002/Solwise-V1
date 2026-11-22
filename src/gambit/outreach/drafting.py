@@ -63,6 +63,8 @@ def build_packet(sender: dict[str, Any], inputs: RunInputs, prospect: dict[str, 
         "sender": {"business_name": sender.get("business_name", ""), "service": inputs.service,
                    "facts": [{"id": f["id"], "text": f["text"]} for f in sender.get("facts", []) if f.get("approved")]},
         "next_step": inputs.next_step,
+        # Round 2: the AI's fit reasons reach the writer only as their verified quotes (evidence kind "fit" above); its own
+        # free text (reason, angle) is never put in a packet, because the writer may state anything a packet contains.
     }
 
 

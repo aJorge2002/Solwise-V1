@@ -65,7 +65,7 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
         p.append(f"Unknown fact ids {unknown}.")
     if not any(u.startswith("R") for u in used if u in ids) or not any(u.startswith("S") for u in used if u in ids):
         p.append("Use one verified detail about them and one approved fact about you.")
-    support = json.dumps(packet).lower()
+    support = json.dumps({k: v for k, v in packet.items() if k != "angle"}).lower()   # the AI's angle is not a checked fact
     packet_numbers = {n.strip(".,") for n in re.findall(r"\d[\d,.]*", support)}
     for n in re.findall(r"\d[\d,.]*", subject + " " + body):   # also inside tokens such as 5k or 3x
         if n.strip(".,") not in packet_numbers:

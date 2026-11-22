@@ -256,3 +256,76 @@ def test_live_run_without_any_search_source_says_so(tmp_path):
     _, run_id = setup_run(env, alice)
     page = text(alice.get(f"/work/outreach/runs/{run_id}"))
     assert "Live search isn&#39;t set up on this server yet" in page or "Live search isn't set up on this server yet" in page
+
+
+def test_delete_search_and_delete_all(env):
+    alice = env.signed_in("alice@test.co")
+    csrf, run1 = setup_run(env, alice)
+    run2 = int(re.search(r"/runs/(\d+)", alice.post("/work/outreach/runs", data={"csrf": csrf, **RUN_FORM}).headers["Location"]).group(1))
+    page = text(alice.get("/work/outreach"))
+    assert f'/work/outreach/runs/{run1}/delete' in page and "data-confirm" in page and "/work/outreach/runs/delete-all" in page
+    bob = env.signed_in("bob@test.co")
+    assert bob.post(f"/work/outreach/runs/{run1}/delete", data={"csrf": env.csrf(bob)}).status_code == 404
+    response = alice.post(f"/work/outreach/runs/{run1}/delete", data={"csrf": csrf})
+    assert response.status_code == 302 and alice.get(f"/work/outreach/runs/{run1}").status_code == 404
+    alice.post("/work/outreach/runs/delete-all", data={"csrf": csrf})
+    assert alice.get(f"/work/outreach/runs/{run2}").status_code == 404
+    assert "Deleted" in text(alice.get("/work/outreach"))
+
+
+# ---- round 2 (2026-11-22): website, short form, live feed
+def test_read_my_website_suggests_details_to_approve(env):
+    alice = env.signed_in("alice@test.co")
+    csrf = env.csrf(alice)
+    response = alice.post("/work/outreach/website", data={"csrf": csrf, "website": "fixture://clearview.example/"})
+    assert response.status_code == 302
+    page = text(alice.get("/work/outreach"))
+    assert 'value="Clear View Analytics"' in page and "Monthly profit dashboards built from QuickBooks or Xero." in page
+    assert "Suggested from your website" in page
+    alice.post("/work/outreach/runs", data={"csrf": csrf, "where": "Fresno", "count": "3", "buyer_kind": "property_managers"})
+    assert "approve" in text(alice.get("/work/outreach")).lower()        # suggested facts are not used until saved
+
+
+def test_short_form_uses_what_was_read_from_the_site(env):
+    alice = env.signed_in("alice@test.co")
+    csrf = env.csrf(alice)
+    alice.post("/work/outreach/website", data={"csrf": csrf, "website": "fixture://clearview.example/"})
+    alice.post("/work/outreach/sender", data={"csrf": csrf, "business_name": "Clear View Analytics", "sender_name": "Sam Lee",
+                                              "postal_address": "1 Main Street, Fresno, CA 93721", "reply_to": "",
+                                              "facts": "Clear View Analytics has built dashboards for 30 local businesses since 2019."})
+    response = alice.post("/work/outreach/runs", data={"csrf": csrf, "where": "Fresno, 93611", "count": "3",
+                                                       "buyer_kind": "property_managers"})
+    assert response.status_code == 302 and "/work/outreach/runs/" in response.headers["Location"]
+    run_id = int(response.headers["Location"].rsplit("/", 1)[-1])
+    store = env.app.config["OUTREACH_STORE"]()
+    run = store.run("id-alice@test.co", run_id)
+    assert run["inputs"]["cities"] == ["Fresno"] and run["inputs"]["zips"] == ["93611"]
+    assert run["inputs"]["service"] == "business dashboards for Central Valley companies"
+    assert run["inputs"]["next_step"]
+
+
+def test_live_feed_endpoint_and_page(env):
+    alice = env.signed_in("alice@test.co")
+    _, run_id = setup_run(env, alice)
+    data = alice.get(f"/work/outreach/runs/{run_id}/events?after=0").get_json()
+    assert data["status"] == "done" and data["events"] and data["events"][0]["text"].startswith("Looking for")
+    last = data["events"][-1]["seq"]
+    assert alice.get(f"/work/outreach/runs/{run_id}/events?after={last}").get_json()["events"] == []
+    page = text(alice.get(f"/work/outreach/runs/{run_id}"))
+    assert 'id="or-feed"' in page and "outreach.js" in page and "Looking for" in page
+    bob = env.signed_in("bob@test.co")
+    assert bob.get(f"/work/outreach/runs/{run_id}/events").status_code == 404
+
+
+def test_ai_picked_service_is_only_a_default_after_save(env):
+    alice = env.signed_in("alice@test.co")
+    csrf = env.csrf(alice)
+    alice.post("/work/outreach/website", data={"csrf": csrf, "website": "fixture://clearview.example/"})
+    page = text(alice.get("/work/outreach"))
+    assert '<details class="or-adjust" open>' in page                      # shown until confirmed
+    store = env.app.config["OUTREACH_STORE"]()
+    assert store.sender("id-alice@test.co")["profile"]["confirmed"] is False
+    alice.post("/work/outreach/sender", data={"csrf": csrf, "business_name": "Clear View Analytics", "sender_name": "Sam",
+                                              "postal_address": "1 Main Street, Fresno, CA 93721", "reply_to": "",
+                                              "facts": "Clear View Analytics has built dashboards for 30 local businesses since 2019."})
+    assert store.sender("id-alice@test.co")["profile"]["confirmed"] is True

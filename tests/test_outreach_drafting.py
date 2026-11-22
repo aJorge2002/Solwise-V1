@@ -163,3 +163,20 @@ def test_offline_writer_adds_no_unapproved_claim(store):
          "evidence": [{"evidence_id": "R1", "kind": "site", "excerpt": "Ace Plaza, Fresno.", "data": {"city": "Fresno"}}]}
     d = offline_write(build_packet(short, INPUTS, p))
     assert "schedule" not in d["body"] and "keep you updated" not in d["body"]
+
+
+def test_packet_never_carries_the_unchecked_ai_angle():
+    p = {"organization": "Ace", "fit_reason": "Manages four office buildings.", "demand_level": "fit",
+         "evidence": [{"evidence_id": "R1", "kind": "fit", "excerpt": "Four office buildings.", "data": {"reason": "x"}}]}
+    packet = build_packet(sender(), INPUTS, p)
+    assert "angle" not in packet and "Manages four office buildings." not in str(packet)   # unchecked AI text is never a fact
+    assert packet["recipient_facts"][0]["kind"] == "fit"
+
+
+def test_numbers_in_the_ai_angle_do_not_count_as_facts(store):
+    _, p = prospect(store, "alice", "tulareplaza.example", ("index.html", "contact.html"), "Tulare Street Plaza Management")
+    p = dict(p, fit_reason="They manage 75 buildings.")
+    packet = build_packet(sender(), INPUTS, p)
+    d = offline_write(packet)
+    bad = dict(d, body=d["body"].replace("Would", "You manage 75 buildings. Would"))
+    assert any("75" in x for x in copy_problems(packet, bad, sender(), p))

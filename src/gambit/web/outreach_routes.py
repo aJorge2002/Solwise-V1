@@ -15,7 +15,7 @@ import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
-from flask import abort, g, make_response, redirect, render_template, request, session, url_for
+from flask import abort, g, jsonify, make_response, redirect, render_template, request, session, url_for
 
 from gambit.outreach import runs
 from gambit.outreach.buyers import BUYER_KINDS, MAX_COUNT, RunInputs
@@ -25,15 +25,20 @@ from gambit.outreach.drafting import build_packet
 from gambit.outreach.optout import make_token, read_token
 from gambit.outreach.render import render
 from gambit.outreach.sending import adapter_for, resolve_uncertain, send_accepted
+from gambit.outreach.openai_client import MAX_ANALYSIS_TOKENS
+from gambit.outreach.profile import ai_profile, offline_profile, read_own_site
 from gambit.outreach.store import OutreachStore, RunActive
 from gambit.outreach.textrules import has_dash
 
 log = logging.getLogger(__name__)
 STATE_SECONDS = 600
+DEMO_SITE = "fixture://clearview.example/"
 MAX_FACTS = 6
 ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start", "work_outreach_run", "work_outreach_accept",
              "work_outreach_edit", "work_outreach_reject", "work_outreach_approve", "work_outreach_send", "work_outreach_resolve",
-             "work_outreach_gmail_connect", "work_outreach_gmail_callback", "work_outreach_gmail_disconnect")
+             "work_outreach_gmail_connect", "work_outreach_gmail_callback", "work_outreach_gmail_disconnect",
+             "work_outreach_run_delete", "work_outreach_run_delete_all",
+             "work_outreach_website", "work_outreach_events")
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe",)
 
 
@@ -98,8 +103,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         answers = onboarding(owner) if sender is None else {}
         suggested = str(answers.get("business_description") or "").strip()
         facts_text = "\n".join(f["text"] for f in sender["facts"]) if sender else suggested
+        pending = bool(sender and sender.get("facts") and not all(f.get("approved") for f in sender["facts"]))
         return page_response(render_template(
             "work_outreach.html", page="work", sender=sender, facts_text=facts_text, suggested=bool(suggested and not sender),
+            pending=pending, profile=(sender or {}).get("profile") or {}, demo=config.demo, demo_site=DEMO_SITE,
             gmail=gmail_state(owner), runs=store().runs(owner), kinds=BUYER_KINDS.values(), max_count=MAX_COUNT,
             notice=session.pop("outreach_notice", None), form=session.pop("outreach_form", None) or {}))
 
@@ -121,22 +128,65 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                             postal_address=field("postal_address", 300), reply_to=field("reply_to", 254),
                             facts=[{"id": f"S{i + 1}", "text": t, "approved": True} for i, t in enumerate(lines)],
                             alternatives=alternatives)
+        store().confirm_profile(owner)
         flash("Sender details saved. Only the facts listed there are used in emails.")
+        return redirect(url_for("work_outreach"))
+
+    @app.post("/work/outreach/website", endpoint="work_outreach_website")
+    def work_outreach_website() -> Any:
+        """Read the user's own website (round 2): suggest the service, buyers, next step and facts. Facts wait for Save."""
+        from gambit.research.safe_fetch import FetchBlocked, check_url
+        owner = post_guard()
+        url = " ".join(str(request.form.get("website") or "").split())[:300]
+        if url and "://" not in url:
+            url = "https://" + url
+        if config.demo and not url.startswith("fixture://"):
+            url = DEMO_SITE   # demo mode has no network: it reads the sample business site
+        elif not config.demo:
+            try:
+                check_url(url)
+            except FetchBlocked as blocked:
+                flash(f"That website address cannot be read: {blocked.message}")
+                return redirect(url_for("work_outreach"))
+        deps = deps_for(owner)
+        try:
+            pages = read_own_site(url, deps.fetcher_factory)
+        except FetchBlocked as blocked:
+            flash(f"Your website could not be read: {blocked.message}")
+            return redirect(url_for("work_outreach"))
+        prof = None
+        if deps.assessor is not None:
+            try:
+                prof = ai_profile(pages, lambda text: runs._Meter(owner, deps).call(
+                    runs.PURPOSE_PROFILE, len(text) // 3 + 600, MAX_ANALYSIS_TOKENS, lambda: deps.assessor.analyze_site(text)))
+            except Exception as error:   # budget or provider trouble: fall back to the plain reading
+                log.info("Outreach site reading by AI failed (%s)", getattr(error, "code", type(error).__name__))
+        prof = prof or offline_profile(pages)
+        facts = prof.pop("facts")
+        store().save_profile(owner, website=url, profile=prof, business_name=prof.get("business_name", ""), facts=facts)
+        flash("Read your website. Check the suggested details, then press Save to approve them.")
         return redirect(url_for("work_outreach"))
 
     @app.post("/work/outreach/runs", endpoint="work_outreach_run_start")
     def work_outreach_run_start() -> Any:
         owner = post_guard()
         sender = store().sender(owner)
-        if not sender or not sender.get("business_name") or not sender.get("facts"):
-            flash("Add your sender details and at least one fact about your business first.")
+        if not sender or not sender.get("business_name") or not any(f.get("approved") for f in sender.get("facts", [])):
+            flash("Add your sender details and approve at least one fact about your business (press Save) first.")
             return redirect(url_for("work_outreach"))
+        prof = sender.get("profile") or {}
+        if not prof.get("confirmed"):
+            prof = {}   # the AI's picks are defaults only after the user pressed Save; until then the visible fields are used
+        form = {k: request.form.get(k) for k in ("service", "cities", "zips", "where", "buyer_kind", "extra_words", "next_step", "count")}
+        form["service"] = form["service"] or prof.get("service") or ""
+        form["buyer_kind"] = form["buyer_kind"] or prof.get("buyer_kind") or ""
+        form["extra_words"] = form["extra_words"] or ", ".join(prof.get("extra_words") or [])
+        form["next_step"] = form["next_step"] or prof.get("next_step") or "a short call next week"
         try:
-            inputs = RunInputs.parse(request.form)
+            inputs = RunInputs.parse(form)
         except ValueError as error:
             flash(str(error))
-            session["outreach_form"] = {k: str(request.form.get(k) or "")[:200] for k in
-                                        ("service", "cities", "zips", "buyer_kind", "extra_words", "next_step", "count")}
+            session["outreach_form"] = {k: str(v or "")[:200] for k, v in form.items()}
             return redirect(url_for("work_outreach"))
         try:
             run_id = store().create_run(owner, inputs)
@@ -145,6 +195,38 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             return redirect(url_for("work_outreach"))
         runner(owner, run_id, store(), deps_for(owner))
         return redirect(url_for("work_outreach_run", run_id=run_id))
+
+    @app.get("/work/outreach/runs/<int:run_id>/events", endpoint="work_outreach_events")
+    def work_outreach_events(run_id: int) -> Any:
+        """The live feed (round 2): new events after ``after``, plus the run's status and counts. Reads the store only."""
+        owner = guard()
+        run = own_run(owner, run_id)
+        try:
+            after = max(0, int(request.args.get("after") or 0))
+        except ValueError:
+            after = 0
+        response = jsonify({"status": run["status"], "message": run["message"],
+                            "counts": {k: run[k] for k in ("found", "qualified", "held", "skipped", "drafted")},
+                            "events": store().events(owner, run_id, after=after)})
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.post("/work/outreach/runs/<int:run_id>/delete", endpoint="work_outreach_run_delete")
+    def work_outreach_run_delete(run_id: int) -> Any:
+        owner = post_guard()
+        run = own_run(owner, run_id)
+        if store().delete_run(owner, run_id):
+            flash("Deleted that search. Who you already emailed, and who unsubscribed, is still remembered.")
+        elif run["status"] == "running":
+            flash("That search is still running. Delete it when it finishes.")
+        return redirect(url_for("work_outreach"))
+
+    @app.post("/work/outreach/runs/delete-all", endpoint="work_outreach_run_delete_all")
+    def work_outreach_run_delete_all() -> Any:
+        owner = post_guard()
+        n = store().delete_all_runs(owner)
+        flash(f"Deleted {n} search{'es' if n != 1 else ''}. Who you already emailed, and who unsubscribed, is still remembered.")
+        return redirect(url_for("work_outreach"))
 
     @app.get("/work/outreach/runs/<int:run_id>", endpoint="work_outreach_run")
     def work_outreach_run(run_id: int) -> Any:
@@ -162,6 +244,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         return page_response(render_template(
             "work_outreach_run.html", page="work", run=run, inputs=inputs, drafts=drafts, others=others,
             kind_label=inputs.kind.label, gmail=gmail_state(owner), notice=session.pop("outreach_notice", None),
+            events=store().events(owner, run_id),
             accepted=sum(1 for d in drafts if d["status"] == "accepted")))
 
     # ------------------------------------------------------------------ review

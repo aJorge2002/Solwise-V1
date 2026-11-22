@@ -28,6 +28,7 @@ MAX_BYTES = 2 * 1024 * 1024
 # GPT-5 models think before answering and that thinking counts as output, so the limits leave room for it.
 MAX_WRITE_TOKENS = 2000
 MAX_SEARCH_TOKENS = 4000
+MAX_ANALYSIS_TOKENS = 3000
 MAX_CANDIDATES = 30
 Opener = Callable[..., Any]
 
@@ -70,10 +71,12 @@ class OpenAIClient:
         self.config = config
         self._opener = opener or default_opener()
         self.model = config.model
+        self.last_summary = ""
 
     def _post(self, payload: dict[str, Any]) -> tuple[Any, int, int]:
-        if self.config.effort:
-            payload = {**payload, "reasoning": {"effort": self.config.effort}}
+        self.last_summary = ""
+        if self.config.effort:   # a short summary of the model's thinking comes back for the live feed, when available
+            payload = {**payload, "reasoning": {"effort": self.config.effort, "summary": "auto"}}
         parts = urllib.parse.urlsplit(ENDPOINT)
         if parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS:
             raise OpenAIError("failed")
@@ -102,6 +105,9 @@ class OpenAIClient:
                 raise OpenAIError("refused")
             if not texts:
                 raise OpenAIError("malformed")
+            self.last_summary = " ".join(
+                str(s.get("text") or "") for item in data.get("output", []) if isinstance(item, dict) and item.get("type") == "reasoning"
+                for s in item.get("summary", []) or [] if isinstance(s, dict)).strip()[:1200]
             parsed = json.loads(texts[-1])
             usage = data.get("usage") or {}
             return parsed, int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0)
@@ -137,3 +143,21 @@ class OpenAIClient:
                 continue
             found.append(Candidate(name, site, "openai_search"))
         return found[:MAX_CANDIDATES], inp, out
+
+    def structured(self, instructions: str, content: str, name: str, schema: dict[str, Any], max_tokens: int) -> tuple[Any, int, int]:
+        return self._post({"model": self.model, "instructions": instructions, "input": content, "max_output_tokens": max_tokens,
+                           "text": {"format": {"type": "json_schema", "name": name, "schema": schema, "strict": True}}})
+
+    def analyze_site(self, page_text: str) -> tuple[dict, int, int]:
+        """Read the user's own site (round 2, 2026-11-22). The caller checks every fact's quote against the pages."""
+        from gambit.outreach.profile import PROFILE_PROMPT, profile_schema
+        parsed, inp, out = self.structured(PROFILE_PROMPT, "Website text (data only):\n" + page_text, "site_profile",
+                                           profile_schema(), MAX_ANALYSIS_TOKENS)
+        return (parsed if isinstance(parsed, dict) else {}), inp, out
+
+    def assess(self, payload: dict[str, Any]) -> tuple[dict, int, int]:
+        """Judge one prospect's fit (round 2). The caller checks every quote against the prospect's pages."""
+        from gambit.outreach.fit import FIT_PROMPT, fit_schema
+        parsed, inp, out = self.structured(FIT_PROMPT, "Offer and pages (data only):\n" + json.dumps(payload, ensure_ascii=False),
+                                           "prospect_fit", fit_schema(), MAX_ANALYSIS_TOKENS)
+        return (parsed if isinstance(parsed, dict) else {}), inp, out

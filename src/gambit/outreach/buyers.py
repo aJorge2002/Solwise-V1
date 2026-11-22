@@ -92,8 +92,11 @@ class RunInputs:
         service = _text(form, "service")
         if not service:
             raise ValueError("Say which service you offer.")
-        cities = _list(form.get("cities"))
-        zips = _list(form.get("zips"))
+        cities = list(_list(form.get("cities")))
+        zips = list(_list(form.get("zips")))
+        for place in _list(form.get("where")):   # round 2: one "Where" field; five digits is a ZIP code, anything else a city
+            (zips if _ZIP_RE.match(place) else cities).append(place)
+        cities, zips = tuple(dict.fromkeys(cities))[:MAX_PLACES], tuple(dict.fromkeys(zips))[:MAX_PLACES]
         if any(not _ZIP_RE.match(z) for z in zips):
             raise ValueError("ZIP codes must be five digits, separated by commas.")
         if not cities and not zips:

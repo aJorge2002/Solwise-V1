@@ -68,7 +68,7 @@ def test_partial_config_raises():
 def test_full_config_prices():
     cfg = OutreachConfig.from_env(FULL)
     assert cfg.openai.model == "test-model" and cfg.openai.pricing.cost_micro(1_000_000, 0) == 1_000_000
-    assert cfg.run_max_micro == 500_000
+    assert cfg.run_max_micro == 1_000_000
 
 
 def test_write_parses_structured_output():
@@ -106,18 +106,18 @@ def test_low_effort_and_room_for_thinking_by_default():
     opener = Opener(answer({"subject": "Hi", "body": "Body?", "facts_used": ["R1", "S1"]}))
     client(opener).write({})
     sent = json.loads(opener.requests[0].data)
-    assert sent["reasoning"] == {"effort": "low"} and sent["max_output_tokens"] >= 2000
+    assert sent["reasoning"]["effort"] == "low" and sent["max_output_tokens"] >= 2000
     opener = Opener(answer({"candidates": []}))
     client(opener).search("x")
     sent = json.loads(opener.requests[0].data)
-    assert sent["reasoning"] == {"effort": "low"} and sent["max_output_tokens"] >= 4000
+    assert sent["reasoning"]["effort"] == "low" and sent["max_output_tokens"] >= 4000
 
 
 def test_effort_setting_and_none_for_models_without_thinking():
     cfg = OutreachConfig.from_env({**FULL, "GAMBIT_OUTREACH_OPENAI_EFFORT": "minimal"})
     opener = Opener(answer({"subject": "Hi", "body": "B?", "facts_used": []}))
     OpenAIClient(cfg.openai, opener).write({})
-    assert json.loads(opener.requests[0].data)["reasoning"] == {"effort": "minimal"}
+    assert json.loads(opener.requests[0].data)["reasoning"]["effort"] == "minimal"
     cfg = OutreachConfig.from_env({**FULL, "GAMBIT_OUTREACH_OPENAI_EFFORT": "off"})
     opener = Opener(answer({"subject": "Hi", "body": "B?", "facts_used": []}))
     OpenAIClient(cfg.openai, opener).write({})
@@ -131,3 +131,32 @@ def test_cut_off_reply_is_a_clear_error():
     with pytest.raises(OpenAIError) as e:
         client(Opener(reply)).write({})
     assert e.value.code == "truncated"
+
+
+# ---- round 2 (2026-11-22): site reading, fit judgement, reasoning summaries for the live feed
+def with_summary(obj, summary):
+    data = answer(obj)
+    data["output"].insert(0, {"type": "reasoning", "summary": [{"type": "summary_text", "text": summary}]})
+    return data
+
+
+def test_reasoning_summary_is_requested_and_kept():
+    opener = Opener(with_summary({"subject": "Hi", "body": "B?", "facts_used": []}, "Checking the four buildings."))
+    c = client(opener)
+    c.write({})
+    assert json.loads(opener.requests[0].data)["reasoning"] == {"effort": "low", "summary": "auto"}
+    assert c.last_summary == "Checking the four buildings."
+    c2 = client(Opener(answer({"subject": "Hi", "body": "B?", "facts_used": []})))
+    c2.write({})
+    assert c2.last_summary == ""
+
+
+def test_analyze_site_and_assess_use_their_own_schemas():
+    opener = Opener(answer({"business_name": "X", "service": "s", "buyer_kind": "other", "extra_words": [], "next_step": "n",
+                            "summary": "", "facts": []}))
+    raw, _, _ = client(opener).analyze_site("[https://x.example/]\nWe do things.")
+    sent = json.loads(opener.requests[0].data)
+    assert raw["business_name"] == "X" and sent["text"]["format"]["name"] == "site_profile" and "tools" not in sent
+    opener = Opener(answer({"score": 7, "fits": True, "angle": "a", "location_quote": "", "reasons": []}))
+    raw, _, _ = client(opener).assess({"offer": "x", "organization": "Y", "pages": "text"})
+    assert raw["score"] == 7 and json.loads(opener.requests[0].data)["text"]["format"]["name"] == "prospect_fit"

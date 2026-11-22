@@ -1488,9 +1488,15 @@ def create_app(
             fetcher = outreach_sources.live_fetcher()
         return outreach_runs.RunDeps(config=cfg, ledger=ai_ledger(), limits=ai_limits, candidates=candidates,
                                      fetcher_factory=fetcher, writer=openai, searcher=openai if not cfg.demo else None,
+                                     assessor=openai, fit_min=outreach_fit_min(),
+                                     source_label="demo businesses" if cfg.demo else "OpenStreetMap",
                                      empty_message=None if cfg.demo or openai is not None or state.geocoder.enabled else
                                      "Live search isn't set up on this server yet. Turn on map search "
                                      "(GAMBIT_ENABLE_GEOCODING) or OpenAI search, then run again.")
+
+    def outreach_fit_min() -> int:
+        raw = str((state.environ if state.environ is not None else os.environ).get("GAMBIT_OUTREACH_FIT_MIN", "") or "").strip()
+        return max(1, min(10, int(raw))) if raw.isdigit() else outreach_runs.DEFAULT_FIT_MIN
 
     def outreach_onboarding(owner: str) -> dict[str, Any]:
         draft = DraftStore().for_owner(owner)

@@ -58,6 +58,8 @@ class Decision:
     email_status: str | None = None   # published (on the organization's own domain), never constructed
     next_action: str | None = None
     evidence: list[EvidenceItem] = field(default_factory=list)
+    fit_score: int | None = None      # AI fit score 1 to 10 (None: no AI analysis)
+    fit_reason: str | None = None
 
 
 def _norm(text: str) -> str:
@@ -90,7 +92,9 @@ def _name_title(text: str) -> tuple[str | None, str | None]:
     return None, None
 
 
-def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retrieved_at: str) -> Decision:
+def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retrieved_at: str,
+            area_confirmed: tuple[str, str, str] | None = None) -> Decision:
+    """``area_confirmed``: (city, verbatim address quote, page url) from a checked AI location quote (round 2)."""
     cities = {_norm(c) for c in inputs.cities}
     zips = set(inputs.zips)
     buying_local = set(inputs.kind.role_words) | EXTRA_BUYING_LOCAL
@@ -152,6 +156,9 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
     email_refused = any(NO_EMAIL_RE.search(b.text) for pg in pages for b in pg.blocks)
     form_only = any(FORM_RE.search(pg.text) for pg in pages)
 
+    if area_confirmed is not None and not in_area:   # the AI quoted an in-area address the patterns above missed, checked by fit.py
+        city, quote, url = area_confirmed
+        in_area = [(city, None, quote, url)]
     if not in_area:
         if out_area:
             where = sorted({c or z or "" for c, z, *_ in out_area})
