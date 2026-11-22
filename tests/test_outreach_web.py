@@ -248,3 +248,11 @@ def test_live_send_needs_public_address_without_dash(tmp_path):
     store2.update_run("id-bob@test.co", run2, status="done")
     bob.post(f"/work/outreach/runs/{run2}/send", data={"csrf": csrf2})
     assert "dash" in text(bob.get(f"/work/outreach/runs/{run2}")).lower()
+
+
+def test_live_run_without_any_search_source_says_so(tmp_path):
+    env = OutEnv(tmp_path, extra_env={"GAMBIT_OUTREACH_MODE": "live"})
+    alice = env.signed_in("alice@test.co")
+    _, run_id = setup_run(env, alice)
+    page = text(alice.get(f"/work/outreach/runs/{run_id}"))
+    assert "Live search isn&#39;t set up on this server yet" in page or "Live search isn't set up on this server yet" in page

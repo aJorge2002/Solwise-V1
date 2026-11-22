@@ -1487,7 +1487,10 @@ def create_app(
             candidates = lambda inputs: outreach_sources.osm_candidates(inputs, geocoder=state.geocoder)  # noqa: E731
             fetcher = outreach_sources.live_fetcher()
         return outreach_runs.RunDeps(config=cfg, ledger=ai_ledger(), limits=ai_limits, candidates=candidates,
-                                     fetcher_factory=fetcher, writer=openai, searcher=openai if not cfg.demo else None)
+                                     fetcher_factory=fetcher, writer=openai, searcher=openai if not cfg.demo else None,
+                                     empty_message=None if cfg.demo or openai is not None or state.geocoder.enabled else
+                                     "Live search isn't set up on this server yet. Turn on map search "
+                                     "(GAMBIT_ENABLE_GEOCODING) or OpenAI search, then run again.")
 
     def outreach_onboarding(owner: str) -> dict[str, Any]:
         draft = DraftStore().for_owner(owner)

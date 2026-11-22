@@ -11,7 +11,7 @@
       <h2 class="wk-detail-title">{{ inputs.service }} &middot; {{ kind_label }} in {{ (inputs.cities + inputs.zips)|join(', ') }}</h2>
       <p class="wk-detail-meta" role="status">
         {% if run.status == 'running' %}Working&hellip; {% endif %}Found {{ run.found }} &middot; drafted {{ run.drafted }} of {{ inputs.count }} &middot; held {{ run.held }} &middot; skipped {{ run.skipped }}
-        {% if run.message and run.status != 'done' %}<br>{{ run.message }}{% endif %}
+        {% if run.message and (run.status != 'done' or run.found == 0) %}<br>{{ run.message }}{% endif %}
       </p>
     </div></header>
 

@@ -47,6 +47,7 @@ class RunDeps:
     fetcher_factory: Callable[[str], Any]
     writer: Writer | None = None        # None: the free offline writer
     searcher: Any = None                 # an OpenAIClient with .search, or None
+    empty_message: str | None = None     # shown when no candidate was found at all (for example: no search set up)
     clock: Callable[[], float] = time.monotonic
     max_seconds: int = MAX_SECONDS
     now_text: Callable[[], str] = field(default=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
@@ -167,7 +168,10 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
         log.error("Outreach run failed (%s)", type(error).__name__)
         status, message = "failed", "Something went wrong during this run. The drafts so far are kept."
     if status == "done":
-        message = f"Found {counts['found']}, drafted {counts['drafted']}."
+        if counts["found"] == 0:
+            message = deps.empty_message or "No businesses were found for these places. Try other cities, ZIP codes or kinds of buyer."
+        else:
+            message = f"Found {counts['found']}, drafted {counts['drafted']}."
     store.update_run(owner, run_id, status=status, message=message, cost_micro=meter.spent, **counts)
 
 

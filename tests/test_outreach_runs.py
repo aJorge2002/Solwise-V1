@@ -146,3 +146,15 @@ def test_osm_candidates_keep_only_listings_with_websites():
     found = osm_candidates(make_inputs(cities=("Fresno",)), geocoder=Geo(),
                            opener=lambda req, timeout=None: Resp(_json.dumps(elements).encode()))
     assert [(c.name, c.website, c.source) for c in found] == [("Valley Oak", "https://valleyoak.example", "openstreetmap")]
+
+
+def test_empty_run_explains_why(env):
+    store, deps = env
+    deps.candidates = lambda inputs: []
+    deps.empty_message = "Live search isn't set up on this server yet."
+    run = start(store, deps, make_inputs())
+    r = store.run("alice", run)
+    assert r["status"] == "done" and r["message"] == "Live search isn't set up on this server yet."
+    deps.empty_message = None
+    run2 = start(store, deps, make_inputs())
+    assert "No businesses were found" in store.run("alice", run2)["message"]
