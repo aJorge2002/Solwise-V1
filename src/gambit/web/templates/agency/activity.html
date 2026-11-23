@@ -1,0 +1,23 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Activity &middot; Solwise{% endblock %}
+{% block heading %}Activity{% endblock %}
+{% block body %}
+<section class="card wk-card">
+  <form method="get" class="ag-row">
+    <label>Client <select name="client"><option value="">All</option>{% for c in clients %}<option value="{{ c.id }}"{% if filter_client == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+    <button class="btn btn-secondary btn-small" type="submit">Show</button>
+  </form>
+  <ul class="ag-items">
+  {% for batch in batches %}{% set first = batch[0] %}
+    <li class="ag-batch">
+      {% if batch|length > 1 %}
+      <details><summary><span class="ag-muted">{{ first.created_at|day }}</span> {{ first.action }}: {{ batch|length }} changes <span class="ag-muted">by {{ first.actor }}</span></summary>
+        <ul>{% for r in batch %}<li>{{ r.action }} {{ r.target_type }} #{{ r.target_id }}: {{ r.summary }}</li>{% endfor %}</ul></details>
+      {% else %}
+      <span><span class="ag-muted">{{ first.created_at|day }}</span> {{ first.action }}: {{ first.summary }} <span class="ag-muted">by {{ first.actor }}</span></span>
+      {% endif %}
+    </li>
+  {% else %}<li class="ag-muted">Nothing yet.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

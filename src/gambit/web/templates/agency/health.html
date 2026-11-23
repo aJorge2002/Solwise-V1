@@ -1,0 +1,28 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Messaging health &middot; Solwise{% endblock %}
+{% block heading %}Messaging health{% endblock %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="hw">
+  <div class="wk-sec-head"><h2 id="hw">Worker</h2><span class="pill {{ 'pill-failed' if health.stale else 'pill-ready' }}">{{ 'Stopped' if health.stale else 'Running' }}</span></div>
+  <p>{% if health.heartbeat_at %}Last heartbeat {{ health.heartbeat_age }} seconds ago.{% else %}The worker has not run yet.{% endif %}
+    {% if health.mode == 'demo' %}Demo mode: nothing reaches Twilio or Amazon.{% endif %}</p>
+  {% if health.stale %}<p>Texts and emails wait in the queue until the worker runs again. Restarting Solwise starts it.</p>{% endif %}
+  <div class="ag-table-wrap"><table class="ag-table">
+    <tbody>
+      <tr><th>Waiting to send</th><td>{{ health.queued }}</td></tr>
+      <tr><th>Being sent</th><td>{{ health.sending }}</td></tr>
+      <tr><th>Could not be sent</th><td>{{ health.failed }}</td></tr>
+      <tr><th>Incoming events that failed</th><td>{{ health.failed_hooks }}</td></tr>
+      <tr><th>Last incoming event</th><td>{{ health.last_webhook|when if health.last_webhook else 'None yet' }}</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section class="card wk-card" aria-labelledby="hu">
+  <h2 id="hu">Emails with no conversation</h2>
+  <p class="ag-muted">Replies Solwise could not match to a customer. They stay in the mail bucket for 30 days.</p>
+  <ul class="ag-items">
+    {% for u in health.unmatched %}<li><span class="ag-muted">{{ u.received_at|when }}</span> {{ u.sender }}: {{ u.subject }}</li>
+    {% else %}<li class="ag-muted">None.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

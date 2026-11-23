@@ -39,6 +39,12 @@ PUBLIC_POST_ENDPOINTS = {
     "onboarding_regenerate": "2026-11-08: one capped brief call; unchanged answers reuse the saved brief",
     "onboarding_start_over": "2026-11-08: deletes this visitor's own draft; no AI provider",
     "outreach_unsubscribe": "2026-11-21: a signed unsubscribe token records one suppression; no AI provider, no network",
+    # 2026-11-22 (project 2, owner-approved messaging exception): provider webhooks. 404 unless messaging is on; each
+    # request must carry a valid Twilio or Amazon SNS signature; no AI provider.
+    **{e: "2026-11-22: signed Twilio/SNS webhook; 404 when messaging is off; no AI provider" for e in (
+        "hook_voice", "hook_voice_after", "hook_whisper", "hook_screen", "hook_status", "hook_sms", "hook_ses_inbound",
+        "hook_ses_events")},
+    "email_unsubscribe": "2026-11-22: a signed unsubscribe token records one email opt-out; no AI provider, no network",
 }
 # Self-gated inside the route (not in PRIVATE_ENDPOINTS) because the signed-out answer differs:
 SELF_GATED_POST_ENDPOINTS: dict[str, str] = {}

@@ -1,0 +1,513 @@
+"""The Agency area (2026-11-22, project 1): client accounts, their contacts, the 5-phase checklist, templates, the
+activity log, agent approvals and agents. Spec: docs/superpowers/specs/2026-11-22-crm-foundation-design.md.
+
+Only members of an agency see it (the admin command adds them). Every route is private (sign-in, no-store); POSTs need
+the same origin and CSRF. With accounts off it does not exist. Another agency's record, a client hidden from this member
+and a missing record all answer 404. Nothing here calls an outside service. Logs name ids and counts, never contacts."""
+
+from __future__ import annotations
+
+import logging
+import secrets
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import wraps
+from typing import Any
+
+from flask import abort, g, make_response, redirect, render_template, request, session, url_for
+
+from gambit.crm import phases
+from gambit.crm.access import ACTIONS, AGENT_NEVER, Actor
+from gambit.crm.csvio import TARGETS
+from gambit.crm.errors import Forbidden, Invalid, NotFound, Queued
+from gambit.crm.service import CHANNELS, CrmService
+
+log = logging.getLogger(__name__)
+HELD_SECONDS = 1800
+MAX_HELD = 20
+MAX_IMPORT_BYTES = 5 * 1024 * 1024
+
+ENDPOINTS = (
+    "agency", "agency_switch", "agency_client_new", "agency_client", "agency_client_phase", "agency_checklist_item",
+    "agency_checklist_add", "agency_client_archive", "agency_client_delete", "agency_contacts", "agency_contact_new",
+    "agency_contact", "agency_contact_note", "agency_contact_consent", "agency_contact_archive", "agency_contact_delete",
+    "agency_import", "agency_import_confirm", "agency_export", "agency_settings", "agency_templates", "agency_activity",
+    "agency_approvals", "agency_agents",
+)
+AGENT_CHOICES = tuple(sorted(a for a in ACTIONS if a not in AGENT_NEVER))
+STATUS_LABELS = {"opted_in": "Opted in", "opted_out": "Opted out", "unknown": "Unknown"}
+TARGET_LABELS = {"first_name": "First name", "last_name": "Last name", "full_name": "Full name", "company": "Company",
+                 "email": "Email", "phone": "Phone", "tags": "Tags", "consent_email": "Email consent",
+                 "consent_sms": "Text consent", "consent_call": "Call consent"}
+
+
+class _Held:
+    """Uploaded CSVs waiting for the person to confirm the import: memory only, per user, 30 minutes."""
+
+    def __init__(self) -> None:
+        self._items: dict[str, tuple[str, int, bytes, str, float]] = {}
+        self._lock = threading.Lock()
+
+    def put(self, user: str, client_id: int, data: bytes, name: str) -> str:
+        token = secrets.token_urlsafe(16)
+        with self._lock:
+            now = time.monotonic()
+            self._items = {k: v for k, v in self._items.items() if v[4] > now}
+            while len(self._items) >= MAX_HELD:
+                self._items.pop(next(iter(self._items)))
+            self._items[token] = (user, client_id, data, name, now + HELD_SECONDS)
+        return token
+
+    def get(self, token: str, user: str, client_id: int) -> tuple[bytes, str] | None:
+        with self._lock:
+            item = self._items.get(token)
+        if item is None or item[0] != user or item[1] != client_id or item[4] < time.monotonic():
+            return None
+        return item[2], item[3]
+
+    def drop(self, token: str) -> None:
+        with self._lock:
+            self._items.pop(token, None)
+
+
+@dataclass(frozen=True)
+class AgencyPages:
+    """The page helpers other Agency areas reuse (the messaging pages, project 2)."""
+    context: Callable[[], tuple[Actor, int, dict[str, Any], list[dict[str, Any]]]]
+    render: Callable[..., Any]
+    client_page: Callable[..., Any]
+    guarded: Callable[[Callable[..., Any]], Callable[..., Any]]
+    notice: Callable[[str], None]
+    page: Callable[[str], Any]
+    memberships: Callable[[Any], list[dict[str, Any]]]
+
+
+def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf: Callable[[], str],
+                           check_csrf: Callable[[], None], require_same_origin: Callable[[], None],
+                           service: Callable[[], CrmService], current_user: Callable[[], Any]) -> AgencyPages:
+    held = _Held()
+
+    # ------------------------------------------------------------------ helpers
+    def memberships(user: Any) -> list[dict[str, Any]]:
+        if "agency_rows" not in g:
+            g.agency_rows = service().memberships_for(user.id, user.email, user.email_confirmed) if user else []
+        return g.agency_rows
+
+    @app.context_processor
+    def agency_nav() -> dict[str, Any]:
+        if not auth_on():
+            return {"agency_nav": False}
+        try:
+            user = g.get("user") or current_user()
+            return {"agency_nav": bool(user and memberships(user))}
+        except Exception:   # noqa: BLE001 - the sidebar must never break a page
+            log.exception("Agency nav check failed")
+            return {"agency_nav": False}
+
+    def context() -> tuple[Actor, int, dict[str, Any], list[dict[str, Any]]]:
+        if not auth_on() or g.get("user") is None:
+            abort(404)
+        rows = memberships(g.user)
+        if not rows:
+            abort(404)
+        chosen = session.get("agency_id")
+        row = next((r for r in rows if r["agency_id"] == chosen), rows[0])
+        return Actor.user(g.user.id), row["agency_id"], row, rows
+
+    def page(html: str) -> Any:
+        response = make_response(html)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def post_guard() -> None:
+        require_same_origin()
+        check_csrf()
+
+    def notice(message: str) -> None:
+        session["agency_notice"] = message
+
+    def remember(agency_id: int, client_id: int | None) -> None:
+        saved = dict(session.get("agency_client") or {})
+        if client_id is None:
+            saved.pop(str(agency_id), None)
+        else:
+            saved[str(agency_id)] = client_id
+        session["agency_client"] = saved
+
+    def guarded(fn: Callable[..., Any]) -> Callable[..., Any]:
+        """404 for not-found or not-allowed; Invalid and Queued come back to the page as a notice."""
+        @wraps(fn)
+        def inner(*args: Any, **kwargs: Any) -> Any:
+            if request.method == "POST":
+                post_guard()
+            try:
+                return fn(*args, **kwargs)
+            except (NotFound, Forbidden):
+                abort(404)
+            except Queued as queued:
+                notice(f"Waiting for approval (request #{queued.approval_id}).")
+            except Invalid as problem:
+                notice(str(problem))
+            return redirect(request.form.get("back") or request.path)
+        return inner
+
+    def render(template: str, **values: Any) -> Any:
+        actor, agency_id, row, rows = context()
+        svc = service()
+        clients = svc.visible_clients(actor, agency_id)
+        values.setdefault("client", None)
+        return page(render_template(
+            f"agency/{template}", page="work", agency=row, agencies=rows, clients=clients, phase_labels=phases.LABELS,
+            working=phases.WORKING, all_phases=phases.ALL, notice=session.pop("agency_notice", None),
+            is_admin=row["role"] in ("owner", "admin"), status_labels=STATUS_LABELS, **values))
+
+    def client_page(template: str, client_id: int, **values: Any) -> Any:
+        actor, agency_id, _row, _rows = context()
+        client = service().get_client(actor, agency_id, client_id)
+        remember(agency_id, client_id)
+        return render(template, client=client, **values)
+
+    # ------------------------------------------------------------------ home and switching
+    @app.get("/agency", endpoint="agency")
+    @guarded
+    def agency_home() -> Any:
+        actor, agency_id, _row, _rows = context()
+        remembered = (session.get("agency_client") or {}).get(str(agency_id))
+        if remembered is not None:
+            try:
+                service().get_client(actor, agency_id, int(remembered))
+            except NotFound:
+                remember(agency_id, None)   # removed, hidden or deleted: forget it and show the list
+        archived = request.args.get("archived") == "1"
+        rows = service().visible_clients(actor, agency_id, include_archived=archived)
+        return render("index.html", rows=rows, archived=archived)
+
+    @app.post("/agency/switch", endpoint="agency_switch")
+    @guarded
+    def agency_switch() -> Any:
+        actor, agency_id, _row, rows = context()
+        wanted = request.form.get("agency_id", type=int)
+        if wanted and wanted != agency_id and any(r["agency_id"] == wanted for r in rows):
+            session["agency_id"] = wanted
+            return redirect(url_for("agency"))
+        client_id = request.form.get("client_id", type=int)
+        if client_id:
+            service().get_client(actor, agency_id, client_id)
+            return redirect(url_for("agency_client", client_id=client_id))
+        return redirect(url_for("agency"))
+
+    # ------------------------------------------------------------------ client accounts
+    @app.route("/agency/clients/new", methods=["GET", "POST"], endpoint="agency_client_new")
+    @guarded
+    def agency_client_new() -> Any:
+        actor, agency_id, _row, _rows = context()
+        if request.method == "POST":
+            f = request.form
+            cid = service().create_client(actor, agency_id, name=f.get("name", ""), website=f.get("website", ""),
+                                          phone=f.get("phone", ""), address=f.get("address", ""),
+                                          timezone=f.get("timezone", ""), phase=f.get("phase", "prospect"),
+                                          template_id=f.get("template_id", type=int) or None)
+            return redirect(url_for("agency_client", client_id=cid))
+        return render("client_new.html", templates=service().list_templates(actor, agency_id))
+
+    @app.route("/agency/c/<int:client_id>", methods=["GET", "POST"], endpoint="agency_client")
+    @guarded
+    def agency_client(client_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        svc = service()
+        if request.method == "POST":
+            f = request.form
+            svc.update_client(actor, agency_id, client_id, **{k: f.get(k, "") for k in
+                                                              ("name", "website", "phone", "address", "timezone")})
+            notice("Saved.")
+            return redirect(url_for("agency_client", client_id=client_id))
+        return client_page("client.html", client_id, checklist=svc.checklist(actor, agency_id, client_id),
+                           templates=svc.list_templates(actor, agency_id))
+
+    @app.post("/agency/c/<int:client_id>/phase", endpoint="agency_client_phase")
+    @guarded
+    def agency_client_phase(client_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        service().set_phase(actor, agency_id, client_id, request.form.get("phase", ""))
+        return redirect(url_for("agency_client", client_id=client_id))
+
+    @app.post("/agency/c/<int:client_id>/checklist/<int:item_id>", endpoint="agency_checklist_item")
+    @guarded
+    def agency_checklist_item(client_id: int, item_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        service().set_item_done(actor, agency_id, client_id, item_id, request.form.get("done") == "1")
+        return redirect(url_for("agency_client", client_id=client_id) + "#checklist")
+
+    @app.post("/agency/c/<int:client_id>/checklist", endpoint="agency_checklist_add")
+    @guarded
+    def agency_checklist_add(client_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        f = request.form
+        service().add_checklist_item(actor, agency_id, client_id, phase=f.get("phase", ""), title=f.get("title", ""),
+                                     tool=f.get("tool", ""))
+        return redirect(url_for("agency_client", client_id=client_id) + "#checklist")
+
+    @app.post("/agency/c/<int:client_id>/archive", endpoint="agency_client_archive")
+    @guarded
+    def agency_client_archive(client_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        archived = request.form.get("archived", "1") == "1"
+        service().archive_client(actor, agency_id, client_id, archived=archived)
+        notice("Client archived." if archived else "Client restored.")
+        return redirect(url_for("agency") if archived else url_for("agency_client", client_id=client_id))
+
+    @app.post("/agency/c/<int:client_id>/delete", endpoint="agency_client_delete")
+    @guarded
+    def agency_client_delete(client_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        delete = app.config.get("AGENCY_CLIENT_DELETE")   # messaging (project 2) releases the client's numbers first
+        if delete is not None:
+            delete(actor, agency_id, client_id, request.form.get("confirm_name", ""))
+        else:
+            service().delete_client(actor, agency_id, client_id, request.form.get("confirm_name", ""))
+        remember(agency_id, None)
+        log.info("Agency %s deleted client %s", agency_id, client_id)
+        notice("Client and all its contacts deleted.")
+        return redirect(url_for("agency"))
+
+    # ------------------------------------------------------------------ contacts
+    @app.route("/agency/c/<int:client_id>/contacts", methods=["GET", "POST"], endpoint="agency_contacts")
+    @guarded
+    def agency_contacts(client_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        svc = service()
+        if request.method == "POST":
+            ids = [int(i) for i in request.form.getlist("ids") if i.isdigit()]
+            if not ids:
+                raise Invalid("Tick at least one contact.")
+            add = [int(request.form["add_tag"])] if request.form.get("add_tag", "").isdigit() else []
+            remove = [int(request.form["remove_tag"])] if request.form.get("remove_tag", "").isdigit() else []
+            done = svc.bulk_update(actor, agency_id, client_id, ids, add_tags=add, remove_tags=remove,
+                                   archive=request.form.get("archive") == "1")
+            notice(f"Updated {done} contacts.")
+            return redirect(request.form.get("back") or url_for("agency_contacts", client_id=client_id))
+        a = request.args
+        consent = None
+        if a.get("consent", "").count(":") == 1:
+            channel, status = a["consent"].split(":")
+            consent = (channel, status) if channel in CHANNELS and status in STATUS_LABELS else None
+        tag_id = a.get("tag", type=int)
+        rows, total = svc.list_contacts(actor, agency_id, client_id, q=a.get("q", ""), tag_id=tag_id, consent=consent,
+                                        include_archived=a.get("archived") == "1", page=a.get("page", 1, type=int))
+        return client_page("contacts.html", client_id, rows=rows, total=total, tags=svc.list_tags(actor, agency_id, client_id),
+                           q=a.get("q", ""), tag_id=tag_id, consent=a.get("consent", ""), page_no=a.get("page", 1, type=int),
+                           archived=a.get("archived") == "1", page_size=50)
+
+    @app.post("/agency/c/<int:client_id>/contacts/new", endpoint="agency_contact_new")
+    @guarded
+    def agency_contact_new(client_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        f = request.form
+        try:
+            cid = service().create_contact(actor, agency_id, client_id, first_name=f.get("first_name", ""),
+                                           last_name=f.get("last_name", ""), company=f.get("company", ""),
+                                           email=f.get("email", ""), phone=f.get("phone", ""))
+        except Invalid as problem:
+            if problem.existing_id:
+                notice(f"{problem} Opened it for you.")
+                return redirect(url_for("agency_contact", client_id=client_id, contact_id=problem.existing_id))
+            raise
+        return redirect(url_for("agency_contact", client_id=client_id, contact_id=cid))
+
+    @app.route("/agency/c/<int:client_id>/contacts/<int:contact_id>", methods=["GET", "POST"], endpoint="agency_contact")
+    @guarded
+    def agency_contact(client_id: int, contact_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        svc = service()
+        if request.method == "POST":
+            f = request.form
+            with svc.transaction():
+                svc.update_contact(actor, agency_id, client_id, contact_id,
+                                   **{k: f.get(k, "") for k in ("first_name", "last_name", "company", "email", "phone")})
+                svc.set_contact_tags(actor, agency_id, client_id, contact_id,
+                                     [int(t) for t in f.getlist("tags") if t.isdigit()])
+                for field in svc.list_fields(actor, agency_id, client_id):
+                    if f"field_{field['id']}" in f:
+                        svc.set_field_value(actor, agency_id, client_id, contact_id, field["id"], f.get(f"field_{field['id']}", ""))
+            notice("Saved.")
+            return redirect(url_for("agency_contact", client_id=client_id, contact_id=contact_id))
+        contact = svc.get_contact(actor, agency_id, client_id, contact_id)
+        values = {v["id"]: v["value"] for v in contact["fields"]}
+        return client_page("contact.html", client_id, contact=contact, values=values,
+                           tags=svc.list_tags(actor, agency_id, client_id), fields=svc.list_fields(actor, agency_id, client_id),
+                           history=svc.activity(actor, agency_id, client_id=client_id, target=("contact", contact_id), limit=50),
+                           channels=CHANNELS, **contact_extras(actor, agency_id, client_id, contact_id))
+
+    def contact_extras(actor: Actor, agency_id: int, client_id: int, contact_id: int) -> dict[str, Any]:
+        """More for the contact page from other areas (the messaging pages add the conversation and calls)."""
+        extra = app.config.get("AGENCY_CONTACT_EXTRAS")
+        return extra(actor, agency_id, client_id, contact_id) if extra is not None else {}
+
+    @app.post("/agency/c/<int:client_id>/contacts/<int:contact_id>/note", endpoint="agency_contact_note")
+    @guarded
+    def agency_contact_note(client_id: int, contact_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        service().add_note(actor, agency_id, client_id, contact_id, request.form.get("body", ""))
+        return redirect(url_for("agency_contact", client_id=client_id, contact_id=contact_id) + "#notes")
+
+    @app.post("/agency/c/<int:client_id>/contacts/<int:contact_id>/consent", endpoint="agency_contact_consent")
+    @guarded
+    def agency_contact_consent(client_id: int, contact_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        f = request.form
+        service().record_consent(actor, agency_id, client_id, contact_id, channel=f.get("channel", ""),
+                                 status=f.get("status", ""), source=f.get("source", ""), evidence=f.get("evidence", ""))
+        return redirect(url_for("agency_contact", client_id=client_id, contact_id=contact_id) + "#consent")
+
+    @app.post("/agency/c/<int:client_id>/contacts/<int:contact_id>/archive", endpoint="agency_contact_archive")
+    @guarded
+    def agency_contact_archive(client_id: int, contact_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        archived = request.form.get("archived", "1") == "1"
+        service().archive_contact(actor, agency_id, client_id, contact_id, archived=archived)
+        return redirect(url_for("agency_contact", client_id=client_id, contact_id=contact_id))
+
+    @app.post("/agency/c/<int:client_id>/contacts/<int:contact_id>/delete", endpoint="agency_contact_delete")
+    @guarded
+    def agency_contact_delete(client_id: int, contact_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        service().delete_contact(actor, agency_id, client_id, contact_id)
+        notice("Contact deleted for good.")
+        return redirect(url_for("agency_contacts", client_id=client_id))
+
+    # ------------------------------------------------------------------ import and export
+    @app.route("/agency/c/<int:client_id>/import", methods=["GET", "POST"], endpoint="agency_import")
+    @guarded
+    def agency_import(client_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        if request.method == "GET":
+            return client_page("import.html", client_id, preview=None)
+        upload = request.files.get("file")
+        if upload is None or not upload.filename:
+            raise Invalid("Choose a CSV file first.")
+        data = upload.read(MAX_IMPORT_BYTES + 1)
+        if len(data) > MAX_IMPORT_BYTES:
+            raise Invalid("That file is larger than 5 MB. Split it and import each part.")
+        name = (upload.filename or "import.csv").rsplit("/", 1)[-1].rsplit("\\", 1)[-1][:120]
+        preview = service().preview_import(actor, agency_id, client_id, data, None)
+        token = held.put(g.user.id, client_id, data, name)
+        return client_page("import.html", client_id, preview=preview, token=token, file_name=name, targets=TARGETS,
+                           target_labels=TARGET_LABELS)
+
+    @app.post("/agency/c/<int:client_id>/import/confirm", endpoint="agency_import_confirm")
+    @guarded
+    def agency_import_confirm(client_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        f = request.form
+        item = held.get(f.get("token", ""), g.user.id, client_id)
+        if item is None:
+            raise Invalid("That upload has expired. Choose the file again.")
+        data, name = item
+        mapping = {int(k[4:]): v for k, v in f.items() if k.startswith("map_") and k[4:].isdigit() and v}
+        try:
+            result = service().run_import(actor, agency_id, client_id, data, mapping, overwrite=f.get("overwrite") == "1",
+                                          consent_confirmed=f.get("consent_confirmed") == "1", file_name=name)
+        finally:
+            held.drop(f.get("token", ""))
+        problems = len(result["problems"])
+        notice(f"Imported: {result['created']} new, {result['updated']} updated"
+               + (f", {problems} rows skipped." if problems else "."))
+        return redirect(url_for("agency_contacts", client_id=client_id))
+
+    @app.post("/agency/c/<int:client_id>/export", endpoint="agency_export")
+    @guarded
+    def agency_export(client_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        data = service().export_contacts(actor, agency_id, client_id)
+        response = make_response(data)
+        response.headers["Content-Type"] = "text/csv; charset=utf-8"
+        response.headers["Content-Disposition"] = f'attachment; filename="contacts-{client_id}.csv"'
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    # ------------------------------------------------------------------ tags and fields
+    @app.route("/agency/c/<int:client_id>/settings", methods=["GET", "POST"], endpoint="agency_settings")
+    @guarded
+    def agency_settings(client_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        svc = service()
+        if request.method == "POST":
+            f, op = request.form, request.form.get("op")
+            if op == "tag_create":
+                svc.create_tag(actor, agency_id, client_id, name=f.get("name", ""), color=f.get("color", ""))
+            elif op == "tag_delete":
+                svc.delete_tag(actor, agency_id, client_id, f.get("tag_id", 0, type=int))
+            elif op == "field_create":
+                choices = [c for c in f.get("choices", "").split(",")]
+                svc.create_field(actor, agency_id, client_id, key=f.get("label", ""), label=f.get("label", ""),
+                                 type=f.get("type", "text"), choices=choices)
+            elif op == "field_delete":
+                svc.delete_field(actor, agency_id, client_id, f.get("field_id", 0, type=int))
+            return redirect(url_for("agency_settings", client_id=client_id))
+        return client_page("settings.html", client_id, tags=svc.list_tags(actor, agency_id, client_id),
+                           fields=svc.list_fields(actor, agency_id, client_id))
+
+    # ------------------------------------------------------------------ agency-wide pages
+    @app.route("/agency/templates", methods=["GET", "POST"], endpoint="agency_templates")
+    @guarded
+    def agency_templates() -> Any:
+        actor, agency_id, _row, _rows = context()
+        svc = service()
+        if request.method == "POST":
+            f, client_id = request.form, request.form.get("client_id", 0, type=int)
+            if f.get("op") == "create":
+                svc.create_template_from_client(actor, agency_id, client_id, f.get("name", ""))
+                notice("Template saved.")
+            elif f.get("op") == "apply":
+                added = svc.apply_template(actor, agency_id, client_id, f.get("template_id", 0, type=int))
+                notice(f"Added {added['tags']} tags, {added['fields']} fields and {added['checklist']} checklist items.")
+            return redirect(url_for("agency_templates"))
+        return render("templates.html", templates=svc.list_templates(actor, agency_id))
+
+    @app.get("/agency/activity", endpoint="agency_activity")
+    @guarded
+    def agency_activity() -> Any:
+        actor, agency_id, _row, _rows = context()
+        client_id = request.args.get("client", type=int)
+        rows = service().activity(actor, agency_id, client_id=client_id, action=request.args.get("action") or None,
+                                  limit=200)
+        batches: dict[str, list[dict[str, Any]]] = {}
+        for r in rows:
+            batches.setdefault(r["batch_id"], []).append(r)
+        return render("activity.html", batches=list(batches.values()), filter_client=client_id)
+
+    @app.route("/agency/approvals", methods=["GET", "POST"], endpoint="agency_approvals")
+    @guarded
+    def agency_approvals() -> Any:
+        actor, agency_id, _row, _rows = context()
+        svc = service()
+        if request.method == "POST":
+            note = svc.decide_approval(actor, agency_id, request.form.get("approval_id", 0, type=int),
+                                       request.form.get("decision") == "approve")
+            notice(note)
+            return redirect(url_for("agency_approvals"))
+        agents = {str(a["id"]): a["name"] for a in svc.list_agents(actor, agency_id)}
+        return render("approvals.html", pending=svc.pending_approvals(actor, agency_id), agent_names=agents)
+
+    @app.route("/agency/agents", methods=["GET", "POST"], endpoint="agency_agents")
+    @guarded
+    def agency_agents() -> Any:
+        actor, agency_id, _row, _rows = context()
+        svc = service()
+        if request.method == "POST":
+            f = request.form
+            if f.get("op") == "register":
+                svc.register_agent(actor, agency_id, name=f.get("name", ""), purpose=f.get("purpose", ""),
+                                   allowed_actions=f.getlist("actions"),
+                                   client_ids=[int(c) for c in f.getlist("clients") if c.isdigit()])
+                notice("Agent registered.")
+            elif f.get("op") in ("pause", "resume"):
+                svc.set_agent_status(actor, agency_id, f.get("agent_id", 0, type=int),
+                                     "paused" if f.get("op") == "pause" else "active")
+            return redirect(url_for("agency_agents"))
+        return render("agents.html", agents=svc.list_agents(actor, agency_id), choices=AGENT_CHOICES)
+
+    return AgencyPages(context=context, render=render, client_page=client_page, guarded=guarded, notice=notice,
+                       page=page, memberships=memberships)

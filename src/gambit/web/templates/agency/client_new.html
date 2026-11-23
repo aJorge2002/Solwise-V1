@@ -1,0 +1,22 @@
+{% extends "agency/_layout.html" %}
+{% block title %}New client &middot; Solwise{% endblock %}
+{% block heading %}New client{% endblock %}
+{% block body %}
+<section class="card wk-card wk-narrow">
+  <form method="post" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>Business name <input type="text" name="name" required maxlength="200" autofocus></label>
+    <div class="ag-row">
+      <label>Website <input type="text" name="website" maxlength="300" inputmode="url" placeholder="business.com"></label>
+      <label>Phone <input type="text" name="phone" maxlength="40" inputmode="tel"></label>
+    </div>
+    <label>Address <input type="text" name="address" maxlength="300"></label>
+    <div class="ag-row">
+      <label>Starting phase <select name="phase">{% for p in all_phases %}<option value="{{ p }}"{% if p == 'prospect' %} selected{% endif %}>{{ phase_labels[p] }}</option>{% endfor %}</select></label>
+      <label>Time zone <input type="text" name="timezone" maxlength="60" value="America/Los_Angeles"></label>
+    </div>
+    <label>Start from <select name="template_id"><option value="">Nothing</option>{% for t in templates %}<option value="{{ t.id }}"{% if loop.first %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+    <div><button class="btn" type="submit">Create client</button></div>
+  </form>
+</section>
+{% endblock %}

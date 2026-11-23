@@ -1,0 +1,66 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Contacts &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="add">
+  <h2 id="add">Add a contact</h2>
+  <form method="post" action="{{ url_for('agency_contact_new', client_id=client.id) }}" class="ag-row">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>First name <input type="text" name="first_name" maxlength="100"></label>
+    <label>Last name <input type="text" name="last_name" maxlength="100"></label>
+    <label>Email <input name="email" type="email" maxlength="254"></label>
+    <label>Phone <input type="text" name="phone" maxlength="40" inputmode="tel"></label>
+    <label>Company <input type="text" name="company" maxlength="200"></label>
+    <button class="btn btn-small" type="submit">Add</button>
+  </form>
+</section>
+
+<section class="card wk-card" aria-labelledby="list">
+  <div class="wk-sec-head">
+    <h2 id="list">{{ total }} contact{{ '' if total == 1 else 's' }}</h2>
+    {% if is_admin %}<form method="post" action="{{ url_for('agency_export', client_id=client.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-secondary btn-small" type="submit">Export CSV</button></form>{% endif %}
+  </div>
+  <form method="get" class="ag-row" role="search">
+    <label>Search <input type="text" name="q" value="{{ q }}" placeholder="Name, email, phone or company"></label>
+    <label>Tag <select name="tag"><option value="">Any</option>{% for t in tags %}<option value="{{ t.id }}"{% if tag_id == t.id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+    <label>Consent <select name="consent"><option value="">Any</option>
+      {% for ch, chl in [('email', 'Email'), ('sms', 'Text'), ('call', 'Call')] %}{% for st in ['opted_in', 'opted_out', 'unknown'] %}<option value="{{ ch }}:{{ st }}"{% if consent == ch ~ ':' ~ st %} selected{% endif %}>{{ chl }}: {{ status_labels[st] }}</option>{% endfor %}{% endfor %}
+    </select></label>
+    <label class="ag-inline"><input type="checkbox" name="archived" value="1"{% if archived %} checked{% endif %}> Archived too</label>
+    <button class="btn btn-secondary btn-small" type="submit">Filter</button>
+  </form>
+
+  {% if rows %}
+  <form method="post" id="bulk">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ request.full_path }}">
+    <div class="ag-table-wrap"><table class="ag-table">
+      <thead><tr><th><span class="sr-only">Pick</span></th><th>Name</th><th class="ag-hide-sm">Email</th><th class="ag-hide-sm">Phone</th><th class="ag-hide-sm">Company</th></tr></thead>
+      <tbody>
+        {% for c in rows %}
+        <tr>
+          <td><input type="checkbox" name="ids" value="{{ c.id }}" aria-label="Pick {{ c.first_name }} {{ c.last_name }}"></td>
+          <td><a href="{{ url_for('agency_contact', client_id=client.id, contact_id=c.id) }}">{{ (c.first_name ~ ' ' ~ c.last_name).strip() or c.company or c.email or c.phone }}</a>{% if c.archived_at %} <span class="pill pill-muted">Archived</span>{% endif %}</td>
+          <td class="ag-hide-sm">{{ c.email }}</td>
+          <td class="ag-hide-sm">{{ c.phone }}</td>
+          <td class="ag-hide-sm">{{ c.company }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    <div class="ag-row">
+      <label>Add tag <select name="add_tag"><option value="">None</option>{% for t in tags %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+      <label>Remove tag <select name="remove_tag"><option value="">None</option>{% for t in tags %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+      <label class="ag-inline"><input type="checkbox" name="archive" value="1"> Archive them</label>
+      <button class="btn btn-secondary btn-small" type="submit">Apply to ticked</button>
+    </div>
+  </form>
+  <div class="ag-pager">
+    {% if page_no > 1 %}<a href="{{ url_for('agency_contacts', client_id=client.id, q=q, tag=tag_id or '', consent=consent, archived='1' if archived else '', page=page_no - 1) }}">Previous</a>{% endif %}
+    {% if page_no * page_size < total %}<a href="{{ url_for('agency_contacts', client_id=client.id, q=q, tag=tag_id or '', consent=consent, archived='1' if archived else '', page=page_no + 1) }}">Next</a>{% endif %}
+  </div>
+  {% else %}
+  <p>No contacts{% if q or tag_id or consent %} match{% endif %}. <a href="{{ url_for('agency_import', client_id=client.id) }}">Import a list</a></p>
+  {% endif %}
+</section>
+{% endblock %}

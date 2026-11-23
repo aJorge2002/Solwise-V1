@@ -1,0 +1,89 @@
+{% extends "agency/_layout.html" %}
+{% block title %}{{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+{% if client.archived_at %}
+<section class="card wk-card"><div class="wk-sec-head"><p class="wk-missing">This client is archived. Restore it to make changes.</p>
+  {% if is_admin %}<form method="post" action="{{ url_for('agency_client_archive', client_id=client.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="archived" value="0"><button class="btn btn-small" type="submit">Restore</button></form>{% endif %}</div></section>
+{% endif %}
+
+<section class="card wk-card" aria-labelledby="ph">
+  <div class="wk-sec-head">
+    <h2 id="ph">{{ client.phase_label }} <span class="pill pill-muted">{{ client.days_in_phase }} days</span></h2>
+    <form method="post" action="{{ url_for('agency_client_phase', client_id=client.id) }}" class="ag-row">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label class="ag-inline"><span class="sr-only">Move to phase</span><select name="phase">{% for p in all_phases %}<option value="{{ p }}"{% if p == client.phase %} selected{% endif %}>{{ phase_labels[p] }}</option>{% endfor %}</select></label>
+      <button class="btn btn-secondary btn-small" type="submit">Move</button>
+    </form>
+  </div>
+  <div class="ag-phase" id="checklist">
+    {% for p in working %}{% set items = checklist[p] %}{% set open = items|rejectattr('done_at')|list|length %}
+    <details{% if p == client.phase or (client.phase not in working and loop.first) %} open{% endif %}>
+      <summary><h3 class="ag-inline">{{ phase_labels[p] }}{% if items %} <span class="pill {{ 'pill-ready' if not open else 'pill-muted' }}">{{ items|length - open }}/{{ items|length }}</span>{% endif %}</h3></summary>
+      <ul class="ag-items">
+        {% for item in items %}
+        <li class="{{ 'done' if item.done_at }}">
+          <form method="post" action="{{ url_for('agency_checklist_item', client_id=client.id, item_id=item.id) }}" class="ag-inline">
+            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="done" value="{{ '0' if item.done_at else '1' }}">
+            <button class="ag-check" type="submit" aria-pressed="{{ 'true' if item.done_at else 'false' }}" aria-label="{{ 'Mark not done' if item.done_at else 'Mark done' }}: {{ item.title }}">{% if item.done_at %}&#10003;{% endif %}</button>
+          </form>
+          <span class="t">{{ item.title }}</span>{% if item.tool %} <span class="tool">{{ item.tool }}</span>{% endif %}
+        </li>
+        {% else %}<li class="ag-muted">Nothing here yet.</li>{% endfor %}
+      </ul>
+    </details>
+    {% endfor %}
+    <form method="post" action="{{ url_for('agency_checklist_add', client_id=client.id) }}" class="ag-row">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label>Add an item <input type="text" name="title" maxlength="200" required></label>
+      <label>Tool <input type="text" name="tool" maxlength="120"></label>
+      <label>Phase <select name="phase">{% for p in working %}<option value="{{ p }}"{% if p == client.phase %} selected{% endif %}>{{ phase_labels[p] }}</option>{% endfor %}</select></label>
+      <button class="btn btn-secondary btn-small" type="submit">Add</button>
+    </form>
+  </div>
+</section>
+
+<section class="card wk-card" aria-labelledby="det">
+  <h2 id="det">Details</h2>
+  <form method="post" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>Business name <input type="text" name="name" required maxlength="200" value="{{ client.name }}"></label>
+    <div class="ag-row">
+      <label>Website <input type="text" name="website" maxlength="300" value="{{ client.website }}"></label>
+      <label>Phone <input type="text" name="phone" maxlength="40" value="{{ client.phone }}"></label>
+    </div>
+    <div class="ag-row">
+      <label>Address <input type="text" name="address" maxlength="300" value="{{ client.address }}"></label>
+      <label>Time zone <input type="text" name="timezone" maxlength="60" value="{{ client.timezone }}"></label>
+    </div>
+    <div><button class="btn btn-small" type="submit">Save</button></div>
+  </form>
+</section>
+
+{% if is_admin %}
+<section class="card wk-card" aria-labelledby="more">
+  <h2 id="more">More</h2>
+  <form method="post" action="{{ url_for('agency_templates') }}" class="ag-row">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="client_id" value="{{ client.id }}"><input type="hidden" name="op" value="apply">
+    <label>Copy in a template <select name="template_id">{% for t in templates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+    <button class="btn btn-secondary btn-small" type="submit">Apply</button>
+  </form>
+  <form method="post" action="{{ url_for('agency_templates') }}" class="ag-row">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="client_id" value="{{ client.id }}"><input type="hidden" name="op" value="create">
+    <label>Save this setup as a template <input type="text" name="name" maxlength="120" placeholder="Template name" required></label>
+    <button class="btn btn-secondary btn-small" type="submit">Save</button>
+  </form>
+  {% if not client.archived_at %}
+  <form method="post" action="{{ url_for('agency_client_archive', client_id=client.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-secondary btn-small" type="submit">Archive client</button></form>
+  {% endif %}
+  <details class="ag-danger"><summary>Delete this client for good</summary>
+    <form method="post" action="{{ url_for('agency_client_delete', client_id=client.id) }}" class="ag-row">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      {% if messaging_on %}<p>Its phone numbers are released too: texts and calls to them stop, and the numbers may go to someone else.</p>{% endif %}
+      <label>Type <strong>{{ client.name }}</strong> to delete it and all its contacts <input type="text" name="confirm_name" required autocomplete="off"></label>
+      <button class="btn btn-danger btn-small" type="submit">Delete</button>
+    </form>
+  </details>
+</section>
+{% endif %}
+{% endblock %}

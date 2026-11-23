@@ -122,6 +122,13 @@ from gambit.outreach import sources as outreach_sources
 from gambit.outreach.config import OutreachConfig, OutreachConfigError
 from gambit.outreach.store import OutreachStore
 from gambit.web.outreach_routes import ENDPOINTS as OUTREACH_ENDPOINTS, register_outreach_routes
+from gambit.web.agency_routes import ENDPOINTS as AGENCY_ENDPOINTS, register_agency_routes
+from gambit.web.hooks_routes import register_hook_routes
+from gambit.web.messaging_routes import ENDPOINTS as MESSAGING_PAGE_ENDPOINTS, register_messaging_routes
+from gambit.messaging.config import MessagingConfig
+from gambit.messaging.runtime import MessagingRuntime
+from gambit.crm.service import CrmService
+from gambit.crm.store import CrmStore
 
 PRIVATE_ENDPOINTS = frozenset({
     "workspace",
@@ -138,6 +145,8 @@ PRIVATE_ENDPOINTS = frozenset({
     *BILLING_ENDPOINTS,     # 2026-11-08: billing, checkout return and access codes (signed in, never behind the paywall)
     *BRIEF_ENDPOINTS,       # 2026-11-08: the first paid task after the free brief
     *OUTREACH_ENDPOINTS,    # 2026-11-21: the Outreach tab (drafts reviewed by the owner, sent from their own Gmail)
+    *AGENCY_ENDPOINTS,      # 2026-11-22: the Agency area (agency members only; agency-scoped; never behind the paywall)
+    *MESSAGING_PAGE_ENDPOINTS,   # 2026-11-22 (project 2): inbox, calls, messaging setup, usage, health (Agency area)
 })
 # 2026-10-20 (owner): with the beta access code on, these need an account that has entered the code (or is older than the gate).
 ACCESS_GATED_ENDPOINTS = PRIVATE_ENDPOINTS
@@ -153,6 +162,8 @@ _RETURN_AFTER_LOGIN = {
     **{endpoint: "/work/chat" for endpoint in WORKSPACE_ENDPOINTS},   # a Workspace POST returns to the Workspace after sign-in
     **{endpoint: "/work/connections" for endpoint in CALENDAR_ENDPOINTS},
     **{endpoint: "/work/outreach" for endpoint in OUTREACH_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in AGENCY_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in MESSAGING_PAGE_ENDPOINTS},
 }
 
 
@@ -791,6 +802,9 @@ def create_app(
         try:
             database("live").execute("SELECT 1").fetchone()
             body, status = "ok\n", 200
+            messaging = app.config.get("MESSAGING_RUNTIME")
+            if messaging is not None and messaging.config.live and messaging.heartbeat_stale():
+                body, status = "unavailable\n", 503   # live messaging's worker has stopped (details: /agency/health)
         except (sqlite3.Error, OSError, RuntimeError):
             body, status = "unavailable\n", 503
         response = make_response(body, status)
@@ -1285,6 +1299,12 @@ def create_app(
                 lazy["integrations"] = IntegrationsStore(integrations.key)   # integrations.db (GAMBIT_INTEGRATIONS_DB_PATH)
             return lazy["integrations"]
 
+    def crm_service() -> CrmService:
+        with lazy_lock:
+            if "crm" not in lazy:
+                lazy["crm"] = CrmService(CrmStore((state.environ or {}).get("GAMBIT_CRM_DB_PATH") or None))   # 2026-11-22: crm.db
+            return lazy["crm"]
+
     def outreach_store() -> OutreachStore:
         with lazy_lock:
             if "outreach" not in lazy:
@@ -1513,6 +1533,25 @@ def create_app(
         require_same_origin=_require_same_origin, store=outreach_store, config=outreach_config, deps_for=outreach_deps,
         runner=outreach_runner or outreach_start, calendars=calendars, public_url=lambda: state.public_url,
         secret=outreach_secret, onboarding=outreach_onboarding)
+    agency_pages = register_agency_routes(
+        app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
+        require_same_origin=_require_same_origin, service=crm_service, current_user=current_user)
+
+    # 2026-11-22 (project 2): messaging is off unless GAMBIT_MESSAGING_MODE is demo or live; live settings missing stop
+    # startup. The worker runs in live mode (GAMBIT_MESSAGING_WORKER=off stops it) and in demo only when asked (=on).
+    messaging_config = MessagingConfig.from_env(deploy_env)
+    runtime = None
+    if messaging_config.on and state.auth_on:
+        worker_flag = str(deploy_env.get("GAMBIT_MESSAGING_WORKER", "") or "").strip().lower()
+        start = worker_flag != "off" if messaging_config.live else worker_flag == "on"
+        if messaging_config.live and not start:
+            logging.getLogger(__name__).warning(
+                "Live messaging with GAMBIT_MESSAGING_WORKER=off: nothing is sent from this process, and /healthz "
+                "reports unavailable unless another process runs the worker.")
+        runtime = MessagingRuntime(messaging_config, crm_service(), start_worker=start)
+    app.config["MESSAGING_RUNTIME"] = runtime
+    register_hook_routes(app, deps=lambda: runtime.hook_deps() if runtime is not None else None)
+    register_messaging_routes(app, pages=agency_pages, runtime=lambda: runtime, service=crm_service)
 
     @app.errorhandler(413)
     def too_large(_error: Exception) -> tuple[str, int]:

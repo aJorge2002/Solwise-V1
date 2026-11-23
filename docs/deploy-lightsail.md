@@ -181,3 +181,51 @@ Off until all of its settings exist. Each provider needs an OAuth app you own; o
 2. **Google Cloud** (console.cloud.google.com): create a project; *APIs & Services > Library*: enable **Google Calendar API**. *OAuth consent screen*: External; app name Solwise; support email; scopes `openid`, `email`, `https://www.googleapis.com/auth/calendar.events`; while in *Testing*, add each tester's Google account under *Test users* (up to 100). *Credentials > Create credentials > OAuth client ID*: type **Web application**; Authorized redirect URI **`https://solwise.org/work/connections/google/callback`** (add `http://127.0.0.1:5004/work/connections/google/callback` for local tests). Put the client ID and secret in `.env` as `GOOGLE_OAUTH_CLIENT_ID=` and `GOOGLE_OAUTH_CLIENT_SECRET=`. For more than 100 users or no "unverified app" warning, Google must verify the app (calendar.events is a sensitive scope).
 3. **Calendly** (developer.calendly.com): sign in, *Create new app*; kind **Web**; environment Production (Sandbox for tests); redirect URI **`https://solwise.org/work/connections/calendly/callback`**. Put the client ID and secret in `.env` as `CALENDLY_OAUTH_CLIENT_ID=` and `CALENDLY_OAUTH_CLIENT_SECRET=`.
 4. `GAMBIT_PUBLIC_URL=https://solwise.org` must be set (it already is) so the redirect URIs match exactly. Then `cd /opt/solwise/deploy && sudo docker compose up -d` and check `/work/connections`.
+
+## Agency area (2026-11-22)
+After a release that includes the Agency area, create the agency once on the server, using the email you sign in with:
+
+    sudo docker compose exec app python -m gambit.crm.admin new-agency --name "Your agency" --owner-email you@example.com
+    sudo docker compose exec app python -m gambit.crm.admin list
+
+Sign in on solwise.org with that (confirmed) email and "Clients" appears in the sidebar. `crm.db` sits in `/srv/solwise/data` with the other databases and is in the nightly backup. Add staff with `add-member --role staff`, limit them with `limit-member`.
+
+## Email and phone service (messaging, 2026-11-22)
+Messaging is off until `GAMBIT_MESSAGING_MODE=live` is in `/srv/solwise/.env`. Do these once, outside Solwise, before turning it on. Everything Amazon is in US West (Oregon), `us-west-2`.
+
+**Twilio (about 30 minutes, plus Twilio's review)**
+1. Upgrade the Twilio account (add a card). Solwise makes one sub-account per client by itself.
+2. Trust Hub: complete the **primary customer profile** for the agency as an ISV (Twilio reviews it; texting registrations for clients cannot start before it is approved).
+3. Note the main Account SID and Auth Token (Console, Account info).
+
+**Amazon SES, S3 and SNS (about 1 hour, plus Amazon's review)**
+1. SES: request **production access** (leave the sandbox) in `us-west-2`.
+2. SES: verify the agency's own sending domain (for example `solwise.org`): add the DKIM records SES shows. Alert emails to owners come from an address on it.
+3. Reply domain (for example `reply.solwise.org`): add an MX record `10 inbound-smtp.us-west-2.amazonaws.com` and verify it in SES.
+4. S3: create a private bucket (for example `solwise-inbound-mail`), Block Public Access on, with a lifecycle rule that deletes objects after 30 days. Allow SES to write to it (the console offers the bucket policy when you pick the bucket in the receipt rule).
+5. SNS: create two standard topics named exactly **`solwise-inbound`** and **`solwise-events`** (Solwise refuses other names). Add an HTTPS subscription to each: `https://solwise.org/hooks/ses/inbound` and `https://solwise.org/hooks/ses/events`. Set the subscriptions' delivery retry policy to about an hour (for example 20 retries, up to 300 seconds apart). Solwise confirms the subscriptions itself once it is live.
+6. SES receipt rule set (make it active): one rule for the reply domain with one action, **Deliver to S3 bucket**, choosing the bucket and, in the same action, the SNS topic `solwise-inbound`. (A separate "Publish to SNS" action sends a different message that Solwise ignores.) Emails also wait in the bucket, so Solwise reads any it missed every 15 minutes.
+7. SES configuration set named exactly **`solwise`** with an SNS event destination for **Bounce** and **Complaint** events to `solwise-events`. Every email Solwise sends uses it.
+8. Note the 12 digit AWS account id (top right of the console): Solwise accepts SNS messages only from topics in that account.
+9. IAM: create a user for Solwise with access keys and only this policy (replace the bucket name):
+
+        {"Version": "2012-10-17", "Statement": [
+          {"Effect": "Allow", "Action": ["ses:SendRawEmail", "ses:SendEmail", "ses:CreateEmailIdentity", "ses:GetEmailIdentity",
+            "ses:PutEmailIdentityMailFromAttributes"], "Resource": "*"},
+          {"Effect": "Allow", "Action": ["s3:GetObject", "s3:DeleteObject"], "Resource": "arn:aws:s3:::solwise-inbound-mail/*"},
+          {"Effect": "Allow", "Action": ["s3:ListBucket"], "Resource": "arn:aws:s3:::solwise-inbound-mail"}]}
+
+**Solwise settings**
+1. In `/srv/solwise/.env` (if not already there): `GAMBIT_INTEGRATIONS_KEY` (seals the secrets), `GAMBIT_PUBLIC_URL=https://solwise.org`, `GAMBIT_SES_REPLY_DOMAIN=reply.solwise.org`. Restart.
+2. Store the agency's keys (sealed in `crm.db`; the token and secret are read from variables so they never appear in the shell history):
+
+        export TW_TOKEN='...'; export AWS_SECRET='...'
+        sudo -E docker compose exec -e TW_TOKEN -e AWS_SECRET app python -m gambit.crm.admin set-messaging --agency 1 \
+          --twilio-sid AC... --twilio-token env:TW_TOKEN --aws-key AKIA... --aws-secret env:AWS_SECRET --aws-account 123456789012 \
+          --bucket solwise-inbound-mail --sender-domain solwise.org --sender-email alerts@solwise.org
+        sudo docker compose exec app python -m gambit.crm.admin show-messaging --agency 1
+
+3. Add `GAMBIT_MESSAGING_MODE=live` to `/srv/solwise/.env` and restart. Startup stops with a clear message if a setting is missing.
+4. Point a free uptime monitor (for example UptimeRobot) at `https://solwise.org/healthz`. It answers "unavailable" when the messaging worker has stopped. The details are on **Clients, Health** in Solwise.
+
+**First live check (one real client):** Clients, the client, Messaging: buy a number, set where calls go, turn on forwarding at a test phone and press Test forwarding; send the texting registration and wait for approval; set up the email domain and add its DNS records. Then call and let it ring out (the call log shows it and the caller gets the text-back), reply to that text, send an email and answer it, text STOP, and check Usage.

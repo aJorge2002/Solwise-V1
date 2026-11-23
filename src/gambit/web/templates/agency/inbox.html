@@ -1,0 +1,29 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Inbox &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="ib">
+  <div class="wk-sec-head"><h2 id="ib">Inbox</h2></div>
+  <form method="get" class="ag-row">
+    <label>Show <select name="channel">
+      <option value="">Everything</option>
+      {% for value, label in [('sms', 'Texts'), ('email', 'Emails'), ('call', 'Calls')] %}<option value="{{ value }}"{% if channel == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <label class="ag-inline"><input type="checkbox" name="unread" value="1"{% if unread %} checked{% endif %}> Unread only</label>
+    <button class="btn btn-secondary btn-small" type="submit">Show</button>
+  </form>
+  <ul class="ag-items ms-list">
+    {% for c in conversations %}
+    {% set who = (c.first_name ~ ' ' ~ c.last_name).strip() or c.company or c.email or c.phone|phone %}
+    <li{% if c.unread %} class="ms-unread"{% endif %}>
+      <a href="{{ url_for('agency_conversation', client_id=client.id, conversation_id=c.id) }}">
+        <span class="ms-head"><strong>{{ who }}</strong>{% if c.unread %} <span class="pill pill-ready">{{ c.unread }} unread</span>{% endif %}
+        <span class="ag-muted">{{ c.last_message_at|when(client.timezone) }}</span></span>
+        <span class="ms-preview">{{ (c.preview or 'Call')|truncate(120) }}</span>
+      </a>
+    </li>
+    {% else %}<li class="ag-muted">No conversations yet. Texts, emails and calls from customers land here.</li>{% endfor %}
+  </ul>
+  {% if conversations|length == 50 %}<p><a href="{{ url_for('agency_inbox', client_id=client.id, channel=channel or None, unread='1' if unread else None, page=page_no + 1) }}">Older</a></p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,54 @@
+/* Agency area (2026-11-22): client accounts, contacts, checklist. Builds on workspace.css (wk-*) and the shared cards. */
+.ag-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 var(--sp-4); border-bottom: 1px solid var(--border); }
+.ag-tabs a { padding: 8px 12px; border-radius: 8px 8px 0 0; color: var(--text-muted); text-decoration: none; font-weight: 600; font-size: 14px; }
+.ag-tabs a[aria-current="page"] { color: var(--text-strong); box-shadow: inset 0 -2px 0 var(--primary); }
+.ag-switch { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ag-switch select { min-width: 12rem; }
+.ag-table-wrap { overflow-x: auto; }
+.ag-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ag-table th, .ag-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.ag-table thead th { font-size: 12px; color: var(--text-muted); font-weight: 650; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.ag-table tr:last-child > * { border-bottom: 0; }
+.ag-form { display: grid; gap: var(--sp-3); }
+.ag-form label { display: grid; gap: 4px; font-weight: 600; font-size: 14px; }
+.ag-row { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: end; }
+.ag-row > label { flex: 1 1 12rem; display: grid; gap: 4px; font-weight: 600; font-size: 14px; }
+.ag-row > label.ag-inline { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; font-weight: 500; }
+.ag-form input:not([type="checkbox"]), .ag-form select, .ag-form textarea, .ag-row input:not([type="checkbox"]), .ag-row select { width: 100%; max-width: 100%; box-sizing: border-box; }
+.ag-row > button, .ag-row > .btn { flex: 0 0 auto; }
+.ag-inline { display: inline; }
+.ag-phase summary { cursor: pointer; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ag-phase { display: grid; gap: var(--sp-3); }
+.ag-phase h3 { margin: var(--sp-3) 0 0; font-size: 15px; }
+.ag-phase h3 .pill { margin-left: 6px; }
+.ag-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ag-items li { display: flex; gap: 10px; align-items: center; }
+.ag-items li.done span.t { text-decoration: line-through; color: var(--text-muted); }
+.ag-items .tool { color: var(--text-muted); font-size: 13px; }
+.ag-check { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface); cursor: pointer; display: inline-grid; place-items: center; padding: 0; }
+.ag-check[aria-pressed="true"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.ag-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ag-danger { border-color: var(--bad-soft); }
+.ag-batch summary { cursor: pointer; }
+.ag-muted { color: var(--text-muted); }
+.ag-pager { display: flex; gap: var(--sp-3); align-items: center; }
+@media (max-width: 640px) {
+  .ag-table .ag-hide-sm { display: none; }
+  .ag-switch select { min-width: 0; width: 100%; }
+}
+
+/* Messaging pages (2026-11-22, project 2): inbox list, conversation thread. */
+.ms-list li a { display: grid; gap: 2px; text-decoration: none; color: inherit; padding: 8px 0; }
+.ms-list li.ms-unread strong { color: var(--text-strong); }
+.ms-preview { color: var(--text-muted); font-size: 14px; overflow-wrap: anywhere; }
+.ms-thread { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+.ms-thread li { max-width: 40rem; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); overflow-wrap: anywhere; }
+.ms-thread li p { margin: 4px 0 0; white-space: pre-wrap; }
+.ms-thread .ms-out { margin-left: auto; background: var(--surface-2, var(--surface)); }
+.ms-thread .ms-call { border-style: dashed; color: var(--text-muted); }
+.ms-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wk-page > section { min-width: 0; }   /* wide tables scroll inside their card on a phone */
+.ms-thread .ms-out { max-width: min(40rem, 90%); }
+.ms-checks { display: grid; gap: 6px; }
+.ms-checks label.ag-inline { display: flex; gap: 8px; align-items: flex-start; font-weight: 500; }

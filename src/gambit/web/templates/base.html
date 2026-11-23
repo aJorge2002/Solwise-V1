@@ -42,11 +42,16 @@
         {% elif ep.startswith(('work_plan', 'work_build', 'work_compare', 'work_idea')) %}{% set nav_here = 'plans' %}
         {% elif ep.startswith(('work_calendar', 'work_event', 'work_connect', 'work_disconnect')) %}{% set nav_here = 'calendar' %}
         {% elif ep.startswith('work_outreach') %}{% set nav_here = 'outreach' %}
+        {% elif ep.startswith('agency') %}{% set nav_here = 'agency' %}
         {% elif ep.startswith('work_') %}{% set nav_here = 'assistant' %}
         {% else %}{% set nav_here = '' %}{% endif %}
         <a href="{{ url_for('workspace') }}"{% if page == 'workspace' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-overview"/></svg><span class="nav-label">Overview</span></a>
         <a href="{{ url_for('dashboard') }}"{% if page in ('dashboard', 'areas', 'pricing', 'retention') %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-explore"/></svg><span class="nav-label">Explore</span></a>
         <a href="{{ url_for('financials') }}"{% if page == 'financials' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-data"/></svg><span class="nav-label">Reports</span></a>
+        {% if nav_user and agency_nav %}
+        <p class="nav-group" aria-hidden="true">Agency</p>
+        <a href="{{ url_for('agency') }}"{% if nav_here == 'agency' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-clients"/></svg><span class="nav-label">Clients</span>{% if messaging_unread %}<span class="nav-dot" role="img" aria-label="New messages"></span>{% endif %}</a>
+        {% endif %}
         {% if nav_user %}
         <p class="nav-group" aria-hidden="true">Plan and act</p>
         <a href="{{ url_for('work_chat') }}"{% if nav_here == 'assistant' %} aria-current="page"{% endif %}><svg class="icon"><use href="#i-chat"/></svg><span class="nav-label">Assistant</span></a>

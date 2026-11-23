@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='agency.css') }}">{% endblock %}
+{% block content %}
+<div class="wk">
+  <header class="wk-head">
+    <div class="wk-head-title"><h1>{% block heading %}Clients{% endblock %}</h1></div>
+    <form method="post" action="{{ url_for('agency_switch') }}" class="ag-switch" aria-label="Switch client">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      {% if agencies|length > 1 %}
+      <select name="agency_id" aria-label="Agency">{% for a in agencies %}<option value="{{ a.agency_id }}"{% if a.agency_id == agency.agency_id %} selected{% endif %}>{{ a.agency_name }}</option>{% endfor %}</select>
+      {% endif %}
+      {% if clients or agencies|length > 1 %}
+      <select name="client_id" aria-label="Client">
+        <option value="">All clients</option>
+        {% for c in clients %}<option value="{{ c.id }}"{% if client and client.id == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-secondary btn-small" type="submit">Open</button>
+      {% endif %}
+    </form>
+  </header>
+  <nav class="ag-tabs" aria-label="Agency">
+    {% set ep = request.endpoint %}
+    {% if client %}
+    <a href="{{ url_for('agency_client', client_id=client.id) }}"{% if ep == 'agency_client' %} aria-current="page"{% endif %}>Overview</a>
+    <a href="{{ url_for('agency_contacts', client_id=client.id) }}"{% if ep in ('agency_contacts', 'agency_contact') %} aria-current="page"{% endif %}>Contacts</a>
+    <a href="{{ url_for('agency_import', client_id=client.id) }}"{% if ep == 'agency_import' %} aria-current="page"{% endif %}>Import</a>
+    <a href="{{ url_for('agency_settings', client_id=client.id) }}"{% if ep == 'agency_settings' %} aria-current="page"{% endif %}>Tags and fields</a>
+    {% if messaging_on %}
+    <a href="{{ url_for('agency_inbox', client_id=client.id) }}"{% if ep in ('agency_inbox', 'agency_conversation') %} aria-current="page"{% endif %}>Inbox</a>
+    <a href="{{ url_for('agency_calls', client_id=client.id) }}"{% if ep == 'agency_calls' %} aria-current="page"{% endif %}>Calls</a>
+    {% if is_admin %}<a href="{{ url_for('agency_messaging', client_id=client.id) }}"{% if ep == 'agency_messaging' %} aria-current="page"{% endif %}>Messaging</a>
+    <a href="{{ url_for('agency_client_usage', client_id=client.id) }}"{% if ep == 'agency_client_usage' %} aria-current="page"{% endif %}>Usage</a>{% endif %}
+    {% endif %}
+    <a href="{{ url_for('agency') }}">All clients</a>
+    {% else %}
+    <a href="{{ url_for('agency') }}"{% if ep == 'agency' %} aria-current="page"{% endif %}>Clients</a>
+    <a href="{{ url_for('agency_templates') }}"{% if ep == 'agency_templates' %} aria-current="page"{% endif %}>Templates</a>
+    <a href="{{ url_for('agency_activity') }}"{% if ep == 'agency_activity' %} aria-current="page"{% endif %}>Activity</a>
+    {% if is_admin %}<a href="{{ url_for('agency_approvals') }}"{% if ep == 'agency_approvals' %} aria-current="page"{% endif %}>Approvals</a>
+    <a href="{{ url_for('agency_agents') }}"{% if ep == 'agency_agents' %} aria-current="page"{% endif %}>Agents</a>
+    {% if messaging_on %}<a href="{{ url_for('agency_usage') }}"{% if ep == 'agency_usage' %} aria-current="page"{% endif %}>Usage</a>
+    <a href="{{ url_for('agency_health') }}"{% if ep == 'agency_health' %} aria-current="page"{% endif %}>Health</a>{% endif %}{% endif %}
+    {% endif %}
+  </nav>
+  {% if notice %}<div class="wk-notice" role="status">{{ notice }}</div>{% endif %}
+  <div class="wk-page">
+    {% block body %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

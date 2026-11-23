@@ -1,0 +1,16 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Approvals &middot; Solwise{% endblock %}
+{% block heading %}Approvals{% endblock %}
+{% block body %}
+{% for p in pending %}{% set agent_id = p.actor.split(':')[1] %}
+<section class="card wk-card">
+  <div class="wk-sec-head"><h2>{{ agent_names.get(agent_id, p.actor) }} asks: {{ p.action }}</h2><span class="pill pill-attention">{{ p.count }} {{ 'item' if p.count == 1 else 'items' }}</span></div>
+  <p>{% if p.client_name %}Client: {{ p.client_name }}. {% endif %}Asked {{ p.created_at|day }}. Waits up to 7 days.</p>
+  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="approval_id" value="{{ p.id }}">
+    <button class="btn btn-small" type="submit" name="decision" value="approve">Approve</button>
+    <button class="btn btn-secondary btn-small" type="submit" name="decision" value="reject">Reject</button></form>
+</section>
+{% else %}
+<section class="card wk-card"><p>Nothing waiting. Agents ask here before big or sensitive changes.</p></section>
+{% endfor %}
+{% endblock %}

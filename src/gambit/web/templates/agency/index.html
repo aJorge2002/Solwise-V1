@@ -1,0 +1,29 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Clients &middot; Solwise{% endblock %}
+{% block body %}
+<section class="card wk-card">
+  <div class="wk-sec-head">
+    <h2>{% if archived %}Archived clients{% else %}{{ rows|length }} client{{ '' if rows|length == 1 else 's' }}{% endif %}</h2>
+    {% if is_admin %}<a class="btn btn-small" href="{{ url_for('agency_client_new') }}">New client</a>{% endif %}
+  </div>
+  {% if rows %}
+  <div class="ag-table-wrap"><table class="ag-table">
+    <thead><tr><th>Client</th><th>Phase</th><th class="ag-hide-sm">Days in phase</th><th>Open items</th><th class="ag-hide-sm">Contacts</th></tr></thead>
+    <tbody>
+      {% for c in rows %}
+      <tr>
+        <td><a href="{{ url_for('agency_client', client_id=c.id) }}">{{ c.name }}</a>{% if c.archived_at %} <span class="pill pill-muted">Archived</span>{% endif %}</td>
+        <td>{{ c.phase_label }}</td>
+        <td class="ag-hide-sm">{{ c.days_in_phase }}</td>
+        <td>{% if c.open_items %}<span class="pill pill-attention">{{ c.open_items }}</span>{% else %}<span class="ag-muted">0</span>{% endif %}</td>
+        <td class="ag-hide-sm">{{ c.contact_count }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% elif not archived %}
+  <p>No clients yet.{% if is_admin %} <a href="{{ url_for('agency_client_new') }}">Add your first client</a>.{% endif %}</p>
+  {% endif %}
+  <p class="hint">{% if archived %}<a href="{{ url_for('agency') }}">Back to active clients</a>{% else %}<a href="{{ url_for('agency', archived=1) }}">Show archived</a>{% endif %}</p>
+</section>
+{% endblock %}

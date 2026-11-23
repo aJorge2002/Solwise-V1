@@ -1,0 +1,185 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Messaging setup &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+{% set line = lines[0] if lines else None %}
+<section class="card wk-card" aria-labelledby="m-num">
+  <div class="wk-sec-head"><h2 id="m-num">1. Phone number</h2>{% if line %}<span class="pill pill-ready">Done</span>{% endif %}</div>
+  {% if line %}
+  <p>{{ client.name }} answers on <strong>{{ line.number|phone }}</strong>. It costs about {{ line.monthly_micro|money }} a month.</p>
+  {% else %}
+  <p>Pick a local number for {{ client.name }}. Customers call and text it; Solwise handles both.</p>
+  <form method="post" class="ag-row">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="search">
+    <label>Area code <input type="text" name="area_code" inputmode="numeric" maxlength="3" required placeholder="559"></label>
+    <button class="btn btn-secondary btn-small" type="submit">Find numbers</button>
+  </form>
+  {% if results %}
+  <ul class="ag-items">
+    {% for n in results %}<li>
+      <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="buy"><input type="hidden" name="number" value="{{ n.phone_number }}">
+        <span>{{ n.phone_number }} <span class="ag-muted">{{ n.locality }} {{ n.region }}</span></span>
+        <button class="btn btn-small" type="submit">Buy this number</button></form>
+    </li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% endif %}
+</section>
+
+{% if not line %}
+<section class="card wk-card"><h2>2. Where calls go</h2><p class="ag-muted">Buy a number first.</p></section>
+<section class="card wk-card"><h2>3. Forwarding at the business's carrier</h2><p class="ag-muted">Buy a number first.</p></section>
+{% else %}
+<section class="card wk-card" aria-labelledby="m-route">
+  <div class="wk-sec-head"><h2 id="m-route">2. Where calls go</h2>{% if line.business_phone %}<span class="pill pill-ready">Set</span>{% endif %}</div>
+  <form method="post" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="routing"><input type="hidden" name="number_id" value="{{ line.id }}">
+    <label>How calls reach this number
+      <select name="mode">
+        <option value="forwarding"{% if line.mode == 'forwarding' %} selected{% endif %}>The business forwards missed calls here</option>
+        <option value="main_line"{% if line.mode == 'main_line' %} selected{% endif %}>Customers call this number directly</option>
+      </select></label>
+    <div class="ag-row">
+      <label>Business phone <input type="text" name="business_phone" inputmode="tel" maxlength="40" value="{{ line.business_phone }}"></label>
+      <label>Ring time in seconds <input type="number" name="ring_seconds" min="5" max="60" value="{{ line.ring_seconds }}"></label>
+    </div>
+    <label>AI receptionist number <input type="text" name="retell_number" inputmode="tel" maxlength="40" value="{{ line.retell_number }}"><span class="hint">Missed calls go here. Leave it empty to take a voicemail instead.</span></label>
+    <label>Missed call text <textarea name="textback" rows="2" maxlength="320" placeholder="{{ default_textback }}">{{ line.textback }}</textarea><span class="hint">Use {business} for the business name. It must say how to opt out.</span></label>
+    <div class="ms-checks">
+      <label class="ag-inline"><input type="checkbox" name="screening" value="1"{% if line.screening %} checked{% endif %}> Ask the person who picks up to press 1</label>
+      <label class="ag-inline"><input type="checkbox" name="recording" value="1"{% if line.recording %} checked{% endif %}> Record calls (callers hear that the call may be recorded)</label>
+    </div>
+    <div><button class="btn btn-small" type="submit">Save</button></div>
+  </form>
+</section>
+
+<section class="card wk-card" aria-labelledby="m-fwd">
+  <h2 id="m-fwd">3. Forwarding at the business's carrier</h2>
+  <p>Keep the business's own number. Turn on forwarding for calls nobody answers, to {{ line.number|phone }}.</p>
+  <div class="ag-table-wrap"><table class="ag-table">
+    <thead><tr><th>Carrier</th><th>Turn on</th><th>Turn off</th></tr></thead>
+    <tbody>{% for c in carriers %}<tr><td>{{ c.carrier }}</td><td>{{ c.on }}</td><td>{{ c.off }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="ag-muted">If a code does not work, the carrier can turn it on by phone.</p>
+  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="test_call"><input type="hidden" name="number_id" value="{{ line.id }}">
+    <button class="btn btn-secondary btn-small" type="submit"{% if not line.business_phone %} disabled{% endif %}>Test forwarding</button>
+    {% if not line.business_phone %}<span class="ag-muted">Add the business phone first.</span>{% endif %}
+  </form>
+</section>
+{% endif %}
+
+<section class="card wk-card" aria-labelledby="m-a2p">
+  <div class="wk-sec-head"><h2 id="m-a2p">4. Texting registration</h2>
+    <span class="pill {{ 'pill-ready' if texting.status == 'approved' else 'pill-failed' if texting.status == 'rejected' else 'pill-muted' }}">{{ a2p_labels[texting.status] }}</span></div>
+  {% if texting.status == 'not_started' or texting.status == 'rejected' %}
+  {% if texting.status == 'rejected' %}<p>Carriers turned it down{% if texting.reason %}: {{ texting.reason }}{% endif %}. Fix the details and send it again.</p>{% endif %}
+  {% if not line %}<p class="ag-muted">Buy a number first.</p>{% else %}
+  <p>Carriers need to know who is texting before texts can go out. Incoming texts already work.</p>
+  <form method="post" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="a2p_submit">
+    <label>Does the business have an EIN?
+      <select name="kind"><option value="standard">Yes, register the company</option><option value="sole_proprietor">No, register the owner (one number, low volume)</option></select></label>
+    <fieldset class="ag-form"><legend>Company (with an EIN)</legend>
+      <div class="ag-row"><label>Legal name <input type="text" name="legal_name" maxlength="200"></label><label>EIN <input type="text" name="ein" maxlength="20" autocomplete="off"></label></div>
+      <div class="ag-row"><label>Business type <select name="business_type"><option>LLC</option><option>Corporation</option><option>Partnership</option><option>Non profit</option></select></label><label>Website <input type="url" name="website" maxlength="200"></label></div>
+      <div class="ag-row"><label>Contact name <input type="text" name="contact_name" maxlength="100"></label><label>Contact email <input type="email" name="contact_email" maxlength="254"></label><label>Contact phone <input type="text" name="contact_phone" inputmode="tel" maxlength="40"></label></div>
+    </fieldset>
+    <fieldset class="ag-form"><legend>Owner (no EIN)</legend>
+      <div class="ag-row"><label>First name <input type="text" name="first_name" maxlength="100"></label><label>Last name <input type="text" name="last_name" maxlength="100"></label></div>
+      <div class="ag-row"><label>Owner's cell phone <input type="text" name="mobile" inputmode="tel" maxlength="40"><span class="hint">Twilio texts a code here; the owner replies to it.</span></label><label>Owner's email <input type="email" name="email" maxlength="254"></label></div>
+    </fieldset>
+    <div class="ag-row"><label>Street <input type="text" name="street" maxlength="200"></label><label>City <input type="text" name="city" maxlength="100"></label><label>State <input type="text" name="region" maxlength="2"></label><label>ZIP <input type="text" name="postal_code" maxlength="10"></label></div>
+    <label>Sample text 1 <input type="text" name="sample_1" maxlength="320" value="Sorry we missed your call! How can we help? Reply STOP to opt out."></label>
+    <label>Sample text 2 <input type="text" name="sample_2" maxlength="320" value="Your appointment is tomorrow at 9am. Reply STOP to opt out."></label>
+    <label>How customers agree to texts <textarea name="opt_in" rows="2" maxlength="500">Customers text us first, call us, or tick the box on our quote form.</textarea></label>
+    <div><button class="btn btn-small" type="submit">Send registration</button></div>
+  </form>
+  {% endif %}
+  {% else %}
+  <p>{% if texting.name %}{{ texting.name }}{% endif %}{% if texting.ein %} (EIN {{ texting.ein }}){% endif %}</p>
+  {% if texting.status == 'waiting_for_code' %}<p>Twilio texted a code to the owner's cell phone. The owner replies to that text to confirm.</p>{% endif %}
+  <div class="ag-row">
+    <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="a2p_refresh"><button class="btn btn-secondary btn-small" type="submit">Check status</button></form>
+    {% if texting.status == 'waiting_for_code' %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="a2p_code"><button class="btn btn-secondary btn-small" type="submit">Send the code again</button></form>{% endif %}
+  </div>
+  {% endif %}
+</section>
+
+<section class="card wk-card" aria-labelledby="m-mail">
+  <div class="wk-sec-head"><h2 id="m-mail">5. Email domain</h2>{% if domain %}<span class="pill {{ 'pill-ready' if domain.status == 'verified' else 'pill-failed' if domain.status == 'failed' else 'pill-muted' }}">{{ {'verified': 'Verified', 'failed': 'Failed', 'pending': 'Waiting for DNS'}[domain.status] }}</span>{% endif %}</div>
+  {% if domain %}
+  <p>Emails go out as {{ domain.from_name or client.name }} &lt;{{ domain.local_part }}@{{ domain.domain }}&gt;.</p>
+  {% if domain.status != 'verified' %}
+  <p>Add these records at the domain's DNS host, then press Check. It can take a few hours.</p>
+  <div class="ag-table-wrap"><table class="ag-table">
+    <thead><tr><th>Type</th><th>Name</th><th>Value</th></tr></thead>
+    <tbody>{% for r in domain.records %}<tr><td>{{ r.type }}</td><td><code>{{ r.name }}</code></td><td><code>{{ r.value }}</code>{% if r.note %} <span class="ag-muted">{{ r.note }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="domain_check"><button class="btn btn-secondary btn-small" type="submit">Check</button></form>
+  {% endif %}
+  {% if not client.address %}<p>Add the business's postal address on the Overview page: every email must show it.</p>{% endif %}
+  {% else %}
+  <form method="post" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="domain_add">
+    <div class="ag-row">
+      <label>Domain <input type="text" name="domain" maxlength="200" placeholder="valleyplumbing.com" required></label>
+      <label>From name <input type="text" name="from_name" maxlength="80" value="{{ client.name }}"></label>
+      <label>Address before the @ <input type="text" name="local_part" maxlength="64" value="hello"></label>
+    </div>
+    <div><button class="btn btn-small" type="submit">Set up email</button></div>
+  </form>
+  {% endif %}
+</section>
+
+<section class="card wk-card" aria-labelledby="m-port">
+  <h2 id="m-port">6. Move the business's own number into Solwise (later)</h2>
+  <p>Optional. Once moved, the business's number rings the cell phone below first, and missed calls follow the steps above. The old line stops ringing on the day it moves.</p>
+  {% for pr in ports %}
+  <div class="wk-sec-head"><span><strong>{{ pr.number|phone }}</strong> from {{ pr.carrier }}</span>
+    <span class="pill {{ 'pill-ready' if pr.status == 'completed' else 'pill-failed' if pr.status == 'rejected' else 'pill-muted' }}">{{ port_labels.get(pr.status, pr.status) }}</span></div>
+  <p>{% if pr.status == 'waiting_for_signature' %}Twilio emailed {{ pr.authorized_name }} ({{ pr.authorized_email }}) a form to sign.{% endif %}
+    {% if pr.foc_date %}Moves on {{ pr.foc_date|day }}.{% endif %}
+    {% if pr.reason %}Reason: {{ pr.reason }}{% endif %}
+    {% if pr.status == 'completed' %}It now rings {{ pr.cell_phone|phone }} first. You can release the temporary number below.{% endif %}</p>
+  {% if pr.status in ('submitted', 'waiting_for_signature', 'in_progress', 'foc_set') %}
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="port_refresh"><input type="hidden" name="port_id" value="{{ pr.id }}"><button class="btn btn-secondary btn-small" type="submit">Check status</button></form>
+  {% endif %}
+  {% endfor %}
+  {% if not ports or ports[0].status in ('completed', 'rejected', 'cancelled') %}
+  <details><summary>Start a number move</summary>
+  <form method="post" enctype="multipart/form-data" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="port_submit">
+    <div class="ag-row">
+      <label>Number to move <input type="text" name="number" inputmode="tel" maxlength="40" required></label>
+      <label>Current carrier <input type="text" name="carrier" maxlength="100" required></label>
+    </div>
+    <div class="ag-row">
+      <label>Account number at that carrier <input type="text" name="account_number" maxlength="60" autocomplete="off" required></label>
+      <label>Account PIN <input type="text" name="pin" maxlength="20" autocomplete="off"><span class="hint">Wireless carriers need one.</span></label>
+    </div>
+    <label>Name on the bill <input type="text" name="billing_name" maxlength="200" required></label>
+    <div class="ag-row"><label>Street <input type="text" name="street" maxlength="200" required></label><label>City <input type="text" name="city" maxlength="100" required></label><label>State <input type="text" name="region" maxlength="2" required></label><label>ZIP <input type="text" name="postal_code" maxlength="10" required></label></div>
+    <div class="ag-row">
+      <label>Person who signs <input type="text" name="authorized_name" maxlength="100" required></label>
+      <label>Their email <input type="email" name="authorized_email" maxlength="254" required></label>
+    </div>
+    <label>Cell phone to ring after the move <input type="text" name="cell_phone" inputmode="tel" maxlength="40" required></label>
+    <label>A recent bill from the carrier (PDF) <input type="file" name="bill" accept="application/pdf" required><span class="hint">Sent to Twilio for the move. Solwise does not keep it.</span></label>
+    <div><button class="btn btn-small" type="submit">Send the port request</button></div>
+  </form>
+  </details>
+  {% endif %}
+</section>
+
+{% for l in lines %}
+<section class="card wk-card" aria-labelledby="m-rel-{{ l.id }}">
+  <h2 id="m-rel-{{ l.id }}">Release {{ l.number|phone }}</h2>
+  <details class="ag-danger"><summary>Release this number</summary>
+    <p>Calls and texts to {{ l.number|phone }} will stop, and the number may go to someone else.</p>
+    <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="release"><input type="hidden" name="number_id" value="{{ l.id }}">
+      <label>Type the number to confirm <input type="text" name="confirm" inputmode="tel" maxlength="40" autocomplete="off"></label>
+      <button class="btn btn-danger btn-small" type="submit">Release</button></form>
+  </details>
+</section>
+{% endfor %}
+{% endblock %}

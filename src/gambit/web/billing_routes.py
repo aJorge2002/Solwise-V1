@@ -23,6 +23,8 @@ from zoneinfo import ZoneInfo
 
 from flask import Flask, abort, current_app, g, has_request_context, jsonify, make_response, redirect, render_template, request, session, url_for
 
+from gambit.web.agency_routes import ENDPOINTS as AGENCY_ENDPOINTS
+from gambit.web.messaging_routes import ENDPOINTS as MESSAGING_PAGE_ENDPOINTS
 from gambit.billing import entitlement, plans
 from gambit.billing.entitlement import Entitlement
 from gambit.billing.gateway import SignatureError, StripeConfig, StripeGateway
@@ -40,7 +42,10 @@ UNLIMITED = 10**12
 EXEMPT_ENDPOINTS = frozenset({
     "billing_home", "billing_checkout", "billing_portal", "billing_return", "billing_status", "billing_redeem",
 })
-ENDPOINTS = EXEMPT_ENDPOINTS  # private (sign-in, no-store) like every workspace route
+ENDPOINTS = EXEMPT_ENDPOINTS
+# 2026-11-22 (owner): the Agency area is the agency's own workspace, open to its members without a plan.
+EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(AGENCY_ENDPOINTS)  # private (sign-in, no-store) like every workspace route
+EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(MESSAGING_PAGE_ENDPOINTS)   # project 2: the Agency area's messaging pages
 # Private POSTs that only remove, clear or step back: allowed without access, so saved work stays the owner's to manage.
 FREE_POSTS = frozenset({
     "account_delete_data", "financial_delete", "financial_balance_delete", "financial_document_delete", "sales_delete",

@@ -1,0 +1,40 @@
+{% extends "agency/_layout.html" %}
+{% set who = (contact.first_name ~ ' ' ~ contact.last_name).strip() or contact.company or contact.email or contact.phone|phone %}
+{% block title %}{{ who }} &middot; Inbox &middot; Solwise{% endblock %}
+{% block heading %}{{ who }}{% endblock %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="cv">
+  <div class="wk-sec-head"><h2 id="cv">Conversation</h2><a href="{{ url_for('agency_contact', client_id=client.id, contact_id=contact.id) }}">Contact details</a></div>
+  <ol class="ms-thread">
+    {% for i in items %}
+    {% if i.kind == 'call' %}
+    <li class="ms-call"><span class="ag-muted">{{ i.at|when(client.timezone) }}</span> Call: {{ outcome_labels.get(i.outcome, i.outcome) }}{% if i.duration %}, {{ i.duration }} seconds{% endif %}
+      {% if i.recording_sid %} <a href="{{ url_for('agency_call_recording', client_id=client.id, call_id=i.id) }}">Recording</a>{% endif %}</li>
+    {% else %}
+    <li class="ms-msg ms-{{ i.direction }}">
+      <span class="ag-muted">{{ i.at|when(client.timezone) }} &middot; {{ 'Text' if i.channel == 'sms' else 'Email' }}{% if i.direction == 'out' %} &middot; {{ send_labels.get(i.status, i.status) }}{% if i.error %} ({{ i.error }}){% endif %}{% endif %}</span>
+      {% if i.subject %}<strong>{{ i.subject }}</strong>{% endif %}
+      <p>{{ i.body }}</p>
+      {% for n in range(i.pictures or 0) %}<a href="{{ url_for('agency_message_media', client_id=client.id, conversation_id=conv.id, message_id=i.id, index=n) }}">Picture {{ n + 1 }}</a> {% endfor %}
+    </li>
+    {% endif %}
+    {% else %}<li class="ag-muted">Nothing yet.</li>{% endfor %}
+  </ol>
+</section>
+
+<section class="card wk-card" aria-labelledby="rp">
+  <h2 id="rp">Reply</h2>
+  {% for channel, label in [('sms', 'Text'), ('email', 'Email')] %}
+  {% if options[channel] is none %}
+  <form method="post" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="channel" value="{{ channel }}">
+    {% if channel == 'email' %}<label>Subject <input type="text" name="subject" maxlength="200" required></label>{% endif %}
+    <label>{{ label }} <textarea name="body" rows="3" maxlength="{{ 1600 if channel == 'sms' else 20000 }}" required></textarea></label>
+    <div><button class="btn btn-small" type="submit">Send {{ label|lower }}</button></div>
+  </form>
+  {% else %}
+  <p class="ag-muted">{{ label }}: not available ({{ options[channel] }}).</p>
+  {% endif %}
+  {% endfor %}
+</section>
+{% endblock %}
