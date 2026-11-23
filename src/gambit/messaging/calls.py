@@ -20,6 +20,7 @@ from gambit.messaging.rules import stamp, utc_naive
 
 EMPTY = '<?xml version="1.0" encoding="UTF-8"?><Response/>'
 ANONYMOUS = {"", "anonymous", "restricted", "unknown", "private", "+266696687", "+7378742833", "+2562533", "+8656696"}
+MISSED_HOOKS: list[Any] = []   # hook(crm, client_id, contact_id), inside the call's transaction
 CALL_IN_MICRO = 8_500    # $0.0085 a minute to receive a call on a US local number (Twilio, 2026)
 CALL_OUT_MICRO = 14_000  # $0.014 a minute for the leg Solwise dials (business phone or Retell)
 SYSTEM = Actor("system", "calls")   # type: ignore[arg-type]
@@ -98,6 +99,8 @@ def _missed(rt: Any, conn: sqlite3.Connection, n: sqlite3.Row, form: dict[str, s
         conversation = rt.msg.conversation_for(conn, n["agency_id"], n["client_id"], contact)
         rt.msg.touch_inbound(conn, conversation, "call", now)
         queue_textback(rt, conn, n, contact, now)
+        for hook in MISSED_HOOKS:   # project 5: automations that start on a missed call
+            hook(rt.crm, n["client_id"], contact)
     _log_call(conn, n, form, outcome, conversation, now)
     return _missed_twiml(rt, n)
 

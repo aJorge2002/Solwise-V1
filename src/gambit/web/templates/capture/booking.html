@@ -1,0 +1,35 @@
+{% extends "capture/_page.html" %}
+{% block title %}{{ kind.name }} with {{ client.name }}{% endblock %}
+{% block body %}
+<h1>{{ kind.name }}</h1>
+<p class="cp-muted">{{ client.name }} &middot; {{ kind.minutes }} minutes{% if kind.description %} &middot; {{ kind.description }}{% endif %}</p>
+{% if problem %}<p class="cp-problem" role="alert">{{ problem }}</p>{% endif %}
+<form method="post" class="cp-form">
+  <input type="hidden" name="t" value="{{ t }}">
+  <div class="cp-hide" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+  <fieldset>
+    <legend>Pick a time</legend>
+    <div class="cp-week">
+      <a href="?date={{ prev.isoformat() }}" class="cp-nav">Earlier</a>
+      <a href="?date={{ nxt.isoformat() }}" class="cp-nav">Later</a>
+    </div>
+    {% set ns = namespace(any=false) %}
+    {% for d in days %}{% set slots = times.get(d.isoformat(), []) %}
+    {% if slots %}
+    <details class="cp-day"{% if not ns.any or chosen in slots|map(attribute='start')|list %} open{% endif %}>
+      <summary>{{ d.strftime('%A') }}, {{ d.strftime('%b') }} {{ d.day }} <span class="cp-muted">{{ slots|length }} times</span></summary>
+      <div class="cp-slots">
+        {% for s in slots %}<label class="cp-slot"><input type="radio" name="start" value="{{ s.start }}" required{% if chosen == s.start %} checked{% endif %}> {{ s.label }}</label>{% endfor %}
+      </div>
+    </details>
+    {% set ns.any = true %}{% endif %}{% endfor %}
+    {% if not ns.any %}<p class="cp-muted">No times free this week. <a href="?date={{ nxt.isoformat() }}">See next week</a></p>{% endif %}
+  </fieldset>
+  <label>Your name <input type="text" name="name" maxlength="200" required autocomplete="name" value="{{ form.get('name', '') }}"></label>
+  <label>Phone <input type="tel" name="phone" maxlength="40" autocomplete="tel" value="{{ form.get('phone', '') }}"></label>
+  <label>Email <input type="email" name="email" maxlength="254" autocomplete="email" value="{{ form.get('email', '') }}"></label>
+  <label>What do you need? <textarea name="note" rows="3" maxlength="2000">{{ form.get('note', '') }}</textarea></label>
+  <button type="submit" class="cp-button">Book</button>
+  <p class="cp-muted">{{ client.name }} uses your phone or email to confirm and remind you about this booking, and may follow up afterwards. Reply STOP to any text to opt out.</p>
+</form>
+{% endblock %}

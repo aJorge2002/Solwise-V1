@@ -25,6 +25,11 @@ from flask import Flask, abort, current_app, g, has_request_context, jsonify, ma
 
 from gambit.web.agency_routes import ENDPOINTS as AGENCY_ENDPOINTS
 from gambit.web.messaging_routes import ENDPOINTS as MESSAGING_PAGE_ENDPOINTS
+from gambit.web.capture_pages import ENDPOINTS as CAPTURE_PAGE_ENDPOINTS
+from gambit.web.automation_pages import ENDPOINTS as AUTOMATION_PAGE_ENDPOINTS
+from gambit.web.results_pages import ENDPOINTS as RESULTS_PAGE_ENDPOINTS
+from gambit.web.money_pages import ENDPOINTS as MONEY_PAGE_ENDPOINTS
+from gambit.web.client_app import ENDPOINTS as CLIENT_APP_ENDPOINTS
 from gambit.billing import entitlement, plans
 from gambit.billing.entitlement import Entitlement
 from gambit.billing.gateway import SignatureError, StripeConfig, StripeGateway
@@ -46,6 +51,11 @@ ENDPOINTS = EXEMPT_ENDPOINTS
 # 2026-11-22 (owner): the Agency area is the agency's own workspace, open to its members without a plan.
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(AGENCY_ENDPOINTS)  # private (sign-in, no-store) like every workspace route
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(MESSAGING_PAGE_ENDPOINTS)   # project 2: the Agency area's messaging pages
+EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(CAPTURE_PAGE_ENDPOINTS)   # project 4: booking, forms, chat setup
+EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(AUTOMATION_PAGE_ENDPOINTS)   # project 5: pipeline, automations
+EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(RESULTS_PAGE_ENDPOINTS)   # project 6: results report
+EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(MONEY_PAGE_ENDPOINTS)   # project 7: billing, money
+EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(CLIENT_APP_ENDPOINTS)   # project 8: the phone app
 # Private POSTs that only remove, clear or step back: allowed without access, so saved work stays the owner's to manage.
 FREE_POSTS = frozenset({
     "account_delete_data", "financial_delete", "financial_balance_delete", "financial_document_delete", "sales_delete",

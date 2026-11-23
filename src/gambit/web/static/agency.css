@@ -52,3 +52,19 @@
 .ms-thread .ms-out { max-width: min(40rem, 90%); }
 .ms-checks { display: grid; gap: 6px; }
 .ms-checks label.ag-inline { display: flex; gap: 8px; align-items: flex-start; font-weight: 500; }
+/* Pipeline board and automations (2026-11-23, project 5) */
+.pl-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+.pl-col h3 { font-size: 14px; margin: 0 0 8px; display: grid; gap: 2px; }
+.pl-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pl-card { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; display: grid; gap: 4px; font-size: 14px; overflow-wrap: anywhere; }
+.pl-move { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pl-move select { max-width: 9rem; }
+.pl-won h3 { color: var(--ok, inherit); }
+.af-steps { display: grid; gap: 10px; padding-left: 1.2rem; }
+.af-steps li { display: grid; gap: 4px; }
+/* Results report (2026-11-23, project 6) */
+.rp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+.rp-tile { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 2px; }
+.rp-num { font-size: 26px; font-weight: 700; color: var(--text-strong); }
+.rp-label { font-size: 13px; color: var(--text-muted); }
+@media print { .rp-noprint, .ag-tabs, .ag-switch, .nav, .sidebar { display: none !important; } .rp-sheet { box-shadow: none; border: 0; } }

@@ -1,0 +1,18 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Website chat &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="ch">
+  <h2 id="ch">Website chat</h2>
+  <p>Visitors chat from a bubble on the website. Messages land in the inbox, and you answer there.</p>
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label class="ag-inline"><input type="checkbox" name="on" value="1"{% if settings.chat_on %} checked{% endif %}> Chat is on</label>
+    <label>First message visitors see <input type="text" name="greeting" maxlength="300" value="{{ settings.chat_greeting }}" placeholder="Hi! How can we help?"></label>
+    <div><button class="btn btn-small" type="submit">Save</button></div>
+  </form>
+  {% if settings.chat_on %}
+  <p>Add this line to every page of the website, just before <code>&lt;/body&gt;</code>:</p>
+  <p><code>&lt;script src="{{ snippet }}" async&gt;&lt;/script&gt;</code></p>
+  {% endif %}
+</section>
+{% endblock %}

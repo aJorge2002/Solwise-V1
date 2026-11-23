@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from gambit.crm import agents, csvio, normalize, phases, templates
 from gambit.crm.access import ACTIONS, AGENT_NEVER, ROLE_ACTIONS, Actor, decide
 from gambit.crm.errors import Forbidden, Invalid, NotFound, Queued  # noqa: F401 - re-exported for callers
-from gambit.crm.store import CrmStore
+from gambit.crm.store import CrmStore, slugify, unique_slug
 
 T = TypeVar("T")
 ADMIN_ACTOR = "admin:cli"
@@ -151,7 +151,7 @@ class CrmService:
         if row is None:
             raise NotFound()
         limit = None
-        if row["role"] in ("staff", "client") and not row["all_clients"]:
+        if row["role"] == "client" or (row["role"] == "staff" and not row["all_clients"]):   # a client login sees only its own
             limit = frozenset(r[0] for r in conn.execute("SELECT client_id FROM member_clients WHERE member_id = ?",
                                                          (row["id"],)))
         return Principal(actor, agency_id, ROLE_ACTIONS[row["role"]], row["role"], limit, row["id"])
@@ -287,6 +287,31 @@ class CrmService:
             return None, row["id"], f"{row['role']} removed"
         self._admin(agency_id, "member.remove", go)
 
+    def invite_client_user(self, actor: Actor, agency_id: int, client_id: int, email: str) -> None:
+        """Let a client business's owner (or staff) use the phone app for this one client (owner and admin only). They sign
+        in with this email; a later invite for another client adds that client too."""
+        address = _email(email)
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address or ""):
+            raise Invalid("That email does not look right.")
+
+        def go(conn: sqlite3.Connection, batch: str, p: Principal) -> None:
+            if p.is_agent or "member.manage" not in p.allowed:
+                raise Forbidden("member.manage")
+            self._client(conn, p, client_id)
+            row = conn.execute("SELECT * FROM members WHERE agency_id = ? AND email = ?", (agency_id, address)).fetchone()
+            if row is not None and row["role"] != "client":
+                raise Invalid("That email already belongs to a member of your agency.")
+            if row is None:
+                member = int(conn.execute("INSERT INTO members (agency_id, email, role, all_clients, created_at) VALUES "
+                                          "(?, ?, 'client', 0, ?)", (agency_id, address, self._now())).lastrowid)
+            else:
+                member = int(row["id"])
+                conn.execute("UPDATE members SET all_clients = 0 WHERE id = ?", (member,))
+            conn.execute("INSERT OR IGNORE INTO member_clients (member_id, client_id) VALUES (?, ?)", (member, client_id))
+            self._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor), action="member.manage",
+                      target_type="member", target_id=member, summary="Phone app access given")
+        self._run(actor, agency_id, "member.manage", client_id=client_id, apply=go)
+
     def limit_member(self, agency_id: int, email: str, client_ids: Iterable[int]) -> None:
         """Limit a staff (or client) member to these client accounts; an empty list means every client."""
         ids = sorted(set(int(c) for c in client_ids))
@@ -394,9 +419,9 @@ class CrmService:
             now = self._now()
             cid = int(conn.execute(
                 "INSERT INTO client_accounts (agency_id, name, website, phone, address, timezone, phase, phase_started_at, "
-                "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "created_at, updated_at, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (agency_id, name, website.strip(), phone.strip(), address.strip(), timezone,
-                 phase, now, now, now)).lastrowid)
+                 phase, now, now, now, unique_slug(conn, name))).lastrowid)
             self._log(conn, agency_id=agency_id, client_id=cid, batch_id=batch, actor=str(actor), action="client.create",
                       target_type="client", target_id=cid, summary=name)
             if p.is_agent and p.clients is not None:   # a client-limited agent can see what it made
@@ -405,6 +430,22 @@ class CrmService:
                 self._apply_template(conn, batch, p, cid, template_id)
             return cid
         return self._run(actor, agency_id, "client.create", payload={"name": name}, apply=go)
+
+    def set_client_slug(self, actor: Actor, agency_id: int, client_id: int, slug: str) -> str:
+        """The client's public link name (booking and form pages): 3 to 40 letters, digits and dashes, unique."""
+        clean = slugify(slug)
+        if len(clean) < 3:
+            raise Invalid("A link name needs at least 3 letters or digits.")
+
+        def go(conn: sqlite3.Connection, batch: str, p: Principal) -> str:
+            self._client(conn, p, client_id)
+            if conn.execute("SELECT 1 FROM client_accounts WHERE slug = ? AND id <> ?", (clean, client_id)).fetchone():
+                raise Invalid("That link name is taken. Try another.")
+            conn.execute("UPDATE client_accounts SET slug = ?, updated_at = ? WHERE id = ?", (clean, self._now(), client_id))
+            self._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor),
+                      action="client.update", target_type="client", target_id=client_id, summary=f"Link name {clean}")
+            return clean
+        return self._run(actor, agency_id, "client.update", client_id=client_id, apply=go)
 
     def get_client(self, actor: Actor, agency_id: int, client_id: int) -> dict[str, Any]:
         def go(conn: sqlite3.Connection, p: Principal) -> dict[str, Any]:

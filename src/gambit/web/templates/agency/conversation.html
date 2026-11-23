@@ -10,6 +10,18 @@
     {% if i.kind == 'call' %}
     <li class="ms-call"><span class="ag-muted">{{ i.at|when(client.timezone) }}</span> Call: {{ outcome_labels.get(i.outcome, i.outcome) }}{% if i.duration %}, {{ i.duration }} seconds{% endif %}
       {% if i.recording_sid %} <a href="{{ url_for('agency_call_recording', client_id=client.id, call_id=i.id) }}">Recording</a>{% endif %}</li>
+    {% elif i.kind == 'form' %}
+    <li class="ms-call"><span class="ag-muted">{{ i.at|when(client.timezone) }}</span> Sent the {{ i.form_name }} form
+      {% for key, value in i.answers.items() %}{% if key not in ('name', 'email', 'phone') %}<p>{{ value }}</p>{% endif %}{% endfor %}</li>
+    {% elif i.kind == 'appointment' %}
+    <li class="ms-call"><span class="ag-muted">{{ i.at|when(client.timezone) }}</span> Booked {{ i.title }} for {{ i.start_utc|when(client.timezone) }}
+      <a href="{{ url_for('agency_appointment', client_id=client.id, appointment_id=i.id) }}">Open</a></li>
+    {% elif i.kind == 'ai_call' %}
+    <li class="ms-call"><span class="ag-muted">{{ i.at|when(client.timezone) }}</span> AI receptionist call{% if i.duration %}, {{ i.duration // 60 }} min {{ i.duration % 60 }} s{% endif %}
+      {% if i.summary %}<p>{{ i.summary }}</p>{% endif %}
+      {% if i.transcript %}<details><summary>Transcript</summary><p>{{ i.transcript }}</p></details>{% endif %}</li>
+    {% elif i.kind == 'chat' %}
+    <li class="ms-msg ms-{{ i.direction }}"><span class="ag-muted">{{ i.at|when(client.timezone) }} &middot; Website chat</span><p>{{ i.body }}</p></li>
     {% else %}
     <li class="ms-msg ms-{{ i.direction }}">
       <span class="ag-muted">{{ i.at|when(client.timezone) }} &middot; {{ 'Text' if i.channel == 'sms' else 'Email' }}{% if i.direction == 'out' %} &middot; {{ send_labels.get(i.status, i.status) }}{% if i.error %} ({{ i.error }}){% endif %}{% endif %}</span>
@@ -24,12 +36,12 @@
 
 <section class="card wk-card" aria-labelledby="rp">
   <h2 id="rp">Reply</h2>
-  {% for channel, label in [('sms', 'Text'), ('email', 'Email')] %}
+  {% for channel, label in ([('chat', 'Chat')] if 'chat' in options else []) + [('sms', 'Text'), ('email', 'Email')] %}
   {% if options[channel] is none %}
   <form method="post" class="ag-form">
     <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="channel" value="{{ channel }}">
     {% if channel == 'email' %}<label>Subject <input type="text" name="subject" maxlength="200" required></label>{% endif %}
-    <label>{{ label }} <textarea name="body" rows="3" maxlength="{{ 1600 if channel == 'sms' else 20000 }}" required></textarea></label>
+    <label>{{ label }} <textarea name="body" rows="3" maxlength="{{ 1600 if channel == 'sms' else (2000 if channel == 'chat' else 20000) }}" required></textarea></label>
     <div><button class="btn btn-small" type="submit">Send {{ label|lower }}</button></div>
   </form>
   {% else %}

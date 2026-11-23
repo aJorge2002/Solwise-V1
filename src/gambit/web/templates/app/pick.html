@@ -1,0 +1,8 @@
+{% extends "app/_layout.html" %}
+{% block body %}
+<h1>Pick a business</h1>
+<ul class="cp-list">
+  {% for c in clients %}<li><a class="cp-card" href="{{ url_for('client_app_home', client_id=c.id) }}"><strong>{{ c.name }}</strong></a></li>
+  {% else %}<li class="cp-muted">Nothing here yet. Ask your agency to give you access.</li>{% endfor %}
+</ul>
+{% endblock %}

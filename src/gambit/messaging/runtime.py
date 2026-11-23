@@ -45,6 +45,8 @@ def _register_channels() -> None:
     from gambit.crm.service import CONTACT_DELETE_HOOKS
     from gambit.messaging import deletes
     deletes.register(CONTACT_DELETE_HOOKS, outbox.MAINTENANCE)
+    from gambit.messaging import notify
+    notify.register(outbox.MAINTENANCE, CONTACT_DELETE_HOOKS)   # project 6: summaries and reports to the business
     STATUS_HANDLERS["call"] = HANDLERS.pop("call_status")
     HANDLERS["status"] = _status
 
@@ -74,6 +76,12 @@ class MessagingRuntime:
         def a2p_poll(msg: Any) -> None:
             a2p.poll_all(msg, self)
         worker_mod.PERIODIC.append(a2p_poll)
+        from gambit.results import report as results_report   # project 6: monthly reports (checked with the 15 minute jobs)
+        if results_report.monthly not in worker_mod.PERIODIC:
+            worker_mod.PERIODIC.append(results_report.monthly)
+        from gambit.automations import engine as automations   # project 5: due automation steps every tick
+        if automations.run_due not in worker_mod.TICK:
+            worker_mod.TICK.append(automations.run_due)
         from gambit.messaging import porting
         worker_mod.PERIODIC[:] = [j for j in worker_mod.PERIODIC if getattr(j, "__name__", "") != "port_poll"]
 

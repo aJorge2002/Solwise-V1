@@ -13,13 +13,13 @@ from gambit.crm.store import TABLES, CrmStore, CrmStoreError
 def test_new_file_gets_current_schema(tmp_path):
     store = CrmStore(tmp_path / "crm.db")
     with closing(store.connect()) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2   # v2: messaging (project 2)
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6   # v6: money (project 7)
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert set(TABLES) <= names
         assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
         assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
         assert conn.execute("PRAGMA secure_delete").fetchone()[0] == 1
-    assert len(TABLES) == 31
+    assert len(TABLES) == 53
 
 
 def test_reopen_keeps_data(tmp_path):

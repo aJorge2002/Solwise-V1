@@ -102,6 +102,14 @@ def main(argv: list[str] | None = None) -> int:
     for flag in ("twilio-sid", "twilio-token", "aws-key", "aws-secret", "aws-account", "bucket", "sender-domain",
                  "sender-email"):
         msg.add_argument(f"--{flag}")
+    stp = sub.add_parser("set-stripe", help="the agency's own Stripe keys for invoices (stored sealed); env:NAME reads a variable")
+    stp.add_argument("--agency", type=int, required=True)
+    stp.add_argument("--key", default="")
+    stp.add_argument("--webhook-secret", default="")
+    stp.add_argument("--markup", type=int)
+    ret = sub.add_parser("set-retell", help="the agency's Retell API key (stored sealed); env:NAME reads a variable")
+    ret.add_argument("--agency", type=int, required=True)
+    ret.add_argument("--key", required=True)
     show = sub.add_parser("show-messaging", help="the agency's messaging settings, secrets masked")
     show.add_argument("--agency", type=int, required=True)
     act = sub.add_parser("act-as-agent", help="call the CRM as an agent, to try the rules and approvals")
@@ -133,7 +141,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Agent #{agent_id} registered.")
         elif args.command == "set-messaging":
             values = {}
-            for name in ("twilio_sid", "twilio_token", "aws_key", "aws_secret", "bucket", "sender_domain", "sender_email"):
+            for name in ("twilio_sid", "twilio_token", "aws_key", "aws_secret", "aws_account", "bucket", "sender_domain",
+                         "sender_email"):
                 raw = getattr(args, name)
                 if raw is None:
                     continue
@@ -146,6 +155,30 @@ def main(argv: list[str] | None = None) -> int:
             sealer = Sealer(os.environ.get(KEY_VAR))
             svc.set_agency_messaging(args.agency, sealer, **values)
             print("Saved. Secrets are stored sealed.")
+        elif args.command == "set-stripe":
+            values = {}
+            for name in ("key", "webhook_secret"):
+                raw = getattr(args, name) or ""
+                if raw.startswith("env:"):
+                    raw = os.environ.get(raw[4:], "")
+                    if not raw:
+                        print(f"The variable for --{name.replace('_', '-')} is empty.", file=sys.stderr)
+                        return 1
+                values[name] = raw
+            from gambit.money import billing
+            billing.set_stripe(svc, Sealer(os.environ.get(KEY_VAR)), args.agency, key=values["key"],
+                               webhook_secret=values["webhook_secret"], markup=args.markup)
+            print("Saved. The keys are stored sealed.")
+        elif args.command == "set-retell":
+            raw = args.key
+            if raw.startswith("env:"):
+                raw = os.environ.get(raw[4:], "")
+                if not raw:
+                    print("The variable for --key is empty.", file=sys.stderr)
+                    return 1
+            from gambit.results import retell
+            retell.set_key(svc, Sealer(os.environ.get(KEY_VAR)), args.agency, raw)
+            print("Saved. The key is stored sealed.")
         elif args.command == "show-messaging":
             for key, value in svc.agency_messaging_masked(args.agency, Sealer(os.environ.get(KEY_VAR))).items():
                 print(f"{key:<16} {value or '-'}")

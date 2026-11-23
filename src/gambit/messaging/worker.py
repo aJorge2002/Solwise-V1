@@ -20,6 +20,7 @@ from gambit.messaging.rules import utc_naive
 log = logging.getLogger(__name__)
 LEASE_SECONDS = 60
 PERIODIC: list[Callable[[Any], None]] = []   # back-fill and status polls register here (tasks 6 to 8)
+TICK: list[Callable[[Any], None]] = []       # run every tick (project 5: automations)
 
 
 class Worker:
@@ -64,6 +65,11 @@ class Worker:
                 outbox.send_one(self.msg, row)
             except Exception:   # noqa: BLE001 - one bad row must not stop the queue
                 log.exception("Outbox row %s could not be processed", row["id"])
+        for job in TICK:   # every tick: automations' due steps (project 5)
+            try:
+                job(self.msg)
+            except Exception:   # noqa: BLE001
+                log.exception("Messaging tick job failed")
         if self.events is not None and self.retry_event is not None:
             for event in self.events.due_retries():
                 try:

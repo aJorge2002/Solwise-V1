@@ -1,0 +1,53 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Forms &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% macro field_rows(keys) %}
+<fieldset class="ag-form"><legend>Fields</legend>
+  {% for key, label in choices %}{% set now = keys.get(key, '') %}
+  <label class="ag-row fm-field"><span>{{ label }}</span>
+    <select name="field_{{ key }}"><option value=""{% if not now %} selected{% endif %}>Not asked</option><option value="optional"{% if now == 'optional' %} selected{% endif %}>Optional</option><option value="required"{% if now == 'required' %} selected{% endif %}>Required</option></select></label>
+  {% endfor %}
+  {% for x in custom %}{% set key = 'field:' ~ x.id %}{% set now = keys.get(key, '') %}
+  <label class="ag-row fm-field"><span>{{ x.label }}</span>
+    <select name="field_{{ key }}"><option value=""{% if not now %} selected{% endif %}>Not asked</option><option value="optional"{% if now == 'optional' %} selected{% endif %}>Optional</option><option value="required"{% if now == 'required' %} selected{% endif %}>Required</option></select></label>
+  {% endfor %}
+</fieldset>
+{% endmacro %}
+{% block body %}
+{% for x in forms_list %}
+<section class="card wk-card" aria-labelledby="fm-{{ x.id }}">
+  <div class="wk-sec-head"><h2 id="fm-{{ x.id }}">{{ x.name }}</h2><span class="ag-muted">{{ x.submissions }} sent{% if not x.active %} &middot; off{% endif %}</span></div>
+  <p><a href="{{ x.link }}" target="_blank" rel="noopener">{{ x.link }}</a></p>
+  <p class="ag-muted">To put it inside the website: <code>&lt;iframe src="{{ x.link }}" style="width:100%;height:760px;border:0"&gt;&lt;/iframe&gt;</code></p>
+  <p><a href="?form={{ x.id }}#subs">See what people sent</a></p>
+  <details><summary>Change this form</summary>
+    <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="form_update"><input type="hidden" name="form_id" value="{{ x.id }}">
+      <label>Name <input type="text" name="name" maxlength="80" value="{{ x.name }}" required></label>
+      {{ field_rows(x['keys']) }}
+      <label>Text opt in box (shown when the form asks for a phone) <input type="text" name="sms_text" maxlength="300" value="{{ x.sms_text }}"></label>
+      <label>Thank you message <input type="text" name="thank_you" maxlength="500" value="{{ x.thank_you }}"></label>
+      <label class="ag-inline"><input type="checkbox" name="active" value="1"{% if x.active %} checked{% endif %}> On</label>
+      <div><button class="btn btn-small" type="submit">Save</button></div>
+    </form>
+  </details>
+</section>
+{% endfor %}
+{% if chosen %}
+<section class="card wk-card" id="subs" aria-labelledby="fm-subs">
+  <h2 id="fm-subs">What people sent</h2>
+  <ul class="ag-items">{% for s in subs %}{% set who = (s.first_name ~ ' ' ~ s.last_name).strip() or s.email or s.phone|phone %}
+    <li><span class="ag-muted">{{ s.at|when(client.timezone) }}</span> <a href="{{ url_for('agency_contact', client_id=client.id, contact_id=s.contact_id) }}">{{ who }}</a>: {{ s.answers.get('message', '')|truncate(140) }}</li>
+  {% else %}<li class="ag-muted">Nothing yet.</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="card wk-card" aria-labelledby="fm-new">
+  <h2 id="fm-new">Make a form</h2>
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="form_add">
+    <label>Name <input type="text" name="name" maxlength="80" placeholder="Quote request" required></label>
+    {{ field_rows({'name': 'required', 'phone': 'optional', 'email': 'required', 'message': 'optional'}) }}
+    <label>Text opt in box <input type="text" name="sms_text" maxlength="300" value="Text me about my request. Reply STOP to opt out."></label>
+    <label>Thank you message <input type="text" name="thank_you" maxlength="500" placeholder="Thanks! We will be in touch soon."></label>
+    <div><button class="btn btn-small" type="submit">Make form</button></div>
+  </form>
+</section>
+{% endblock %}

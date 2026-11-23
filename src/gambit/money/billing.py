@@ -1,0 +1,425 @@
+"""Invoices, retainers and payments for an agency's clients (project 7). Owners and admins only (``billing.manage``).
+Amounts are whole cents. An invoice is paid only by a webhook this agency's Stripe signed, or by a member's press
+("Mark as paid"). Network calls (Stripe) happen outside database transactions."""
+
+from __future__ import annotations
+
+import re
+import secrets
+import sqlite3
+import uuid
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from gambit.crm.access import Actor
+from gambit.crm.errors import Forbidden, Invalid, NotFound
+from gambit.crm.service import CrmService, Principal
+from gambit.messaging import notify
+from gambit.money.stripe import SignatureError
+from gambit.results.report import _count
+
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+KIND_LABELS = {"sms_out": "Texts sent", "sms_in": "Texts received", "email_out": "Emails sent", "number": "Phone numbers",
+               "call": "Call minutes", "a2p": "Texting registration"}
+
+
+def _now(crm: CrmService) -> str:
+    return datetime.fromisoformat(crm._now().replace("Z", "+00:00")).astimezone(UTC).replace(tzinfo=None,
+                                                                                            microsecond=0).isoformat()
+
+
+def cents(value: Any) -> int:
+    text = str(value if value is not None else "").replace(",", "").replace("$", "").strip() or "0"
+    try:
+        amount = int((Decimal(text) * 100).quantize(Decimal("1")))
+    except InvalidOperation:
+        raise Invalid("Type amounts in dollars, like 1,500 or 49.50.") from None
+    if not 0 <= amount <= 100_000_000_00:
+        raise Invalid("Type amounts in dollars, like 1,500 or 49.50.")
+    return amount
+
+
+def _require(p: Principal) -> None:
+    if p.is_agent or "billing.manage" not in p.allowed:
+        raise Forbidden("billing.manage")
+
+
+def _run(crm: CrmService, actor: Actor, agency_id: int, client_id: int | None, fn: Any) -> Any:
+    def go(conn: sqlite3.Connection, batch: str, p: Principal) -> Any:
+        _require(p)
+        if client_id is not None:
+            crm._client(conn, p, client_id)
+        return fn(conn, batch, p)
+    return crm._run(actor, agency_id, "billing.manage", client_id=client_id, apply=go)
+
+
+def _read(crm: CrmService, actor: Actor, agency_id: int, client_id: int | None, fn: Any) -> Any:
+    def go(conn: sqlite3.Connection, p: Principal) -> Any:
+        _require(p)
+        return fn(conn, p)
+    return crm._read(actor, agency_id, go, client_id=client_id)
+
+
+# ------------------------------------------------------------------ the agency's Stripe
+def set_stripe(crm: CrmService, sealer: Any, agency_id: int, *, key: str, webhook_secret: str, markup: int | None = None) -> None:
+    if markup is not None and not 0 <= int(markup) <= 500:
+        raise Invalid("The markup is 0 to 500 percent.")
+    with crm.transaction() as conn:
+        conn.execute("INSERT INTO agency_payments (agency_id, updated_at) VALUES (?, ?) ON CONFLICT(agency_id) DO NOTHING",
+                     (agency_id, crm._now()))
+        if key:
+            conn.execute("UPDATE agency_payments SET stripe_key = ? WHERE agency_id = ?", (sealer.seal(key), agency_id))
+        if webhook_secret:
+            conn.execute("UPDATE agency_payments SET webhook_secret = ? WHERE agency_id = ?",
+                         (sealer.seal(webhook_secret), agency_id))
+        if markup is not None:
+            conn.execute("UPDATE agency_payments SET markup_percent = ? WHERE agency_id = ?", (int(markup), agency_id))
+        conn.execute("UPDATE agency_payments SET updated_at = ? WHERE agency_id = ?", (crm._now(), agency_id))
+
+
+def _keys(crm: CrmService, sealer: Any, agency_id: int) -> tuple[str, str]:
+    with crm._reading() as conn:
+        row = conn.execute("SELECT stripe_key, webhook_secret FROM agency_payments WHERE agency_id = ?", (agency_id,)).fetchone()
+    if row is None or sealer is None:
+        return "", ""
+    return (sealer.open(row["stripe_key"]) if row["stripe_key"] else "",
+            sealer.open(row["webhook_secret"]) if row["webhook_secret"] else "")
+
+
+# ------------------------------------------------------------------ invoices
+def _clean_lines(lines: Any) -> list[tuple[str, int, int]]:
+    out = []
+    for line in lines or []:
+        text = str((line or {}).get("description", "")).strip()[:200]
+        try:
+            quantity = int((line or {}).get("quantity") or 1)
+        except (TypeError, ValueError):
+            quantity = 0
+        if not text or not 1 <= quantity <= 100_000:
+            raise Invalid("Each line needs a description and a quantity of at least 1.")
+        out.append((text, quantity, cents((line or {}).get("unit"))))
+    if len(out) > 100:
+        raise Invalid("An invoice has at most 100 lines.")
+    return out
+
+
+def _total(conn: sqlite3.Connection, invoice_id: int) -> None:
+    total = conn.execute("SELECT COALESCE(SUM(quantity * unit_cents), 0) FROM invoice_lines WHERE invoice_id = ?",
+                         (invoice_id,)).fetchone()[0]
+    conn.execute("UPDATE invoices SET total_cents = ? WHERE id = ?", (total, invoice_id))
+
+
+def create_invoice(crm: CrmService, actor: Actor, agency_id: int, client_id: int, *, title: str, to_email: str,
+                   due_date: str, lines: Any) -> int:
+    clean, email = _clean_lines(lines), (to_email or "").strip().lower()
+    if email and not _EMAIL.match(email):
+        raise Invalid("That email does not look right.")
+
+    def fn(conn: sqlite3.Connection, batch: str, p: Principal) -> int:
+        conn.execute("INSERT INTO agency_payments (agency_id, updated_at) VALUES (?, ?) ON CONFLICT(agency_id) DO NOTHING",
+                     (agency_id, crm._now()))
+        number = conn.execute("SELECT next_number FROM agency_payments WHERE agency_id = ?", (agency_id,)).fetchone()[0]
+        conn.execute("UPDATE agency_payments SET next_number = next_number + 1 WHERE agency_id = ?", (agency_id,))
+        now = _now(crm)
+        inv = int(conn.execute("INSERT INTO invoices (agency_id, client_id, number, title, to_email, due_date, pay_token, "
+                               "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               (agency_id, client_id, number, (title or "").strip()[:120], email, (due_date or "")[:10],
+                                secrets.token_urlsafe(24), now, now)).lastrowid)
+        for i, (text, quantity, unit) in enumerate(clean):
+            conn.execute("INSERT INTO invoice_lines (invoice_id, description, quantity, unit_cents, position) VALUES "
+                         "(?, ?, ?, ?, ?)", (inv, text, quantity, unit, i))
+        _total(conn, inv)
+        crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor), action="billing.manage",
+                 target_type="invoice", target_id=inv, summary=f"Invoice {number}")
+        return inv
+    return _run(crm, actor, agency_id, client_id, fn)
+
+
+def _draft(conn: sqlite3.Connection, client_id: int, invoice_id: int) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM invoices WHERE id = ? AND client_id = ?", (invoice_id, client_id)).fetchone()
+    if row is None:
+        raise NotFound()
+    if row["status"] != "draft":
+        raise Invalid("Only a draft can change. Void it and make a new one.")
+    return row
+
+
+def set_lines(crm: CrmService, actor: Actor, agency_id: int, client_id: int, invoice_id: int, *, lines: Any,
+              title: str | None = None, to_email: str | None = None, due_date: str | None = None) -> None:
+    clean = _clean_lines(lines)
+    email = (to_email or "").strip().lower() if to_email is not None else None
+    if email and not _EMAIL.match(email):
+        raise Invalid("That email does not look right.")
+
+    def fn(conn: sqlite3.Connection, batch: str, p: Principal) -> None:
+        _draft(conn, client_id, invoice_id)
+        conn.execute("DELETE FROM invoice_lines WHERE invoice_id = ?", (invoice_id,))
+        for i, (text, quantity, unit) in enumerate(clean):
+            conn.execute("INSERT INTO invoice_lines (invoice_id, description, quantity, unit_cents, position) VALUES "
+                         "(?, ?, ?, ?, ?)", (invoice_id, text, quantity, unit, i))
+        for col, value in (("title", title), ("to_email", email), ("due_date", due_date)):
+            if value is not None:
+                conn.execute(f"UPDATE invoices SET {col} = ? WHERE id = ?", (value.strip()[:120], invoice_id))
+        conn.execute("UPDATE invoices SET updated_at = ? WHERE id = ?", (_now(crm), invoice_id))
+        _total(conn, invoice_id)
+    _run(crm, actor, agency_id, client_id, fn)
+
+
+def add_usage_lines(crm: CrmService, actor: Actor, agency_id: int, client_id: int, invoice_id: int, *, month: str) -> int:
+    """A month's Twilio and Amazon costs as lines, raised by the agency's markup. Returns how many lines were added."""
+    if not re.fullmatch(r"\d{4}-\d{2}", month or ""):
+        raise Invalid("Pick a month.")
+
+    def fn(conn: sqlite3.Connection, batch: str, p: Principal) -> int:
+        _draft(conn, client_id, invoice_id)
+        markup = conn.execute("SELECT markup_percent FROM agency_payments WHERE agency_id = ?", (agency_id,)).fetchone()
+        factor = Decimal(100 + (markup[0] if markup else 0)) / 100
+        start = conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM invoice_lines WHERE invoice_id = ?",
+                             (invoice_id,)).fetchone()[0]
+        rows = conn.execute("SELECT kind, quantity, cost_micro FROM usage WHERE client_id = ? AND month = ? AND cost_micro > 0",
+                            (client_id, month)).fetchall()
+        added = 0
+        for row in sorted(rows, key=lambda r: KIND_LABELS.get(r["kind"], r["kind"])):
+            amount = int((Decimal(row["cost_micro"]) * factor / 10_000).quantize(Decimal("1")))
+            conn.execute("INSERT INTO invoice_lines (invoice_id, description, quantity, unit_cents, position) VALUES "
+                         "(?, ?, 1, ?, ?)", (invoice_id, f"{KIND_LABELS.get(row['kind'], row['kind'])} ({month})", amount,
+                                             start + added))
+            added += 1
+        _total(conn, invoice_id)
+        return added
+    return _run(crm, actor, agency_id, client_id, fn)
+
+
+def get_invoice(crm: CrmService, actor: Actor, agency_id: int, client_id: int, invoice_id: int) -> dict[str, Any]:
+    def fn(conn: sqlite3.Connection, p: Principal) -> dict[str, Any]:
+        row = conn.execute("SELECT * FROM invoices WHERE id = ? AND client_id = ?", (invoice_id, client_id)).fetchone()
+        if row is None:
+            raise NotFound()
+        lines = [dict(r) | {"amount_cents": r["quantity"] * r["unit_cents"]} for r in conn.execute(
+            "SELECT * FROM invoice_lines WHERE invoice_id = ? ORDER BY position, id", (invoice_id,))]
+        return dict(row) | {"lines": lines}
+    return _read(crm, actor, agency_id, client_id, fn)
+
+
+def send_invoice(crm: CrmService, actor: Actor, agency_id: int, client_id: int, invoice_id: int, *, url: Any) -> str:
+    def fn(conn: sqlite3.Connection, batch: str, p: Principal) -> str:
+        row = conn.execute("SELECT i.*, c.name FROM invoices i JOIN client_accounts c ON c.id = i.client_id WHERE i.id = ? AND "
+                           "i.client_id = ?", (invoice_id, client_id)).fetchone()
+        if row is None:
+            raise NotFound()
+        if row["status"] not in ("draft", "sent"):
+            raise Invalid("This invoice is already paid or void.")
+        if not row["to_email"]:
+            raise Invalid("Add the address the invoice goes to.")
+        if row["total_cents"] <= 0:
+            raise Invalid("Add at least one line with an amount.")
+        agency = conn.execute("SELECT name FROM agencies WHERE id = ?", (agency_id,)).fetchone()["name"]
+        conn.execute("UPDATE invoices SET status = 'sent', updated_at = ? WHERE id = ?", (_now(crm), invoice_id))
+        link = url(f"/pay/{row['pay_token']}")
+        notify.queue_notice(conn, agency_id, client_id, to=row["to_email"],
+                            subject=f"Invoice {row['number']} from {agency}: ${row['total_cents'] / 100:,.2f}",
+                            body=f"Hi {row['name']},\n\nHere is invoice {row['number']}" +
+                                 (f" for {row['title']}" if row["title"] else "") +
+                                 f": ${row['total_cents'] / 100:,.2f}" +
+                                 (f", due {row['due_date']}" if row["due_date"] else "") +
+                                 f".\n\nSee it and pay by card: {link}\n\nThank you,\n{agency}\n",
+                            key=f"invoice:{invoice_id}:{_now(crm)}", now=_now(crm))
+        crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor), action="billing.manage",
+                 target_type="invoice", target_id=invoice_id, summary=f"Invoice {row['number']} sent")
+        return str(row["to_email"])
+    return _run(crm, actor, agency_id, client_id, fn)
+
+
+def _record_payment(conn: sqlite3.Connection, crm: CrmService, *, agency_id: int, client_id: int, amount: int,
+                    reference: str, how: str, invoice_id: int | None = None, retainer_id: int | None = None) -> bool:
+    try:
+        conn.execute("INSERT INTO payments (agency_id, client_id, invoice_id, retainer_id, amount_cents, reference, how, at) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (agency_id, client_id, invoice_id, retainer_id, amount, reference, how,
+                                                         _now(crm)))
+    except sqlite3.IntegrityError:
+        return False   # the same payment again
+    return True
+
+
+def mark_paid(crm: CrmService, actor: Actor, agency_id: int, client_id: int, invoice_id: int, *, how: str) -> None:
+    how = how if how in ("check", "cash", "bank transfer", "other") else "other"
+
+    def fn(conn: sqlite3.Connection, batch: str, p: Principal) -> None:
+        row = conn.execute("SELECT * FROM invoices WHERE id = ? AND client_id = ?", (invoice_id, client_id)).fetchone()
+        if row is None:
+            raise NotFound()
+        if row["status"] != "sent":
+            raise Invalid("Only a sent invoice can be marked as paid.")
+        conn.execute("UPDATE invoices SET status = 'paid', paid_at = ?, paid_how = ?, updated_at = ? WHERE id = ?",
+                     (_now(crm), how, _now(crm), invoice_id))
+        _record_payment(conn, crm, agency_id=agency_id, client_id=client_id, amount=row["total_cents"],
+                        reference=f"manual:{invoice_id}", how=how, invoice_id=invoice_id)
+        crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor), action="billing.manage",
+                 target_type="invoice", target_id=invoice_id, summary=f"Invoice {row['number']} paid by {how}")
+    _run(crm, actor, agency_id, client_id, fn)
+
+
+def void_invoice(crm: CrmService, actor: Actor, agency_id: int, client_id: int, invoice_id: int) -> None:
+    def fn(conn: sqlite3.Connection, batch: str, p: Principal) -> None:
+        row = conn.execute("SELECT * FROM invoices WHERE id = ? AND client_id = ?", (invoice_id, client_id)).fetchone()
+        if row is None:
+            raise NotFound()
+        if row["status"] == "paid":
+            raise Invalid("A paid invoice cannot be voided. Refund it in Stripe.")
+        conn.execute("UPDATE invoices SET status = 'void', updated_at = ? WHERE id = ?", (_now(crm), invoice_id))
+        crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor), action="billing.manage",
+                 target_type="invoice", target_id=invoice_id, summary=f"Invoice {row['number']} voided")
+    _run(crm, actor, agency_id, client_id, fn)
+
+
+# ------------------------------------------------------------------ public pay pages
+def invoice_for_token(crm: CrmService, token: str) -> dict[str, Any] | None:
+    with crm._reading() as conn:
+        row = conn.execute("SELECT i.*, c.name AS client_name, a.name AS agency_name FROM invoices i JOIN client_accounts c "
+                           "ON c.id = i.client_id JOIN agencies a ON a.id = i.agency_id WHERE i.pay_token = ? AND "
+                           "i.status IN ('sent', 'paid')", (token or "",)).fetchone()
+        if row is None:
+            return None
+        lines = [dict(r) | {"amount_cents": r["quantity"] * r["unit_cents"]} for r in conn.execute(
+            "SELECT description, quantity, unit_cents FROM invoice_lines WHERE invoice_id = ? ORDER BY position, id",
+            (row["id"],))]
+    return dict(row) | {"lines": lines}
+
+
+def start_checkout(crm: CrmService, sealer: Any, stripe: Any, token: str, *, base: str) -> str:
+    found = invoice_for_token(crm, token)
+    if found is None or found["status"] != "sent":
+        raise NotFound()
+    key, _secret = _keys(crm, sealer, found["agency_id"])
+    if not key:
+        raise Invalid("Card payments are not set up yet. Please contact us to pay another way.")
+    session = stripe.create_checkout(key, mode="payment", amount_cents=found["total_cents"],
+                                     name=f"Invoice {found['number']} from {found['agency_name']}",
+                                     success_url=f"{base}/pay/{token}?paid=1", cancel_url=f"{base}/pay/{token}",
+                                     metadata={"invoice": token, "agency": str(found["agency_id"])})
+    with crm.transaction() as conn:
+        conn.execute("UPDATE invoices SET stripe_session_id = ? WHERE id = ?", (session["id"], found["id"]))
+    return session["url"]
+
+
+# ------------------------------------------------------------------ retainers
+def create_retainer(crm: CrmService, actor: Actor, agency_id: int, client_id: int, *, name: str, monthly: Any) -> int:
+    name, amount = (name or "").strip()[:120], cents(monthly)
+    if not name or amount <= 0:
+        raise Invalid("Name the retainer and give a monthly amount.")
+
+    def fn(conn: sqlite3.Connection, batch: str, p: Principal) -> int:
+        ret = int(conn.execute("INSERT INTO retainers (agency_id, client_id, name, monthly_cents, pay_token, created_at) VALUES "
+                               "(?, ?, ?, ?, ?, ?)", (agency_id, client_id, name, amount, secrets.token_urlsafe(24),
+                                                      _now(crm))).lastrowid)
+        crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor), action="billing.manage",
+                 target_type="retainer", target_id=ret, summary=f"Retainer {name}")
+        return ret
+    return _run(crm, actor, agency_id, client_id, fn)
+
+
+def retainer_for_token(crm: CrmService, token: str) -> dict[str, Any] | None:
+    with crm._reading() as conn:
+        row = conn.execute("SELECT r.*, c.name AS client_name, a.name AS agency_name FROM retainers r JOIN client_accounts c ON "
+                           "c.id = r.client_id JOIN agencies a ON a.id = r.agency_id WHERE r.pay_token = ?",
+                           (token or "",)).fetchone()
+    return dict(row) if row else None
+
+
+def start_retainer_checkout(crm: CrmService, sealer: Any, stripe: Any, token: str, *, base: str) -> str:
+    found = retainer_for_token(crm, token)
+    if found is None or found["status"] != "pending":
+        raise NotFound()
+    key, _secret = _keys(crm, sealer, found["agency_id"])
+    if not key:
+        raise Invalid("Card payments are not set up yet. Please contact us.")
+    session = stripe.create_checkout(key, mode="subscription", amount_cents=found["monthly_cents"],
+                                     name=f"{found['name']} ({found['agency_name']})",
+                                     success_url=f"{base}/pay/r/{token}?paid=1", cancel_url=f"{base}/pay/r/{token}",
+                                     metadata={"retainer": token, "agency": str(found["agency_id"])})
+    return session["url"]
+
+
+# ------------------------------------------------------------------ webhooks
+def handle_webhook(crm: CrmService, sealer: Any, stripe: Any, agency_id: int, payload: bytes, signature: str) -> str:
+    """'paid', 'started', 'recorded', 'cancelled', 'ignored' or 'refused' (not this agency's signature)."""
+    _key, secret = _keys(crm, sealer, agency_id)
+    if not secret:   # without the agency's signing secret nothing from "Stripe" can be trusted
+        return "refused"
+    try:
+        event = stripe.parse_event(secret, payload, signature)
+    except SignatureError:
+        return "refused"
+    kind = str(event.get("type", ""))
+    obj = (event.get("data") or {}).get("object") or {}
+    meta = obj.get("metadata") or {}
+    with crm.transaction() as conn:
+        if kind == "checkout.session.completed" and obj.get("mode") == "payment" and meta.get("invoice"):
+            row = conn.execute("SELECT * FROM invoices WHERE pay_token = ? AND agency_id = ?",
+                               (meta["invoice"], agency_id)).fetchone()
+            if row is None or obj.get("payment_status") != "paid" or not row["stripe_session_id"] \
+                    or str(obj.get("id")) != row["stripe_session_id"] or int(obj.get("amount_total") or 0) < row["total_cents"]:
+                return "ignored"   # only the checkout Solwise started for this invoice, for the full amount
+            if _record_payment(conn, crm, agency_id=agency_id, client_id=row["client_id"],
+                               amount=int(obj.get("amount_total") or row["total_cents"]), reference=str(obj.get("id")),
+                               how="card", invoice_id=row["id"]):
+                conn.execute("UPDATE invoices SET status = 'paid', paid_at = ?, paid_how = 'card', updated_at = ? WHERE id = ?",
+                             (_now(crm), _now(crm), row["id"]))
+                crm._log(conn, agency_id=agency_id, client_id=row["client_id"], batch_id=uuid.uuid4().hex,
+                         actor="system:stripe", action="billing.manage", target_type="invoice", target_id=row["id"],
+                         summary=f"Invoice {row['number']} paid by card")
+            return "paid"
+        if kind == "checkout.session.completed" and obj.get("mode") == "subscription" and meta.get("retainer"):
+            row = conn.execute("SELECT * FROM retainers WHERE pay_token = ? AND agency_id = ?",
+                               (meta["retainer"], agency_id)).fetchone()
+            if row is None:
+                return "ignored"
+            conn.execute("UPDATE retainers SET status = 'active', stripe_subscription_id = ?, started_at = ? WHERE id = ? AND "
+                         "status = 'pending'", (str(obj.get("subscription") or ""), _now(crm), row["id"]))
+            return "started"
+        if kind == "invoice.paid" and obj.get("subscription"):
+            row = conn.execute("SELECT * FROM retainers WHERE stripe_subscription_id = ? AND agency_id = ?",
+                               (str(obj["subscription"]), agency_id)).fetchone()
+            if row is None:
+                return "ignored"
+            _record_payment(conn, crm, agency_id=agency_id, client_id=row["client_id"], amount=int(obj.get("amount_paid") or 0),
+                            reference=str(obj.get("id")), how="card", retainer_id=row["id"])
+            return "recorded"
+        if kind == "customer.subscription.deleted":
+            changed = conn.execute("UPDATE retainers SET status = 'cancelled', cancelled_at = ? WHERE stripe_subscription_id = ? "
+                                   "AND agency_id = ?", (_now(crm), str(obj.get("id") or ""), agency_id)).rowcount
+            return "cancelled" if changed else "ignored"
+    return "ignored"
+
+
+# ------------------------------------------------------------------ overviews
+def client_billing(crm: CrmService, actor: Actor, agency_id: int, client_id: int) -> dict[str, Any]:
+    def fn(conn: sqlite3.Connection, p: Principal) -> dict[str, Any]:
+        return {"invoices": [dict(r) for r in conn.execute("SELECT * FROM invoices WHERE client_id = ? ORDER BY id DESC",
+                                                           (client_id,))],
+                "retainers": [dict(r) for r in conn.execute("SELECT * FROM retainers WHERE client_id = ? ORDER BY id DESC",
+                                                            (client_id,))],
+                "payments": [dict(r) for r in conn.execute("SELECT * FROM payments WHERE client_id = ? ORDER BY id DESC "
+                                                           "LIMIT 50", (client_id,))]}
+    return _read(crm, actor, agency_id, client_id, fn)
+
+
+def overview(crm: CrmService, actor: Actor, agency_id: int) -> dict[str, Any]:
+    def fn(conn: sqlite3.Connection, p: Principal) -> dict[str, Any]:
+        month = _now(crm)[:7]
+        clients = []
+        for c in conn.execute("SELECT id, name FROM client_accounts WHERE agency_id = ? ORDER BY lower(name)", (agency_id,)):
+            if p.clients is not None and c["id"] not in p.clients:
+                continue
+            owed = _count(conn, "SELECT COALESCE(SUM(total_cents), 0) FROM invoices WHERE client_id = ? AND status = 'sent'",
+                          c["id"])
+            mrr = _count(conn, "SELECT COALESCE(SUM(monthly_cents), 0) FROM retainers WHERE client_id = ? AND status = "
+                               "'active'", c["id"])
+            if owed or mrr:
+                clients.append({"id": c["id"], "name": c["name"], "owed_cents": owed, "mrr_cents": mrr})
+        return {"owed_cents": sum(c["owed_cents"] for c in clients), "mrr_cents": sum(c["mrr_cents"] for c in clients),
+                "paid_month_cents": _count(conn, "SELECT COALESCE(SUM(amount_cents), 0) FROM payments WHERE agency_id = ? AND "
+                                                 "substr(at, 1, 7) = ?", agency_id, month),
+                "clients": clients}
+    return _read(crm, actor, agency_id, None, fn)

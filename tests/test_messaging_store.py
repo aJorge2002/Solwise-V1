@@ -24,7 +24,7 @@ def _tables(path):
 def test_new_file_is_v2(tmp_path):
     CrmStore(tmp_path / "crm.db")
     names, version = _tables(tmp_path / "crm.db")
-    assert version == 2 and set(TABLES) <= names and V2_TABLES <= names
+    assert version == store_mod.SCHEMA_VERSION and set(TABLES) <= names and V2_TABLES <= names
     assert V2_TABLES <= set(TABLES)
 
 
@@ -39,11 +39,11 @@ def test_v1_file_migrates_once_and_keeps_rows(tmp_path):
     assert _tables(path)[1] == 1
     CrmStore(path)
     names, version = _tables(path)
-    assert version == 2 and V2_TABLES <= names
+    assert version == store_mod.SCHEMA_VERSION and V2_TABLES <= names
     with closing(sqlite3.connect(path)) as conn:
         assert conn.execute("SELECT name FROM agencies").fetchone()[0] == "A"
     CrmStore(path)
-    assert _tables(path)[1] == 2
+    assert _tables(path)[1] == store_mod.SCHEMA_VERSION
 
 
 def test_unknown_shape_refused(tmp_path):

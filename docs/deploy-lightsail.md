@@ -229,3 +229,22 @@ Messaging is off until `GAMBIT_MESSAGING_MODE=live` is in `/srv/solwise/.env`. D
 4. Point a free uptime monitor (for example UptimeRobot) at `https://solwise.org/healthz`. It answers "unavailable" when the messaging worker has stopped. The details are on **Clients, Health** in Solwise.
 
 **First live check (one real client):** Clients, the client, Messaging: buy a number, set where calls go, turn on forwarding at a test phone and press Test forwarding; send the texting registration and wait for approval; set up the email domain and add its DNS records. Then call and let it ring out (the call log shows it and the caller gets the text-back), reply to that text, send an email and answer it, text STOP, and check Usage.
+
+## Booking, automations, AI call data, invoices and the phone app (2026-11-23)
+All of these run inside Solwise once the Agency area is on. What to set up outside Solwise:
+
+**Google Calendar for bookable people (optional).** In the Google Cloud console, on the same OAuth client used for connected calendars, add the redirect URI `https://solwise.org/connect/google/callback`. Without Google settings, people get an email per booking instead.
+
+**Retell (AI receptionist call data).** In Retell, set the webhook URL to `https://solwise.org/hooks/retell`. Then store the Retell API key (it signs the webhooks):
+
+    export RETELL_KEY='...'
+    sudo -E docker compose exec -e RETELL_KEY app python -m gambit.crm.admin set-retell --agency 1 --key env:RETELL_KEY
+
+**Stripe (invoices and retainers, the agency's own account).** In your Stripe dashboard (Developers, Webhooks) add an endpoint `https://solwise.org/hooks/stripe/1` (1 is your agency number from `admin list`) with the events `checkout.session.completed`, `invoice.paid` and `customer.subscription.deleted`. Then store the keys (and an optional markup on rebilled usage):
+
+    export SK='sk_live_...'; export WH='whsec_...'
+    sudo -E docker compose exec -e SK -e WH app python -m gambit.crm.admin set-stripe --agency 1 --key env:SK --webhook-secret env:WH --markup 20
+
+**The phone app.** Nothing to set up. On a client's page in Solwise, "Give the business the phone app" with the owner's email; they sign in at `https://solwise.org/app` on their phone and use "Add to Home Screen".
+
+**First live checks:** book a time on a client's booking page and see it on the Calendar and the person's Google Calendar; send a form with the text box ticked; chat from the website; let a call reach Retell and see its summary in the inbox; send a $1 invoice and pay it with a real card, then refund it in Stripe.

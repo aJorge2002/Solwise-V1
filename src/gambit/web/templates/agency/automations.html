@@ -1,0 +1,37 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Automations &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+{% if not running %}<div class="wk-notice" role="status">Automations send texts and emails only when messaging is on for this server.</div>{% endif %}
+<section class="card wk-card" aria-labelledby="au">
+  <h2 id="au">Automations</h2>
+  <ul class="ag-items">
+    {% for f in flows %}
+    <li><a href="{{ url_for('agency_automation', client_id=client.id, workflow_id=f.id) }}"><strong>{{ f.name }}</strong></a>
+      <span class="ag-muted">{{ triggers[f.trigger] }} &middot; {{ f.running }} running</span>
+      {% if not f.active %}<span class="pill pill-muted">Off</span>{% endif %}</li>
+    {% else %}<li class="ag-muted">None yet. Add a ready-made one below.</li>{% endfor %}
+  </ul>
+</section>
+
+<section class="card wk-card" aria-labelledby="au-add">
+  <h2 id="au-add">Ready-made automations</h2>
+  <ul class="ag-items">
+    {% for key, t in templates.items() %}
+    <li><form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="template"><input type="hidden" name="key" value="{{ key }}">
+      <span><strong>{{ t.name }}</strong> <span class="ag-muted">{{ triggers[t.trigger] }}</span></span>
+      <button class="btn btn-secondary btn-small" type="submit">Add</button></form></li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="card wk-card" aria-labelledby="au-rev">
+  <h2 id="au-rev">Reviews</h2>
+  <p>Paste the link to the Google review page (in the Google Business Profile, "Ask for reviews").</p>
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="review">
+    <label>Review link <input type="url" name="link" maxlength="500" value="{{ review.review_link }}" placeholder="https://g.page/r/..."></label>
+    <label>Message <textarea name="message" rows="2" maxlength="600" placeholder="Thanks for choosing {business}, {first_name}! Would you leave us a quick review? {review_link}">{{ review.message }}</textarea></label>
+    <div><button class="btn btn-small" type="submit">Save</button></div>
+  </form>
+</section>
+{% endblock %}

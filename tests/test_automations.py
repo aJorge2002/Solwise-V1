@@ -1,0 +1,246 @@
+"""Pipelines and automations (project 5): deals on a board, triggers that start automations, steps that send through
+the same consent rules, reminders before appointments, review requests, and runs that stop when they should."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+from messaging_support import World
+
+from gambit.automations import engine, pipelines, workflows
+from gambit.capture import forms
+from gambit.capture.booking import Capture
+from gambit.crm.errors import Forbidden, Invalid, NotFound
+
+HOURS = {d: [["08:00", "17:00"]] for d in ("mon", "tue", "wed", "thu", "fri")}
+QUOTE = [{"key": "name", "label": "Name", "required": True}, {"key": "email", "label": "Email", "required": True},
+         {"key": "phone", "label": "Phone"}]
+
+
+@pytest.fixture
+def w(tmp_path):
+    world = World(tmp_path, now="2026-11-27T18:00:00+00:00")   # Friday 10:00 in Los Angeles
+    world.ready_sms()
+    world.ready_email()
+    world.cap = Capture(world.crm, msg=world.msg)
+    world.slug = world.crm.get_client(world.owner, world.a, world.client)["slug"]
+    return world
+
+
+def run(w):
+    engine.run_due(w.msg)
+
+
+def sent(w):
+    return [dict(r) for r in w.rows("SELECT o.channel, m.subject, m.body, o.send_after FROM outbox o JOIN messages m "
+                                    "ON m.id = o.message_id WHERE o.kind = 'message' ORDER BY o.id")]
+
+
+# ---------------------------------------------------------------- pipelines
+def test_deals_move_across_the_board(w):
+    ann = w.contact(first_name="Ann", email="ann@x.example")
+    deal = pipelines.add_deal(w.crm, w.owner, w.a, w.client, contact_id=ann, title="Water heater", value="1,250.50")
+    board = pipelines.board(w.crm, w.owner, w.a, w.client)
+    assert [s["name"] for s in board["stages"]] == ["New lead", "Contacted", "Quote sent", "Won", "Lost"]
+    assert board["stages"][0]["deals"][0]["value_cents"] == 125050 and board["stages"][0]["total_cents"] == 125050
+    won = next(s for s in board["stages"] if s["kind"] == "won")
+    pipelines.move_deal(w.crm, w.owner, w.a, w.client, deal, won["id"])
+    row = w.rows("SELECT status, closed_at FROM opportunities")[0]
+    assert row["status"] == "won" and row["closed_at"]
+    with pytest.raises(NotFound):
+        pipelines.move_deal(w.crm, w.owner_b, w.b, w.client, deal, won["id"])
+
+
+def test_staff_move_deals_but_cannot_change_stages(w):
+    ann = w.contact(first_name="Ann", email="ann@x.example")
+    staff = w.staff()
+    deal = pipelines.add_deal(w.crm, staff, w.a, w.client, contact_id=ann, title="Job", value="10")
+    stages = pipelines.board(w.crm, staff, w.a, w.client)["stages"]
+    pipelines.move_deal(w.crm, staff, w.a, w.client, deal, stages[1]["id"])
+    with pytest.raises(Forbidden):
+        pipelines.set_stages(w.crm, staff, w.a, w.client, stages[0]["pipeline_id"], ["One", "Two"])
+
+
+def test_stage_names_can_change_but_a_stage_with_deals_stays(w):
+    ann = w.contact(first_name="Ann", email="ann@x.example")
+    pipelines.add_deal(w.crm, w.owner, w.a, w.client, contact_id=ann, title="Job", value="10")
+    pipeline = pipelines.board(w.crm, w.owner, w.a, w.client)["pipeline"]["id"]
+    with pytest.raises(Invalid):
+        pipelines.set_stages(w.crm, w.owner, w.a, w.client, pipeline, ["Contacted"])   # "New lead" has a deal
+    pipelines.set_stages(w.crm, w.owner, w.a, w.client, pipeline, ["New lead", "Visit booked", "Quote sent"])
+    names = [s["name"] for s in pipelines.board(w.crm, w.owner, w.a, w.client)["stages"]]
+    assert names == ["New lead", "Visit booked", "Quote sent", "Won", "Lost"]
+
+
+# ---------------------------------------------------------------- automations from triggers
+def test_form_reply_automation_sends_at_once_and_follows_up(w):
+    wf = workflows.from_template(w.crm, w.owner, w.a, w.client, "quote_reply")
+    forms.add_form(w.cap, w.owner, w.a, w.client, name="Quote", fields=QUOTE)
+    forms.submit(w.cap, w.slug, "quote", {"name": "Ann Lee", "email": "ann@x.example"}, sms_ok=False)
+    run(w)
+    bodies = [r["body"] for r in sent(w)]
+    assert any("Hi Ann" in b for b in bodies)   # the automation's email, besides the form's own thank you
+    run_row = w.rows("SELECT status, step FROM workflow_runs WHERE workflow_id = ?", wf)[0]
+    assert run_row["status"] == "active"   # waiting a day for the follow up
+    w.clock.now = "2026-11-28T19:00:00+00:00"
+    run(w)
+    assert w.rows("SELECT status FROM workflow_runs")[0]["status"] == "done"
+
+
+def test_one_run_per_contact_at_a_time(w):
+    workflows.from_template(w.crm, w.owner, w.a, w.client, "quote_reply")
+    forms.add_form(w.cap, w.owner, w.a, w.client, name="Quote", fields=QUOTE)
+    for _ in range(2):
+        forms.submit(w.cap, w.slug, "quote", {"name": "Ann Lee", "email": "ann@x.example"}, sms_ok=False)
+    assert len(w.rows("SELECT id FROM workflow_runs")) == 1
+
+
+def test_stop_if_replied(w):
+    workflows.from_template(w.crm, w.owner, w.a, w.client, "quote_reply")
+    forms.add_form(w.cap, w.owner, w.a, w.client, name="Quote", fields=QUOTE)
+    forms.submit(w.cap, w.slug, "quote", {"name": "Ann Lee", "email": "ann@x.example"}, sms_ok=False)
+    run(w)
+    before = len(sent(w))
+    contact = w.rows("SELECT id FROM contacts")[0]["id"]
+    w.clock.now = "2026-11-27T20:00:00+00:00"
+    with w.crm.transaction() as conn:
+        w.msg.record_inbound(conn, agency_id=w.a, client_id=w.client, contact_id=contact, channel="email",
+                             body="Yes please", provider_id="s3:reply", at=w.clock())
+    w.clock.now = "2026-11-28T19:00:00+00:00"
+    run(w)
+    assert len(sent(w)) == before
+    assert w.rows("SELECT status, note FROM workflow_runs")[0]["status"] == "stopped"
+
+
+def test_texts_follow_consent_and_quiet_hours(w):
+    ann = w.contact(first_name="Ann", phone="559-555-0101")   # never opted in, never reached out
+    bo = w.contact(first_name="Bo", phone="559-555-0102")
+    w.crm.record_consent(w.owner, w.a, w.client, bo, channel="sms", status="opted_in", source="form", evidence="Form")
+    wf = workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="Hello", trigger="list",
+                                steps=[{"type": "text", "body": "Hi {first_name}, this is {business}."}])
+    w.clock.now = "2026-11-28T06:00:00+00:00"   # 22:00 in Los Angeles
+    assert workflows.enroll_list(w.crm, w.owner, w.a, w.client, wf, contact_ids=[ann, bo]) == 2
+    run(w)
+    rows = sent(w)
+    assert [r["body"] for r in rows] == ["Hi Bo, this is Valley Plumbing."]
+    assert rows[0]["send_after"] == "2026-11-28T16:00:00"   # held until 8 am
+    notes = {r["note"] for r in w.rows("SELECT note FROM workflow_runs")}
+    assert any("not opted in" in n for n in notes)
+
+
+def test_reminders_before_the_appointment_and_cancelled_ones_stop(w):
+    pat = w.cap.add_person(w.owner, w.a, w.client, name="Pat", hours=HOURS)
+    w.cap.add_type(w.owner, w.a, w.client, name="Free estimate", minutes=60, people=[pat])
+    workflows.from_template(w.crm, w.owner, w.a, w.client, "reminders")
+    start = w.cap.free_times(w.slug, "free-estimate", start=date(2026, 12, 2), days=1)["2026-12-02"][0]["start"]
+    booked = w.cap.book(w.slug, "free-estimate", start, name="Ann Lee", phone="559-555-0101", email="ann@x.example")
+    run(w)
+    before = len(sent(w))   # only the booking confirmation so far
+    w.clock.now = "2026-12-01T17:00:00+00:00"   # 24 hours before 9:00 Dec 2 (17:00 UTC)
+    run(w)
+    assert len(sent(w)) == before + 1 and "reminder" in sent(w)[-1]["body"].lower()
+    w.cap.cancel_by_token(booked["token"])
+    w.clock.now = "2026-12-02T15:00:00+00:00"
+    run(w)
+    assert w.rows("SELECT status FROM workflow_runs")[0]["status"] == "stopped"
+
+
+def test_review_request_after_a_finished_job(w):
+    workflows.set_review(w.crm, w.owner, w.a, w.client, link="https://g.page/r/valley/review", message="")
+    workflows.from_template(w.crm, w.owner, w.a, w.client, "review_after_job")
+    pat = w.cap.add_person(w.owner, w.a, w.client, name="Pat", hours=HOURS)
+    w.cap.add_type(w.owner, w.a, w.client, name="Repair", minutes=60, people=[pat])
+    start = w.cap.free_times(w.slug, "repair", start=date(2026, 11, 30), days=1)["2026-11-30"][0]["start"]
+    w.cap.book(w.slug, "repair", start, name="Ann Lee", phone="559-555-0101", email="ann@x.example")
+    appt = w.rows("SELECT id FROM appointments")[0]["id"]
+    w.cap.set_status(w.owner, w.a, w.client, appt, "completed")
+    run(w)   # the worker reaches the wait at once
+    w.clock.now = "2026-11-27T21:00:00+00:00"   # more than two hours later
+    run(w)
+    assert "https://g.page/r/valley/review" in sent(w)[-1]["body"]
+
+
+def test_review_without_a_link_is_skipped_and_noted(w):
+    ann = w.contact(first_name="Ann", email="ann@x.example")
+    wf = workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="Ask", trigger="list", steps=[{"type": "review"}])
+    workflows.enroll_list(w.crm, w.owner, w.a, w.client, wf, contact_ids=[ann])
+    run(w)
+    assert sent(w) == [] and "review link" in w.rows("SELECT note FROM workflow_runs")[0]["note"]
+
+
+def test_won_deal_starts_its_automation_and_tags_work(w):
+    tag = w.crm.create_tag(w.owner, w.a, w.client, name="Customer")
+    ann = w.contact(first_name="Ann", email="ann@x.example")
+    deal = pipelines.add_deal(w.crm, w.owner, w.a, w.client, contact_id=ann, title="Job", value="100")
+    workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="Won", trigger="deal_won",
+                           steps=[{"type": "tag_add", "tag_id": tag}, {"type": "email", "subject": "Thanks",
+                                                                      "body": "Thanks {first_name}!"}])
+    won = next(s for s in pipelines.board(w.crm, w.owner, w.a, w.client)["stages"] if s["kind"] == "won")
+    pipelines.move_deal(w.crm, w.owner, w.a, w.client, deal, won["id"])
+    run(w)
+    assert w.rows("SELECT tag_id FROM contact_tags WHERE contact_id = ?", ann) == [{"tag_id": tag}]
+    assert sent(w)[-1]["subject"] == "Thanks"
+
+
+def test_turning_off_stops_waiting_runs_and_other_clients_are_untouched(w):
+    ann = w.contact(first_name="Ann", email="ann@x.example")
+    wf = workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="Slow", trigger="list",
+                                steps=[{"type": "wait", "amount": 2, "unit": "days"},
+                                       {"type": "email", "subject": "Hi", "body": "Hi"}])
+    workflows.enroll_list(w.crm, w.owner, w.a, w.client, wf, contact_ids=[ann])
+    run(w)
+    workflows.update_workflow(w.crm, w.owner, w.a, w.client, wf, active=False)
+    assert w.rows("SELECT status FROM workflow_runs")[0]["status"] == "stopped"
+    other = w.crm.create_client(w.owner, w.a, name="Other Co")
+    bo = w.crm.create_contact(w.owner, w.a, other, first_name="Bo", email="bo@x.example")
+    wf2 = workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="Again", trigger="list",
+                                 steps=[{"type": "email", "subject": "Hi", "body": "Hi"}])
+    with pytest.raises(NotFound):
+        workflows.enroll_list(w.crm, w.owner, w.a, w.client, wf2, contact_ids=[bo])
+
+
+def test_staff_cannot_build_automations_and_steps_are_checked(w):
+    with pytest.raises(Forbidden):
+        workflows.add_workflow(w.crm, w.staff(), w.a, w.client, name="X", trigger="list",
+                               steps=[{"type": "email", "subject": "Hi", "body": "Hi"}])
+    with pytest.raises(Invalid):
+        workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="X", trigger="list", steps=[{"type": "explode"}])
+    with pytest.raises(Invalid):
+        workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="X", trigger="nonsense",
+                               steps=[{"type": "email", "subject": "Hi", "body": "Hi"}])
+    with pytest.raises(Invalid):
+        workflows.set_review(w.crm, w.owner, w.a, w.client, link="http://not-secure.example", message="")
+
+
+def test_missed_call_trigger(w):
+    from cryptography.fernet import Fernet
+
+    from gambit.messaging import calls, numbers
+    from gambit.messaging.config import MessagingConfig
+    from gambit.messaging.runtime import MessagingRuntime
+    rt = MessagingRuntime(MessagingConfig("demo", "reply.x", None, Fernet.generate_key().decode(), None), w.crm,
+                          start_worker=False)
+    with w.crm.transaction() as conn:
+        conn.execute("DELETE FROM phone_numbers")
+    numbers.buy(rt, w.owner, w.a, w.client, "+15595550000")
+    wf = workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="Missed", trigger="missed_call",
+                                steps=[{"type": "tag_add", "tag_id": w.crm.create_tag(w.owner, w.a, w.client, name="Missed")}])
+    calls.handle_voice(rt, {"AccountSid": rt.fake_twilio.sid, "CallSid": "CA1", "From": "+15595550199",
+                            "To": "+15595550000"})
+    assert w.rows("SELECT workflow_id FROM workflow_runs") == [{"workflow_id": wf}]
+
+
+def test_the_messaging_worker_runs_automations(w):
+    from cryptography.fernet import Fernet
+
+    from gambit.messaging.config import MessagingConfig
+    from gambit.messaging.runtime import MessagingRuntime
+    rt = MessagingRuntime(MessagingConfig("demo", "reply.x", None, Fernet.generate_key().decode(), None), w.crm,
+                          start_worker=False)
+    ann = w.contact(first_name="Ann", email="ann@x.example")
+    wf = workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="Hello", trigger="list",
+                                steps=[{"type": "email", "subject": "Hi", "body": "Hi {first_name}"}])
+    workflows.enroll_list(w.crm, w.owner, w.a, w.client, wf, contact_ids=[ann])
+    rt.worker.tick()
+    assert w.rows("SELECT status FROM workflow_runs")[0]["status"] == "done"

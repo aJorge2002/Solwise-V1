@@ -125,6 +125,15 @@ from gambit.web.outreach_routes import ENDPOINTS as OUTREACH_ENDPOINTS, register
 from gambit.web.agency_routes import ENDPOINTS as AGENCY_ENDPOINTS, register_agency_routes
 from gambit.web.hooks_routes import register_hook_routes
 from gambit.web.messaging_routes import ENDPOINTS as MESSAGING_PAGE_ENDPOINTS, register_messaging_routes
+from gambit.web.capture_pages import ENDPOINTS as CAPTURE_PAGE_ENDPOINTS, register_capture_pages
+from gambit.web.capture_routes import register_capture_routes
+from gambit.web.automation_pages import ENDPOINTS as AUTOMATION_PAGE_ENDPOINTS, register_automation_pages
+from gambit.web.results_pages import ENDPOINTS as RESULTS_PAGE_ENDPOINTS, register_results_pages
+from gambit.web.money_pages import ENDPOINTS as MONEY_PAGE_ENDPOINTS, register_money_pages
+from gambit.web.client_app import ENDPOINTS as CLIENT_APP_ENDPOINTS, register_client_app
+from gambit.capture.booking import Capture
+from gambit.capture.google import FakeGoogle, GoogleCalendars
+from gambit.messaging.secrets import Sealer
 from gambit.messaging.config import MessagingConfig
 from gambit.messaging.runtime import MessagingRuntime
 from gambit.crm.service import CrmService
@@ -147,6 +156,11 @@ PRIVATE_ENDPOINTS = frozenset({
     *OUTREACH_ENDPOINTS,    # 2026-11-21: the Outreach tab (drafts reviewed by the owner, sent from their own Gmail)
     *AGENCY_ENDPOINTS,      # 2026-11-22: the Agency area (agency members only; agency-scoped; never behind the paywall)
     *MESSAGING_PAGE_ENDPOINTS,   # 2026-11-22 (project 2): inbox, calls, messaging setup, usage, health (Agency area)
+    *CAPTURE_PAGE_ENDPOINTS,     # 2026-11-23 (project 4): booking, appointments, forms, chat setup (Agency area)
+    *AUTOMATION_PAGE_ENDPOINTS,  # 2026-11-23 (project 5): pipeline board and automations (Agency area)
+    *RESULTS_PAGE_ENDPOINTS,     # 2026-11-23 (project 6): results report (Agency area)
+    *MONEY_PAGE_ENDPOINTS,       # 2026-11-23 (project 7): billing, invoices, money (Agency area)
+    *CLIENT_APP_ENDPOINTS,       # 2026-11-23 (project 8): the business owner's phone app (/app)
 })
 # 2026-10-20 (owner): with the beta access code on, these need an account that has entered the code (or is older than the gate).
 ACCESS_GATED_ENDPOINTS = PRIVATE_ENDPOINTS
@@ -164,6 +178,11 @@ _RETURN_AFTER_LOGIN = {
     **{endpoint: "/work/outreach" for endpoint in OUTREACH_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in AGENCY_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in MESSAGING_PAGE_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in CAPTURE_PAGE_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in AUTOMATION_PAGE_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in RESULTS_PAGE_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in MONEY_PAGE_ENDPOINTS},
+    **{endpoint: "/app" for endpoint in CLIENT_APP_ENDPOINTS},
 }
 
 
@@ -567,9 +586,11 @@ def create_app(
             # 2026-11-08: a plan button posts here and is redirected to Stripe's hosted checkout or billing portal; browsers
             # apply form-action to that redirect, so exactly those two Stripe pages are allowed as well.
             "object-src 'none'", "base-uri 'self'", "form-action 'self' https://checkout.stripe.com https://billing.stripe.com",
-            "frame-ancestors 'none'",
+            # 2026-11-23: booking pages, forms and the chat window are made to sit inside clients' own websites
+            "frame-ancestors *" if g.get("embeddable") else "frame-ancestors 'none'",
         )))
-        headers.setdefault("X-Frame-Options", "DENY")
+        if not g.get("embeddable"):
+            headers.setdefault("X-Frame-Options", "DENY")
         headers.setdefault("X-Content-Type-Options", "nosniff")
         headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
@@ -1552,6 +1573,38 @@ def create_app(
     app.config["MESSAGING_RUNTIME"] = runtime
     register_hook_routes(app, deps=lambda: runtime.hook_deps() if runtime is not None else None)
     register_messaging_routes(app, pages=agency_pages, runtime=lambda: runtime, service=crm_service)
+
+    # 2026-11-23 (project 4): booking on the one calendar, forms and website chat. Needs accounts (the Agency area).
+    # A person's Google Calendar uses the calendar connection's OAuth client; demo messaging uses a fake Google.
+    capture = None
+    if state.auth_on:
+        google_client = integrations.clients.get("google")
+        if google_client is not None and integrations.key:
+            cap_google: Any = GoogleCalendars(calendar_opener or calendar_default_opener(), google_client.client_id,
+                                              google_client.client_secret)
+        else:
+            cap_google = FakeGoogle() if messaging_config.on and not messaging_config.live else None
+        cap_key = integrations.key or messaging_config.key
+        capture = Capture(crm_service(), google=cap_google, msg=runtime.msg if runtime is not None else None,
+                          sealer=Sealer(cap_key) if cap_key else None,
+                          url=lambda path: (state.public_url or "http://localhost") + path)
+    app.config["CAPTURE"] = capture
+    app.config["PUBLIC_URL_FOR_LINKS"] = state.public_url or ""
+    register_capture_routes(app, capture=lambda: capture, secret=lambda: str(app.secret_key))
+    register_capture_pages(app, pages=agency_pages, capture=lambda: capture)
+    import gambit.automations.engine  # noqa: F401  (project 5: registers the automations' triggers)
+    register_automation_pages(app, pages=agency_pages, service=crm_service)
+    results_sealer = Sealer(integrations.key or messaging_config.key) if (integrations.key or messaging_config.key) else None
+    register_results_pages(app, pages=agency_pages, service=crm_service,
+                           sealer=lambda: results_sealer if state.auth_on else None)
+    # 2026-11-23 (project 7): invoices and retainers paid through each agency's own Stripe account (fake in demo)
+    from gambit.money.stripe import AgencyStripe, FakeAgencyStripe
+    money = {"crm": crm_service(), "sealer": results_sealer,
+             "stripe": FakeAgencyStripe() if messaging_config.on and not messaging_config.live else AgencyStripe()}         if state.auth_on and results_sealer is not None else None
+    app.config["MONEY"] = money
+    register_money_pages(app, pages=agency_pages, money=lambda: money)
+    register_client_app(app, auth_on=lambda: state.auth_on, memberships=agency_pages.memberships, service=crm_service,
+                        check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin)
 
     @app.errorhandler(413)
     def too_large(_error: Exception) -> tuple[str, int]:

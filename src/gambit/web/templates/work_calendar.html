@@ -2,7 +2,12 @@
 {% block title %}Calendar &middot; Assistant &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">{% endblock %}
 {% macro item(e) %}{% set s = e.shown %}
-{% if e.external %}
+{% if e.appointment %}
+<li class="wk-ev is-appointment">
+  <a href="{{ e.link }}"><span class="wk-ev-time">{{ time_words(s.start) }}</span>
+    <span class="wk-ev-title"><span class="sr-only">Client appointment: </span>{{ e.title }} <span class="wk-ev-tz">{{ e.client_name }}</span></span></a>
+</li>
+{% elif e.external %}
 <li class="wk-ev is-{{ e.provider }}{% if e.all_day %} is-allday{% endif %}">
   {% if e.link %}<a href="{{ e.link }}" target="_blank" rel="noopener noreferrer">{% else %}<span class="wk-ev-ext">{% endif %}<span class="wk-ev-time">{% if e.all_day %}All day{% elif s.start %}{{ time_words(s.start) }}{% endif %}</span>
     <span class="wk-ev-title"><span class="sr-only">{{ 'Google Calendar' if e.provider == 'google' else 'Calendly' }}: </span>{{ e.title }}</span>{% if e.link %}</a>{% else %}</span>{% endif %}
@@ -29,6 +34,13 @@
         <h2 class="wk-cal-title">{% if view == 'month' %}{{ anchor.strftime('%B %Y') }}{% elif view == 'week' %}{{ short_date(first) }} to {{ short_date(last) }} {{ last.year }}{% else %}{{ short_date(first) }} to {{ short_date(last) }}{% endif %}</h2>
       </div>
       <div class="wk-cal-tools">
+        {% if calendar_clients %}
+        <form method="get" class="wk-cal-client"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="date" value="{{ anchor.isoformat() }}">
+          <label><span class="sr-only">Show appointments for</span><select name="client">
+            <option value="">All clients</option>
+            {% for c in calendar_clients %}<option value="{{ c.id }}"{% if c.id == calendar_client %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+          </select></label> <button class="btn btn-secondary btn-small" type="submit">Show</button></form>
+        {% endif %}
         <nav class="wk-filters" aria-label="Calendar view">
           {% for key, label in (('month', 'Month'), ('week', 'Week'), ('agenda', 'Agenda')) %}<a href="{{ url_for('work_calendar', view=key, date=anchor.isoformat()) }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
         </nav>

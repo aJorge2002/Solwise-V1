@@ -28,6 +28,18 @@
     {% if messaging_on %}
     <a href="{{ url_for('agency_inbox', client_id=client.id) }}"{% if ep in ('agency_inbox', 'agency_conversation') %} aria-current="page"{% endif %}>Inbox</a>
     <a href="{{ url_for('agency_calls', client_id=client.id) }}"{% if ep == 'agency_calls' %} aria-current="page"{% endif %}>Calls</a>
+    {% endif %}
+    <a href="{{ url_for('agency_report', client_id=client.id) }}"{% if ep == 'agency_report' %} aria-current="page"{% endif %}>Results</a>
+    {% if is_admin and money_on %}<a href="{{ url_for('agency_billing', client_id=client.id) }}"{% if ep in ('agency_billing', 'agency_invoice') %} aria-current="page"{% endif %}>Billing</a>{% endif %}
+    <a href="{{ url_for('agency_pipeline', client_id=client.id) }}"{% if ep == 'agency_pipeline' %} aria-current="page"{% endif %}>Pipeline</a>
+    {% if is_admin %}<a href="{{ url_for('agency_automations', client_id=client.id) }}"{% if ep in ('agency_automations', 'agency_automation') %} aria-current="page"{% endif %}>Automations</a>{% endif %}
+    {% if capture_on %}
+    <a href="{{ url_for('agency_appointments', client_id=client.id) }}"{% if ep in ('agency_appointments', 'agency_appointment') %} aria-current="page"{% endif %}>Appointments</a>
+    {% if is_admin %}<a href="{{ url_for('agency_booking', client_id=client.id) }}"{% if ep == 'agency_booking' %} aria-current="page"{% endif %}>Booking</a>
+    <a href="{{ url_for('agency_forms', client_id=client.id) }}"{% if ep == 'agency_forms' %} aria-current="page"{% endif %}>Forms</a>
+    {% if messaging_on %}<a href="{{ url_for('agency_chat', client_id=client.id) }}"{% if ep == 'agency_chat' %} aria-current="page"{% endif %}>Chat</a>{% endif %}{% endif %}
+    {% endif %}
+    {% if messaging_on %}
     {% if is_admin %}<a href="{{ url_for('agency_messaging', client_id=client.id) }}"{% if ep == 'agency_messaging' %} aria-current="page"{% endif %}>Messaging</a>
     <a href="{{ url_for('agency_client_usage', client_id=client.id) }}"{% if ep == 'agency_client_usage' %} aria-current="page"{% endif %}>Usage</a>{% endif %}
     {% endif %}
@@ -39,7 +51,8 @@
     {% if is_admin %}<a href="{{ url_for('agency_approvals') }}"{% if ep == 'agency_approvals' %} aria-current="page"{% endif %}>Approvals</a>
     <a href="{{ url_for('agency_agents') }}"{% if ep == 'agency_agents' %} aria-current="page"{% endif %}>Agents</a>
     {% if messaging_on %}<a href="{{ url_for('agency_usage') }}"{% if ep == 'agency_usage' %} aria-current="page"{% endif %}>Usage</a>
-    <a href="{{ url_for('agency_health') }}"{% if ep == 'agency_health' %} aria-current="page"{% endif %}>Health</a>{% endif %}{% endif %}
+    <a href="{{ url_for('agency_health') }}"{% if ep == 'agency_health' %} aria-current="page"{% endif %}>Health</a>{% endif %}
+    {% if money_on %}<a href="{{ url_for('agency_money') }}"{% if ep == 'agency_money' %} aria-current="page"{% endif %}>Money</a>{% endif %}{% endif %}
     {% endif %}
   </nav>
   {% if notice %}<div class="wk-notice" role="status">{{ notice }}</div>{% endif %}

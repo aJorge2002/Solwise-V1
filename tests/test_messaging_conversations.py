@@ -159,3 +159,17 @@ def test_member_may_text_someone_who_texted_long_ago(w):
         w.msg.record_inbound(conn, agency_id=w.a, client_id=w.client, contact_id=ann, channel="sms", body="Hi",
                              provider_id="SMold", at="2026-08-01T18:00:00")
     assert w.msg.queue(w.owner, w.a, w.client, ann, channel="sms", body="Still need help?")
+
+
+def test_a_booking_or_form_counts_as_reaching_out(w):
+    """Project 4/5: a customer who booked (within 30 days, for texts) or sent a form (for email) may get replies."""
+    w.ready_sms()
+    w.ready_email()
+    ann = w.contact(first_name="Ann", phone="559-555-0104", email="ann@x.example")
+    with w.crm.transaction() as conn:
+        conv = w.msg.conversation_for(conn, w.a, w.client, ann)
+        conn.execute("INSERT INTO appointments (agency_id, client_id, contact_id, title, start_utc, end_utc, manage_token, "
+                     "created_at, updated_at) VALUES (?, ?, ?, 'Estimate', '2026-12-01T17:00:00', '2026-12-01T18:00:00', 't1', "
+                     "'2026-11-23T17:00:00', 'now')", (w.a, w.client, ann))
+        conn.execute("UPDATE conversations SET last_inbound_sms = '2026-11-23T17:00:00' WHERE id = ?", (conv,))
+    assert w.msg.queue(w.owner, w.a, w.client, ann, channel="sms", body="See you Tuesday")

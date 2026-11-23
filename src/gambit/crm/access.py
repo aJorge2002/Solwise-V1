@@ -16,13 +16,16 @@ ACTIONS = frozenset({
     "note.create", "consent.record", "template.create", "template.apply",
     "member.manage", "agent.manage", "approval.decide", "activity.read",
     "message.send", "message.read", "messaging.setup",   # project 2 (2026-11-22)
+    "capture.setup", "appointment.update",               # project 4 (2026-11-23): booking, forms, chat
+    "pipeline.update", "workflow.manage", "workflow.enroll",   # project 5 (2026-11-23): deals and automations
+    "billing.manage",                                          # project 7 (2026-11-23): invoices, retainers
 })
 
 _STAFF = frozenset({
     "client.update", "client.set_phase", "checklist.update", "contact.create", "contact.update", "contact.archive",
     "contact.bulk_update", "contact.import", "tag.create", "tag.update", "tag.delete", "tag.assign", "field.create",
     "field.update", "field.delete", "field.set_value", "note.create", "consent.record", "template.apply", "activity.read",
-    "message.send", "message.read",
+    "message.send", "message.read", "appointment.update", "pipeline.update", "workflow.enroll",
 })
 
 # Admin differs from owner only in the service-level rule that an admin cannot change or remove an owner.
@@ -30,11 +33,14 @@ ROLE_ACTIONS: dict[str, frozenset[str]] = {
     "owner": ACTIONS,
     "admin": ACTIONS,
     "staff": _STAFF,
-    "client": frozenset(),   # reserved for client logins (project 8)
+    # project 8 (2026-11-23): the business owner's phone app: their own inbox, jobs and contacts, nothing of the agency's
+    "client": frozenset({"message.read", "message.send", "appointment.update", "note.create", "contact.create",
+                         "contact.update"}),
 }
 
 AGENT_NEVER = frozenset({"client.delete", "contact.delete", "contact.export", "member.manage", "agent.manage",
-                         "approval.decide", "messaging.setup"})
+                         "approval.decide", "messaging.setup", "capture.setup",
+                         "workflow.manage", "billing.manage"})
 _ALWAYS_QUEUE = frozenset({"contact.import", "client.archive"})
 
 Decision = Literal["allow", "queue", "deny"]

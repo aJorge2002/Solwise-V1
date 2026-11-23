@@ -1,0 +1,75 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Booking &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% macro hours_fields(hours) %}
+<fieldset class="ag-form"><legend>Working hours</legend>
+  {% for day, label in day_names %}{% set span = (hours.get(day) or [['', '']])[0] %}
+  <div class="ag-row bk-day">
+    <label class="ag-inline"><input type="checkbox" name="{{ day }}_on" value="1"{% if hours.get(day) %} checked{% endif %}> {{ label }}</label>
+    <label><span class="sr-only">{{ label }} from</span><input type="time" name="{{ day }}_start" value="{{ span[0] or '08:00' }}"></label>
+    <label><span class="sr-only">{{ label }} until</span><input type="time" name="{{ day }}_end" value="{{ span[1] or '17:00' }}"></label>
+  </div>
+  {% endfor %}
+</fieldset>
+{% endmacro %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="bk-link">
+  <h2 id="bk-link">Booking page</h2>
+  <p>Customers book here. Put the link on the website, in texts and in the Google profile.</p>
+  <p><a href="{{ booking_link }}" target="_blank" rel="noopener">{{ booking_link }}</a></p>
+  <p class="ag-muted">To put it inside the website: <code>&lt;iframe src="{{ booking_link }}" style="width:100%;height:900px;border:0"&gt;&lt;/iframe&gt;</code></p>
+  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="slug">
+    <label>Link name <input type="text" name="slug" maxlength="40" value="{{ client.slug }}"></label>
+    <button class="btn btn-secondary btn-small" type="submit">Save</button></form>
+  <p><a href="{{ url_for('agency_appointments', client_id=client.id) }}">See appointments</a> &middot; <a href="{{ url_for('work_calendar') }}">Open the Calendar</a></p>
+</section>
+
+<section class="card wk-card" aria-labelledby="bk-people">
+  <h2 id="bk-people">Who can be booked</h2>
+  {% for p in people %}
+  <details class="bk-person"{% if loop.first and people|length == 1 %} open{% endif %}>
+    <summary><strong>{{ p.name }}</strong> {% if not p.active %}<span class="pill pill-muted">Off</span>{% endif %}
+      {% if p.notify == 'google' %}<span class="pill pill-ready">Google Calendar {{ p.google_email }}</span>{% else %}<span class="pill pill-muted">Gets an email per booking</span>{% endif %}</summary>
+    {% if google_ready and p.notify != 'google' %}<p>Send {{ p.name }} this link to connect their Google Calendar: <code>{{ p.link }}</code></p>{% endif %}
+    <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="person_update"><input type="hidden" name="person_id" value="{{ p.id }}">
+      <div class="ag-row"><label>Name <input type="text" name="name" maxlength="100" value="{{ p.name }}" required></label>
+        <label>Email <input type="email" name="email" maxlength="254" value="{{ p.email }}"></label></div>
+      {{ hours_fields(p.hours) }}
+      <label class="ag-inline"><input type="checkbox" name="active" value="1"{% if p.active %} checked{% endif %}> Can be booked</label>
+      <div><button class="btn btn-small" type="submit">Save</button></div>
+    </form>
+    {% if p.notify == 'google' %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="person_disconnect"><input type="hidden" name="person_id" value="{{ p.id }}"><button class="btn btn-secondary btn-small" type="submit">Disconnect Google Calendar</button></form>{% endif %}
+  </details>
+  {% else %}<p class="ag-muted">Add the first person who takes bookings.</p>{% endfor %}
+  <details{% if not people %} open{% endif %}><summary>Add a person</summary>
+    <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="person_add">
+      <div class="ag-row"><label>Name <input type="text" name="name" maxlength="100" required></label>
+        <label>Email <input type="email" name="email" maxlength="254"></label></div>
+      {{ hours_fields({'mon': [['08:00', '17:00']], 'tue': [['08:00', '17:00']], 'wed': [['08:00', '17:00']], 'thu': [['08:00', '17:00']], 'fri': [['08:00', '17:00']]}) }}
+      <div><button class="btn btn-small" type="submit">Add</button></div>
+    </form>
+  </details>
+</section>
+
+<section class="card wk-card" aria-labelledby="bk-types">
+  <h2 id="bk-types">What can be booked</h2>
+  {% for k in kinds %}
+  <details class="bk-type"><summary><strong>{{ k.name }}</strong> <span class="ag-muted">{{ k.minutes }} min</span>
+    {% if k.confirm_first %}<span class="pill pill-muted">You confirm each</span>{% endif %}{% if not k.active %}<span class="pill pill-muted">Off</span>{% endif %}</summary>
+    <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="type_update"><input type="hidden" name="type_id" value="{{ k.id }}">
+      {% with k=k %}{% include "agency/_booking_type_fields.html" %}{% endwith %}
+      <label class="ag-inline"><input type="checkbox" name="active" value="1"{% if k.active %} checked{% endif %}> Offered</label>
+      <div><button class="btn btn-small" type="submit">Save</button></div>
+    </form>
+  </details>
+  {% endfor %}
+  {% if people %}
+  <details{% if not kinds %} open{% endif %}><summary>Add a booking type</summary>
+    <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="type_add">
+      {% with k={'name': '', 'description': '', 'minutes': 60, 'notice_minutes': 120, 'buffer_minutes': 15, 'days_ahead': 30, 'confirm_first': 0, 'people': people|map(attribute='id')|list} %}{% include "agency/_booking_type_fields.html" %}{% endwith %}
+      <div><button class="btn btn-small" type="submit">Add</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% endblock %}

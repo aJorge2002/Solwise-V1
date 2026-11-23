@@ -959,6 +959,16 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
                 by_day.setdefault(shown.date.isoformat(), []).append({**e, "shown": shown})
         for key, items in external_by_day(owner, tz, first, last).items():
             by_day.setdefault(key, []).extend(items)
+        # 2026-11-23 (project 4): the one calendar also shows the agency's client appointments this member can see
+        extras = app.config.get("CALENDAR_EXTRAS")
+        clients_for = app.config.get("CALENDAR_CLIENTS")
+        calendar_clients = clients_for(g.user) if clients_for is not None else []
+        if extras is not None:
+            try:
+                for key, items in extras(g.user, tz, first, last, request.args.get("client", type=int)).items():
+                    by_day.setdefault(key, []).extend(items)
+            except Exception:   # noqa: BLE001 - the member's own calendar must still show
+                log.exception("Could not add agency appointments to the calendar")
         for items in by_day.values():
             items.sort(key=lambda e: (not e["all_day"], e["shown"].start))
         deadlines: dict[str, list[dict[str, Any]]] = {}
@@ -972,7 +982,8 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
                     by_day=by_day, deadlines=deadlines, open_tasks=open_tasks, plans=store().plans(owner, statuses=("draft", "active")),
                     zones=dates.common_zones(), agenda_days=[first + timedelta(days=i) for i in range((last - first).days + 1)],
                     long_date=dates.long_date, short_date=dates.short_date, time_words=dates.time_words, notice=notice(),
-                    new_date=request.args.get("new", ""))
+                    new_date=request.args.get("new", ""), calendar_clients=calendar_clients,
+                    calendar_client=request.args.get("client", type=int))
 
     @app.get("/work/calendar/events/<eid>", endpoint="work_event")
     def work_event(eid: str) -> Any:

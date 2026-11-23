@@ -20,6 +20,7 @@ from flask import abort, g, make_response, redirect, request, session, url_for
 from gambit.crm.access import Actor
 from gambit.crm.errors import Invalid, NotFound
 from gambit.integrations.http import ProviderError
+from gambit.capture import chat
 from gambit.messaging import a2p, calls, email_domains, forwarding, numbers, porting, reports, sms
 from gambit.messaging.rules import utc_naive
 from gambit.web.agency_routes import AgencyPages
@@ -218,6 +219,11 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         if request.method == "POST":
             got = r.msg.get_conversation(actor, agency_id, client_id, conversation_id, mark_read=False)
             f = request.form
+            cap = app.config.get("CAPTURE")
+            if f.get("channel") == "chat" and cap is not None:   # project 4: an answer in the visitor's chat window
+                chat.reply(cap, actor, agency_id, client_id, conversation_id, f.get("body", ""))
+                pages.notice("Sent to the chat window.")
+                return redirect(url_for("agency_conversation", client_id=client_id, conversation_id=conversation_id))
             r.msg.queue(actor, agency_id, client_id, got["contact"]["id"], channel=f.get("channel", ""),
                         body=f.get("body", ""), subject=f.get("subject", ""))
             pages.notice("Added to the send queue. It goes out within the allowed hours.")
@@ -227,6 +233,9 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
             if item["kind"] == "message":
                 item["pictures"] = len(json.loads(item.get("media") or "[]"))
         options = r.msg.reply_options(actor, agency_id, client_id, got["contact"]["id"])
+        cap = app.config.get("CAPTURE")
+        if cap is not None and any(i["kind"] == "chat" for i in got["items"]):
+            options["chat"] = None if chat.is_open(cap, conversation_id) else "their chat window is closed"
         return pages.client_page("conversation.html", client_id, conv=got["conversation"], contact=got["contact"],
                                  items=got["items"], options=options, outcome_labels=OUTCOME_LABELS,
                                  send_labels=SEND_LABELS)

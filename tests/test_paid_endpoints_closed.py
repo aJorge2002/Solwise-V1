@@ -45,6 +45,14 @@ PUBLIC_POST_ENDPOINTS = {
         "hook_voice", "hook_voice_after", "hook_whisper", "hook_screen", "hook_status", "hook_sms", "hook_ses_inbound",
         "hook_ses_events")},
     "email_unsubscribe": "2026-11-22: a signed unsubscribe token records one email opt-out; no AI provider, no network",
+    # 2026-11-23 (project 4): a client's public booking, form and chat pages (framed in their site). Signed time token,
+    # hidden bot field, per visitor limits; no AI provider; Google Calendar only for the client's own connected people.
+    **{e: "2026-11-23: public booking/form/chat post; bot-checked and rate limited; no AI provider" for e in (
+        "cap_booking_type", "cap_manage", "cap_form", "cap_chat_send", "cap_chat_details", "cap_connect")},
+    "hook_retell": "2026-11-23 (project 6): Retell call events, HMAC-signed with the agency's Retell key; no AI provider",
+    "pay_invoice": "2026-11-23 (project 7): starts the agency's own Stripe checkout for a sent invoice; no AI provider",
+    "pay_retainer": "2026-11-23 (project 7): starts the agency's own Stripe subscription checkout; no AI provider",
+    "hook_stripe": "2026-11-23 (project 7): the agency's Stripe webhook, verified with its signing secret; no AI provider",
 }
 # Self-gated inside the route (not in PRIVATE_ENDPOINTS) because the signed-out answer differs:
 SELF_GATED_POST_ENDPOINTS: dict[str, str] = {}

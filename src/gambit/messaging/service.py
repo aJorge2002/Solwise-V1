@@ -118,9 +118,17 @@ class MessagingService:
         recent = now - utc_naive(row["last"]) <= REPLY_WINDOW
         wrote = conn.execute("SELECT 1 FROM messages WHERE conversation_id = ? AND direction = 'in' AND channel = ?",
                              (row["id"], channel)).fetchone() is not None
-        if channel == "sms" and not wrote:
-            wrote = conn.execute("SELECT 1 FROM calls WHERE conversation_id = ? AND at >= ?",
-                                 (row["id"], stamp(now - CALL_OPENS_TEXTING))).fetchone() is not None
+        window = stamp(now - CALL_OPENS_TEXTING)
+        if channel == "sms" and not wrote:   # a call or a booking (they gave their number for it) opens texts for 30 days
+            wrote = conn.execute("SELECT 1 FROM calls WHERE conversation_id = ? AND at >= ?", (row["id"], window)).fetchone() \
+                is not None or conn.execute("SELECT 1 FROM appointments WHERE contact_id = ? AND client_id = ? AND "
+                                            "created_at >= ?", (contact_id, client_id, window)).fetchone() is not None
+        if channel == "email" and not wrote:   # a form, a booking or a website chat is the customer writing first
+            wrote = any(conn.execute(sql, (contact_id, client_id)).fetchone() is not None for sql in (
+                "SELECT 1 FROM form_submissions WHERE contact_id = ? AND client_id = ?",
+                "SELECT 1 FROM appointments WHERE contact_id = ? AND client_id = ?",
+                "SELECT 1 FROM chat_messages c JOIN conversations v ON v.id = c.conversation_id WHERE v.contact_id = ? AND "
+                "v.client_id = ? AND c.direction = 'in'"))
         return wrote, recent
 
     # ------------------------------------------------------------------ queueing
@@ -227,6 +235,18 @@ class MessagingService:
                 "SELECT * FROM messages WHERE conversation_id = ? ORDER BY at, id", (conversation_id,))]
             items += [dict(r) | {"kind": "call"} for r in conn.execute(
                 "SELECT * FROM calls WHERE conversation_id = ? ORDER BY at, id", (conversation_id,))]
+            # project 4: what the customer sent through the client's website (forms, bookings, chat)
+            items += [dict(r) | {"kind": "form", "answers": json.loads(r["answers"])} for r in conn.execute(
+                "SELECT s.id, s.at, s.answers, f.name AS form_name FROM form_submissions s JOIN forms f ON f.id = s.form_id "
+                "WHERE s.contact_id = ? AND s.client_id = ?", (conv["contact_id"], client_id))]
+            items += [dict(r) | {"kind": "appointment", "at": r["created_at"]} for r in conn.execute(
+                "SELECT id, title, start_utc, status, created_at FROM appointments WHERE contact_id = ? AND client_id = ?",
+                (conv["contact_id"], client_id))]
+            items += [dict(r) | {"kind": "ai_call"} for r in conn.execute(   # project 6: the AI receptionist's calls
+                "SELECT id, summary, duration, successful, recording_url, transcript, at FROM ai_calls WHERE "
+                "conversation_id = ?", (conversation_id,))]
+            items += [dict(r) | {"kind": "chat"} for r in conn.execute(
+                "SELECT id, direction, body, actor, at FROM chat_messages WHERE conversation_id = ?", (conversation_id,))]
             items.sort(key=lambda i: (i["at"], i["id"]))
             if mark_read and conv["unread"]:
                 conn.execute("UPDATE conversations SET unread = 0 WHERE id = ?", (conversation_id,))

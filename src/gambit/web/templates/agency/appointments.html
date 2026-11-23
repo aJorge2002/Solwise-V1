@@ -1,0 +1,18 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Appointments &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="ap">
+  <div class="wk-sec-head"><h2 id="ap">Appointments</h2>
+    <span><a href="?show=upcoming"{% if show == 'upcoming' %} aria-current="page"{% endif %}>Coming up</a> &middot; <a href="?show=past"{% if show == 'past' %} aria-current="page"{% endif %}>Past</a></span></div>
+  <div class="ag-table-wrap"><table class="ag-table">
+    <thead><tr><th>When</th><th>What</th><th>Who</th><th>With</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for a in rows %}{% set who = (a.first_name ~ ' ' ~ a.last_name).strip() or a.email or a.phone|phone %}
+    <tr><td><a href="{{ url_for('agency_appointment', client_id=client.id, appointment_id=a.id) }}">{{ a.start_utc|when(client.timezone) }}</a></td>
+      <td>{{ a.title }}</td><td>{{ who }}</td><td>{{ a.person_name or '' }}</td><td>{{ status_labels_appt[a.status] }}</td></tr>
+    {% else %}<tr><td colspan="5" class="ag-muted">{{ 'Nothing booked yet.' if show == 'upcoming' else 'Nothing here yet.' }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

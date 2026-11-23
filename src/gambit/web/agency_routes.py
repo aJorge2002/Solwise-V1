@@ -114,6 +114,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             abort(404)
         chosen = session.get("agency_id")
         row = next((r for r in rows if r["agency_id"] == chosen), rows[0])
+        if row["role"] == "client" and app.view_functions.get("client_app") is not None:
+            abort(redirect(url_for("client_app")))   # a business owner's login uses the phone app (project 8)
         return Actor.user(g.user.id), row["agency_id"], row, rows
 
     def page(html: str) -> Any:
@@ -219,6 +221,10 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         svc = service()
         if request.method == "POST":
             f = request.form
+            if f.get("op") == "invite_app":   # project 8: the business owner's phone app
+                svc.invite_client_user(actor, agency_id, client_id, f.get("email", ""))
+                notice("Done. They sign in on their phone with that email and open the app.")
+                return redirect(url_for("agency_client", client_id=client_id))
             svc.update_client(actor, agency_id, client_id, **{k: f.get(k, "") for k in
                                                               ("name", "website", "phone", "address", "timezone")})
             notice("Saved.")
@@ -343,7 +349,10 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
     def contact_extras(actor: Actor, agency_id: int, client_id: int, contact_id: int) -> dict[str, Any]:
         """More for the contact page from other areas (the messaging pages add the conversation and calls)."""
         extra = app.config.get("AGENCY_CONTACT_EXTRAS")
-        return extra(actor, agency_id, client_id, contact_id) if extra is not None else {}
+        values = extra(actor, agency_id, client_id, contact_id) if extra is not None else {}
+        for more in app.config.get("AGENCY_CONTACT_MORE", []):   # project 5: deals and automations
+            values.update(more(actor, agency_id, client_id, contact_id))
+        return values
 
     @app.post("/agency/c/<int:client_id>/contacts/<int:contact_id>/note", endpoint="agency_contact_note")
     @guarded

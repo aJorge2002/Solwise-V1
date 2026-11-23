@@ -8,6 +8,7 @@ through an owner-pressed CSV export. Only ``gambit.crm.service`` reads or writes
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
@@ -17,7 +18,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "crm.db"
 DB_PATH_ENV_VAR = "GAMBIT_CRM_DB_PATH"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 6
 
 _PHASES = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer', 'prospect', 'paused', 'ended'"
 _WORKING = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer'"
@@ -403,6 +404,300 @@ CREATE UNIQUE INDEX unmatched_key ON unmatched_email (s3_key)
 """
 SCHEMA_V1 = _SCHEMA
 
+# Version 3 (2026-11-23, project 4: capture): bookable people, booking types, appointments, forms and their submissions,
+# website chat, and a public slug per client (booking and form links). Additive, forward only.
+_V3_CHANGES = """
+ALTER TABLE client_accounts ADD COLUMN slug TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX client_slug ON client_accounts (slug) WHERE slug <> '';
+CREATE TABLE calendar_people (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL DEFAULT '',
+    timezone TEXT NOT NULL DEFAULT 'America/Los_Angeles',
+    hours TEXT NOT NULL DEFAULT '{}',
+    notify TEXT NOT NULL DEFAULT 'email' CHECK (notify IN ('google', 'email')),
+    google_email TEXT NOT NULL DEFAULT '',
+    google_tokens TEXT NOT NULL DEFAULT '',
+    connect_token TEXT NOT NULL,
+    busy TEXT NOT NULL DEFAULT '[]',
+    busy_at TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX calendar_people_token ON calendar_people (connect_token);
+CREATE TABLE booking_types (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    slug TEXT NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    minutes INTEGER NOT NULL DEFAULT 60 CHECK (minutes BETWEEN 5 AND 480),
+    notice_minutes INTEGER NOT NULL DEFAULT 120 CHECK (notice_minutes BETWEEN 0 AND 20160),
+    buffer_minutes INTEGER NOT NULL DEFAULT 15 CHECK (buffer_minutes BETWEEN 0 AND 240),
+    days_ahead INTEGER NOT NULL DEFAULT 30 CHECK (days_ahead BETWEEN 1 AND 365),
+    confirm_first INTEGER NOT NULL DEFAULT 0 CHECK (confirm_first IN (0, 1)),
+    people TEXT NOT NULL DEFAULT '[]',
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX booking_types_slug ON booking_types (client_id, slug);
+CREATE TABLE appointments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    contact_id INTEGER NOT NULL REFERENCES contacts (id) ON DELETE CASCADE,
+    person_id INTEGER REFERENCES calendar_people (id) ON DELETE SET NULL,
+    booking_type_id INTEGER REFERENCES booking_types (id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    start_utc TEXT NOT NULL,
+    end_utc TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'booked'
+        CHECK (status IN ('requested', 'booked', 'cancelled', 'completed', 'no_show')),
+    note TEXT NOT NULL DEFAULT '',
+    google_event_id TEXT NOT NULL DEFAULT '',
+    manage_token TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'booking' CHECK (source IN ('booking', 'manual')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX appointments_token ON appointments (manage_token);
+CREATE INDEX appointments_client ON appointments (client_id, start_utc);
+CREATE INDEX appointments_person ON appointments (person_id, start_utc);
+CREATE TABLE forms (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    slug TEXT NOT NULL,
+    name TEXT NOT NULL,
+    fields TEXT NOT NULL DEFAULT '[]',
+    sms_text TEXT NOT NULL DEFAULT '',
+    thank_you TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX forms_slug ON forms (client_id, slug);
+CREATE TABLE form_submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    form_id INTEGER NOT NULL REFERENCES forms (id) ON DELETE CASCADE,
+    contact_id INTEGER NOT NULL REFERENCES contacts (id) ON DELETE CASCADE,
+    answers TEXT NOT NULL DEFAULT '{}',
+    at TEXT NOT NULL
+);
+CREATE INDEX form_submissions_contact ON form_submissions (contact_id, at);
+CREATE TABLE capture_settings (
+    client_id INTEGER PRIMARY KEY REFERENCES client_accounts (id) ON DELETE CASCADE,
+    agency_id INTEGER NOT NULL,
+    chat_on INTEGER NOT NULL DEFAULT 0 CHECK (chat_on IN (0, 1)),
+    chat_greeting TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE chat_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    token TEXT NOT NULL,
+    contact_id INTEGER REFERENCES contacts (id) ON DELETE CASCADE,
+    conversation_id INTEGER REFERENCES conversations (id) ON DELETE CASCADE,
+    last_seen TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX chat_sessions_token ON chat_sessions (token);
+CREATE TABLE chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    conversation_id INTEGER NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+    direction TEXT NOT NULL CHECK (direction IN ('in', 'out')),
+    body TEXT NOT NULL,
+    actor TEXT NOT NULL DEFAULT '',
+    at TEXT NOT NULL
+);
+CREATE INDEX chat_messages_conversation ON chat_messages (conversation_id, id)
+"""
+
+# Version 4 (2026-11-23, project 5: automations): pipelines and deals, automations and their runs, review settings.
+_V4_CHANGES = """
+CREATE TABLE pipelines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE pipeline_stages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pipeline_id INTEGER NOT NULL REFERENCES pipelines (id) ON DELETE CASCADE,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'open' CHECK (kind IN ('open', 'won', 'lost'))
+);
+CREATE INDEX pipeline_stages_pipeline ON pipeline_stages (pipeline_id, position);
+CREATE TABLE opportunities (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    pipeline_id INTEGER NOT NULL REFERENCES pipelines (id) ON DELETE CASCADE,
+    stage_id INTEGER NOT NULL REFERENCES pipeline_stages (id),
+    contact_id INTEGER NOT NULL REFERENCES contacts (id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    value_cents INTEGER NOT NULL DEFAULT 0 CHECK (value_cents >= 0),
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'won', 'lost')),
+    owner TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    closed_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX opportunities_pipeline ON opportunities (pipeline_id, stage_id);
+CREATE INDEX opportunities_contact ON opportunities (contact_id);
+CREATE TABLE workflows (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    trigger TEXT NOT NULL,
+    trigger_ref INTEGER,
+    steps TEXT NOT NULL DEFAULT '[]',
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX workflows_trigger ON workflows (client_id, trigger, active);
+CREATE TABLE workflow_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    workflow_id INTEGER NOT NULL REFERENCES workflows (id) ON DELETE CASCADE,
+    contact_id INTEGER NOT NULL REFERENCES contacts (id) ON DELETE CASCADE,
+    appointment_id INTEGER REFERENCES appointments (id) ON DELETE SET NULL,
+    opportunity_id INTEGER REFERENCES opportunities (id) ON DELETE SET NULL,
+    step INTEGER NOT NULL DEFAULT 0,
+    next_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'done', 'stopped')),
+    note TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX workflow_runs_due ON workflow_runs (status, next_at);
+CREATE INDEX workflow_runs_contact ON workflow_runs (workflow_id, contact_id, status);
+CREATE TABLE review_settings (
+    client_id INTEGER PRIMARY KEY REFERENCES client_accounts (id) ON DELETE CASCADE,
+    agency_id INTEGER NOT NULL,
+    review_link TEXT NOT NULL DEFAULT '',
+    message TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+)
+"""
+
+# Version 5 (2026-11-23, project 6: results): the agency's Retell key, AI receptionist calls, report settings per client.
+_V5_CHANGES = """
+CREATE TABLE agency_ai (
+    agency_id INTEGER PRIMARY KEY REFERENCES agencies (id) ON DELETE CASCADE,
+    retell_key TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE ai_calls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    contact_id INTEGER REFERENCES contacts (id) ON DELETE CASCADE,
+    conversation_id INTEGER REFERENCES conversations (id) ON DELETE CASCADE,
+    retell_call_id TEXT NOT NULL,
+    from_number TEXT NOT NULL DEFAULT '',
+    to_number TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL DEFAULT '',
+    duration INTEGER NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL DEFAULT '',
+    successful INTEGER,
+    sentiment TEXT NOT NULL DEFAULT '',
+    transcript TEXT NOT NULL DEFAULT '',
+    recording_url TEXT NOT NULL DEFAULT '',
+    notified INTEGER NOT NULL DEFAULT 0 CHECK (notified IN (0, 1)),
+    at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX ai_calls_retell ON ai_calls (retell_call_id);
+CREATE INDEX ai_calls_client ON ai_calls (client_id, at);
+CREATE TABLE client_reporting (
+    client_id INTEGER PRIMARY KEY REFERENCES client_accounts (id) ON DELETE CASCADE,
+    agency_id INTEGER NOT NULL,
+    summary_email TEXT NOT NULL DEFAULT '',
+    report_email TEXT NOT NULL DEFAULT '',
+    monthly INTEGER NOT NULL DEFAULT 0 CHECK (monthly IN (0, 1)),
+    last_sent_month TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+)
+"""
+
+# Version 6 (2026-11-23, project 7: money): the agency's Stripe keys, invoices and their lines, retainers, payments.
+_V6_CHANGES = """
+CREATE TABLE agency_payments (
+    agency_id INTEGER PRIMARY KEY REFERENCES agencies (id) ON DELETE CASCADE,
+    stripe_key TEXT NOT NULL DEFAULT '',
+    webhook_secret TEXT NOT NULL DEFAULT '',
+    markup_percent INTEGER NOT NULL DEFAULT 0 CHECK (markup_percent BETWEEN 0 AND 500),
+    next_number INTEGER NOT NULL DEFAULT 1001,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE invoices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    number INTEGER NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    to_email TEXT NOT NULL DEFAULT '',
+    due_date TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'sent', 'paid', 'void')),
+    total_cents INTEGER NOT NULL DEFAULT 0,
+    pay_token TEXT NOT NULL,
+    stripe_session_id TEXT NOT NULL DEFAULT '',
+    paid_at TEXT NOT NULL DEFAULT '',
+    paid_how TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX invoices_token ON invoices (pay_token);
+CREATE UNIQUE INDEX invoices_number ON invoices (agency_id, number);
+CREATE TABLE invoice_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    invoice_id INTEGER NOT NULL REFERENCES invoices (id) ON DELETE CASCADE,
+    description TEXT NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity BETWEEN 1 AND 100000),
+    unit_cents INTEGER NOT NULL CHECK (unit_cents >= 0),
+    position INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE retainers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    monthly_cents INTEGER NOT NULL CHECK (monthly_cents > 0),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'cancelled')),
+    pay_token TEXT NOT NULL,
+    stripe_subscription_id TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL DEFAULT '',
+    cancelled_at TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX retainers_token ON retainers (pay_token);
+CREATE TABLE payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    invoice_id INTEGER REFERENCES invoices (id) ON DELETE SET NULL,
+    retainer_id INTEGER REFERENCES retainers (id) ON DELETE SET NULL,
+    amount_cents INTEGER NOT NULL,
+    reference TEXT NOT NULL,
+    how TEXT NOT NULL DEFAULT 'card',
+    at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX payments_reference ON payments (reference)
+"""
+
 TABLES = ("agencies", "members", "member_clients", "agent_clients", "client_accounts", "checklist_items", "contacts",
           "tags", "contact_tags", "custom_fields", "field_values", "notes", "consents", "templates", "agents", "activity",
           "approvals")
@@ -410,12 +705,43 @@ TABLES_V1 = TABLES
 TABLES = TABLES_V1 + ("agency_messaging", "messaging_accounts", "phone_numbers", "email_domains", "conversations", "messages",
                       "calls", "outbox", "webhook_events", "undeliverable", "port_requests", "usage", "worker_lease",
                       "unmatched_email")
+TABLES_V2 = TABLES
+TABLES = TABLES_V2 + ("calendar_people", "booking_types", "appointments", "forms", "form_submissions", "capture_settings",
+                      "chat_sessions", "chat_messages")
+TABLES_V3 = TABLES
+TABLES = TABLES_V3 + ("pipelines", "pipeline_stages", "opportunities", "workflows", "workflow_runs", "review_settings")
+TABLES_V4 = TABLES
+TABLES = TABLES_V4 + ("agency_ai", "ai_calls", "client_reporting")
+TABLES_V5 = TABLES
+TABLES = TABLES_V5 + ("agency_payments", "invoices", "invoice_lines", "retainers", "payments")
 
 
 def _run_script(conn: sqlite3.Connection, script: str) -> None:
     for statement in script.split(";\n"):
         if statement.strip():
             conn.execute(statement)
+
+
+def slugify(text: str) -> str:
+    """A public link name: lowercase letters, digits and single dashes, at most 40 characters."""
+    return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", (text or "").lower())).strip("-")[:40].strip("-")
+
+
+def unique_slug(conn: sqlite3.Connection, base: str, skip: int | None = None) -> str:
+    """``base`` (or ``base-2``, ``base-3`` ...) not yet used by another client."""
+    root = slugify(base) or "client"
+    if len(root) < 3:
+        root = (root + "-client")[:40]
+    slug, n = root, 1
+    while conn.execute("SELECT 1 FROM client_accounts WHERE slug = ? AND id IS NOT ?", (slug, skip)).fetchone():
+        n += 1
+        slug = f"{root[:36]}-{n}"
+    return slug
+
+
+def _fill_slugs(conn: sqlite3.Connection) -> None:
+    for row in conn.execute("SELECT id, name FROM client_accounts WHERE slug = '' ORDER BY id").fetchall():
+        conn.execute("UPDATE client_accounts SET slug = ? WHERE id = ?", (unique_slug(conn, row[1], row[0]), row[0]))
 
 
 class CrmStoreError(Exception):
@@ -438,8 +764,29 @@ class CrmStore:
                     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 if version == 1 and set(TABLES_V1) <= tables and not (set(TABLES) - set(TABLES_V1)) & tables:
                     _run_script(conn, _V2_CHANGES)   # additive, forward only, inside this transaction
-                    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-                    version = SCHEMA_VERSION
+                    conn.execute("PRAGMA user_version = 2")
+                    version = 2
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 2 and set(TABLES_V2) <= tables and not (set(TABLES) - set(TABLES_V2)) & tables:
+                    _run_script(conn, _V3_CHANGES)
+                    _fill_slugs(conn)
+                    conn.execute("PRAGMA user_version = 3")
+                    version = 3
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 3 and set(TABLES_V3) <= tables and not (set(TABLES) - set(TABLES_V3)) & tables:
+                    _run_script(conn, _V4_CHANGES)
+                    conn.execute("PRAGMA user_version = 4")
+                    version = 4
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 4 and set(TABLES_V4) <= tables and not (set(TABLES) - set(TABLES_V4)) & tables:
+                    _run_script(conn, _V5_CHANGES)
+                    conn.execute("PRAGMA user_version = 5")
+                    version = 5
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 5 and set(TABLES_V5) <= tables and not (set(TABLES) - set(TABLES_V5)) & tables:
+                    _run_script(conn, _V6_CHANGES)
+                    conn.execute("PRAGMA user_version = 6")
+                    version = 6
                     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:
                     raise CrmStoreError(f"This file is not a Solwise CRM store (version {version}). It was not changed.")

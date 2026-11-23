@@ -1,0 +1,28 @@
+{% extends "capture/_page.html" %}
+{% block title %}Your booking with {{ appt.client_name }}{% endblock %}
+{% block body %}
+{% if done %}<p class="cp-ok" role="status">{{ 'Request sent. ' ~ appt.client_name ~ ' will confirm soon.' if appt.status == 'requested' else 'You are booked.' }}</p>{% endif %}
+<h1>{{ appt.title }}</h1>
+<p><strong>{{ when.strftime('%A') }}, {{ when.strftime('%b') }} {{ when.day }} at {{ when_label }}</strong><br>
+  <span class="cp-muted">{{ appt.client_name }} &middot; {{ {'requested': 'Waiting for confirmation', 'booked': 'Booked', 'cancelled': 'Cancelled', 'completed': 'Done', 'no_show': 'Missed'}[appt.status] }}</span></p>
+{% if problem %}<p class="cp-problem" role="alert">{{ problem }}</p>{% endif %}
+{% if appt.status in ('requested', 'booked') %}
+  {% if moving %}
+  <form method="post" class="cp-form">
+    <input type="hidden" name="t" value="{{ t }}"><input type="hidden" name="op" value="move">
+    <div class="cp-hide" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+    <div class="cp-week"><a class="cp-nav" href="?move=1&amp;date={{ prev.isoformat() }}">Earlier</a><a class="cp-nav" href="?move=1&amp;date={{ nxt.isoformat() }}">Later</a></div>
+    {% for d in days %}{% set slots = times.get(d.isoformat(), []) %}{% if slots %}
+    <details class="cp-day"><summary>{{ d.strftime('%A') }}, {{ d.strftime('%b') }} {{ d.day }} <span class="cp-muted">{{ slots|length }} times</span></summary>
+      <div class="cp-slots">{% for s in slots %}<label class="cp-slot"><input type="radio" name="start" value="{{ s.start }}" required> {{ s.label }}</label>{% endfor %}</div></details>
+    {% endif %}{% endfor %}
+    <button type="submit" class="cp-button">Move to this time</button>
+  </form>
+  {% else %}
+  <p><a class="cp-button cp-secondary" href="?move=1">Pick another time</a></p>
+  {% endif %}
+  <form method="post"><input type="hidden" name="t" value="{{ t }}"><input type="hidden" name="op" value="cancel">
+    <div class="cp-hide" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+    <button type="submit" class="cp-link">Cancel this booking</button></form>
+{% endif %}
+{% endblock %}

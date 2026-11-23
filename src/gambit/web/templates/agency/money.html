@@ -1,0 +1,18 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Money &middot; Solwise{% endblock %}
+{% block heading %}Money{% endblock %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="mn">
+  <h2 id="mn">Money</h2>
+  <div class="rp-grid">
+    <div class="rp-tile"><span class="rp-num">{{ over.owed_cents|money_cents }}</span><span class="rp-label">Owed to you</span></div>
+    <div class="rp-tile"><span class="rp-num">{{ over.paid_month_cents|money_cents }}</span><span class="rp-label">Paid this month</span></div>
+    <div class="rp-tile"><span class="rp-num">{{ over.mrr_cents|money_cents }}</span><span class="rp-label">Monthly recurring</span></div>
+  </div>
+  <div class="ag-table-wrap"><table class="ag-table">
+    <thead><tr><th>Client</th><th>Owed</th><th>Monthly</th></tr></thead>
+    <tbody>{% for c in over.clients %}<tr><td><a href="{{ url_for('agency_billing', client_id=c.id) }}">{{ c.name }}</a></td><td>{{ c.owed_cents|money_cents }}</td><td>{{ c.mrr_cents|money_cents }}</td></tr>
+    {% else %}<tr><td colspan="3" class="ag-muted">Nothing owed and no retainers yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "capture/_page.html" %}
+{% block title %}Book with {{ client.name }}{% endblock %}
+{% block body %}
+<h1>Book with {{ client.name }}</h1>
+<ul class="cp-list">
+  {% for t in types %}
+  <li><a class="cp-card" href="{{ url_for('cap_booking_type', slug=client.slug, type_slug=t.slug) }}">
+    <strong>{{ t.name }}</strong> <span class="cp-muted">{{ t.minutes }} minutes</span>
+    {% if t.description %}<span class="cp-muted">{{ t.description }}</span>{% endif %}</a></li>
+  {% endfor %}
+</ul>
+{% endblock %}
