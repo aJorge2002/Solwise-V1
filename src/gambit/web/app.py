@@ -585,7 +585,10 @@ def create_app(
             "connect-src 'self' https://cloudflareinsights.com",
             # 2026-11-08: a plan button posts here and is redirected to Stripe's hosted checkout or billing portal; browsers
             # apply form-action to that redirect, so exactly those two Stripe pages are allowed as well.
-            "object-src 'none'", "base-uri 'self'", "form-action 'self' https://checkout.stripe.com https://billing.stripe.com",
+            # 2026-11-23: likewise Connect Gmail and Connect Google/Calendly calendar redirect to the provider's sign-in page.
+            "object-src 'none'", "base-uri 'self'",
+            "form-action 'self' https://checkout.stripe.com https://billing.stripe.com https://accounts.google.com "
+            "https://auth.calendly.com",
             # 2026-11-23: booking pages, forms and the chat window are made to sit inside clients' own websites
             "frame-ancestors *" if g.get("embeddable") else "frame-ancestors 'none'",
         )))

@@ -35,6 +35,20 @@ def test_every_page_carries_the_security_headers(client, path):
     assert r.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
 
 
+def test_form_action_allows_exactly_the_sign_in_pages_a_connect_button_redirects_to(client):
+    """2026-11-23 (live): Connect Gmail did nothing on solwise.org. The button posts to Solwise, which redirects to Google's
+    sign-in page, and browsers apply form-action to that redirect, so Chrome cancelled it. The same blocked every Google
+    and Calendly calendar connect. Exactly the providers' own sign-in hosts are allowed, next to the two Stripe pages."""
+    from urllib.parse import urlsplit
+
+    from gambit.integrations.providers import CALENDLY_AUTH, GOOGLE_AUTH
+
+    csp = client.get("/").headers["Content-Security-Policy"]
+    allowed = re.search(r"form-action ([^;]+)", csp).group(1).split()
+    sign_in = {f"https://{urlsplit(url).hostname}" for url in (GOOGLE_AUTH, CALENDLY_AUTH)}
+    assert set(allowed) == {"'self'", "https://checkout.stripe.com", "https://billing.stripe.com"} | sign_in
+
+
 @pytest.mark.parametrize("path", ["/", "/help", "/signup", "/start"])
 def test_every_inline_script_carries_this_responses_nonce(client, path):
     r = client.get(path)
