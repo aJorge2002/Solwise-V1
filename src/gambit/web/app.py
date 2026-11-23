@@ -1556,7 +1556,8 @@ def create_app(
         secret=outreach_secret, onboarding=outreach_onboarding)
     agency_pages = register_agency_routes(
         app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
-        require_same_origin=_require_same_origin, service=crm_service, current_user=current_user)
+        require_same_origin=_require_same_origin, service=crm_service, current_user=current_user,
+        signup_open=lambda: str(deploy_env.get("GAMBIT_AGENCY_SIGNUP", "") or "").strip().lower() == "open")
 
     # 2026-11-22 (project 2): messaging is off unless GAMBIT_MESSAGING_MODE is demo or live; live settings missing stop
     # startup. The worker runs in live mode (GAMBIT_MESSAGING_WORKER=off stops it) and in demo only when asked (=on).

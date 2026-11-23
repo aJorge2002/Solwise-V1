@@ -34,7 +34,7 @@ ENDPOINTS = (
     "agency_checklist_add", "agency_client_archive", "agency_client_delete", "agency_contacts", "agency_contact_new",
     "agency_contact", "agency_contact_note", "agency_contact_consent", "agency_contact_archive", "agency_contact_delete",
     "agency_import", "agency_import_confirm", "agency_export", "agency_settings", "agency_templates", "agency_activity",
-    "agency_approvals", "agency_agents",
+    "agency_approvals", "agency_agents", "agency_start",
 )
 AGENT_CHOICES = tuple(sorted(a for a in ACTIONS if a not in AGENT_NEVER))
 STATUS_LABELS = {"opted_in": "Opted in", "opted_out": "Opted out", "unknown": "Unknown"}
@@ -86,7 +86,8 @@ class AgencyPages:
 
 def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf: Callable[[], str],
                            check_csrf: Callable[[], None], require_same_origin: Callable[[], None],
-                           service: Callable[[], CrmService], current_user: Callable[[], Any]) -> AgencyPages:
+                           service: Callable[[], CrmService], current_user: Callable[[], Any],
+                           signup_open: Callable[[], bool] = lambda: False) -> AgencyPages:
     held = _Held()
 
     # ------------------------------------------------------------------ helpers
@@ -101,7 +102,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             return {"agency_nav": False}
         try:
             user = g.get("user") or current_user()
-            return {"agency_nav": bool(user and memberships(user))}
+            # 2026-11-23: with open sign-up every signed-in user sees "Clients" and can start an agency
+            return {"agency_nav": bool(user and (memberships(user) or signup_open()))}
         except Exception:   # noqa: BLE001 - the sidebar must never break a page
             log.exception("Agency nav check failed")
             return {"agency_nav": False}
@@ -172,9 +174,38 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         return render(template, client=client, **values)
 
     # ------------------------------------------------------------------ home and switching
+    def wants_to_start() -> bool:
+        return bool(signup_open() and auth_on() and g.get("user") is not None and not memberships(g.user))
+
+    @app.post("/agency/start", endpoint="agency_start")
+    def agency_start() -> Any:
+        """Open sign-up (2026-11-23, owner): a signed-in user who is in no agency starts one and becomes its owner."""
+        if not signup_open() or not auth_on():
+            abort(404)
+        if g.get("user") is None:
+            return redirect(url_for("login"))
+        post_guard()
+        if memberships(g.user):
+            return redirect(url_for("agency"))   # one agency per person from here; more by invitation
+        name = (request.form.get("name") or "").strip()[:120]
+        if not name:
+            notice("Name your agency to start.")
+            return redirect(url_for("agency"))
+        svc = service()
+        svc.create_agency(name, g.user.email)
+        g.pop("agency_rows", None)
+        rows = svc.memberships_for(g.user.id, g.user.email, g.user.email_confirmed)
+        if rows:
+            session["agency_id"] = rows[0]["agency_id"]
+        log.info("Agency started through open sign-up")
+        notice("Your agency is ready. Add your first client.")
+        return redirect(url_for("agency"))
+
     @app.get("/agency", endpoint="agency")
     @guarded
     def agency_home() -> Any:
+        if wants_to_start():
+            return page(render_template("agency/start.html", page="work", notice=session.pop("agency_notice", None)))
         actor, agency_id, _row, _rows = context()
         remembered = (session.get("agency_client") or {}).get(str(agency_id))
         if remembered is not None:
