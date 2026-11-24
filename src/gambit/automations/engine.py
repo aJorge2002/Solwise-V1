@@ -122,6 +122,12 @@ def _booked(conn: sqlite3.Connection, run: sqlite3.Row) -> bool:
     return any(_naive(r["created_at"]) >= started for r in rows)
 
 
+def _reminder_skip(steps: list[dict[str, Any]], i: int) -> int:
+    """How far a "before the appointment" step that cannot wait moves on: past the reminder it leads to when the next
+    step is a text or an email, else past itself only (2026-11-24 review: a stop or tag step after it is never skipped)."""
+    return 2 if i + 1 < len(steps) and steps[i + 1]["type"] in ("text", "email") else 1
+
+
 def _advance(msg: Any, run_id: int) -> None:
     now = _naive(msg.now())
     with msg.crm.transaction() as conn:
@@ -161,7 +167,7 @@ def _advance(msg: Any, run_id: int) -> None:
             if kind == "before_appointment":
                 if appt is None:
                     notes.append("no appointment for this reminder")
-                    i += 2
+                    i += _reminder_skip(steps, i)
                     continue
                 wake = _naive(appt["start_utc"]) - timedelta(hours=int(step["hours"]))
                 if wake > now:   # the step stays here: a moved appointment is measured again when the run wakes
@@ -169,7 +175,7 @@ def _advance(msg: Any, run_id: int) -> None:
                                  (i, _stamp(wake), "; ".join(notes)[-500:], run_id))
                     return
                 if wake <= _naive(run["started_at"]) or now >= _naive(appt["start_utc"]):
-                    i += 2   # booked too late for this reminder, or the appointment has begun: skip the reminder itself
+                    i += _reminder_skip(steps, i)   # booked too late, or the appointment has begun: skip the reminder too
                     continue
             elif kind in ("text", "email"):
                 reminder = i > 0 and steps[i - 1]["type"] == "before_appointment"   # review R4: only reminders key on the time

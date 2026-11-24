@@ -12,7 +12,9 @@ from gambit.automations import describe, pipelines, workflows
 from gambit.crm.errors import Invalid
 from gambit.web.chat_limits import ChatRateLimit
 
-ENV = {"ANTHROPIC_API_KEY": "sk-ant-test", "GAMBIT_AUTOMATION_CLAUDE_MODEL": "claude-haiku-test"}
+ENV = {"ANTHROPIC_API_KEY": "sk-ant-test", "GAMBIT_AUTOMATION_CLAUDE_MODEL": "claude-haiku-test",
+       "GAMBIT_OUTREACH_CLAUDE_PRICE_INPUT_USD_PER_MTOK": "1.00", "GAMBIT_OUTREACH_CLAUDE_PRICE_OUTPUT_USD_PER_MTOK": "5.00"}
+PRICES = {k: v for k, v in ENV.items() if "PRICE" in k}
 CHOICES = {"forms": [{"id": 1, "name": "Contact us"}], "stages": [{"id": 2, "name": "Quote sent", "pipeline": "Sales"}],
            "tags": [{"id": 3, "name": "Hot"}]}
 GOOD = {"name": "Missed call follow up", "trigger": "missed_call", "steps": [
@@ -46,17 +48,59 @@ def claude(*replies, error=None):
     return describe.client_from_env(ENV, sdk=sdk), sdk
 
 
+class FakeLedger:
+    """Records the AI ledger calls; ``refuse`` makes reserve say the budget is used up."""
+    def __init__(self, refuse=False):
+        self.refuse, self.calls = refuse, []
+
+    def reserve(self, owner, **kw):
+        from gambit.insights.ledger import BudgetExceeded
+        if self.refuse:
+            raise BudgetExceeded("user_daily")
+        self.calls.append(("reserve", owner, kw))
+        return 7
+
+    def settle(self, reservation, **kw):
+        self.calls.append(("settle", reservation, kw))
+
+    def fail(self, reservation, **kw):
+        self.calls.append(("fail", reservation, kw))
+
+
+LIMITS = object()
+
+
+def build(text, **kw):
+    """``build_from_words`` with a fake ledger (the real client is priced, so it is always metered)."""
+    kw.setdefault("ledger", FakeLedger())
+    return describe.build_from_words(text, limits=LIMITS, owner="user-1", **kw)
+
+
 # ---------------------------------------------------------------- the Claude call
 def test_settings_need_a_key_and_a_model():
     assert describe.client_from_env({}) is None
-    assert describe.client_from_env({"ANTHROPIC_API_KEY": "k"}) is None
-    assert describe.client_from_env({"GAMBIT_AUTOMATION_CLAUDE_MODEL": "m"}) is None
-    assert describe.client_from_env({"ANTHROPIC_API_KEY": "k", "GAMBIT_OUTREACH_CLAUDE_MODEL": "outreach-m"}).model == "outreach-m"
-    both = {"ANTHROPIC_API_KEY": "k", "GAMBIT_OUTREACH_CLAUDE_MODEL": "o", "GAMBIT_AUTOMATION_CLAUDE_MODEL": "a"}
+    assert describe.client_from_env({"ANTHROPIC_API_KEY": "k", **PRICES}) is None
+    assert describe.client_from_env({"GAMBIT_AUTOMATION_CLAUDE_MODEL": "m", **PRICES}) is None
+    assert describe.client_from_env({"ANTHROPIC_API_KEY": "k", "GAMBIT_OUTREACH_CLAUDE_MODEL": "outreach-m",
+                                     **PRICES}).model == "outreach-m"
+    both = {"ANTHROPIC_API_KEY": "k", "GAMBIT_OUTREACH_CLAUDE_MODEL": "o", "GAMBIT_AUTOMATION_CLAUDE_MODEL": "a", **PRICES}
     assert describe.client_from_env(both).model == "a"
 
 
+def test_sol_is_not_set_up_without_prices():
+    """2026-11-24 review: every build is priced for the AI ledger, so no price means no Sol."""
+    key_model = {"ANTHROPIC_API_KEY": "k", "GAMBIT_AUTOMATION_CLAUDE_MODEL": "m"}
+    assert describe.client_from_env(key_model) is None
+    assert describe.client_from_env({**key_model, "GAMBIT_OUTREACH_CLAUDE_PRICE_INPUT_USD_PER_MTOK": "1.00"}) is None
+    assert describe.client_from_env({**key_model, **PRICES, "GAMBIT_AUTOMATION_CLAUDE_PRICE_INPUT_USD_PER_MTOK": "lots"}) is None
+    own = describe.client_from_env({**key_model, **PRICES, "GAMBIT_AUTOMATION_CLAUDE_PRICE_INPUT_USD_PER_MTOK": "2.00",
+                                    "GAMBIT_AUTOMATION_CLAUDE_PRICE_OUTPUT_USD_PER_MTOK": "9.00"})
+    assert (own.pricing.input_micro_per_mtok, own.pricing.output_micro_per_mtok) == (2_000_000, 9_000_000)
+    assert describe.client_from_env({**key_model, **PRICES}).pricing.output_micro_per_mtok == 5_000_000
+
+
 def test_schema_enums_come_from_triggers_and_steps(monkeypatch):
+    monkeypatch.setenv("GAMBIT_AUTOMATION_SEND_TO_APP", "on")
     monkeypatch.setitem(workflows.TRIGGERS, "new_trigger", "Something new")
     monkeypatch.setitem(workflows.STEPS, "new_step", "A new step")
     schema = describe.schema()
@@ -69,7 +113,7 @@ def test_schema_enums_come_from_triggers_and_steps(monkeypatch):
 
 def test_request_treats_the_sentence_as_data_and_uses_low_effort():
     c, sdk = claude(reply(GOOD))
-    built = describe.build_from_words("When someone misses a call, text them", choices=CHOICES, client=c)
+    built = build("When someone misses a call, text them", choices=CHOICES, client=c)
     assert built["trigger"] == "missed_call" and built["name"] == "Missed call follow up"
     kw = sdk.calls[0]
     assert kw["model"] == "claude-haiku-test" and kw["output_config"]["effort"] == "low"
@@ -82,16 +126,16 @@ def test_request_treats_the_sentence_as_data_and_uses_low_effort():
 
 def test_text_messages_always_end_with_the_opt_out_line():
     c, _sdk = claude(reply(GOOD))
-    built = describe.build_from_words("text them", choices=CHOICES, client=c)
+    built = build("text them", choices=CHOICES, client=c)
     assert built["steps"][0]["body"].endswith("{booking_link} Reply STOP to opt out.")
 
 
 def test_long_or_empty_sentences_are_refused_before_any_call():
     c, sdk = claude(reply(GOOD))
     with pytest.raises(Invalid, match="600"):
-        describe.build_from_words("x" * 601, choices=CHOICES, client=c)
+        build("x" * 601, choices=CHOICES, client=c)
     with pytest.raises(Invalid, match="Tell Sol"):
-        describe.build_from_words("   ", choices=CHOICES, client=c)
+        build("   ", choices=CHOICES, client=c)
     assert sdk.calls == []
 
 
@@ -105,18 +149,18 @@ def test_long_or_empty_sentences_are_refused_before_any_call():
 def test_bad_model_output_gives_the_plain_message(bad):
     c, _sdk = claude(reply(bad))
     with pytest.raises(Invalid) as caught:
-        describe.build_from_words("do it", choices=CHOICES, client=c)
+        build("do it", choices=CHOICES, client=c)
     assert str(caught.value) == "Sol could not build that. Try saying it another way."
 
 
 def test_provider_errors_never_show_the_provider_text():
     c, _sdk = claude(error=RuntimeError("secret provider words"))
     with pytest.raises(Invalid) as caught:
-        describe.build_from_words("do it", choices=CHOICES, client=c)
+        build("do it", choices=CHOICES, client=c)
     assert "secret" not in str(caught.value) and "Try again" in str(caught.value)
     c, _sdk = claude(reply(GOOD, stop="refusal"))
     with pytest.raises(Invalid, match="Sol could not build that"):
-        describe.build_from_words("do it", choices=CHOICES, client=c)
+        build("do it", choices=CHOICES, client=c)
 
 
 # ---------------------------------------------------------------- the page
@@ -286,3 +330,75 @@ def test_page_copy_has_no_dashes(env, world):
         visible = re.sub(r"<[^>]+>", " ", section)
         for dash in ("-", "–", "—"):
             assert dash not in visible, dash
+
+
+# ---------------------------------------------------------------- review fixes (2026-11-24): the AI ledger
+def test_each_build_is_reserved_then_settled_in_the_ai_ledger():
+    c, sdk = claude(reply(GOOD))
+    ledger, counted = FakeLedger(), []
+    build("text them", choices=CHOICES, client=c, ledger=ledger, on_call=lambda: counted.append(1))
+    (kind, owner, kw), (settled, reservation, done) = ledger.calls
+    worst = c.pricing.cost_micro(c.estimate("text them", CHOICES), c.max_output)
+    assert (kind, owner, settled, reservation) == ("reserve", "user-1", "settle", 7)
+    assert kw == {"provider": "claude", "model": "claude-haiku-test", "purpose": "automation_build",
+                  "max_cost_micro": worst, "limits": LIMITS, "credits": 0}
+    assert worst > c.pricing.cost_micro(900, 200) > 0
+    assert done == {"input_tokens": 900, "output_tokens": 200, "tokens_reported": True,
+                    "cost_micro": c.pricing.cost_micro(900, 200)}
+    assert counted == [1] and len(sdk.calls) == 1
+
+
+def test_a_used_up_budget_refuses_before_the_call_and_costs_no_build():
+    c, sdk = claude(reply(GOOD))
+    counted = []
+    with pytest.raises(Invalid, match="AI budget"):
+        build("text them", choices=CHOICES, client=c, ledger=FakeLedger(refuse=True), on_call=lambda: counted.append(1))
+    assert sdk.calls == [] and counted == []
+
+
+def test_a_failed_call_releases_or_keeps_the_reservation():
+    from gambit.outreach.openai_client import OpenAIError
+    c, _sdk = claude(error=OpenAIError("rate_limited"))
+    ledger = FakeLedger()
+    with pytest.raises(Invalid):
+        build("do it", choices=CHOICES, client=c, ledger=ledger)
+    assert ledger.calls[-1] == ("fail", 7, {"error_code": "rate_limited", "charge_micro": 0})
+    c, _sdk = claude(reply(GOOD, stop="refusal"))   # answered and declined: billed, so the worst case is kept
+    ledger = FakeLedger()
+    with pytest.raises(Invalid):
+        build("do it", choices=CHOICES, client=c, ledger=ledger)
+    assert ledger.calls[-1][0] == "fail" and ledger.calls[-1][2]["charge_micro"] == ledger.calls[0][2]["max_cost_micro"]
+
+
+def test_a_priced_builder_without_a_ledger_is_not_set_up():
+    c, sdk = claude(reply(GOOD))
+    with pytest.raises(Invalid, match="not set up"):
+        describe.build_from_words("text them", choices=CHOICES, client=c)
+    assert sdk.calls == []
+
+
+def test_the_page_records_sols_spend_in_the_ai_ledger(env, world, tmp_path):
+    import sqlite3
+    from contextlib import closing
+    client, _agency, _actor, c = world
+    sdk = FakeSdk(reply(GOOD))
+    env.app.config["AUTOMATION_BUILDER"] = describe.client_from_env(ENV, sdk=sdk)
+    assert post(env, client, f"/agency/c/{c}/automations", op="describe", words="text them").status_code == 302
+    assert len(workflows_in(env)) == 1 and len(sdk.calls) == 1
+    with closing(sqlite3.connect(tmp_path / "ai.db")) as conn:
+        rows = conn.execute("SELECT purpose, status, input_tokens, output_tokens, cost_micro FROM ai_usage").fetchall()
+    assert rows == [("automation_build", "settled", 900, 200, describe.client_from_env(ENV).pricing.cost_micro(900, 200))]
+
+
+# ---------------------------------------------------------------- review fixes (2026-11-24): no stray tag on any failure
+def test_tags_made_for_a_build_are_removed_on_any_failure(env, world, monkeypatch):
+    _client, agency, actor, c = world
+    crm = env.app.config["CAPTURE"].crm
+
+    def boom(*_a, **_k):
+        raise RuntimeError("the database went away")
+    monkeypatch.setattr(workflows, "add_workflow", boom)
+    built = describe._shape({"name": "Tagger", "trigger": "list", "steps": [{"type": "tag_add", "tag": "Brand new"}]})
+    with pytest.raises(RuntimeError):
+        describe.save_built(crm, actor, agency, c, built, {"forms": [], "stages": [], "tags": []})
+    assert env.svc.list_tags(actor, agency, c) == []

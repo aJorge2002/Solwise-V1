@@ -1609,7 +1609,7 @@ def create_app(
     from gambit.automations import hooks as automation_hooks
     # 2026-11-24 (connect other apps): the root of each automation's signing key, shown on its page (None: not set up)
     app.config.setdefault("AUTOMATION_SIGNING_ROOT", automation_hooks.server_secret(deploy_env))
-    register_automation_pages(app, pages=agency_pages, service=crm_service)
+    register_automation_pages(app, pages=agency_pages, service=crm_service, ledger=ai_ledger, limits=ai_limits)
     results_sealer = Sealer(integrations.key or messaging_config.key) if (integrations.key or messaging_config.key) else None
     register_results_pages(app, pages=agency_pages, service=crm_service,
                            sealer=lambda: results_sealer if state.auth_on else None)

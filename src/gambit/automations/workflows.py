@@ -4,7 +4,9 @@ automation at a time), and the client's review link. Sending and waiting happen 
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
@@ -34,6 +36,20 @@ MAX_STEPS = 20
 DEFAULT_REVIEW = "Thanks for choosing {business}, {first_name}! Would you leave us a quick review? {review_link}"
 GROUPS = ("Any business", "Home services", "Health and beauty", "Restaurants and shops")
 STARTER = {"type": "email", "subject": "A note from {business}", "body": "Hi {first_name}, "}   # a new automation's first step
+# 2026-11-24 review: "Send to another app" sends contact details to an outside service, which the CRM rule does not allow
+# yet (owner decision pending). Off unless this is "on": not offered, refused when saved, and nothing is sent.
+SEND_TO_APP_VAR = "GAMBIT_AUTOMATION_SEND_TO_APP"
+SEND_TO_APP_OFF = "Send to another app is turned off on this server. Remove that step, then save."
+STEPS_CHANGED = "stopped: the steps changed"
+
+
+def send_to_app_on(environ: Mapping[str, str] | None = None) -> bool:
+    return str((os.environ if environ is None else environ).get(SEND_TO_APP_VAR) or "").strip().lower() == "on"
+
+
+def offered_steps(environ: Mapping[str, str] | None = None) -> dict[str, str]:
+    """The step kinds the builder and Sol offer (STEPS, less Send to another app while it is off)."""
+    return {k: v for k, v in STEPS.items() if k != "send_to_app" or send_to_app_on(environ)}
 
 TEMPLATES: dict[str, dict[str, Any]] = {
     # 2026-11-24: every ready-made automation sits in one group on the page (GROUPS)
@@ -164,6 +180,8 @@ def _clean_steps(conn: sqlite3.Connection, client_id: int, steps: Any) -> list[d
                 raise Invalid("Pick one of this client's stages.")
             step["stage_id"] = int(stage[0])
         elif kind == "send_to_app":
+            if not send_to_app_on():
+                raise Invalid(SEND_TO_APP_OFF)
             from gambit.automations.hooks import check_app_url
             step["url"] = check_app_url(str(raw.get("url") or ""))
         out.append(step)
@@ -226,25 +244,38 @@ def from_template(crm: CrmService, actor: Actor, agency_id: int, client_id: int,
                         steps=json.loads(json.dumps(template["steps"])))
 
 
-def update_workflow(crm: CrmService, actor: Actor, agency_id: int, client_id: int, workflow_id: int, **values: Any) -> None:
-    def go(conn: sqlite3.Connection, batch: str, p: Principal) -> None:
+def update_workflow(crm: CrmService, actor: Actor, agency_id: int, client_id: int, workflow_id: int, *,
+                    restructured: bool = False, **values: Any) -> int:
+    """Returns how many waiting contacts were stopped because the steps changed (2026-11-24 review): a run keeps only
+    its step number, so when steps are added, removed, moved (``restructured``, said by the page) or change kind, the
+    automation's active runs stop with the note "stopped: the steps changed". Text edits (messages, subjects, wait
+    amounts, picked tags and stages) keep them running."""
+    def go(conn: sqlite3.Connection, batch: str, p: Principal) -> int:
         _require_manage(p)
         wf = conn.execute("SELECT * FROM workflows WHERE id = ? AND client_id = ?", (workflow_id, client_id)).fetchone()
         if wf is None:
             raise NotFound()
         cols: dict[str, Any] = {}
+        stopped = 0
         if "name" in values:
             if not (values["name"] or "").strip():
                 raise Invalid("Name the automation.")
             cols["name"] = values["name"].strip()[:80]
         if "steps" in values:
-            cols["steps"] = json.dumps(_clean_steps(conn, client_id, values["steps"]))
+            clean = _clean_steps(conn, client_id, values["steps"])
+            cols["steps"] = json.dumps(clean)
+            if restructured or [s["type"] for s in clean] != [s.get("type") for s in json.loads(wf["steps"])]:
+                stopped = conn.execute("UPDATE workflow_runs SET status = 'stopped', note = ?, finished_at = ? WHERE "
+                                       "workflow_id = ? AND status = 'active'",
+                                       (STEPS_CHANGED, crm._now(), workflow_id)).rowcount
         if "trigger" in values:
             if values["trigger"] == "stage":
                 from gambit.automations.pipelines import ensure_pipeline
                 ensure_pipeline(conn, agency_id, client_id, crm._now())
             cols["trigger"] = values["trigger"]
             cols["trigger_ref"] = _check_trigger(conn, client_id, values["trigger"], values.get("trigger_ref"))
+            if values["trigger"] != "webhook":   # 2026-11-24 review: an old address never starts it again
+                conn.execute("DELETE FROM workflow_hooks WHERE workflow_id = ?", (workflow_id,))
         if "active" in values:
             cols["active"] = int(bool(values["active"]))
             if not cols["active"]:
@@ -255,7 +286,8 @@ def update_workflow(crm: CrmService, actor: Actor, agency_id: int, client_id: in
                          (*cols.values(), crm._now(), workflow_id))
         crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor), action="workflow.manage",
                  target_type="workflow", target_id=workflow_id, summary="Changed")
-    crm._run(actor, agency_id, "workflow.manage", client_id=client_id, apply=go)
+        return stopped
+    return int(crm._run(actor, agency_id, "workflow.manage", client_id=client_id, apply=go) or 0)
 
 
 def list_workflows(crm: CrmService, actor: Actor, agency_id: int, client_id: int) -> list[dict[str, Any]]:

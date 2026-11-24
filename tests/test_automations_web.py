@@ -230,3 +230,19 @@ def test_staff_still_only_run_lists(env, world):
         assert post(env, staff, f"/agency/c/{c}/automations/{wf}", **data).status_code == 404
     assert post(env, staff, f"/agency/c/{c}/automations", op="build", name="X", trigger="list").status_code == 404
     assert len(steps_of(env, wf)) == 1
+
+
+def test_moving_a_step_stops_waiting_contacts_and_says_so(env, world):
+    client, agency, actor, c, ann = world
+    crm = env.app.config["CAPTURE"].crm
+    wf = workflows.add_workflow(crm, actor, agency, c, name="Order", trigger="list", steps=[
+        {"type": "wait", "amount": 1, "unit": "days"}, {"type": "text", "body": "A"}, {"type": "text", "body": "B"}])
+    workflows.enroll_list(crm, actor, agency, c, wf, contact_ids=[ann])
+    url = f"/agency/c/{c}/automations/{wf}"
+    post(env, client, url, op="save", do="save", step_1_body="A2")   # a text edit keeps them waiting
+    assert "were stopped" not in text(client.get(url))
+    post(env, client, url, op="save", do="up:2")
+    page = text(client.get(url))
+    assert "1 contact waiting in it was stopped because the steps changed." in page
+    runs = env.svc.store.connect().execute("SELECT status, note FROM workflow_runs").fetchall()
+    assert [tuple(r) for r in runs] == [("stopped", "stopped: the steps changed")]

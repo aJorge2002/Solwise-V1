@@ -25,6 +25,14 @@ def money_cents(cents: int | None) -> str:
     return f"${value:,.0f}" if float(value).is_integer() else f"${value:,.2f}"
 
 
+def stopped_note(count: int) -> str:
+    """The notice's second sentence when a change to the steps stopped contacts waiting in the automation."""
+    if not count:
+        return ""
+    return (" 1 contact waiting in it was stopped because the steps changed." if count == 1 else
+            f" {count} contacts waiting in it were stopped because the steps changed.")
+
+
 def edited_steps(steps: list[dict[str, Any]], form: Any) -> list[dict[str, Any]]:
     """The steps with the builder form's fields put in (``step_<i>_<field>``); a field not sent keeps its value.
     ``update_workflow`` checks the result (2026-11-24)."""
@@ -42,7 +50,9 @@ def edited_steps(steps: list[dict[str, Any]], form: Any) -> list[dict[str, Any]]
     return out
 
 
-def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> None:
+def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any, ledger: Any = None, limits: Any = None) -> None:
+    """``ledger`` (a callable giving the AI ledger) and ``limits`` meter Sol's builds (2026-11-24 review); without them
+    a priced Sol builder is not set up."""
     app.jinja_env.filters["money_cents"] = money_cents
     # 2026-11-24: Sol's builds per agency per day, in memory like the other limits (a restart clears the counts)
     app.config.setdefault("AUTOMATION_SOL_LIMIT", ChatRateLimit(per_hour=describe.DAILY_BUILDS, per_day=describe.DAILY_BUILDS))
@@ -126,7 +136,9 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
                     raise Invalid(describe.limit_message())
                 choices = describe.choices_for(crm, actor, agency_id, client_id)
                 built = describe.build_from_words(f.get("words", ""), choices=choices, client=builder,
-                                                  on_call=lambda: limit.record(key))
+                                                  on_call=lambda: limit.record(key),
+                                                  ledger=ledger() if ledger is not None else None, limits=limits,
+                                                  owner=actor.id)
                 wf = describe.save_built(crm, actor, agency_id, client_id, built, choices)
                 pages.notice("Sol built this. Check it, then turn it on.")
                 return redirect(url_for("agency_automation", client_id=client_id, workflow_id=wf))
@@ -167,30 +179,37 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
                 steps = edited_steps(flow["steps"], f)
                 what, _, at = f.get("do", "save").partition(":")
                 i = int(at) if at.isdigit() else -1
+                moved = False   # 2026-11-24 review: a move or a removal stops the contacts waiting in it
                 if what == "remove" and 0 <= i < len(steps):
                     if len(steps) == 1:
                         raise Invalid("An automation needs at least one step. Add another step before you remove this one.")
                     steps.pop(i)
+                    moved = True
                 elif what == "up" and 0 < i < len(steps):
                     steps[i - 1], steps[i] = steps[i], steps[i - 1]
+                    moved = True
                 elif what == "down" and 0 <= i < len(steps) - 1:
                     steps[i], steps[i + 1] = steps[i + 1], steps[i]
+                    moved = True
                 values: dict[str, Any] = {"steps": steps, **({"name": f["name"]} if f.get("name") else {})}
                 if f.get("trigger"):
                     trig = f["trigger"]
                     values["trigger"] = trig
                     values["trigger_ref"] = (f.get("form_id", type=int) if trig == "form" else
                                              f.get("stage_id", type=int) if trig == "stage" else None) or None
-                workflows.update_workflow(crm, actor, agency_id, client_id, workflow_id, **values)
-                pages.notice({"up": "Moved up.", "down": "Moved down.", "remove": "Step removed."}.get(what, "Saved."))
+                stopped = workflows.update_workflow(crm, actor, agency_id, client_id, workflow_id, restructured=moved,
+                                                    **values)
+                pages.notice({"up": "Moved up.", "down": "Moved down.", "remove": "Step removed."}.get(what, "Saved.")
+                             + stopped_note(stopped))
             elif op == "add_step":
                 kind = f.get("step_type", "")
                 tags = workflows.builder_choices(crm, actor, agency_id, client_id)["tags"]
                 stage = pipelines.board(crm, actor, agency_id, client_id)["stages"][0]["id"] if kind == "move_stage" else None
                 step = workflows.starter_step(kind, tag_id=tags[0]["id"] if tags else None, stage_id=stage,
                                               url=f.get("step_url", "") if kind == "send_to_app" else "")
-                workflows.update_workflow(crm, actor, agency_id, client_id, workflow_id, steps=flow["steps"] + [step])
-                pages.notice("Step added at the end.")
+                stopped = workflows.update_workflow(crm, actor, agency_id, client_id, workflow_id,
+                                                    steps=flow["steps"] + [step], restructured=True)
+                pages.notice("Step added at the end." + stopped_note(stopped))
             elif op == "hook":   # 2026-11-24: a new secret address for another app; shown this once only
                 token = hooks.new_address(crm, actor, agency_id, client_id, workflow_id)
                 base = app.config.get("PUBLIC_URL_FOR_LINKS") or request.host_url.rstrip("/")
@@ -206,6 +225,7 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
             return redirect(url_for("agency_automation", client_id=client_id, workflow_id=workflow_id))
         sends = manage and any(s["type"] == "send_to_app" for s in flow["steps"])
         return pages.client_page("automation.html", client_id, flow=flow, step_labels=workflows.STEPS,
+                                 add_kinds=workflows.offered_steps(),
                                  triggers=workflows.TRIGGERS, tags=crm.list_tags(actor, agency_id, client_id),
                                  can_manage=manage, units=workflows.UNITS, tag_steps=workflows.TAG_STEPS,
                                  choices=workflows.builder_choices(crm, actor, agency_id, client_id) if manage else None,
@@ -234,6 +254,7 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
 
     # ------------------------------------------------------------------ another app starts an automation (public)
     hook_limit = Limits(hooks.PER_MINUTE, 60)
+    hook_ip_limit = Limits(hooks.PER_MINUTE_PER_IP, 60)   # 2026-11-24 review: checked first, so random tokens cost little
 
     @app.post("/hooks/automation/<token>", endpoint="hook_automation")
     def hook_automation(token: str) -> Any:
@@ -242,8 +263,11 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
             response = make_response(jsonify(body), status)
             response.headers["Cache-Control"] = "no-store"
             return response
+        busy = {"ok": False, "error": "Too many requests. Wait a minute, then send again."}
+        if not hook_ip_limit.allow(f"hookip:{request.remote_addr}"):
+            return answer(busy, 429)
         if not hook_limit.allow("hook:" + hooks.token_hash(token)):
-            return answer({"ok": False, "error": "Too many requests. Wait a minute, then send again."}, 429)
+            return answer(busy, 429)
         too_big = {"ok": False, "error": "That is too much to send. Keep it under 20 KB."}
         if (request.content_length or 0) > hooks.MAX_BODY:
             return answer(too_big, 413)

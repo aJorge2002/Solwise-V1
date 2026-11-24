@@ -371,3 +371,60 @@ def test_stop_if_they_booked_since_the_run_started(w):
     assert [r["subject"] for r in sent(w)[before:]] == ["Still want a visit?", "Still want a visit?"]
     notes = {r["contact_id"]: (r["status"], r["note"]) for r in w.rows("SELECT contact_id, status, note FROM workflow_runs")}
     assert notes == {ann: ("stopped", "they booked"), bo: ("done", ""), cy: ("done", "")}
+
+
+# ---------------------------------------------------------------- review fixes (2026-11-24): edited steps never shift runs
+def waiting_flow(w):
+    ann = w.contact(first_name="Ann", email="ann@x.example")
+    wf = workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="Nudge", trigger="list",
+                                steps=[{"type": "email", "subject": "One", "body": "Hi"},
+                                       {"type": "wait", "amount": 1, "unit": "days"}, {"type": "stop_if_replied"},
+                                       {"type": "email", "subject": "Two", "body": "Hi again"}])
+    workflows.enroll_list(w.crm, w.owner, w.a, w.client, wf, contact_ids=[ann])
+    run(w)
+    return wf
+
+
+def test_text_edits_keep_waiting_runs(w):
+    wf = waiting_flow(w)
+    steps = workflows.get_workflow(w.crm, w.owner, w.a, w.client, wf)["steps"]
+    steps[3]["body"], steps[1]["amount"] = "Changed words", 2
+    assert workflows.update_workflow(w.crm, w.owner, w.a, w.client, wf, steps=steps) == 0
+    assert w.rows("SELECT status FROM workflow_runs")[0]["status"] == "active"
+
+
+@pytest.mark.parametrize("change", ["remove", "add", "kind", "moved"])
+def test_a_change_to_the_steps_list_stops_waiting_runs(w, change):
+    wf = waiting_flow(w)
+    steps = workflows.get_workflow(w.crm, w.owner, w.a, w.client, wf)["steps"]
+    moved = False
+    if change == "remove":
+        steps.pop(2)   # without this, a waiting run would skip the stop_if_replied
+    elif change == "add":
+        steps.append({"type": "stop_if_booked"})
+    elif change == "kind":
+        steps[3] = {"type": "text", "body": "Hi Reply STOP to opt out."}
+    else:   # two steps of the same kind swapped: only the page knows it moved them
+        steps = [steps[0], steps[1], steps[2], {"type": "email", "subject": "Three", "body": "x"}]
+        moved = True
+    assert workflows.update_workflow(w.crm, w.owner, w.a, w.client, wf, steps=steps, restructured=moved) == 1
+    run_row = w.rows("SELECT status, note FROM workflow_runs")[0]
+    assert run_row == {"status": "stopped", "note": "stopped: the steps changed"}
+    before = len(sent(w))
+    w.clock.now = "2026-11-29T19:00:00+00:00"
+    run(w)
+    assert len(sent(w)) == before   # nothing resent or skipped into
+
+
+def test_a_reminder_that_cannot_wait_skips_only_its_own_message(w):
+    ann = w.contact(first_name="Ann", email="ann@x.example")
+    tag = w.crm.create_tag(w.owner, w.a, w.client, name="Done")
+    wf = workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="No appointment", trigger="list",
+                                steps=[{"type": "before_appointment", "hours": 24}, {"type": "tag_add", "tag_id": tag},
+                                       {"type": "before_appointment", "hours": 2},
+                                       {"type": "email", "subject": "Soon", "body": "See you"},
+                                       {"type": "email", "subject": "After", "body": "Thanks"}])
+    workflows.enroll_list(w.crm, w.owner, w.a, w.client, wf, contact_ids=[ann])
+    run(w)
+    assert w.rows("SELECT tag_id FROM contact_tags WHERE contact_id = ?", ann) == [{"tag_id": tag}]   # not skipped
+    assert [r["subject"] for r in sent(w)] == ["After"]   # "Soon" was the reminder skipped

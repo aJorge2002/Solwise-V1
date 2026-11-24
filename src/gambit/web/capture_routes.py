@@ -37,8 +37,8 @@ MIN_SECONDS, MAX_SECONDS = 2, 2 * 60 * 60
 class Limits:
     """At most ``per`` posts per ``window`` seconds per key (visitor address plus page). Memory only, one process."""
 
-    def __init__(self, per: int, window: int, clock: Callable[[], float] = time.monotonic) -> None:
-        self.per, self.window, self.clock = per, window, clock
+    def __init__(self, per: int, window: int, clock: Callable[[], float] = time.monotonic, *, max_keys: int = 5000) -> None:
+        self.per, self.window, self.clock, self.max_keys = per, window, clock, max_keys
         self._seen: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
@@ -51,8 +51,12 @@ class Limits:
             if len(times) >= self.per:
                 return False
             times.append(now)
-            if len(self._seen) > 5000:   # forget idle visitors
-                self._seen = {k: v for k, v in self._seen.items() if v}
+            if len(self._seen) > self.max_keys:   # 2026-11-24 review: forget keys idle longer than the window
+                self._seen = {k: v for k, v in self._seen.items() if v and now - v[-1] <= self.window}
+                if len(self._seen) > self.max_keys:   # still too many busy keys: keep the most recent half
+                    newest = sorted(self._seen.items(), key=lambda kv: kv[1][-1], reverse=True)[:self.max_keys // 2]
+                    self._seen = dict(newest)
+                    self._seen.setdefault(key, times)
             return True
 
 

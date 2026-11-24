@@ -41,8 +41,8 @@
     <div><button class="btn btn-small" type="submit" name="do" value="save">Save</button></div>
   </form>
   <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="add_step">
-    <label>Add a step <select name="step_type">{% for key, label in step_labels.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
-    <label>Address, for Send to another app <input type="url" name="step_url" maxlength="500" placeholder="https://"></label>
+    <label>Add a step <select name="step_type">{% for key, label in add_kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+    {% if 'send_to_app' in add_kinds %}<label>Address, for Send to another app <input type="url" name="step_url" maxlength="500" placeholder="https://"></label>{% endif %}
     <button class="btn btn-secondary btn-small" type="submit">Add</button></form>
   <p class="ag-muted">Save your changes first: adding a step keeps only what is saved.</p>
   {% if sends %}

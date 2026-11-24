@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from gambit.automations import workflows
@@ -19,6 +19,9 @@ from gambit.crm.service import CrmService, Principal
 
 PREFIX = "Email: "
 PLACEHOLDERS = ("{first_name}", "{business}", "{booking_link}", "{review_link}")
+REPEAT_MINUTES = 10
+REPEATED = (f"You already sent this email to that tag in the last {REPEAT_MINUTES} minutes. It is going out now, so it "
+            "was not sent again.")
 
 # Can get email: an email address, the latest email consent is not "opted out", and the address is not undeliverable.
 # The same reads as ``MessagingService.send_problem`` for email, without the client's readiness (domain, postal address),
@@ -56,10 +59,44 @@ def send(crm: CrmService, actor: Actor, agency_id: int, client_id: int, *, subje
         raise Invalid("Pick a tag.")
     if not found["can_email"]:
         raise Invalid("No one with that tag can get email.")
+    if _sent_lately(crm, actor, agency_id, client_id, subject, body, int(tag_id or 0)):
+        raise Invalid(REPEATED)
     wf = workflows.add_workflow(crm, actor, agency_id, client_id, name=PREFIX + subject, trigger="list",
                                 steps=[{"type": "email", "subject": subject, "body": body}], active=True)
     entered = workflows.enroll_list(crm, actor, agency_id, client_id, wf, tag_id=tag_id)
     return {"workflow_id": wf, "entered": int(entered), "can_email": int(found["can_email"])}
+
+
+def _moment(stamp: str) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat((stamp or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment.replace(tzinfo=None) - (moment.utcoffset() or timedelta(0))
+
+
+def _sent_lately(crm: CrmService, actor: Actor, agency_id: int, client_id: int, subject: str, body: str,
+                 tag_id: int) -> bool:
+    """2026-11-24 review (a double click sends twice): a send of the same subject and message in the last 10 minutes
+    that reached anyone who has this tag now. No column records a send's tag, so its runs' contacts stand in for it."""
+    def go(conn: sqlite3.Connection, p: Principal) -> bool:
+        now = _moment(crm._now())
+        rows = conn.execute("SELECT id, steps, created_at FROM workflows WHERE client_id = ? AND trigger = 'list' AND "
+                            "substr(name, 1, ?) = ? ORDER BY id DESC LIMIT 50", (client_id, len(PREFIX), PREFIX)).fetchall()
+        for row in rows:
+            made = _moment(row["created_at"])
+            if now is None or made is None or now - made > timedelta(minutes=REPEAT_MINUTES):
+                continue
+            steps = json.loads(row["steps"])
+            if len(steps) != 1 or steps[0].get("type") != "email":
+                continue
+            if (steps[0].get("subject"), steps[0].get("body")) != (subject[:200], body[:20000]):
+                continue
+            if conn.execute("SELECT 1 FROM workflow_runs r JOIN contact_tags t ON t.contact_id = r.contact_id WHERE "
+                            "r.workflow_id = ? AND t.tag_id = ? LIMIT 1", (row["id"], tag_id)).fetchone():
+                return True
+        return False
+    return bool(crm._read(actor, agency_id, go, client_id=client_id))
 
 
 def _date(stamp: str) -> str:

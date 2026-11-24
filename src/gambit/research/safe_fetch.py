@@ -95,7 +95,21 @@ def is_public_ip(value: str) -> bool:
         return False
     if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
         address = address.ipv4_mapped
+    if isinstance(address, ipaddress.IPv6Address):
+        # 2026-11-24 review: NAT64 hides an IPv4 address in the last 32 bits of 64:ff9b::/96 (judged by that address);
+        # the local use NAT64 range 64:ff9b:1::/48 is refused outright, and 6to4 (2002::/16) is judged by the
+        # IPv4 address inside it.
+        if address in _NAT64_LOCAL:
+            return False
+        if address in _NAT64:
+            address = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+        elif address.sixtofour is not None:
+            address = address.sixtofour
     return address.is_global and not address.is_multicast
+
+
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+_NAT64_LOCAL = ipaddress.ip_network("64:ff9b:1::/48")
 
 
 def check_url(url: str) -> SplitResult:

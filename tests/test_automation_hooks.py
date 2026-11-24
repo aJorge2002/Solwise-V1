@@ -21,8 +21,15 @@ from gambit.crm import store as store_mod
 from gambit.crm.errors import Forbidden, Invalid, NotFound
 from gambit.crm.store import TABLES, CrmStore
 
-SECRET = {"GAMBIT_WEBHOOK_SIGNING_SECRET": "test-signing-secret"}
+SECRET = {"GAMBIT_WEBHOOK_SIGNING_SECRET": "test-signing-secret", "GAMBIT_AUTOMATION_SEND_TO_APP": "on"}
 PUBLIC = ["93.184.216.34"]
+
+
+@pytest.fixture(autouse=True)
+def send_to_app_on(monkeypatch):
+    """2026-11-24 review fix: "Send to another app" is off unless GAMBIT_AUTOMATION_SEND_TO_APP=on (owner decision
+    pending); these tests turn it on, the gate's own tests turn it off."""
+    monkeypatch.setenv("GAMBIT_AUTOMATION_SEND_TO_APP", "on")
 
 
 # ---------------------------------------------------------------- crm.db v8
@@ -58,6 +65,8 @@ def test_v7_file_moves_to_v8_and_keeps_its_rows(tmp_path):
     "https://user:pass@hooks.example.com/x", "https://user@hooks.example.com/x", "ftp://hooks.example.com/x",
     "https://", "", "https://hooks.example.com/" + "x" * 500, "https://hooks.example.com/a b",
     "https://foo.localhost/x", "https://hooks.example.com:99999/x",
+    "https://hooks.example.com:8443/x", "https://hooks.example.com:80/x", "https://[64:ff9b::a00:1]/x",
+    "https://[64:ff9b:1::1]/x",
 ])
 def test_app_addresses_that_are_refused(url):
     with pytest.raises(Invalid):
@@ -66,6 +75,7 @@ def test_app_addresses_that_are_refused(url):
 
 def test_app_address_that_is_fine():
     assert hooks.check_app_url("  https://hooks.example.com/webhook/abc?x=1  ") == "https://hooks.example.com/webhook/abc?x=1"
+    assert hooks.check_app_url("https://hooks.example.com:443/x") == "https://hooks.example.com:443/x"
 
 
 @pytest.fixture
@@ -210,7 +220,8 @@ def test_three_tries_with_waits_then_failed(w):
 
 
 @pytest.mark.parametrize("answers", [["10.0.0.5"], ["127.0.0.1"], ["169.254.169.254"], ["93.184.216.34", "192.168.0.9"],
-                                     ["::1"], ["::ffff:10.0.0.1"], ["0.0.0.0"], []])
+                                     ["::1"], ["::ffff:10.0.0.1"], ["0.0.0.0"], [], ["64:ff9b::7f00:1"],
+                                     ["64:ff9b:1::5"], ["2002:a00:1::1"]])
 def test_a_host_resolving_to_a_private_address_is_refused(w, answers):
     queued(w)
     opener = FakeOpener()
@@ -230,7 +241,8 @@ def test_a_redirect_is_never_followed(w):
 def test_no_signing_secret_or_demo_mode_sends_nothing(w):
     queued(w)
     opener = FakeOpener()
-    hooks.deliver_due(w.crm, opener=opener, now=w.clock(), resolver=resolver(PUBLIC), environ={})
+    hooks.deliver_due(w.crm, opener=opener, now=w.clock(), resolver=resolver(PUBLIC),
+                      environ={"GAMBIT_AUTOMATION_SEND_TO_APP": "on"})
     assert opener.calls == [] and deliveries(w)[0]["status"] == "failed"
     queued_again = w.contact(first_name="Bo", email="bo@x.example")
     wf = w.rows("SELECT id FROM workflows")[0]["id"]
@@ -478,3 +490,253 @@ def test_builder_adds_and_edits_a_send_to_app_step(env, world):
     assert workflows.get_workflow(crm, actor, agency, c, wf)["steps"][1]["url"] == "https://hooks.example.com/a"
     post(env, client, url, op="save", do="save", step_1_url="https://hooks.example.com/b")
     assert workflows.get_workflow(crm, actor, agency, c, wf)["steps"][1]["url"] == "https://hooks.example.com/b"
+
+
+# ---------------------------------------------------------------- review fixes (2026-11-24): the worker never stalls
+class FakeClock:
+    """A monotonic clock the fake opener moves forward."""
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_a_tick_stops_sending_when_its_time_budget_is_spent(w):
+    wf = app_flow(w)
+    for name in ("Ann", "Bo", "Cy"):
+        contact = w.contact(first_name=name, email=f"{name.lower()}@x.example")
+        workflows.enroll_list(w.crm, w.owner, w.a, w.client, wf, contact_ids=[contact])
+    engine.run_due(w.msg)
+    clock, seen = FakeClock(), []
+
+    def slow(url, ip, body, headers, timeout):
+        seen.append(timeout)
+        clock.t += 8   # each post takes 8 seconds
+        return 200
+    assert hooks.deliver_due(w.crm, opener=slow, now=w.clock(), resolver=resolver(PUBLIC), environ=SECRET,
+                             clock=clock, budget=15) == 2
+    assert seen == [10, 7]   # the second post gets only what is left of the 15 seconds
+    assert [r["status"] for r in deliveries(w)] == ["sent", "sent", "queued"]
+    assert deliveries(w)[2]["tries"] == 0
+
+
+def test_an_app_that_never_answers_cannot_hold_the_worker(w, monkeypatch):
+    import threading
+    import time
+    queued(w)
+    monkeypatch.setattr(hooks, "TIMEOUT", 0.2)
+    release = threading.Event()
+
+    def hangs(url, ip, body, headers, timeout):
+        release.wait(5)
+        return 200
+    started = time.monotonic()
+    try:
+        hooks.deliver_due(w.crm, opener=hangs, now=w.clock(), resolver=resolver(PUBLIC), environ=SECRET)
+    finally:
+        release.set()
+    assert time.monotonic() - started < 2
+    row = deliveries(w)[0]
+    assert (row["status"], row["tries"]) == ("queued", 1) and "in time" in row["last_error"]
+
+
+def test_a_lookup_that_never_answers_cannot_hold_the_worker(w, monkeypatch):
+    import threading
+    import time
+    queued(w)
+    monkeypatch.setattr(hooks, "RESOLVE_TIMEOUT", 0.2)
+    release = threading.Event()
+
+    def stuck(host, port):
+        release.wait(5)
+        return PUBLIC
+    opener = FakeOpener()
+    started = time.monotonic()
+    try:
+        hooks.deliver_due(w.crm, opener=opener, now=w.clock(), resolver=stuck, environ=SECRET)
+    finally:
+        release.set()
+    assert time.monotonic() - started < 2 and opener.calls == []
+    row = deliveries(w)[0]
+    assert (row["status"], row["tries"]) == ("queued", 1) and "looked up" in row["last_error"]
+
+
+def test_a_row_is_claimed_before_sending_so_a_second_worker_skips_it(w):
+    queued(w)
+    inner = FakeOpener(200)
+    outer_calls = []
+
+    def outer(url, ip, body, headers, timeout):   # a second worker runs while the first is still posting
+        outer_calls.append(url)
+        assert hooks.deliver_due(w.crm, opener=inner, now=w.clock(), resolver=resolver(PUBLIC), environ=SECRET) == 0
+        return 200
+    assert hooks.deliver_due(w.crm, opener=outer, now=w.clock(), resolver=resolver(PUBLIC), environ=SECRET) == 1
+    assert len(outer_calls) == 1 and inner.calls == [] and deliveries(w)[0]["status"] == "sent"
+
+
+def test_a_claim_left_by_a_worker_that_died_frees_after_a_few_minutes(w):
+    queued(w)
+
+    def dies(url, ip, body, headers, timeout):
+        raise SystemExit("the worker process ended mid send")
+    with pytest.raises(SystemExit):
+        hooks.deliver_due(w.crm, opener=dies, now="2026-11-27T18:00:00", resolver=resolver(PUBLIC), environ=SECRET)
+    opener = FakeOpener(200)
+    assert hooks.deliver_due(w.crm, opener=opener, now="2026-11-27T18:04:00", resolver=resolver(PUBLIC),
+                             environ=SECRET) == 0
+    assert hooks.deliver_due(w.crm, opener=opener, now="2026-11-27T18:05:00", resolver=resolver(PUBLIC),
+                             environ=SECRET) == 1
+    assert deliveries(w)[0]["status"] == "sent" and len(opener.calls) == 1
+
+
+class _Sock:
+    def __init__(self):
+        import threading
+        self.closed = threading.Event()
+
+    def shutdown(self, _how):
+        self.closed.set()
+
+    def close(self):
+        self.closed.set()
+
+
+class _Reply:
+    status = 200
+
+    def __init__(self, chunk=b"x" * 1024):
+        self.chunk, self.read_bytes = chunk, 0
+
+    def read(self, n):
+        self.read_bytes += min(n, len(self.chunk))
+        return self.chunk[:n]
+
+
+class _Conn:
+    """Stands in for the pinned HTTPS connection: no socket is opened."""
+    made = []
+
+    def __init__(self, host, port, ip, timeout, *, hang=False, reply=None):
+        self.args, self.hang, self.reply = (host, port, ip, timeout), hang, reply or _Reply()
+        self.sock = _Sock()
+        _Conn.made.append(self)
+
+    def request(self, method, target, body, headers):
+        self.sent = (method, target, body, headers)
+
+    def getresponse(self):
+        if self.hang:   # a slow drip server: nothing until the socket is cut
+            self.sock.closed.wait(5)
+            raise OSError("connection cut")
+        return self.reply
+
+    def close(self):
+        self.sock.closed.set()
+
+
+def test_https_opener_has_a_hard_deadline_and_reads_a_small_capped_reply(monkeypatch):
+    import time
+    no_network(monkeypatch)
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        hooks.https_opener("https://hooks.example.com/in?x=1", PUBLIC[0], b"{}", {}, 0.2,
+                           connection_factory=lambda *a: _Conn(*a, hang=True))
+    assert time.monotonic() - started < 2
+    reply = _Reply()
+    got = hooks.https_opener("https://hooks.example.com/in?x=1", PUBLIC[0], b"{}", {"A": "b"}, 5,
+                             connection_factory=lambda *a: _Conn(*a, reply=reply))
+    conn = _Conn.made[-1]
+    assert got == 200 and conn.args == ("hooks.example.com", 443, PUBLIC[0], 5)
+    assert conn.sent == ("POST", "/in?x=1", b"{}", {"A": "b"})
+    assert 0 < reply.read_bytes <= hooks.MAX_REPLY
+
+
+# ---------------------------------------------------------------- "Send to another app" is off unless switched on
+def test_send_to_app_off_is_not_offered_and_is_refused(w, monkeypatch):
+    monkeypatch.delenv("GAMBIT_AUTOMATION_SEND_TO_APP")
+    assert "send_to_app" not in workflows.offered_steps() and "send_to_app" in workflows.STEPS
+    with pytest.raises(Invalid) as refused:
+        app_flow(w)
+    assert "turned off" in str(refused.value)
+    step = describe.schema()["properties"]["steps"]["items"]
+    assert "send_to_app" not in step["properties"]["type"]["enum"] and "url" not in step["properties"]
+    assert "send_to_app" not in describe.system_prompt()
+    assert "webhook" in describe.schema()["properties"]["trigger"]["enum"]   # bringing data in stays available
+    hook_flow(w)
+    monkeypatch.setenv("GAMBIT_AUTOMATION_SEND_TO_APP", "on")
+    assert "send_to_app" in workflows.offered_steps()
+
+
+def test_send_to_app_off_sends_nothing_and_rows_wait_with_a_note(w, monkeypatch):
+    queued(w)
+    monkeypatch.delenv("GAMBIT_AUTOMATION_SEND_TO_APP")
+    opener = FakeOpener()
+    off = {"GAMBIT_WEBHOOK_SIGNING_SECRET": "s"}
+    assert hooks.deliver_due(w.crm, opener=opener, now=w.clock(), resolver=resolver(PUBLIC), environ=off) == 0
+    row = deliveries(w)[0]
+    assert opener.calls == [] and (row["status"], row["tries"]) == ("queued", 0) and "turned off" in row["last_error"]
+    assert hooks.deliver_due(w.crm, opener=opener, now=w.clock(), resolver=resolver(PUBLIC), environ=SECRET) == 1
+    assert deliveries(w)[0]["status"] == "sent"
+
+
+def test_builder_does_not_offer_send_to_app_when_off(env, world, monkeypatch):
+    monkeypatch.delenv("GAMBIT_AUTOMATION_SEND_TO_APP")
+    client, agency, actor, c = world
+    crm = env.app.config["CAPTURE"].crm
+    wf = workflows.add_workflow(crm, actor, agency, c, name="Out", trigger="list", active=False,
+                                steps=[{"type": "text", "body": "A"}])
+    url = f"/agency/c/{c}/automations/{wf}"
+    page = text(client.get(url))
+    assert 'value="send_to_app"' not in page and "Address, for Send to another app" not in page
+    assert "Another app sends it" in page   # the webhook trigger is still offered
+    post(env, client, url, op="add_step", step_type="send_to_app", step_url="https://hooks.example.com/a")
+    assert "turned off" in text(client.get(url))
+    assert len(workflows.get_workflow(crm, actor, agency, c, wf)["steps"]) == 1
+
+
+# ---------------------------------------------------------------- the public address: per address limit, bounded memory
+def test_public_address_is_limited_per_address_before_the_token_lookup(env, world):
+    app = env.app.test_client()
+    codes = [app.post(f"/hooks/automation/random-{i}", json={"email": "a@x.example"}).status_code for i in range(121)]
+    assert codes[:120] == [404] * 120 and codes[120] == 429
+
+
+def test_limits_forget_stale_keys():
+    from gambit.web.capture_routes import Limits
+    clock = FakeClock()
+    limits = Limits(2, 60, clock=clock, max_keys=10)
+    for i in range(10):
+        assert limits.allow(f"k{i}")
+    clock.t = 61
+    assert limits.allow("fresh")
+    assert set(limits._seen) == {"fresh"}   # every key older than the window is gone
+    for i in range(50):   # even fresh keys never grow without bound
+        limits.allow(f"n{i}")
+    assert len(limits._seen) <= 20
+    assert limits.allow("again") and limits.allow("again") and not limits.allow("again")   # the limit still holds
+
+
+# ---------------------------------------------------------------- an old address never revives
+def test_changing_the_trigger_away_from_webhook_deletes_the_address(w):
+    wf = hook_flow(w)
+    token = hooks.new_address(w.crm, w.owner, w.a, w.client, wf)
+    workflows.update_workflow(w.crm, w.owner, w.a, w.client, wf, name="Renamed")   # other changes keep it
+    assert len(w.rows("SELECT * FROM workflow_hooks")) == 1
+    workflows.update_workflow(w.crm, w.owner, w.a, w.client, wf, trigger="webhook")   # still webhook: kept
+    assert len(w.rows("SELECT * FROM workflow_hooks")) == 1
+    workflows.update_workflow(w.crm, w.owner, w.a, w.client, wf, trigger="list")
+    assert w.rows("SELECT * FROM workflow_hooks") == []
+    workflows.update_workflow(w.crm, w.owner, w.a, w.client, wf, trigger="webhook")
+    with pytest.raises(NotFound):
+        hooks.receive(w.crm, token, {"email": "a@x.example"})
+
+
+# ---------------------------------------------------------------- the address shown uses the public address when set
+def test_new_address_uses_the_public_address_when_set(env, world):
+    client, _agency, _actor, c = world
+    wf = web_hook_flow(env, world)
+    env.app.config["PUBLIC_URL_FOR_LINKS"] = "https://solwise.example"
+    post(env, client, f"/agency/c/{c}/automations/{wf}", op="hook")
+    shown = text(client.get(f"/agency/c/{c}/automations/{wf}"))
+    assert re.search(r"https://solwise\.example/hooks/automation/[A-Za-z0-9_\-]+", shown)

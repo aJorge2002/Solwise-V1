@@ -163,3 +163,21 @@ def test_staff_get_404_and_posts_need_csrf(env, site):
     assert post(env, staff, f"/agency/c/{c}/email-list", subject="Hi", body="Hi", tag_id=str(tag)).status_code == 404
     assert f"/agency/c/{c}/email-list" not in text(staff.get(f"/agency/c/{c}/pipeline"))
     assert env.svc.store.connect().execute("SELECT COUNT(*) FROM workflows").fetchone()[0] == 0
+
+
+# ---------------------------------------------------------------- review fix (2026-11-24): no double send
+def test_the_same_email_to_the_same_tag_within_10_minutes_is_refused(w):
+    tag, _ann, _bob = people(w)
+    other = w.crm.create_tag(w.owner, w.a, w.client, name="Neighbours")
+    tagged(w, other, first_name="Fay", email="fay@x.example")
+    campaigns.send(w.crm, w.owner, w.a, w.client, subject="Spring sale", body="Hi {first_name}", tag_id=tag)
+    w.clock.now = "2026-11-27T18:09:00+00:00"
+    with pytest.raises(Invalid) as refused:
+        campaigns.send(w.crm, w.owner, w.a, w.client, subject=" Spring sale ", body="Hi {first_name}", tag_id=tag)
+    assert "already sent" in str(refused.value) and "10 minutes" in str(refused.value)
+    assert len(w.rows("SELECT id FROM workflows")) == 1
+    campaigns.send(w.crm, w.owner, w.a, w.client, subject="Spring sale", body="Hi {first_name}!", tag_id=tag)   # changed
+    campaigns.send(w.crm, w.owner, w.a, w.client, subject="Spring sale", body="Hi {first_name}", tag_id=other)   # other tag
+    w.clock.now = "2026-11-27T18:11:00+00:00"
+    campaigns.send(w.crm, w.owner, w.a, w.client, subject="Spring sale", body="Hi {first_name}", tag_id=tag)   # later
+    assert len(w.rows("SELECT id FROM workflows")) == 4

@@ -10,7 +10,13 @@ messaging worker calls ``deliver_due``, which looks the host up, refuses private
 to the address it checked, POSTs the JSON signed with ``X-Solwise-Signature: sha256=<hmac>`` (a key per automation,
 derived from the server secret), never follows a redirect, and tries 3 times (then 1 minute, then 10 minutes later).
 The opener and the resolver are injected, so tests never touch the network. Neither the token nor a reply's text is
-ever logged."""
+ever logged.
+
+2026-11-24 review fixes: this runs on the messaging worker, so nothing here may hold it. The lookup and each post have a
+hard deadline (each runs in its own thread, joined with a timeout; ``https_opener`` also cuts its socket when time is
+up and reads at most a small reply), a tick sends for at most ``TICK_BUDGET`` seconds, and each row is claimed before
+it is sent (its ``next_at`` moves ``CLAIM_SECONDS`` ahead, so a second worker never posts it; a claim left by a worker
+that died frees itself then). Off unless ``GAMBIT_AUTOMATION_SEND_TO_APP=on``: rows then wait, queued, with a note."""
 
 from __future__ import annotations
 
@@ -20,7 +26,10 @@ import ipaddress
 import json
 import os
 import secrets
+import socket
 import sqlite3
+import threading
+import time
 from collections.abc import Callable, Mapping
 from datetime import timedelta
 from typing import Any
@@ -41,12 +50,18 @@ USER_AGENT = "Solwise/1.0 (automations)"
 MAX_URL = 500
 MAX_BODY = 20 * 1024
 PER_MINUTE = 60
-TIMEOUT = 10
+PER_MINUTE_PER_IP = 120   # 2026-11-24 review: every address together, per sender, checked before the token lookup
+TIMEOUT = 10          # seconds for one post, start to end (a hard deadline, not per socket read)
+RESOLVE_TIMEOUT = 5   # seconds for the host lookup
+TICK_BUDGET = 15      # seconds one worker tick spends sending; the rest wait for the next tick
+CLAIM_SECONDS = 300   # a row being sent is held this long; one left by a worker that died is then due again
+MAX_REPLY = 4096      # bytes of the reply read (and dropped)
 TRIES = 3
 WAITS = (60, 600)   # after the first and the second failed try
 BATCH = 20
 BAD_URL = ("The other app's address starts with https:// and is a public web address, 500 characters at most, "
-           "with no login in it and no local or private address.")
+           "with no login in it, no port other than 443, and no local or private address.")
+OFF_NOTE = "held: Send to another app is turned off on this server"
 Opener = Callable[[str, str, bytes, Mapping[str, str], float], int]
 Resolver = Callable[[str, int], list[str]]
 
@@ -63,12 +78,12 @@ def check_app_url(url: str) -> str:
         raise Invalid(BAD_URL)
     try:
         parts = urlsplit(url)
-        _port = parts.port
+        port = parts.port
         host = (parts.hostname or "").rstrip(".").lower()
         host.encode("idna")
     except (ValueError, UnicodeError):
         raise Invalid(BAD_URL) from None
-    if parts.scheme != "https" or not host or "@" in parts.netloc:
+    if parts.scheme != "https" or not host or "@" in parts.netloc or port not in (None, 443):
         raise Invalid(BAD_URL)
     if host == "localhost" or host.endswith(".localhost"):
         raise Invalid(BAD_URL)
@@ -194,20 +209,71 @@ def queue_delivery(conn: sqlite3.Connection, run: sqlite3.Row, step: Mapping[str
                              json.dumps(payload), now, now)).lastrowid)
 
 
-def https_opener(url: str, ip: str, body: bytes, headers: Mapping[str, str], timeout: float) -> int:
+def https_opener(url: str, ip: str, body: bytes, headers: Mapping[str, str], timeout: float, *,
+                 connection_factory: Callable[..., Any] | None = None) -> int:
     """One POST to ``ip`` (already checked), TLS checked against the real host name; never follows a redirect.
-    Returns the status; the reply's text is read (a little) and dropped."""
-    from gambit.research.safe_fetch import _PinnedHTTPSConnection
+    Returns the status; at most ``MAX_REPLY`` bytes of the reply are read and dropped. ``timeout`` is a hard deadline for
+    the whole post: when it passes the socket is cut, so a server that drips its answer cannot hold the worker."""
+    if connection_factory is None:
+        from gambit.research.safe_fetch import _PinnedHTTPSConnection as connection_factory
     parts = urlsplit(url)
     target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
-    connection = _PinnedHTTPSConnection(parts.hostname or "", parts.port or 443, ip, timeout)
+    deadline = time.monotonic() + timeout
+    connection = connection_factory(parts.hostname or "", parts.port or 443, ip, timeout)
+    expired = threading.Event()
+
+    def cut() -> None:
+        expired.set()
+        sock = getattr(connection, "sock", None)
+        if sock is None:
+            return
+        try:   # the plain socket's shutdown wakes a read blocked in the other thread (the TLS state is left alone)
+            if isinstance(sock, socket.socket):
+                socket.socket.shutdown(sock, socket.SHUT_RDWR)
+            else:
+                sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+    timer = threading.Timer(max(0.0, timeout), cut)
+    timer.daemon = True
+    timer.start()
     try:
         connection.request("POST", target, body=body, headers=dict(headers))
         reply = connection.getresponse()
-        reply.read(65536)
+        left = MAX_REPLY
+        while left > 0 and time.monotonic() < deadline:
+            chunk = reply.read(min(1024, left))
+            if not chunk:
+                break
+            left -= len(chunk)
         return int(reply.status)
+    except Exception:
+        if expired.is_set():
+            raise TimeoutError("the app did not answer in time") from None
+        raise
     finally:
+        timer.cancel()
         connection.close()
+
+
+def _in_thread(fn: Callable[[], Any], timeout: float, name: str) -> Any:
+    """``fn()`` with a hard deadline: it runs in a daemon thread; past ``timeout`` it is left to end on its own and
+    TimeoutError is raised here, so the worker goes on."""
+    box: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            box["value"] = fn()
+        except BaseException as error:   # noqa: BLE001 - handed back to the caller below
+            box["error"] = error
+    thread = threading.Thread(target=run, name=name, daemon=True)
+    thread.start()
+    thread.join(max(0.0, timeout))
+    if thread.is_alive():
+        raise TimeoutError(name)
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
 
 
 def _stamp(moment: Any) -> str:
@@ -215,19 +281,38 @@ def _stamp(moment: Any) -> str:
 
 
 def deliver_due(crm: CrmService, *, opener: Opener | None, now: Any, resolver: Resolver | None = None,
-                environ: Mapping[str, str] | None = None, limit: int = BATCH) -> int:
+                environ: Mapping[str, str] | None = None, limit: int = BATCH, clock: Callable[[], float] = time.monotonic,
+                budget: float = TICK_BUDGET) -> int:
     """Send the due rows; returns how many were tried. ``opener`` None (demo messaging) sends nothing: the rows fail
-    with a note. A suspended agency's rows wait."""
+    with a note. A suspended agency's rows wait. With Send to another app turned off nothing is sent: the rows wait,
+    queued, with a note. Stops after ``budget`` seconds of ``clock``; each row is claimed before it is sent."""
+    env = os.environ if environ is None else environ
     at = _naive(now if isinstance(now, str) else now.isoformat())
     stamp = _stamp(at)
+    started = clock()
+    if not workflows.send_to_app_on(env):
+        with crm.transaction() as conn:
+            conn.execute("UPDATE webhook_deliveries SET last_error = ? WHERE status = 'queued' AND next_at <= ? AND "
+                         "last_error != ?", (OFF_NOTE, stamp, OFF_NOTE))
+        return 0
     with crm._reading() as conn:
         rows = conn.execute("SELECT * FROM webhook_deliveries WHERE status = 'queued' AND next_at <= ? ORDER BY next_at, id",
                             (stamp,)).fetchall()
     active: dict[int, bool] = {}
     due = [r for r in rows if active.setdefault(r["agency_id"], crm.agency_active(r["agency_id"]))][:limit]
-    root = server_secret(os.environ if environ is None else environ)
+    root = server_secret(env)
+    tried = 0
     for row in due:
-        outcome, error = _attempt(row, opener, resolver or system_resolver, root, stamp)
+        left = budget - (clock() - started)
+        if left <= 0:
+            break   # the rest go out on the next tick
+        claim = _stamp(at + timedelta(seconds=CLAIM_SECONDS))
+        with crm.transaction() as conn:   # claimed: another worker skips it while it is being sent
+            if conn.execute("UPDATE webhook_deliveries SET next_at = ? WHERE id = ? AND status = 'queued' AND next_at = ?",
+                            (claim, row["id"], row["next_at"])).rowcount != 1:
+                continue
+        tried += 1
+        outcome, error = _attempt(row, opener, resolver or system_resolver, root, stamp, min(TIMEOUT, left))
         tries = row["tries"] + (0 if outcome == "skipped" else 1)
         if outcome == "sent":
             values = ("sent", tries, row["next_at"], "", stamp)
@@ -237,13 +322,14 @@ def deliver_due(crm: CrmService, *, opener: Opener | None, now: Any, resolver: R
             values = ("failed", tries, row["next_at"], error[:120], "")
         with crm.transaction() as conn:
             conn.execute("UPDATE webhook_deliveries SET status = ?, tries = ?, next_at = ?, last_error = ?, sent_at = ? "
-                         "WHERE id = ? AND status = 'queued'", (*values, row["id"]))
-    return len(due)
+                         "WHERE id = ? AND status = 'queued' AND next_at = ?", (*values, row["id"], claim))
+    return tried
 
 
 def _attempt(row: sqlite3.Row, opener: Opener | None, resolver: Resolver, root: bytes | None,
-             stamp: str) -> tuple[str, str]:
-    """("sent" | "retry" | "failed" | "skipped", short error in Solwise's own words)."""
+             stamp: str, timeout: float = TIMEOUT) -> tuple[str, str]:
+    """("sent" | "retry" | "failed" | "skipped", short error in Solwise's own words). The lookup and the post each have
+    a hard deadline, so a dead or slow app or name server cannot hold the worker."""
     if opener is None:
         return "skipped", "not sent: messaging is in demo mode, so nothing leaves this server"
     key = key_from_root(root, row["workflow_id"])
@@ -255,8 +341,10 @@ def _attempt(row: sqlite3.Row, opener: Opener | None, resolver: Resolver, root: 
         return "failed", "refused: the address is not allowed"
     parts = urlsplit(url)
     try:
-        addresses = [str(a) for a in resolver(parts.hostname or "", parts.port or 443)]
-    except (OSError, UnicodeError, ValueError):
+        found = _in_thread(lambda: resolver(parts.hostname or "", parts.port or 443), min(RESOLVE_TIMEOUT, timeout),
+                           "app-delivery-lookup")
+        addresses = [str(a) for a in found]
+    except (OSError, UnicodeError, ValueError, TypeError):   # TimeoutError is an OSError
         return "retry", "the address could not be looked up"
     if not addresses:
         return "failed", "refused: no public address was found for that host"
@@ -266,8 +354,9 @@ def _attempt(row: sqlite3.Row, opener: Opener | None, resolver: Resolver, root: 
     payload.update({"delivery_id": row["id"], "sent_at": stamp + "Z"})
     body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()
     headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT, SIGNATURE_HEADER: sign(body, key)}
-    try:
-        status = int(opener(url, addresses[0], body, headers, TIMEOUT))
+    try:   # the opener gets ``timeout`` and a little more to give up on its own; past that the worker moves on
+        status = int(_in_thread(lambda: opener(url, addresses[0], body, headers, timeout), timeout + 0.5,
+                                "app-delivery-post"))
     except TimeoutError:
         return "retry", "the app did not answer in time"
     except Exception:   # noqa: BLE001 - connection, TLS or protocol trouble; its text is never kept (it can echo the URL)
