@@ -34,7 +34,7 @@ def test_new_file_is_v11_with_the_earn_tables(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 12
         signup_cols = {r[1] for r in conn.execute("PRAGMA table_info(plan_signups)")}
         plan_cols = {r[1] for r in conn.execute("PRAGMA table_info(agency_plans)")}
     assert V11 <= names and V11 <= set(TABLES)
@@ -47,7 +47,8 @@ def test_v10_file_moves_to_v11_keeps_rows_and_gives_each_agency_a_slug(tmp_path)
     path = tmp_path / "crm.db"
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:   # make it a version 10 file again
-        for table in ("plan_signups", "agency_plans", "usage_invoices", "rebill_client_markups", "rebill_settings",
+        for table in ("ai_reply_quiet", "ai_reply_jobs", "ai_reply_settings",   # 2026-11-24: and the v12 tables
+                      "plan_signups", "agency_plans", "usage_invoices", "rebill_client_markups", "rebill_settings",
                       "agency_slugs"):
             conn.execute(f"DROP TABLE {table}")
         conn.execute("PRAGMA user_version = 10")
@@ -56,7 +57,7 @@ def test_v10_file_moves_to_v11_keeps_rows_and_gives_each_agency_a_slug(tmp_path)
         conn.commit()
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert V11 <= names and {"agency_brand", "agency_domains"} <= names
         assert [r[0] for r in conn.execute("SELECT slug FROM agency_slugs ORDER BY agency_id")] == ["bright-web-co",
@@ -618,3 +619,67 @@ def test_brand_page_edits_the_sign_up_link_name(env, site):
     post(env, client, "/agency/brand", op="slug", slug="bright-growth")
     assert rows(env, "SELECT slug FROM agency_slugs WHERE agency_id = ?", agency)[0]["slug"] == "bright-growth"
     assert client.post("/agency/brand", data={"op": "slug", "slug": "x-y-z"}).status_code == 403
+
+
+# ---------------------------------------------------------------- 2026-11-24 independent review fixes
+def test_retainer_records_what_stripe_charges_not_a_later_plan_price(w):
+    done, paid = started(w)
+    plan = w.rows("SELECT id FROM agency_plans")[0]["id"]
+    resale.update_plan(w.crm, w.owner, w.a, plan, name="Starter", monthly="150", description="", template_ref="",
+                       active=True)
+    assert hook(w, done) == "joined"
+    assert w.rows("SELECT monthly_cents FROM retainers")[0]["monthly_cents"] == 4900
+
+
+def test_retainer_from_invoice_first_records_the_invoice_amount(w):
+    done, paid = started(w)
+    plan = w.rows("SELECT id FROM agency_plans")[0]["id"]
+    resale.update_plan(w.crm, w.owner, w.a, plan, name="Starter", monthly="150", description="", template_ref="",
+                       active=True)
+    assert hook(w, paid) == "joined"
+    assert w.rows("SELECT monthly_cents FROM retainers")[0]["monthly_cents"] == 4900
+
+
+def test_add_usage_by_hand_counts_as_that_months_usage_invoice(w):
+    usage_world(w)
+    inv = billing.create_invoice(w.crm, w.owner, w.a, w.client, title="November", to_email="owner@valley.example",
+                                 due_date="", lines=[{"description": "Setup", "quantity": 1, "unit_cents": 100}])
+    assert billing.add_usage_lines(w.crm, w.owner, w.a, w.client, inv, month="2026-11") > 0
+    made = resale.draft_usage_invoices(w.crm, w.owner, w.a, month="2026-11")
+    assert all(w.rows("SELECT client_id FROM invoices WHERE id = ?", i)[0]["client_id"] != w.client for i in made)
+    with pytest.raises(Invalid):   # and not twice by hand either
+        other = billing.create_invoice(w.crm, w.owner, w.a, w.client, title="Again", to_email="owner@valley.example",
+                                       due_date="", lines=[{"description": "X", "quantity": 1, "unit_cents": 100}])
+        billing.add_usage_lines(w.crm, w.owner, w.a, w.client, other, month="2026-11")
+
+
+def test_add_usage_by_hand_is_allowed_after_the_usage_draft_was_voided(w):
+    usage_world(w)
+    made = resale.draft_usage_invoices(w.crm, w.owner, w.a, month="2026-11")
+    mine = [i for i in made if w.rows("SELECT client_id FROM invoices WHERE id = ?", i)[0]["client_id"] == w.client][0]
+    billing.void_invoice(w.crm, w.owner, w.a, w.client, mine)
+    inv = billing.create_invoice(w.crm, w.owner, w.a, w.client, title="November", to_email="owner@valley.example",
+                                 due_date="", lines=[{"description": "Setup", "quantity": 1, "unit_cents": 100}])
+    assert billing.add_usage_lines(w.crm, w.owner, w.a, w.client, inv, month="2026-11") > 0
+
+
+def test_the_same_person_joining_twice_reuses_one_sign_up(w):
+    make_plan(w)
+    first = resale.start_signup(w.crm, w.sealer, w.stripe, "agency-a", "starter", form=FORM, base=LINK)
+    second = resale.start_signup(w.crm, w.sealer, w.stripe, "agency-a", "starter", form=FORM, base=LINK)
+    assert len(w.rows("SELECT id FROM plan_signups")) == 1
+    assert w.stripe.sessions[0]["metadata"] == w.stripe.sessions[-1]["metadata"] and first and second
+
+
+def test_someone_who_already_joined_is_told_to_sign_in(w):
+    done, _paid = started(w)
+    assert hook(w, done) == "joined"
+    with pytest.raises(Invalid):
+        resale.start_signup(w.crm, w.sealer, w.stripe, "agency-a", "starter", form=FORM, base=LINK)
+
+
+def test_join_page_is_closed_when_the_agency_has_no_room(w):
+    make_plan(w)
+    w.crm.set_agency_limits(w.a, clients=1)
+    with pytest.raises(resale.Closed):
+        resale.join_view(w.crm, "agency-a", "starter")

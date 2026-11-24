@@ -93,7 +93,11 @@ def register_brand_pages(app: Any, *, pages: AgencyPages, service: Callable[[], 
             return redirect("/app")
         if path.startswith(BRANDED_PREFIXES):
             if owner is not None and owner != g.host_agency:
-                abort(404)   # another agency's page is never shown under this agency's domain
+                # another agency's page is never shown under this agency's domain; never cached (2026-11-24 review: a
+                # forged forwarded host must not leave a cached 404 for the real page)
+                gone = make_response("Not found", 404)
+                gone.headers["Cache-Control"] = "no-store"
+                return gone
             if path.startswith("/connect/") and request.method == "GET":
                 # Google's sign in returns to the main site, where this browser's session must live
                 return redirect(link_base() + path, code=302)

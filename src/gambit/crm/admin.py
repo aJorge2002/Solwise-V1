@@ -130,6 +130,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("domains", help="agencies' custom domains and their status (white label)")
     con = sub.add_parser("connect-domain", help="after adding the hostname at Cloudflare: serve it with the agency's brand")
     con.add_argument("host")
+    con.add_argument("--agency", type=int, default=None, help="the agency you checked owns this domain")
     dis = sub.add_parser("disconnect-domain", help="stop serving a custom domain (it goes back to waiting)")
     dis.add_argument("host")
     act = sub.add_parser("act-as-agent", help="call the CRM as an agent, to try the rules and approvals")
@@ -231,8 +232,11 @@ def main(argv: list[str] | None = None) -> int:
             for row in brand.all_domains(svc):
                 print(f"{row['host']}  {row['status']}  agency #{row['agency_id']} {row['agency_name']}")
         elif args.command == "connect-domain":
-            brand.connect_domain(svc, args.host)
-            print(f"{args.host} is connected. Solwise now serves it with that agency's brand.")
+            if args.agency is None:   # 2026-11-24 review: name the agency you checked owns the domain
+                print("Add --agency <id>: the agency you checked owns this domain (see the domains list).", file=sys.stderr)
+                return 2
+            brand.connect_domain(svc, args.host, args.agency)
+            print(f"{args.host} is connected for agency #{args.agency}. Solwise now serves it with that agency's brand.")
         elif args.command == "disconnect-domain":
             brand.disconnect_domain(svc, args.host)
             print(f"{args.host} is back to waiting. Solwise no longer trusts it.")

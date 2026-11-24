@@ -19,7 +19,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "crm.db"
 DB_PATH_ENV_VAR = "GAMBIT_CRM_DB_PATH"
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 _PHASES = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer', 'prospect', 'paused', 'ended'"
 _WORKING = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer'"
@@ -869,6 +869,47 @@ CREATE TABLE plan_signups (
 CREATE INDEX plan_signups_status ON plan_signups (status, expires_at)
 """
 
+# Version 12 (2026-11-24, Sol answers texts and chats): each client's Sol reply settings (off, suggest or answer by
+# itself; texts and chat; what Sol knows; a tone line), the reply jobs (at most one waiting per conversation; a draft and
+# a short reason) and the conversations Sol stays quiet in after handing over to a person.
+_V12_CHANGES = """
+CREATE TABLE ai_reply_settings (
+    client_id INTEGER PRIMARY KEY REFERENCES client_accounts (id) ON DELETE CASCADE,
+    agency_id INTEGER NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'off' CHECK (mode IN ('off', 'suggest', 'answer')),
+    texts INTEGER NOT NULL DEFAULT 1 CHECK (texts IN (0, 1)),
+    chat INTEGER NOT NULL DEFAULT 1 CHECK (chat IN (0, 1)),
+    knows TEXT NOT NULL DEFAULT '' CHECK (length(knows) <= 4000),
+    tone TEXT NOT NULL DEFAULT '' CHECK (length(tone) <= 200),
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE ai_reply_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    conversation_id INTEGER NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+    channel TEXT NOT NULL CHECK (channel IN ('sms', 'chat')),
+    status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'working', 'suggested', 'sent', 'handed_over',
+                                                              'skipped', 'dismissed', 'failed')),
+    draft TEXT NOT NULL DEFAULT '' CHECK (length(draft) <= 2000),
+    reason TEXT NOT NULL DEFAULT '' CHECK (length(reason) <= 200),
+    sent_ref INTEGER,
+    created_at TEXT NOT NULL,
+    started_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX ai_reply_jobs_waiting ON ai_reply_jobs (conversation_id) WHERE status = 'queued';
+CREATE INDEX ai_reply_jobs_status ON ai_reply_jobs (status, created_at);
+CREATE INDEX ai_reply_jobs_conversation ON ai_reply_jobs (conversation_id, created_at);
+CREATE TABLE ai_reply_quiet (
+    conversation_id INTEGER PRIMARY KEY REFERENCES conversations (id) ON DELETE CASCADE,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    until TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '' CHECK (length(reason) <= 200),
+    created_at TEXT NOT NULL
+)
+"""
+
 TABLES = ("agencies", "members", "member_clients", "agent_clients", "client_accounts", "checklist_items", "contacts",
           "tags", "contact_tags", "custom_fields", "field_values", "notes", "consents", "templates", "agents", "activity",
           "approvals")
@@ -896,6 +937,8 @@ TABLES = TABLES_V9 + ("agency_brand", "agency_domains")
 TABLES_V10 = TABLES
 TABLES = TABLES_V10 + ("agency_slugs", "rebill_settings", "rebill_client_markups", "usage_invoices", "agency_plans",
                        "plan_signups")
+TABLES_V11 = TABLES
+TABLES = TABLES_V11 + ("ai_reply_settings", "ai_reply_jobs", "ai_reply_quiet")
 
 
 def _run_script(conn: sqlite3.Connection, script: str) -> None:
@@ -1036,6 +1079,11 @@ class CrmStore:
                     _fill_agency_slugs(conn, self._clock())
                     conn.execute("PRAGMA user_version = 11")
                     version = 11
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 11 and set(TABLES_V11) <= tables and not (set(TABLES) - set(TABLES_V11)) & tables:
+                    _run_script(conn, _V12_CHANGES)
+                    conn.execute("PRAGMA user_version = 12")
+                    version = 12
                     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:
                     raise CrmStoreError(f"This file is not a Solwise CRM store (version {version}). It was not changed.")

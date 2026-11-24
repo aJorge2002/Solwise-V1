@@ -2,7 +2,7 @@
 a contact ("Website visitor") and an inbox conversation; members answer from the inbox; the visitor's window asks every
 few seconds for new replies. When the visitor gives an email or phone, the chat joins the existing contact with that
 detail (the placeholder contact is removed) or the details are saved on the placeholder. A visitor's token works only
-for the client it was made for. No AI here (project 6)."""
+for the client it was made for. 2026-11-24: a visitor's message may queue a Sol reply job (gambit.messaging.ai_replies)."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from gambit.crm import normalize
 from gambit.crm.access import Actor
 from gambit.crm.errors import Invalid, NotFound
 from gambit.crm.service import Principal
+from gambit.messaging import ai_replies
 
 MAX_BODY = 2000
 OPEN_FOR = timedelta(minutes=2)
@@ -100,6 +101,8 @@ def visitor_send(cap: Any, slug: str, token: str | None, body: str, *, may_start
                                    "VALUES (?, ?, ?, 'in', ?, ?)", (client["agency_id"], client["id"], conv, text,
                                                                      now)).lastrowid)
         reached_out(conn, conv, now, email=False, sms=False)
+        ai_replies.queue_job(conn, agency_id=client["agency_id"], client_id=client["id"], conversation_id=conv,
+                             channel="chat", now=now)   # 2026-11-24: Sol answers chats (no network here)
     return str(token), message
 
 

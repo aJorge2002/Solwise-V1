@@ -188,6 +188,14 @@ def add_usage_lines(crm: CrmService, actor: Actor, agency_id: int, client_id: in
 
     def fn(conn: sqlite3.Connection, batch: str, p: Principal) -> int:
         _draft(conn, client_id, invoice_id)
+        # 2026-11-24 review: a month's usage is billed once, by hand or by the monthly drafts (a voided one frees it)
+        billed = conn.execute("SELECT i.number, i.id FROM usage_invoices u JOIN invoices i ON i.id = u.invoice_id WHERE "
+                              "u.client_id = ? AND u.month = ? AND i.status <> 'void'", (client_id, month)).fetchone()
+        if billed is not None and int(billed["id"]) != invoice_id:
+            raise Invalid(f"This month's usage is already on invoice {billed['number']}. Void that one first.")
+        conn.execute("INSERT INTO usage_invoices (client_id, month, agency_id, invoice_id, created_at) VALUES (?, ?, ?, ?, ?) "
+                     "ON CONFLICT(client_id, month) DO UPDATE SET invoice_id = excluded.invoice_id",
+                     (client_id, month, agency_id, invoice_id, crm._now()))
         start = conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM invoice_lines WHERE invoice_id = ?",
                              (invoice_id,)).fetchone()[0]
         lines = resale.usage_lines(conn, agency_id, client_id, month)

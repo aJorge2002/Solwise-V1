@@ -32,7 +32,7 @@ def test_new_file_is_v10_with_the_brand_tables(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 12
         cols = {r[1] for r in conn.execute("PRAGMA table_info(agency_brand)")}
         dcols = {r[1] for r in conn.execute("PRAGMA table_info(agency_domains)")}
     assert {"agency_brand", "agency_domains"} <= names and {"agency_brand", "agency_domains"} <= set(TABLES)
@@ -44,6 +44,9 @@ def test_v9_file_moves_to_v10_and_keeps_its_rows(tmp_path):
     path = tmp_path / "crm.db"
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:   # make it a version 9 file again
+        conn.execute("DROP TABLE ai_reply_quiet")   # 2026-11-24: and the v12 tables (Sol answers texts and chats)
+        conn.execute("DROP TABLE ai_reply_jobs")
+        conn.execute("DROP TABLE ai_reply_settings")
         conn.execute("DROP TABLE plan_signups")   # 2026-11-24: and the v11 tables (white label part 2)
         conn.execute("DROP TABLE agency_plans")
         conn.execute("DROP TABLE usage_invoices")
@@ -208,8 +211,6 @@ def test_domains_wait_until_the_solwise_owner_connects_them(svc):
     assert row["host"] == "app.bright.example" and row["status"] == "waiting"
     assert brand.agency_for_host(svc, "app.bright.example") is None   # not trusted while waiting
     with pytest.raises(Invalid):
-        brand.add_domain(svc, owner_b, b, "app.bright.example")      # another agency's host
-    with pytest.raises(Invalid):
         brand.add_domain(svc, owner_a, a, "book.bright.example")     # one domain per agency
     brand.connect_domain(svc, "app.bright.example")
     assert brand.agency_for_host(svc, "APP.bright.example:443") == a
@@ -236,11 +237,14 @@ def test_admin_command_connects_and_lists_domains(tmp_path, capsys):
     brand.add_domain(svc, owner, a, "app.bright.example")
     assert main(["--db", db, "domains"]) == 0
     assert "app.bright.example" in capsys.readouterr().out
-    assert main(["--db", db, "connect-domain", "app.bright.example"]) == 0
+    assert main(["--db", db, "connect-domain", "app.bright.example"]) == 2   # 2026-11-24 review: --agency is required
+    assert main(["--db", db, "connect-domain", "app.bright.example", "--agency", str(a + 1)]) == 1   # not its claim
+    assert brand.agency_for_host(svc, "app.bright.example") is None
+    assert main(["--db", db, "connect-domain", "app.bright.example", "--agency", str(a)]) == 0
     assert brand.agency_for_host(svc, "app.bright.example") == a
     assert main(["--db", db, "disconnect-domain", "app.bright.example"]) == 0
     assert brand.agency_for_host(svc, "app.bright.example") is None
-    assert main(["--db", db, "connect-domain", "nobody.example"]) == 1
+    assert main(["--db", db, "connect-domain", "nobody.example", "--agency", str(a)]) == 1
 
 
 # ---------------------------------------------------------------- emails to client users
@@ -528,3 +532,57 @@ def test_link_base_falls_back_to_the_public_url_not_the_host(tmp_path, monkeypat
         assert "evil.example" not in link_base()
     with plain.app.test_request_context("/", base_url="http://localhost:5000"):
         assert link_base() == "http://localhost:5000"
+
+
+# ---------------------------------------------------------------- 2026-11-24 independent review fixes
+def test_a_waiting_claim_cannot_block_the_real_owner_of_a_domain(tmp_path):
+    svc = CrmService(CrmStore(tmp_path / "crm.db"))
+    a, b = svc.create_agency("Squatter", "o@a.example"), svc.create_agency("Real", "o@b.example")
+    owner_a, owner_b = member(svc, a, "o@a.example", "owner", "u1"), member(svc, b, "o@b.example", "owner", "u2")
+    brand.add_domain(svc, owner_a, a, "app.real.example")
+    brand.add_domain(svc, owner_b, b, "app.real.example")   # a waiting claim is not ownership
+    assert brand.domains(svc, owner_a, a) == [] and brand.domains(svc, owner_b, b)[0]["host"] == "app.real.example"
+    with pytest.raises(Invalid):
+        brand.connect_domain(svc, "app.real.example", agency_id=a)   # Solwise names the agency it checked
+    brand.connect_domain(svc, "app.real.example", agency_id=b)
+    with pytest.raises(Invalid):   # once connected it is that agency's
+        brand.add_domain(svc, owner_a, a, "app.real.example")
+
+
+def test_adding_a_domain_at_the_same_moment_is_a_plain_message(tmp_path, monkeypatch):
+    svc = CrmService(CrmStore(tmp_path / "crm.db"))
+    a = svc.create_agency("Bright", "o@bright.example")
+    owner = member(svc, a, "o@bright.example", "owner", "u1")
+    other = svc.create_agency("Other", "o@other.example")
+    with svc.transaction() as conn:   # the other agency's row lands between the check and the insert
+        conn.execute("INSERT INTO agency_domains (agency_id, host, status, created_at) VALUES (?, ?, 'connected', ?)",
+                     (other, "app.race.example", "now"))
+    monkeypatch.setattr(brand, "_taken", lambda conn, host, agency_id: None)   # the check saw nothing
+    with pytest.raises(Invalid):
+        brand.add_domain(svc, owner, a, "app.race.example")
+
+
+def test_a_cross_agency_404_on_a_connected_domain_is_never_cached(env, world):
+    _client, agency, actor, _c = world
+    other = env.svc.create_agency("Other", "boss@other.example")
+    boss_client = env.signed_in("boss@other.example")
+    boss = env.owner_actor(boss_client, "boss@other.example")
+    host = connected(env, other, boss, "book.other.example")
+    got = env.app.test_client().get("/b/valley-plumbing/free-estimate", base_url=f"http://{host}")
+    assert got.status_code == 404 and "no-store" in got.headers.get("Cache-Control", "")
+
+
+def test_automation_booking_links_use_the_agencys_connected_domain(tmp_path):
+    from types import SimpleNamespace
+
+    from gambit.automations import engine
+    svc = CrmService(CrmStore(tmp_path / "crm.db"))
+    a = svc.create_agency("Bright", "o@bright.example")
+    msg = SimpleNamespace(url=lambda path: "https://solwise.example" + path)
+    with svc.transaction() as conn:
+        assert engine._public_url(msg, conn, a, "/b/x") == "https://solwise.example/b/x"
+        conn.execute("INSERT INTO agency_domains (agency_id, host, status, created_at) VALUES (?, ?, 'waiting', 'now')",
+                     (a, "book.bright.example"))
+        assert engine._public_url(msg, conn, a, "/b/x") == "https://solwise.example/b/x"   # waiting: not trusted
+        conn.execute("UPDATE agency_domains SET status = 'connected'")
+        assert engine._public_url(msg, conn, a, "/b/x") == "https://book.bright.example/b/x"

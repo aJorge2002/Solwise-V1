@@ -21,13 +21,15 @@ from gambit.crm.access import Actor
 from gambit.crm.errors import Invalid, NotFound
 from gambit.integrations.http import ProviderError
 from gambit.capture import chat
+from gambit.messaging import ai_replies
 from gambit.messaging import a2p, calls, email_domains, email_inbound, forwarding, numbers, porting, reports, sms
 from gambit.messaging.rules import utc_naive
 from gambit.web.agency_routes import AgencyPages
 
 log = logging.getLogger(__name__)
 ENDPOINTS = ("agency_messaging", "agency_inbox", "agency_conversation", "agency_message_media", "agency_calls",
-             "agency_call_recording", "agency_client_usage", "agency_usage", "agency_health", "agency_unmatched_email")
+             "agency_call_recording", "agency_client_usage", "agency_usage", "agency_health", "agency_unmatched_email",
+             "agency_sol_replies", "agency_sol_suggestion")
 A2P_FIELDS = ("kind", "legal_name", "ein", "business_type", "industry", "street", "city", "region", "postal_code",
               "website", "contact_name", "contact_email", "contact_phone", "rep_first_name", "rep_last_name", "rep_email",
               "rep_phone", "rep_title", "rep_position", "first_name", "last_name", "mobile", "email", "sample_1",
@@ -240,7 +242,45 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
             options["chat"] = None if chat.is_open(cap, conversation_id) else "their chat window is closed"
         return pages.client_page("conversation.html", client_id, conv=got["conversation"], contact=got["contact"],
                                  items=got["items"], options=options, outcome_labels=OUTCOME_LABELS,
-                                 send_labels=SEND_LABELS)
+                                 send_labels=SEND_LABELS, sol_actor=str(ai_replies.SOL),
+                                 sol_drafts=ai_replies.suggestions(r.crm, actor, agency_id, client_id, conversation_id))
+
+    # ------------------------------------------------------------------ Sol answers texts and chats (2026-11-24)
+    @app.post("/agency/c/<int:client_id>/inbox/<int:conversation_id>/sol/<int:job_id>", endpoint="agency_sol_suggestion")
+    @pages.guarded
+    def agency_sol_suggestion(client_id: int, conversation_id: int, job_id: int) -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        if not any(s["id"] == job_id for s in ai_replies.suggestions(r.crm, actor, agency_id, client_id, conversation_id)):
+            with r.crm._reading() as conn:   # handled already (a notice) or another conversation's (404)
+                if conn.execute("SELECT 1 FROM ai_reply_jobs WHERE id = ? AND client_id = ? AND conversation_id = ?",
+                                (job_id, client_id, conversation_id)).fetchone() is None:
+                    abort(404)
+            raise Invalid("This suggestion was already sent or dismissed.")
+        if request.form.get("op") == "dismiss":
+            ai_replies.dismiss(r.crm, actor, agency_id, client_id, job_id)
+            pages.notice("Dismissed.")
+        else:
+            ai_replies.send_suggestion(r.msg, actor, agency_id, client_id, job_id, request.form.get("body", ""),
+                                       cap=app.config.get("CAPTURE"))
+            pages.notice("Sent.")
+        return redirect(url_for("agency_conversation", client_id=client_id, conversation_id=conversation_id))
+
+    @app.route("/agency/c/<int:client_id>/sol-replies", methods=["GET", "POST"], endpoint="agency_sol_replies")
+    @pages.guarded
+    def agency_sol_replies(client_id: int) -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        numbers.require(r, actor, agency_id, client_id)   # owner and admin only (messaging.setup)
+        if request.method == "POST":
+            f = request.form
+            ai_replies.set_settings(r.crm, actor, agency_id, client_id, mode=f.get("mode", ""), texts=f.get("texts") == "1",
+                                    chat=f.get("chat") == "1", knows=f.get("knows", ""), tone=f.get("tone", ""))
+            pages.notice("Saved.")
+            return redirect(url_for("agency_sol_replies", client_id=client_id))
+        return pages.client_page("sol_replies.html", client_id,
+                                 settings=ai_replies.get_settings(r.crm, actor, agency_id, client_id),
+                                 max_knows=ai_replies.MAX_KNOWS, max_tone=ai_replies.MAX_TONE)
 
     @app.get("/agency/c/<int:client_id>/inbox/<int:conversation_id>/media/<int:message_id>/<int:index>",
              endpoint="agency_message_media")

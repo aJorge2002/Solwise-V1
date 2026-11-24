@@ -1628,6 +1628,10 @@ def create_app(
                           url=lambda path, agency_id=None: brand_link(agency_id) + path)
     app.config["CAPTURE"] = capture
     app.config["PUBLIC_URL_FOR_LINKS"] = state.public_url or ""
+    if runtime is not None:   # 2026-11-24: Sol answers texts and chats (the worker's Claude client, AI ledger and limits)
+        from gambit.messaging import ai_replies
+        ai_replies.configure(runtime.msg, client=app.config.setdefault("AI_REPLIER", ai_replies.client_from_env(deploy_env)),
+                             ledger=ai_ledger, limits=ai_limits, capture=capture)
     register_capture_routes(app, capture=lambda: capture, secret=lambda: str(app.secret_key))
     register_capture_pages(app, pages=agency_pages, capture=lambda: capture)
     import gambit.automations.engine  # noqa: F401  (project 5: registers the automations' triggers)

@@ -21,10 +21,10 @@
       {% if i.summary %}<p>{{ i.summary }}</p>{% endif %}
       {% if i.transcript %}<details><summary>Transcript</summary><p>{{ i.transcript }}</p></details>{% endif %}</li>
     {% elif i.kind == 'chat' %}
-    <li class="ms-msg ms-{{ i.direction }}"><span class="ag-muted">{{ i.at|when(client.timezone) }} &middot; Website chat</span><p>{{ i.body }}</p></li>
+    <li class="ms-msg ms-{{ i.direction }}"><span class="ag-muted">{{ i.at|when(client.timezone) }} &middot; Website chat{% if i.actor == sol_actor %} &middot; Sent by Sol{% endif %}</span><p>{{ i.body }}</p></li>
     {% else %}
     <li class="ms-msg ms-{{ i.direction }}">
-      <span class="ag-muted">{{ i.at|when(client.timezone) }} &middot; {{ 'Text' if i.channel == 'sms' else 'Email' }}{% if i.direction == 'out' %} &middot; {{ send_labels.get(i.status, i.status) }}{% if i.error %} ({{ i.error }}){% endif %}{% endif %}</span>
+      <span class="ag-muted">{{ i.at|when(client.timezone) }} &middot; {{ 'Text' if i.channel == 'sms' else 'Email' }}{% if i.direction == 'out' %} &middot; {{ send_labels.get(i.status, i.status) }}{% if i.error %} ({{ i.error }}){% endif %}{% if i.actor == sol_actor %} &middot; Sent by Sol{% endif %}{% endif %}</span>
       {% if i.subject %}<strong>{{ i.subject }}</strong>{% endif %}
       <p>{{ i.body }}</p>
       {% for n in range(i.pictures or 0) %}<a href="{{ url_for('agency_message_media', client_id=client.id, conversation_id=conv.id, message_id=i.id, index=n) }}">Picture {{ n + 1 }}</a> {% endfor %}
@@ -33,6 +33,19 @@
     {% else %}<li class="ag-muted">Nothing yet.</li>{% endfor %}
   </ol>
 </section>
+
+{% for d in sol_drafts %}
+<section class="card wk-card" aria-labelledby="sol{{ d.id }}">
+  <h2 id="sol{{ d.id }}">Sol suggests</h2>
+  {% if d.reason %}<p class="ag-muted">{{ d.reason }}</p>{% endif %}
+  <form method="post" action="{{ url_for('agency_sol_suggestion', client_id=client.id, conversation_id=conv.id, job_id=d.id) }}" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>{{ 'Text' if d.channel == 'sms' else 'Chat' }} <textarea name="body" rows="3" maxlength="{{ 1600 if d.channel == 'sms' else 2000 }}" required>{{ d.draft }}</textarea></label>
+    <div><button class="btn btn-small" type="submit" name="op" value="send">Send</button>
+      <button class="btn btn-small btn-secondary" type="submit" name="op" value="dismiss" formnovalidate>Dismiss</button></div>
+  </form>
+</section>
+{% endfor %}
 
 <section class="card wk-card" aria-labelledby="rp">
   <h2 id="rp">Reply</h2>

@@ -99,6 +99,9 @@ class MessagingRuntime:
         from gambit.automations import engine as automations   # project 5: due automation steps every tick
         if automations.run_due not in worker_mod.TICK:
             worker_mod.TICK.append(automations.run_due)
+        from gambit.messaging import ai_replies   # 2026-11-24: Sol answers texts and chats every tick
+        if ai_replies.run_due not in worker_mod.TICK:
+            worker_mod.TICK.append(ai_replies.run_due)
         worker_mod.TICK[:] = [j for j in worker_mod.TICK if getattr(j, "__name__", "") != "app_deliveries"]
 
         def app_deliveries(msg: Any) -> None:   # right after the automations' due steps, which queue these

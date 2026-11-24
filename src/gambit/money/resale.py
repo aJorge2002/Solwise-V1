@@ -393,7 +393,8 @@ def join_view(crm: CrmService, agency_slug_text: str, plan_slug: str) -> dict[st
             raise NotFound()
         name = brand.sender_name(conn, agency["agency_id"]) or str(agency["name"])
         suspended = crm._suspended(conn, agency["agency_id"])
-    if suspended or not plan["active"] or not stripe_ready(crm, agency["agency_id"]):
+        full = not _has_room(conn, crm, agency["agency_id"])   # 2026-11-24 review: refused before the form, not after
+    if suspended or full or not plan["active"] or not stripe_ready(crm, agency["agency_id"]):
         raise Closed()
     return {"agency_id": int(agency["agency_id"]), "agency_name": name, "plan": dict(plan), "consent": consent_text(name)}
 
@@ -443,11 +444,26 @@ def start_signup(crm: CrmService, sealer: Any, stripe: Any, agency_slug_text: st
     token, now = secrets.token_urlsafe(24), billing._now(crm)
     expires = (datetime.fromisoformat(now) + timedelta(hours=SIGNUP_HOURS)).isoformat()
     with crm.transaction() as conn:
-        signup = int(conn.execute(
-            "INSERT INTO plan_signups (agency_id, plan_id, token, business_name, owner_name, email, phone, consent, created_at, "
-            "expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (agency_id, plan["id"], token, clean["business_name"], clean["owner_name"], clean["email"], clean["phone"],
-             view["consent"], now, expires)).lastrowid)
+        # 2026-11-24 review: one sign up per person and plan, so two tabs or a second try cannot make two clients
+        if conn.execute("SELECT 1 FROM plan_signups WHERE agency_id = ? AND plan_id = ? AND email = ? AND status = 'done'",
+                        (agency_id, plan["id"], clean["email"])).fetchone():
+            raise Invalid("You already joined this plan. Sign in with this email address instead.")
+        same = conn.execute("SELECT id, token FROM plan_signups WHERE agency_id = ? AND plan_id = ? AND email = ? AND "
+                            "status = 'pending' AND expires_at > ? ORDER BY id DESC LIMIT 1",
+                            (agency_id, plan["id"], clean["email"], now)).fetchone()
+    if same is not None:
+        signup, token = int(same["id"]), str(same["token"])
+        with crm.transaction() as conn:
+            conn.execute("UPDATE plan_signups SET business_name = ?, owner_name = ?, phone = ?, consent = ? WHERE id = ? AND "
+                         "status = 'pending'", (clean["business_name"], clean["owner_name"], clean["phone"],
+                                                view["consent"], signup))
+    else:
+        with crm.transaction() as conn:
+            signup = int(conn.execute(
+                "INSERT INTO plan_signups (agency_id, plan_id, token, business_name, owner_name, email, phone, consent, "
+                "created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (agency_id, plan["id"], token, clean["business_name"], clean["owner_name"], clean["email"], clean["phone"],
+                 view["consent"], now, expires)).lastrowid)
     page = f"{base}/join/{agency_slug_text}/{plan['slug']}"
     session = stripe.create_checkout(key, mode="subscription", amount_cents=plan["monthly_cents"],
                                      name=f"{plan['name']} ({view['agency_name']})", success_url=f"{page}?paid=1",
@@ -529,7 +545,9 @@ def signup_event(conn: sqlite3.Connection, crm: CrmService, agency_id: int, kind
     if not paid:
         conn.execute("UPDATE plan_signups SET stripe_subscription_id = ? WHERE id = ?", (sub, row["id"]))
         return "waiting"   # a bank payment: the client is made when Stripe says paid
-    client_id, retainer_id = _complete(conn, crm, agency_id, row, sub, link)
+    # 2026-11-24 review: the retainer records what Stripe charges (a plan's price changed after checkout began does not)
+    charged = int((obj.get("amount_paid") if kind == "invoice.paid" else obj.get("amount_total")) or 0)
+    client_id, retainer_id = _complete(conn, crm, agency_id, row, sub, link, charged if charged > 0 else None)
     if kind == "invoice.paid":
         billing._record_payment(conn, crm, agency_id=agency_id, client_id=client_id, amount=int(obj.get("amount_paid") or 0),
                                 reference=invoice, how="card", retainer_id=retainer_id)
@@ -552,7 +570,7 @@ def _template_body(conn: sqlite3.Connection, agency_id: int, ref: str) -> tuple[
 
 
 def _complete(conn: sqlite3.Connection, crm: CrmService, agency_id: int, row: sqlite3.Row, sub: str,
-              link: Callable[[int], str]) -> tuple[int, int]:
+              link: Callable[[int], str], charged: int | None = None) -> tuple[int, int]:
     """Make the client, apply the plan's template (automations off), record the retainer, add the owner's client login
     and queue the welcome email. One transaction (the webhook's)."""
     from gambit.automations import account_templates
@@ -574,7 +592,7 @@ def _complete(conn: sqlite3.Connection, crm: CrmService, agency_id: int, row: sq
     retainer_id = int(conn.execute(
         "INSERT INTO retainers (agency_id, client_id, name, monthly_cents, status, pay_token, stripe_subscription_id, "
         "started_at, created_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)",
-        (agency_id, client_id, row["plan_name"], row["monthly_cents"], secrets.token_urlsafe(24), sub, stamp,
+        (agency_id, client_id, row["plan_name"], charged or row["monthly_cents"], secrets.token_urlsafe(24), sub, stamp,
          stamp)).lastrowid)
     crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=STRIPE_ACTOR, action="billing.manage",
              target_type="retainer", target_id=retainer_id, summary=f"Retainer {row['plan_name']} active (plan sign up)")

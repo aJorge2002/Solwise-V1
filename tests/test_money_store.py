@@ -12,5 +12,5 @@ def test_new_file_is_v8(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 12
     assert {"agency_payments", "invoices", "invoice_lines", "retainers", "payments"} <= names <= set(TABLES) | {"sqlite_sequence"}

@@ -15,7 +15,7 @@ from gambit.crm import normalize
 from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, NotFound
 from gambit.crm.service import Principal
-from gambit.messaging import calls, deletes
+from gambit.messaging import ai_replies, calls, deletes
 from gambit.messaging.numbers import add_usage
 from gambit.messaging.rules import utc_naive
 
@@ -50,15 +50,19 @@ def _store_inbound(rt: Any, conn: sqlite3.Connection, form: dict[str, Any], *, s
     contact = int(row[0]) if row else rt.crm._insert_contact(conn, uuid.uuid4().hex, SYSTEM, n["agency_id"], n["client_id"],
                                                               {"phone": caller, "phone_ok": int(textable)}, "inbound text")
     media = [str(form[f"MediaUrl{i}"]) for i in range(int(form.get("NumMedia") or 0)) if form.get(f"MediaUrl{i}")]
-    rt.msg.record_inbound(conn, agency_id=n["agency_id"], client_id=n["client_id"], contact_id=contact, channel="sms",
-                          body=str(form.get("Body", "")), provider_id=str(form.get("MessageSid", "")), at=rt.msg.now(),
-                          media=media)
+    message = rt.msg.record_inbound(conn, agency_id=n["agency_id"], client_id=n["client_id"], contact_id=contact,
+                                    channel="sms", body=str(form.get("Body", "")),
+                                    provider_id=str(form.get("MessageSid", "")), at=rt.msg.now(), media=media)
     add_usage(conn, n["agency_id"], n["client_id"], rt.msg.now()[:7], "sms_in", SMS_IN_MICRO)
     word = _word(str(form.get("Body", "")))
     status = "opted_out" if word in STOP_WORDS else "opted_in" if word in START_WORDS else None
     if status:
         rt.crm._write_consent(conn, uuid.uuid4().hex, SYSTEM, n["agency_id"], n["client_id"], contact, "sms", status,
                               "stop" if status == "opted_out" else "start", str(form.get("Body", "")).strip()[:100])
+    elif signed and textable:   # 2026-11-24: Sol answers texts (back-filled texts are older: a person answers those)
+        conv = conn.execute("SELECT conversation_id FROM messages WHERE id = ?", (message,)).fetchone()[0]
+        ai_replies.queue_job(conn, agency_id=n["agency_id"], client_id=n["client_id"], conversation_id=conv, channel="sms",
+                             now=rt.msg.now())
     return True
 
 

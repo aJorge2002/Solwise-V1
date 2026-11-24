@@ -184,13 +184,29 @@ def add_domain(crm: CrmService, actor: Actor, agency_id: int, host: str) -> None
         _require(p)
         if conn.execute("SELECT 1 FROM agency_domains WHERE agency_id = ?", (agency_id,)).fetchone():
             raise Invalid("Your agency already has a domain. Remove it first to use another.")
-        if conn.execute("SELECT 1 FROM agency_domains WHERE host = ?", (clean,)).fetchone():
-            raise Invalid("That domain is already in use.")
-        domain = int(conn.execute("INSERT INTO agency_domains (agency_id, host, created_at) VALUES (?, ?, ?)",
-                                  (agency_id, clean, crm._now())).lastrowid)
+        _taken(conn, clean, agency_id)
+        # 2026-11-24 review: a waiting claim is not ownership, so another agency's waiting claim is replaced (written on
+        # that agency's activity); Solwise names the agency it checked when it connects the domain
+        old = conn.execute("SELECT id, agency_id FROM agency_domains WHERE host = ? AND status = 'waiting'",
+                           (clean,)).fetchone()
+        if old is not None:
+            conn.execute("DELETE FROM agency_domains WHERE id = ?", (old["id"],))
+            crm._log(conn, agency_id=old["agency_id"], client_id=None, batch_id=batch, actor=ADMIN_ACTOR,
+                     action="brand.manage", target_type="domain", target_id=old["id"],
+                     summary=f"Domain {clean} was claimed by another agency, so this waiting claim was removed")
+        try:
+            domain = int(conn.execute("INSERT INTO agency_domains (agency_id, host, created_at) VALUES (?, ?, ?)",
+                                      (agency_id, clean, crm._now())).lastrowid)
+        except sqlite3.IntegrityError:   # another agency's row landed at the same moment
+            raise Invalid("That domain is already in use.") from None
         crm._log(conn, agency_id=agency_id, client_id=None, batch_id=batch, actor=str(actor), action="brand.manage",
                  target_type="domain", target_id=domain, summary=f"Domain {clean} added, waiting for Solwise")
     crm._run(actor, agency_id, "brand.manage", apply=go)
+
+
+def _taken(conn: sqlite3.Connection, host: str, agency_id: int) -> None:
+    if conn.execute("SELECT 1 FROM agency_domains WHERE host = ? AND status = 'connected'", (host,)).fetchone():
+        raise Invalid("That domain is already in use.")
 
 
 def remove_domain(crm: CrmService, actor: Actor, agency_id: int, domain_id: int) -> None:
@@ -206,12 +222,14 @@ def remove_domain(crm: CrmService, actor: Actor, agency_id: int, domain_id: int)
 
 
 # ------------------------------------------------------------------ the Solwise owner (admin command)
-def _set_status(crm: CrmService, host: str, status: str) -> None:
+def _set_status(crm: CrmService, host: str, status: str, agency_id: int | None = None) -> None:
     clean = host_of(host)
     with crm.transaction() as conn:
         row = conn.execute("SELECT id, agency_id FROM agency_domains WHERE host = ?", (clean,)).fetchone()
         if row is None:
             raise NotFound()
+        if agency_id is not None and int(row["agency_id"]) != int(agency_id):
+            raise Invalid(f"{clean} is claimed by agency #{row['agency_id']}, not #{agency_id}. Nothing changed.")
         conn.execute("UPDATE agency_domains SET status = ?, connected_at = ? WHERE id = ?",
                      (status, crm._now() if status == "connected" else "", row["id"]))
         crm._log(conn, agency_id=row["agency_id"], client_id=None, batch_id=uuid.uuid4().hex, actor=ADMIN_ACTOR,
@@ -219,9 +237,10 @@ def _set_status(crm: CrmService, host: str, status: str) -> None:
                  target_id=row["id"], summary=f"Domain {clean} {'connected' if status == 'connected' else 'disconnected'} by Solwise")
 
 
-def connect_domain(crm: CrmService, host: str) -> None:
-    """After the hostname is set up at Cloudflare: Solwise now serves it with that agency's brand."""
-    _set_status(crm, host, "connected")
+def connect_domain(crm: CrmService, host: str, agency_id: int | None = None) -> None:
+    """After the hostname is set up at Cloudflare: Solwise now serves it with that agency's brand. ``agency_id`` is the
+    agency Solwise checked owns the domain (the admin command requires it); a claim by any other agency is refused."""
+    _set_status(crm, host, "connected", agency_id)
 
 
 def disconnect_domain(crm: CrmService, host: str) -> None:

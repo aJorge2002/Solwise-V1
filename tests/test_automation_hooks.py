@@ -37,7 +37,7 @@ def test_new_file_is_v8_with_the_hook_tables(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 12
     assert {"workflow_hooks", "webhook_deliveries"} <= names <= set(TABLES) | {"sqlite_sequence"}
 
 
@@ -45,6 +45,9 @@ def test_v7_file_moves_to_v8_and_keeps_its_rows(tmp_path):
     path = tmp_path / "crm.db"
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:   # make it a version 7 file again
+        conn.execute("DROP TABLE ai_reply_quiet")   # 2026-11-24: and the v12 tables (Sol answers texts and chats)
+        conn.execute("DROP TABLE ai_reply_jobs")
+        conn.execute("DROP TABLE ai_reply_settings")
         conn.execute("DROP TABLE plan_signups")   # 2026-11-24: and the v11 tables (white label part 2)
         conn.execute("DROP TABLE agency_plans")
         conn.execute("DROP TABLE usage_invoices")

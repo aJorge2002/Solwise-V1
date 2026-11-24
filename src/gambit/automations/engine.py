@@ -56,6 +56,13 @@ def run_due(msg: Any, *, limit: int = BATCH) -> int:
     return len(due)
 
 
+def _public_url(msg: Any, conn: sqlite3.Connection, agency_id: int, path: str) -> str:
+    """2026-11-24 review (white label): links customers get use the agency's connected domain when it has one."""
+    row = conn.execute("SELECT host FROM agency_domains WHERE agency_id = ? AND status = 'connected' ORDER BY id LIMIT 1",
+                       (agency_id,)).fetchone()
+    return f"https://{row[0]}{path}" if row else msg.url(path)
+
+
 def _context(msg: Any, conn: sqlite3.Connection, run: sqlite3.Row) -> dict[str, str]:
     contact = conn.execute("SELECT * FROM contacts WHERE id = ?", (run["contact_id"],)).fetchone()
     client = conn.execute("SELECT * FROM client_accounts WHERE id = ?", (run["client_id"],)).fetchone()
@@ -63,7 +70,8 @@ def _context(msg: Any, conn: sqlite3.Connection, run: sqlite3.Row) -> dict[str, 
     has_booking = conn.execute("SELECT 1 FROM booking_types WHERE client_id = ? AND active = 1", (run["client_id"],)).fetchone()
     values = {"first_name": (contact["first_name"] or "there") if contact["first_name"] != "Website visitor" else "there",
               "business": client["name"], "review_link": review["review_link"] if review else "",
-              "booking_link": msg.url(f"/b/{client['slug']}") if has_booking and client["slug"] else "",
+              "booking_link": _public_url(msg, conn, run["agency_id"], f"/b/{client['slug']}")
+              if has_booking and client["slug"] else "",
               "appointment_time": "", "appointment_type": "appointment"}
     if run["appointment_id"]:
         appt = conn.execute("SELECT * FROM appointments WHERE id = ?", (run["appointment_id"],)).fetchone()

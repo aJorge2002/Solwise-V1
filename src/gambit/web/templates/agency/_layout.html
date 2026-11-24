@@ -43,6 +43,7 @@
     {% endif %}
     {% if messaging_on %}
     {% if is_admin %}<a href="{{ url_for('agency_messaging', client_id=client.id) }}"{% if ep == 'agency_messaging' %} aria-current="page"{% endif %}>Messaging</a>
+    <a href="{{ url_for('agency_sol_replies', client_id=client.id) }}"{% if ep == 'agency_sol_replies' %} aria-current="page"{% endif %}>Sol answers</a>
     <a href="{{ url_for('agency_client_usage', client_id=client.id) }}"{% if ep == 'agency_client_usage' %} aria-current="page"{% endif %}>Usage</a>{% endif %}
     {% endif %}
     <a href="{{ url_for('agency') }}">All clients</a>
