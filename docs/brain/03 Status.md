@@ -1,5 +1,7 @@
 # Status (update on "wrap up")
 
+> **RELEASED (2026-11-24, ~13:45 Pacific): `d547d19` (white label + Sol answers, Sol off) on solwise.org and the backup remote.** Backup `solwise-backup-20261124T214305Z.tar.gz` first; healthy; /healthz, /, /login, /signup, /report-abuse 200, /agency* 302, unknown /join 404; crm.db v9 -> v12 (agency 1 has its slug); 29 database files ok; no log errors; GAMBIT_AI_REPLIES not set. Rollback = restore that backup.
+
 > **WHITE LABEL + SOL ANSWERS (2026-11-24, afternoon): built, reviewed, fixed; releasing (owner: "yes to all three").** White label part 1 and 2 reviewed by two fresh reviewers: 8 findings fixed test first (retainer records Stripe's charge, usage never billed twice, one sign up per email, join refused when full, domain claims cannot squat, connect-domain needs --agency, cross agency 404 no-store, automation links on the agency domain). Sol answers texts and chats built (crm.db v12, suggest or answer, redaction, handovers, worker budget, AI ledger, settings page, drafts in the inbox); review: 5 fixes. Suite 6,128 passed. Rule exception dated in `01 Architecture Rules.md`. Sol stays off live until `GAMBIT_AI_REPLIES=on`.
 > Next: owner's Cloudflare Transform Rule (remove X-Forwarded-Host), then switch Sol on in suggest mode for one client; $1 Stripe check; Twilio; free week. Ledgers `.superpowers/sdd/2026-11-24-white-label/` and `-ai-replies/`.
 
