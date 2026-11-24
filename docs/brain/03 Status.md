@@ -1,5 +1,7 @@
 # Status (update on "wrap up")
 
+> **RELEASED (2026-11-24, ~14:40 Pacific): `2fc6eed` (AI agents, off) on solwise.org and the backup remote.** Backup `solwise-backup-20261124T223636Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200, /agency 302; crm.db v12 -> v13; 29 database files ok; no log errors; GAMBIT_AI_AGENTS not set. Rollback = restore that backup. Next: owner decides GAMBIT_AI_AGENTS=on.
+
 > **AI AGENTS (2026-11-24, evening): built, reviewed, fixed; releasing (owner: "deploy when green").** Six job cards on a client's "AI agents" page make an automation with an AI step (prompt, text or email, approve each or by itself); drafts on that page and the conversation; AI cost rebilled as ai_agent and ai_reply usage. crm.db v13 (agent_jobs). Review: 4 fixes. Suite 6,185 passed. Off live until `GAMBIT_AI_AGENTS=on` (extends the rule exception: owner to decide). Spec `docs/superpowers/specs/2026-11-24-agents-design.md`, ledger `.superpowers/sdd/2026-11-24-agents/`.
 
 > **SOL SWITCHED ON (2026-11-24, ~14:20 Pacific):** `GAMBIT_AI_REPLIES=on` live (.env copy kept), healthy. Cloudflare rule "Remove X-Forwarded-Host" active. No client uses Sol yet (only client is the archived Stripe test). Next: first real client, chat on, its Sol answers page set to Suggest with what Sol knows.
