@@ -10,19 +10,35 @@
     <li><a href="{{ url_for('agency_automation', client_id=client.id, workflow_id=f.id) }}"><strong>{{ f.name }}</strong></a>
       <span class="ag-muted">{{ triggers[f.trigger] }} &middot; {{ f.running }} running</span>
       {% if not f.active %}<span class="pill pill-muted">Off</span>{% endif %}</li>
-    {% else %}<li class="ag-muted">None yet. Add a ready-made one below.</li>{% endfor %}
+    {% else %}<li class="ag-muted">None yet. Add a ready made one or build your own below.</li>{% endfor %}
   </ul>
 </section>
 
 <section class="card wk-card" aria-labelledby="au-add">
-  <h2 id="au-add">Ready-made automations</h2>
+  <h2 id="au-add">Ready made automations</h2>
+  {% for group, items in groups if items %}
+  <h3>{{ group }}</h3>
   <ul class="ag-items">
-    {% for key, t in templates.items() %}
+    {% for key, t in items %}
     <li><form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="template"><input type="hidden" name="key" value="{{ key }}">
       <span><strong>{{ t.name }}</strong> <span class="ag-muted">{{ triggers[t.trigger] }}</span></span>
       <button class="btn btn-secondary btn-small" type="submit">Add</button></form></li>
     {% endfor %}
   </ul>
+  {% endfor %}
+</section>
+
+<section class="card wk-card" aria-labelledby="au-build">
+  <h2 id="au-build">Build your own</h2>
+  <p class="ag-muted">It starts off with one email. Set up its steps, then turn it on.</p>
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="build">
+    <label>Name <input type="text" name="name" maxlength="80" required></label>
+    <label>Starts when <select name="trigger">{% for key, label in triggers.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>Which form <select name="form_id"><option value="">Any form</option>{% for x in choices.forms %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</select></label>
+    <label>Which stage <select name="stage_id"><option value="">Quote sent</option>{% for x in choices.stages %}<option value="{{ x.id }}">{{ x.pipeline }}: {{ x.name }}</option>{% endfor %}</select></label>
+    <p class="ag-muted">Which form counts only when a form starts it. Which stage counts only when a deal moving starts it.</p>
+    <div><button class="btn btn-small" type="submit">Build it</button></div>
+  </form>
 </section>
 
 <section class="card wk-card" aria-labelledby="au-rev">

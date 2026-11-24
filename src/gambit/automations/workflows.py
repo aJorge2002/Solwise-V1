@@ -22,33 +22,62 @@ STEPS = {
     "text": "Send a text", "email": "Send an email", "wait": "Wait", "before_appointment": "Wait until before the appointment",
     "tag_add": "Add a tag", "tag_remove": "Remove a tag", "move_stage": "Move the deal", "review": "Ask for a review",
     "stop_if_replied": "Stop if they replied",
+    # 2026-11-24 (simple conditions): branching made of stops; real if/else branches are left for later
+    "stop_unless_tag": "Go on only if they have a tag", "stop_if_tag": "Stop if they have a tag",
+    "stop_if_booked": "Stop if they booked",
 }
+TAG_STEPS = ("tag_add", "tag_remove", "stop_unless_tag", "stop_if_tag")
 UNITS = {"minutes": 60, "hours": 3600, "days": 86400}
 MAX_STEPS = 20
 DEFAULT_REVIEW = "Thanks for choosing {business}, {first_name}! Would you leave us a quick review? {review_link}"
+GROUPS = ("Any business", "Home services", "Health and beauty", "Restaurants and shops")
+STARTER = {"type": "email", "subject": "A note from {business}", "body": "Hi {first_name}, "}   # a new automation's first step
 
 TEMPLATES: dict[str, dict[str, Any]] = {
-    "quote_reply": {"name": "Reply to every quote request", "trigger": "form", "steps": [
+    # 2026-11-24: every ready-made automation sits in one group on the page (GROUPS)
+    "missed_call_text_back": {"name": "Text back a missed call", "trigger": "missed_call", "group": "Any business", "steps": [
+        {"type": "text", "body": "Hi {first_name}, sorry we missed your call at {business}. We will call you back soon, or "
+         "pick a time here: {booking_link} Reply STOP to opt out."}]},
+    "welcome_lead": {"name": "Welcome a new lead", "trigger": "form", "group": "Any business", "steps": [
+        {"type": "email", "subject": "Welcome to {business}", "body": "Hi {first_name}, thanks for getting in touch with "
+         "{business}. We got your message and will reply soon. Want to pick a time now? {booking_link}"},
+        {"type": "wait", "amount": 2, "unit": "days"}, {"type": "stop_if_replied"},
+        {"type": "email", "subject": "Can we help, {first_name}?", "body": "Hi {first_name}, just checking in. Is there "
+         "anything we can help with? Reply here or book a time: {booking_link}"},
+        {"type": "wait", "amount": 3, "unit": "days"}, {"type": "stop_if_replied"},
+        {"type": "text", "body": "Hi {first_name}, {business} here. Still want help? Just reply to this text. "
+         "Reply STOP to opt out."}]},
+    "thank_you_after_job": {"name": "Thank you after the job", "trigger": "completed", "group": "Any business", "steps": [
+        {"type": "wait", "amount": 3, "unit": "hours"},
+        {"type": "email", "subject": "Thank you, {first_name}", "body": "Hi {first_name}, thank you for choosing {business}. "
+         "If anything is not right, just reply to this email and we will fix it."}]},
+    "referral_ask": {"name": "Ask for a referral", "trigger": "deal_won", "group": "Any business", "steps": [
+        {"type": "wait", "amount": 7, "unit": "days"},
+        {"type": "email", "subject": "Know someone who needs {business}?", "body": "Hi {first_name}, thanks again for working "
+         "with {business}. If you know someone who could use our help, just forward this email or reply with their name."}]},
+    "quote_reply": {"name": "Reply to every quote request", "trigger": "form", "group": "Home services", "steps": [
         {"type": "email", "subject": "About your request", "body": "Hi {first_name}, thanks for reaching out to {business}. "
          "We will get back to you shortly. Prefer to pick a time? {booking_link}"},
         {"type": "wait", "amount": 1, "unit": "days"},
         {"type": "stop_if_replied"},
         {"type": "email", "subject": "Still need help?", "body": "Hi {first_name}, just checking in. Do you still need help "
          "with your request? Reply here or book a time: {booking_link}"}]},
-    "quote_follow_up": {"name": "Follow up a quiet quote", "trigger": "stage", "steps": [
+    "quote_follow_up": {"name": "Follow up a quiet quote", "trigger": "stage", "group": "Home services", "steps": [
         {"type": "wait", "amount": 2, "unit": "days"}, {"type": "stop_if_replied"},
         {"type": "email", "subject": "Your quote from {business}", "body": "Hi {first_name}, any questions about the quote? "
          "Reply here and we will help."},
         {"type": "wait", "amount": 5, "unit": "days"}, {"type": "stop_if_replied"},
         {"type": "text", "body": "Hi {first_name}, {business} here. Want to go ahead with the quote? Reply STOP to opt out."}]},
-    "reminders": {"name": "Appointment reminders", "trigger": "booked", "steps": [
+    "reminders": {"name": "Appointment reminders", "trigger": "booked", "group": "Any business",
+                  "steps": [
         {"type": "before_appointment", "hours": 24},
         {"type": "text", "body": "Reminder: your {appointment_type} with {business} is {appointment_time}. "
          "Reply STOP to opt out."},
         {"type": "before_appointment", "hours": 2},
         {"type": "text", "body": "See you soon! {business} at {appointment_time}. Reply STOP to opt out."}]},
     # 2026-11-23 (owner: email-only free week while Twilio waits): the same reminders for clients without texting
-    "email_reminders": {"name": "Appointment reminders by email", "trigger": "booked", "steps": [
+    "email_reminders": {"name": "Appointment reminders by email", "trigger": "booked", "group": "Any business",
+                        "steps": [
         {"type": "before_appointment", "hours": 24},
         {"type": "email", "subject": "Reminder: {appointment_type} with {business}",
          "body": "Hi {first_name}, this is a reminder of your {appointment_type} with {business} on {appointment_time}. "
@@ -56,12 +85,28 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         {"type": "before_appointment", "hours": 2},
         {"type": "email", "subject": "See you soon, {first_name}",
          "body": "Hi {first_name}, see you soon! Your {appointment_type} with {business} is at {appointment_time}."}]},
-    "review_after_job": {"name": "Review request after every job", "trigger": "completed", "steps": [
-        {"type": "wait", "amount": 2, "unit": "hours"}, {"type": "review"}]},
-    "we_missed_you": {"name": "We missed you", "trigger": "no_show", "steps": [
+    "review_after_job": {"name": "Review request after every job", "trigger": "completed", "group": "Any business",
+                         "steps": [{"type": "wait", "amount": 2, "unit": "hours"}, {"type": "review"}]},
+    "we_missed_you": {"name": "We missed you", "trigger": "no_show", "group": "Health and beauty", "steps": [
         {"type": "text", "body": "Hi {first_name}, we missed you today. Pick a new time here: {booking_link} "
          "Reply STOP to opt out."}]},
-    "review_blast": {"name": "Review request to a list", "trigger": "list", "steps": [{"type": "review"}]},
+    "no_show_email": {"name": "Rebook a no show by email", "trigger": "no_show", "group": "Health and beauty", "steps": [
+        {"type": "email", "subject": "We missed you, {first_name}", "body": "Hi {first_name}, we missed you today at {business}. "
+         "Pick a new time here: {booking_link} Or just reply and we will find one for you."}]},
+    "checkup_recall": {"name": "Checkup reminder in 6 months", "trigger": "completed", "group": "Health and beauty", "steps": [
+        # two waits: one wait is 90 days at most
+        {"type": "wait", "amount": 90, "unit": "days"}, {"type": "wait", "amount": 90, "unit": "days"},
+        {"type": "email", "subject": "Time for your next visit, {first_name}", "body": "Hi {first_name}, it has been about six "
+         "months since your last visit to {business}. Book your next one here: {booking_link}"}]},
+    "seasonal_tune_up": {"name": "Seasonal tune up in 6 months", "trigger": "completed", "group": "Home services", "steps": [
+        {"type": "wait", "amount": 90, "unit": "days"}, {"type": "wait", "amount": 90, "unit": "days"},
+        {"type": "email", "subject": "Time for a tune up, {first_name}", "body": "Hi {first_name}, it has been about six months "
+         "since {business} was out. A quick tune up now saves trouble later. Book a time here: {booking_link}"}]},
+    "review_blast": {"name": "Review request to a list", "trigger": "list", "group": "Restaurants and shops",
+                     "steps": [{"type": "review"}]},
+    "win_back": {"name": "Win back old customers", "trigger": "list", "group": "Restaurants and shops", "steps": [
+        {"type": "email", "subject": "We miss you at {business}", "body": "Hi {first_name}, it has been a while! We would love "
+         "to see you again at {business}. Reply to this email or book a time here: {booking_link}"}]},
 }
 
 
@@ -98,14 +143,21 @@ def _clean_steps(conn: sqlite3.Connection, client_id: int, steps: Any) -> list[d
                 step["hours"] = 0
             if not 1 <= step["hours"] <= 168:
                 raise Invalid("A reminder is 1 to 168 hours before the appointment.")
-        elif kind in ("tag_add", "tag_remove"):
-            tag = conn.execute("SELECT id FROM tags WHERE id = ? AND client_id = ?", (int(raw.get("tag_id") or 0), client_id)).fetchone()
+        elif kind in TAG_STEPS:
+            try:
+                tag_id = int(raw.get("tag_id") or 0)
+            except (TypeError, ValueError):
+                tag_id = 0
+            tag = conn.execute("SELECT id FROM tags WHERE id = ? AND client_id = ?", (tag_id, client_id)).fetchone()
             if tag is None:
                 raise Invalid("Pick one of this client's tags.")
             step["tag_id"] = int(tag[0])
         elif kind == "move_stage":
-            stage = conn.execute("SELECT id FROM pipeline_stages WHERE id = ? AND client_id = ?",
-                                 (int(raw.get("stage_id") or 0), client_id)).fetchone()
+            try:
+                stage_id = int(raw.get("stage_id") or 0)
+            except (TypeError, ValueError):
+                stage_id = 0
+            stage = conn.execute("SELECT id FROM pipeline_stages WHERE id = ? AND client_id = ?", (stage_id, client_id)).fetchone()
             if stage is None:
                 raise Invalid("Pick one of this client's stages.")
             step["stage_id"] = int(stage[0])
@@ -137,7 +189,8 @@ def _require_manage(p: Principal) -> None:
 
 
 def add_workflow(crm: CrmService, actor: Actor, agency_id: int, client_id: int, *, name: str, trigger: str,
-                 steps: list[dict[str, Any]], trigger_ref: int | None = None) -> int:
+                 steps: list[dict[str, Any]], trigger_ref: int | None = None, active: bool = True) -> int:
+    """2026-11-24: automations built from scratch (or by Sol) pass ``active=False`` and start off; ready-made ones start on."""
     name = (name or "").strip()[:80]
     if not name:
         raise Invalid("Name the automation.")
@@ -151,9 +204,9 @@ def add_workflow(crm: CrmService, actor: Actor, agency_id: int, client_id: int, 
         ref = _check_trigger(conn, client_id, trigger, trigger_ref)
         clean = _clean_steps(conn, client_id, steps)
         now = crm._now()
-        wf = int(conn.execute("INSERT INTO workflows (agency_id, client_id, name, trigger, trigger_ref, steps, created_at, "
-                              "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                              (agency_id, client_id, name, trigger, ref, json.dumps(clean), now, now)).lastrowid)
+        wf = int(conn.execute("INSERT INTO workflows (agency_id, client_id, name, trigger, trigger_ref, steps, active, "
+                              "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                              (agency_id, client_id, name, trigger, ref, json.dumps(clean), int(active), now, now)).lastrowid)
         crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor), action="workflow.manage",
                  target_type="workflow", target_id=wf, summary=f"Automation {name}")
         return wf
@@ -182,6 +235,9 @@ def update_workflow(crm: CrmService, actor: Actor, agency_id: int, client_id: in
         if "steps" in values:
             cols["steps"] = json.dumps(_clean_steps(conn, client_id, values["steps"]))
         if "trigger" in values:
+            if values["trigger"] == "stage":
+                from gambit.automations.pipelines import ensure_pipeline
+                ensure_pipeline(conn, agency_id, client_id, crm._now())
             cols["trigger"] = values["trigger"]
             cols["trigger_ref"] = _check_trigger(conn, client_id, values["trigger"], values.get("trigger_ref"))
         if "active" in values:
@@ -216,6 +272,34 @@ def get_workflow(crm: CrmService, actor: Actor, agency_id: int, client_id: int, 
             "WHERE r.workflow_id = ? ORDER BY r.id DESC LIMIT 50", (workflow_id,))]
         return dict(wf) | {"steps": json.loads(wf["steps"]), "recent": runs}
     return crm._read(actor, agency_id, go, client_id=client_id)
+
+
+def builder_choices(crm: CrmService, actor: Actor, agency_id: int, client_id: int) -> dict[str, list[dict[str, Any]]]:
+    """The forms, stages (every pipeline, in board order) and tags the builder's selects offer (2026-11-24)."""
+    def go(conn: sqlite3.Connection, p: Principal) -> dict[str, list[dict[str, Any]]]:
+        forms = [dict(r) for r in conn.execute("SELECT id, name FROM forms WHERE client_id = ? ORDER BY id", (client_id,))]
+        stages = [dict(r) for r in conn.execute(
+            "SELECT s.id, s.name, p.name AS pipeline FROM pipeline_stages s JOIN pipelines p ON p.id = s.pipeline_id "
+            "WHERE s.client_id = ? ORDER BY p.id, s.position, s.id", (client_id,))]
+        tags = [dict(r) for r in conn.execute("SELECT id, name FROM tags WHERE client_id = ? ORDER BY lower(name), id",
+                                              (client_id,))]
+        return {"forms": forms, "stages": stages, "tags": tags}
+    return crm._read(actor, agency_id, go, client_id=client_id)
+
+
+def starter_step(kind: str, *, tag_id: int | None = None, stage_id: int | None = None) -> dict[str, Any]:
+    """A new step with a sensible start (2026-11-24, the builder's "Add a step"); tag and stage steps need one given."""
+    if kind not in STEPS:
+        raise Invalid("Pick a kind of step.")
+    if kind in TAG_STEPS and not tag_id:
+        raise Invalid("Make a tag first, then add this step.")
+    if kind == "move_stage" and not stage_id:
+        raise Invalid("Add a pipeline stage first, then add this step.")
+    return {"text": {"type": "text", "body": "Hi {first_name}, this is {business}. Reply STOP to opt out."},
+            "email": dict(STARTER), "wait": {"type": "wait", "amount": 1, "unit": "days"},
+            "before_appointment": {"type": "before_appointment", "hours": 24},
+            "move_stage": {"type": "move_stage", "stage_id": stage_id}}.get(
+        kind, {"type": kind, "tag_id": tag_id} if kind in TAG_STEPS else {"type": kind})
 
 
 def runs_for_contact(crm: CrmService, actor: Actor, agency_id: int, client_id: int, contact_id: int) -> list[dict[str, Any]]:

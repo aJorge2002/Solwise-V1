@@ -279,3 +279,95 @@ def test_the_messaging_worker_runs_automations(w):
     workflows.enroll_list(w.crm, w.owner, w.a, w.client, wf, contact_ids=[ann])
     rt.worker.tick()
     assert w.rows("SELECT status FROM workflow_runs")[0]["status"] == "done"
+
+
+# ---------------------------------------------------------------- 2026-11-24: builder, more ready-made ones, simple conditions
+def test_automations_built_from_scratch_start_off(w):
+    mine = workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="Mine", trigger="list", active=False,
+                                  steps=[{"type": "email", "subject": "Hi", "body": "Hi"}])
+    ready = workflows.from_template(w.crm, w.owner, w.a, w.client, "review_blast")
+    assert w.rows("SELECT id, active FROM workflows ORDER BY id") == [{"id": mine, "active": 0}, {"id": ready, "active": 1}]
+
+
+def test_ready_made_automations_are_grouped_and_all_valid(w):
+    expected = {"missed_call_text_back", "welcome_lead", "thank_you_after_job", "referral_ask", "win_back", "no_show_email",
+                "checkup_recall", "seasonal_tune_up"}
+    assert expected <= set(workflows.TEMPLATES)
+    for key, t in workflows.TEMPLATES.items():
+        assert t["group"] in workflows.GROUPS, key
+        assert not any(d in t["name"] for d in "-–—"), key
+        for step in t["steps"]:
+            if step["type"] == "text":
+                assert step["body"].endswith("Reply STOP to opt out."), key
+            for words in (step.get("body", ""), step.get("subject", "")):
+                assert "–" not in words and "—" not in words and " - " not in words, key
+        workflows.from_template(w.crm, w.owner, w.a, w.client, key)   # every one passes the step checks
+    t = workflows.TEMPLATES
+    missed = t["missed_call_text_back"]
+    assert missed["trigger"] == "missed_call" and "{booking_link}" in missed["steps"][0]["body"]
+    assert [s["type"] for s in t["welcome_lead"]["steps"]] == ["email", "wait", "stop_if_replied", "email", "wait",
+                                                               "stop_if_replied", "text"]
+    assert t["welcome_lead"]["trigger"] == "form" and t["thank_you_after_job"]["trigger"] == "completed"
+    assert t["referral_ask"]["trigger"] == "deal_won" and t["win_back"]["trigger"] == "list"
+    assert t["no_show_email"]["trigger"] == "no_show" and t["no_show_email"]["steps"][0]["type"] == "email"
+    for key, group in (("checkup_recall", "Health and beauty"), ("seasonal_tune_up", "Home services")):
+        waits = [s for s in t[key]["steps"] if s["type"] == "wait"]
+        assert t[key]["group"] == group and t[key]["trigger"] == "completed"
+        assert sum(s["amount"] for s in waits) == 180 and {s["unit"] for s in waits} == {"days"}
+
+
+def test_go_on_only_with_a_tag_and_stop_if_tagged(w):
+    vip = w.crm.create_tag(w.owner, w.a, w.client, name="VIP")
+    ann = w.contact(first_name="Ann", email="ann@x.example")
+    bo = w.contact(first_name="Bo", email="bo@x.example")
+    w.crm.set_contact_tags(w.owner, w.a, w.client, ann, [vip])
+    only = workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="VIP only", trigger="list",
+                                  steps=[{"type": "stop_unless_tag", "tag_id": vip},
+                                         {"type": "email", "subject": "For VIPs", "body": "Hi {first_name}"}])
+    workflows.enroll_list(w.crm, w.owner, w.a, w.client, only, contact_ids=[ann, bo])
+    run(w)
+    assert [r["subject"] for r in sent(w)] == ["For VIPs"]
+    notes = {r["contact_id"]: (r["status"], r["note"]) for r in w.rows("SELECT contact_id, status, note FROM workflow_runs")}
+    assert notes == {ann: ("done", ""), bo: ("stopped", "they do not have the tag VIP")}
+    skip = workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="Not VIPs", trigger="list",
+                                  steps=[{"type": "stop_if_tag", "tag_id": vip},
+                                         {"type": "email", "subject": "For others", "body": "Hi {first_name}"}])
+    workflows.enroll_list(w.crm, w.owner, w.a, w.client, skip, contact_ids=[ann, bo])
+    run(w)
+    assert [r["subject"] for r in sent(w)] == ["For VIPs", "For others"]
+    notes = {r["contact_id"]: (r["status"], r["note"]) for r in w.rows("SELECT contact_id, status, note FROM workflow_runs "
+                                                                         "WHERE workflow_id = ?", skip)}
+    assert notes == {ann: ("stopped", "they have the tag VIP"), bo: ("done", "")}
+    other = w.crm.create_client(w.owner, w.a, name="Other Co")
+    theirs = w.crm.create_tag(w.owner, w.a, other, name="Theirs")
+    for tag in (0, 99999, theirs):
+        with pytest.raises(Invalid):
+            workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="X", trigger="list",
+                                   steps=[{"type": "stop_if_tag", "tag_id": tag},
+                                          {"type": "email", "subject": "Hi", "body": "Hi"}])
+
+
+def test_stop_if_they_booked_since_the_run_started(w):
+    pat = w.cap.add_person(w.owner, w.a, w.client, name="Pat", hours=HOURS)
+    w.cap.add_type(w.owner, w.a, w.client, name="Free estimate", minutes=60, people=[pat])
+    times = [w.cap.free_times(w.slug, "free-estimate", start=date(2026, 12, d), days=1)[f"2026-12-0{d}"][0] for d in (2, 3, 4)]
+    w.cap.book(w.slug, "free-estimate", times[0]["start"], name="Bo Diaz", phone="", email="bo@x.example")   # before the run
+    ann = w.contact(first_name="Ann", email="ann@x.example")
+    cy = w.contact(first_name="Cy", email="cy@x.example")
+    bo = w.rows("SELECT id FROM contacts WHERE email = 'bo@x.example'")[0]["id"]
+    wf = workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="Nudge", trigger="list",
+                                steps=[{"type": "wait", "amount": 1, "unit": "days"}, {"type": "stop_if_booked"},
+                                       {"type": "email", "subject": "Still want a visit?", "body": "Hi {first_name}"}])
+    w.clock.now = "2026-11-27T18:05:00+00:00"
+    workflows.enroll_list(w.crm, w.owner, w.a, w.client, wf, contact_ids=[ann, bo, cy])
+    run(w)
+    w.clock.now = "2026-11-27T19:00:00+00:00"
+    w.cap.book(w.slug, "free-estimate", times[1]["start"], name="Ann Lee", phone="", email="ann@x.example")
+    cancelled = w.cap.book(w.slug, "free-estimate", times[2]["start"], name="Cy Ray", phone="", email="cy@x.example")
+    w.cap.cancel_by_token(cancelled["token"])
+    before = len(sent(w))
+    w.clock.now = "2026-11-28T19:00:00+00:00"
+    run(w)
+    assert [r["subject"] for r in sent(w)[before:]] == ["Still want a visit?", "Still want a visit?"]
+    notes = {r["contact_id"]: (r["status"], r["note"]) for r in w.rows("SELECT contact_id, status, note FROM workflow_runs")}
+    assert notes == {ann: ("stopped", "they booked"), bo: ("done", ""), cy: ("done", "")}

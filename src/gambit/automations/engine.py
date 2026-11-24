@@ -112,6 +112,15 @@ def _replied(conn: sqlite3.Connection, run: sqlite3.Row) -> bool:
     return bool(inbound or chats)
 
 
+def _booked(conn: sqlite3.Connection, run: sqlite3.Row) -> bool:
+    """An appointment for this contact at this client made since the run started and not cancelled (the run's own
+    appointment, for an automation started by a booking, does not count)."""
+    started = _naive(run["started_at"])
+    rows = conn.execute("SELECT created_at FROM appointments WHERE client_id = ? AND contact_id = ? AND status != 'cancelled' "
+                        "AND id IS NOT ?", (run["client_id"], run["contact_id"], run["appointment_id"])).fetchall()
+    return any(_naive(r["created_at"]) >= started for r in rows)
+
+
 def _advance(msg: Any, run_id: int) -> None:
     now = _naive(msg.now())
     with msg.crm.transaction() as conn:
@@ -204,6 +213,22 @@ def _advance(msg: Any, run_id: int) -> None:
             elif kind == "stop_if_replied":
                 if _replied(conn, run):
                     finish("stopped", "they replied")
+                    return
+            elif kind in ("stop_unless_tag", "stop_if_tag"):   # 2026-11-24: simple conditions
+                tag = conn.execute("SELECT name FROM tags WHERE id = ? AND client_id = ?",
+                                   (step["tag_id"], run["client_id"])).fetchone()
+                has = conn.execute("SELECT 1 FROM contact_tags WHERE contact_id = ? AND tag_id = ?",
+                                   (run["contact_id"], step["tag_id"])).fetchone() is not None
+                name = tag["name"] if tag else "that was deleted"
+                if kind == "stop_if_tag" and has:
+                    finish("stopped", f"they have the tag {name}")
+                    return
+                if kind == "stop_unless_tag" and not has:
+                    finish("stopped", f"they do not have the tag {name}")
+                    return
+            elif kind == "stop_if_booked":
+                if _booked(conn, run):
+                    finish("stopped", "they booked")
                     return
             i += 1
         conn.execute("UPDATE workflow_runs SET step = ? WHERE id = ?", (i, run_id))

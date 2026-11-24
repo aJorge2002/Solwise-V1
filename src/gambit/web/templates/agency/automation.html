@@ -8,22 +8,41 @@
       <button class="btn {{ 'btn-secondary' if flow.active else '' }} btn-small" type="submit">{{ 'Turn off' if flow.active else 'Turn on' }}</button></form>{% endif %}</div>
   <p class="ag-muted">Starts when: {{ triggers[flow.trigger] }}. Texts need the customer's opt in or their own message first; nothing automatic goes out before 8 am or after 9 pm.</p>
 {% if can_manage %}
-  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="messages">
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="save">
+    <button class="sr-only" type="submit" name="do" value="save" tabindex="-1" aria-hidden="true">Save</button>{# Enter saves #}
     <label>Name <input type="text" name="name" maxlength="80" value="{{ flow.name }}"></label>
+    <div class="ag-row">
+      <label>Starts when <select name="trigger">{% for key, label in triggers.items() %}<option value="{{ key }}"{% if key == flow.trigger %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Which form <select name="form_id"><option value="">Any form</option>{% for x in choices.forms %}<option value="{{ x.id }}"{% if flow.trigger == 'form' and x.id == flow.trigger_ref %} selected{% endif %}>{{ x.name }}</option>{% endfor %}</select></label>
+      <label>Which stage <select name="stage_id"><option value="">Quote sent</option>{% for x in choices.stages %}<option value="{{ x.id }}"{% if flow.trigger == 'stage' and x.id == flow.trigger_ref %} selected{% endif %}>{{ x.pipeline }}: {{ x.name }}</option>{% endfor %}</select></label>
+    </div>
+    <p class="ag-muted">Which form counts only when a form starts it. Which stage counts only when a deal moving starts it.</p>
     <ol class="af-steps">
       {% for s in flow.steps %}{% set i = loop.index0 %}
       <li><strong>{{ step_labels[s.type] }}</strong>
-        {% if s.type == 'wait' %} {{ s.amount }} {{ s.unit }}
-        {% elif s.type == 'before_appointment' %} {{ s.hours }} hours before
+        {% if s.type == 'wait' %}<div class="ag-row"><label>How long <input type="number" name="step_{{ i }}_amount" min="1" max="90" value="{{ s.amount }}"></label>
+          <label><span class="sr-only">Unit</span><select name="step_{{ i }}_unit">{% for u in units %}<option value="{{ u }}"{% if u == s.unit %} selected{% endif %}>{{ u }}</option>{% endfor %}</select></label></div>
+        {% elif s.type == 'before_appointment' %}<label>Hours before <input type="number" name="step_{{ i }}_hours" min="1" max="168" value="{{ s.hours }}"></label>
         {% elif s.type == 'text' %}<label><span class="sr-only">Text</span><textarea name="step_{{ i }}_body" rows="2" maxlength="1600">{{ s.body }}</textarea></label>
         {% elif s.type == 'email' %}<label>Subject <input type="text" name="step_{{ i }}_subject" maxlength="200" value="{{ s.subject }}"></label>
           <label><span class="sr-only">Email</span><textarea name="step_{{ i }}_body" rows="3" maxlength="20000">{{ s.body }}</textarea></label>
-        {% endif %}</li>
+        {% elif s.type in tag_steps %}<label>Tag <select name="step_{{ i }}_tag">{% if s.tag_id not in choices.tags|map(attribute='id')|list %}<option value="" selected>Pick a tag</option>{% endif %}{% for t in choices.tags %}<option value="{{ t.id }}"{% if t.id == s.tag_id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+        {% elif s.type == 'move_stage' %}<label>Stage <select name="step_{{ i }}_stage">{% if s.stage_id not in choices.stages|map(attribute='id')|list %}<option value="" selected>Pick a stage</option>{% endif %}{% for x in choices.stages %}<option value="{{ x.id }}"{% if x.id == s.stage_id %} selected{% endif %}>{{ x.pipeline }}: {{ x.name }}</option>{% endfor %}</select></label>
+        {% endif %}
+        <div class="ag-row">
+          {% if not loop.first %}<button class="btn btn-secondary btn-small" type="submit" name="do" value="up:{{ i }}">Move up</button>{% endif %}
+          {% if not loop.last %}<button class="btn btn-secondary btn-small" type="submit" name="do" value="down:{{ i }}">Move down</button>{% endif %}
+          <button class="btn btn-secondary btn-small" type="submit" name="do" value="remove:{{ i }}">Remove</button>
+        </div></li>
       {% endfor %}
     </ol>
     <p class="ag-muted">You can use {first_name}, {business}, {booking_link}, {review_link} and {appointment_time}.</p>
-    <div><button class="btn btn-small" type="submit">Save</button></div>
+    <div><button class="btn btn-small" type="submit" name="do" value="save">Save</button></div>
   </form>
+  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="add_step">
+    <label>Add a step <select name="step_type">{% for key, label in step_labels.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+    <button class="btn btn-secondary btn-small" type="submit">Add</button></form>
+  <p class="ag-muted">Save your changes first: adding a step keeps only what is saved.</p>
 {% else %}
   <ol class="af-steps">
     {% for s in flow.steps %}

@@ -21,6 +21,22 @@ def money_cents(cents: int | None) -> str:
     return f"${value:,.0f}" if float(value).is_integer() else f"${value:,.2f}"
 
 
+def edited_steps(steps: list[dict[str, Any]], form: Any) -> list[dict[str, Any]]:
+    """The steps with the builder form's fields put in (``step_<i>_<field>``); a field not sent keeps its value.
+    ``update_workflow`` checks the result (2026-11-24)."""
+    fields = {"text": {"body": "body"}, "email": {"subject": "subject", "body": "body"},
+              "wait": {"amount": "amount", "unit": "unit"}, "before_appointment": {"hours": "hours"},
+              "move_stage": {"stage_id": "stage"}, **{k: {"tag_id": "tag"} for k in workflows.TAG_STEPS}}
+    out = []
+    for i, old in enumerate(steps):
+        step = dict(old)
+        for key, field in fields.get(old["type"], {}).items():
+            if f"step_{i}_{field}" in form:
+                step[key] = form.get(f"step_{i}_{field}", "")
+        out.append(step)
+    return out
+
+
 def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> None:
     app.jinja_env.filters["money_cents"] = money_cents
     def can_manage(actor: Actor, agency_id: int, client_id: int) -> bool:
@@ -87,14 +103,23 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
                 wf = workflows.from_template(crm, actor, agency_id, client_id, f.get("key", ""))
                 pages.notice("Added. Check its messages, then it runs by itself.")
                 return redirect(url_for("agency_automation", client_id=client_id, workflow_id=wf))
+            if op == "build":   # 2026-11-24: built from scratch, it starts off with one email to change
+                trig = f.get("trigger", "")
+                ref = f.get("form_id", type=int) if trig == "form" else f.get("stage_id", type=int) if trig == "stage" else None
+                wf = workflows.add_workflow(crm, actor, agency_id, client_id, name=f.get("name", ""), trigger=trig,
+                                            steps=[dict(workflows.STARTER)], trigger_ref=ref or None, active=False)
+                pages.notice("Built. It is off for now: set up its steps, then turn it on.")
+                return redirect(url_for("agency_automation", client_id=client_id, workflow_id=wf))
             if op == "review":
                 workflows.set_review(crm, actor, agency_id, client_id, link=f.get("link", ""), message=f.get("message", ""))
                 pages.notice("Review link saved.")
             else:
                 raise Invalid("Pick a step on the page.")
             return redirect(url_for("agency_automations", client_id=client_id))
+        groups = [(g, [(k, t) for k, t in workflows.TEMPLATES.items() if t["group"] == g]) for g in workflows.GROUPS]
         return pages.client_page("automations.html", client_id, flows=workflows.list_workflows(crm, actor, agency_id, client_id),
-                                 templates=workflows.TEMPLATES, triggers=workflows.TRIGGERS,
+                                 groups=groups, triggers=workflows.TRIGGERS,
+                                 choices=workflows.builder_choices(crm, actor, agency_id, client_id),
                                  review=workflows.review_settings(crm, actor, agency_id, client_id),
                                  running=app.config.get("MESSAGING_RUNTIME") is not None)
 
@@ -117,16 +142,33 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
             if op == "toggle":
                 workflows.update_workflow(crm, actor, agency_id, client_id, workflow_id, active=not flow["active"])
                 pages.notice("Turned on." if not flow["active"] else "Turned off. Contacts waiting in it were stopped.")
-            elif op == "messages":
-                steps = flow["steps"]
-                for i, step in enumerate(steps):
-                    if step["type"] in ("text", "email") and f"step_{i}_body" in f:
-                        step["body"] = f.get(f"step_{i}_body", "")
-                    if step["type"] == "email" and f"step_{i}_subject" in f:
-                        step["subject"] = f.get(f"step_{i}_subject", "")
-                workflows.update_workflow(crm, actor, agency_id, client_id, workflow_id, steps=steps,
-                                          **({"name": f["name"]} if f.get("name") else {}))
-                pages.notice("Saved.")
+            elif op in ("messages", "save"):   # 2026-11-24: one form saves every step; its buttons also move or remove one
+                steps = edited_steps(flow["steps"], f)
+                what, _, at = f.get("do", "save").partition(":")
+                i = int(at) if at.isdigit() else -1
+                if what == "remove" and 0 <= i < len(steps):
+                    if len(steps) == 1:
+                        raise Invalid("An automation needs at least one step. Add another step before you remove this one.")
+                    steps.pop(i)
+                elif what == "up" and 0 < i < len(steps):
+                    steps[i - 1], steps[i] = steps[i], steps[i - 1]
+                elif what == "down" and 0 <= i < len(steps) - 1:
+                    steps[i], steps[i + 1] = steps[i + 1], steps[i]
+                values: dict[str, Any] = {"steps": steps, **({"name": f["name"]} if f.get("name") else {})}
+                if f.get("trigger"):
+                    trig = f["trigger"]
+                    values["trigger"] = trig
+                    values["trigger_ref"] = (f.get("form_id", type=int) if trig == "form" else
+                                             f.get("stage_id", type=int) if trig == "stage" else None) or None
+                workflows.update_workflow(crm, actor, agency_id, client_id, workflow_id, **values)
+                pages.notice({"up": "Moved up.", "down": "Moved down.", "remove": "Step removed."}.get(what, "Saved."))
+            elif op == "add_step":
+                kind = f.get("step_type", "")
+                tags = workflows.builder_choices(crm, actor, agency_id, client_id)["tags"]
+                stage = pipelines.board(crm, actor, agency_id, client_id)["stages"][0]["id"] if kind == "move_stage" else None
+                step = workflows.starter_step(kind, tag_id=tags[0]["id"] if tags else None, stage_id=stage)
+                workflows.update_workflow(crm, actor, agency_id, client_id, workflow_id, steps=flow["steps"] + [step])
+                pages.notice("Step added at the end.")
             elif op == "run":
                 ids = [int(x) for x in f.getlist("contact_ids") if x.isdigit()]
                 tag = f.get("tag_id", type=int)
@@ -137,7 +179,8 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
             return redirect(url_for("agency_automation", client_id=client_id, workflow_id=workflow_id))
         return pages.client_page("automation.html", client_id, flow=flow, step_labels=workflows.STEPS,
                                  triggers=workflows.TRIGGERS, tags=crm.list_tags(actor, agency_id, client_id),
-                                 can_manage=manage)
+                                 can_manage=manage, units=workflows.UNITS, tag_steps=workflows.TAG_STEPS,
+                                 choices=workflows.builder_choices(crm, actor, agency_id, client_id) if manage else None)
 
     # ------------------------------------------------------------------ the contact page
     def contact_extras(actor: Actor, agency_id: int, client_id: int, contact_id: int) -> dict[str, Any]:
