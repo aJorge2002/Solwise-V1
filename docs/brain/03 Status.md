@@ -1,7 +1,7 @@
 # Status (update on "wrap up")
 
 > **OVERNIGHT BUILD (2026-11-24): easier automations on branch `feat/easier-automations` (5 commits to `6acc5dd`), NOT pushed or deployed.** Builder (edit, move, add, remove steps), Sol builds an automation from a sentence (Claude, saved off), 15 ready made automations by trade, stop steps, webhook trigger in, Send to another app (off by default), Email a list. Independent review: 2 bugs and 6 risks, all fixed test first. Suite 5,860 passed.
-> Half done: owner decides on Send to another app vs the CRM rule; release (crm.db v7 to v8). Handoff `docs/handoff/2026-11-24-easier-automations-release.md`.
+> Half done: release (crm.db v7 to v8). Send to another app stays off (owner, 2026-11-24). Handoff `docs/handoff/2026-11-24-easier-automations-release.md`.
 > Next: owner reviews, merge, deploy with backup; then the $1 Stripe check, Twilio, first client's free week.
 
 > **SESSION (2026-11-23, late): Stripe live keys confirmed in; `c5dab55` (set-agency-stripe.sh + this note) committed and pushed to the backup remote.** Nothing deployed (script already on the server).

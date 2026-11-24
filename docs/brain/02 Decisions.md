@@ -1,6 +1,7 @@
 # Decisions (date: decision, why)
 
 - 2026-11-24 (Claude, overnight, owner said "do not stop to ask"; owner to confirm): **automations made from scratch or by Sol start off; Sol uses only Solwise's own trigger and step kinds and the AI ledger; branching is stop steps only; Send to another app is off unless `GAMBIT_AUTOMATION_SEND_TO_APP=on`; structural step edits stop waiting runs.** Why: nothing sends before the owner has looked; no unvetted AI actions; the CRM rule on outside services needs the owner; a shifted run could skip a stop or send twice. All rulings: `.superpowers/sdd/2026-11-24-easier-automations/progress.md`.
+- 2026-11-24 (owner: "whatever you recommend"): **Send to another app stays off; the CRM rule on outside services is unchanged.** Why: no client needs it yet and it is the only piece that sends contact details out; turning it on later is a dated rule exception plus `GAMBIT_AUTOMATION_SEND_TO_APP=on`.
 
 - 2026-11-23: **Agency Stripe went live without a real-money payment test; the $1 live check is deferred (owner).** Why: test mode proved the whole path (checkout, webhook, invoice marked Paid); the live webhook secret and event destination are the only untested parts, so check them first if the first real invoice does not turn Paid.
 
