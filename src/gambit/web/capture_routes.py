@@ -229,8 +229,9 @@ def register_capture_routes(app: Any, *, capture: Callable[[], Any], secret: Cal
             # a new chat makes a contact: only from a fresh chat page (signed time token), within the per visitor limit
             may_start = False
             if not chat.has_session(c, slug, token):
-                if not fresh(f"w:{slug}", str(data.get("t") or "")):
-                    raise Invalid("This chat window is out of date. Reload the page to start a chat.")
+                if not fresh(f"w:{slug}", str(data.get("t") or "")):   # review R6: the script refreshes on "stale"
+                    return jsonify({"error": "This chat window is out of date. Reload the page to start a chat.",
+                                    "code": "stale"}), 400
                 if not posts.allow(f"{request.remote_addr}:w:{slug}"):
                     return jsonify({"error": "Too many new chats. Wait a few minutes."}), 429
                 may_start = True

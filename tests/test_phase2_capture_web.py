@@ -251,6 +251,103 @@ def test_one_retainer_never_makes_two_subscriptions(env, world, money):
     assert visitor.post(f"/pay/r/{token}").status_code == 404   # an active retainer opens no new checkout
 
 
+def _duplicate_retainer(env, world, money):
+    _client, agency, actor, c, _cap, _pat = world
+    ret = billing.create_retainer(money["crm"], actor, agency, c, name="Monthly care", monthly="497")
+    token = count(env, f"SELECT pay_token FROM retainers WHERE id = {ret}")
+    hook = env.app.test_client()
+
+    def completed(sub, invoice):
+        return hook.post(f"/hooks/stripe/{agency}", headers={"Stripe-Signature": "ok"}, data=json.dumps({
+            "type": "checkout.session.completed", "data": {"object": {
+                "id": f"cs_{sub}", "mode": "subscription", "subscription": sub, "invoice": invoice,
+                "metadata": {"retainer": token}}}}))
+    assert completed("sub_1", "in_1").status_code == 200
+    assert completed("sub_2", "in_2").status_code == 200
+    return ret
+
+
+def test_review_r7_a_cancelled_second_subscription_has_its_first_charge_refunded(env, world, money):
+    ret = _duplicate_retainer(env, world, money)
+    assert money["stripe"].cancelled == ["sub_2"]
+    assert money["stripe"].refunded == ["in_2"]   # only the second subscription's first invoice, never the real one
+    notes = [r[0] for r in env.svc.store.connect().execute(
+        f"SELECT summary FROM activity WHERE target_type = 'retainer' AND target_id = {ret} ORDER BY id")]
+    assert any("refunded" in n for n in notes)
+
+
+def test_review_r7_a_refund_that_fails_is_flagged_for_the_member(env, world, money, caplog):
+    money["stripe"].refund_error = RuntimeError("stripe down")
+    with caplog.at_level(logging.WARNING):
+        ret = _duplicate_retainer(env, world, money)
+    assert money["stripe"].cancelled == ["sub_2"] and money["stripe"].refunded == []
+    notes = [r[0] for r in env.svc.store.connect().execute(
+        f"SELECT summary FROM activity WHERE target_type = 'retainer' AND target_id = {ret} ORDER BY id")]
+    assert any("Refund" in n and "in Stripe" in n for n in notes)   # the member is told to refund it by hand
+    assert "could not be refunded" in caplog.text
+
+
+def test_review_r7_a_subscription_sent_as_an_object_is_stored_as_its_id(env, world, money):
+    _client, agency, actor, c, _cap, _pat = world
+    ret = billing.create_retainer(money["crm"], actor, agency, c, name="Monthly care", monthly="497")
+    token = count(env, f"SELECT pay_token FROM retainers WHERE id = {ret}")
+    body = json.dumps({"type": "checkout.session.completed", "data": {"object": {
+        "id": "cs_1", "mode": "subscription", "subscription": {"id": "sub_1", "object": "subscription"},
+        "invoice": "in_1", "metadata": {"retainer": token}}}})
+    hook = env.app.test_client()
+    for _ in range(2):   # Stripe redelivers: the real subscription is never taken for a second one
+        assert hook.post(f"/hooks/stripe/{agency}", data=body, headers={"Stripe-Signature": "ok"}).status_code == 200
+    assert count(env, f"SELECT stripe_subscription_id FROM retainers WHERE id = {ret}") == "sub_1"
+    assert money["stripe"].cancelled == [] and money["stripe"].refunded == []
+
+
+def test_review_r7_a_redelivered_duplicate_is_handled_once(env, world, money):
+    _client, agency, _actor, _c, _cap, _pat = world
+    ret = _duplicate_retainer(env, world, money)
+    token = count(env, f"SELECT pay_token FROM retainers WHERE id = {ret}")
+    again = json.dumps({"type": "checkout.session.completed", "data": {"object": {
+        "id": "cs_sub_2", "mode": "subscription", "subscription": "sub_2", "invoice": "in_2",
+        "metadata": {"retainer": token}}}})
+    rows = count(env, f"SELECT COUNT(*) FROM activity WHERE target_type = 'retainer' AND target_id = {ret}")
+    assert env.app.test_client().post(f"/hooks/stripe/{agency}", data=again,
+                                      headers={"Stripe-Signature": "ok"}).status_code == 200
+    assert money["stripe"].cancelled == ["sub_2"] and money["stripe"].refunded == ["in_2"]
+    assert count(env, f"SELECT COUNT(*) FROM activity WHERE target_type = 'retainer' AND target_id = {ret}") == rows
+
+
+def test_review_r7_a_partly_failed_refund_says_what_went_back(env, world, money):
+    money["stripe"].refund_result = {"refunded": 49700, "failed": ["pi_b"]}
+    ret = _duplicate_retainer(env, world, money)
+    notes = " ".join(r[0] for r in env.svc.store.connect().execute(
+        f"SELECT summary FROM activity WHERE target_type = 'retainer' AND target_id = {ret}"))
+    assert "$497.00 was refunded" in notes and "pi_b" in notes and "in Stripe" in notes
+
+
+def test_review_r7_the_real_client_refunds_each_paid_invoice_payment(monkeypatch):
+    import stripe as stripe_lib
+
+    from gambit.money.stripe import AgencyStripe
+    seen, refunds = {}, []
+
+    class Page:
+        def auto_paging_iter(self):
+            return iter([{"amount_paid": 49700, "payment": {"type": "payment_intent", "payment_intent": "pi_9"}},
+                         {"amount_paid": 100, "payment": {"type": "charge", "charge": "ch_old"}}])
+
+    def listing(**kw):
+        seen.update(kw)
+        return Page()
+    monkeypatch.setattr(stripe_lib.InvoicePayment, "list", staticmethod(listing))
+    def refund(**kw):
+        if kw.get("charge"):
+            raise RuntimeError("already refunded")
+        refunds.append(kw)
+    monkeypatch.setattr(stripe_lib.Refund, "create", staticmethod(refund))
+    assert AgencyStripe().refund_invoice("sk_test_x", "in_2") == {"refunded": 49700, "failed": ["ch_old"]}
+    assert seen == {"invoice": "in_2", "status": "paid", "api_key": "sk_test_x"}
+    assert refunds == [{"payment_intent": "pi_9", "api_key": "sk_test_x", "idempotency_key": "duplicate-refund-pi_9"}]
+
+
 # ---------------------------------------------------------------- gap 10: Retell copies after a contact delete
 def test_report_page_lists_calls_to_delete_in_retell(env, world):
     client, agency, actor, c, _cap, _pat = world

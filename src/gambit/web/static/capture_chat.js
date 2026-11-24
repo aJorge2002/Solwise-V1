@@ -45,12 +45,22 @@
       })
       .catch(function () { /* try again on the next tick */ });
   }
-  send.addEventListener("submit", function (event) {
-    event.preventDefault();
-    var box = send.querySelector("textarea");
-    var text = box.value.trim();
-    if (!text) { return; }
+  function freshStamp() {   /* review R6: read a new signed time from this window's own address, as a reload would */
+    return fetch(base).then(function (r) { return r.text(); }).then(function (page) {
+      var found = /data-t="([^"]+)"/.exec(page);
+      if (found) { stamp = found[1]; }
+      return !!found;
+    });
+  }
+  function sendText(box, text, retried) {
     post("/send", {token: token, body: text, t: stamp}).then(function (res) {
+      if (!res.ok && res.data.code === "stale" && !retried) {   /* the window was open over 2 hours: refresh once */
+        freshStamp().then(function (ok) {
+          /* a token made just now is refused as too new (2 seconds), so wait a little before sending again */
+          if (ok) { setTimeout(function () { sendText(box, text, true); }, 2500); } else { say(res.data.error); }
+        }).catch(function () { say(res.data.error); });
+        return;
+      }
       if (!res.ok) { say(res.data.error || "Your message did not go through. Try again."); return; }
       say("");
       remember(res.data.token);
@@ -58,6 +68,13 @@
       poll();
       if (details.hidden && !details.getAttribute("data-done")) { details.hidden = false; }
     }).catch(function () { say("Your message did not go through. Try again."); });
+  }
+  send.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var box = send.querySelector("textarea");
+    var text = box.value.trim();
+    if (!text) { return; }
+    sendText(box, text, false);
   });
   details.addEventListener("submit", function (event) {
     event.preventDefault();

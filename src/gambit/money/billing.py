@@ -5,6 +5,7 @@ Amounts are whole cents. An invoice is paid only by a webhook this agency's Stri
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import re
 import secrets
@@ -387,18 +388,44 @@ def handle_webhook(crm: CrmService, sealer: Any, stripe: Any, agency_id: int, pa
     kind = str(event.get("type", ""))
     obj = (event.get("data") or {}).get("object") or {}
     meta = obj.get("metadata") or {}
-    duplicate = ""
     outcome = _apply_event(crm, agency_id, kind, obj, meta)
-    if outcome.startswith("duplicate:"):
-        outcome, duplicate = "duplicate", outcome.split(":", 1)[1]
-    if duplicate:   # a second subscription for a retainer already paying: stopped at Stripe at once (outside the transaction)
+    if outcome.startswith("duplicate:"):   # a second subscription for a retainer already paying (outside the transaction)
         key, _secret = _keys(crm, sealer, agency_id)
-        try:
-            stripe.cancel_subscription(key, duplicate)
-        except Exception as error:   # noqa: BLE001 - the member sees it in Stripe; never a 500 to Stripe
-            log.warning("A second subscription for a retainer of agency %s could not be cancelled (%s)", agency_id,
-                        type(error).__name__)
+        _stop_duplicate(crm, stripe, agency_id, key, json.loads(outcome.split(":", 1)[1]))
+        outcome = "duplicate"
     return outcome
+
+
+def _stop_duplicate(crm: CrmService, stripe: Any, agency_id: int, key: str, dup: dict[str, Any]) -> None:
+    """Cancel the second subscription at Stripe and refund its first charge; anything that fails is written on the
+    retainer's activity so the member can finish it by hand in Stripe. Never a 500 to Stripe."""
+    notes: list[str] = []
+    try:
+        stripe.cancel_subscription(key, dup["sub"])
+    except Exception as error:   # noqa: BLE001
+        log.warning("A second subscription for a retainer of agency %s could not be cancelled (%s)", agency_id,
+                    type(error).__name__)
+        notes.append(f"Cancel subscription {dup['sub']} in Stripe")
+    if dup.get("invoice"):
+        try:
+            result = stripe.refund_invoice(key, dup["invoice"])
+            cents, failed = int(result.get("refunded") or 0), list(result.get("failed") or [])
+            if cents:
+                notes.append(f"Its first charge of ${cents / 100:,.2f} was refunded")
+            if failed:
+                notes.append(f"Refund payment {', '.join(failed)} of invoice {dup['invoice']} in Stripe "
+                             "(the automatic refund failed)")
+            if not cents and not failed:
+                notes.append(f"Nothing was paid on it yet; if invoice {dup['invoice']} is paid later, refund it in Stripe")
+        except Exception as error:   # noqa: BLE001
+            log.warning("The first charge of a second retainer subscription of agency %s could not be refunded (%s)",
+                        agency_id, type(error).__name__)
+            notes.append(f"Refund invoice {dup['invoice']} in Stripe (the automatic refund failed)")
+    else:
+        notes.append(f"Check subscription {dup['sub']} in Stripe for a charge to refund")
+    with crm.transaction() as conn:
+        crm._log(conn, agency_id=agency_id, client_id=dup["client_id"], batch_id=uuid.uuid4().hex, actor="system:stripe",
+                 action="billing.manage", target_type="retainer", target_id=dup["retainer_id"], summary=". ".join(notes))
 
 
 def _apply_event(crm: CrmService, agency_id: int, kind: str, obj: dict[str, Any], meta: dict[str, Any]) -> str:
@@ -434,12 +461,17 @@ def _apply_event(crm: CrmService, agency_id: int, kind: str, obj: dict[str, Any]
                 return "ignored"
             sub = _id(obj.get("subscription"))
             if row["status"] == "active" and sub and sub != row["stripe_subscription_id"]:
+                note = f"A second subscription ({sub}) was started and cancelled at Stripe"
+                if conn.execute("SELECT 1 FROM activity WHERE target_type = 'retainer' AND target_id = ? AND summary = ?",
+                                (row["id"], note)).fetchone():
+                    return "ignored"   # Stripe sent this event again: already cancelled and refunded
                 crm._log(conn, agency_id=agency_id, client_id=row["client_id"], batch_id=uuid.uuid4().hex,
                          actor="system:stripe", action="billing.manage", target_type="retainer", target_id=row["id"],
-                         summary="A second subscription was started and cancelled at Stripe")
-                return f"duplicate:{sub}"
+                         summary=note)
+                return "duplicate:" + json.dumps({"sub": sub, "invoice": _id(obj.get("invoice")),
+                                                  "retainer_id": row["id"], "client_id": row["client_id"]})
             conn.execute("UPDATE retainers SET status = 'active', stripe_subscription_id = ?, started_at = ? WHERE id = ? AND "
-                         "status = 'pending'", (str(obj.get("subscription") or ""), _now(crm), row["id"]))
+                         "status = 'pending'", (sub, _now(crm), row["id"]))   # the id, even if sent as an object
             return "started"
         if kind == "invoice.paid" and invoice_subscription(obj):
             row = conn.execute("SELECT * FROM retainers WHERE stripe_subscription_id = ? AND agency_id = ?",

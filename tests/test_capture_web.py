@@ -163,3 +163,27 @@ def test_member_posts_need_csrf(env, world):
     client, _agency, _actor, c, _cap = world
     for url in (f"/agency/c/{c}/booking", f"/agency/c/{c}/forms", f"/agency/c/{c}/chat", f"/agency/c/{c}/appointments/1"):
         assert client.post(url, data={"op": "x"}).status_code == 403, url
+
+
+def test_review_r6_an_old_chat_window_refreshes_its_token_and_sends(env, world):
+    """Review R6 (2026-11-23): the time token in a chat window expires after 2 hours, so a visitor who types later got
+    "reload the page" and lost their message. The server marks that error with code "stale"; the chat script then reads a
+    fresh token from its own window address and sends once more (only once, so a broken page cannot loop)."""
+    from pathlib import Path
+    client, agency, actor, c, cap = world
+    chat.set_chat(cap, actor, agency, c, on=True, greeting="Hi!")
+    visitor = env.app.test_client()
+    old = visitor.post("/w/valley-plumbing/send", json={"body": "Hello?", "t": "0.expired"})
+    assert old.status_code == 400 and old.get_json()["code"] == "stale"
+    script = (Path(__file__).parents[1] / "src" / "gambit" / "web" / "static" / "capture_chat.js").read_text("utf-8")
+    assert '"stale"' in script and "fetch(base)" in script and "retried" in script
+
+
+def test_review_r6_the_retry_waits_until_the_fresh_token_is_old_enough():
+    """Review of R6: a token fetched just now is refused as too new (MIN_SECONDS), so the retry must wait longer than
+    that before sending again, or every retry fails."""
+    import re as re_
+    from pathlib import Path
+    script = (Path(__file__).parents[1] / "src" / "gambit" / "web" / "static" / "capture_chat.js").read_text("utf-8")
+    wait = re_.search(r"sendText\(box, text, true\); \}, (\d+)\)", script)
+    assert wait and int(wait.group(1)) > 2 * 1000   # the real MIN_SECONDS is 2
