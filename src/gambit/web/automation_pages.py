@@ -9,14 +9,14 @@ from typing import Any
 from flask import jsonify, make_response, redirect, request, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from gambit.automations import describe, hooks, pipelines, workflows
+from gambit.automations import campaigns, describe, hooks, pipelines, workflows
 from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound
 from gambit.web.agency_routes import AgencyPages
 from gambit.web.capture_routes import Limits
 from gambit.web.chat_limits import ChatRateLimit
 
-ENDPOINTS = ("agency_pipeline", "agency_automations", "agency_automation")
+ENDPOINTS = ("agency_pipeline", "agency_automations", "agency_automation", "agency_email_list")
 PUBLIC_ENDPOINTS = ("hook_automation",)   # 2026-11-24: another app starts an automation through its secret address
 
 
@@ -213,6 +213,24 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
                                  if manage and flow["trigger"] == "webhook" else None,
                                  signing_key=hooks.key_from_root(app.config.get("AUTOMATION_SIGNING_ROOT"), workflow_id)
                                  if sends else None, sends=sends)
+
+    # ------------------------------------------------------------------ email a list (2026-11-24, part F)
+    @app.route("/agency/c/<int:client_id>/email-list", methods=["GET", "POST"], endpoint="agency_email_list")
+    @pages.guarded
+    def agency_email_list(client_id: int) -> Any:
+        crm = service()
+        actor, agency_id, _row, _rows = pages.context()
+        require_manage(actor, agency_id, client_id)
+        if request.method == "POST":
+            f = request.form
+            got = campaigns.send(crm, actor, agency_id, client_id, subject=f.get("subject", ""), body=f.get("body", ""),
+                                 tag_id=f.get("tag_id", type=int))
+            pages.notice(f"Sending to {got['can_email']} contacts. Emails go out over the next few minutes.")
+            return redirect(url_for("agency_email_list", client_id=client_id))
+        return pages.client_page("email_list.html", client_id, audiences=campaigns.audiences(crm, actor, agency_id, client_id),
+                                 sends=campaigns.past_sends(crm, actor, agency_id, client_id),
+                                 placeholders=campaigns.PLACEHOLDERS,
+                                 running=app.config.get("MESSAGING_RUNTIME") is not None)
 
     # ------------------------------------------------------------------ another app starts an automation (public)
     hook_limit = Limits(hooks.PER_MINUTE, 60)

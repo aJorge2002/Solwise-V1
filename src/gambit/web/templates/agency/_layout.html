@@ -32,7 +32,8 @@
     <a href="{{ url_for('agency_report', client_id=client.id) }}"{% if ep == 'agency_report' %} aria-current="page"{% endif %}>Results</a>
     {% if is_admin and money_on %}<a href="{{ url_for('agency_billing', client_id=client.id) }}"{% if ep in ('agency_billing', 'agency_invoice') %} aria-current="page"{% endif %}>Billing</a>{% endif %}
     <a href="{{ url_for('agency_pipeline', client_id=client.id) }}"{% if ep == 'agency_pipeline' %} aria-current="page"{% endif %}>Pipeline</a>
-    {% if is_admin %}<a href="{{ url_for('agency_automations', client_id=client.id) }}"{% if ep in ('agency_automations', 'agency_automation') %} aria-current="page"{% endif %}>Automations</a>{% endif %}
+    {% if is_admin %}<a href="{{ url_for('agency_automations', client_id=client.id) }}"{% if ep in ('agency_automations', 'agency_automation') %} aria-current="page"{% endif %}>Automations</a>
+    <a href="{{ url_for('agency_email_list', client_id=client.id) }}"{% if ep == 'agency_email_list' %} aria-current="page"{% endif %}>Email a list</a>{% endif %}
     {% if capture_on %}
     <a href="{{ url_for('agency_appointments', client_id=client.id) }}"{% if ep in ('agency_appointments', 'agency_appointment') %} aria-current="page"{% endif %}>Appointments</a>
     {% if is_admin %}<a href="{{ url_for('agency_booking', client_id=client.id) }}"{% if ep == 'agency_booking' %} aria-current="page"{% endif %}>Booking</a>

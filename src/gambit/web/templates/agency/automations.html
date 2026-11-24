@@ -25,6 +25,7 @@
       {% if not f.active %}<span class="pill pill-muted">Off</span>{% endif %}</li>
     {% else %}<li class="ag-muted">None yet. Add a ready made one or build your own below.</li>{% endfor %}
   </ul>
+  <p><a href="{{ url_for('agency_email_list', client_id=client.id) }}">Send one email to everyone with a tag</a></p>
 </section>
 
 <section class="card wk-card" aria-labelledby="au-add">
