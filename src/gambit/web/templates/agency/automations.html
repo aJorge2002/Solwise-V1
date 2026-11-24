@@ -3,6 +3,19 @@
 {% block heading %}{{ client.name }}{% endblock %}
 {% block body %}
 {% if not running %}<div class="wk-notice" role="status">Automations send texts and emails only when messaging is on for this server.</div>{% endif %}
+<section class="card wk-card" aria-labelledby="au-sol">
+  <h2 id="au-sol">Tell Sol what should happen</h2>
+  {% if sol_ready %}
+  <p class="ag-muted">Say it in your own words. Sol builds it and leaves it off, so you can check it first.</p>
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="describe">
+    <label>What should happen <textarea name="words" rows="3" maxlength="{{ sol_max }}" required placeholder="When someone misses a call, text them. If they do not book in a day, email them."></textarea></label>
+    <div><button class="btn btn-small" type="submit">Build it</button></div>
+  </form>
+  {% else %}
+  <p class="ag-muted">Sol is not set up on this server.</p>
+  {% endif %}
+</section>
+
 <section class="card wk-card" aria-labelledby="au">
   <h2 id="au">Automations</h2>
   <ul class="ag-items">

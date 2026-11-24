@@ -1603,6 +1603,9 @@ def create_app(
     register_capture_routes(app, capture=lambda: capture, secret=lambda: str(app.secret_key))
     register_capture_pages(app, pages=agency_pages, capture=lambda: capture)
     import gambit.automations.engine  # noqa: F401  (project 5: registers the automations' triggers)
+    from gambit.automations import describe as automation_describe
+    # 2026-11-24: "Tell Sol what should happen" (None when ANTHROPIC_API_KEY or a Claude model is not set; tests put a fake)
+    app.config.setdefault("AUTOMATION_BUILDER", automation_describe.client_from_env(deploy_env))
     register_automation_pages(app, pages=agency_pages, service=crm_service)
     results_sealer = Sealer(integrations.key or messaging_config.key) if (integrations.key or messaging_config.key) else None
     register_results_pages(app, pages=agency_pages, service=crm_service,

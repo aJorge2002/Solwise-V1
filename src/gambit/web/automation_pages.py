@@ -8,10 +8,11 @@ from typing import Any
 
 from flask import redirect, request, url_for
 
-from gambit.automations import pipelines, workflows
+from gambit.automations import describe, pipelines, workflows
 from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound
 from gambit.web.agency_routes import AgencyPages
+from gambit.web.chat_limits import ChatRateLimit
 
 ENDPOINTS = ("agency_pipeline", "agency_automations", "agency_automation")
 
@@ -39,6 +40,8 @@ def edited_steps(steps: list[dict[str, Any]], form: Any) -> list[dict[str, Any]]
 
 def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> None:
     app.jinja_env.filters["money_cents"] = money_cents
+    # 2026-11-24: Sol's builds per agency per day, in memory like the other limits (a restart clears the counts)
+    app.config.setdefault("AUTOMATION_SOL_LIMIT", ChatRateLimit(per_hour=describe.DAILY_BUILDS, per_day=describe.DAILY_BUILDS))
     def can_manage(actor: Actor, agency_id: int, client_id: int) -> bool:
         def go(conn: Any, p: Any) -> bool:
             return not p.is_agent and "workflow.manage" in p.allowed
@@ -110,6 +113,19 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
                                             steps=[dict(workflows.STARTER)], trigger_ref=ref or None, active=False)
                 pages.notice("Built. It is off for now: set up its steps, then turn it on.")
                 return redirect(url_for("agency_automation", client_id=client_id, workflow_id=wf))
+            if op == "describe":   # 2026-11-24: Sol builds it from one sentence; it starts off
+                builder = app.config.get("AUTOMATION_BUILDER")
+                if builder is None:
+                    raise Invalid(describe.NOT_SET_UP)
+                limit, key = app.config["AUTOMATION_SOL_LIMIT"], f"agency:{agency_id}"
+                if limit.check(key) is not None:
+                    raise Invalid(describe.limit_message())
+                choices = describe.choices_for(crm, actor, agency_id, client_id)
+                built = describe.build_from_words(f.get("words", ""), choices=choices, client=builder,
+                                                  on_call=lambda: limit.record(key))
+                wf = describe.save_built(crm, actor, agency_id, client_id, built, choices)
+                pages.notice("Sol built this. Check it, then turn it on.")
+                return redirect(url_for("agency_automation", client_id=client_id, workflow_id=wf))
             if op == "review":
                 workflows.set_review(crm, actor, agency_id, client_id, link=f.get("link", ""), message=f.get("message", ""))
                 pages.notice("Review link saved.")
@@ -121,7 +137,8 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
                                  groups=groups, triggers=workflows.TRIGGERS,
                                  choices=workflows.builder_choices(crm, actor, agency_id, client_id),
                                  review=workflows.review_settings(crm, actor, agency_id, client_id),
-                                 running=app.config.get("MESSAGING_RUNTIME") is not None)
+                                 running=app.config.get("MESSAGING_RUNTIME") is not None,
+                                 sol_ready=app.config.get("AUTOMATION_BUILDER") is not None, sol_max=describe.MAX_WORDS)
 
     @app.route("/agency/c/<int:client_id>/automations/<int:workflow_id>", methods=["GET", "POST"],
                endpoint="agency_automation")
