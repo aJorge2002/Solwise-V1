@@ -1,5 +1,7 @@
 # Status (update on "wrap up")
 
+> **RELEASED (2026-11-24, ~08:25 Pacific): `f6bea07` (easier automations) on solwise.org and the backup remote.** Backup `solwise-backup-20261124T162306Z.tar.gz` first; healthy; /healthz, /, /login, /report-abuse 200, /agency 302; crm.db v7 -> v8 (workflow_hooks, webhook_deliveries); 29 database files integrity ok; no log errors; unknown hook address answers 404. Send to another app off. Not yet seen signed in on the live site.
+
 > **OVERNIGHT BUILD (2026-11-24): easier automations on branch `feat/easier-automations` (5 commits to `6acc5dd`), NOT pushed or deployed.** Builder (edit, move, add, remove steps), Sol builds an automation from a sentence (Claude, saved off), 15 ready made automations by trade, stop steps, webhook trigger in, Send to another app (off by default), Email a list. Independent review: 2 bugs and 6 risks, all fixed test first. Suite 5,860 passed.
 > Half done: release (crm.db v7 to v8). Send to another app stays off (owner, 2026-11-24). Handoff `docs/handoff/2026-11-24-easier-automations-release.md`.
 > Next: owner reviews, merge, deploy with backup; then the $1 Stripe check, Twilio, first client's free week.
