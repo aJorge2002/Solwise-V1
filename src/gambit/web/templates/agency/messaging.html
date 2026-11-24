@@ -83,15 +83,19 @@
       <div class="ag-row"><label>Legal name <input type="text" name="legal_name" maxlength="200"></label><label>EIN <input type="text" name="ein" maxlength="20" autocomplete="off"></label></div>
       <div class="ag-row"><label>Business type <select name="business_type"><option>LLC</option><option>Corporation</option><option>Partnership</option><option>Non profit</option></select></label><label>Website <input type="url" name="website" maxlength="200"></label></div>
       <div class="ag-row"><label>Contact name <input type="text" name="contact_name" maxlength="100"></label><label>Contact email <input type="email" name="contact_email" maxlength="254"></label><label>Contact phone <input type="text" name="contact_phone" inputmode="tel" maxlength="40"></label></div>
+      <p class="hint">The person who can sign for the company (Twilio and the carriers check this).</p>
+      <div class="ag-row"><label>First name <input type="text" name="rep_first_name" maxlength="100"></label><label>Last name <input type="text" name="rep_last_name" maxlength="100"></label><label>Title <input type="text" name="rep_title" maxlength="100" placeholder="Owner"></label></div>
+      <div class="ag-row"><label>Position <select name="rep_position"><option value="">Pick one</option>{% for p in a2p_positions %}<option>{{ p }}</option>{% endfor %}</select></label><label>Email <input type="email" name="rep_email" maxlength="254"></label><label>Phone <input type="text" name="rep_phone" inputmode="tel" maxlength="40"></label></div>
     </fieldset>
     <fieldset class="ag-form"><legend>Owner (no EIN)</legend>
       <div class="ag-row"><label>First name <input type="text" name="first_name" maxlength="100"></label><label>Last name <input type="text" name="last_name" maxlength="100"></label></div>
       <div class="ag-row"><label>Owner's cell phone <input type="text" name="mobile" inputmode="tel" maxlength="40"><span class="hint">Twilio texts a code here; the owner replies to it.</span></label><label>Owner's email <input type="email" name="email" maxlength="254"></label></div>
     </fieldset>
+    <label>Industry <select name="industry"><option value="">Pick one</option>{% for i in a2p_industries %}<option value="{{ i }}">{{ i.replace('_', ' ').capitalize() }}</option>{% endfor %}</select></label>
     <div class="ag-row"><label>Street <input type="text" name="street" maxlength="200"></label><label>City <input type="text" name="city" maxlength="100"></label><label>State <input type="text" name="region" maxlength="2"></label><label>ZIP <input type="text" name="postal_code" maxlength="10"></label></div>
     <label>Sample text 1 <input type="text" name="sample_1" maxlength="320" value="Sorry we missed your call! How can we help? Reply STOP to opt out."></label>
     <label>Sample text 2 <input type="text" name="sample_2" maxlength="320" value="Your appointment is tomorrow at 9am. Reply STOP to opt out."></label>
-    <label>How customers agree to texts <textarea name="opt_in" rows="2" maxlength="500">Customers text us first, call us, or tick the box on our quote form.</textarea></label>
+    <label>How customers agree to texts (40 characters or more) <textarea name="opt_in" rows="2" maxlength="500">Customers text us first, call us, or tick the box on our quote form.</textarea></label>
     <div><button class="btn btn-small" type="submit">Send registration</button></div>
   </form>
   {% endif %}

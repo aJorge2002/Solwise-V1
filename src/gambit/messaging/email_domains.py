@@ -14,6 +14,7 @@ from gambit.messaging.numbers import require
 
 _DOMAIN = re.compile(r"^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 _LOCAL = re.compile(r"^[a-z0-9][a-z0-9._+-]{0,40}$")
+DOMAIN_IN_USE = "That domain cannot be added here. Check the spelling, or ask Solwise support if the domain is yours."
 
 
 def records_for(domain: str, tokens: list[str]) -> list[dict[str, str]]:
@@ -34,6 +35,9 @@ def add(rt: Any, actor: Actor, agency_id: int, client_id: int, domain: str, from
         raise Invalid("Type the domain only, like valleyplumbing.com.")
     if not _LOCAL.match(local):
         raise Invalid("The address before the @ can use letters, numbers, dots and dashes.")
+    with rt.crm._reading() as conn:   # refused before Amazon is asked; the words never say who else has it
+        if conn.execute("SELECT 1 FROM email_domains WHERE domain = ? AND client_id <> ?", (domain, client_id)).fetchone():
+            raise Invalid(DOMAIN_IN_USE)
     aws = rt.providers(agency_id, client_id).aws
     made = aws.create_identity(domain)
     aws.put_mail_from(domain, f"mail.{domain}")
@@ -47,7 +51,7 @@ def add(rt: Any, actor: Actor, agency_id: int, client_id: int, domain: str, from
                          (agency_id, client_id, domain, (from_name or "").strip()[:80], local, json.dumps(records),
                           rt.msg.now()))
         except sqlite3.IntegrityError:
-            raise Invalid("That domain is already set up for another client.") from None
+            raise Invalid(DOMAIN_IN_USE) from None
         rt.crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor),
                     action="messaging.setup", target_type="email_domain", target_id=None, summary=f"Email domain {domain}")
     rt.crm._run(actor, agency_id, "messaging.setup", client_id=client_id, apply=go)

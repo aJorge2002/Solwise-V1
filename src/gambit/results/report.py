@@ -152,6 +152,9 @@ def _stamp_now(crm: CrmService) -> str:
 
 
 def email_report(crm: CrmService, actor: Actor, agency_id: int, client_id: int, *, start: str, end: str, url: Any) -> str:
+    def allowed(conn: sqlite3.Connection, p: Principal) -> None:
+        _require_admin(p)   # sending goes outside the agency: owners and admins only, like the settings
+    crm._read(actor, agency_id, allowed, client_id=client_id)
     found = build(crm, actor, agency_id, client_id, start=start, end=end)
     settings = reporting(crm, actor, agency_id, client_id)
     if not settings["report_email"]:

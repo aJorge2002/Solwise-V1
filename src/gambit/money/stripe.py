@@ -1,6 +1,9 @@
 """The agency's own Stripe account (project 7), through Stripe's official library with the agency's key per call (Solwise's
 own subscription billing in ``billing/gateway.py`` uses Solwise's key and is separate). Customers pay on Stripe's hosted
-checkout; card details never reach Solwise. The fake records sessions and accepts the signature "ok"."""
+checkout; card details never reach Solwise. The fake records sessions and accepts the signature "ok".
+
+A checkout is created with an idempotency key, so pressing Pay again (or two tabs) gets the same Stripe session back
+instead of a second one; a second subscription for one retainer is cancelled at Stripe."""
 
 from __future__ import annotations
 
@@ -14,7 +17,7 @@ class SignatureError(Exception):
 
 class AgencyStripe:
     def create_checkout(self, key: str, *, mode: str, amount_cents: int, name: str, success_url: str, cancel_url: str,
-                        metadata: dict[str, str]) -> dict[str, str]:
+                        metadata: dict[str, str], idempotency_key: str = "") -> dict[str, str]:
         import stripe
         price: dict[str, Any] = {"currency": "usd", "unit_amount": int(amount_cents), "product_data": {"name": name[:200]}}
         if mode == "subscription":
@@ -22,8 +25,13 @@ class AgencyStripe:
         session = stripe.checkout.Session.create(
             api_key=key, mode=mode, line_items=[{"price_data": price, "quantity": 1}], success_url=success_url,
             cancel_url=cancel_url, metadata=metadata,
-            **({"subscription_data": {"metadata": metadata}} if mode == "subscription" else {}))
+            **({"subscription_data": {"metadata": metadata}} if mode == "subscription" else {}),
+            **({"idempotency_key": idempotency_key} if idempotency_key else {}))
         return {"id": str(session["id"]), "url": str(session["url"])}
+
+    def cancel_subscription(self, key: str, subscription_id: str) -> None:
+        import stripe
+        stripe.Subscription.cancel(subscription_id, api_key=key)
 
     def parse_event(self, secret: str, payload: bytes, signature: str) -> dict[str, Any]:
         if not secret:   # an empty secret would let anyone sign
@@ -31,7 +39,7 @@ class AgencyStripe:
         import stripe
         try:
             event = stripe.Webhook.construct_event(payload, signature, secret)
-        except (ValueError, stripe.error.SignatureVerificationError):
+        except (ValueError, stripe.SignatureVerificationError):   # top level name: stripe.error is gone in later versions
             raise SignatureError() from None
         return json.loads(json.dumps(event, default=lambda o: o.to_dict() if hasattr(o, "to_dict") else str(o)))
 
@@ -39,13 +47,23 @@ class AgencyStripe:
 class FakeAgencyStripe:
     def __init__(self) -> None:
         self.sessions: list[dict[str, Any]] = []
+        self.cancelled: list[str] = []
+        self._by_key: dict[str, dict[str, str]] = {}
 
     def create_checkout(self, key: str, *, mode: str, amount_cents: int, name: str, success_url: str, cancel_url: str,
-                        metadata: dict[str, str]) -> dict[str, str]:
+                        metadata: dict[str, str], idempotency_key: str = "") -> dict[str, str]:
+        if idempotency_key and idempotency_key in self._by_key:   # like Stripe: the same request, the same session
+            return self._by_key[idempotency_key]
         sid = f"cs_test_{len(self.sessions) + 1}"
         self.sessions.append({"id": sid, "key": key, "mode": mode, "amount_cents": amount_cents, "name": name,
                               "success_url": success_url, "cancel_url": cancel_url, "metadata": dict(metadata)})
-        return {"id": sid, "url": f"https://checkout.stripe.example/{sid}"}
+        found = {"id": sid, "url": f"https://checkout.stripe.example/{sid}"}
+        if idempotency_key:
+            self._by_key[idempotency_key] = found
+        return found
+
+    def cancel_subscription(self, key: str, subscription_id: str) -> None:
+        self.cancelled.append(subscription_id)
 
     def parse_event(self, secret: str, payload: bytes, signature: str) -> dict[str, Any]:
         if signature != "ok" or not secret:

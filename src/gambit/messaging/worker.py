@@ -26,11 +26,14 @@ TICK: list[Callable[[Any], None]] = []       # run every tick (project 5: automa
 class Worker:
     def __init__(self, store: CrmStore, msg: Any, *, holder: str | None = None, interval: float = 5.0,
                  backfill_every: float = 900.0, retry_event: Callable[[dict[str, Any]], None] | None = None,
-                 notify: Callable[[list[str]], None] | None = None, events: Any = None) -> None:
+                 notify: Callable[[list[str]], None] | None = None, events: Any = None,
+                 notify_agency: Callable[[int, list[str]], None] | None = None, watch_every: float = 60.0) -> None:
         self.store, self.msg = store, msg
         self.holder = holder or uuid.uuid4().hex
         self.interval, self.backfill_every = interval, backfill_every
         self.retry_event, self.notify, self.events = retry_event, notify, events
+        self.notify_agency, self.watch_every = notify_agency, watch_every
+        self._watch_thread: threading.Thread | None = None
         self._last_periodic = 0.0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -89,8 +92,21 @@ class Worker:
                 except Exception:   # noqa: BLE001
                     log.exception("Messaging periodic job failed")
         self._lease()   # heartbeat
-        if self.notify is not None:
+        if self.notify_agency is not None:   # each agency hears only about its own sends and webhooks
+            alerts.run_agencies(self.store, now=self.msg.now(), notify_agency=self.notify_agency)
+        elif self.notify is not None:
             alerts.run(self.store, now=self.msg.now(), notify=self.notify, check_heartbeat=False)
+
+    def watch(self) -> None:
+        """The watchdog's check (its own thread, so a stalled or dead worker loop cannot silence it): when the
+        heartbeat is over 2 minutes old, every agency with messaging hears once an hour. A live worker beats every
+        tick, so it never alerts about itself."""
+        now = self.msg.now()
+        if self.notify_agency is not None:
+            alerts.run_agencies(self.store, now=now, notify_agency=self.notify_agency, check_heartbeat=True,
+                                only_heartbeat=True)
+        elif self.notify is not None:
+            alerts.run(self.store, now=now, notify=self.notify, check_heartbeat=True, only_heartbeat=True)
 
     def start(self) -> None:
         if self._thread is not None:
@@ -104,6 +120,15 @@ class Worker:
                     log.exception("Messaging worker tick failed")
         self._thread = threading.Thread(target=loop, name="messaging-worker", daemon=True)
         self._thread.start()
+
+        def watchdog() -> None:   # first check after one wait, so a fresh start has beaten by then
+            while not self._stop.wait(self.watch_every):
+                try:
+                    self.watch()
+                except Exception as error:   # noqa: BLE001
+                    log.warning("Messaging watchdog check failed (%s)", type(error).__name__)
+        self._watch_thread = threading.Thread(target=watchdog, name="messaging-watchdog", daemon=True)
+        self._watch_thread.start()
 
     def stop(self) -> None:
         self._stop.set()

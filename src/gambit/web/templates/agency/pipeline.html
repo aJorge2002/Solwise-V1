@@ -40,6 +40,13 @@
   {% else %}<p class="ag-muted">Add a contact first.</p>{% endif %}
 </section>
 
+{% if list_flows %}
+<section class="card wk-card" aria-labelledby="pl-run">
+  <h2 id="pl-run">Run an automation for a list</h2>
+  <ul class="ag-items">{% for f in list_flows %}<li><a href="{{ url_for('agency_automation', client_id=client.id, workflow_id=f.id) }}">{{ f.name }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
 {% if can_manage %}
 <section class="card wk-card" aria-labelledby="pl-st">
   <details><summary id="pl-st">Change the stages</summary>

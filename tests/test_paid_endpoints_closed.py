@@ -24,6 +24,7 @@ from gambit.web.app import PRIVATE_ENDPOINTS, create_app
 
 # POST routes that are public on purpose. None of them can reach Groq (a paid service):
 PUBLIC_POST_ENDPOINTS = {
+    "report_abuse": "2026-11-23 (phase 2): a visitor's abuse report about a public page; session CSRF, same origin, hidden field, 5 an hour per address; stores one row in crm.db; no AI provider, no network",
     "signup_submit": "Supabase Auth only (no AI provider)",
     "login_submit": "Supabase Auth only (no AI provider)",
     "logout": "ends a session",

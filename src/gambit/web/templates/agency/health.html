@@ -21,7 +21,7 @@
   <h2 id="hu">Emails with no conversation</h2>
   <p class="ag-muted">Replies Solwise could not match to a customer. They stay in the mail bucket for 30 days.</p>
   <ul class="ag-items">
-    {% for u in health.unmatched %}<li><span class="ag-muted">{{ u.received_at|when }}</span> {{ u.sender }}: {{ u.subject }}</li>
+    {% for u in health.unmatched %}<li><span class="ag-muted">{{ u.received_at|when }}</span> <a href="{{ url_for('agency_unmatched_email', unmatched_id=u.id) }}">{{ u.sender }}: {{ u.subject or "(no subject)" }}</a></li>
     {% else %}<li class="ag-muted">None.</li>{% endfor %}
   </ul>
 </section>

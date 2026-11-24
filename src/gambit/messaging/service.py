@@ -15,7 +15,7 @@ from gambit.crm import agents
 from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound, Queued
 from gambit.crm.service import CrmService, Principal
-from gambit.messaging.rules import can_send, next_allowed, stamp, utc_naive
+from gambit.messaging.rules import can_send, next_allowed, one_line, stamp, utc_naive, zone_for
 
 STATUS_ORDER = {"received": 0, "queued": 1, "sending": 2, "sent": 3, "delivered": 4, "undelivered": 5, "failed": 5,
                 "cancelled": 5}
@@ -99,10 +99,24 @@ class MessagingService:
             if client is None or not client["address"].strip():
                 return "the client's postal address is missing (every email must show it)"
         consent = self.crm._consent_view(conn, contact["id"])["consent"]["email" if channel == "email" else "sms"]
+        if channel == "sms" and self.sms_stopped(conn, contact["id"]):
+            consent = "opted_out"   # a later "unknown" never undoes STOP, and the STOP text is no reply to answer
         undeliverable = conn.execute("SELECT 1 FROM undeliverable WHERE agency_id = ? AND channel = ? AND address = ?",
                                      (agency_id, channel, address)).fetchone() is not None
         return can_send(channel=channel, consent_status=consent, is_reply=is_reply, undeliverable=undeliverable,
                         channel_ready=self.channel_ready(conn, client_id, channel))
+
+    @staticmethod
+    def sms_stopped(conn: sqlite3.Connection, contact_id: int) -> bool:
+        """Phase 2: they texted STOP and nothing has opted them back in since. Only their own START text or a
+        recorded opt in (which needs evidence) counts; an "unknown" or anything else recorded after STOP does not."""
+        stop = conn.execute("SELECT MAX(id) FROM consents WHERE contact_id = ? AND channel = 'sms' AND source = 'stop'",
+                            (contact_id,)).fetchone()[0]
+        if stop is None:
+            return False
+        back = conn.execute("SELECT MAX(id) FROM consents WHERE contact_id = ? AND channel = 'sms' AND "
+                            "status = 'opted_in'", (contact_id,)).fetchone()[0]
+        return back is None or back < stop
 
     def _reply_state(self, conn: sqlite3.Connection, client_id: int, contact_id: int, channel: str) -> tuple[bool, bool]:
         """(this is a reply a member may send, and the customer reached out in the last 24 hours (the agent window)).
@@ -137,6 +151,7 @@ class MessagingService:
         """Queue one text or email; returns the outbox id. Refuses (Invalid) with the reason when it may not go."""
         if channel not in ("sms", "email"):
             raise Invalid("Pick text or email.")
+        subject = one_line(subject)   # a line break in a subject would break the email header (phase 2)
         text = (body or "").strip()
         if not text or (channel == "email" and not (subject or "").strip()):
             raise Invalid("Write a message first." if not text else "An email needs a subject.")
@@ -170,7 +185,8 @@ class MessagingService:
             return int(conn.execute("SELECT id FROM outbox WHERE idempotency_key = ?", (key,)).fetchone()[0])
         now = utc_naive(self.now())
         client = self.crm._client(conn, p, client_id)
-        send_after = next_allowed(now, client["timezone"]) if (automatic or p.is_agent) else now
+        zone = zone_for(contact["phone"], client["timezone"])   # the customer's own hours (phase 2)
+        send_after = next_allowed(now, zone) if (automatic or p.is_agent) else now
         conv = self.conversation_for(conn, p.agency_id, client_id, contact_id)
         message = int(conn.execute(
             "INSERT INTO messages (agency_id, client_id, conversation_id, channel, direction, subject, body, status, actor, at) "

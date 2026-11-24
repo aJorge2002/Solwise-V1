@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import logging
+import sqlite3
 import time
 import uuid
 from datetime import UTC, datetime
@@ -20,7 +21,8 @@ from typing import Any
 from gambit.capture.booking import conversation_for, reached_out
 from gambit.crm import normalize
 from gambit.crm.access import Actor
-from gambit.crm.service import CrmService
+from gambit.crm.errors import Forbidden
+from gambit.crm.service import CONTACT_DELETE_HOOKS, CrmService, Principal
 from gambit.messaging import notify
 
 log = logging.getLogger(__name__)
@@ -103,7 +105,12 @@ def handle(crm: CrmService, sealer: Any, body: str, header: str) -> str:
             contact = int(row[0]) if row else crm._insert_contact(conn, uuid.uuid4().hex, SYSTEM, agency_id, client_id,
                                                                   {"phone": caller, "phone_ok": 1}, "AI receptionist")
             conv = conversation_for(conn, agency_id, client_id, contact, stamp)
-        existing = conn.execute("SELECT id, notified FROM ai_calls WHERE retell_call_id = ?", (str(call["call_id"]),)).fetchone()
+        existing = conn.execute("SELECT id, notified FROM ai_calls WHERE retell_call_id = ? AND agency_id = ?",
+                                (str(call["call_id"]), agency_id)).fetchone()
+        if existing is None and conn.execute("SELECT 1 FROM ai_calls WHERE retell_call_id = ?",
+                                             (str(call["call_id"]),)).fetchone():
+            log.warning("Ignored a Retell event from agency %s for a call another agency holds", agency_id)
+            return "ignored"   # never touch another agency's call (the call id is unique across Solwise)
         values = {"summary": str(analysis.get("call_summary") or "")[:4000],
                   "successful": None if analysis.get("call_successful") is None else int(bool(analysis.get("call_successful"))),
                   "sentiment": str(analysis.get("user_sentiment") or "")[:40],
@@ -125,7 +132,8 @@ def handle(crm: CrmService, sealer: Any, body: str, header: str) -> str:
             if kept:
                 conn.execute(f"UPDATE ai_calls SET {', '.join(f'{k} = ?' for k in kept)} WHERE id = ?",
                              (*kept.values(), existing["id"]))
-        row = conn.execute("SELECT * FROM ai_calls WHERE retell_call_id = ?", (str(call["call_id"]),)).fetchone()
+        row = conn.execute("SELECT * FROM ai_calls WHERE retell_call_id = ? AND agency_id = ?",
+                           (str(call["call_id"]), agency_id)).fetchone()
         settings = conn.execute("SELECT summary_email FROM client_reporting WHERE client_id = ?", (client_id,)).fetchone()
         if row["summary"] and not row["notified"] and settings is not None and settings["summary_email"]:
             who = caller or "A caller with a hidden number"
@@ -136,3 +144,53 @@ def handle(crm: CrmService, sealer: Any, body: str, header: str) -> str:
                                 now=stamp, contact_id=contact)
             conn.execute("UPDATE ai_calls SET notified = 1 WHERE id = ?", (row["id"],))
     return "stored"
+
+
+# ------------------------------------------------------------------ a deleted contact's calls in Retell
+# Retell keeps its own copy of each call (transcript and recording). Solwise has no Retell API client, so when a contact
+# with AI calls is deleted their Retell call ids are kept (ids only) for the agency's owners and admins, who delete those
+# calls in Retell and then press "Done". Kept as maintenance rows in the outbox that nothing sends.
+RETELL_DELETE = "retell_call"
+
+
+def _contact_deleted(conn: sqlite3.Connection, agency_id: int, client_id: int, contact: sqlite3.Row, now: str) -> None:
+    ids = [r[0] for r in conn.execute("SELECT retell_call_id FROM ai_calls WHERE contact_id = ? AND agency_id = ? ORDER BY id",
+                                      (contact["id"], agency_id))]
+    for call_id in ids:
+        conn.execute("INSERT OR IGNORE INTO outbox (agency_id, client_id, kind, channel, payload, send_after, idempotency_key, "
+                     "created_at) VALUES (?, ?, 'maintenance', ?, ?, ?, ?, ?)",
+                     (agency_id, client_id, RETELL_DELETE, json.dumps({"call": call_id}), now,
+                      f"delete:retell_call:{agency_id}:{call_id}", now))
+    if ids:
+        log.info("Contact %s deleted: %s AI calls to delete in Retell", contact["id"], len(ids))
+
+
+def _require_admin(p: Principal) -> None:
+    if p.is_agent or "messaging.setup" not in p.allowed:
+        raise Forbidden("messaging.setup")
+
+
+def calls_to_delete(crm: CrmService, actor: Actor, agency_id: int, client_id: int) -> list[str]:
+    """Retell call ids of this client's deleted contacts, still to delete in Retell (owners and admins)."""
+    def go(conn: sqlite3.Connection, p: Principal) -> list[str]:
+        _require_admin(p)
+        rows = conn.execute("SELECT payload FROM outbox WHERE kind = 'maintenance' AND channel = ? AND status = 'queued' AND "
+                            "agency_id = ? AND client_id = ? ORDER BY id", (RETELL_DELETE, agency_id, client_id))
+        return [str(json.loads(r["payload"]).get("call", "")) for r in rows]
+    return crm._read(actor, agency_id, go, client_id=client_id)
+
+
+def deleted_in_retell(crm: CrmService, actor: Actor, agency_id: int, client_id: int) -> None:
+    """The member deleted the listed calls in Retell: the list is cleared."""
+    def go(conn: sqlite3.Connection, batch: str, p: Principal) -> None:
+        _require_admin(p)
+        crm._client(conn, p, client_id)
+        conn.execute("UPDATE outbox SET status = 'sent', payload = '{}' WHERE kind = 'maintenance' AND channel = ? AND "
+                     "status = 'queued' AND agency_id = ? AND client_id = ?", (RETELL_DELETE, agency_id, client_id))
+        crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor), action="client.update",
+                 target_type="client", target_id=client_id, summary="Deleted calls in Retell")
+    crm._run(actor, agency_id, "client.update", client_id=client_id, apply=go)
+
+
+if _contact_deleted not in CONTACT_DELETE_HOOKS:
+    CONTACT_DELETE_HOOKS.append(_contact_deleted)

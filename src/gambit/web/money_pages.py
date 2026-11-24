@@ -12,6 +12,7 @@ from flask import abort, make_response, redirect, render_template, request, url_
 from gambit.crm.errors import Invalid, NotFound
 from gambit.money import billing
 from gambit.web.agency_routes import AgencyPages
+from gambit.web.capture_routes import Limits
 
 ENDPOINTS = ("agency_billing", "agency_invoice", "agency_money")
 PUBLIC_ENDPOINTS = ("pay_invoice", "pay_retainer", "hook_stripe")
@@ -32,6 +33,12 @@ def register_money_pages(app: Any, *, pages: AgencyPages, money: Callable[[], di
         if found is None:
             abort(404)
         return found
+
+    # every press of Pay asks Stripe for a checkout: at most 10 per visitor and 20 per invoice or retainer in 10 minutes
+    per_visitor, per_link = Limits(10, 600), Limits(20, 600)
+
+    def too_many(token: str) -> bool:
+        return not (per_visitor.allow(f"ip:{request.remote_addr}") and per_link.allow(f"link:{token}"))
 
     @app.context_processor
     def money_nav() -> dict[str, Any]:
@@ -114,6 +121,10 @@ def register_money_pages(app: Any, *, pages: AgencyPages, money: Callable[[], di
         if inv is None:
             abort(404)
         problem = ""
+        if request.method == "POST" and too_many(token):
+            response = public_page("pay.html", client=None, inv=inv, problem="Too many tries. Wait a few minutes, then "
+                                   "press Pay again.", paid_now=False)
+            return response, 429
         if request.method == "POST":
             try:
                 return redirect(billing.start_checkout(found["crm"], found["sealer"], found["stripe"], token, base=base()),
@@ -131,6 +142,10 @@ def register_money_pages(app: Any, *, pages: AgencyPages, money: Callable[[], di
         if ret is None:
             abort(404)
         problem = ""
+        if request.method == "POST" and too_many(token):
+            response = public_page("pay_retainer.html", client=None, ret=ret, problem="Too many tries. Wait a few "
+                                   "minutes, then try again.", paid_now=False)
+            return response, 429
         if request.method == "POST":
             try:
                 return redirect(billing.start_retainer_checkout(found["crm"], found["sealer"], found["stripe"], token,

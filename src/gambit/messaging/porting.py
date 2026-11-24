@@ -8,6 +8,7 @@ Request shapes follow Twilio's Port In API (v1) and must be checked at the first
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 from typing import Any
@@ -16,9 +17,12 @@ from gambit.crm import normalize
 from gambit.crm.access import Actor
 from gambit.crm.errors import Invalid
 from gambit.crm.service import Principal
+from gambit.integrations.http import ProviderError
 from gambit.messaging.numbers import require
+from gambit.messaging.secrets import SealError
 from gambit.messaging.twilio import FALLBACK_SMS_URL, fallback_voice_url
 
+log = logging.getLogger(__name__)
 MAX_BILL_BYTES = 5 * 1024 * 1024
 REQUIRED = {"carrier": "the current carrier", "account_number": "the account number at that carrier",
             "billing_name": "the name on the bill", "street": "the billing street", "city": "the billing city",
@@ -97,11 +101,14 @@ def refresh(rt: Any, agency_id: int, client_id: int, port_id: int) -> str:
     date = str(remote.get("target_port_in_date") or "")[:10]
     if status == "in_progress" and date:
         status = "foc_set"
-    reason = str(remote.get("rejection_reason") or "")[:300] if status == "rejected" else ""
+    lines = [n for n in remote.get("phone_numbers") or [] if isinstance(n, dict)]
+    line = next((n for n in lines if n.get("phone_number") == row["number"]), lines[0] if lines else {})
+    # the reason is per number (Port In API v1); the older top-level field is read only when that is empty
+    reason = str(line.get("rejection_reason") or remote.get("rejection_reason") or "")[:300] if status == "rejected" else ""
     ported_sid = ""
     if status == "completed":
-        numbers = remote.get("phone_numbers") or [{}]
-        ported_sid = str(numbers[0].get("phone_number_sid", "")) if isinstance(numbers[0], dict) else ""
+        # a port's own per-number SID is PU...; webhooks and storage need the IncomingPhoneNumber (PN...) on the account
+        ported_sid = twilio.find_number(row["number"])
         if ported_sid:
             with rt.crm._reading() as conn:
                 account = conn.execute("SELECT messaging_service_sid FROM messaging_accounts WHERE client_id = ?",
@@ -109,7 +116,8 @@ def refresh(rt: Any, agency_id: int, client_id: int, port_id: int) -> str:
             if account is not None and account["messaging_service_sid"]:   # texts can come from the moved number
                 twilio.add_number_to_service(account["messaging_service_sid"], ported_sid)
             twilio.update_number(ported_sid, voice_url=rt.url("/hooks/twilio/voice"),
-                                 voice_fallback_url=fallback_voice_url(None), sms_url=rt.url("/hooks/twilio/sms"),
+                                 voice_fallback_url=fallback_voice_url(None, recording_url=rt.url("/hooks/twilio/status")),
+                                 sms_url=rt.url("/hooks/twilio/sms"),
                                  sms_fallback_url=FALLBACK_SMS_URL, status_url=rt.url("/hooks/twilio/status"))
     with rt.crm.transaction() as conn:
         current = conn.execute("SELECT status FROM port_requests WHERE id = ?", (port_id,)).fetchone()
@@ -150,5 +158,8 @@ def poll_all(msg: Any, rt: Any) -> None:
     with msg.crm._reading() as conn:
         rows = [dict(r) for r in conn.execute("SELECT id, agency_id, client_id FROM port_requests WHERE status IN (%s)"
                                               % ",".join("?" * len(OPEN)), OPEN)]
-    for row in rows:
-        refresh(rt, row["agency_id"], row["client_id"], row["id"])
+    for row in rows:   # one client's failure never stops the others (phase 2)
+        try:
+            refresh(rt, row["agency_id"], row["client_id"], row["id"])
+        except (ProviderError, SealError) as error:
+            log.warning("Number move check %s failed (%s)", row["id"], getattr(error, "code", type(error).__name__))

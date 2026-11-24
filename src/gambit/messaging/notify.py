@@ -11,6 +11,7 @@ from email.message import EmailMessage
 from typing import Any
 
 from gambit.integrations.http import ProviderError
+from gambit.messaging.rules import one_line
 
 CHANNEL = "notify_email"
 
@@ -22,8 +23,9 @@ def queue_notice(conn: sqlite3.Connection, agency_id: int, client_id: int, *, to
         return
     conn.execute("INSERT OR IGNORE INTO outbox (agency_id, client_id, kind, channel, payload, send_after, idempotency_key, "
                  "created_at) VALUES (?, ?, 'maintenance', ?, ?, ?, ?, ?)",
-                 (agency_id, client_id, CHANNEL, json.dumps({"to": to, "subject": subject[:200], "body": body[:20000],
-                                                             "contact": contact_id}), now, f"notice:{key}", now))
+                 (agency_id, client_id, CHANNEL, json.dumps({"to": to, "subject": one_line(subject)[:200],
+                                                             "body": body[:20000], "contact": contact_id}),
+                  now, f"notice:{key}", now))
 
 
 def forget_contact(conn: sqlite3.Connection, agency_id: int, client_id: int, contact: sqlite3.Row, now: str) -> None:
@@ -39,7 +41,7 @@ def send_notice(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
     if sender is None or not sender["sender_email"] or not payload.get("to"):
         raise ProviderError("denied")   # no agency sending address set: failed, with the reason in the health page
     mail = EmailMessage()
-    mail["From"], mail["To"], mail["Subject"] = sender["sender_email"], payload["to"], payload["subject"]
+    mail["From"], mail["To"], mail["Subject"] = sender["sender_email"], payload["to"], one_line(payload["subject"])
     mail.set_content(payload["body"])
     provider_id = msg.providers(row["agency_id"]).aws.send_raw(from_=sender["sender_email"], to=payload["to"],
                                                               raw=mail.as_bytes())

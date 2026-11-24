@@ -5,8 +5,10 @@ press, voicemail, busy or no answer take the same missed path."""
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 import uuid
+from datetime import timedelta
 from typing import Any
 from xml.sax.saxutils import escape, quoteattr
 
@@ -18,6 +20,7 @@ from gambit.messaging import deletes
 from gambit.messaging.numbers import DEFAULT_TEXTBACK, add_usage
 from gambit.messaging.rules import stamp, utc_naive
 
+log = logging.getLogger(__name__)
 EMPTY = '<?xml version="1.0" encoding="UTF-8"?><Response/>'
 ANONYMOUS = {"", "anonymous", "restricted", "unknown", "private", "+266696687", "+7378742833", "+2562533", "+8656696"}
 MISSED_HOOKS: list[Any] = []   # hook(crm, client_id, contact_id), inside the call's transaction
@@ -100,7 +103,13 @@ def _missed(rt: Any, conn: sqlite3.Connection, n: sqlite3.Row, form: dict[str, s
         rt.msg.touch_inbound(conn, conversation, "call", now)
         queue_textback(rt, conn, n, contact, now)
         for hook in MISSED_HOOKS:   # project 5: automations that start on a missed call
-            hook(rt.crm, n["client_id"], contact)
+            conn.execute("SAVEPOINT missed_hook")   # a failing automation is undone alone; the call goes on
+            try:
+                hook(rt.crm, n["client_id"], contact)
+            except Exception as error:   # noqa: BLE001
+                conn.execute("ROLLBACK TO missed_hook")
+                log.warning("Missed call automation failed for client %s (%s)", n["client_id"], type(error).__name__)
+            conn.execute("RELEASE missed_hook")
     _log_call(conn, n, form, outcome, conversation, now)
     return _missed_twiml(rt, n)
 
@@ -108,7 +117,7 @@ def _missed(rt: Any, conn: sqlite3.Connection, n: sqlite3.Row, form: dict[str, s
 def queue_textback(rt: Any, conn: sqlite3.Connection, n: sqlite3.Row, contact_id: int, now: str) -> None:
     """At most one text-back per caller per client per 24 hours, only when texting is approved and they are not opted
     out; automatic, so it waits for the allowed hours."""
-    since = stamp(utc_naive(now).replace(microsecond=0) - __import__("datetime").timedelta(hours=24))
+    since = stamp(utc_naive(now).replace(microsecond=0) - timedelta(hours=24))
     recent = conn.execute("SELECT 1 FROM messages m JOIN conversations v ON v.id = m.conversation_id WHERE "
                           "v.client_id = ? AND v.contact_id = ? AND m.actor = ? AND m.at >= ?",
                           (n["client_id"], contact_id, str(TEXTBACK), since)).fetchone()

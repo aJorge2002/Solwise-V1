@@ -9,10 +9,11 @@ from typing import Any
 from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden
 from gambit.crm.service import Principal
+from gambit.messaging import events
 from gambit.messaging.rules import utc_naive
 
 KIND_LABELS = {"sms_out": "Texts sent", "sms_in": "Texts received", "email_out": "Emails sent", "number": "Phone numbers",
-               "call": "Calls", "a2p": "Texting registration"}
+               "call": "Calls", "a2p": "Texting registration", "a2p_monthly": "Texting campaign (monthly)"}
 
 
 def _admin(p: Principal) -> None:
@@ -77,9 +78,9 @@ def health(rt: Any, actor: Actor, agency_id: int) -> dict[str, Any]:
                 "queued": count("SELECT COUNT(*) FROM outbox WHERE agency_id = ? AND status = 'queued'"),
                 "sending": count("SELECT COUNT(*) FROM outbox WHERE agency_id = ? AND status = 'sending'"),
                 "failed": count("SELECT COUNT(*) FROM outbox WHERE agency_id = ? AND status = 'failed'"),
-                "failed_hooks": int(conn.execute("SELECT COUNT(*) FROM webhook_events WHERE status = 'failed'").fetchone()[0]),
-                "last_webhook": conn.execute("SELECT MAX(received_at) FROM webhook_events").fetchone()[0] or "",
+                "failed_hooks": events.failed_for_agency(conn, agency_id),   # this agency's only (phase 2)
+                "last_webhook": events.last_for_agency(conn, agency_id),
                 "unmatched": [dict(r) for r in conn.execute(
-                    "SELECT sender, subject, received_at FROM unmatched_email WHERE agency_id = ? "
+                    "SELECT id, sender, subject, received_at FROM unmatched_email WHERE agency_id = ? "
                     "ORDER BY received_at DESC, id DESC LIMIT 50", (agency_id,))]}
     return rt.crm._read(actor, agency_id, go)

@@ -10,7 +10,7 @@ from flask import redirect, request, url_for
 
 from gambit.automations import pipelines, workflows
 from gambit.crm.access import Actor
-from gambit.crm.errors import Forbidden, Invalid
+from gambit.crm.errors import Forbidden, Invalid, NotFound
 from gambit.web.agency_routes import AgencyPages
 
 ENDPOINTS = ("agency_pipeline", "agency_automations", "agency_automation")
@@ -31,6 +31,18 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
     def require_manage(actor: Actor, agency_id: int, client_id: int) -> None:
         if not can_manage(actor, agency_id, client_id):
             raise Forbidden("workflow.manage")
+
+    def can_run(actor: Actor, agency_id: int, client_id: int) -> bool:
+        """Staff may start an existing automation for a list (not change it), within the clients they may see."""
+        def go(conn: Any, p: Any) -> bool:
+            return not p.is_agent and "workflow.enroll" in p.allowed
+        return bool(service()._read(actor, agency_id, go, client_id=client_id))
+
+    def list_flows(actor: Actor, agency_id: int, client_id: int) -> list[dict[str, Any]]:
+        if not can_run(actor, agency_id, client_id):
+            return []
+        return [f for f in workflows.list_workflows(service(), actor, agency_id, client_id)
+                if f["trigger"] == "list" and f["active"]]
 
     # ------------------------------------------------------------------ pipeline
     @app.route("/agency/c/<int:client_id>/pipeline", methods=["GET", "POST"], endpoint="agency_pipeline")
@@ -58,8 +70,9 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
                             url_for("agency_pipeline", client_id=client_id))
         found = pipelines.board(crm, actor, agency_id, client_id, request.args.get("pipeline", type=int))
         contacts, _total = crm.list_contacts(actor, agency_id, client_id)
-        return pages.client_page("pipeline.html", client_id, board=found, contacts=contacts,
-                                 can_manage=can_manage(actor, agency_id, client_id))
+        manage = can_manage(actor, agency_id, client_id)
+        return pages.client_page("pipeline.html", client_id, board=found, contacts=contacts, can_manage=manage,
+                                 list_flows=[] if manage else list_flows(actor, agency_id, client_id))
 
     # ------------------------------------------------------------------ automations
     @app.route("/agency/c/<int:client_id>/automations", methods=["GET", "POST"], endpoint="agency_automations")
@@ -91,10 +104,16 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
     def agency_automation(client_id: int, workflow_id: int) -> Any:
         crm = service()
         actor, agency_id, _row, _rows = pages.context()
-        require_manage(actor, agency_id, client_id)
+        manage = can_manage(actor, agency_id, client_id)
+        if not manage and not can_run(actor, agency_id, client_id):
+            raise Forbidden("workflow.manage")
         flow = workflows.get_workflow(crm, actor, agency_id, client_id, workflow_id)
+        if not manage and not (flow["trigger"] == "list" and flow["active"]):
+            raise NotFound()   # staff see only automations they can run for a list
         if request.method == "POST":
             f, op = request.form, request.form.get("op", "")
+            if not manage and op != "run":
+                raise Forbidden("workflow.manage")   # staff run, never change
             if op == "toggle":
                 workflows.update_workflow(crm, actor, agency_id, client_id, workflow_id, active=not flow["active"])
                 pages.notice("Turned on." if not flow["active"] else "Turned off. Contacts waiting in it were stopped.")
@@ -117,7 +136,8 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
                 raise Invalid("Pick a step on the page.")
             return redirect(url_for("agency_automation", client_id=client_id, workflow_id=workflow_id))
         return pages.client_page("automation.html", client_id, flow=flow, step_labels=workflows.STEPS,
-                                 triggers=workflows.TRIGGERS, tags=crm.list_tags(actor, agency_id, client_id))
+                                 triggers=workflows.TRIGGERS, tags=crm.list_tags(actor, agency_id, client_id),
+                                 can_manage=manage)
 
     # ------------------------------------------------------------------ the contact page
     def contact_extras(actor: Actor, agency_id: int, client_id: int, contact_id: int) -> dict[str, Any]:

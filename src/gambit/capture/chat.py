@@ -60,8 +60,18 @@ def _session(conn: sqlite3.Connection, client_id: int, token: str | None) -> sql
     return conn.execute("SELECT * FROM chat_sessions WHERE token = ? AND client_id = ?", (token, client_id)).fetchone()
 
 
-def visitor_send(cap: Any, slug: str, token: str | None, body: str) -> tuple[str, int]:
-    """(the visitor's token, the message id). A new or unknown token starts a new chat."""
+def has_session(cap: Any, slug: str, token: str | None) -> bool:
+    """This token is a chat already under way with this client (read only)."""
+    if not token:
+        return False
+    with cap.crm._reading() as conn:
+        client = _client(conn, slug)
+        return bool(client and _session(conn, client["id"], token))
+
+
+def visitor_send(cap: Any, slug: str, token: str | None, body: str, *, may_start: bool = True) -> tuple[str, int]:
+    """(the visitor's token, the message id). A new or unknown token starts a new chat only when ``may_start``; the
+    public route passes it only after checking the chat page's signed time token and the per visitor limit."""
     text = (body or "").strip()
     if not text:
         raise Invalid("Write a message first.")
@@ -74,6 +84,8 @@ def visitor_send(cap: Any, slug: str, token: str | None, body: str) -> tuple[str
         now = cap.now().isoformat()
         session = _session(conn, client["id"], token)
         if session is None:
+            if not may_start:
+                raise Invalid("This chat window is out of date. Reload the page to start a chat.")
             contact = cap.crm._insert_contact(conn, uuid.uuid4().hex, SYSTEM, client["agency_id"], client["id"],
                                               {"first_name": "Website visitor"}, "website chat")
             conv = conversation_for(conn, client["agency_id"], client["id"], contact, now)
@@ -132,13 +144,27 @@ def visitor_details(cap: Any, slug: str, token: str, *, name: str, email: str, p
         reached_out(conn, conv, now, email=bool(email), sms=bool(number and phone_ok), unread=False)
 
 
+def _seen(cap: Any) -> dict[int, datetime]:
+    """When each conversation's chat window last asked for replies (memory only, one process): polling every few
+    seconds never writes to the database."""
+    seen = getattr(cap, "_chat_seen", None)
+    if seen is None:
+        seen = {}
+        cap._chat_seen = seen
+    return seen
+
+
 def poll(cap: Any, slug: str, token: str, *, after: int) -> list[dict[str, Any]]:
-    with cap.crm.transaction() as conn:
+    with cap.crm._reading() as conn:
         client = _client(conn, slug)
         session = _session(conn, client["id"], token) if client else None
         if session is None:
             return []
-        conn.execute("UPDATE chat_sessions SET last_seen = ? WHERE id = ?", (cap.now().isoformat(), session["id"]))
+        seen, now = _seen(cap), cap.now()
+        seen[int(session["conversation_id"])] = now
+        if len(seen) > 5000:   # forget closed windows
+            for key in [k for k, v in seen.items() if now - v > OPEN_FOR]:
+                seen.pop(key, None)
         rows = conn.execute("SELECT m.id, m.direction, m.body, m.at FROM chat_messages m JOIN chat_sessions s ON "
                             "s.conversation_id = m.conversation_id WHERE s.id = ? AND m.id > ? AND m.at >= s.created_at "
                             "ORDER BY m.id LIMIT 100", (session["id"], int(after or 0))).fetchall()
@@ -149,7 +175,9 @@ def is_open(cap: Any, conversation_id: int) -> bool:
     """A visitor's window for this conversation asked for replies in the last 2 minutes."""
     with cap.crm._reading() as conn:
         row = conn.execute("SELECT MAX(last_seen) FROM chat_sessions WHERE conversation_id = ?", (conversation_id,)).fetchone()
-    return bool(row and row[0] and cap.now() - datetime.fromisoformat(row[0]) <= OPEN_FOR)
+    last = [datetime.fromisoformat(row[0])] if row and row[0] else []
+    last += [t for t in (_seen(cap).get(int(conversation_id)),) if t is not None]
+    return bool(last) and cap.now() - max(last) <= OPEN_FOR
 
 
 def reply(cap: Any, actor: Actor, agency_id: int, client_id: int, conversation_id: int, body: str) -> int:

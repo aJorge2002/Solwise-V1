@@ -8,9 +8,9 @@ from contextlib import closing
 from gambit.crm.store import TABLES, CrmStore
 
 
-def test_new_file_is_v6(tmp_path):
+def test_new_file_is_v7(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
     assert {"agency_payments", "invoices", "invoice_lines", "retainers", "payments"} <= names <= set(TABLES) | {"sqlite_sequence"}

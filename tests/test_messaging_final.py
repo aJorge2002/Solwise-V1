@@ -196,7 +196,7 @@ def test_texting_registration_fee_counts_toward_usage(w):
         conn.execute("UPDATE messaging_accounts SET messaging_service_sid = '', a2p_status = 'not_started'")
     a2p.submit(w.rt, w.owner, w.a, w.client, SOLE)
     assert w.rows("SELECT kind, cost_micro FROM usage WHERE kind = 'a2p'") == [{"kind": "a2p",
-                                                                               "cost_micro": a2p.REGISTRATION_MICRO}]
+                                                                               "cost_micro": a2p.REGISTRATION_MICRO["sole_proprietor"]}]
 
 
 # ---------------------------------------------------------------- F9 a registration that failed halfway can be sent again

@@ -116,7 +116,7 @@ def register_calendar_connection_routes(app: Any, *, auth_on: Callable[[], bool]
         try:
             tokens = cal.finish(g.user.id, provider, code, redirect_uri(provider), pending["verifier"])
         except ProviderError as error:
-            log.info("Connecting %s failed (code=%s)", provider, error.code)
+            log.warning("Connecting %s failed (code=%s)", provider, error.code)
             flash(f"{NAMES[provider]} was not connected: " + ("you did not allow calendar access." if error.code == "denied"
                                                               else failed(provider, error)))
             return redirect(url_for("work_connections"))

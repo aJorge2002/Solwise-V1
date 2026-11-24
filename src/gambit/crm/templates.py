@@ -3,6 +3,7 @@ never removes or changes). Every new agency starts with the owner's 5-phase boar
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from gambit.crm import phases
@@ -68,3 +69,33 @@ def clean_body(body: dict[str, Any]) -> dict[str, Any]:
             raise Invalid("Every checklist item needs one of the five phases and a title.")
         items.append({"phase": phase, "title": title, "tool": str(item.get("tool", "")).strip()})
     return {"tags": tags, "fields": fields, "checklist": items}
+
+
+def body_from_text(tags: str, fields: str, checklist: dict[str, str]) -> dict[str, Any]:
+    """The template edit page's text boxes as a template body. Tags: one per line. Fields: ``Label | type | choice, choice``
+    per line. Checklist: per phase, ``Title | tool`` per line. Checked by ``clean_body``."""
+    def lines(text: str) -> list[list[str]]:
+        return [[part.strip() for part in line.split("|")] for line in (text or "").splitlines() if line.strip()]
+
+    body: dict[str, Any] = {"tags": [{"name": parts[0]} for parts in lines(tags)], "fields": [], "checklist": []}
+    for parts in lines(fields):
+        label, kind = parts[0], (parts[1].lower().replace(" ", "_") if len(parts) > 1 and parts[1] else "text")
+        choices = [c.strip() for c in parts[2].split(",") if c.strip()] if len(parts) > 2 else []
+        key = re.sub(r"[^a-z0-9_]+", "_", label.lower()).strip("_")
+        body["fields"].append({"key": key, "label": label, "type": kind, "choices": choices})
+    for phase in phases.WORKING:
+        for parts in lines(checklist.get(phase, "")):
+            body["checklist"].append({"phase": phase, "title": parts[0], "tool": " | ".join(parts[1:]).strip()})
+    return clean_body(body)
+
+
+def body_to_text(body: dict[str, Any]) -> dict[str, Any]:
+    """The other way round, to fill the edit page's text boxes."""
+    return {
+        "tags": "\n".join(t["name"] for t in body.get("tags", [])),
+        "fields": "\n".join(" | ".join([f["label"], f["type"], *([", ".join(f["choices"])] if f.get("choices") else [])])
+                            for f in body.get("fields", [])),
+        "checklist": {phase: "\n".join(i["title"] + (f" | {i['tool']}" if i.get("tool") else "")
+                                       for i in body.get("checklist", []) if i["phase"] == phase)
+                      for phase in phases.WORKING},
+    }

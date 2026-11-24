@@ -42,6 +42,8 @@ class FakeTwilio(_Recorder):
         self.messages: dict[str, dict[str, Any]] = {}
         self.call_log: dict[str, dict[str, Any]] = {}
         self.brand_status, self.campaign_status = "PENDING", "PENDING"
+        self.brand_errors: list[dict[str, Any]] = [{"code": 30794, "description": "Business name does not match EIN record"}]
+        self.campaign_errors: list[dict[str, Any]] = []
 
     # numbers and accounts
     def create_subaccount(self, name: str) -> dict[str, Any]:
@@ -62,6 +64,10 @@ class FakeTwilio(_Recorder):
 
     def release_number(self, sid: str) -> None:
         self._rec("release_number", sid=sid)
+
+    def find_number(self, number: str) -> str:
+        self._rec("find_number", number=number)
+        return "PNported"
 
     # messages and calls
     def send_sms(self, *, to: str, body: str, messaging_service_sid: str, status_url: str) -> dict[str, Any]:
@@ -131,13 +137,21 @@ class FakeTwilio(_Recorder):
         self._rec("add_number_to_service", service_sid=service_sid, number_sid=number_sid)
         return {}
 
-    def create_customer_profile(self, name: str, email: str) -> dict[str, Any]:
-        self._rec("create_customer_profile", name=name, email=email)
+    def create_customer_profile(self, name: str, email: str, *, policy_sid: str = "") -> dict[str, Any]:
+        self._rec("create_customer_profile", name=name, email=email, policy_sid=policy_sid)
         return {"sid": _sid("BU")}
 
-    def create_trust_product(self, name: str, email: str) -> dict[str, Any]:
-        self._rec("create_trust_product", name=name, email=email)
+    def create_trust_product(self, name: str, email: str, *, policy_sid: str = "") -> dict[str, Any]:
+        self._rec("create_trust_product", name=name, email=email, policy_sid=policy_sid)
         return {"sid": _sid("BU")}
+
+    def create_supporting_document(self, name: str, kind: str, attributes: dict[str, Any]) -> dict[str, Any]:
+        self._rec("create_supporting_document", name=name, kind=kind, attributes=attributes)
+        return {"sid": _sid("RD")}
+
+    def create_evaluation(self, bundle_sid: str, policy_sid: str, *, trust_product: bool = False) -> dict[str, Any]:
+        self._rec("create_evaluation", bundle_sid=bundle_sid, policy_sid=policy_sid, trust_product=trust_product)
+        return {"sid": _sid("EL"), "status": "compliant"}
 
     def create_end_user(self, kind: str, name: str, attributes: dict[str, Any]) -> dict[str, Any]:
         self._rec("create_end_user", kind=kind, name=name, attributes=attributes)
@@ -161,8 +175,8 @@ class FakeTwilio(_Recorder):
 
     def get_brand(self, sid: str) -> dict[str, Any]:
         self._rec("get_brand", sid=sid)
-        return {"sid": sid, "status": self.brand_status, "failure_reason": "Business name does not match EIN record"
-                if self.brand_status == "FAILED" else ""}
+        return {"sid": sid, "status": self.brand_status,
+                "errors": self.brand_errors if self.brand_status == "FAILED" else []}
 
     def resend_sole_prop_code(self, brand_sid: str) -> dict[str, Any]:
         self._rec("resend_sole_prop_code", brand_sid=brand_sid)
@@ -174,7 +188,8 @@ class FakeTwilio(_Recorder):
 
     def get_campaign(self, service_sid: str, sid: str) -> dict[str, Any]:
         self._rec("get_campaign", service_sid=service_sid, sid=sid)
-        return {"sid": sid, "campaign_status": self.campaign_status}
+        return {"sid": sid, "campaign_status": self.campaign_status,
+                "errors": self.campaign_errors if self.campaign_status == "FAILED" else []}
 
     # porting
     def create_port_in(self, **fields: Any) -> dict[str, Any]:
@@ -183,10 +198,12 @@ class FakeTwilio(_Recorder):
 
     def get_port_in(self, sid: str) -> dict[str, Any]:
         self._rec("get_port_in", sid=sid)
-        return {"port_in_request_sid": sid, "port_in_request_status": getattr(self, "port_status", "In Review"),
+        status = getattr(self, "port_status", "In Review")   # shape of Twilio's Port In API (v1)
+        return {"port_in_request_sid": sid, "port_in_request_status": status,
                 "target_port_in_date": getattr(self, "port_date", ""),
-                "rejection_reason": getattr(self, "port_reason", ""),
-                "phone_numbers": [{"phone_number_sid": "PNported"}]}
+                "phone_numbers": [{"port_in_phone_number_sid": "PU" + sid[2:], "phone_number": "",
+                                   "port_in_phone_number_status": status,
+                                   "rejection_reason": getattr(self, "port_reason", "")}]}
 
     def upload_document(self, *, name: str, content: bytes, document_type: str = "utility_bill") -> str:
         self._rec("upload_document", name=name, size=len(content), document_type=document_type)
@@ -199,6 +216,7 @@ class FakeAws(_Recorder):
         self.identities: dict[str, str] = {}
         self.sent: list[dict[str, Any]] = []
         self.objects: dict[tuple[str, str], bytes] = {}
+        self.modified: dict[tuple[str, str], datetime] = {}   # when an object was stored (missing: just now)
 
     def create_identity(self, domain: str) -> dict[str, Any]:
         self._rec("create_identity", domain=domain)
@@ -229,6 +247,11 @@ class FakeAws(_Recorder):
     def list_objects(self, bucket: str, prefix: str = "") -> list[str]:
         self._rec("list_objects", bucket=bucket, prefix=prefix)
         return [k for (b, k) in self.objects if b == bucket and k.startswith(prefix)]
+
+    def list_recent(self, bucket: str, *, since: datetime, prefix: str = "") -> list[str]:
+        self._rec("list_recent", bucket=bucket, since=since, prefix=prefix)
+        return [k for (b, k) in self.objects if b == bucket and k.startswith(prefix)
+                and self.modified.get((b, k), since) >= since]
 
     def delete_object(self, bucket: str, key: str) -> None:
         self._rec("delete_object", bucket=bucket, key=key)

@@ -18,10 +18,14 @@ STANDARD = {"kind": "standard", "legal_name": "Valley Plumbing LLC", "ein": "12-
             "website": "https://valleyplumbing.example", "contact_name": "Val Lee", "contact_email": "val@valley.example",
             "contact_phone": "559-555-9999", "sample_1": "Sorry we missed your call! How can we help? Reply STOP to opt out.",
             "sample_2": "Your appointment is tomorrow at 9am. Reply STOP to opt out.",
-            "opt_in": "Customers text us first, call us, or tick the box on our quote form."}
+            "opt_in": "Customers text us first, call us, or tick the box on our quote form.",
+            # 2026-11-23: Twilio now requires the industry and an authorized representative
+            "industry": "CONSTRUCTION", "rep_first_name": "Val", "rep_last_name": "Lee", "rep_email": "val@valley.example",
+            "rep_phone": "559-555-9999", "rep_title": "Owner", "rep_position": "CEO"}
 SOLE = {"kind": "sole_proprietor", "first_name": "Val", "last_name": "Lee", "street": "1 Main St", "city": "Fresno",
         "region": "CA", "postal_code": "93721", "mobile": "559-555-9999", "email": "val@valley.example",
-        "sample_1": STANDARD["sample_1"], "sample_2": STANDARD["sample_2"], "opt_in": STANDARD["opt_in"]}
+        "sample_1": STANDARD["sample_1"], "sample_2": STANDARD["sample_2"], "opt_in": STANDARD["opt_in"],
+        "industry": "CONSTRUCTION"}
 
 
 @pytest.fixture

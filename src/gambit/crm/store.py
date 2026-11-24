@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import time
 from collections.abc import Callable
 from contextlib import closing
 
@@ -18,7 +19,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "crm.db"
 DB_PATH_ENV_VAR = "GAMBIT_CRM_DB_PATH"
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 _PHASES = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer', 'prospect', 'paused', 'ended'"
 _WORKING = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer'"
@@ -698,6 +699,34 @@ CREATE TABLE payments (
 CREATE UNIQUE INDEX payments_reference ON payments (reference)
 """
 
+# Version 7 (2026-11-23, phase 2 safety for open sign-up): the owner's switches per agency (suspended, the limits of an
+# agency started through open sign-up) and the reports visitors send from public pages.
+_V7_CHANGES = """
+CREATE TABLE agency_controls (
+    agency_id INTEGER PRIMARY KEY REFERENCES agencies (id) ON DELETE CASCADE,
+    suspended_at TEXT NOT NULL DEFAULT '',
+    suspend_reason TEXT NOT NULL DEFAULT '',
+    limited_until TEXT NOT NULL DEFAULT '',
+    max_clients INTEGER CHECK (max_clients IS NULL OR max_clients >= 0),
+    max_contacts INTEGER CHECK (max_contacts IS NULL OR max_contacts >= 0),
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE abuse_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    page_url TEXT NOT NULL CHECK (length(page_url) > 0),
+    agency_id INTEGER,
+    reason TEXT NOT NULL,
+    details TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+    created_at TEXT NOT NULL
+);
+CREATE INDEX abuse_reports_status ON abuse_reports (status, id);
+ALTER TABLE agency_messaging ADD COLUMN primary_profile_sid TEXT NOT NULL DEFAULT '';
+DROP INDEX ai_calls_retell;
+CREATE UNIQUE INDEX ai_calls_retell ON ai_calls (agency_id, retell_call_id)
+"""
+
 TABLES = ("agencies", "members", "member_clients", "agent_clients", "client_accounts", "checklist_items", "contacts",
           "tags", "contact_tags", "custom_fields", "field_values", "notes", "consents", "templates", "agents", "activity",
           "approvals")
@@ -714,6 +743,8 @@ TABLES_V4 = TABLES
 TABLES = TABLES_V4 + ("agency_ai", "ai_calls", "client_reporting")
 TABLES_V5 = TABLES
 TABLES = TABLES_V5 + ("agency_payments", "invoices", "invoice_lines", "retainers", "payments")
+TABLES_V6 = TABLES
+TABLES = TABLES_V6 + ("agency_controls", "abuse_reports")
 
 
 def _run_script(conn: sqlite3.Connection, script: str) -> None:
@@ -742,6 +773,23 @@ def unique_slug(conn: sqlite3.Connection, base: str, skip: int | None = None) ->
 def _fill_slugs(conn: sqlite3.Connection) -> None:
     for row in conn.execute("SELECT id, name FROM client_accounts WHERE slug = '' ORDER BY id").fetchall():
         conn.execute("UPDATE client_accounts SET slug = ? WHERE id = ?", (unique_slug(conn, row[1], row[0]), row[0]))
+
+
+def _switch_to_wal(conn: sqlite3.Connection, *, wait: float = 15.0) -> None:
+    """Turn on the write-ahead log. Switching needs the whole file to itself and SQLite answers "locked" at once (its busy
+    wait does not cover this step) while another first open still holds it, so several first opens at once (the app and
+    the worker starting together) retry here instead of failing (2026-11-23, the flaky first-run race)."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            conn.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError as problem:
+            if "locked" not in str(problem) and "busy" not in str(problem):
+                raise
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.02)
 
 
 class CrmStoreError(Exception):
@@ -788,6 +836,11 @@ class CrmStore:
                     conn.execute("PRAGMA user_version = 6")
                     version = 6
                     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 6 and set(TABLES_V6) <= tables and not (set(TABLES) - set(TABLES_V6)) & tables:
+                    _run_script(conn, _V7_CHANGES)
+                    conn.execute("PRAGMA user_version = 7")
+                    version = 7
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:
                     raise CrmStoreError(f"This file is not a Solwise CRM store (version {version}). It was not changed.")
                 conn.execute("COMMIT")
@@ -795,7 +848,7 @@ class CrmStore:
                 conn.execute("ROLLBACK")
                 raise
         with closing(self.connect()) as conn:
-            conn.execute("PRAGMA journal_mode = WAL")
+            _switch_to_wal(conn)
 
     def clock(self) -> str:
         return self._clock()

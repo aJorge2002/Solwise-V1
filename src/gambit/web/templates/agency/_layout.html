@@ -55,7 +55,8 @@
     {% if money_on %}<a href="{{ url_for('agency_money') }}"{% if ep == 'agency_money' %} aria-current="page"{% endif %}>Money</a>{% endif %}{% endif %}
     {% endif %}
   </nav>
-  {% if notice %}<div class="wk-notice" role="status">{{ notice }}</div>{% endif %}
+  {% if suspended_notice %}<div class="wk-notice" role="alert">{{ suspended_notice }}</div>{% endif %}
+  {% if notice %}<div class="wk-notice" role="status">{{ notice }}{% if notice_link %} <a href="{{ notice_link.href }}">{{ notice_link.text }}</a>{% endif %}</div>{% endif %}
   <div class="wk-page">
     {% block body %}{% endblock %}
   </div>

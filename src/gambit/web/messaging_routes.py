@@ -21,15 +21,16 @@ from gambit.crm.access import Actor
 from gambit.crm.errors import Invalid, NotFound
 from gambit.integrations.http import ProviderError
 from gambit.capture import chat
-from gambit.messaging import a2p, calls, email_domains, forwarding, numbers, porting, reports, sms
+from gambit.messaging import a2p, calls, email_domains, email_inbound, forwarding, numbers, porting, reports, sms
 from gambit.messaging.rules import utc_naive
 from gambit.web.agency_routes import AgencyPages
 
 log = logging.getLogger(__name__)
 ENDPOINTS = ("agency_messaging", "agency_inbox", "agency_conversation", "agency_message_media", "agency_calls",
-             "agency_call_recording", "agency_client_usage", "agency_usage", "agency_health")
-A2P_FIELDS = ("kind", "legal_name", "ein", "business_type", "street", "city", "region", "postal_code", "website",
-              "contact_name", "contact_email", "contact_phone", "first_name", "last_name", "mobile", "email", "sample_1",
+             "agency_call_recording", "agency_client_usage", "agency_usage", "agency_health", "agency_unmatched_email")
+A2P_FIELDS = ("kind", "legal_name", "ein", "business_type", "industry", "street", "city", "region", "postal_code",
+              "website", "contact_name", "contact_email", "contact_phone", "rep_first_name", "rep_last_name", "rep_email",
+              "rep_phone", "rep_title", "rep_position", "first_name", "last_name", "mobile", "email", "sample_1",
               "sample_2", "opt_in")
 A2P_LABELS = {"not_started": "Not started", "submitted": "Submitted", "waiting_for_code": "Waiting for the code",
               "in_review": "In review", "approved": "Approved", "rejected": "Rejected"}
@@ -138,6 +139,7 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         domain = dict(domain) | {"records": json.loads(domain["dns_records"])} if domain else None
         texting = a2p.summary(r, actor, agency_id, client_id)
         return {"lines": lines, "domain": domain, "texting": texting, "a2p_labels": A2P_LABELS,
+                "a2p_industries": a2p.INDUSTRIES, "a2p_positions": a2p.POSITIONS,
                 "ports": porting.summary(r, actor, agency_id, client_id), "port_labels": PORT_LABELS,
                 "carriers": forwarding.instructions(lines[0]["number"]) if lines else [],
                 "default_textback": numbers.DEFAULT_TEXTBACK}
@@ -311,3 +313,24 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         r = rt()
         actor, agency_id, _row, _rows = pages.context()
         return pages.render("health.html", health=reports.health(r, actor, agency_id))
+
+    @app.route("/agency/health/unmatched/<int:unmatched_id>", methods=["GET", "POST"], endpoint="agency_unmatched_email")
+    @pages.guarded
+    def agency_unmatched_email(unmatched_id: int) -> Any:
+        """Phase 2: an owner or admin opens an unmatched email (a press reads it from the bucket) or files it."""
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        item = email_inbound.unmatched_row(r, actor, agency_id, unmatched_id)
+        body = None
+        if request.method == "POST":
+            f = request.form
+            if f.get("op") == "assign":
+                conv = provider_safe(lambda: email_inbound.assign_unmatched(
+                    r, actor, agency_id, unmatched_id, f.get("client_id", 0, type=int), f.get("email", "")))
+                pages.notice("Email filed in the contact's conversation.")
+                return redirect(url_for("agency_conversation", client_id=f.get("client_id", 0, type=int),
+                                        conversation_id=conv))
+            if f.get("op") != "open":
+                raise Invalid("Pick a step on the page.")
+            body = provider_safe(lambda: email_inbound.read_unmatched(r, actor, agency_id, unmatched_id))["body"]
+        return pages.render("unmatched_email.html", item=item, body=body)

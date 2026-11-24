@@ -147,7 +147,7 @@ class Calendars:
                 elif client is not None:
                     p.calendly_revoke(self._opener(), client.client_id, client.client_secret, tokens.access)
             except ProviderError as error:
-                log.info("Revoking a %s connection failed (code=%s); the local tokens are deleted anyway", provider, error.code)
+                log.warning("Revoking a %s connection failed (code=%s); the local tokens are deleted anyway", provider, error.code)
         self.store().disconnect(owner, provider)
 
     def delete_owner(self, owner: str) -> None:

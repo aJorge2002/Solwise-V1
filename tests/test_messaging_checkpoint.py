@@ -140,7 +140,10 @@ def _stop(w, contact):
 def test_unknown_then_opted_in_after_stop_is_refused(w):
     bo = w.contact(first_name="Bo", phone="559-555-0102")
     _stop(w, bo)
-    w.crm.record_consent(w.owner, w.a, w.client, bo, channel="sms", status="unknown", source="manual")
+    with w.crm.transaction() as conn:   # a row stored before 2026-11-23, when members could still set "unknown" after STOP
+        w.crm._write_consent(conn, "b", "manual", w.a, w.client, bo, "sms", "unknown", "manual", "")
+    with pytest.raises(Invalid):
+        w.crm.record_consent(w.owner, w.a, w.client, bo, channel="sms", status="unknown", source="manual")
     with pytest.raises(Invalid):
         w.crm.record_consent(w.owner, w.a, w.client, bo, channel="sms", status="opted_in", source="phone",
                              evidence="Said ok")
@@ -149,7 +152,8 @@ def test_unknown_then_opted_in_after_stop_is_refused(w):
 def test_import_cannot_opt_in_after_stop(w):
     bo = w.contact(first_name="Bo", phone="559-555-0102", email="bo@x.com")
     _stop(w, bo)
-    w.crm.record_consent(w.owner, w.a, w.client, bo, channel="sms", status="unknown", source="manual")
+    with w.crm.transaction() as conn:   # a row stored before 2026-11-23, when members could still set "unknown" after STOP
+        w.crm._write_consent(conn, "b", "manual", w.a, w.client, bo, "sms", "unknown", "manual", "")
     data = "Email,SMS consent\r\nbo@x.com,yes\r\n".encode()
     w.crm.run_import(w.owner, w.a, w.client, data, None, overwrite=False, consent_confirmed=True, file_name="l.csv")
     assert w.crm.current_consent(w.owner, w.a, w.client, bo)["sms"] == "unknown"

@@ -12,6 +12,7 @@ from email.utils import formataddr, make_msgid
 from typing import Any
 
 from gambit.messaging.numbers import add_usage
+from gambit.messaging.rules import one_line
 
 EMAIL_OUT_MICRO = 100   # $0.10 per 1,000 emails (Amazon SES)
 
@@ -40,7 +41,7 @@ def build(*, from_name: str, from_address: str, to: str, subject: str, body: str
     mail = EmailMessage()
     mail["From"] = formataddr((from_name or business, from_address))
     mail["To"] = to
-    mail["Subject"] = subject
+    mail["Subject"] = one_line(subject)   # never a line break in a header
     mail["Reply-To"] = reply_to
     mail["Message-ID"] = make_msgid(domain=from_address.split("@", 1)[1])
     mail["List-Unsubscribe"] = f"<{unsubscribe_url}>"

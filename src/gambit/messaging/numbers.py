@@ -73,7 +73,8 @@ def buy(rt: Any, actor: Actor, agency_id: int, client_id: int, number: str) -> i
         raise Invalid("Pick one of the numbers offered.")
     ensure_subaccount(rt, agency_id, client_id)
     bought = rt.providers(agency_id, client_id).twilio.buy_number(
-        e164, voice_url=rt.url("/hooks/twilio/voice"), voice_fallback_url=fallback_voice_url(None),
+        e164, voice_url=rt.url("/hooks/twilio/voice"),
+        voice_fallback_url=fallback_voice_url(None, recording_url=rt.url("/hooks/twilio/status")),
         sms_url=rt.url("/hooks/twilio/sms"), sms_fallback_url=FALLBACK_SMS_URL, status_url=rt.url("/hooks/twilio/status"))
 
     def go(conn: sqlite3.Connection, batch: str, p: Principal) -> int:
@@ -109,7 +110,8 @@ def update_routing(rt: Any, actor: Actor, agency_id: int, client_id: int, number
     with rt.crm._reading() as conn:
         row = _number_row(conn, client_id, number_id)
     if retell != row["retell_number"]:
-        rt.providers(agency_id, client_id).twilio.update_number(row["twilio_sid"], voice_fallback_url=fallback_voice_url(retell))
+        rt.providers(agency_id, client_id).twilio.update_number(
+            row["twilio_sid"], voice_fallback_url=fallback_voice_url(retell, recording_url=rt.url("/hooks/twilio/status")))
 
     def go(conn: sqlite3.Connection, batch: str, p: Principal) -> None:
         _number_row(conn, client_id, number_id)
@@ -175,3 +177,22 @@ def delete_client(rt: Any, actor: Actor, agency_id: int, client_id: int, *, conf
                 conn.execute("UPDATE phone_numbers SET status = 'released', released_at = ? WHERE id = ?",
                              (rt.msg.now(), line["id"]))
     rt.crm.delete_client(actor, agency_id, client_id, confirm_name)
+
+
+def charge_held(msg: Any) -> None:
+    """The worker's 15 minute job (phase 2): every number held at any time this month costs its monthly fee for this
+    month, not only the month it was bought. Idempotent: the month's "number" usage is raised to what is held, never
+    added twice (a number bought this month was already counted by ``buy``)."""
+    this = msg.now()[:7]
+    year, mon = int(this[:4]), int(this[5:7])
+    start, end = f"{this}-01", (f"{year + 1}-01-01" if mon == 12 else f"{year}-{mon + 1:02d}-01")
+    with msg.crm.transaction() as conn:
+        held = conn.execute("SELECT agency_id, client_id, COUNT(*) AS quantity, SUM(monthly_micro) AS cost FROM "
+                            "phone_numbers WHERE monthly_micro > 0 AND created_at < ? AND (status = 'active' OR "
+                            "(released_at <> '' AND released_at >= ?)) GROUP BY agency_id, client_id",
+                            (end, start)).fetchall()
+        for row in held:
+            conn.execute("INSERT INTO usage (agency_id, client_id, month, kind, quantity, cost_micro) VALUES "
+                         "(?, ?, ?, 'number', ?, ?) ON CONFLICT(client_id, month, kind) DO UPDATE SET "
+                         "quantity = MAX(quantity, excluded.quantity), cost_micro = MAX(cost_micro, excluded.cost_micro)",
+                         (row["agency_id"], row["client_id"], this, row["quantity"], row["cost"]))

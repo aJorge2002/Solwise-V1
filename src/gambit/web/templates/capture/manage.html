@@ -3,7 +3,7 @@
 {% block body %}
 {% if done %}<p class="cp-ok" role="status">{{ 'Request sent. ' ~ appt.client_name ~ ' will confirm soon.' if appt.status == 'requested' else 'You are booked.' }}</p>{% endif %}
 <h1>{{ appt.title }}</h1>
-<p><strong>{{ when.strftime('%A') }}, {{ when.strftime('%b') }} {{ when.day }} at {{ when_label }}</strong><br>
+<p><strong>{{ when.strftime('%A') }}, {{ when.strftime('%b') }} {{ when.day }} at {{ when_label }}</strong> <span class="cp-muted">{{ zone_name }}</span><br>
   <span class="cp-muted">{{ appt.client_name }} &middot; {{ {'requested': 'Waiting for confirmation', 'booked': 'Booked', 'cancelled': 'Cancelled', 'completed': 'Done', 'no_show': 'Missed'}[appt.status] }}</span></p>
 {% if problem %}<p class="cp-problem" role="alert">{{ problem }}</p>{% endif %}
 {% if appt.status in ('requested', 'booked') %}
@@ -11,6 +11,7 @@
   <form method="post" class="cp-form">
     <input type="hidden" name="t" value="{{ t }}"><input type="hidden" name="op" value="move">
     <div class="cp-hide" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+    <p class="cp-muted">Times are in {{ zone_name }}.</p>
     <div class="cp-week"><a class="cp-nav" href="?move=1&amp;date={{ prev.isoformat() }}">Earlier</a><a class="cp-nav" href="?move=1&amp;date={{ nxt.isoformat() }}">Later</a></div>
     {% for d in days %}{% set slots = times.get(d.isoformat(), []) %}{% if slots %}
     <details class="cp-day"><summary>{{ d.strftime('%A') }}, {{ d.strftime('%b') }} {{ d.day }} <span class="cp-muted">{{ slots|length }} times</span></summary>

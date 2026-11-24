@@ -30,8 +30,8 @@
         </select></td></tr>{% endfor %}
       </tbody>
     </table></div>
-    <label class="ag-inline"><input type="checkbox" name="overwrite" value="1"> Replace details we already have (otherwise only empty ones are filled)</label>
-    <label class="ag-inline"><input type="checkbox" name="consent_confirmed" value="1"> I have these people's consent as the consent columns say</label>
+    <label class="ag-inline"><input type="checkbox" name="overwrite" value="1"{% if overwrite %} checked{% endif %}> Replace details we already have (otherwise only empty ones are filled)</label>
+    <label class="ag-inline"><input type="checkbox" name="consent_confirmed" value="1"{% if consent_confirmed %} checked{% endif %}> I have these people's consent as the consent columns say</label>
     <div><button class="btn" type="submit">Import</button> <a href="{{ url_for('agency_import', client_id=client.id) }}">Choose another file</a></div>
   </form>
 </section>

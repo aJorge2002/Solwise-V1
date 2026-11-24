@@ -4,9 +4,10 @@
 {% block body %}
 <section class="card wk-card" aria-labelledby="af">
   <div class="wk-sec-head"><h2 id="af">{{ flow.name }}</h2>
-    <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="toggle">
-      <button class="btn {{ 'btn-secondary' if flow.active else '' }} btn-small" type="submit">{{ 'Turn off' if flow.active else 'Turn on' }}</button></form></div>
+    {% if can_manage %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="toggle">
+      <button class="btn {{ 'btn-secondary' if flow.active else '' }} btn-small" type="submit">{{ 'Turn off' if flow.active else 'Turn on' }}</button></form>{% endif %}</div>
   <p class="ag-muted">Starts when: {{ triggers[flow.trigger] }}. Texts need the customer's opt in or their own message first; nothing automatic goes out before 8 am or after 9 pm.</p>
+{% if can_manage %}
   <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="messages">
     <label>Name <input type="text" name="name" maxlength="80" value="{{ flow.name }}"></label>
     <ol class="af-steps">
@@ -23,6 +24,14 @@
     <p class="ag-muted">You can use {first_name}, {business}, {booking_link}, {review_link} and {appointment_time}.</p>
     <div><button class="btn btn-small" type="submit">Save</button></div>
   </form>
+{% else %}
+  <ol class="af-steps">
+    {% for s in flow.steps %}
+    <li><strong>{{ step_labels[s.type] }}</strong>{% if s.type == 'wait' %} {{ s.amount }} {{ s.unit }}{% elif s.type in ('text', 'email') %}<br><span class="ag-muted">{{ s.body }}</span>{% endif %}</li>
+    {% endfor %}
+  </ol>
+  <p class="ag-muted">An owner or admin can change this automation. You can start it for a list below.</p>
+{% endif %}
 </section>
 
 {% if flow.trigger == 'list' and flow.active %}

@@ -10,7 +10,7 @@
 <body class="cp">
 <main class="cp-main">
   {% block body %}{% endblock %}
-  <p class="cp-foot">Powered by Solwise</p>
+  <p class="cp-foot">Powered by Solwise · {% set shown = request.path %}{% if shown.startswith('/b/m/') or shown.startswith('/pay/') %}{% set shown = shown.rsplit('/', 1)[0] ~ '/hidden' %}{% endif %}<a href="{{ url_for('report_abuse', page=request.host_url.rstrip('/') ~ shown) }}" target="_top" rel="noopener">Report abuse</a></p>
 </main>
 {% block scripts %}{% endblock %}
 </body>

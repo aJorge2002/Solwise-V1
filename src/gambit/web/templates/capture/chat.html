@@ -1,7 +1,7 @@
 {% extends "capture/_page.html" %}
 {% block title %}Chat with {{ name }}{% endblock %}
 {% block body %}
-<div class="cp-chat" id="chat" data-base="{{ url_for('cap_chat', slug=slug) }}">
+<div class="cp-chat" id="chat" data-base="{{ url_for('cap_chat', slug=slug) }}" data-t="{{ t }}">
   <header class="cp-chat-head"><strong>{{ name }}</strong></header>
   <ol class="cp-chat-log" id="log" aria-live="polite">
     {% if greeting %}<li class="cp-msg cp-out">{{ greeting }}</li>{% endif %}

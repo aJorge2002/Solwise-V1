@@ -514,6 +514,11 @@ class Capture:
         self._from_google(row["id"])
         self._to_google(row["id"])
         self._confirm(row["id"], "moved")
+        for hook in MOVED_HOOKS:   # project 5: reminders already queued for the old time are dropped and measured again
+            try:
+                hook(self, row["id"])
+            except Exception as error:   # noqa: BLE001 - the move itself stands
+                log.warning("Appointment move hook failed for %s (%s)", row["id"], type(error).__name__)
 
     # ------------------------------------------------------------------ members
     def appointments(self, actor: Actor, agency_id: int, client_id: int, *, show: str = "upcoming") -> list[dict[str, Any]]:
@@ -656,7 +661,10 @@ class Capture:
                 "confirmed": f"{row['business']} confirmed your {row['title'].lower()} for {label}. To change: {link}",
                 "cancelled": f"{row['business']}: your {row['title'].lower()} on {label} is cancelled."}[what]
         send_confirmation(self, row["agency_id"], row["client_id"], row["contact_id"], text,
-                          subject=f"{row['business']}: your {row['title'].lower()}", key=f"booking:{appointment_id}:{what}")
+                          subject=f"{row['business']}: your {row['title'].lower()}",
+                          # each move is its own news: the key names the new time and when it was moved
+                          key=f"booking:{appointment_id}:{what}" + (f":{row['start_utc']}:{row['updated_at']}"
+                                                                    if what == "moved" else ""))
 
     # ------------------------------------------------------------------ deletes
     def run_pending_deletes(self) -> None:
@@ -685,6 +693,7 @@ class Capture:
 
 STATUS_HOOKS: list[Any] = []   # hook(capture, appointment_id, old_status, new_status)
 BOOKED_HOOKS: list[Any] = []   # hook(capture, appointment_id)
+MOVED_HOOKS: list[Any] = []    # hook(capture, appointment_id), after the customer moved it
 
 
 def send_confirmation(cap: Any, agency_id: int, client_id: int, contact_id: int, text: str, *, subject: str,

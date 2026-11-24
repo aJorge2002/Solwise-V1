@@ -22,7 +22,7 @@ from gambit.messaging.rules import utc_naive
 STOP_WORDS = {"STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "OPTOUT", "REVOKE"}
 START_WORDS = {"START", "YES", "UNSTOP"}
 SMS_OUT_MICRO = 12_300   # $0.0083 plus about $0.004 carrier fee per segment (Twilio, 2026)
-SMS_IN_MICRO = 8_300
+SMS_IN_MICRO = 11_300    # $0.0083 to receive plus about $0.0025 to $0.0035 carrier fee per segment (Twilio, 2026)
 SYSTEM = Actor("system", "twilio")   # type: ignore[arg-type]
 
 

@@ -54,6 +54,20 @@ def local_label(moment: datetime, tz: str) -> str:
     return f"{local.hour % 12 or 12}:{local:%M} {'am' if local.hour < 12 else 'pm'}"
 
 
+_ZONE_NAMES = {"America/Los_Angeles": "Pacific Time", "America/Denver": "Mountain Time", "America/Phoenix": "Mountain Time",
+               "America/Boise": "Mountain Time", "America/Chicago": "Central Time", "America/New_York": "Eastern Time",
+               "America/Detroit": "Eastern Time", "America/Anchorage": "Alaska Time", "Pacific/Honolulu": "Hawaii Time"}
+
+
+def zone_name(tz: str, moment: datetime | None = None) -> str:
+    """A plain name for the time zone times are shown in, like "Pacific Time (PST)"."""
+    key = str(zone(tz))
+    name = _ZONE_NAMES.get(key) or key.rsplit("/", 1)[-1].replace("_", " ") + " time"
+    when = (moment or datetime.now(UTC).replace(tzinfo=None)).replace(tzinfo=UTC).astimezone(zone(tz))
+    short = when.strftime("%Z")
+    return f"{name} ({short})" if short and short[0].isalpha() else name
+
+
 def free_starts(*, day: date, hours: dict[str, list[list[str]]], tz: str, minutes: int, buffer: int,
                 busy: Iterable[tuple[datetime, datetime]], earliest: datetime, latest: datetime,
                 step: int = STEP_MINUTES) -> list[datetime]:

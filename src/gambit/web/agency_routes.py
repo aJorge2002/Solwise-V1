@@ -7,22 +7,26 @@ and a missing record all answer 404. Nothing here calls an outside service. Logs
 
 from __future__ import annotations
 
+from collections import OrderedDict
+
 import logging
 import secrets
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import wraps
 from typing import Any
+from urllib.parse import urlsplit
 
 from flask import abort, g, make_response, redirect, render_template, request, session, url_for
 
-from gambit.crm import phases
-from gambit.crm.access import ACTIONS, AGENT_NEVER, Actor
+from gambit.crm import phases, templates as crm_templates
+from gambit.crm.access import ACTIONS, AGENT_NEVER, ROLE_ACTIONS, Actor
 from gambit.crm.csvio import TARGETS
 from gambit.crm.errors import Forbidden, Invalid, NotFound, Queued
-from gambit.crm.service import CHANNELS, CrmService
+from gambit.crm.service import ABUSE_REASONS, CHANNELS, MAX_ID, MAX_PAGE, SUSPENDED_NOTICE, CrmService
 
 log = logging.getLogger(__name__)
 HELD_SECONDS = 1800
@@ -34,8 +38,12 @@ ENDPOINTS = (
     "agency_checklist_add", "agency_client_archive", "agency_client_delete", "agency_contacts", "agency_contact_new",
     "agency_contact", "agency_contact_note", "agency_contact_consent", "agency_contact_archive", "agency_contact_delete",
     "agency_import", "agency_import_confirm", "agency_export", "agency_settings", "agency_templates", "agency_activity",
-    "agency_approvals", "agency_agents", "agency_start",
+    "agency_approvals", "agency_agents", "agency_start", "agency_agent_edit", "agency_template_edit",
 )
+# Public, no sign-in (2026-11-23, phase 2): the "Report abuse" form linked from booking, form, chat and pay pages.
+PUBLIC_ENDPOINTS = ("report_abuse",)
+PUBLIC_PREFIXES = ("/b/", "/f/", "/w/", "/pay/")   # public pages that answer "not available" for a suspended agency
+REPORTS_PER_HOUR = 5
 AGENT_CHOICES = tuple(sorted(a for a in ACTIONS if a not in AGENT_NEVER))
 STATUS_LABELS = {"opted_in": "Opted in", "opted_out": "Opted out", "unknown": "Unknown"}
 TARGET_LABELS = {"first_name": "First name", "last_name": "Last name", "full_name": "Full name", "company": "Company",
@@ -43,11 +51,75 @@ TARGET_LABELS = {"first_name": "First name", "last_name": "Last name", "full_nam
                  "consent_sms": "Text consent", "consent_call": "Call consent"}
 
 
+# Review R3 (2026-11-23): contact searches live on the server, keyed by the signed-in session, never in Flask's cookie
+# session (a signed but readable cookie, which one search per client could also push past the browser's 4 KB limit).
+_SEARCHES: "OrderedDict[tuple[str, int], dict[str, Any]]" = OrderedDict()
+_SEARCHES_MAX = 5000
+
+
+def _search_key(actor: Any, client_id: int) -> tuple[str, int]:
+    return (str(session.get("sid") or getattr(actor, "id", "")), int(client_id))
+
+
+def _remember_search(key: tuple[str, int], wanted: dict[str, Any] | None) -> None:
+    _SEARCHES.pop(key, None)
+    if wanted:
+        _SEARCHES[key] = wanted
+        while len(_SEARCHES) > _SEARCHES_MAX:
+            _SEARCHES.popitem(last=False)
+
+
+def safe_back(value: str | None, fallback: str) -> str:
+    """Only a path on this site (2026-11-23, phase 2): never another host, a scheme or a backslash trick."""
+    text = (value or "").strip()
+    if not text.startswith("/") or text.startswith("//") or "\\" in text or any(ord(ch) < 32 for ch in text):
+        return fallback
+    parts = urlsplit(text)
+    return text if not parts.scheme and not parts.netloc else fallback
+
+
+def id_arg(name: str) -> int | None:
+    """An id from the address, or None when absent; a number too big to be an id answers 404."""
+    value = request.args.get(name, type=int)
+    if value is not None and not 0 <= value <= MAX_ID:
+        abort(404)
+    return value
+
+
+def page_arg() -> int:
+    """The page number from the address; anything out of range is the first page."""
+    value = request.args.get("page", 1, type=int)
+    return value if 1 <= value <= MAX_PAGE else 1
+
+
+class _Recent:
+    """At most ``per`` events per hour per key (the visitor's address). Memory only, one process."""
+
+    def __init__(self, per: int, window: float = 3600) -> None:
+        self.per, self.window = per, window
+        self._seen: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def allow(self, key: str) -> bool:
+        with self._lock:
+            now = time.monotonic()
+            times = self._seen.setdefault(key, deque())
+            while times and now - times[0] > self.window:
+                times.popleft()
+            if len(times) >= self.per:
+                return False
+            times.append(now)
+            if len(self._seen) > 5000:
+                self._seen = {k: v for k, v in self._seen.items() if v}
+            return True
+
+
 class _Held:
     """Uploaded CSVs waiting for the person to confirm the import: memory only, per user, 30 minutes."""
 
     def __init__(self) -> None:
         self._items: dict[str, tuple[str, int, bytes, str, float]] = {}
+        self._shown: dict[str, dict[int, str]] = {}   # the column mapping whose counts the person last saw
         self._lock = threading.Lock()
 
     def put(self, user: str, client_id: int, data: bytes, name: str) -> str:
@@ -58,7 +130,17 @@ class _Held:
             while len(self._items) >= MAX_HELD:
                 self._items.pop(next(iter(self._items)))
             self._items[token] = (user, client_id, data, name, now + HELD_SECONDS)
+            self._shown = {k: v for k, v in self._shown.items() if k in self._items}
         return token
+
+    def shown(self, token: str) -> dict[int, str] | None:
+        with self._lock:
+            return self._shown.get(token)
+
+    def set_shown(self, token: str, mapping: dict[int, str]) -> None:
+        with self._lock:
+            if token in self._items:
+                self._shown[token] = dict(mapping)
 
     def get(self, token: str, user: str, client_id: int) -> tuple[bytes, str] | None:
         with self._lock:
@@ -70,6 +152,7 @@ class _Held:
     def drop(self, token: str) -> None:
         with self._lock:
             self._items.pop(token, None)
+            self._shown.pop(token, None)
 
 
 @dataclass(frozen=True)
@@ -89,6 +172,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                            service: Callable[[], CrmService], current_user: Callable[[], Any],
                            signup_open: Callable[[], bool] = lambda: False) -> AgencyPages:
     held = _Held()
+    reports = _Recent(REPORTS_PER_HOUR)
 
     # ------------------------------------------------------------------ helpers
     def memberships(user: Any) -> list[dict[str, Any]]:
@@ -103,7 +187,11 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         try:
             user = g.get("user") or current_user()
             # 2026-11-23: with open sign-up every signed-in user sees "Clients" and can start an agency
-            return {"agency_nav": bool(user and (memberships(user) or signup_open()))}
+            # 2026-11-23 (phase 2): a business owner's "client" login uses the phone app, so it does not see "Clients"
+            rows = memberships(user) if user else []
+            if rows:
+                return {"agency_nav": any(r["role"] != "client" for r in rows)}
+            return {"agency_nav": bool(user and signup_open())}
         except Exception:   # noqa: BLE001 - the sidebar must never break a page
             log.exception("Agency nav check failed")
             return {"agency_nav": False}
@@ -144,6 +232,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         """404 for not-found or not-allowed; Invalid and Queued come back to the page as a notice."""
         @wraps(fn)
         def inner(*args: Any, **kwargs: Any) -> Any:
+            if any(isinstance(v, int) and not 0 <= v <= MAX_ID for v in kwargs.values()):
+                abort(404)   # an id too big for the database is simply not found
             if request.method == "POST":
                 post_guard()
             try:
@@ -154,7 +244,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                 notice(f"Waiting for approval (request #{queued.approval_id}).")
             except Invalid as problem:
                 notice(str(problem))
-            return redirect(request.form.get("back") or request.path)
+            return redirect(safe_back(request.form.get("back"), request.path))
         return inner
 
     def render(template: str, **values: Any) -> Any:
@@ -165,6 +255,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         return page(render_template(
             f"agency/{template}", page="work", agency=row, agencies=rows, clients=clients, phase_labels=phases.LABELS,
             working=phases.WORKING, all_phases=phases.ALL, notice=session.pop("agency_notice", None),
+            notice_link=session.pop("agency_notice_link", None), can=ROLE_ACTIONS.get(row["role"], frozenset()),
+            suspended_notice=None if svc.agency_active(agency_id) else SUSPENDED_NOTICE,
             is_admin=row["role"] in ("owner", "admin"), status_labels=STATUS_LABELS, **values))
 
     def client_page(template: str, client_id: int, **values: Any) -> Any:
@@ -172,6 +264,54 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         client = service().get_client(actor, agency_id, client_id)
         remember(agency_id, client_id)
         return render(template, client=client, **values)
+
+    # ------------------------------------------------------------------ suspended agencies and abuse reports (phase 2)
+    @app.before_request
+    def suspended_public_pages() -> Any:
+        """A suspended agency's booking, form, chat and pay pages answer a plain "not available" page (2026-11-23)."""
+        if not request.path.startswith(PUBLIC_PREFIXES):
+            return None
+        try:
+            svc = service()
+            agency_id = svc.agency_for_public_path(request.path)
+            if agency_id is None or svc.agency_active(agency_id):
+                return None
+        except Exception:   # noqa: BLE001 - the page's own route decides when the store cannot answer
+            log.exception("Suspension check failed")
+            return None
+        response = make_response(render_template("agency/not_available.html"), 404)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.route("/report-abuse", methods=["GET", "POST"], endpoint="report_abuse")
+    def report_abuse() -> Any:
+        """Anyone can report a public page. A first-party page (not framed), so the session CSRF token works without
+        sign-in; plus a hidden field bots fill in and at most 5 reports an hour per visitor address."""
+        token = ensure_csrf()
+        page_url = (request.values.get("page") or "").strip()[:500]
+        values: dict[str, Any] = {"token": token, "page_url": page_url, "reasons": ABUSE_REASONS, "problem": "",
+                                  "done": False, "chosen": "", "details": "", "email": ""}
+        status = 200
+        if request.method == "POST":
+            require_same_origin()
+            check_csrf()
+            f = request.form
+            values.update(chosen=f.get("reason", ""), details=(f.get("details") or "")[:1000],
+                          email=(f.get("email") or "")[:254])
+            if f.get("website"):
+                abort(400)
+            if not reports.allow(request.remote_addr or "?"):
+                values["problem"], status = "Too many reports from here. Try again in an hour.", 429
+            else:
+                try:
+                    service().report_abuse(page_url, f.get("reason", ""), details=values["details"], email=values["email"])
+                    values["done"] = True
+                    log.info("Abuse report received")
+                except Invalid as problem:
+                    values["problem"], status = str(problem), 400
+        response = make_response(render_template("agency/report_abuse.html", **values), status)
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     # ------------------------------------------------------------------ home and switching
     def wants_to_start() -> bool:
@@ -192,7 +332,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             notice("Name your agency to start.")
             return redirect(url_for("agency"))
         svc = service()
-        svc.create_agency(name, g.user.email)
+        svc.create_agency(name, g.user.email, limited=True)   # 14 days of new agency limits (phase 2)
         g.pop("agency_rows", None)
         rows = svc.memberships_for(g.user.id, g.user.email, g.user.email_confirmed)
         if rows:
@@ -315,6 +455,14 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
     def agency_contacts(client_id: int) -> Any:
         actor, agency_id, _row, _rows = context()
         svc = service()
+        if request.method == "POST" and request.form.get("op") == "search":
+            # 2026-11-23 (phase 2): the search is posted and kept in the session, so searched names and emails never sit
+            # in the address, the browser history or the server's request log
+            f = request.form
+            wanted = {"q": (f.get("q") or "").strip()[:200], "tag": f.get("tag", "") if f.get("tag", "").isdigit() else "",
+                      "consent": f.get("consent", "")[:20], "archived": f.get("archived") == "1"}
+            _remember_search(_search_key(actor, client_id), wanted if any(wanted.values()) else None)
+            return redirect(url_for("agency_contacts", client_id=client_id))
         if request.method == "POST":
             ids = [int(i) for i in request.form.getlist("ids") if i.isdigit()]
             if not ids:
@@ -324,18 +472,22 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             done = svc.bulk_update(actor, agency_id, client_id, ids, add_tags=add, remove_tags=remove,
                                    archive=request.form.get("archive") == "1")
             notice(f"Updated {done} contacts.")
-            return redirect(request.form.get("back") or url_for("agency_contacts", client_id=client_id))
-        a = request.args
+            return redirect(safe_back(request.form.get("back"), url_for("agency_contacts", client_id=client_id)))
+        tags = svc.list_tags(actor, agency_id, client_id)
+        chosen = _SEARCHES.get(_search_key(actor, client_id)) or {}
         consent = None
-        if a.get("consent", "").count(":") == 1:
-            channel, status = a["consent"].split(":")
+        if str(chosen.get("consent", "")).count(":") == 1:
+            channel, status = chosen["consent"].split(":")
             consent = (channel, status) if channel in CHANNELS and status in STATUS_LABELS else None
-        tag_id = a.get("tag", type=int)
-        rows, total = svc.list_contacts(actor, agency_id, client_id, q=a.get("q", ""), tag_id=tag_id, consent=consent,
-                                        include_archived=a.get("archived") == "1", page=a.get("page", 1, type=int))
-        return client_page("contacts.html", client_id, rows=rows, total=total, tags=svc.list_tags(actor, agency_id, client_id),
-                           q=a.get("q", ""), tag_id=tag_id, consent=a.get("consent", ""), page_no=a.get("page", 1, type=int),
-                           archived=a.get("archived") == "1", page_size=50)
+        tag_id = int(chosen["tag"]) if str(chosen.get("tag", "")).isdigit() else None
+        if tag_id is not None and all(t["id"] != tag_id for t in tags):
+            tag_id = None   # a tag deleted since the search was made
+        page_no = page_arg()
+        rows, total = svc.list_contacts(actor, agency_id, client_id, q=chosen.get("q", ""), tag_id=tag_id, consent=consent,
+                                        include_archived=bool(chosen.get("archived")), page=page_no)
+        return client_page("contacts.html", client_id, rows=rows, total=total, tags=tags, q=chosen.get("q", ""),
+                           tag_id=tag_id, consent=":".join(consent) if consent else "", page_no=page_no,
+                           archived=bool(chosen.get("archived")), page_size=50)
 
     @app.post("/agency/c/<int:client_id>/contacts/new", endpoint="agency_contact_new")
     @guarded
@@ -360,14 +512,19 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         svc = service()
         if request.method == "POST":
             f = request.form
-            with svc.transaction():
-                svc.update_contact(actor, agency_id, client_id, contact_id,
-                                   **{k: f.get(k, "") for k in ("first_name", "last_name", "company", "email", "phone")})
-                svc.set_contact_tags(actor, agency_id, client_id, contact_id,
-                                     [int(t) for t in f.getlist("tags") if t.isdigit()])
-                for field in svc.list_fields(actor, agency_id, client_id):
-                    if f"field_{field['id']}" in f:
-                        svc.set_field_value(actor, agency_id, client_id, contact_id, field["id"], f.get(f"field_{field['id']}", ""))
+            try:
+                with svc.transaction():
+                    svc.update_contact(actor, agency_id, client_id, contact_id,
+                                       **{k: f.get(k, "") for k in ("first_name", "last_name", "company", "email", "phone")})
+                    svc.set_contact_tags(actor, agency_id, client_id, contact_id,
+                                         [int(t) for t in f.getlist("tags") if t.isdigit()])
+                    for field in svc.list_fields(actor, agency_id, client_id):
+                        if f"field_{field['id']}" in f:
+                            svc.set_field_value(actor, agency_id, client_id, contact_id, field["id"],
+                                                f.get(f"field_{field['id']}", ""))
+            except Invalid as problem:
+                link_existing(svc, actor, agency_id, client_id, problem.existing_id)
+                raise
             notice("Saved.")
             return redirect(url_for("agency_contact", client_id=client_id, contact_id=contact_id))
         contact = svc.get_contact(actor, agency_id, client_id, contact_id)
@@ -376,6 +533,17 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                            tags=svc.list_tags(actor, agency_id, client_id), fields=svc.list_fields(actor, agency_id, client_id),
                            history=svc.activity(actor, agency_id, client_id=client_id, target=("contact", contact_id), limit=50),
                            channels=CHANNELS, **contact_extras(actor, agency_id, client_id, contact_id))
+
+    def link_existing(svc: CrmService, actor: Actor, agency_id: int, client_id: int, existing_id: int | None) -> None:
+        """A duplicate email or phone (2026-11-23, phase 2): link the contact that has it, if this member may open it."""
+        if not existing_id:
+            return
+        try:
+            svc.get_contact(actor, agency_id, client_id, existing_id)
+        except (NotFound, Forbidden):
+            return
+        session["agency_notice_link"] = {"href": url_for("agency_contact", client_id=client_id, contact_id=existing_id),
+                                         "text": "Open the contact that has it"}
 
     def contact_extras(actor: Actor, agency_id: int, client_id: int, contact_id: int) -> dict[str, Any]:
         """More for the contact page from other areas (the messaging pages add the conversation and calls)."""
@@ -433,6 +601,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         name = (upload.filename or "import.csv").rsplit("/", 1)[-1].rsplit("\\", 1)[-1][:120]
         preview = service().preview_import(actor, agency_id, client_id, data, None)
         token = held.put(g.user.id, client_id, data, name)
+        held.set_shown(token, preview["mapping"])
         return client_page("import.html", client_id, preview=preview, token=token, file_name=name, targets=TARGETS,
                            target_labels=TARGET_LABELS)
 
@@ -446,6 +615,14 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             raise Invalid("That upload has expired. Choose the file again.")
         data, name = item
         mapping = {int(k[4:]): v for k, v in f.items() if k.startswith("map_") and k[4:].isdigit() and v}
+        if mapping != held.shown(f.get("token", "")):
+            # 2026-11-23 (phase 2): the columns were changed after the counts were shown; show the new counts first
+            preview = service().preview_import(actor, agency_id, client_id, data, mapping)
+            held.set_shown(f.get("token", ""), preview["mapping"])
+            notice("You changed the columns, so the counts below are new. Check them, then press Import.")
+            return client_page("import.html", client_id, preview=preview, token=f.get("token", ""), file_name=name,
+                               targets=TARGETS, target_labels=TARGET_LABELS, overwrite=f.get("overwrite") == "1",
+                               consent_confirmed=f.get("consent_confirmed") == "1")
         try:
             result = service().run_import(actor, agency_id, client_id, data, mapping, overwrite=f.get("overwrite") == "1",
                                           consent_confirmed=f.get("consent_confirmed") == "1", file_name=name)
@@ -506,17 +683,41 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             return redirect(url_for("agency_templates"))
         return render("templates.html", templates=svc.list_templates(actor, agency_id))
 
+    @app.route("/agency/templates/<int:template_id>", methods=["GET", "POST"], endpoint="agency_template_edit")
+    @guarded
+    def agency_template_edit(template_id: int) -> Any:
+        """Owner and admin (template.create, 2026-11-23): rename a template and change its tags, fields and checklist."""
+        actor, agency_id, row, _rows = context()
+        if "template.create" not in ROLE_ACTIONS.get(row["role"], frozenset()):
+            abort(404)
+        svc = service()
+        if request.method == "POST":
+            f = request.form
+            body = crm_templates.body_from_text(f.get("tags", ""), f.get("fields", ""),
+                                                {p: f.get(f"checklist_{p}", "") for p in phases.WORKING})
+            svc.update_template(actor, agency_id, template_id, name=f.get("name", ""), body=body)
+            notice("Template saved. Clients that already used it keep what they have.")
+            return redirect(url_for("agency_templates"))
+        tpl = svc.get_template(actor, agency_id, template_id)
+        return render("template_edit.html", tpl=tpl, text=crm_templates.body_to_text(tpl["body"]))
+
     @app.get("/agency/activity", endpoint="agency_activity")
     @guarded
     def agency_activity() -> Any:
         actor, agency_id, _row, _rows = context()
-        client_id = request.args.get("client", type=int)
-        rows = service().activity(actor, agency_id, client_id=client_id, action=request.args.get("action") or None,
-                                  limit=200)
+        client_id = id_arg("client")
+        svc = service()
+        people = svc.activity_people(actor, agency_id)
+        who = request.args.get("actor") or None
+        what = request.args.get("action") or None
+        who = who if who in people["names"] else None
+        what = what if what in people["actions"] else None
+        rows = svc.activity(actor, agency_id, client_id=client_id, actor_filter=who, action=what, limit=200)
         batches: dict[str, list[dict[str, Any]]] = {}
         for r in rows:
             batches.setdefault(r["batch_id"], []).append(r)
-        return render("activity.html", batches=list(batches.values()), filter_client=client_id)
+        return render("activity.html", batches=list(batches.values()), filter_client=client_id, filter_actor=who or "",
+                      filter_action=what or "", people=people["names"], actions=people["actions"])
 
     @app.route("/agency/approvals", methods=["GET", "POST"], endpoint="agency_approvals")
     @guarded
@@ -548,6 +749,23 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                                      "paused" if f.get("op") == "pause" else "active")
             return redirect(url_for("agency_agents"))
         return render("agents.html", agents=svc.list_agents(actor, agency_id), choices=AGENT_CHOICES)
+
+    @app.route("/agency/agents/<int:agent_id>", methods=["GET", "POST"], endpoint="agency_agent_edit")
+    @guarded
+    def agency_agent_edit(agent_id: int) -> Any:
+        """Owner and admin (agent.manage, 2026-11-23): change what an agent may do and which clients it sees."""
+        actor, agency_id, _row, _rows = context()
+        svc = service()
+        agent = next((a for a in svc.list_agents(actor, agency_id) if a["id"] == agent_id), None)
+        if agent is None:
+            abort(404)
+        if request.method == "POST":
+            f = request.form
+            svc.update_agent(actor, agency_id, agent_id, allowed_actions=f.getlist("actions"),
+                             client_ids=[int(c) for c in f.getlist("clients") if c.isdigit()])
+            notice(f"{agent['name']} changed.")
+            return redirect(url_for("agency_agents"))
+        return render("agent_edit.html", agent_row=agent, choices=AGENT_CHOICES)
 
     return AgencyPages(context=context, render=render, client_page=client_page, guarded=guarded, notice=notice,
                        page=page, memberships=memberships)

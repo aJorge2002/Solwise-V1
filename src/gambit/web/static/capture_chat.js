@@ -1,10 +1,11 @@
-/* Website chat window (2026-11-23, project 4). Sends the visitor's messages, asks every 4 seconds for replies while
+/* Website chat window (2026-11-23, project 4). Sends the visitor's messages, asks every 4 seconds for replies (read only) while
    open, and asks once for an email or phone. The visitor's token stays in this window's own storage. */
 (function () {
   "use strict";
   var root = document.getElementById("chat");
   if (!root) { return; }
   var base = root.getAttribute("data-base");
+  var stamp = root.getAttribute("data-t") || "";   /* the page's signed time: needed to start a new chat */
   var log = document.getElementById("log");
   var send = document.getElementById("send");
   var details = document.getElementById("details");
@@ -49,7 +50,7 @@
     var box = send.querySelector("textarea");
     var text = box.value.trim();
     if (!text) { return; }
-    post("/send", {token: token, body: text}).then(function (res) {
+    post("/send", {token: token, body: text, t: stamp}).then(function (res) {
       if (!res.ok) { say(res.data.error || "Your message did not go through. Try again."); return; }
       say("");
       remember(res.data.token);

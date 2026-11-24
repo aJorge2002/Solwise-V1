@@ -160,7 +160,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                 prof = ai_profile(pages, lambda text: runs._Meter(owner, deps).call(
                     runs.PURPOSE_PROFILE, len(text) // 3 + 600, MAX_ANALYSIS_TOKENS, lambda: deps.assessor.analyze_site(text)))
             except Exception as error:   # budget or provider trouble: fall back to the plain reading
-                log.info("Outreach site reading by AI failed (%s)", getattr(error, "code", type(error).__name__))
+                log.warning("Outreach site reading by AI failed (%s)", getattr(error, "code", type(error).__name__))
         prof = prof or offline_profile(pages)
         facts = prof.pop("facts")
         store().save_profile(owner, website=url, profile=prof, business_name=prof.get("business_name", ""), facts=facts)
@@ -379,7 +379,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         try:
             tokens = cal.finish(owner, "gmail", str(request.args.get("code"))[:2000], gmail_redirect_uri(), pending["verifier"])
         except ProviderError as error:
-            log.info("Connecting Gmail failed (code=%s)", error.code)
+            log.warning("Connecting Gmail failed (code=%s)", error.code)
             flash("Gmail was not connected" + (": you did not allow sending." if error.code == "denied" else ". Try again."))
             return redirect(url_for("work_outreach"))
         flash("Gmail connected" + (f" as {tokens.account}" if tokens.account else "") + ". Emails you accept are sent from it.")

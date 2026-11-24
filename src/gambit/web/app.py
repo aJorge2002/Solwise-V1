@@ -1603,8 +1603,10 @@ def create_app(
                            sealer=lambda: results_sealer if state.auth_on else None)
     # 2026-11-23 (project 7): invoices and retainers paid through each agency's own Stripe account (fake in demo)
     from gambit.money.stripe import AgencyStripe, FakeAgencyStripe
-    money = {"crm": crm_service(), "sealer": results_sealer,
-             "stripe": FakeAgencyStripe() if messaging_config.on and not messaging_config.live else AgencyStripe()}         if state.auth_on and results_sealer is not None else None
+    money = None
+    if state.auth_on and results_sealer is not None:
+        demo_stripe = messaging_config.on and not messaging_config.live   # demo messaging also fakes the agency's Stripe
+        money = {"crm": crm_service(), "sealer": results_sealer, "stripe": FakeAgencyStripe() if demo_stripe else AgencyStripe()}
     app.config["MONEY"] = money
     register_money_pages(app, pages=agency_pages, money=lambda: money)
     register_client_app(app, auth_on=lambda: state.auth_on, memberships=agency_pages.memberships, service=crm_service,

@@ -5,6 +5,7 @@ when the person ticks the box (the exact wording is the evidence), and sends an 
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import uuid
 from typing import Any
@@ -15,6 +16,8 @@ from gambit.crm.access import Actor
 from gambit.crm.errors import Invalid, NotFound
 from gambit.crm.service import Principal
 from gambit.crm.store import slugify
+
+log = logging.getLogger(__name__)
 
 STANDARD = {"name": "Name", "phone": "Phone", "email": "Email", "message": "Message"}
 MAX_FIELDS = 20
@@ -168,7 +171,10 @@ def submit(cap: Any, client_slug: str, form_slug: str, answers: dict[str, Any], 
     send_confirmation(cap, client["agency_id"], client["id"], contact, reply, subject=f"{client['name']}: we got your request",
                       key=f"form:{submission}")
     for hook in SUBMIT_HOOKS:   # project 5: workflows that start on a form
-        hook(cap, submission)
+        try:
+            hook(cap, submission)
+        except Exception as error:   # noqa: BLE001 - the form is saved; the sender still sees it went through
+            log.warning("A form automation failed for submission %s (%s)", submission, type(error).__name__)
     return submission
 
 

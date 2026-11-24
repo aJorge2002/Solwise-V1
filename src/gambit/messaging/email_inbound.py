@@ -7,15 +7,23 @@ from __future__ import annotations
 import email
 import email.policy
 import json
+import logging
 import re
 import sqlite3
 import uuid
+from datetime import timedelta
 from email.utils import getaddresses, parseaddr
 from typing import Any
 
 from gambit.crm.access import Actor
+from gambit.crm.errors import Forbidden, Invalid, NotFound
+from gambit.crm.service import Principal
 from gambit.integrations.http import ProviderError
 from gambit.messaging import email_send
+from gambit.messaging.rules import utc_naive
+
+log = logging.getLogger(__name__)
+BACKFILL_WINDOW = timedelta(hours=24)
 
 SOLWISE_TOPICS = re.compile(r"^arn:aws:sns:us-west-2:(\d{12}|\d+):solwise-(inbound|events)$")
 SYSTEM = Actor("system", "email")   # type: ignore[arg-type]
@@ -56,7 +64,31 @@ def _match(conn: sqlite3.Connection, agency_id: int, recipients: list[str], send
     return (rows[0]["client_id"], rows[0]["id"]) if len(rows) == 1 else None
 
 
-def process_object(ctx: Any, agency_id: int, bucket: str, key: str, aws: Any) -> None:
+def verdicts_failed(receipt: dict[str, Any]) -> bool:
+    """SES said SPF and DKIM both failed (phase 2): the sender may be forged, so it is never matched by itself."""
+    def status(name: str) -> str:
+        found = receipt.get(name)
+        return str(found.get("status", "")).upper() if isinstance(found, dict) else ""
+    return status("spfVerdict") == "FAIL" and status("dkimVerdict") == "FAIL"
+
+
+_AUTH_RESULT = re.compile(r"\b(spf|dkim)\s*=\s*([a-z]+)", re.IGNORECASE)
+
+
+def headers_failed(mail: email.message.EmailMessage) -> bool:
+    """For mail read back from the bucket (no SNS receipt): Amazon's own Authentication-Results header (the first
+    one naming amazonses.com, which SES adds on top) says spf=fail and dkim=fail."""
+    for value in mail.get_all("Authentication-Results") or []:
+        text = str(value)
+        if text.strip().lower().startswith("amazonses.com"):
+            found = {k.lower(): v.lower() for k, v in _AUTH_RESULT.findall(text)}
+            return found.get("spf") == "fail" and found.get("dkim") == "fail"
+    return False
+
+
+def process_object(ctx: Any, agency_id: int, bucket: str, key: str, aws: Any, *,
+                   failed_checks: bool | None = None) -> None:
+    """``failed_checks``: SES's SPF and DKIM verdicts both failed (None: read them from the stored mail's headers)."""
     provider_id = f"s3:{key}"
     with ctx.crm._reading() as conn:
         if conn.execute("SELECT 1 FROM messages WHERE provider_id = ?", (provider_id,)).fetchone() or \
@@ -67,8 +99,10 @@ def process_object(ctx: Any, agency_id: int, bucket: str, key: str, aws: Any) ->
     sender = parseaddr(str(mail.get("From", "")))[1].strip().lower()
     recipients = [a for _, a in getaddresses([str(mail.get(h, "")) for h in ("To", "Cc", "Delivered-To")]) if a]
     subject = str(mail.get("Subject", ""))[:300]
+    if failed_checks is None:
+        failed_checks = headers_failed(mail)
     with ctx.crm.transaction() as conn:
-        matched = _match(conn, agency_id, recipients, sender, ctx.msg.reply_domain)
+        matched = None if failed_checks else _match(conn, agency_id, recipients, sender, ctx.msg.reply_domain)
         if matched is None:
             conn.execute("INSERT OR IGNORE INTO unmatched_email (agency_id, s3_key, sender, subject, received_at) "
                          "VALUES (?, ?, ?, ?, ?)", (agency_id, key, sender, subject, ctx.msg.now()))
@@ -97,7 +131,8 @@ def handle_notification(rt: Any, message: dict[str, Any]) -> None:
         agency_id = _agency_for_bucket(conn, bucket)
     if agency_id is None:
         return
-    process_object(rt, agency_id, bucket, key, rt.providers(agency_id).aws)
+    process_object(rt, agency_id, bucket, key, rt.providers(agency_id).aws,
+                   failed_checks=verdicts_failed(body.get("receipt", {})))
 
 
 def handle_event(rt: Any, message: dict[str, Any]) -> None:
@@ -105,16 +140,13 @@ def handle_event(rt: Any, message: dict[str, Any]) -> None:
         handle_notification(rt, message)
         return
     body = json.loads(str(message.get("Message", "{}")))
-    source = parseaddr(str(body.get("mail", {}).get("source", "")))[1].lower()
+    message_id = str(body.get("mail", {}).get("messageId", ""))
     with rt.crm.transaction() as conn:
-        domain = conn.execute("SELECT agency_id, client_id FROM email_domains WHERE domain = ?",
-                              (source.split("@")[-1],)).fetchone()
-        if domain is None:
-            return
-        sent = conn.execute("SELECT 1 FROM messages WHERE client_id = ? AND channel = 'email' AND direction = 'out' AND "
-                            "provider_id <> '' AND provider_id = ?",
-                            (domain["client_id"], str(body.get("mail", {}).get("messageId", "")))).fetchone()
-        if sent is None:   # only bounces and complaints about an email Solwise sent count
+        # phase 2: found by the SES message id stored at send, alone. mail.source is the envelope sender, which is
+        # mail.<domain> when a custom MAIL FROM is set, so a lookup by its domain dropped events.
+        domain = conn.execute("SELECT agency_id, client_id FROM messages WHERE channel = 'email' AND direction = 'out' AND "
+                              "provider_id <> '' AND provider_id = ?", (message_id,)).fetchone()
+        if domain is None:   # only bounces and complaints about an email Solwise sent count
             return
         kind = body.get("eventType") or body.get("notificationType")   # configuration set events / identity notices
         if kind == "Bounce" and body.get("bounce", {}).get("bounceType") == "Permanent":
@@ -158,12 +190,86 @@ def backfill_email(msg: Any, agency_id: int, providers: Any) -> None:
         crm = msg.crm
     ctx = _Ctx()
     ctx.msg = msg
+    since = utc_naive(msg.now()) - BACKFILL_WINDOW   # only mail stored in the last day (phase 2), not the whole bucket
     try:
-        keys = providers.aws.list_objects(row["inbound_bucket"])
-    except ProviderError:
+        keys = providers.aws.list_recent(row["inbound_bucket"], since=since)
+    except ProviderError as error:
+        log.warning("Email back-fill for agency %s could not list stored mail (%s)", agency_id, error.code)
         return
     for key in keys:
-        process_object(ctx, agency_id, row["inbound_bucket"], key, providers.aws)
+        try:
+            process_object(ctx, agency_id, row["inbound_bucket"], key, providers.aws)
+        except ProviderError as error:   # one bad object is skipped; the rest go on
+            log.warning("Email back-fill skipped a stored email for agency %s (%s)", agency_id, error.code)
+        except Exception as error:   # noqa: BLE001 - a mail that cannot be read or stored
+            log.warning("Email back-fill skipped a stored email for agency %s (%s)", agency_id, type(error).__name__)
+
+
+# ---------------------------------------------------------------- unmatched emails (phase 2)
+def _unmatched(conn: sqlite3.Connection, agency_id: int, unmatched_id: int) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM unmatched_email WHERE id = ? AND agency_id = ?", (unmatched_id, agency_id)).fetchone()
+    if row is None:
+        raise NotFound()
+    return row
+
+
+def _admin_check(rt: Any, actor: Actor, agency_id: int) -> None:
+    def go(conn: sqlite3.Connection, p: Principal) -> None:
+        if p.is_agent or "messaging.setup" not in p.allowed:
+            raise Forbidden("messaging.setup")
+    rt.crm._read(actor, agency_id, go)
+
+
+def unmatched_row(rt: Any, actor: Actor, agency_id: int, unmatched_id: int) -> dict[str, Any]:
+    """Sender, subject and time of one unmatched email (owner and admin only; another agency's is not found)."""
+    _admin_check(rt, actor, agency_id)
+    with rt.crm._reading() as conn:
+        return dict(_unmatched(conn, agency_id, unmatched_id))
+
+
+def _fetch(rt: Any, agency_id: int, row: sqlite3.Row) -> email.message.EmailMessage:
+    with rt.crm._reading() as conn:
+        bucket = conn.execute("SELECT inbound_bucket FROM agency_messaging WHERE agency_id = ?", (agency_id,)).fetchone()
+    if bucket is None or not bucket["inbound_bucket"]:
+        raise NotFound()
+    raw = rt.providers(agency_id).aws.get_object(bucket["inbound_bucket"], row["s3_key"])
+    return email.message_from_bytes(raw, policy=email.policy.default)
+
+
+def read_unmatched(rt: Any, actor: Actor, agency_id: int, unmatched_id: int) -> dict[str, Any]:
+    """Fetch one unmatched email from the agency's bucket (a press: the Open button) and return its text."""
+    row = unmatched_row(rt, actor, agency_id, unmatched_id)
+    mail = _fetch(rt, agency_id, row)
+    return row | {"body": _text(mail)}
+
+
+def assign_unmatched(rt: Any, actor: Actor, agency_id: int, unmatched_id: int, client_id: int, contact_email: str) -> int:
+    """File an unmatched email in a contact's conversation (the contact found by email address in that client).
+    Owner and admin only. Returns the conversation id."""
+    _admin_check(rt, actor, agency_id)
+    address = (contact_email or "").strip().lower()
+    with rt.crm._reading() as conn:
+        row = _unmatched(conn, agency_id, unmatched_id)
+    rt.crm._read(actor, agency_id, lambda conn, p: None, client_id=client_id)   # a hidden client is not found
+    with rt.crm._reading() as conn:
+        found = conn.execute("SELECT id FROM contacts WHERE client_id = ? AND agency_id = ? AND lower(email) = ? AND "
+                             "archived_at = ''", (client_id, agency_id, address)).fetchall()
+    if not address or len(found) != 1:
+        raise Invalid("No single contact in this client has that email address. Add them first, then try again.")
+    mail = _fetch(rt, agency_id, row)   # outside the write lock
+    contact_id = int(found[0]["id"])
+
+    def go(conn: sqlite3.Connection, batch: str, p: Principal) -> int:
+        _unmatched(conn, agency_id, unmatched_id)
+        rt.msg.record_inbound(conn, agency_id=agency_id, client_id=client_id, contact_id=contact_id, channel="email",
+                              body=_text(mail), subject=row["subject"], provider_id=f"s3:{row['s3_key']}",
+                              at=row["received_at"] if row["received_at"][:1].isdigit() else rt.msg.now())
+        conn.execute("DELETE FROM unmatched_email WHERE id = ?", (unmatched_id,))
+        rt.crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor),
+                    action="messaging.setup", target_type="contact", target_id=contact_id,
+                    summary="Unmatched email filed in their conversation")
+        return rt.msg.conversation_for(conn, agency_id, client_id, contact_id)
+    return rt.crm._run(actor, agency_id, "messaging.setup", client_id=client_id, apply=go)
 
 
 def register(handlers: dict[str, Any], senders: dict[str, Any], agency_inbound: list[Any]) -> None:

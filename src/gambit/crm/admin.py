@@ -100,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     msg = sub.add_parser("set-messaging", help="the agency's Twilio and AWS settings (stored sealed); env:NAME reads a variable")
     msg.add_argument("--agency", type=int, required=True)
     for flag in ("twilio-sid", "twilio-token", "aws-key", "aws-secret", "aws-account", "bucket", "sender-domain",
-                 "sender-email"):
+                 "sender-email", "primary-profile"):
         msg.add_argument(f"--{flag}")
     stp = sub.add_parser("set-stripe", help="the agency's own Stripe keys for invoices (stored sealed); env:NAME reads a variable")
     stp.add_argument("--agency", type=int, required=True)
@@ -112,6 +112,20 @@ def main(argv: list[str] | None = None) -> int:
     ret.add_argument("--key", required=True)
     show = sub.add_parser("show-messaging", help="the agency's messaging settings, secrets masked")
     show.add_argument("--agency", type=int, required=True)
+    sus = sub.add_parser("suspend-agency", help="turn off an agency's public pages and sending (members see a notice)")
+    sus.add_argument("--agency", type=int, required=True)
+    sus.add_argument("--reason", default="")
+    uns = sub.add_parser("unsuspend-agency", help="turn a suspended agency back on")
+    uns.add_argument("--agency", type=int, required=True)
+    lims = sub.add_parser("set-limits", help="an agency's client and contact limits (open sign-up: 3 and 500 for 14 days)")
+    lims.add_argument("--agency", type=int, required=True)
+    lims.add_argument("--clients", type=int)
+    lims.add_argument("--contacts", type=int)
+    lims.add_argument("--reset", action="store_true", help="back to the new agency rule")
+    rep_ = sub.add_parser("abuse-reports", help="reports visitors sent from public pages (newest first)")
+    rep_.add_argument("--all", action="store_true", help="closed ones too")
+    close = sub.add_parser("close-abuse-report", help="mark a report as dealt with")
+    close.add_argument("--id", type=int, required=True)
     act = sub.add_parser("act-as-agent", help="call the CRM as an agent, to try the rules and approvals")
     act.add_argument("--agency", type=int, required=True)
     act.add_argument("--agent", type=int, required=True)
@@ -142,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "set-messaging":
             values = {}
             for name in ("twilio_sid", "twilio_token", "aws_key", "aws_secret", "aws_account", "bucket", "sender_domain",
-                         "sender_email"):
+                         "sender_email", "primary_profile"):
                 raw = getattr(args, name)
                 if raw is None:
                     continue
@@ -182,6 +196,31 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "show-messaging":
             for key, value in svc.agency_messaging_masked(args.agency, Sealer(os.environ.get(KEY_VAR))).items():
                 print(f"{key:<16} {value or '-'}")
+        elif args.command == "suspend-agency":
+            svc.suspend_agency(args.agency, args.reason)
+            print("Suspended. Its public pages say not available and nothing is sent.")
+        elif args.command == "unsuspend-agency":
+            svc.unsuspend_agency(args.agency)
+            print("Back on.")
+        elif args.command == "set-limits":
+            svc.set_agency_limits(args.agency, clients=args.clients, contacts=args.contacts, reset=args.reset)
+            status = svc.agency_status(args.agency)
+            print(f"Limits now: clients {status['max_clients'] if status['max_clients'] is not None else 'none'}, "
+                  f"contacts {status['max_contacts'] if status['max_contacts'] is not None else 'none'}.")
+        elif args.command == "abuse-reports":
+            reports = svc.abuse_reports(include_closed=args.all)
+            for r in reports:
+                where = f"agency #{r['agency_id']}" if r["agency_id"] else "agency unknown"
+                print(f"#{r['id']} {r['created_at'][:16]} [{r['status']}] {where} {r['reason']}: {r['page_url']}")
+                if r["details"]:
+                    print(f"     {r['details']}")
+                if r["email"]:
+                    print(f"     reply to: {r['email']}")
+            if not reports:
+                print("No reports.")
+        elif args.command == "close-abuse-report":
+            svc.close_abuse_report(args.id)
+            print("Closed.")
         elif args.command == "act-as-agent":
             call = AGENT_CALLS.get(args.action)
             if call is None:

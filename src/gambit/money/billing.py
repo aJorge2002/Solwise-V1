@@ -4,6 +4,8 @@ Amounts are whole cents. An invoice is paid only by a webhook this agency's Stri
 
 from __future__ import annotations
 
+import hashlib
+import logging
 import re
 import secrets
 import sqlite3
@@ -19,6 +21,7 @@ from gambit.messaging import notify
 from gambit.money.stripe import SignatureError
 from gambit.results.report import _count
 
+log = logging.getLogger(__name__)
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 KIND_LABELS = {"sms_out": "Texts sent", "sms_in": "Texts received", "email_out": "Emails sent", "number": "Phone numbers",
                "call": "Call minutes", "a2p": "Texting registration"}
@@ -203,6 +206,9 @@ def get_invoice(crm: CrmService, actor: Actor, agency_id: int, client_id: int, i
 
 
 def send_invoice(crm: CrmService, actor: Actor, agency_id: int, client_id: int, invoice_id: int, *, url: Any) -> str:
+    if not crm.agency_active(agency_id):   # 2026-11-23: a suspended agency sends nothing
+        raise Invalid("This agency is paused, so nothing can be sent. Contact Solwise support.")
+
     def fn(conn: sqlite3.Connection, batch: str, p: Principal) -> str:
         row = conn.execute("SELECT i.*, c.name FROM invoices i JOIN client_accounts c ON c.id = i.client_id WHERE i.id = ? AND "
                            "i.client_id = ?", (invoice_id, client_id)).fetchone()
@@ -287,6 +293,13 @@ def invoice_for_token(crm: CrmService, token: str) -> dict[str, Any] | None:
     return dict(row) | {"lines": lines}
 
 
+def _checkout_key(kind: str, row_id: int, *parts: Any) -> str:
+    """One Stripe checkout per thing to pay per day: the same request gets the same session back (Stripe keeps an
+    idempotency key 24 hours). Anything that changes the checkout (amount, address) changes the key."""
+    digest = hashlib.sha256("|".join(str(p) for p in parts).encode()).hexdigest()[:16]
+    return f"solwise-{kind}-{row_id}-{datetime.now(UTC).date().isoformat()}-{digest}"
+
+
 def start_checkout(crm: CrmService, sealer: Any, stripe: Any, token: str, *, base: str) -> str:
     found = invoice_for_token(crm, token)
     if found is None or found["status"] != "sent":
@@ -297,7 +310,8 @@ def start_checkout(crm: CrmService, sealer: Any, stripe: Any, token: str, *, bas
     session = stripe.create_checkout(key, mode="payment", amount_cents=found["total_cents"],
                                      name=f"Invoice {found['number']} from {found['agency_name']}",
                                      success_url=f"{base}/pay/{token}?paid=1", cancel_url=f"{base}/pay/{token}",
-                                     metadata={"invoice": token, "agency": str(found["agency_id"])})
+                                     metadata={"invoice": token, "agency": str(found["agency_id"])},
+                                     idempotency_key=_checkout_key("invoice", found["id"], found["total_cents"], base, token))
     with crm.transaction() as conn:
         conn.execute("UPDATE invoices SET stripe_session_id = ? WHERE id = ?", (session["id"], found["id"]))
     return session["url"]
@@ -337,13 +351,32 @@ def start_retainer_checkout(crm: CrmService, sealer: Any, stripe: Any, token: st
     session = stripe.create_checkout(key, mode="subscription", amount_cents=found["monthly_cents"],
                                      name=f"{found['name']} ({found['agency_name']})",
                                      success_url=f"{base}/pay/r/{token}?paid=1", cancel_url=f"{base}/pay/r/{token}",
-                                     metadata={"retainer": token, "agency": str(found["agency_id"])})
+                                     metadata={"retainer": token, "agency": str(found["agency_id"])},
+                                     idempotency_key=_checkout_key("retainer", found["id"], found["monthly_cents"], base,
+                                                                   token))
     return session["url"]
 
 
 # ------------------------------------------------------------------ webhooks
+def _id(value: Any) -> str:
+    if isinstance(value, dict):
+        value = value.get("id")
+    return str(value) if value else ""
+
+
+def invoice_subscription(invoice: dict[str, Any]) -> str:
+    """The subscription a Stripe invoice belongs to: ``parent.subscription_details.subscription`` since API version
+    2025-03-31.basil, ``subscription`` before (same idea as ``billing/sync.py``, copied so money/ stays separate)."""
+    parent = (invoice.get("parent") or {}).get("subscription_details") or {}
+    return _id(parent.get("subscription")) or _id(invoice.get("subscription"))
+
+
+PAID_EVENTS = ("checkout.session.completed", "checkout.session.async_payment_succeeded")
+
+
 def handle_webhook(crm: CrmService, sealer: Any, stripe: Any, agency_id: int, payload: bytes, signature: str) -> str:
-    """'paid', 'started', 'recorded', 'cancelled', 'ignored' or 'refused' (not this agency's signature)."""
+    """'paid', 'started', 'recorded', 'cancelled', 'failed', 'duplicate', 'ignored' or 'refused' (not this agency's
+    signature). A bank payment arrives as completed (not yet paid) and later as async_payment_succeeded or _failed."""
     _key, secret = _keys(crm, sealer, agency_id)
     if not secret:   # without the agency's signing secret nothing from "Stripe" can be trusted
         return "refused"
@@ -354,8 +387,32 @@ def handle_webhook(crm: CrmService, sealer: Any, stripe: Any, agency_id: int, pa
     kind = str(event.get("type", ""))
     obj = (event.get("data") or {}).get("object") or {}
     meta = obj.get("metadata") or {}
+    duplicate = ""
+    outcome = _apply_event(crm, agency_id, kind, obj, meta)
+    if outcome.startswith("duplicate:"):
+        outcome, duplicate = "duplicate", outcome.split(":", 1)[1]
+    if duplicate:   # a second subscription for a retainer already paying: stopped at Stripe at once (outside the transaction)
+        key, _secret = _keys(crm, sealer, agency_id)
+        try:
+            stripe.cancel_subscription(key, duplicate)
+        except Exception as error:   # noqa: BLE001 - the member sees it in Stripe; never a 500 to Stripe
+            log.warning("A second subscription for a retainer of agency %s could not be cancelled (%s)", agency_id,
+                        type(error).__name__)
+    return outcome
+
+
+def _apply_event(crm: CrmService, agency_id: int, kind: str, obj: dict[str, Any], meta: dict[str, Any]) -> str:
     with crm.transaction() as conn:
-        if kind == "checkout.session.completed" and obj.get("mode") == "payment" and meta.get("invoice"):
+        if kind == "checkout.session.async_payment_failed" and meta.get("invoice"):
+            row = conn.execute("SELECT id, client_id, number FROM invoices WHERE pay_token = ? AND agency_id = ?",
+                               (meta["invoice"], agency_id)).fetchone()
+            if row is None:
+                return "ignored"
+            crm._log(conn, agency_id=agency_id, client_id=row["client_id"], batch_id=uuid.uuid4().hex,
+                     actor="system:stripe", action="billing.manage", target_type="invoice", target_id=row["id"],
+                     summary=f"Invoice {row['number']}: the bank payment failed, still open")
+            return "failed"   # the invoice stays open and its pay link still works
+        if kind in PAID_EVENTS and obj.get("mode") == "payment" and meta.get("invoice"):
             row = conn.execute("SELECT * FROM invoices WHERE pay_token = ? AND agency_id = ?",
                                (meta["invoice"], agency_id)).fetchone()
             if row is None or obj.get("payment_status") != "paid" or not row["stripe_session_id"] \
@@ -375,12 +432,18 @@ def handle_webhook(crm: CrmService, sealer: Any, stripe: Any, agency_id: int, pa
                                (meta["retainer"], agency_id)).fetchone()
             if row is None:
                 return "ignored"
+            sub = _id(obj.get("subscription"))
+            if row["status"] == "active" and sub and sub != row["stripe_subscription_id"]:
+                crm._log(conn, agency_id=agency_id, client_id=row["client_id"], batch_id=uuid.uuid4().hex,
+                         actor="system:stripe", action="billing.manage", target_type="retainer", target_id=row["id"],
+                         summary="A second subscription was started and cancelled at Stripe")
+                return f"duplicate:{sub}"
             conn.execute("UPDATE retainers SET status = 'active', stripe_subscription_id = ?, started_at = ? WHERE id = ? AND "
                          "status = 'pending'", (str(obj.get("subscription") or ""), _now(crm), row["id"]))
             return "started"
-        if kind == "invoice.paid" and obj.get("subscription"):
+        if kind == "invoice.paid" and invoice_subscription(obj):
             row = conn.execute("SELECT * FROM retainers WHERE stripe_subscription_id = ? AND agency_id = ?",
-                               (str(obj["subscription"]), agency_id)).fetchone()
+                               (invoice_subscription(obj), agency_id)).fetchone()
             if row is None:
                 return "ignored"
             _record_payment(conn, crm, agency_id=agency_id, client_id=row["client_id"], amount=int(obj.get("amount_paid") or 0),

@@ -12,6 +12,7 @@ import secrets
 from datetime import datetime
 from typing import Any
 from urllib.parse import quote, urlencode
+from xml.sax.saxutils import quoteattr
 
 from gambit.messaging.http import Opener, request
 
@@ -22,17 +23,23 @@ NUMBERS = "https://numbers.twilio.com/v1"
 NUMBERS_UPLOAD = "https://numbers-upload.twilio.com/v1"
 # Where Twilio redirects media and recording downloads (its CDN or Amazon S3); followed once, without credentials.
 MEDIA_HOSTS = re.compile(r"^([a-z0-9-]+\.)*(twiliocdn\.com|twilio\.com|amazonaws\.com)$")
-SECONDARY_PROFILE_POLICY = "RNdfbf3fae0e1107f8aded0e7cead80bf5"
-A2P_PROFILE_POLICY = "RNb0d4771c2c98518d916a3d4cd70a8f8b"
+SECONDARY_PROFILE_POLICY = "RNdfbf3fae0e1107f8aded0e7cead80bf5"   # ISV secondary customer profile
+A2P_PROFILE_POLICY = "RNb0d4771c2c98518d916a3d4cd70a8f8b"         # A2P messaging profile trust product
+STARTER_PROFILE_POLICY = "RN806dd6cd175f314e1f96a9727ee271f4"     # sole proprietor starter customer profile
+SOLE_PROP_TRUST_POLICY = "RN670d5d2e282a6130ae063b234b6019c8"     # sole proprietor A2P trust bundle
 TWIMLETS = "https://twimlets.com"
+HANGUP_URL = f"{TWIMLETS}/echo?{urlencode({'Twiml': '<Response><Hangup/></Response>'})}"
 
 
-def fallback_voice_url(retell_number: str | None) -> str:
-    """What Twilio runs when Solwise does not answer a call: forward to the Retell number, else take a voicemail."""
+def fallback_voice_url(retell_number: str | None, recording_url: str = "") -> str:
+    """What Twilio runs when Solwise does not answer a call: forward to the Retell number, else take a voicemail. The
+    voicemail's ``action`` hangs up (without it Twilio fetches the same document again and the message loops), and
+    its recording is reported to ``recording_url`` (Solwise's status hook) when given."""
     if retell_number:
         return f"{TWIMLETS}/forward?{urlencode({'PhoneNumber': retell_number})}"
+    callback = f" recordingStatusCallback={quoteattr(recording_url)}" if recording_url else ""
     twiml = ("<Response><Say>Sorry we missed your call. Please leave a message after the tone.</Say>"
-             "<Record maxLength=\"120\" playBeep=\"true\"/></Response>")
+             f"<Record maxLength=\"120\" playBeep=\"true\" action={quoteattr(HANGUP_URL)}{callback}/></Response>")
     return f"{TWIMLETS}/echo?{urlencode({'Twiml': twiml})}"
 
 
@@ -40,6 +47,8 @@ FALLBACK_SMS_URL = f"{TWIMLETS}/echo?{urlencode({'Twiml': '<Response/>'})}"
 
 
 class TwilioApi:
+    MAX_PAGES = 10   # 1,000 a page: up to 10,000 texts or calls a day per client before back-fill stops reading
+
     def __init__(self, opener: Opener, account_sid: str, auth_token: str) -> None:
         self._open, self.sid, self._token = opener, account_sid, auth_token
 
@@ -79,6 +88,12 @@ class TwilioApi:
                  "sms_fallback_url": "SmsFallbackUrl", "status_url": "StatusCallback"}
         return self._call("POST", self._acct(f"IncomingPhoneNumbers/{sid}.json"), {names[k]: v for k, v in urls.items()})
 
+    def find_number(self, number: str) -> str:
+        """The IncomingPhoneNumber SID (PN...) of a number on this account, or "" (a port-in's own SID is PU...)."""
+        q = urlencode({"PhoneNumber": number})
+        found = self._call("GET", self._acct(f"IncomingPhoneNumbers.json?{q}")).get("incoming_phone_numbers") or []
+        return str(found[0].get("sid", "")) if found and isinstance(found[0], dict) else ""
+
     def release_number(self, sid: str) -> None:
         self._call("DELETE", self._acct(f"IncomingPhoneNumbers/{sid}.json"))
 
@@ -88,13 +103,26 @@ class TwilioApi:
                                                                  "MessagingServiceSid": messaging_service_sid,
                                                                  "StatusCallback": status_url})
 
+    def _pages(self, url: str, key: str) -> list[dict[str, Any]]:
+        """Every page of a list (phase 2), following Twilio's ``next_page_uri`` (a path on api.twilio.com), at most
+        ``MAX_PAGES`` pages so one busy account cannot hold the worker."""
+        found: list[dict[str, Any]] = []
+        for _ in range(self.MAX_PAGES):
+            reply = self._call("GET", url)
+            found.extend(reply.get(key, []) or [])
+            following = str(reply.get("next_page_uri") or "")
+            if not following.startswith("/2010-04-01/"):
+                break
+            url = CORE.removesuffix("/2010-04-01") + following
+        return found
+
     def list_messages(self, *, since: datetime) -> list[dict[str, Any]]:
         q = urlencode({"DateSent>": since.strftime("%Y-%m-%d"), "PageSize": 1000})
-        return self._call("GET", self._acct(f"Messages.json?{q}")).get("messages", [])
+        return self._pages(self._acct(f"Messages.json?{q}"), "messages")
 
     def list_calls(self, *, since: datetime) -> list[dict[str, Any]]:
         q = urlencode({"StartTime>": since.strftime("%Y-%m-%d"), "PageSize": 1000})
-        return self._call("GET", self._acct(f"Calls.json?{q}")).get("calls", [])
+        return self._pages(self._acct(f"Calls.json?{q}"), "calls")
 
     def get_message(self, sid: str) -> dict[str, Any]:
         return self._call("GET", self._acct(f"Messages/{sid}.json"))
@@ -133,13 +161,24 @@ class TwilioApi:
     def add_number_to_service(self, service_sid: str, number_sid: str) -> dict[str, Any]:
         return self._call("POST", f"{MESSAGING}/Services/{service_sid}/PhoneNumbers", {"PhoneNumberSid": number_sid})
 
-    def create_customer_profile(self, name: str, email: str) -> dict[str, Any]:
+    def create_customer_profile(self, name: str, email: str, *,
+                                policy_sid: str = SECONDARY_PROFILE_POLICY) -> dict[str, Any]:
         return self._call("POST", f"{TRUSTHUB}/CustomerProfiles", {"FriendlyName": name, "Email": email,
-                                                                   "PolicySid": SECONDARY_PROFILE_POLICY})
+                                                                   "PolicySid": policy_sid})
 
-    def create_trust_product(self, name: str, email: str) -> dict[str, Any]:
+    def create_trust_product(self, name: str, email: str, *, policy_sid: str = A2P_PROFILE_POLICY) -> dict[str, Any]:
         return self._call("POST", f"{TRUSTHUB}/TrustProducts", {"FriendlyName": name, "Email": email,
-                                                                "PolicySid": A2P_PROFILE_POLICY})
+                                                                "PolicySid": policy_sid})
+
+    def create_supporting_document(self, name: str, kind: str, attributes: dict[str, Any]) -> dict[str, Any]:
+        """A Trust Hub supporting document, e.g. ``customer_profile_address`` with {"address_sids": "AD..."}."""
+        return self._call("POST", f"{TRUSTHUB}/SupportingDocuments", {"FriendlyName": name, "Type": kind,
+                                                                      "Attributes": json.dumps(attributes)})
+
+    def create_evaluation(self, bundle_sid: str, policy_sid: str, *, trust_product: bool = False) -> dict[str, Any]:
+        """Twilio checks the bundle against its policy; done before asking for review."""
+        kind = "TrustProducts" if trust_product else "CustomerProfiles"
+        return self._call("POST", f"{TRUSTHUB}/{kind}/{bundle_sid}/Evaluations", {"PolicySid": policy_sid})
 
     def create_end_user(self, kind: str, name: str, attributes: dict[str, Any]) -> dict[str, Any]:
         return self._call("POST", f"{TRUSTHUB}/EndUsers", {"Type": kind, "FriendlyName": name,

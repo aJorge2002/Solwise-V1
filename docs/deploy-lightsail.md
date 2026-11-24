@@ -191,7 +191,9 @@ After a release that includes the Agency area, create the agency once on the ser
 Sign in on solwise.org with that (confirmed) email and "Clients" appears in the sidebar. `crm.db` sits in `/srv/solwise/data` with the other databases and is in the nightly backup. Add staff with `add-member --role staff`, limit them with `limit-member`.
 
 ## Email and phone service (messaging, 2026-11-22)
-Messaging is off until `GAMBIT_MESSAGING_MODE=live` is in `/srv/solwise/.env`. Do these once, outside Solwise, before turning it on. Everything Amazon is in US West (Oregon), `us-west-2`.
+Messaging is off until `GAMBIT_MESSAGING_MODE=live` is in `/opt/solwise/deploy/.env`. Do these once, outside Solwise, before turning it on. Everything Amazon is in US West (Oregon), `us-west-2`.
+
+**Done on solwise.org (2026-11-23):** everything Amazon below (account 537101772064; bucket `solwise-inbound-mail`; IAM user `solwise-app` without keys yet; SES production access approved). SNS subscriptions are added at go-live. Google OAuth: project `solwise-515619`, client "Solwise web" (Internal), set with `sudo bash /opt/solwise/deploy/set-google.sh` (hidden prompt).
 
 **Twilio (about 30 minutes, plus Twilio's review)**
 1. Upgrade the Twilio account (add a card). Solwise makes one sub-account per client by itself.
@@ -216,7 +218,7 @@ Messaging is off until `GAMBIT_MESSAGING_MODE=live` is in `/srv/solwise/.env`. D
           {"Effect": "Allow", "Action": ["s3:ListBucket"], "Resource": "arn:aws:s3:::solwise-inbound-mail"}]}
 
 **Solwise settings**
-1. In `/srv/solwise/.env` (if not already there): `GAMBIT_INTEGRATIONS_KEY` (seals the secrets), `GAMBIT_PUBLIC_URL=https://solwise.org`, `GAMBIT_SES_REPLY_DOMAIN=reply.solwise.org`. Restart.
+1. In `/opt/solwise/deploy/.env` (if not already there): `GAMBIT_INTEGRATIONS_KEY` (seals the secrets), `GAMBIT_SES_REPLY_DOMAIN=reply.solwise.org`. `GAMBIT_PUBLIC_URL=https://solwise.org` is set in `compose.yml`. Restart. (Done on solwise.org 2026-11-23.)
 2. Store the agency's keys (sealed in `crm.db`; the token and secret are read from variables so they never appear in the shell history):
 
         export TW_TOKEN='...'; export AWS_SECRET='...'
@@ -225,7 +227,7 @@ Messaging is off until `GAMBIT_MESSAGING_MODE=live` is in `/srv/solwise/.env`. D
           --bucket solwise-inbound-mail --sender-domain solwise.org --sender-email alerts@solwise.org
         sudo docker compose exec app python -m gambit.crm.admin show-messaging --agency 1
 
-3. Add `GAMBIT_MESSAGING_MODE=live` to `/srv/solwise/.env` and restart. Startup stops with a clear message if a setting is missing.
+3. Add `GAMBIT_MESSAGING_MODE=live` to `/opt/solwise/deploy/.env` and restart. Startup stops with a clear message if a setting is missing.
 4. Point a free uptime monitor (for example UptimeRobot) at `https://solwise.org/healthz`. It answers "unavailable" when the messaging worker has stopped. The details are on **Clients, Health** in Solwise.
 
 **First live check (one real client):** Clients, the client, Messaging: buy a number, set where calls go, turn on forwarding at a test phone and press Test forwarding; send the texting registration and wait for approval; set up the email domain and add its DNS records. Then call and let it ring out (the call log shows it and the caller gets the text-back), reply to that text, send an email and answer it, text STOP, and check Usage.
@@ -240,7 +242,7 @@ All of these run inside Solwise once the Agency area is on. What to set up outsi
     export RETELL_KEY='...'
     sudo -E docker compose exec -e RETELL_KEY app python -m gambit.crm.admin set-retell --agency 1 --key env:RETELL_KEY
 
-**Stripe (invoices and retainers, the agency's own account).** In your Stripe dashboard (Developers, Webhooks) add an endpoint `https://solwise.org/hooks/stripe/1` (1 is your agency number from `admin list`) with the events `checkout.session.completed`, `invoice.paid` and `customer.subscription.deleted`. Then store the keys (and an optional markup on rebilled usage):
+**Stripe (invoices and retainers, the agency's own account).** In your Stripe dashboard (Developers, Webhooks) add an endpoint `https://solwise.org/hooks/stripe/1` (1 is your agency number from `admin list`) with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `invoice.paid` and `customer.subscription.deleted`. Then store the keys (and an optional markup on rebilled usage):
 
     export SK='sk_live_...'; export WH='whsec_...'
     sudo -E docker compose exec -e SK -e WH app python -m gambit.crm.admin set-stripe --agency 1 --key env:SK --webhook-secret env:WH --markup 20

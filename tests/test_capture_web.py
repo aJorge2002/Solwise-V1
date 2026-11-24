@@ -104,8 +104,10 @@ def test_chat_round_trip_through_the_inbox(env, world):
     chat.set_chat(cap, actor, agency, c, on=True, greeting="Hi!")
     visitor = env.app.test_client()
     assert "solwiseChat" in text(visitor.get("/w/valley-plumbing.js"))
-    assert "Hi!" in text(visitor.get("/w/valley-plumbing"))
-    token = visitor.post("/w/valley-plumbing/send", json={"body": "Do you fix heaters?"}).get_json()["token"]
+    window = text(visitor.get("/w/valley-plumbing"))
+    assert "Hi!" in window
+    stamp = re.search(r'data-t="([^"]+)"', window).group(1)   # 2026-11-23: a new chat needs the window's signed time token
+    token = visitor.post("/w/valley-plumbing/send", json={"body": "Do you fix heaters?", "t": stamp}).get_json()["token"]
     conv = env.svc.store.connect().execute("SELECT id FROM conversations").fetchone()[0]
     page = text(client.get(f"/agency/c/{c}/inbox/{conv}"))
     assert "Do you fix heaters?" in page and 'name="channel" value="chat"' in page

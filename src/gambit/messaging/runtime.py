@@ -17,7 +17,8 @@ from gambit.messaging.config import MessagingConfig
 from gambit.messaging.events import EventStore
 from gambit.messaging.fakes import FakeAws, FakeTwilio
 from gambit.messaging.rules import utc_naive
-from gambit.messaging.secrets import Sealer
+from gambit.integrations.http import ProviderError
+from gambit.messaging.secrets import SealError, Sealer
 from gambit.messaging.service import MessagingService, Providers
 from gambit.messaging.twilio import TwilioApi
 from gambit.web.hooks_routes import HookDeps
@@ -67,9 +68,16 @@ class MessagingRuntime:
         self.msg.secret = "unsubscribe:" + (config.key or "demo-only-secret")
         self.events = EventStore(crm.store)
         self.worker = worker_mod.Worker(crm.store, self.msg, events=self.events,
-                                        retry_event=lambda e: self.handle(e["kind"], e["payload"]), notify=self.notify)
+                                        retry_event=lambda e: self.handle(e["kind"], e["payload"]),
+                                        notify_agency=self.notify_agency)
         if backfill.run not in worker_mod.PERIODIC:
             worker_mod.PERIODIC.append(backfill.run)
+        from gambit.messaging import numbers
+        if numbers.charge_held not in worker_mod.PERIODIC:   # phase 2: a held number costs every month
+            worker_mod.PERIODIC.append(numbers.charge_held)
+        from gambit.messaging import a2p as a2p_fees
+        if a2p_fees.charge_campaigns not in worker_mod.PERIODIC:   # and an approved texting campaign too
+            worker_mod.PERIODIC.append(a2p_fees.charge_campaigns)
         from gambit.messaging import a2p
         worker_mod.PERIODIC[:] = [j for j in worker_mod.PERIODIC if getattr(j, "__name__", "") != "a2p_poll"]
 
@@ -167,22 +175,34 @@ class MessagingRuntime:
         return utc_naive(self.msg.now()) - utc_naive(row["heartbeat_at"]) > HEARTBEAT_LIMIT
 
     def notify(self, reasons: list[str]) -> None:
-        """Email each agency's owners from the agency's own sender (live); in demo, log only."""
+        """Every agency hears the same reasons (the older call; the worker uses ``notify_agency``)."""
+        with self.crm._reading() as conn:
+            agencies = [r[0] for r in conn.execute("SELECT agency_id FROM agency_messaging")]
+        for agency_id in agencies:
+            self.notify_agency(agency_id, reasons)
+
+    def notify_agency(self, agency_id: int, reasons: list[str]) -> None:
+        """Email one agency's owners from that agency's own sender (live); in demo, log only."""
         if not self.config.live:
-            log.warning("Messaging alert (demo): %s", " ".join(reasons))
+            log.warning("Messaging alert (demo) for agency %s: %s", agency_id, " ".join(reasons))
             return
         with self.crm._reading() as conn:
-            agencies = [dict(r) for r in conn.execute("SELECT agency_id, sender_email FROM agency_messaging "
-                                                      "WHERE sender_email <> ''")]
-            owners = {a["agency_id"]: [r[0] for r in conn.execute(
-                "SELECT email FROM members WHERE agency_id = ? AND role = 'owner'", (a["agency_id"],))] for a in agencies}
-        for agency in agencies:
-            aws = self.providers(agency["agency_id"]).aws
-            for owner in owners[agency["agency_id"]]:
-                mail = EmailMessage()
-                mail["From"], mail["To"], mail["Subject"] = agency["sender_email"], owner, "Solwise messaging needs a look"
-                mail.set_content("\n".join(reasons) + "\n\nDetails: " + self.url("/agency/health"))
-                try:
-                    aws.send_raw(from_=agency["sender_email"], to=owner, raw=mail.as_bytes())
-                except Exception:   # noqa: BLE001 - an alert that cannot be sent is logged, never raised
-                    log.exception("Could not email a messaging alert")
+            row = conn.execute("SELECT sender_email FROM agency_messaging WHERE agency_id = ?", (agency_id,)).fetchone()
+            owners = [r[0] for r in conn.execute("SELECT email FROM members WHERE agency_id = ? AND role = 'owner'",
+                                                 (agency_id,))]
+        if row is None or not row["sender_email"]:
+            log.warning("Messaging alert for agency %s not emailed: no sending address set", agency_id)
+            return
+        try:
+            aws = self.providers(agency_id).aws
+        except SealError:
+            log.warning("Messaging alert for agency %s not emailed: its stored keys could not be opened", agency_id)
+            return
+        for owner in owners:
+            mail = EmailMessage()
+            mail["From"], mail["To"], mail["Subject"] = row["sender_email"], owner, "Solwise messaging needs a look"
+            mail.set_content("\n".join(reasons) + "\n\nDetails: " + self.url("/agency/health"))
+            try:
+                aws.send_raw(from_=row["sender_email"], to=owner, raw=mail.as_bytes())
+            except ProviderError as error:   # an alert that cannot be sent is logged, never raised
+                log.warning("Could not email a messaging alert for agency %s (%s)", agency_id, error.code)

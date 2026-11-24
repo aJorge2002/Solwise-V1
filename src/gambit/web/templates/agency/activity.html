@@ -5,16 +5,18 @@
 <section class="card wk-card">
   <form method="get" class="ag-row">
     <label>Client <select name="client"><option value="">All</option>{% for c in clients %}<option value="{{ c.id }}"{% if filter_client == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+    <label>Who <select name="actor"><option value="">Everyone</option>{% for key, label in people|dictsort(by='value') %}<option value="{{ key }}"{% if filter_actor == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>What <select name="action"><option value="">Everything</option>{% for a in actions %}<option value="{{ a }}"{% if filter_action == a %} selected{% endif %}>{{ a }}</option>{% endfor %}</select></label>
     <button class="btn btn-secondary btn-small" type="submit">Show</button>
   </form>
   <ul class="ag-items">
-  {% for batch in batches %}{% set first = batch[0] %}
+  {% for batch in batches %}{% set first = batch[0] %}{% set by = people.get(first.actor) or ('A former member' if first.actor.startswith('user:') else first.actor) %}
     <li class="ag-batch">
       {% if batch|length > 1 %}
-      <details><summary><span class="ag-muted">{{ first.created_at|day }}</span> {{ first.action }}: {{ batch|length }} changes <span class="ag-muted">by {{ first.actor }}</span></summary>
+      <details><summary><span class="ag-muted">{{ first.created_at|day }}</span> {{ first.action }}: {{ batch|length }} changes <span class="ag-muted">by {{ by }}</span></summary>
         <ul>{% for r in batch %}<li>{{ r.action }} {{ r.target_type }} #{{ r.target_id }}: {{ r.summary }}</li>{% endfor %}</ul></details>
       {% else %}
-      <span><span class="ag-muted">{{ first.created_at|day }}</span> {{ first.action }}: {{ first.summary }} <span class="ag-muted">by {{ first.actor }}</span></span>
+      <span><span class="ag-muted">{{ first.created_at|day }}</span> {{ first.action }}: {{ first.summary }} <span class="ag-muted">by {{ by }}</span></span>
       {% endif %}
     </li>
   {% else %}<li class="ag-muted">Nothing yet.</li>{% endfor %}

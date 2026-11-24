@@ -9,6 +9,7 @@
   <div class="cp-hide" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
   <fieldset>
     <legend>Pick a time</legend>
+    <p class="cp-muted">Times are in {{ zone_name }}.</p>
     <div class="cp-week">
       <a href="?date={{ prev.isoformat() }}" class="cp-nav">Earlier</a>
       <a href="?date={{ nxt.isoformat() }}" class="cp-nav">Later</a>

@@ -78,14 +78,18 @@ def register_capture_routes(app: Any, *, capture: Callable[[], Any], secret: Cal
         sig = hmac.new(secret().encode(), f"{scope}:{ts}".encode(), hashlib.sha256).hexdigest()[:32]
         return f"{ts}.{sig}"
 
+    def fresh(scope: str, value: str) -> bool:
+        """The signed time token of a page this server made for ``scope``, neither too new nor too old."""
+        ts, _, sig = str(value or "").partition(".")
+        good = hmac.new(secret().encode(), f"{scope}:{ts}".encode(), hashlib.sha256).hexdigest()[:32]
+        age = time.time() - int(ts) if ts.isdigit() else -1
+        return hmac.compare_digest(sig, good) and MIN_SECONDS <= age <= MAX_SECONDS
+
     def human(scope: str) -> None:
         """Refuse bots and floods before anything is stored."""
         if request.form.get("website"):   # hidden field
             abort(400)
-        ts, _, sig = str(request.form.get("t", "")).partition(".")
-        good = hmac.new(secret().encode(), f"{scope}:{ts}".encode(), hashlib.sha256).hexdigest()[:32]
-        age = time.time() - int(ts) if ts.isdigit() else -1
-        if not hmac.compare_digest(sig, good) or not MIN_SECONDS <= age <= MAX_SECONDS:
+        if not fresh(scope, str(request.form.get("t", ""))):
             abort(400)
         if not posts.allow(f"{request.remote_addr}:{scope}"):
             abort(429)
@@ -131,6 +135,7 @@ def register_capture_routes(app: Any, *, capture: Callable[[], Any], secret: Cal
         start = week_of(request.values.get("date"), found["client"]["timezone"])
         times = c.free_times(slug, type_slug, start=start, days=7) or {}
         return page("booking.html", client=found["client"], kind=kind, times=times, start=start,
+                    zone_name=availability.zone_name(found["client"]["timezone"], c.now()),
                     days=[start + timedelta(days=i) for i in range(7)], prev=start - timedelta(days=7),
                     nxt=start + timedelta(days=7), chosen=request.values.get("start", ""), problem=problem,
                     form=request.form if request.method == "POST" else {}, t=stamp_token(f"b:{slug}"))
@@ -160,7 +165,8 @@ def register_capture_routes(app: Any, *, capture: Callable[[], Any], secret: Cal
         times = (c.free_times(appt["client_slug"], appt["type_slug"], start=start, days=7) or {}) \
             if request.args.get("move") and appt["status"] in ("requested", "booked") and appt["type_slug"] else {}
         when = availability.to_local(availability_naive(appt["start_utc"]), tz)
-        return page("manage.html", appt=appt, when=when, when_label=availability.local_label(
+        return page("manage.html", appt=appt, when=when, zone_name=availability.zone_name(
+            tz, availability_naive(appt["start_utc"])), when_label=availability.local_label(
             availability_naive(appt["start_utc"]), tz), done=request.args.get("done") == "1", times=times, start=start,
             days=[start + timedelta(days=i) for i in range(7)], prev=start - timedelta(days=7), nxt=start + timedelta(days=7),
             moving=bool(request.args.get("move")), problem=problem, t=stamp_token(f"m:{token[:8]}"))
@@ -202,7 +208,7 @@ def register_capture_routes(app: Any, *, capture: Callable[[], Any], secret: Cal
         found = chat.widget(cap(), slug)
         if found is None:
             abort(404)
-        return page("chat.html", slug=slug, name=found["name"], greeting=found["greeting"])
+        return page("chat.html", slug=slug, name=found["name"], greeting=found["greeting"], t=stamp_token(f"w:{slug}"))
 
     def chat_json(fn: Callable[[], Any]) -> Any:
         if not chats.allow(f"{request.remote_addr}:chat"):
@@ -219,7 +225,16 @@ def register_capture_routes(app: Any, *, capture: Callable[[], Any], secret: Cal
         data = request.get_json(silent=True) or {}
 
         def go() -> Any:
-            token, message = chat.visitor_send(cap(), slug, str(data.get("token") or "") or None, str(data.get("body") or ""))
+            c, token = cap(), str(data.get("token") or "") or None
+            # a new chat makes a contact: only from a fresh chat page (signed time token), within the per visitor limit
+            may_start = False
+            if not chat.has_session(c, slug, token):
+                if not fresh(f"w:{slug}", str(data.get("t") or "")):
+                    raise Invalid("This chat window is out of date. Reload the page to start a chat.")
+                if not posts.allow(f"{request.remote_addr}:w:{slug}"):
+                    return jsonify({"error": "Too many new chats. Wait a few minutes."}), 429
+                may_start = True
+            token, message = chat.visitor_send(c, slug, token, str(data.get("body") or ""), may_start=may_start)
             return jsonify({"token": token, "id": message})
         return chat_json(go)
 
@@ -244,20 +259,30 @@ def register_capture_routes(app: Any, *, capture: Callable[[], Any], secret: Cal
         base = app.config.get("PUBLIC_URL_FOR_LINKS") or ""
         return (base + url_for("cap_connect_callback")) if base else url_for("cap_connect_callback", _external=True)
 
+    def connect_ready(c: Any) -> bool:
+        """Google is set up and its tokens can be kept sealed (the fake needs no key)."""
+        return c.google is not None and (c.sealer is not None or bool(getattr(c.google, "fake", False)))
+
+    def connect_page(person: dict[str, Any], *, offered: bool, done: bool = False) -> Any:
+        # a sign in step: never framed by other sites (unlike booking, forms and chat)
+        response = make_response(render_template("capture/connect.html", person=person, offered=offered, done=done))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     @app.route("/connect/<token>", methods=["GET", "POST"], endpoint="cap_connect")
     def cap_connect(token: str) -> Any:
         c = cap()
         person = c.person_for_token(token)
         if person is None:
             abort(404)
+        if not connect_ready(c):
+            return connect_page(person, offered=False)
         if request.method == "POST":
-            if c.google is None:
-                abort(404)
             state = secrets.token_urlsafe(24)
             verifier, challenge = providers.pkce()
             session["cap_connect"] = {"state": state, "verifier": verifier, "token": token}
             return redirect(c.google.auth_url(callback_uri(), state, challenge))
-        return page("connect.html", person=person, offered=c.google is not None, done=request.args.get("done") == "1")
+        return connect_page(person, offered=True, done=request.args.get("done") == "1")
 
     @app.get("/connect/google/callback", endpoint="cap_connect_callback")
     def cap_connect_callback() -> Any:
@@ -267,9 +292,16 @@ def register_capture_routes(app: Any, *, capture: Callable[[], Any], secret: Cal
             abort(400)
         if request.args.get("error") or not request.args.get("code"):
             return redirect(url_for("cap_connect", token=pending["token"]))
+        person = c.person_for_token(str(pending.get("token", "")))
+        if person is None:
+            abort(404)
+        if not connect_ready(c):
+            return connect_page(person, offered=False)
         try:
             tokens, email = c.google.exchange(request.args["code"], callback_uri(), pending["verifier"])
             c.connect_google_done(pending["token"], tokens=tokens, email=email)
+        except Invalid:   # nothing to keep the tokens safe with: say so plainly
+            return connect_page(person, offered=False)
         except ProviderError as error:
             log.warning("A person's Google connection failed (%s)", error.code)
             return redirect(url_for("cap_connect", token=pending["token"]))

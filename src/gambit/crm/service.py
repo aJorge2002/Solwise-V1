@@ -18,7 +18,7 @@ import uuid
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, TypeVar
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -35,12 +35,24 @@ _CLIENT_FIELDS = ("name", "website", "phone", "address", "timezone")
 _CONTACT_FIELDS = ("first_name", "last_name", "company", "email", "phone")
 FIELD_TYPES = ("text", "number", "date", "choice", "yes_no")
 PAGE_SIZE = 50
+MAX_PAGE = 1_000_000
+MAX_ID = 2**63 - 1   # SQLite's largest integer: a bigger id in an address is simply not found
 MAX_NOTE = 5000
 MAX_ACTIVITY = 500
 APPROVAL_DAYS = 7
 CHANNELS = ("email", "sms", "call")
 CONSENT_STATUSES = ("opted_in", "opted_out", "unknown")
 _ARCHIVED_OK = ("client.archive", "client.delete")   # the only changes allowed on an archived client
+# 2026-11-23 (phase 2, open sign-up safety): an agency started through open sign-up is limited for its first 14 days
+# (the owner raises a limit with the admin command); a suspended agency sends nothing.
+NEW_AGENCY_DAYS = 14
+NEW_MAX_CLIENTS = 3
+NEW_MAX_CONTACTS = 500
+SEND_ACTIONS = frozenset({"message.send", "workflow.enroll"})
+ABUSE_REASONS = {"spam": "Spam or unwanted messages", "scam": "A scam or phishing", "illegal": "Illegal or harmful content",
+                 "impersonation": "Pretends to be someone else", "other": "Something else"}
+SUSPENDED_NOTICE = ("Solwise has paused this agency. Its booking pages, forms, chat and pay pages are off and nothing is "
+                    "sent. Write to support to sort it out.")
 
 # Per thread/request, never per service instance (one CrmService is shared by every Flask request).
 _ACTIVE: contextvars.ContextVar[sqlite3.Connection | None] = contextvars.ContextVar("crm_active_conn", default=None)
@@ -199,6 +211,8 @@ class CrmService:
                           action=action, target_type="refused", target_id=None, summary="Refused: this agent is paused")
                 after = refused
             if after is None:
+                if action in SEND_ACTIONS and self._suspended(conn, agency_id):
+                    raise Invalid("This agency is paused by Solwise, so nothing can be sent.")
                 if client_id is not None:
                     row = self._client(conn, p, client_id)
                     if row["archived_at"] and action not in _ARCHIVED_OK:
@@ -224,7 +238,8 @@ class CrmService:
         return result
 
     # ------------------------------------------------------------------ agencies and members (admin command)
-    def create_agency(self, name: str, owner_email: str, kind: str = "agency") -> int:
+    def create_agency(self, name: str, owner_email: str, kind: str = "agency", *, limited: bool = False) -> int:
+        """``limited``: started through open sign-up, so its first 14 days have the new agency limits."""
         name, email = (name or "").strip(), _email(owner_email)
         if not name or "@" not in email:
             raise Invalid("An agency needs a name and the owner's email.")
@@ -241,7 +256,148 @@ class CrmService:
             self._log(conn, agency_id=agency, client_id=None, batch_id=batch, actor=ADMIN_ACTOR,
                       action="member.add", target_type="member", target_id=member_id, summary="owner")
             self._seed_agency(conn, agency)
+            if limited:
+                until = (_when(self._now()) + timedelta(days=NEW_AGENCY_DAYS)).isoformat()
+                conn.execute("INSERT INTO agency_controls (agency_id, limited_until, updated_at) VALUES (?, ?, ?)",
+                             (agency, until, self._now()))
         return agency
+
+    # ------------------------------------------------------------------ owner switches: suspend, limits (admin command)
+    def _controls(self, conn: sqlite3.Connection, agency_id: int) -> sqlite3.Row | None:
+        return conn.execute("SELECT * FROM agency_controls WHERE agency_id = ?", (agency_id,)).fetchone()
+
+    def _suspended(self, conn: sqlite3.Connection, agency_id: int) -> bool:
+        row = self._controls(conn, agency_id)
+        return row is not None and bool(row["suspended_at"])
+
+    def agency_active(self, agency_id: int) -> bool:
+        """False when the agency is suspended or does not exist. Public pages and anything that sends check this."""
+        with self._reading() as conn:
+            if conn.execute("SELECT 1 FROM agencies WHERE id = ?", (agency_id,)).fetchone() is None:
+                return False
+            return not self._suspended(conn, agency_id)
+
+    def agency_for_public_path(self, path: str) -> int | None:
+        """The agency behind a public page address (/b/, /f/, /w/, /pay/), or None when it names nothing."""
+        parts = [p for p in (path or "").split("?")[0].split("/") if p]
+        if len(parts) < 2:
+            return None
+        first, second = parts[0], parts[1]
+        third = parts[2] if len(parts) > 2 else ""
+        with self._reading() as conn:
+            if first == "b" and second == "m" and third:
+                row = conn.execute("SELECT agency_id FROM appointments WHERE manage_token = ?", (third,)).fetchone()
+            elif first in ("b", "f", "w"):
+                slug = second.removesuffix(".js")
+                row = conn.execute("SELECT agency_id FROM client_accounts WHERE slug = ?", (slug,)).fetchone()
+            elif first == "pay" and second == "r" and third:
+                row = conn.execute("SELECT agency_id FROM retainers WHERE pay_token = ?", (third,)).fetchone()
+            elif first == "pay":
+                row = conn.execute("SELECT agency_id FROM invoices WHERE pay_token = ?", (second,)).fetchone()
+            else:
+                row = None
+        return int(row[0]) if row else None
+
+    def agency_status(self, agency_id: int) -> dict[str, Any]:
+        """For members' pages and the admin command: suspended or not, and the limits in force now."""
+        with self._reading() as conn:
+            row = self._controls(conn, agency_id)
+            clients, contacts = self._limits(conn, agency_id)
+        return {"suspended": bool(row and row["suspended_at"]), "reason": row["suspend_reason"] if row else "",
+                "max_clients": clients, "max_contacts": contacts,
+                "limited_until": row["limited_until"] if row else ""}
+
+    def _set_controls(self, agency_id: int, action: str, summary: str, **cols: Any) -> None:
+        def go(conn: sqlite3.Connection) -> tuple[None, None, str]:
+            conn.execute("INSERT INTO agency_controls (agency_id, updated_at) VALUES (?, ?) ON CONFLICT(agency_id) DO NOTHING",
+                         (agency_id, self._now()))
+            conn.execute(f"UPDATE agency_controls SET {', '.join(f'{k} = ?' for k in cols)}, updated_at = ? "
+                         "WHERE agency_id = ?", (*cols.values(), self._now(), agency_id))
+            return None, None, summary
+        self._admin(agency_id, action, go)
+
+    def suspend_agency(self, agency_id: int, reason: str = "") -> None:
+        self._set_controls(agency_id, "agency.suspend", "Suspended by the Solwise owner", suspended_at=self._now(),
+                           suspend_reason=(reason or "").strip()[:300])
+        # review R1: what was waiting to go is cancelled, so lifting the suspension never sends an old blast or reminder
+        with self.transaction() as conn:
+            conn.execute("UPDATE messages SET status = 'cancelled', error = 'agency suspended' WHERE id IN (SELECT message_id "
+                         "FROM outbox WHERE agency_id = ? AND kind = 'message' AND status = 'queued' AND message_id IS NOT NULL)",
+                         (agency_id,))
+            conn.execute("UPDATE outbox SET status = 'cancelled', error = 'agency suspended' WHERE agency_id = ? AND "
+                         "kind = 'message' AND status = 'queued'", (agency_id,))
+
+    def unsuspend_agency(self, agency_id: int) -> None:
+        self._set_controls(agency_id, "agency.unsuspend", "Suspension lifted", suspended_at="", suspend_reason="")
+
+    def set_agency_limits(self, agency_id: int, *, clients: int | None = None, contacts: int | None = None,
+                          reset: bool = False) -> None:
+        """The owner raises (or lowers) an agency's limits; ``reset`` goes back to the new agency rule."""
+        for value in (clients, contacts):
+            if value is not None and not 0 <= int(value) <= 10_000_000:
+                raise Invalid("A limit is a number from 0 up.")
+        if reset:
+            self._set_controls(agency_id, "agency.limits", "Limits back to the new agency rule", max_clients=None,
+                               max_contacts=None)
+            return
+        cols = {k: int(v) for k, v in (("max_clients", clients), ("max_contacts", contacts)) if v is not None}
+        if not cols:
+            raise Invalid("Say --clients, --contacts or --reset.")
+        self._set_controls(agency_id, "agency.limits", "Limits: " + ", ".join(f"{k} {v}" for k, v in cols.items()), **cols)
+
+    def _limits(self, conn: sqlite3.Connection, agency_id: int) -> tuple[int | None, int | None]:
+        """(max clients, max contacts) in force now; None is no limit. The owner's own numbers always win; otherwise an
+        agency started through open sign-up has 3 clients and 500 contacts until its 14 days are up."""
+        row = self._controls(conn, agency_id)
+        if row is None:
+            return None, None
+        young = bool(row["limited_until"]) and _when(self._now()) < _when(row["limited_until"])
+        clients = row["max_clients"] if row["max_clients"] is not None else (NEW_MAX_CLIENTS if young else None)
+        contacts = row["max_contacts"] if row["max_contacts"] is not None else (NEW_MAX_CONTACTS if young else None)
+        return clients, contacts
+
+    def _check_room(self, conn: sqlite3.Connection, agency_id: int, what: str) -> None:
+        clients, contacts = self._limits(conn, agency_id)
+        if what == "client" and clients is not None:
+            have = conn.execute("SELECT COUNT(*) FROM client_accounts WHERE agency_id = ?", (agency_id,)).fetchone()[0]
+            if have >= clients:
+                raise Invalid(f"A new agency can have up to {clients} clients for now. Write to support to raise it.")
+        if what == "contact" and contacts is not None:
+            have = conn.execute("SELECT COUNT(*) FROM contacts WHERE agency_id = ?", (agency_id,)).fetchone()[0]
+            if have >= contacts:
+                raise Invalid(f"A new agency can have up to {contacts} contacts for now. Write to support to raise it.")
+
+    # ------------------------------------------------------------------ abuse reports from public pages
+    def report_abuse(self, page_url: str, reason: str, *, details: str = "", email: str = "") -> int:
+        """A visitor's report about a public page. Kept for the Solwise owner (admin command), never shown to the
+        agency. The reporter's email is optional and used only to answer them."""
+        url = (page_url or "").strip()
+        if not re.fullmatch(r"https?://[^\s<>\"]{3,490}", url):
+            raise Invalid("Paste the address of the page you are reporting.")
+        if reason not in ABUSE_REASONS:
+            raise Invalid("Pick what is wrong with the page.")
+        address = _email(email)
+        if address and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
+            raise Invalid("That email does not look right. Leave it empty if you prefer.")
+        path = "/" + url.split("://", 1)[1].split("/", 1)[1] if "/" in url.split("://", 1)[1] else "/"
+        agency = self.agency_for_public_path(path)
+        # review R8: keep no query and no private token (an appointment's manage link, an invoice's pay link)
+        url = url.split("?", 1)[0].split("#", 1)[0]
+        url = re.sub(r"(/b/m/|/pay/(?:[a-z]+/)?)[^/]+", lambda m: m.group(1) + "hidden", url)
+        with self.transaction() as conn:
+            return int(conn.execute(
+                "INSERT INTO abuse_reports (page_url, agency_id, reason, details, email, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (url, agency, reason, (details or "").strip()[:1000], address[:254], self._now())).lastrowid)
+
+    def abuse_reports(self, *, include_closed: bool = False) -> list[dict[str, Any]]:
+        with self._reading() as conn:
+            sql = "SELECT * FROM abuse_reports" + ("" if include_closed else " WHERE status = 'open'") + " ORDER BY id DESC"
+            return [dict(r) for r in conn.execute(sql)]
+
+    def close_abuse_report(self, report_id: int) -> None:
+        with self.transaction() as conn:
+            if conn.execute("UPDATE abuse_reports SET status = 'closed' WHERE id = ?", (report_id,)).rowcount == 0:
+                raise NotFound()
 
     def _seed_agency(self, conn: sqlite3.Connection, agency_id: int) -> None:
         """Every new agency starts with the owner's 5-phase board as a template."""
@@ -355,8 +511,8 @@ class CrmService:
     _MESSAGING_SECRET = ("twilio_token", "aws_key_id", "aws_secret")
     _MESSAGING_FIELDS = {"twilio_sid": "twilio_sid", "twilio_token": "twilio_token", "aws_key": "aws_key_id",
                          "aws_secret": "aws_secret", "bucket": "inbound_bucket", "sender_domain": "sender_domain",
-                         "aws_account": "aws_account_id",
-                         "sender_email": "sender_email"}
+                         "aws_account": "aws_account_id", "sender_email": "sender_email",
+                         "primary_profile": "primary_profile_sid"}   # 2026-11-23: the agency's own Trust Hub profile (BU...)
 
     def set_agency_messaging(self, agency_id: int, sealer: Any, **values: str) -> None:
         """Twilio and AWS settings for one agency; tokens and keys are stored sealed."""
@@ -416,6 +572,7 @@ class CrmService:
         timezone = _timezone(timezone)
 
         def go(conn: sqlite3.Connection, batch: str, p: Principal) -> int:
+            self._check_room(conn, agency_id, "client")
             now = self._now()
             cid = int(conn.execute(
                 "INSERT INTO client_accounts (agency_id, name, website, phone, address, timezone, phase, phase_started_at, "
@@ -612,6 +769,25 @@ class CrmService:
             return out
         return self._read(actor, agency_id, go, client_id=client_id)
 
+    def activity_people(self, actor: Actor, agency_id: int) -> dict[str, Any]:
+        """Names for the activity page: who each actor is (members by email, agents by name) and the actions on record,
+        for the filters. Needs ``activity.read``."""
+        def go(conn: sqlite3.Connection, p: Principal) -> dict[str, Any]:
+            if "activity.read" not in p.allowed:
+                raise Forbidden("activity.read")
+            names = {ADMIN_ACTOR: "Solwise admin"}
+            for r in conn.execute("SELECT user_id, email FROM members WHERE agency_id = ? AND user_id <> ''", (agency_id,)):
+                names[f"user:{r['user_id']}"] = r["email"]
+            for r in conn.execute("SELECT id, name FROM agents WHERE agency_id = ?", (agency_id,)):
+                names[f"agent:{r['id']}"] = f"{r['name']} (agent)"
+            for r in conn.execute("SELECT DISTINCT actor FROM activity WHERE agency_id = ? AND actor LIKE 'system:%'",
+                                  (agency_id,)):
+                names[r[0]] = "Automatic (" + r[0].split(":", 1)[1] + ")"
+            actions = sorted(r[0] for r in conn.execute("SELECT DISTINCT action FROM activity WHERE agency_id = ?",
+                                                        (agency_id,)))
+            return {"names": names, "actions": actions}
+        return self._read(actor, agency_id, go)
+
     # ------------------------------------------------------------------ contacts
     def _contact(self, conn: sqlite3.Connection, client_id: int, contact_id: int) -> sqlite3.Row:
         row = conn.execute("SELECT * FROM contacts WHERE id = ? AND client_id = ?", (contact_id, client_id)).fetchone()
@@ -648,6 +824,10 @@ class CrmService:
         if not any(clean.get(k) for k in _CONTACT_FIELDS):
             raise Invalid("A contact needs a name, a company, an email or a phone number.")
         self._check_unique(conn, client_id, clean)
+        if getattr(actor, "kind", "") in ("user", "agent"):
+            # a member's or agent's add or import counts against a new agency's limit; a customer who writes, calls,
+            # books or fills a form is never turned away (their message must not be lost)
+            self._check_room(conn, agency_id, "contact")
         now = self._now()
         cols = {"first_name": "", "last_name": "", "company": "", "email": "", "phone": "", "phone_ok": 1, **clean}
         cid = int(conn.execute(
@@ -765,7 +945,7 @@ class CrmService:
                 args += list(consent)
             sql = " WHERE " + " AND ".join(where)
             total = conn.execute("SELECT COUNT(*) FROM contacts c" + sql, args).fetchone()[0]
-            offset = (max(1, int(page)) - 1) * PAGE_SIZE
+            offset = (max(1, min(int(page), MAX_PAGE)) - 1) * PAGE_SIZE   # a huge page number is an empty page, not a crash
             rows = conn.execute("SELECT c.* FROM contacts c" + sql + " ORDER BY lower(c.first_name), lower(c.last_name), c.id "
                                 "LIMIT ? OFFSET ?", (*args, PAGE_SIZE, offset)).fetchall()
             return [dict(r) for r in rows], total
@@ -971,7 +1151,7 @@ class CrmService:
         payload = {"contact_id": contact_id, "channel": channel, "status": status, "source": source, "evidence": evidence}
 
         def go(conn: sqlite3.Connection, batch: str, p: Principal) -> None:
-            if channel == "sms" and status == "opted_in" and self._sms_stopped(conn, contact_id):
+            if channel == "sms" and status != "opted_out" and self._sms_stopped(conn, contact_id):   # 2026-11-23: never back to "unknown"
                 raise Invalid("They texted STOP. Only their own START text can opt them back in.")
             self._write_consent(conn, batch, actor, agency_id, client_id, contact_id, channel, status, source, evidence)
         self._run(actor, agency_id, "consent.record", client_id=client_id, consent_status=status, payload=payload, apply=go)
@@ -1120,10 +1300,69 @@ class CrmService:
             rows = [dict(r) for r in conn.execute(
                 "SELECT ap.*, c.name AS client_name FROM approvals ap LEFT JOIN client_accounts c ON c.id = ap.client_id "
                 "WHERE ap.agency_id = ? AND ap.status = 'pending' ORDER BY ap.id", (agency_id,))]
-        for r in rows:
-            r["payload"] = json.loads(r["payload"])
-            r["count"] = len(r["payload"].get("contact_ids", [])) or len(r["payload"].get("rows", [])) or 1
+            for r in rows:
+                r["payload"] = json.loads(r["payload"])
+                r["count"] = (len(r["payload"].get("contact_ids", [])) or len(r["payload"].get("records", []))
+                              or 1)
+                r.update(self._describe_request(conn, r))
         return rows
+
+    _NAMES_SHOWN = 5
+    _CHANNEL_LABELS = {"email": "Email", "sms": "Text", "call": "Call"}
+
+    def _describe_request(self, conn: sqlite3.Connection, req: dict[str, Any]) -> dict[str, Any]:
+        """What an agent's request would change, for the member deciding it: plain lines, how many contacts and the first
+        few names (only the deciding owner or admin sees this page)."""
+        p, client_id, lines = req["payload"], req["client_id"], []
+
+        def tag_names(ids: Iterable[int]) -> str:
+            names = [r[0] for r in (conn.execute("SELECT name FROM tags WHERE id = ? AND client_id = ?", (int(t), client_id))
+                                    .fetchone() for t in ids) if r]
+            return ", ".join(names) or "a deleted tag"
+
+        def person(row: sqlite3.Row | dict[str, Any] | None) -> str:
+            if row is None:
+                return ""
+            return (f"{row['first_name']} {row['last_name']}".strip() or row["company"] or row["email"] or row["phone"]
+                    or "A contact")
+
+        ids = [int(i) for i in p.get("contact_ids", [])]
+        if "contact_id" in p:
+            ids = [int(p["contact_id"])]
+        names = [person(conn.execute("SELECT * FROM contacts WHERE id = ? AND client_id = ?", (i, client_id)).fetchone())
+                 for i in ids[:self._NAMES_SHOWN]]
+        records = p.get("records", [])
+        if records:
+            names = [person(r) for r in records[:self._NAMES_SHOWN]]
+            lines.append(f"Import {len(records)} contacts from {p.get('file_name', 'a file')}"
+                         + (", replacing details already saved" if p.get("overwrite") else ", filling only empty details"))
+            if p.get("consent_confirmed"):
+                lines.append("Consent columns in the file are used as opt ins")
+        if p.get("add_tags"):
+            lines.append(f"Add tag {tag_names(p['add_tags'])}")
+        if p.get("remove_tags"):
+            lines.append(f"Remove tag {tag_names(p['remove_tags'])}")
+        if p.get("archive"):
+            lines.append("Archive these contacts")
+        if "status" in p and "channel" in p:
+            lines.append(f"{self._CHANNEL_LABELS.get(p['channel'], p['channel'])}: {str(p['status']).replace('_', ' ')}"
+                         + (f" (how they agreed: {p['evidence']})" if p.get("evidence") else ""))
+        if "body" in p:
+            lines.append(f"Send a {self._CHANNEL_LABELS.get(p.get('channel', ''), 'message').lower()} message: "
+                         + ((p.get("subject") + ": ") if p.get("subject") else "") + str(p["body"])[:200])
+        if "archived" in p and req["action"] == "client.archive":
+            lines.append("Archive this client" if p["archived"] else "Restore this client")
+        if "workflow_id" in p:
+            row = conn.execute("SELECT name FROM workflows WHERE id = ? AND client_id = ?", (p["workflow_id"], client_id)
+                               ).fetchone()
+            lines.append(f"Start the automation {row[0] if row else 'that was deleted'}")
+        if "template_id" in p:
+            row = conn.execute("SELECT name FROM templates WHERE id = ? AND agency_id = ?",
+                               (p["template_id"], req["agency_id"])).fetchone()
+            lines.append(f"Copy in the template {row[0] if row else 'that was deleted'}")
+        affected = len(records) or len(ids)
+        return {"changes": lines or [req["action"]], "contacts": affected, "names": [n for n in names if n],
+                "more_names": max(0, affected - self._NAMES_SHOWN)}
 
     def decide_approval(self, actor: Actor, agency_id: int, approval_id: int, approve: bool) -> str:
         """Approve (run it now as this member, with the agent named in the log) or reject. Returns the decision note."""

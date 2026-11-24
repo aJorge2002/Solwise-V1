@@ -13,6 +13,7 @@ from typing import Any
 
 from flask import abort, make_response, request
 
+from gambit.integrations.http import ProviderError
 from gambit.messaging import email_inbound, email_send
 from gambit.messaging.events import EventStore
 from gambit.messaging.verify import sns_ok, twilio_ok
@@ -52,6 +53,14 @@ def _event_id(kind: str, form: dict[str, str]) -> str:
     return f"{kind}:{form.get('CallSid', '')}:{form.get('DialCallStatus') or form.get('CallStatus', '')}"
 
 
+def _log_failure(what: str, event: int, error: Exception) -> None:
+    """A provider failure is a WARNING with its code only (phase 2); anything else keeps its traceback."""
+    if isinstance(error, ProviderError):
+        log.warning("%s handler failed (event %s): provider said %s", what, event, error.code)
+    else:
+        log.exception("%s handler failed (event %s)", what, event)
+
+
 def register_hook_routes(app: Any, *, deps: Callable[[], HookDeps | None]) -> None:
 
     def reply(body: str, status: int = 200, xml: bool = True) -> Any:
@@ -79,7 +88,7 @@ def register_hook_routes(app: Any, *, deps: Callable[[], HookDeps | None]) -> No
                 d.events.mark(event, "done")
                 return reply(twiml or EMPTY_TWIML)
             except Exception as error:   # noqa: BLE001 - the worker retries it; Twilio gets a clean failure
-                log.exception("Twilio %s handler failed (event %s)", kind, event)
+                _log_failure(f"Twilio {kind}", event, error)
                 d.events.mark(event, "failed", type(error).__name__)
                 return reply(EMPTY_TWIML, 500 if kind in ("voice", "voice_after", "whisper", "screen") else 200)
         return view
@@ -108,7 +117,7 @@ def register_hook_routes(app: Any, *, deps: Callable[[], HookDeps | None]) -> No
                 d.handle(kind, message)
                 d.events.mark(event, "done")
             except Exception as error:   # noqa: BLE001
-                log.exception("SNS %s handler failed (event %s)", kind, event)
+                _log_failure(f"SNS {kind}", event, error)
                 d.events.mark(event, "failed", type(error).__name__)
             return reply("", xml=False)
         return view

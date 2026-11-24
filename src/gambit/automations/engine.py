@@ -39,8 +39,11 @@ def _stamp(moment: datetime) -> str:
 def run_due(msg: Any, *, limit: int = BATCH) -> int:
     now = _stamp(_naive(msg.now()))
     with msg.crm._reading() as conn:
-        due = [r[0] for r in conn.execute("SELECT id FROM workflow_runs WHERE status = 'active' AND next_at <= ? "
-                                          "ORDER BY next_at, id LIMIT ?", (now, limit))]
+        rows = conn.execute("SELECT id, agency_id FROM workflow_runs WHERE status = 'active' AND next_at <= ? "
+                            "ORDER BY next_at, id", (now,)).fetchall()
+    # 2026-11-23: a suspended agency's runs wait (they resume when it is unsuspended) and never crowd out the others
+    active: dict[int, bool] = {}
+    due = [r["id"] for r in rows if active.setdefault(r["agency_id"], msg.crm.agency_active(r["agency_id"]))][:limit]
     for run_id in due:
         try:
             _advance(msg, run_id)
@@ -79,7 +82,7 @@ def _render(text: str, values: dict[str, str]) -> str:
 
 
 def _send(msg: Any, conn: sqlite3.Connection, run: sqlite3.Row, step_index: int, channel: str, body: str,
-          subject: str = "") -> str:
+          subject: str = "", appt: sqlite3.Row | None = None) -> str:
     """'' when queued, else why it was skipped."""
     principal = Principal(SYSTEM, run["agency_id"], frozenset(), "system", None)
     contact = conn.execute("SELECT * FROM contacts WHERE id = ?", (run["contact_id"],)).fetchone()
@@ -89,7 +92,9 @@ def _send(msg: Any, conn: sqlite3.Connection, run: sqlite3.Row, step_index: int,
         return f"{'text' if channel == 'sms' else 'email'} skipped: {problem}"
     try:
         msg._queue(conn, uuid.uuid4().hex, principal, run["client_id"], run["contact_id"], channel, body, subject, True, ever,
-                   f"wf:{run['id']}:{step_index}:{channel}")
+                   f"wf:{run['id']}:{step_index}:{channel}"
+                   # a reminder dropped when the appointment moved is sent again for the new time
+                   + (f":{appt['start_utc']}" if appt is not None else ""))
     except Invalid as error:
         return f"{'text' if channel == 'sms' else 'email'} skipped: {error}"
     return ""
@@ -156,8 +161,9 @@ def _advance(msg: Any, run_id: int) -> None:
                     i += 2   # booked too late for this reminder, or the appointment has begun: skip the reminder itself
                     continue
             elif kind in ("text", "email"):
+                reminder = i > 0 and steps[i - 1]["type"] == "before_appointment"   # review R4: only reminders key on the time
                 note = _send(msg, conn, run, i, "sms" if kind == "text" else "email", _render(step["body"], values),
-                             _render(step.get("subject", ""), values))
+                             _render(step.get("subject", ""), values), appt if reminder else None)
                 if note:
                     notes.append(note)
             elif kind == "review":
@@ -219,9 +225,33 @@ def _on_booked(cap: Any, appointment_id: int) -> None:
         workflows.trigger(cap.crm, row["client_id"], "booked", contact_id=row["contact_id"], appointment_id=appointment_id)
 
 
+def _drop_queued(conn: sqlite3.Connection, run_id: int, why: str, *, reminders_only: bool = False) -> list[int]:
+    """Cancel this run's messages still waiting in the outbox (a reminder held for the morning); returns their step
+    numbers. Rows already being sent are left alone. ``reminders_only`` (a moved appointment, review R4) keeps every
+    other step queued: only reminders carry the appointment start in their key."""
+    prefix = f"wf:{run_id}:"
+    rows = conn.execute("SELECT id, message_id, idempotency_key FROM outbox WHERE status = 'queued' AND kind = 'message' AND "
+                        "substr(idempotency_key, 1, ?) = ?", (len(prefix), prefix)).fetchall()
+    steps = []
+    for row in rows:
+        if reminders_only and len(row["idempotency_key"].split(":", 4)) < 5:
+            continue
+        conn.execute("UPDATE outbox SET status = 'cancelled', error = ? WHERE id = ?", (why, row["id"]))
+        if row["message_id"]:
+            conn.execute("UPDATE messages SET status = 'cancelled', error = ? WHERE id = ? AND status = 'queued'",
+                         (why, row["message_id"]))
+        try:
+            steps.append(int(row["idempotency_key"].split(":")[2]))
+        except (IndexError, ValueError):
+            continue
+    return steps
+
+
 def _on_status(cap: Any, appointment_id: int, old: str, new: str) -> None:
-    if new == "cancelled":   # its reminders end now, so a new booking can start its own
+    if new == "cancelled":   # its reminders end now (also one already queued for the morning), so a new booking can start its own
         with cap.crm.transaction() as conn:
+            for run in conn.execute("SELECT id FROM workflow_runs WHERE appointment_id = ?", (appointment_id,)).fetchall():
+                _drop_queued(conn, run["id"], "appointment cancelled")
             conn.execute("UPDATE workflow_runs SET status = 'stopped', note = 'appointment cancelled', finished_at = ? WHERE "
                          "appointment_id = ? AND status = 'active'", (_stamp(_naive(cap.crm.store.clock())), appointment_id))
         return
@@ -233,6 +263,23 @@ def _on_status(cap: Any, appointment_id: int, old: str, new: str) -> None:
             workflows.trigger(cap.crm, row["client_id"], event, contact_id=row["contact_id"], appointment_id=appointment_id)
 
 
+def _on_moved(cap: Any, appointment_id: int) -> None:
+    """A reminder queued for the old time is dropped, and its run goes back to the "before the appointment" step that
+    led to it, so the reminder is measured again from the new time."""
+    now = _stamp(_naive(cap.crm.store.clock()))
+    with cap.crm.transaction() as conn:
+        for run in conn.execute("SELECT r.id, r.status, w.steps FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id "
+                                "WHERE r.appointment_id = ? AND r.status IN ('active', 'done')", (appointment_id,)).fetchall():
+            dropped = _drop_queued(conn, run["id"], "appointment moved", reminders_only=True)
+            if not dropped:
+                continue
+            steps = json.loads(run["steps"])
+            back = [i for i in range(min(min(dropped), len(steps) - 1), -1, -1) if steps[i]["type"] == "before_appointment"]
+            if back:
+                conn.execute("UPDATE workflow_runs SET status = 'active', step = ?, next_at = ?, finished_at = '' WHERE id = ?",
+                             (back[0], now, run["id"]))
+
+
 def _on_move(crm: Any, client_id: int, deal_id: int, contact_id: int, stage_id: int, kind: str) -> None:
     workflows.trigger(crm, client_id, "stage", contact_id=contact_id, ref=stage_id, opportunity_id=deal_id)
     if kind == "won":
@@ -240,13 +287,17 @@ def _on_move(crm: Any, client_id: int, deal_id: int, contact_id: int, stage_id: 
 
 
 def _on_missed_call(crm: Any, client_id: int, contact_id: int) -> None:
-    workflows.trigger(crm, client_id, "missed_call", contact_id=contact_id)
+    try:   # runs inside the call's own handling: a failing automation never breaks the call
+        workflows.trigger(crm, client_id, "missed_call", contact_id=contact_id)
+    except Exception as error:   # noqa: BLE001
+        log.warning("A missed call automation failed for client %s (%s)", client_id, type(error).__name__)
 
 
 def register() -> None:
     from gambit.messaging import calls
     for hooks, fn in ((forms_mod.SUBMIT_HOOKS, _on_form), (booking_mod.BOOKED_HOOKS, _on_booked),
-                      (booking_mod.STATUS_HOOKS, _on_status), (pipelines.MOVE_HOOKS, _on_move),
+                      (booking_mod.STATUS_HOOKS, _on_status), (booking_mod.MOVED_HOOKS, _on_moved),
+                      (pipelines.MOVE_HOOKS, _on_move),
                       (calls.MISSED_HOOKS, _on_missed_call)):
         if fn not in hooks:
             hooks.append(fn)

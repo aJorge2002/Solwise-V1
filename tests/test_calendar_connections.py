@@ -330,3 +330,20 @@ def test_only_the_provider_hosts_can_be_called():
         call(lambda *a, **k: None, "GET", "https://evil.example/steal")
     with pytest.raises(ProviderError):
         call(lambda *a, **k: None, "GET", "http://www.googleapis.com/calendar")   # https only
+
+
+def test_a_failed_connect_is_logged_where_production_shows_it(env, caplog):
+    """2026-11-23 (live): Connect Gmail failed with invalid_client and nothing showed in the server log, because the failure
+    was logged at INFO and production shows WARNING and up. A failed connect is a WARNING naming the provider and the error
+    code only: never the code from the address, a token or the client secret."""
+    import logging
+
+    client = signed_in(env)
+    env.provider.fail[("POST", "oauth2.googleapis.com/token")] = 401
+    with caplog.at_level(logging.INFO):
+        page, _query = connect(env, client)
+    assert page.status_code == 302
+    failures = [r for r in caplog.records if "failed" in r.getMessage().lower()]
+    assert failures and all(r.levelno == logging.WARNING for r in failures)
+    text = " ".join(r.getMessage() for r in failures)
+    assert "auth" in text and "the-code" not in text and "SECRET" not in text

@@ -4,11 +4,12 @@
 {% block body %}
 {% for a in agents %}
 <section class="card wk-card">
-  <div class="wk-sec-head"><h2>{{ a.name }}</h2><span class="pill {{ 'pill-ready' if a.status == 'active' else 'pill-muted' }}">{{ a.status|capitalize }}</span></div>
+  <div class="wk-sec-head"><h2><a href="{{ url_for('agency_agent_edit', agent_id=a.id) }}">{{ a.name }}</a></h2><span class="pill {{ 'pill-ready' if a.status == 'active' else 'pill-muted' }}">{{ a.status|capitalize }}</span></div>
   {% if a.purpose %}<p>{{ a.purpose }}</p>{% endif %}
   <p class="hint">May: {{ a.allowed_actions|join(', ') or 'nothing yet' }}. Clients: {% if a.clients %}{{ a.clients|length }}{% else %}all{% endif %}.</p>
   <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="agent_id" value="{{ a.id }}">
-    <button class="btn btn-secondary btn-small" type="submit" name="op" value="{{ 'pause' if a.status == 'active' else 'resume' }}">{{ 'Pause' if a.status == 'active' else 'Resume' }}</button></form>
+    <button class="btn btn-secondary btn-small" type="submit" name="op" value="{{ 'pause' if a.status == 'active' else 'resume' }}">{{ 'Pause' if a.status == 'active' else 'Resume' }}</button>
+    <a href="{{ url_for('agency_agent_edit', agent_id=a.id) }}">Change what it may do</a></form>
 </section>
 {% endfor %}
 <section class="card wk-card">
