@@ -23,7 +23,9 @@ _PHONE_TEXT_RE = re.compile(r"(?<![\d-])(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[
 _STREET_TYPES = (r"Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Way|Lane|Ln|Court|Ct|Place|Pl|Parkway|Pkwy|"
                  r"Highway|Hwy|Circle|Cir|Terrace|Ter|Trail|Trl|Loop|Plaza|Square|Sq")
 _ADDRESS_RE = re.compile(
-    rf"\b\d{{1,6}}\s+(?:[A-Za-z0-9.'-]+\s){{0,4}}(?:{_STREET_TYPES})\.?"
+    # street words start with a letter or are ordinals ("1st"): a bare number is never a street word, so a phone's last
+    # digits cannot join the house number (live run 2026-11-23)
+    rf"(?<![\d-])\b\d{{1,6}}\s+(?:(?:[A-Za-z][A-Za-z0-9.'-]*|\d+(?:st|nd|rd|th))\s){{0,4}}(?:{_STREET_TYPES})\.?"
     r"(?:,?\s*(?:Suite|Ste|Unit|#)\s*[\w-]+)?,\s*[A-Z][A-Za-z .'-]+,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?")
 _FAX_RE = re.compile(r"\b(?:fax|fx|facsimile)\b", re.I)
 _LINE_RE = re.compile(r"^\s*(PHONE|ADDRESS)\s*:\s*(.+?)\s*(?:\|\s*LABEL\s*:\s*(.+?)\s*)?(?:\|\s*SOURCE\s*:\s*(\S+)\s*)?$", re.I)

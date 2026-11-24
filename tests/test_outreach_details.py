@@ -171,3 +171,11 @@ def test_review_fax_is_not_a_phone_and_a_lone_second_number_is_not_a_location():
     assert [c.value for c in d.phones] == ["(559) 555-0101"]
     d = free_details([page("<p>Office (559) 555-0101. Cell (559) 555-0103.</p><p>100 Oak Street, Fresno, CA 93721.</p>")], CAND)
     assert [(c.value, c.label) for c in d.phones] == [("(559) 555-0101", "Main"), ("(559) 555-0103", "Other number")]
+
+
+def test_live_phone_digits_never_join_the_street_number():
+    """Live run 2026-11-23: "(951) 302-8466 37350 De Portola Road" gave the address "8466 37350 De Portola Road"."""
+    d = free_details([page("<p>(951) 302-8466 37350 De Portola Road, Temecula, CA 92592</p>")], CAND)
+    assert [c.value for c in d.addresses] == ["37350 De Portola Road, Temecula, CA 92592"]
+    d = free_details([page("<p>Visit 100 1st Street, Fresno, CA 93721</p>")], CAND)
+    assert [c.value for c in d.addresses] == ["100 1st Street, Fresno, CA 93721"]   # numbered streets still work
