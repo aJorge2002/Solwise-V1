@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from gambit.crm import agents, csvio, normalize, phases, templates
 from gambit.crm.access import ACTIONS, AGENT_NEVER, ROLE_ACTIONS, Actor, decide
 from gambit.crm.errors import Forbidden, Invalid, NotFound, Queued  # noqa: F401 - re-exported for callers
-from gambit.crm.store import CrmStore, slugify, unique_slug
+from gambit.crm.store import CrmStore, add_agency_slug, slugify, unique_slug
 
 T = TypeVar("T")
 ADMIN_ACTOR = "admin:cli"
@@ -261,6 +261,7 @@ class CrmService:
             self._log(conn, agency_id=agency, client_id=None, batch_id=batch, actor=ADMIN_ACTOR,
                       action="member.add", target_type="member", target_id=member_id, summary="owner")
             self._seed_agency(conn, agency)
+            add_agency_slug(conn, agency, name, self._now())   # 2026-11-24 (white label part 2): its sign up link name
             if limited:
                 until = (_when(self._now()) + timedelta(days=NEW_AGENCY_DAYS)).isoformat()
                 conn.execute("INSERT INTO agency_controls (agency_id, limited_until, updated_at) VALUES (?, ?, ?)",
@@ -283,7 +284,8 @@ class CrmService:
             return not self._suspended(conn, agency_id)
 
     def agency_for_public_path(self, path: str) -> int | None:
-        """The agency behind a public page address (/b/, /f/, /w/, /pay/, /connect/), or None when it names nothing."""
+        """The agency behind a public page address (/b/, /f/, /w/, /pay/, /connect/, /join/), or None when it names
+        nothing."""
         parts = [p for p in (path or "").split("?")[0].split("/") if p]
         if len(parts) < 2:
             return None
@@ -301,6 +303,8 @@ class CrmService:
                 row = conn.execute("SELECT agency_id FROM invoices WHERE pay_token = ?", (second,)).fetchone()
             elif first == "connect":   # 2026-11-24 (white label): a bookable person's calendar connect page
                 row = conn.execute("SELECT agency_id FROM calendar_people WHERE connect_token = ?", (second,)).fetchone()
+            elif first == "join":   # 2026-11-24 (white label part 2): a plan's public sign up page
+                row = conn.execute("SELECT agency_id FROM agency_slugs WHERE slug = ?", (second,)).fetchone()
             else:
                 row = None
         return int(row[0]) if row else None

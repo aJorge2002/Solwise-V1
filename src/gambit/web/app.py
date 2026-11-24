@@ -132,6 +132,7 @@ from gambit.web.automation_pages import ENDPOINTS as AUTOMATION_PAGE_ENDPOINTS, 
 from gambit.web.account_template_pages import ENDPOINTS as ACCOUNT_TEMPLATE_ENDPOINTS, register_account_template_pages
 from gambit.web.results_pages import ENDPOINTS as RESULTS_PAGE_ENDPOINTS, register_results_pages
 from gambit.web.money_pages import ENDPOINTS as MONEY_PAGE_ENDPOINTS, register_money_pages
+from gambit.web.resale_pages import ENDPOINTS as RESALE_PAGE_ENDPOINTS, register_resale_pages
 from gambit.web.client_app import ENDPOINTS as CLIENT_APP_ENDPOINTS, register_client_app
 from gambit.web.brand_pages import ENDPOINTS as BRAND_PAGE_ENDPOINTS, register_brand_pages
 from gambit.capture.booking import Capture
@@ -164,6 +165,7 @@ PRIVATE_ENDPOINTS = frozenset({
     *ACCOUNT_TEMPLATE_ENDPOINTS,  # 2026-11-24: account templates, a client's setup saved and applied (Agency area)
     *RESULTS_PAGE_ENDPOINTS,     # 2026-11-23 (project 6): results report (Agency area)
     *MONEY_PAGE_ENDPOINTS,       # 2026-11-23 (project 7): billing, invoices, money (Agency area)
+    *RESALE_PAGE_ENDPOINTS,      # 2026-11-24 (white label part 2): plans and rebilling (Agency area)
     *CLIENT_APP_ENDPOINTS,       # 2026-11-23 (project 8): the business owner's phone app (/app)
     *BRAND_PAGE_ENDPOINTS,       # 2026-11-24 (white label): the agency's brand and custom domain (Agency area)
 })
@@ -188,6 +190,7 @@ _RETURN_AFTER_LOGIN = {
     **{endpoint: "/agency" for endpoint in ACCOUNT_TEMPLATE_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in RESULTS_PAGE_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in MONEY_PAGE_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in RESALE_PAGE_ENDPOINTS},
     **{endpoint: "/app" for endpoint in CLIENT_APP_ENDPOINTS},
     **{endpoint: "/agency/brand" for endpoint in BRAND_PAGE_ENDPOINTS},
 }
@@ -1647,6 +1650,9 @@ def create_app(
         money = {"crm": crm_service(), "sealer": results_sealer, "stripe": FakeAgencyStripe() if demo_stripe else AgencyStripe()}
     app.config["MONEY"] = money
     register_money_pages(app, pages=agency_pages, money=lambda: money)
+    # 2026-11-24 (white label part 2): plans with public sign up pages, and rebilling usage at a markup
+    register_resale_pages(app, pages=agency_pages, money=lambda: money, ensure_csrf=_ensure_csrf,
+                          check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin)
     register_client_app(app, auth_on=lambda: state.auth_on, memberships=agency_pages.memberships, service=crm_service,
                         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin)
 

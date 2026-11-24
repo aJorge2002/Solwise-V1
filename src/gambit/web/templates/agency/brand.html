@@ -17,6 +17,15 @@
   </form>
 </section>
 
+<section class="card wk-card" aria-labelledby="br-slug">
+  <h2 id="br-slug">Your sign up link name</h2>
+  <p class="ag-muted">Your plan sign up pages use it in their address. Changing it changes those links, so share the new ones.</p>
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="slug">
+    <label>Link name <span class="ag-muted">3 to 40 letters and numbers.</span> <input type="text" name="slug" value="{{ slug }}" maxlength="40" required></label>
+    <div><button class="btn btn-small" type="submit">Save</button></div>
+  </form>
+</section>
+
 <section class="card wk-card" aria-labelledby="br-domain">
   <h2 id="br-domain">Your own domain</h2>
   <p class="ag-muted">Your clients sign in and open pages at your address, like app.youragency.com.</p>

@@ -178,6 +178,12 @@ def test_phase2_v6_file_moves_to_v7_and_keeps_its_rows(tmp_path):
     svc = make_service(tmp_path)
     a = svc.create_agency("Agency A", "owner@a.com")
     with closing(svc.store.connect()) as conn:   # make it a version 6 file again
+        conn.execute("DROP TABLE plan_signups")   # 2026-11-24: and the v11 tables (white label part 2)
+        conn.execute("DROP TABLE agency_plans")
+        conn.execute("DROP TABLE usage_invoices")
+        conn.execute("DROP TABLE rebill_client_markups")
+        conn.execute("DROP TABLE rebill_settings")
+        conn.execute("DROP TABLE agency_slugs")
         conn.execute("DROP TABLE agency_domains")   # 2026-11-24: v10 tables too
         conn.execute("DROP TABLE agency_brand")
         conn.execute("DROP TABLE account_templates")   # 2026-11-24: v9 table too
@@ -189,7 +195,7 @@ def test_phase2_v6_file_moves_to_v7_and_keeps_its_rows(tmp_path):
         conn.execute("PRAGMA user_version = 6")
     CrmStore(tmp_path / "crm.db", clock=Clock())
     with closing(svc.store.connect()) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 10
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 11
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert {"agency_controls", "abuse_reports"} <= tables
         assert "primary_profile_sid" in {r[1] for r in conn.execute("PRAGMA table_info(agency_messaging)")}

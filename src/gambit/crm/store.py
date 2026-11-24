@@ -19,7 +19,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "crm.db"
 DB_PATH_ENV_VAR = "GAMBIT_CRM_DB_PATH"
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 _PHASES = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer', 'prospect', 'paused', 'ended'"
 _WORKING = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer'"
@@ -798,6 +798,77 @@ CREATE TABLE agency_domains (
 CREATE INDEX agency_domains_agency ON agency_domains (agency_id)
 """
 
+# Version 11 (2026-11-24, white label part 2, earn on it): each agency's public link name (its sign up pages), rebilling
+# markups per usage kind (agency and per client), the one usage invoice per client and month, the agency's plans and the
+# public sign ups that wait for the agency's Stripe to say paid (nothing else is made before that).
+_V11_CHANGES = """
+CREATE TABLE agency_slugs (
+    agency_id INTEGER PRIMARY KEY REFERENCES agencies (id) ON DELETE CASCADE,
+    slug TEXT NOT NULL UNIQUE CHECK (length(slug) BETWEEN 3 AND 40),
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE rebill_settings (
+    agency_id INTEGER PRIMARY KEY REFERENCES agencies (id) ON DELETE CASCADE,
+    texts INTEGER NOT NULL DEFAULT 0 CHECK (texts BETWEEN 0 AND 300),
+    calls INTEGER NOT NULL DEFAULT 0 CHECK (calls BETWEEN 0 AND 300),
+    ai INTEGER NOT NULL DEFAULT 0 CHECK (ai BETWEEN 0 AND 300),
+    email INTEGER NOT NULL DEFAULT 0 CHECK (email BETWEEN 0 AND 300),
+    auto_send INTEGER NOT NULL DEFAULT 0 CHECK (auto_send IN (0, 1)),
+    last_auto_month TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE rebill_client_markups (
+    client_id INTEGER PRIMARY KEY REFERENCES client_accounts (id) ON DELETE CASCADE,
+    agency_id INTEGER NOT NULL,
+    texts INTEGER CHECK (texts IS NULL OR texts BETWEEN 0 AND 300),
+    calls INTEGER CHECK (calls IS NULL OR calls BETWEEN 0 AND 300),
+    ai INTEGER CHECK (ai IS NULL OR ai BETWEEN 0 AND 300),
+    email INTEGER CHECK (email IS NULL OR email BETWEEN 0 AND 300),
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE usage_invoices (
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    month TEXT NOT NULL,
+    agency_id INTEGER NOT NULL,
+    invoice_id INTEGER REFERENCES invoices (id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (client_id, month)
+);
+CREATE TABLE agency_plans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL REFERENCES agencies (id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK (length(name) > 0),
+    slug TEXT NOT NULL CHECK (length(slug) > 0),
+    monthly_cents INTEGER NOT NULL CHECK (monthly_cents > 0),
+    description TEXT NOT NULL DEFAULT '',
+    template_ref TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX agency_plans_slug ON agency_plans (agency_id, slug);
+CREATE TABLE plan_signups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL REFERENCES agencies (id) ON DELETE CASCADE,
+    plan_id INTEGER NOT NULL REFERENCES agency_plans (id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    business_name TEXT NOT NULL DEFAULT '',
+    owner_name TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    consent TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'done', 'expired', 'refunded')),
+    stripe_session_id TEXT NOT NULL DEFAULT '',
+    stripe_subscription_id TEXT NOT NULL DEFAULT '',
+    client_id INTEGER REFERENCES client_accounts (id) ON DELETE SET NULL,
+    retainer_id INTEGER REFERENCES retainers (id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    completed_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX plan_signups_status ON plan_signups (status, expires_at)
+"""
+
 TABLES = ("agencies", "members", "member_clients", "agent_clients", "client_accounts", "checklist_items", "contacts",
           "tags", "contact_tags", "custom_fields", "field_values", "notes", "consents", "templates", "agents", "activity",
           "approvals")
@@ -822,6 +893,9 @@ TABLES_V8 = TABLES
 TABLES = TABLES_V8 + ("account_templates",)
 TABLES_V9 = TABLES
 TABLES = TABLES_V9 + ("agency_brand", "agency_domains")
+TABLES_V10 = TABLES
+TABLES = TABLES_V10 + ("agency_slugs", "rebill_settings", "rebill_client_markups", "usage_invoices", "agency_plans",
+                       "plan_signups")
 
 
 def _run_script(conn: sqlite3.Connection, script: str) -> None:
@@ -850,6 +924,30 @@ def unique_slug(conn: sqlite3.Connection, base: str, skip: int | None = None) ->
 def _fill_slugs(conn: sqlite3.Connection) -> None:
     for row in conn.execute("SELECT id, name FROM client_accounts WHERE slug = '' ORDER BY id").fetchall():
         conn.execute("UPDATE client_accounts SET slug = ? WHERE id = ?", (unique_slug(conn, row[1], row[0]), row[0]))
+
+
+def unique_agency_slug(conn: sqlite3.Connection, base: str, skip: int | None = None) -> str:
+    """``base`` (or ``base-2`` ...) not yet used by another agency: its sign up pages live at /join/<slug>/<plan>."""
+    root = slugify(base) or "agency"
+    if len(root) < 3:
+        root = (root + "-agency")[:40]
+    slug, n = root, 1
+    while conn.execute("SELECT 1 FROM agency_slugs WHERE slug = ? AND agency_id IS NOT ?", (slug, skip)).fetchone():
+        n += 1
+        slug = f"{root[:36]}-{n}"
+    return slug
+
+
+def add_agency_slug(conn: sqlite3.Connection, agency_id: int, name: str, now: str) -> str:
+    slug = unique_agency_slug(conn, name, agency_id)
+    conn.execute("INSERT INTO agency_slugs (agency_id, slug, updated_at) VALUES (?, ?, ?) ON CONFLICT(agency_id) DO NOTHING",
+                 (agency_id, slug, now))
+    return str(conn.execute("SELECT slug FROM agency_slugs WHERE agency_id = ?", (agency_id,)).fetchone()[0])
+
+
+def _fill_agency_slugs(conn: sqlite3.Connection, now: str) -> None:
+    for row in conn.execute("SELECT id, name FROM agencies ORDER BY id").fetchall():
+        add_agency_slug(conn, row[0], row[1], now)
 
 
 def _switch_to_wal(conn: sqlite3.Connection, *, wait: float = 15.0) -> None:
@@ -932,6 +1030,12 @@ class CrmStore:
                     _run_script(conn, _V10_CHANGES)
                     conn.execute("PRAGMA user_version = 10")
                     version = 10
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 10 and set(TABLES_V10) <= tables and not (set(TABLES) - set(TABLES_V10)) & tables:
+                    _run_script(conn, _V11_CHANGES)
+                    _fill_agency_slugs(conn, self._clock())
+                    conn.execute("PRAGMA user_version = 11")
+                    version = 11
                     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:
                     raise CrmStoreError(f"This file is not a Solwise CRM store (version {version}). It was not changed.")

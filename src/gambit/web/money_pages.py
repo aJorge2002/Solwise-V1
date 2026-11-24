@@ -166,7 +166,7 @@ def register_money_pages(app: Any, *, pages: AgencyPages, money: Callable[[], di
         if len(payload) > 1_000_000:
             abort(413)
         outcome = billing.handle_webhook(found["crm"], found["sealer"], found["stripe"], agency_id, payload,
-                                         request.headers.get("Stripe-Signature", ""))
+                                         request.headers.get("Stripe-Signature", ""), link=base)
         if outcome == "refused":
             abort(400)
         response = make_response("", 200)

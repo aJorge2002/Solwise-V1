@@ -27,7 +27,7 @@ from gambit.web.agency_routes import AgencyPages
 log = logging.getLogger(__name__)
 ENDPOINTS = ("agency_brand",)
 PUBLIC_ENDPOINTS = ("brand_logo",)
-BRANDED_PREFIXES = ("/b/", "/f/", "/w/", "/pay/", "/connect/")
+BRANDED_PREFIXES = ("/b/", "/f/", "/w/", "/pay/", "/connect/", "/join/")   # /join/: plan sign up pages (part 2)
 LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1", "0.0.0.0"})
 STATUS_LABELS = {"waiting": "Waiting for Solwise to connect it", "connected": "Connected"}
 
@@ -171,6 +171,10 @@ def register_brand_pages(app: Any, *, pages: AgencyPages, service: Callable[[], 
             elif op == "add_domain":
                 brand.add_domain(crm, actor, agency_id, f.get("host", ""))
                 pages.notice("Added. Set the DNS line below, then Solwise connects it.")
+            elif op == "slug":   # 2026-11-24 (white label part 2): the name in its plan sign up links
+                from gambit.money import resale
+                resale.set_agency_slug(crm, actor, agency_id, f.get("slug", ""))
+                pages.notice("Saved. Your sign up links use it now.")
             elif op == "remove_domain":
                 raw = (f.get("domain_id") or "").strip()
                 if not (raw.isascii() and raw.isdigit()) or len(raw) >= 19:
@@ -180,5 +184,7 @@ def register_brand_pages(app: Any, *, pages: AgencyPages, service: Callable[[], 
             else:
                 raise Invalid("Pick a step on the page.")
             return redirect(url_for("agency_brand"))
+        from gambit.money import resale
         return pages.render("brand.html", current=current, domains=brand.domains(crm, actor, agency_id),
+                            slug=resale.agency_slug(crm, agency_id),
                             dns_target=brand.DNS_TARGET, domain_labels=STATUS_LABELS, max_logo_kb=brand.MAX_LOGO // 1024)

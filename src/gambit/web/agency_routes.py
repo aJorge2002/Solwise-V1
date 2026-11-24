@@ -42,7 +42,7 @@ ENDPOINTS = (
 )
 # Public, no sign-in (2026-11-23, phase 2): the "Report abuse" form linked from booking, form, chat and pay pages.
 PUBLIC_ENDPOINTS = ("report_abuse",)
-PUBLIC_PREFIXES = ("/b/", "/f/", "/w/", "/pay/")   # public pages that answer "not available" for a suspended agency
+PUBLIC_PREFIXES = ("/b/", "/f/", "/w/", "/pay/", "/join/")   # public pages that answer "not available" for a suspended agency
 REPORTS_PER_HOUR = 5
 AGENT_CHOICES = tuple(sorted(a for a in ACTIONS if a not in AGENT_NEVER))
 STATUS_LABELS = {"opted_in": "Opted in", "opted_out": "Opted out", "unknown": "Unknown"}

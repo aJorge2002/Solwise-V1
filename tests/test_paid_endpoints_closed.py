@@ -54,6 +54,9 @@ PUBLIC_POST_ENDPOINTS = {
     "pay_invoice": "2026-11-23 (project 7): starts the agency's own Stripe checkout for a sent invoice; no AI provider",
     "pay_retainer": "2026-11-23 (project 7): starts the agency's own Stripe subscription checkout; no AI provider",
     "hook_stripe": "2026-11-23 (project 7): the agency's Stripe webhook, verified with its signing secret; no AI provider",
+    "join_plan": "2026-11-24 (white label part 2): a plan's public sign up; session CSRF, same origin, hidden field, 5 tries "
+                 "an hour per address and 30 checkouts an hour per agency; keeps a pending sign up and starts the agency's "
+                 "own Stripe subscription checkout; no AI provider",
     "hook_automation": "2026-11-24 (easier automations E): another app starts an automation through its secret address "
                        "(stored hashed), 60 a minute per address, 20 KB at most; no AI provider, no network",
 }

@@ -56,7 +56,9 @@
     <a href="{{ url_for('agency_agents') }}"{% if ep == 'agency_agents' %} aria-current="page"{% endif %}>Agents</a>
     {% if messaging_on %}<a href="{{ url_for('agency_usage') }}"{% if ep == 'agency_usage' %} aria-current="page"{% endif %}>Usage</a>
     <a href="{{ url_for('agency_health') }}"{% if ep == 'agency_health' %} aria-current="page"{% endif %}>Health</a>{% endif %}
-    {% if money_on %}<a href="{{ url_for('agency_money') }}"{% if ep == 'agency_money' %} aria-current="page"{% endif %}>Money</a>{% endif %}{% endif %}
+    {% if money_on %}<a href="{{ url_for('agency_money') }}"{% if ep == 'agency_money' %} aria-current="page"{% endif %}>Money</a>
+    <a href="{{ url_for('agency_plans') }}"{% if ep == 'agency_plans' %} aria-current="page"{% endif %}>Plans</a>
+    <a href="{{ url_for('agency_rebilling') }}"{% if ep == 'agency_rebilling' %} aria-current="page"{% endif %}>Rebilling</a>{% endif %}{% endif %}
     {% endif %}
   </nav>
   {% if suspended_notice %}<div class="wk-notice" role="alert">{{ suspended_notice }}</div>{% endif %}

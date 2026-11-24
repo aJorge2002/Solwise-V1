@@ -32,7 +32,7 @@ def test_new_file_is_v10_with_the_brand_tables(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 10
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 11
         cols = {r[1] for r in conn.execute("PRAGMA table_info(agency_brand)")}
         dcols = {r[1] for r in conn.execute("PRAGMA table_info(agency_domains)")}
     assert {"agency_brand", "agency_domains"} <= names and {"agency_brand", "agency_domains"} <= set(TABLES)
@@ -44,6 +44,12 @@ def test_v9_file_moves_to_v10_and_keeps_its_rows(tmp_path):
     path = tmp_path / "crm.db"
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:   # make it a version 9 file again
+        conn.execute("DROP TABLE plan_signups")   # 2026-11-24: and the v11 tables (white label part 2)
+        conn.execute("DROP TABLE agency_plans")
+        conn.execute("DROP TABLE usage_invoices")
+        conn.execute("DROP TABLE rebill_client_markups")
+        conn.execute("DROP TABLE rebill_settings")
+        conn.execute("DROP TABLE agency_slugs")
         conn.execute("DROP TABLE agency_domains")
         conn.execute("DROP TABLE agency_brand")
         conn.execute("PRAGMA user_version = 9")
@@ -51,7 +57,7 @@ def test_v9_file_moves_to_v10_and_keeps_its_rows(tmp_path):
         conn.commit()
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 10
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert {"agency_brand", "agency_domains", "account_templates"} <= names
         assert conn.execute("SELECT name FROM agencies").fetchone()[0] == "A"

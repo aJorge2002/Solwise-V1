@@ -96,7 +96,7 @@ def test_new_file_is_v9_with_the_templates_table(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 10
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 11
         cols = {r[1] for r in conn.execute("PRAGMA table_info(account_templates)")}
     assert "account_templates" in names and "account_templates" in TABLES
     assert {"id", "agency_id", "name", "description", "body", "version", "created_by", "created_at", "updated_at"} <= cols
@@ -106,6 +106,12 @@ def test_v8_file_moves_to_v9_and_keeps_its_rows(tmp_path):
     path = tmp_path / "crm.db"
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:   # make it a version 8 file again
+        conn.execute("DROP TABLE plan_signups")   # 2026-11-24: and the v11 tables (white label part 2)
+        conn.execute("DROP TABLE agency_plans")
+        conn.execute("DROP TABLE usage_invoices")
+        conn.execute("DROP TABLE rebill_client_markups")
+        conn.execute("DROP TABLE rebill_settings")
+        conn.execute("DROP TABLE agency_slugs")
         conn.execute("DROP TABLE agency_domains")   # 2026-11-24: and the v10 tables
         conn.execute("DROP TABLE agency_brand")
         conn.execute("DROP TABLE account_templates")

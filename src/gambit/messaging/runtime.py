@@ -93,6 +93,9 @@ class MessagingRuntime:
         from gambit.results import report as results_report   # project 6: monthly reports (checked with the 15 minute jobs)
         if results_report.monthly not in worker_mod.PERIODIC:
             worker_mod.PERIODIC.append(results_report.monthly)
+        from gambit.money import resale   # 2026-11-24 (white label part 2): sign ups expire; usage invoices on the 2nd
+        if resale.rebill_and_expire not in worker_mod.PERIODIC:
+            worker_mod.PERIODIC.append(resale.rebill_and_expire)
         from gambit.automations import engine as automations   # project 5: due automation steps every tick
         if automations.run_due not in worker_mod.TICK:
             worker_mod.TICK.append(automations.run_due)
