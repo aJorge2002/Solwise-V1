@@ -274,15 +274,17 @@ class _Handover(Exception):
         self.reason = reason
 
 
-def _metered_call(client: Any, content: str, *, ledger: Any, limits: Any, owner: str) -> Any:
+def _metered_call(client: Any, content: str, *, ledger: Any, limits: Any, owner: str, purpose: str = PURPOSE,
+                  charge: Callable[[int], None] | None = None) -> Any:
     """Reserve the worst case, call once, settle with the real tokens (or fail, keeping the worst case when the
-    provider may have billed it), as Sol's automation builder does."""
+    provider may have billed it), as Sol's automation builder does. ``charge`` gets the settled cost (2026-11-24,
+    agents: it goes into the client's usage so the Rebilling AI markup bills it)."""
     from gambit.insights.ledger import BudgetExceeded
     from gambit.outreach.openai_client import OpenAIError
     estimate = int(client.estimate(content))
     worst = client.pricing.cost_micro(estimate, client.max_output)
     try:
-        reservation = ledger.reserve(owner, provider="claude", model=client.model, purpose=PURPOSE, max_cost_micro=worst,
+        reservation = ledger.reserve(owner, provider="claude", model=client.model, purpose=purpose, max_cost_micro=worst,
                                      limits=limits, credits=0)
     except BudgetExceeded:
         raise _Handover("the AI budget is used up for now") from None
@@ -295,7 +297,21 @@ def _metered_call(client: Any, content: str, *, ledger: Any, limits: Any, owner:
     cost = client.pricing.cost_micro(inp, out) if inp or out else worst
     ledger.settle(reservation, input_tokens=inp or estimate, output_tokens=out or client.max_output,
                   tokens_reported=bool(inp or out), cost_micro=cost)
+    if charge is not None:
+        try:
+            charge(int(cost))
+        except Exception as error:   # noqa: BLE001 - 2026-11-24 review: a paid answer is never thrown away for a usage row
+            log.warning("AI usage could not be recorded (%s)", type(error).__name__)
     return raw
+
+
+def charge_usage(msg: Any, agency_id: int, client_id: int, kind: str) -> Callable[[int], None]:
+    """Adds a settled AI cost to the client's usage this month (``kind`` ai_reply or ai_agent)."""
+    def add(cost_micro: int) -> None:
+        from gambit.messaging.numbers import add_usage
+        with msg.crm.transaction() as conn:
+            add_usage(conn, agency_id, client_id, msg.now()[:7], kind, cost_micro)
+    return add
 
 
 # ------------------------------------------------------------------ the worker
@@ -519,7 +535,8 @@ def _work(msg: Any, job_id: int) -> None:
     names = [first, str(contact["last_name"] or "")]
     content = _content(client, settings, job["channel"], items, names, link, _open_times(cap, client))
     try:
-        raw = _metered_call(setup.client, content, ledger=ledger, limits=setup.limits, owner=f"agency:{job['agency_id']}")
+        raw = _metered_call(setup.client, content, ledger=ledger, limits=setup.limits, owner=f"agency:{job['agency_id']}",
+                            charge=charge_usage(msg, job["agency_id"], job["client_id"], "ai_reply"))
         reply, handoff, reason = _check_reply(raw, link)
     except _Handover as held:
         return hand(held.reason)

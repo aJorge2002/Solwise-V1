@@ -19,7 +19,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "crm.db"
 DB_PATH_ENV_VAR = "GAMBIT_CRM_DB_PATH"
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 _PHASES = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer', 'prospect', 'paused', 'ended'"
 _WORKING = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer'"
@@ -910,6 +910,34 @@ CREATE TABLE ai_reply_quiet (
 )
 """
 
+
+# Version 13 (2026-11-24, agents): the AI step's jobs. A run that reaches an AI text or email step waits (parked) while
+# the worker writes the message with Claude; the job keeps the draft for "I approve each message" agents, and why a step
+# was skipped. At most one open job per run step.
+_V13_CHANGES = """
+CREATE TABLE agent_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    run_id INTEGER NOT NULL REFERENCES workflow_runs (id) ON DELETE CASCADE,
+    workflow_id INTEGER NOT NULL REFERENCES workflows (id) ON DELETE CASCADE,
+    step_index INTEGER NOT NULL CHECK (step_index >= 0),
+    contact_id INTEGER NOT NULL REFERENCES contacts (id) ON DELETE CASCADE,
+    channel TEXT NOT NULL CHECK (channel IN ('sms', 'email')),
+    approve INTEGER NOT NULL DEFAULT 0 CHECK (approve IN (0, 1)),
+    status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'working', 'draft', 'sent', 'skipped', 'failed')),
+    subject TEXT NOT NULL DEFAULT '' CHECK (length(subject) <= 200),
+    body TEXT NOT NULL DEFAULT '' CHECK (length(body) <= 2000),
+    reason TEXT NOT NULL DEFAULT '' CHECK (length(reason) <= 200),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    decided_by TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX agent_jobs_open ON agent_jobs (run_id, step_index) WHERE status IN ('queued', 'working', 'draft');
+CREATE INDEX agent_jobs_status ON agent_jobs (status, created_at);
+CREATE INDEX agent_jobs_client ON agent_jobs (client_id, workflow_id, status)
+"""
+
 TABLES = ("agencies", "members", "member_clients", "agent_clients", "client_accounts", "checklist_items", "contacts",
           "tags", "contact_tags", "custom_fields", "field_values", "notes", "consents", "templates", "agents", "activity",
           "approvals")
@@ -939,6 +967,8 @@ TABLES = TABLES_V10 + ("agency_slugs", "rebill_settings", "rebill_client_markups
                        "plan_signups")
 TABLES_V11 = TABLES
 TABLES = TABLES_V11 + ("ai_reply_settings", "ai_reply_jobs", "ai_reply_quiet")
+TABLES_V12 = TABLES
+TABLES = TABLES_V12 + ("agent_jobs",)
 
 
 def _run_script(conn: sqlite3.Connection, script: str) -> None:
@@ -1084,6 +1114,11 @@ class CrmStore:
                     _run_script(conn, _V12_CHANGES)
                     conn.execute("PRAGMA user_version = 12")
                     version = 12
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 12 and set(TABLES_V12) <= tables and not (set(TABLES) - set(TABLES_V12)) & tables:
+                    _run_script(conn, _V13_CHANGES)
+                    conn.execute("PRAGMA user_version = 13")
+                    version = 13
                     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:
                     raise CrmStoreError(f"This file is not a Solwise CRM store (version {version}). It was not changed.")

@@ -101,6 +101,7 @@ def test_sol_is_not_set_up_without_prices():
 
 def test_schema_enums_come_from_triggers_and_steps(monkeypatch):
     monkeypatch.setenv("GAMBIT_AUTOMATION_SEND_TO_APP", "on")
+    monkeypatch.setenv("GAMBIT_AI_AGENTS", "on")   # 2026-11-24 (agents): the AI steps are offered only while on
     monkeypatch.setitem(workflows.TRIGGERS, "new_trigger", "Something new")
     monkeypatch.setitem(workflows.STEPS, "new_step", "A new step")
     schema = describe.schema()

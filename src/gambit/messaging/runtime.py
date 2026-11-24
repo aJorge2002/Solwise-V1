@@ -102,6 +102,9 @@ class MessagingRuntime:
         from gambit.messaging import ai_replies   # 2026-11-24: Sol answers texts and chats every tick
         if ai_replies.run_due not in worker_mod.TICK:
             worker_mod.TICK.append(ai_replies.run_due)
+        from gambit.automations import agents as ai_agents   # 2026-11-24: agents write their messages every tick
+        if ai_agents.run_due not in worker_mod.TICK:
+            worker_mod.TICK.append(ai_agents.run_due)
         worker_mod.TICK[:] = [j for j in worker_mod.TICK if getattr(j, "__name__", "") != "app_deliveries"]
 
         def app_deliveries(msg: Any) -> None:   # right after the automations' due steps, which queue these

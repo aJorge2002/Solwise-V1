@@ -1632,6 +1632,9 @@ def create_app(
         from gambit.messaging import ai_replies
         ai_replies.configure(runtime.msg, client=app.config.setdefault("AI_REPLIER", ai_replies.client_from_env(deploy_env)),
                              ledger=ai_ledger, limits=ai_limits, capture=capture)
+        from gambit.automations import agents as ai_agents   # 2026-11-24: agents made from job cards
+        ai_agents.configure(runtime.msg, client=app.config.setdefault("AI_AGENT_WRITER", ai_agents.client_from_env(deploy_env)),
+                            ledger=ai_ledger, limits=ai_limits)
     register_capture_routes(app, capture=lambda: capture, secret=lambda: str(app.secret_key))
     register_capture_pages(app, pages=agency_pages, capture=lambda: capture)
     import gambit.automations.engine  # noqa: F401  (project 5: registers the automations' triggers)

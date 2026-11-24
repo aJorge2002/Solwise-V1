@@ -26,7 +26,8 @@ from gambit.results.report import _count
 log = logging.getLogger(__name__)
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 KIND_LABELS = {"sms_out": "Texts sent", "sms_in": "Texts received", "email_out": "Emails sent", "number": "Phone numbers",
-               "call": "Call minutes", "a2p": "Texting registration"}
+               "call": "Call minutes", "a2p": "Texting registration",
+               "ai_reply": "Sol replies", "ai_agent": "AI agent messages"}   # 2026-11-24 (agents): billed at the AI markup
 
 
 def _now(crm: CrmService) -> str:

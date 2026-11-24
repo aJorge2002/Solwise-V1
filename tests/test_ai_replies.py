@@ -121,7 +121,7 @@ def test_new_file_is_v12_with_the_reply_tables(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 12
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 13   # v13: agents (2026-11-24)
     assert V12 <= names and V12 <= set(TABLES)
 
 
@@ -129,14 +129,14 @@ def test_v11_file_moves_to_v12_and_keeps_rows(tmp_path):
     path = tmp_path / "crm.db"
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        for table in ("ai_reply_quiet", "ai_reply_jobs", "ai_reply_settings"):
+        for table in ("agent_jobs", "ai_reply_quiet", "ai_reply_jobs", "ai_reply_settings"):   # and v13 (agents)
             conn.execute(f"DROP TABLE {table}")
         conn.execute("PRAGMA user_version = 11")
         conn.execute("INSERT INTO agencies (name, kind, created_at) VALUES ('Kept', 'agency', 'now')")
         conn.commit()
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 12
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 13
         assert conn.execute("SELECT name FROM agencies").fetchone()[0] == "Kept"
         assert V12 <= {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     CrmStore(path)
@@ -601,3 +601,16 @@ def test_the_booking_link_uses_the_agencys_connected_domain(w):
     text_in(w, "Can I book?")
     ai_replies.run_due(w.msg)
     assert f"https://book.agency.example/b/{w.slug}" in w.sdk.calls[0]["messages"][0]["content"]
+
+
+def test_sol_reply_cost_goes_to_the_clients_usage(w):
+    """2026-11-24 (agents): the settled cost is added to the client's usage as ai_reply, so the Rebilling AI markup
+    bills it."""
+    ann(w)
+    setmode(w)
+    text_in(w, "Do you clean drains?")
+    ai_replies.run_due(w.msg)
+    cost = w.claude.pricing.cost_micro(900, 120)
+    assert w.ledger.calls[-1][2]["cost_micro"] == cost
+    assert w.rows("SELECT kind, quantity, cost_micro FROM usage WHERE kind = 'ai_reply'") == \
+        [{"kind": "ai_reply", "quantity": 1, "cost_micro": cost}]

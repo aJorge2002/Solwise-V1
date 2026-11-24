@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from flask import abort, g, make_response, redirect, request, session, url_for
 
 from gambit.crm.access import Actor
-from gambit.crm.errors import Invalid, NotFound
+from gambit.crm.errors import Forbidden, Invalid, NotFound
 from gambit.integrations.http import ProviderError
 from gambit.capture import chat
 from gambit.messaging import ai_replies
@@ -29,7 +29,7 @@ from gambit.web.agency_routes import AgencyPages
 log = logging.getLogger(__name__)
 ENDPOINTS = ("agency_messaging", "agency_inbox", "agency_conversation", "agency_message_media", "agency_calls",
              "agency_call_recording", "agency_client_usage", "agency_usage", "agency_health", "agency_unmatched_email",
-             "agency_sol_replies", "agency_sol_suggestion")
+             "agency_sol_replies", "agency_sol_suggestion", "agency_ai_agents")
 A2P_FIELDS = ("kind", "legal_name", "ein", "business_type", "industry", "street", "city", "region", "postal_code",
               "website", "contact_name", "contact_email", "contact_phone", "rep_first_name", "rep_last_name", "rep_email",
               "rep_phone", "rep_title", "rep_position", "first_name", "last_name", "mobile", "email", "sample_1",
@@ -243,7 +243,55 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         return pages.client_page("conversation.html", client_id, conv=got["conversation"], contact=got["contact"],
                                  items=got["items"], options=options, outcome_labels=OUTCOME_LABELS,
                                  send_labels=SEND_LABELS, sol_actor=str(ai_replies.SOL),
-                                 sol_drafts=ai_replies.suggestions(r.crm, actor, agency_id, client_id, conversation_id))
+                                 sol_drafts=ai_replies.suggestions(r.crm, actor, agency_id, client_id, conversation_id),
+                                 agent_drafts=agent_drafts_for(r, actor, agency_id, client_id, conversation_id))
+
+    # ------------------------------------------------------------------ agents (2026-11-24)
+    def agent_drafts_for(r: Any, actor: Actor, agency_id: int, client_id: int, conversation_id: int) -> list[Any]:
+        from gambit.automations import agents
+        try:
+            return agents.drafts(r.crm, actor, agency_id, client_id, conversation_id=conversation_id)
+        except Forbidden:   # only members who may send see drafts
+            return []
+
+    @app.route("/agency/c/<int:client_id>/ai-agents", methods=["GET", "POST"], endpoint="agency_ai_agents")
+    @pages.guarded
+    def agency_ai_agents(client_id: int) -> Any:
+        from gambit.automations import agents, workflows
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        if request.method == "POST":
+            f, op = request.form, request.form.get("op", "")
+            back = url_for("agency_ai_agents", client_id=client_id)
+            conv = f.get("conversation", 0, type=int)
+            if conv:
+                back = url_for("agency_conversation", client_id=client_id, conversation_id=conv)
+            if op == "make":
+                agents.make_agent(r.crm, actor, agency_id, client_id, f.get("card", ""), f.get("name", ""),
+                                  f.get("prompt", ""), f.get("channel", ""), f.get("approve") == "1")
+                pages.notice("Agent made. It is on." if f.get("approve") == "1" else
+                             "Agent made. It is off: turn it on on its Automations page when you are ready.")
+                return redirect(back)
+            job = f.get("job", 0, type=int)
+            with r.crm._reading() as conn:
+                if conn.execute("SELECT 1 FROM agent_jobs WHERE id = ? AND client_id = ? AND agency_id = ?",
+                                (job, client_id, agency_id)).fetchone() is None:
+                    abort(404)
+            if op == "send":
+                agents.send_draft(r.msg, actor, agency_id, client_id, job, f.get("body", ""), subject=f.get("subject", ""))
+                pages.notice("Sent.")
+            elif op == "skip":
+                agents.skip_draft(r.msg, actor, agency_id, client_id, job)
+                pages.notice("Skipped. The automation goes on.")
+            return redirect(back)
+        card = request.args.get("card", "")
+        try:
+            waiting = agents.drafts(r.crm, actor, agency_id, client_id)
+        except Forbidden:
+            waiting = []
+        return pages.client_page("ai_agents.html", client_id, cards=agents.CARDS, card=agents.CARDS.get(card),
+                                 made=agents.agents(r.crm, actor, agency_id, client_id), drafts=waiting,
+                                 server_on=workflows.ai_agents_on(), max_prompt=workflows.MAX_PROMPT)
 
     # ------------------------------------------------------------------ Sol answers texts and chats (2026-11-24)
     @app.post("/agency/c/<int:client_id>/inbox/<int:conversation_id>/sol/<int:job_id>", endpoint="agency_sol_suggestion")

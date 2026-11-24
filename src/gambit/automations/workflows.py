@@ -29,7 +29,11 @@ STEPS = {
     "stop_unless_tag": "Go on only if they have a tag", "stop_if_tag": "Stop if they have a tag",
     "stop_if_booked": "Stop if they booked",
     "send_to_app": "Send to another app",   # 2026-11-24: queued, sent by the messaging worker (``hooks.deliver_due``)
+    # 2026-11-24 (agents): Claude writes the message from the agent's prompt; the run waits for the worker (``agents``)
+    "ai_text": "AI writes a text", "ai_email": "AI writes an email",
 }
+AI_STEPS = ("ai_text", "ai_email")
+MAX_PROMPT = 800
 TAG_STEPS = ("tag_add", "tag_remove", "stop_unless_tag", "stop_if_tag")
 UNITS = {"minutes": 60, "hours": 3600, "days": 86400}
 MAX_STEPS = 20
@@ -41,15 +45,24 @@ STARTER = {"type": "email", "subject": "A note from {business}", "body": "Hi {fi
 SEND_TO_APP_VAR = "GAMBIT_AUTOMATION_SEND_TO_APP"
 SEND_TO_APP_OFF = "Send to another app is turned off on this server. Remove that step, then save."
 STEPS_CHANGED = "stopped: the steps changed"
+# 2026-11-24 (agents): customer words go to Claude, which extends the owner's rule exception; off unless this is "on"
+AI_AGENTS_VAR = "GAMBIT_AI_AGENTS"
+AI_AGENTS_OFF = "AI agents are turned off on this server. Remove the AI steps, then save."
 
 
 def send_to_app_on(environ: Mapping[str, str] | None = None) -> bool:
     return str((os.environ if environ is None else environ).get(SEND_TO_APP_VAR) or "").strip().lower() == "on"
 
 
+def ai_agents_on(environ: Mapping[str, str] | None = None) -> bool:
+    """The server switch for AI agents (read each time): exactly "on"."""
+    return str((os.environ if environ is None else environ).get(AI_AGENTS_VAR) or "").strip().lower() == "on"
+
+
 def offered_steps(environ: Mapping[str, str] | None = None) -> dict[str, str]:
-    """The step kinds the builder and Sol offer (STEPS, less Send to another app while it is off)."""
-    return {k: v for k, v in STEPS.items() if k != "send_to_app" or send_to_app_on(environ)}
+    """The step kinds the builder and Sol offer (STEPS, less Send to another app and the AI steps while they are off)."""
+    return {k: v for k, v in STEPS.items() if (k != "send_to_app" or send_to_app_on(environ))
+            and (k not in AI_STEPS or ai_agents_on(environ))}
 
 TEMPLATES: dict[str, dict[str, Any]] = {
     # 2026-11-24: every ready-made automation sits in one group on the page (GROUPS)
@@ -184,6 +197,13 @@ def _clean_steps(conn: sqlite3.Connection, client_id: int, steps: Any) -> list[d
                 raise Invalid(SEND_TO_APP_OFF)
             from gambit.automations.hooks import check_app_url
             step["url"] = check_app_url(str(raw.get("url") or ""))
+        elif kind in AI_STEPS:
+            if not ai_agents_on():
+                raise Invalid(AI_AGENTS_OFF)
+            step["prompt"] = str(raw.get("prompt") or "").strip()[:MAX_PROMPT]
+            if not step["prompt"]:
+                raise Invalid("An AI step needs a few words on what it should say.")
+            step["approve"] = bool(raw.get("approve", True))
         out.append(step)
     return out
 
@@ -339,6 +359,8 @@ def starter_step(kind: str, *, tag_id: int | None = None, stage_id: int | None =
             "email": dict(STARTER), "wait": {"type": "wait", "amount": 1, "unit": "days"},
             "before_appointment": {"type": "before_appointment", "hours": 24},
             "send_to_app": {"type": "send_to_app", "url": (url or "").strip()},
+            "ai_text": {"type": "ai_text", "prompt": "Write a short, friendly text that helps this customer.", "approve": True},
+            "ai_email": {"type": "ai_email", "prompt": "Write a short, friendly email that helps this customer.", "approve": True},
             "move_stage": {"type": "move_stage", "stage_id": stage_id}}.get(
         kind, {"type": kind, "tag_id": tag_id} if kind in TAG_STEPS else {"type": kind})
 

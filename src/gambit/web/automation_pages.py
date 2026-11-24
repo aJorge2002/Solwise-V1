@@ -39,6 +39,7 @@ def edited_steps(steps: list[dict[str, Any]], form: Any) -> list[dict[str, Any]]
     fields = {"text": {"body": "body"}, "email": {"subject": "subject", "body": "body"},
               "wait": {"amount": "amount", "unit": "unit"}, "before_appointment": {"hours": "hours"},
               "move_stage": {"stage_id": "stage"}, "send_to_app": {"url": "url"},
+              **{k: {"prompt": "prompt", "approve": "approve"} for k in workflows.AI_STEPS},
               **{k: {"tag_id": "tag"} for k in workflows.TAG_STEPS}}
     out = []
     for i, old in enumerate(steps):
@@ -46,6 +47,8 @@ def edited_steps(steps: list[dict[str, Any]], form: Any) -> list[dict[str, Any]]
         for key, field in fields.get(old["type"], {}).items():
             if f"step_{i}_{field}" in form:
                 step[key] = form.get(f"step_{i}_{field}", "")
+                if key == "approve":   # 2026-11-24 (agents): a yes or no choice
+                    step[key] = step[key] == "1"
         out.append(step)
     return out
 

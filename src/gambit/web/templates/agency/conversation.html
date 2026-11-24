@@ -47,6 +47,19 @@
 </section>
 {% endfor %}
 
+{% for d in agent_drafts %}
+<section class="card wk-card" aria-labelledby="ad{{ d.id }}">
+  <h2 id="ad{{ d.id }}">Agent draft: {{ d.workflow_name }}</h2>
+  <form method="post" action="{{ url_for('agency_ai_agents', client_id=client.id) }}" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="job" value="{{ d.id }}"><input type="hidden" name="conversation" value="{{ conv.id }}">
+    {% if d.channel == 'email' %}<label>Subject <input type="text" name="subject" maxlength="200" value="{{ d.subject }}" required></label>{% endif %}
+    <label>{{ 'Text' if d.channel == 'sms' else 'Email' }} <textarea name="body" rows="3" maxlength="{{ 1600 if d.channel == 'sms' else 2000 }}" required>{{ d.body }}</textarea></label>
+    <div><button class="btn btn-small" type="submit" name="op" value="send">Send</button>
+      <button class="btn btn-small btn-secondary" type="submit" name="op" value="skip" formnovalidate>Skip</button></div>
+  </form>
+</section>
+{% endfor %}
+
 <section class="card wk-card" aria-labelledby="rp">
   <h2 id="rp">Reply</h2>
   {% for channel, label in ([('chat', 'Chat')] if 'chat' in options else []) + [('sms', 'Text'), ('email', 'Email')] %}

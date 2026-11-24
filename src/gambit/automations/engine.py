@@ -40,7 +40,9 @@ def _stamp(moment: datetime) -> str:
 def run_due(msg: Any, *, limit: int = BATCH) -> int:
     now = _stamp(_naive(msg.now()))
     with msg.crm._reading() as conn:
-        rows = conn.execute("SELECT id, agency_id FROM workflow_runs WHERE status = 'active' AND next_at <= ? "
+        # 2026-11-24 (agents): a run waiting on its agent's job is never due here (the worker moves it on)
+        rows = conn.execute("SELECT id, agency_id FROM workflow_runs r WHERE status = 'active' AND next_at <= ? AND NOT EXISTS "
+                            "(SELECT 1 FROM agent_jobs j WHERE j.run_id = r.id AND j.status IN ('queued', 'working', 'draft')) "
                             "ORDER BY next_at, id", (now,)).fetchall()
     # 2026-11-23: a suspended agency's runs wait (they resume when it is unsuspended) and never crowd out the others
     active: dict[int, bool] = {}
@@ -133,7 +135,7 @@ def _booked(conn: sqlite3.Connection, run: sqlite3.Row) -> bool:
 def _reminder_skip(steps: list[dict[str, Any]], i: int) -> int:
     """How far a "before the appointment" step that cannot wait moves on: past the reminder it leads to when the next
     step is a text or an email, else past itself only (2026-11-24 review: a stop or tag step after it is never skipped)."""
-    return 2 if i + 1 < len(steps) and steps[i + 1]["type"] in ("text", "email") else 1
+    return 2 if i + 1 < len(steps) and steps[i + 1]["type"] in ("text", "email", *workflows.AI_STEPS) else 1
 
 
 def _advance(msg: Any, run_id: int) -> None:
@@ -144,6 +146,9 @@ def _advance(msg: Any, run_id: int) -> None:
                            "WHERE r.id = ?", (run_id,)).fetchone()
         if run is None or run["status"] != "active":
             return
+        if conn.execute("SELECT 1 FROM agent_jobs WHERE run_id = ? AND status IN ('queued', 'working', 'draft')",
+                        (run_id,)).fetchone():
+            return   # 2026-11-24 (agents): parked until its agent job ends
         notes = [n for n in run["note"].split("; ") if n]
 
         def finish(status: str, note: str = "") -> None:
@@ -248,6 +253,15 @@ def _advance(msg: Any, run_id: int) -> None:
                     return
             elif kind == "send_to_app":   # 2026-11-24: only queued here; the worker sends it (hooks.deliver_due)
                 hooks.queue_delivery(conn, run, step, automation=run["workflow_name"], now=_stamp(now))
+            elif kind in workflows.AI_STEPS:   # 2026-11-24 (agents): no Claude here; the worker writes it (agents.run_due)
+                if not workflows.ai_agents_on():
+                    notes.append("agent skipped: AI agents are turned off on this server")
+                else:
+                    from gambit.automations import agents
+                    agents.park(conn, run, i, step, _stamp(now))
+                    conn.execute("UPDATE workflow_runs SET step = ?, next_at = ?, note = ? WHERE id = ?",
+                                 (i, agents.PARKED, "; ".join(notes)[-500:], run_id))
+                    return
             i += 1
         conn.execute("UPDATE workflow_runs SET step = ? WHERE id = ?", (i, run_id))
         finish("done")
@@ -314,6 +328,8 @@ def _on_moved(cap: Any, appointment_id: int) -> None:
         for run in conn.execute("SELECT r.id, r.status, w.steps FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id "
                                 "WHERE r.appointment_id = ? AND r.status IN ('active', 'done')", (appointment_id,)).fetchall():
             dropped = _drop_queued(conn, run["id"], "appointment moved", reminders_only=True)
+            from gambit.automations import agents   # 2026-11-24 review: an agent's reminder waiting for the old time too
+            dropped = list(dropped) + agents.close_open(conn, run["id"], "the appointment moved", now)
             if not dropped:
                 continue
             steps = json.loads(run["steps"])

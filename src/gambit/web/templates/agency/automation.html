@@ -27,6 +27,8 @@
         {% elif s.type == 'email' %}<label>Subject <input type="text" name="step_{{ i }}_subject" maxlength="200" value="{{ s.subject }}"></label>
           <label><span class="sr-only">Email</span><textarea name="step_{{ i }}_body" rows="3" maxlength="20000">{{ s.body }}</textarea></label>
         {% elif s.type in tag_steps %}<label>Tag <select name="step_{{ i }}_tag">{% if s.tag_id not in choices.tags|map(attribute='id')|list %}<option value="" selected>Pick a tag</option>{% endif %}{% for t in choices.tags %}<option value="{{ t.id }}"{% if t.id == s.tag_id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+        {% elif s.type in ('ai_text', 'ai_email') %}<label>What the agent should say <textarea name="step_{{ i }}_prompt" rows="3" maxlength="800">{{ s.prompt }}</textarea></label>
+          <label>Before it sends <select name="step_{{ i }}_approve"><option value="1"{% if s.approve %} selected{% endif %}>A person approves each message</option><option value="0"{% if not s.approve %} selected{% endif %}>It sends by itself</option></select></label>
         {% elif s.type == 'send_to_app' %}<label>Address of the other app <input type="url" name="step_{{ i }}_url" maxlength="500" value="{{ s.url }}" placeholder="https://"></label>
         {% elif s.type == 'move_stage' %}<label>Stage <select name="step_{{ i }}_stage">{% if s.stage_id not in choices.stages|map(attribute='id')|list %}<option value="" selected>Pick a stage</option>{% endif %}{% for x in choices.stages %}<option value="{{ x.id }}"{% if x.id == s.stage_id %} selected{% endif %}>{{ x.pipeline }}: {{ x.name }}</option>{% endfor %}</select></label>
         {% endif %}

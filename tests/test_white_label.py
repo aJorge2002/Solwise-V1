@@ -32,7 +32,7 @@ def test_new_file_is_v10_with_the_brand_tables(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 12
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 13
         cols = {r[1] for r in conn.execute("PRAGMA table_info(agency_brand)")}
         dcols = {r[1] for r in conn.execute("PRAGMA table_info(agency_domains)")}
     assert {"agency_brand", "agency_domains"} <= names and {"agency_brand", "agency_domains"} <= set(TABLES)
@@ -44,6 +44,7 @@ def test_v9_file_moves_to_v10_and_keeps_its_rows(tmp_path):
     path = tmp_path / "crm.db"
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:   # make it a version 9 file again
+        conn.execute("DROP TABLE agent_jobs")   # 2026-11-24: and the v13 table (agents)
         conn.execute("DROP TABLE ai_reply_quiet")   # 2026-11-24: and the v12 tables (Sol answers texts and chats)
         conn.execute("DROP TABLE ai_reply_jobs")
         conn.execute("DROP TABLE ai_reply_settings")
