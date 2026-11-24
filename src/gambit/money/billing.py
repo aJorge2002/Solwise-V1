@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from gambit.crm import brand
 from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound
 from gambit.crm.service import CrmService, Principal
@@ -221,7 +222,9 @@ def send_invoice(crm: CrmService, actor: Actor, agency_id: int, client_id: int, 
             raise Invalid("Add the address the invoice goes to.")
         if row["total_cents"] <= 0:
             raise Invalid("Add at least one line with an amount.")
-        agency = conn.execute("SELECT name FROM agencies WHERE id = ?", (agency_id,)).fetchone()["name"]
+        # 2026-11-24 (white label): the agency's brand name when it saved one
+        agency = brand.sender_name(conn, agency_id) or conn.execute("SELECT name FROM agencies WHERE id = ?",
+                                                                    (agency_id,)).fetchone()["name"]
         conn.execute("UPDATE invoices SET status = 'sent', updated_at = ? WHERE id = ?", (_now(crm), invoice_id))
         link = url(f"/pay/{row['pay_token']}")
         notify.queue_notice(conn, agency_id, client_id, to=row["to_email"],

@@ -19,7 +19,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "crm.db"
 DB_PATH_ENV_VAR = "GAMBIT_CRM_DB_PATH"
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 _PHASES = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer', 'prospect', 'paused', 'ended'"
 _WORKING = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer'"
@@ -774,6 +774,30 @@ CREATE TABLE account_templates (
 CREATE UNIQUE INDEX account_templates_name ON account_templates (agency_id, lower(name))
 """
 
+# Version 10 (2026-11-24, white label part 1): the agency's brand on its clients' public pages, the phone app and emails
+# (logo bytes kept here, PNG, JPEG or WebP only), and the custom domains it asked for (trusted only once connected).
+_V10_CHANGES = """
+CREATE TABLE agency_brand (
+    agency_id INTEGER PRIMARY KEY REFERENCES agencies (id) ON DELETE CASCADE,
+    display_name TEXT NOT NULL DEFAULT '',
+    logo BLOB,
+    logo_type TEXT NOT NULL DEFAULT '' CHECK (logo_type IN ('', 'image/png', 'image/jpeg', 'image/webp')),
+    accent TEXT NOT NULL DEFAULT '',
+    support_email TEXT NOT NULL DEFAULT '',
+    show_powered INTEGER NOT NULL DEFAULT 1 CHECK (show_powered IN (0, 1)),
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE agency_domains (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL REFERENCES agencies (id) ON DELETE CASCADE,
+    host TEXT NOT NULL UNIQUE CHECK (length(host) > 0 AND host = lower(host)),
+    status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'connected')),
+    created_at TEXT NOT NULL,
+    connected_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX agency_domains_agency ON agency_domains (agency_id)
+"""
+
 TABLES = ("agencies", "members", "member_clients", "agent_clients", "client_accounts", "checklist_items", "contacts",
           "tags", "contact_tags", "custom_fields", "field_values", "notes", "consents", "templates", "agents", "activity",
           "approvals")
@@ -796,6 +820,8 @@ TABLES_V7 = TABLES
 TABLES = TABLES_V7 + ("workflow_hooks", "webhook_deliveries")
 TABLES_V8 = TABLES
 TABLES = TABLES_V8 + ("account_templates",)
+TABLES_V9 = TABLES
+TABLES = TABLES_V9 + ("agency_brand", "agency_domains")
 
 
 def _run_script(conn: sqlite3.Connection, script: str) -> None:
@@ -901,6 +927,11 @@ class CrmStore:
                     _run_script(conn, _V9_CHANGES)
                     conn.execute("PRAGMA user_version = 9")
                     version = 9
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 9 and set(TABLES_V9) <= tables and not (set(TABLES) - set(TABLES_V9)) & tables:
+                    _run_script(conn, _V10_CHANGES)
+                    conn.execute("PRAGMA user_version = 10")
+                    version = 10
                     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:
                     raise CrmStoreError(f"This file is not a Solwise CRM store (version {version}). It was not changed.")

@@ -17,6 +17,7 @@ from collections.abc import Callable
 from contextlib import closing
 from typing import Any
 
+from gambit.crm import brand
 from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound, Queued
 from gambit.crm.service import CrmService
@@ -126,6 +127,11 @@ def main(argv: list[str] | None = None) -> int:
     rep_.add_argument("--all", action="store_true", help="closed ones too")
     close = sub.add_parser("close-abuse-report", help="mark a report as dealt with")
     close.add_argument("--id", type=int, required=True)
+    sub.add_parser("domains", help="agencies' custom domains and their status (white label)")
+    con = sub.add_parser("connect-domain", help="after adding the hostname at Cloudflare: serve it with the agency's brand")
+    con.add_argument("host")
+    dis = sub.add_parser("disconnect-domain", help="stop serving a custom domain (it goes back to waiting)")
+    dis.add_argument("host")
     act = sub.add_parser("act-as-agent", help="call the CRM as an agent, to try the rules and approvals")
     act.add_argument("--agency", type=int, required=True)
     act.add_argument("--agent", type=int, required=True)
@@ -221,6 +227,15 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "close-abuse-report":
             svc.close_abuse_report(args.id)
             print("Closed.")
+        elif args.command == "domains":
+            for row in brand.all_domains(svc):
+                print(f"{row['host']}  {row['status']}  agency #{row['agency_id']} {row['agency_name']}")
+        elif args.command == "connect-domain":
+            brand.connect_domain(svc, args.host)
+            print(f"{args.host} is connected. Solwise now serves it with that agency's brand.")
+        elif args.command == "disconnect-domain":
+            brand.disconnect_domain(svc, args.host)
+            print(f"{args.host} is back to waiting. Solwise no longer trusts it.")
         elif args.command == "act-as-agent":
             call = AGENT_CALLS.get(args.action)
             if call is None:

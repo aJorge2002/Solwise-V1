@@ -7,6 +7,8 @@ body.cp { margin: 0; background: var(--cp-bg); color: var(--cp-text); font: 16px
 h1 { font-size: 1.4rem; margin: 0 0 4px; }
 h2 { font-size: 1rem; margin: 16px 0 8px; }
 .cp-muted { color: var(--cp-muted); font-size: .92rem; }
+.cp-brand { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; font-weight: 700; color: var(--cp-primary); }
+.cp-brand img { height: 32px; width: auto; max-width: 160px; object-fit: contain; }
 .cp-foot { margin-top: 32px; color: var(--cp-muted); font-size: .8rem; text-align: center; }
 .cp-form { display: grid; gap: 12px; margin-top: 12px; }
 .cp-form label { display: grid; gap: 4px; font-weight: 600; font-size: .95rem; }

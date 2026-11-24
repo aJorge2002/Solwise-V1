@@ -16,6 +16,7 @@ from gambit.capture.booking import STATUS_LABELS
 from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid
 from gambit.web.agency_routes import AgencyPages
+from gambit.web.brand_pages import link_base
 
 ENDPOINTS = ("agency_booking", "agency_appointments", "agency_appointment", "agency_forms", "agency_chat")
 DAY_NAMES = (("mon", "Monday"), ("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday"), ("fri", "Friday"),
@@ -49,9 +50,8 @@ def register_capture_pages(app: Any, *, pages: AgencyPages, capture: Callable[[]
                 raise Forbidden("capture.setup")
         c.crm._read(actor, agency_id, go, client_id=client_id)
 
-    def c_url(path: str) -> str:
-        base = app.config.get("PUBLIC_URL_FOR_LINKS") or request.host_url.rstrip("/")
-        return base + path
+    def c_url(path: str, agency_id: int | None = None) -> str:
+        return link_base(agency_id) + path   # 2026-11-24 (white label): the agency's domain when connected
 
     # ------------------------------------------------------------------ booking setup
     @app.route("/agency/c/<int:client_id>/booking", methods=["GET", "POST"], endpoint="agency_booking")
@@ -99,7 +99,7 @@ def register_capture_pages(app: Any, *, pages: AgencyPages, capture: Callable[[]
         for p in people:
             p["link"] = c_url(url_for("cap_connect", token=c.person_token(actor, agency_id, client_id, p["id"])))
         return pages.client_page("booking.html", client_id, people=people, kinds=c.types(actor, agency_id, client_id),
-                                 day_names=DAY_NAMES, booking_link=c_url(url_for("cap_booking", slug=client["slug"])),
+                                 day_names=DAY_NAMES, booking_link=c_url(url_for("cap_booking", slug=client["slug"]), agency_id),
                                  google_ready=c.google is not None)
 
     # ------------------------------------------------------------------ appointments
@@ -156,7 +156,7 @@ def register_capture_pages(app: Any, *, pages: AgencyPages, capture: Callable[[]
         client = c.crm.get_client(actor, agency_id, client_id)
         all_forms = forms.list_forms(c, actor, agency_id, client_id)
         for x in all_forms:
-            x["link"] = c_url(url_for("cap_form", slug=client["slug"], form_slug=x["slug"]))
+            x["link"] = c_url(url_for("cap_form", slug=client["slug"], form_slug=x["slug"]), agency_id)
             x["keys"] = {f["key"]: ("required" if f["required"] else "optional") for f in x["fields"]}
         chosen = request.args.get("form", type=int)
         subs = forms.submissions(c, actor, agency_id, client_id, chosen) if chosen else []
@@ -177,7 +177,7 @@ def register_capture_pages(app: Any, *, pages: AgencyPages, capture: Callable[[]
             return redirect(url_for("agency_chat", client_id=client_id))
         client = c.crm.get_client(actor, agency_id, client_id)
         return pages.client_page("chat.html", client_id, settings=chat.settings(c, actor, agency_id, client_id),
-                                 snippet=c_url(url_for("cap_chat_js", slug=client["slug"])))
+                                 snippet=c_url(url_for("cap_chat_js", slug=client["slug"]), agency_id))
 
     # ------------------------------------------------------------------ the one Calendar page
     def calendar_extras(user: Any, tz: str, first: Any, last: Any, client_filter: int | None) -> dict[str, list[dict]]:

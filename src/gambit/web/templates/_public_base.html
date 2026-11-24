@@ -72,7 +72,7 @@
     <div class="wrap-pub pub-fine">{% block footer_fine %}{% endblock %}</div>
   </footer>
   {% endblock %}
-  {% include "_sol_widget.html" %}
+  {% if not brand %}{% include "_sol_widget.html" %}{% endif %}{# 2026-11-24: not on an agency's branded sign in #}
   {% block scripts %}{% endblock %}
 </body>
 </html>

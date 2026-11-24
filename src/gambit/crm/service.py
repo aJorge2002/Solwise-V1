@@ -283,7 +283,7 @@ class CrmService:
             return not self._suspended(conn, agency_id)
 
     def agency_for_public_path(self, path: str) -> int | None:
-        """The agency behind a public page address (/b/, /f/, /w/, /pay/), or None when it names nothing."""
+        """The agency behind a public page address (/b/, /f/, /w/, /pay/, /connect/), or None when it names nothing."""
         parts = [p for p in (path or "").split("?")[0].split("/") if p]
         if len(parts) < 2:
             return None
@@ -299,6 +299,8 @@ class CrmService:
                 row = conn.execute("SELECT agency_id FROM retainers WHERE pay_token = ?", (third,)).fetchone()
             elif first == "pay":
                 row = conn.execute("SELECT agency_id FROM invoices WHERE pay_token = ?", (second,)).fetchone()
+            elif first == "connect":   # 2026-11-24 (white label): a bookable person's calendar connect page
+                row = conn.execute("SELECT agency_id FROM calendar_people WHERE connect_token = ?", (second,)).fetchone()
             else:
                 row = None
         return int(row[0]) if row else None

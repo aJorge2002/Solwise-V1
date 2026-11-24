@@ -1,5 +1,12 @@
 {% extends "_public_base.html" %}
-{% block title %}Sign in &middot; Solwise{% endblock %}
+{% block title %}Sign in &middot; {{ brand.name if brand and brand.name else 'Solwise' }}{% endblock %}
+{# 2026-11-24 (white label): on an agency's connected domain the page wears its brand, not Solwise's #}
+{% block header %}{% if brand %}
+<header class="pub-nav"><div class="pub-bar wrap-pub cp-brand-bar">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="{{ brand.name or 'Logo' }}" height="32">{% endif %}{% if brand.name %} <strong{% if brand.accent %} style="color: {{ brand.accent }}"{% endif %}>{{ brand.name }}</strong>{% endif %}</div></header>
+{% else %}{{ super() }}{% endif %}{% endblock %}
+{% block footer %}{% if brand %}
+<footer class="pub-footer"><div class="wrap-pub pub-fine">{% if brand.support_email %}Help: <a href="mailto:{{ brand.support_email }}">{{ brand.support_email }}</a>{% endif %}{% if brand.show_powered %}{% if brand.support_email %} &middot; {% endif %}Powered by Solwise{% endif %}</div></footer>
+{% else %}{{ super() }}{% endif %}{% endblock %}
 
 {% block content %}
 <section class="auth" aria-labelledby="login-title">
@@ -28,10 +35,10 @@
         <input type="password" id="password" name="password" maxlength="200"
                autocomplete="current-password" required>
       </div>
-      <button class="btn btn-hero btn-wide" type="submit">Sign in</button>
+      <button class="btn btn-hero btn-wide" type="submit"{% if brand and brand.accent %} style="background: {{ brand.accent }}; border-color: {{ brand.accent }}"{% endif %}>Sign in</button>
     </form>
     <p class="auth-alt"><a href="{{ url_for('forgot_password') }}">Forgot your password?</a></p>
-    <p class="auth-alt">No account yet? <a href="{{ url_for('signup') }}">Create one</a></p>
+    {% if not brand %}<p class="auth-alt">No account yet? <a href="{{ url_for('signup') }}">Create one</a></p>{% endif %}
   </div>
 </section>
 {% endblock %}

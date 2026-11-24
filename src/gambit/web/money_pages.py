@@ -12,6 +12,7 @@ from flask import abort, make_response, redirect, render_template, request, url_
 from gambit.crm.errors import Invalid, NotFound
 from gambit.money import billing
 from gambit.web.agency_routes import AgencyPages
+from gambit.web.brand_pages import link_base
 from gambit.web.capture_routes import Limits
 
 ENDPOINTS = ("agency_billing", "agency_invoice", "agency_money")
@@ -44,8 +45,8 @@ def register_money_pages(app: Any, *, pages: AgencyPages, money: Callable[[], di
     def money_nav() -> dict[str, Any]:
         return {"money_on": money() is not None}
 
-    def base() -> str:
-        return app.config.get("PUBLIC_URL_FOR_LINKS") or request.host_url.rstrip("/")
+    def base(agency_id: int | None = None) -> str:
+        return link_base(agency_id)   # 2026-11-24 (white label): the agency's own domain when connected; never an unknown Host
 
     # ------------------------------------------------------------------ members
     @app.route("/agency/c/<int:client_id>/billing", methods=["GET", "POST"], endpoint="agency_billing")
@@ -68,7 +69,7 @@ def register_money_pages(app: Any, *, pages: AgencyPages, money: Callable[[], di
                 raise Invalid("Pick a step on the page.")
             return redirect(url_for("agency_billing", client_id=client_id))
         for r in found["retainers"]:
-            r["link"] = base() + url_for("pay_retainer", token=r["pay_token"])
+            r["link"] = base(agency_id) + url_for("pay_retainer", token=r["pay_token"])
         return pages.client_page("billing.html", client_id, found=found)
 
     @app.route("/agency/c/<int:client_id>/billing/invoices/<int:invoice_id>", methods=["GET", "POST"],
@@ -87,7 +88,7 @@ def register_money_pages(app: Any, *, pages: AgencyPages, money: Callable[[], di
                 added = billing.add_usage_lines(crm, actor, agency_id, client_id, invoice_id, month=f.get("month", ""))
                 pages.notice(f"Added {added} usage lines." if added else "No usage that month.")
             elif op == "send":
-                to = billing.send_invoice(crm, actor, agency_id, client_id, invoice_id, url=lambda path: base() + path)
+                to = billing.send_invoice(crm, actor, agency_id, client_id, invoice_id, url=lambda path: base(agency_id) + path)
                 pages.notice(f"Sent to {to}.")
             elif op == "paid":
                 billing.mark_paid(crm, actor, agency_id, client_id, invoice_id, how=f.get("how", "check"))
@@ -99,7 +100,7 @@ def register_money_pages(app: Any, *, pages: AgencyPages, money: Callable[[], di
                 raise Invalid("Pick a step on the page.")
             return redirect(url_for("agency_invoice", client_id=client_id, invoice_id=invoice_id))
         inv = billing.get_invoice(crm, actor, agency_id, client_id, invoice_id)
-        return pages.client_page("invoice.html", client_id, inv=inv, pay_link=base() + url_for("pay_invoice",
+        return pages.client_page("invoice.html", client_id, inv=inv, pay_link=base(agency_id) + url_for("pay_invoice",
                                                                                                token=inv["pay_token"]))
 
     @app.get("/agency/money", endpoint="agency_money")
@@ -127,7 +128,8 @@ def register_money_pages(app: Any, *, pages: AgencyPages, money: Callable[[], di
             return response, 429
         if request.method == "POST":
             try:
-                return redirect(billing.start_checkout(found["crm"], found["sealer"], found["stripe"], token, base=base()),
+                return redirect(billing.start_checkout(found["crm"], found["sealer"], found["stripe"], token,
+                                                       base=base(inv["agency_id"])),
                                 code=303)
             except NotFound:
                 abort(404)
@@ -149,7 +151,7 @@ def register_money_pages(app: Any, *, pages: AgencyPages, money: Callable[[], di
         if request.method == "POST":
             try:
                 return redirect(billing.start_retainer_checkout(found["crm"], found["sealer"], found["stripe"], token,
-                                                                base=base()), code=303)
+                                                                base=base(ret["agency_id"])), code=303)
             except NotFound:
                 abort(404)
             except Invalid as error:

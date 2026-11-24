@@ -113,7 +113,7 @@ class Capture:
     def __init__(self, crm: CrmService, *, google: Any = None, msg: Any = None, sealer: Any = None,
                  url: Any = None) -> None:
         self.crm, self.google, self.msg, self.sealer = crm, google, msg, sealer
-        self.url = url or (lambda path: "http://localhost" + path)
+        self.url = url or (lambda path, agency_id=None: "http://localhost" + path)   # agency_id: its own domain (white label)
         if _contact_deleted not in CONTACT_DELETE_HOOKS:
             CONTACT_DELETE_HOOKS.append(_contact_deleted)
 
@@ -653,7 +653,7 @@ class Capture:
             return
         when = availability.to_local(_naive(row["start_utc"]), row["timezone"])
         label = f"{when:%a %b} {when.day} at {availability.local_label(_naive(row['start_utc']), row['timezone'])}"
-        link = self.url(f"/b/m/{row['manage_token']}")
+        link = self.url(f"/b/m/{row['manage_token']}", agency_id=row["agency_id"])
         text = {"new": (f"Thanks for booking with {row['business']}. Your {row['title'].lower()} is "
                         + ("requested for" if row["status"] == "requested" else "booked for") + f" {label}. "
                         f"To change or cancel: {link}"),

@@ -51,6 +51,7 @@
     <a href="{{ url_for('agency_templates') }}"{% if ep == 'agency_templates' %} aria-current="page"{% endif %}>Templates</a>
     <a href="{{ url_for('agency_activity') }}"{% if ep == 'agency_activity' %} aria-current="page"{% endif %}>Activity</a>
     {% if is_admin %}<a href="{{ url_for('agency_account_templates') }}"{% if ep == 'agency_account_templates' %} aria-current="page"{% endif %}>Account templates</a>
+    <a href="{{ url_for('agency_brand') }}"{% if ep == 'agency_brand' %} aria-current="page"{% endif %}>Brand</a>
     <a href="{{ url_for('agency_approvals') }}"{% if ep == 'agency_approvals' %} aria-current="page"{% endif %}>Approvals</a>
     <a href="{{ url_for('agency_agents') }}"{% if ep == 'agency_agents' %} aria-current="page"{% endif %}>Agents</a>
     {% if messaging_on %}<a href="{{ url_for('agency_usage') }}"{% if ep == 'agency_usage' %} aria-current="page"{% endif %}>Usage</a>

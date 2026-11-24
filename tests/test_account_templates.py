@@ -96,7 +96,7 @@ def test_new_file_is_v9_with_the_templates_table(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 9
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 10
         cols = {r[1] for r in conn.execute("PRAGMA table_info(account_templates)")}
     assert "account_templates" in names and "account_templates" in TABLES
     assert {"id", "agency_id", "name", "description", "body", "version", "created_by", "created_at", "updated_at"} <= cols
@@ -106,13 +106,15 @@ def test_v8_file_moves_to_v9_and_keeps_its_rows(tmp_path):
     path = tmp_path / "crm.db"
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:   # make it a version 8 file again
+        conn.execute("DROP TABLE agency_domains")   # 2026-11-24: and the v10 tables
+        conn.execute("DROP TABLE agency_brand")
         conn.execute("DROP TABLE account_templates")
         conn.execute("PRAGMA user_version = 8")
         conn.execute("INSERT INTO agencies (name, kind, created_at) VALUES ('A', 'agency', 'now')")
         conn.commit()
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert "account_templates" in names and {"workflow_hooks", "webhook_deliveries"} <= names
         assert conn.execute("SELECT name FROM agencies").fetchone()[0] == "A"

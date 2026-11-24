@@ -26,6 +26,7 @@ from gambit.capture import availability, chat, forms
 from gambit.crm.errors import Invalid, NotFound
 from gambit.integrations import providers
 from gambit.integrations.http import ProviderError
+from gambit.web.brand_pages import link_base
 
 log = logging.getLogger(__name__)
 ENDPOINTS = ("cap_booking", "cap_booking_type", "cap_manage", "cap_form", "cap_chat_js", "cap_chat", "cap_chat_send",
@@ -200,12 +201,16 @@ def register_capture_routes(app: Any, *, capture: Callable[[], Any], secret: Cal
     def cap_chat_js(slug: str) -> Any:
         if chat.widget(cap(), slug) is None:
             abort(404)
-        src = url_for("cap_chat", slug=slug, _external=True)
+        # 2026-11-24 (white label): a trusted address (the agency's domain or the main site), never this request's Host
+        src = link_base(service_agency(slug)) + url_for("cap_chat", slug=slug)
         body = render_template("capture/chat_snippet.js", src=json.dumps(src))
         response = make_response(body)
         response.mimetype = "application/javascript"
         response.headers["Cache-Control"] = "public, max-age=300"
         return response
+
+    def service_agency(slug: str) -> int | None:
+        return cap().crm.agency_for_public_path(f"/w/{slug}")
 
     @app.get("/w/<slug>", endpoint="cap_chat")
     def cap_chat(slug: str) -> Any:
@@ -261,8 +266,7 @@ def register_capture_routes(app: Any, *, capture: Callable[[], Any], secret: Cal
 
     # ------------------------------------------------------------------ a person connects their Google Calendar
     def callback_uri() -> str:
-        base = app.config.get("PUBLIC_URL_FOR_LINKS") or ""
-        return (base + url_for("cap_connect_callback")) if base else url_for("cap_connect_callback", _external=True)
+        return link_base() + url_for("cap_connect_callback")   # 2026-11-24: never an unknown Host
 
     def connect_ready(c: Any) -> bool:
         """Google is set up and its tokens can be kept sealed (the fake needs no key)."""

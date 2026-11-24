@@ -8,8 +8,10 @@ from __future__ import annotations
 import json
 import sqlite3
 from email.message import EmailMessage
+from email.utils import formataddr
 from typing import Any
 
+from gambit.crm import brand
 from gambit.integrations.http import ProviderError
 from gambit.messaging.rules import one_line
 
@@ -41,7 +43,10 @@ def send_notice(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
     if sender is None or not sender["sender_email"] or not payload.get("to"):
         raise ProviderError("denied")   # no agency sending address set: failed, with the reason in the health page
     mail = EmailMessage()
-    mail["From"], mail["To"], mail["Subject"] = sender["sender_email"], payload["to"], one_line(payload["subject"])
+    # 2026-11-24 (white label): the agency's brand name is the sender name the client user sees
+    name = brand.sender_name(conn, row["agency_id"])
+    mail["From"] = formataddr((name, sender["sender_email"])) if name else sender["sender_email"]
+    mail["To"], mail["Subject"] = payload["to"], one_line(payload["subject"])
     mail.set_content(payload["body"])
     provider_id = msg.providers(row["agency_id"]).aws.send_raw(from_=sender["sender_email"], to=payload["to"],
                                                               raw=mail.as_bytes())

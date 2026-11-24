@@ -133,6 +133,7 @@ from gambit.web.account_template_pages import ENDPOINTS as ACCOUNT_TEMPLATE_ENDP
 from gambit.web.results_pages import ENDPOINTS as RESULTS_PAGE_ENDPOINTS, register_results_pages
 from gambit.web.money_pages import ENDPOINTS as MONEY_PAGE_ENDPOINTS, register_money_pages
 from gambit.web.client_app import ENDPOINTS as CLIENT_APP_ENDPOINTS, register_client_app
+from gambit.web.brand_pages import ENDPOINTS as BRAND_PAGE_ENDPOINTS, register_brand_pages
 from gambit.capture.booking import Capture
 from gambit.capture.google import FakeGoogle, GoogleCalendars
 from gambit.messaging.secrets import Sealer
@@ -164,6 +165,7 @@ PRIVATE_ENDPOINTS = frozenset({
     *RESULTS_PAGE_ENDPOINTS,     # 2026-11-23 (project 6): results report (Agency area)
     *MONEY_PAGE_ENDPOINTS,       # 2026-11-23 (project 7): billing, invoices, money (Agency area)
     *CLIENT_APP_ENDPOINTS,       # 2026-11-23 (project 8): the business owner's phone app (/app)
+    *BRAND_PAGE_ENDPOINTS,       # 2026-11-24 (white label): the agency's brand and custom domain (Agency area)
 })
 # 2026-10-20 (owner): with the beta access code on, these need an account that has entered the code (or is older than the gate).
 ACCESS_GATED_ENDPOINTS = PRIVATE_ENDPOINTS
@@ -187,6 +189,7 @@ _RETURN_AFTER_LOGIN = {
     **{endpoint: "/agency" for endpoint in RESULTS_PAGE_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in MONEY_PAGE_ENDPOINTS},
     **{endpoint: "/app" for endpoint in CLIENT_APP_ENDPOINTS},
+    **{endpoint: "/agency/brand" for endpoint in BRAND_PAGE_ENDPOINTS},
 }
 
 
@@ -1131,12 +1134,16 @@ def create_app(
         session["login_notice"] = "Your password was changed. Sign in with the new one."
         return redirect(url_for("login"))
 
+    def _home_after_login() -> str:
+        """2026-11-24 (white label): on an agency's connected domain people sign in to the phone app."""
+        return "/app" if g.get("host_agency") is not None else "/workspace"
+
     @app.get("/login")
     def login() -> Any:
         if not state.auth_on:
             return _auth_disabled_page()
         _ensure_csrf()
-        nxt = auth_security.safe_redirect(request.args.get("next") or session.get("after_signup"), default="/workspace")
+        nxt = auth_security.safe_redirect(request.args.get("next") or session.get("after_signup"), default=_home_after_login())
         return _no_store(make_response(render_template("login.html", page="account", error=None, email="", next=nxt,
                                                        notice=session.pop("login_notice", None))))
 
@@ -1147,7 +1154,7 @@ def create_app(
         _require_same_origin()
         email = (request.form.get("email") or "").strip()[:auth_security.MAX_EMAIL_LEN]
         password = request.form.get("password") or ""
-        nxt = auth_security.safe_redirect(request.form.get("next"), default="/workspace")
+        nxt = auth_security.safe_redirect(request.form.get("next"), default=_home_after_login())
         def again(message: str, status: int = 400) -> Any:
             return _no_store(make_response(render_template("login.html", page="account", error=message, email=email, next=nxt), status))
         if (expired := _expired_form_message()) is not None:
@@ -1566,6 +1573,19 @@ def create_app(
         require_same_origin=_require_same_origin, store=outreach_store, config=outreach_config, deps_for=outreach_deps,
         runner=outreach_runner or outreach_start, calendars=calendars, public_url=lambda: state.public_url,
         secret=outreach_secret, onboarding=outreach_onboarding)
+    def brand_link(agency_id: int | None) -> str:
+        """Links sent from the worker (no request): the agency's connected domain, else GAMBIT_PUBLIC_URL (2026-11-24)."""
+        from gambit.crm import brand as crm_brand
+        if agency_id is not None and state.auth_on:
+            try:
+                host = crm_brand.connected_host(crm_service(), agency_id)
+            except Exception:   # noqa: BLE001 - the link falls back to the main address
+                logging.getLogger(__name__).exception("Connected domain lookup failed")
+                host = None
+            if host:
+                return f"https://{host}"
+        return state.public_url or "http://localhost"
+
     agency_pages = register_agency_routes(
         app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
         require_same_origin=_require_same_origin, service=crm_service, current_user=current_user,
@@ -1586,6 +1606,8 @@ def create_app(
     app.config["MESSAGING_RUNTIME"] = runtime
     register_hook_routes(app, deps=lambda: runtime.hook_deps() if runtime is not None else None)
     register_messaging_routes(app, pages=agency_pages, runtime=lambda: runtime, service=crm_service)
+    # 2026-11-24 (white label part 1): the agency's brand, its logo, connected custom domains and trusted link bases
+    register_brand_pages(app, pages=agency_pages, service=crm_service, auth_on=lambda: state.auth_on)
 
     # 2026-11-23 (project 4): booking on the one calendar, forms and website chat. Needs accounts (the Agency area).
     # A person's Google Calendar uses the calendar connection's OAuth client; demo messaging uses a fake Google.
@@ -1600,7 +1622,7 @@ def create_app(
         cap_key = integrations.key or messaging_config.key
         capture = Capture(crm_service(), google=cap_google, msg=runtime.msg if runtime is not None else None,
                           sealer=Sealer(cap_key) if cap_key else None,
-                          url=lambda path: (state.public_url or "http://localhost") + path)
+                          url=lambda path, agency_id=None: brand_link(agency_id) + path)
     app.config["CAPTURE"] = capture
     app.config["PUBLIC_URL_FOR_LINKS"] = state.public_url or ""
     register_capture_routes(app, capture=lambda: capture, secret=lambda: str(app.secret_key))

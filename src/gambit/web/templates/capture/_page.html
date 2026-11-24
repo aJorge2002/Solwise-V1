@@ -7,10 +7,11 @@
   <title>{% block title %}{{ client.name if client else 'Booking' }}{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='capture.css') }}">
 </head>
-<body class="cp">
+<body class="cp"{% if brand and brand.accent %} style="--cp-primary: {{ brand.accent }}"{% endif %}>
 <main class="cp-main">
+  {% if brand and (brand.name or brand.logo_url) %}<header class="cp-brand">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="{{ brand.name or 'Logo' }}" height="32">{% endif %}{% if brand.name %}<span>{{ brand.name }}</span>{% endif %}</header>{% endif %}
   {% block body %}{% endblock %}
-  <p class="cp-foot">Powered by Solwise · {% set shown = request.path %}{% if shown.startswith('/b/m/') or shown.startswith('/pay/') %}{% set shown = shown.rsplit('/', 1)[0] ~ '/hidden' %}{% endif %}<a href="{{ url_for('report_abuse', page=request.host_url.rstrip('/') ~ shown) }}" target="_top" rel="noopener">Report abuse</a></p>
+  <p class="cp-foot">{% if not brand or brand.show_powered %}Powered by Solwise · {% endif %}{% if brand and brand.support_email %}Help: <a href="mailto:{{ brand.support_email }}">{{ brand.support_email }}</a> · {% endif %}{% set shown = request.path %}{% if shown.startswith('/b/m/') or shown.startswith('/pay/') %}{% set shown = shown.rsplit('/', 1)[0] ~ '/hidden' %}{% endif %}<a href="{{ url_for('report_abuse', page=request.host_url.rstrip('/') ~ shown) }}" target="_top" rel="noopener">Report abuse</a></p>
 </main>
 {% block scripts %}{% endblock %}
 </body>

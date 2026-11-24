@@ -16,6 +16,7 @@ from flask import abort, g, make_response, redirect, render_template, request, s
 
 from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound, Queued
+from gambit.web.brand_pages import pick_membership
 
 ENDPOINTS = ("client_app", "client_app_home", "client_app_conversation", "client_app_jobs")
 OPEN_ENDPOINTS = ("client_app_manifest",)
@@ -29,8 +30,9 @@ def register_client_app(app: Any, *, auth_on: Callable[[], bool], memberships: C
         rows = memberships(g.user)
         if not rows:
             abort(404)
-        chosen = session.get("agency_id")
-        row = next((r for r in rows if r["agency_id"] == chosen), rows[0])
+        row = pick_membership(rows)   # 2026-11-24 (white label): on a connected domain, only that agency
+        if row is None:
+            abort(404)
         return Actor.user(g.user.id), row["agency_id"]
 
     def page(template: str, **values: Any) -> Any:
@@ -122,8 +124,10 @@ def register_client_app(app: Any, *, auth_on: Callable[[], bool], memberships: C
     # ------------------------------------------------------------------ installing
     @app.get("/app/manifest.webmanifest", endpoint="client_app_manifest")
     def client_app_manifest() -> Any:
-        body = {"name": "Solwise", "short_name": "Solwise", "start_url": "/app", "scope": "/app", "display": "standalone",
-                "background_color": "#ffffff", "theme_color": "#1d4ed8",
+        shown = app.config["CURRENT_BRAND"]() if "CURRENT_BRAND" in app.config else None
+        name = (shown or {}).get("name") or "Solwise"   # 2026-11-24 (white label): the agency's name on its domain
+        body = {"name": name, "short_name": name[:30], "start_url": "/app", "scope": "/app", "display": "standalone",
+                "background_color": "#ffffff", "theme_color": (shown or {}).get("accent") or "#1d4ed8",
                 "icons": [{"src": url_for("static", filename="app-icon.svg"), "sizes": "any", "type": "image/svg+xml",
                            "purpose": "any maskable"}]}
         response = make_response(json.dumps(body))
