@@ -3,7 +3,7 @@
 Local Flask app for evidence-based business opportunity discovery. Run: `python run.py`. Test: `python -m pytest -q`.
 
 ## Handoff
-**Latest work: simpler results journey (released `ea4100f`, 2026-10-25); its state is the top RELEASED line of `docs/brain/03 Status.md`. Calendar OAuth settings are still not added (see the `ce44efe` line). The dashboard tab is finished; its ledger is `.agents/tasks/dashboard-tab/progress.md`.**
+**Latest work: go-live (2026-11-23); next session starts from `docs/handoff/2026-11-24-switch-on-email.md`. Earlier: simpler results journey (`ea4100f`). Calendar OAuth settings are still not added (see the `ce44efe` line). The dashboard tab is finished; its ledger is `.agents/tasks/dashboard-tab/progress.md`.**
 This is **Solwise V4**, a copy of Solwise V3 made 2026-11-17 (V3 was copied from V2 on 2026-10-19) (the code and notes still say Gambit). Read `HANDOFF.md` for the working rules and history; the current state is the CURRENT line at the top of `docs/brain/03 Status.md`.
 
 ## Project brain

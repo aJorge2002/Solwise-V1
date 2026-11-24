@@ -158,6 +158,8 @@ Anything saved on the PC after its final backup would be lost, so the PC app sto
   (backups are readable only by the app's user: first `sudo cp` the file to `/tmp` and `sudo chown ubuntu` it, and delete that copy afterwards).
 - **Restore a backup:** `sudo docker compose stop app`, move `/srv/solwise/data/Gambit` aside, copy the archive into
   `/srv/solwise/data/incoming/`, run the `restore` line from part 6, `sudo docker compose up -d`.
+- **Error emails:** `GAMBIT_ERROR_ALERTS_AGENCY=1` in `.env` emails agency 1's owners when a page errors (at most once an
+  hour; page name and error kind only). It sends once messaging is live; before that it only writes a log line.
 - **Watch it (optional):** a free uptime checker (for example UptimeRobot) on `https://solwise.org/healthz` emails you if it stops answering.
 - **Bigger plan:** Lightsail -> the instance -> **Snapshots** -> create one -> **Create new instance** from it on the 2 GB plan.
 

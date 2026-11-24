@@ -28,7 +28,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, abort, g, make_response, redirect, render_template, request, session, url_for
+from flask import Flask, abort, g, got_request_exception, make_response, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -125,6 +125,7 @@ from gambit.web.outreach_routes import ENDPOINTS as OUTREACH_ENDPOINTS, register
 from gambit.web.agency_routes import ENDPOINTS as AGENCY_ENDPOINTS, register_agency_routes
 from gambit.web.hooks_routes import register_hook_routes
 from gambit.web.messaging_routes import ENDPOINTS as MESSAGING_PAGE_ENDPOINTS, register_messaging_routes
+from gambit.web.error_alerts import ErrorAlerts
 from gambit.web.capture_pages import ENDPOINTS as CAPTURE_PAGE_ENDPOINTS, register_capture_pages
 from gambit.web.capture_routes import register_capture_routes
 from gambit.web.automation_pages import ENDPOINTS as AUTOMATION_PAGE_ENDPOINTS, register_automation_pages
@@ -1611,6 +1612,24 @@ def create_app(
     register_money_pages(app, pages=agency_pages, money=lambda: money)
     register_client_app(app, auth_on=lambda: state.auth_on, memberships=agency_pages.memberships, service=crm_service,
                         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin)
+
+    # 2026-11-23: error pages email the owners of GAMBIT_ERROR_ALERTS_AGENCY (at most once an hour) through that agency's
+    # sending address in live messaging; otherwise the alert is only logged. Off when the setting is unset.
+    alert_agency = str(deploy_env.get("GAMBIT_ERROR_ALERTS_AGENCY", "") or "").strip()
+    error_alerts = None
+    if alert_agency.isdigit():
+        def _send_error_alert(reasons: list[str]) -> None:
+            if runtime is not None and runtime.config.live:
+                runtime.notify_agency(int(alert_agency), reasons)
+            else:
+                logging.getLogger(__name__).warning("Error page alert (not emailed, messaging is not live): %s",
+                                                    " ".join(reasons))
+        error_alerts = ErrorAlerts(send=_send_error_alert)
+
+        def _on_error(_sender: Any, exception: BaseException, **_extra: Any) -> None:
+            error_alerts.record(request.endpoint or "unknown page", type(exception).__name__)
+        got_request_exception.connect(_on_error, app, weak=False)
+    app.config["ERROR_ALERTS"] = error_alerts
 
     @app.errorhandler(413)
     def too_large(_error: Exception) -> tuple[str, int]:
