@@ -1,5 +1,7 @@
 # Decisions (date: decision, why)
 
+- 2026-11-23: **Agency Stripe went live without a real-money payment test; the $1 live check is deferred (owner).** Why: test mode proved the whole path (checkout, webhook, invoice marked Paid); the live webhook secret and event destination are the only untested parts, so check them first if the first real invoice does not turn Paid.
+
 - 2026-10 (approx): **SEC EDGAR integration discontinued.** `sec_client.py` and `store.py` deleted. `finance` keeps the XBRL company-facts *shape* for demo companies and test fixtures; live companies show an honest "no data source" state. Why: no maintained live source; refuse to fabricate data.
 - **Auth via Supabase GoTrue with opaque server sessions**, stdlib `urllib`, injected opener for tests, disabled by default. Why: Gambit never handles passwords; no new dependency; no token in the browser.
 - **Groq `openai/gpt-oss-20b` with `browser_search`** for website discovery and analysis, cached per input. Why: bounded cost, one request each, no retry.

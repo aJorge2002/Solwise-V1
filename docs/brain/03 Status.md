@@ -1,5 +1,9 @@
 # Status (update on "wrap up")
 
+> **SESSION (2026-11-23, late): Stripe live keys confirmed in; `c5dab55` (set-agency-stripe.sh + this note) committed and pushed to the backup remote.** Nothing deployed (script already on the server).
+> Half done: live Stripe never proven with a real payment. The $1 check (owner makes client "Live Stripe check", $1 invoice on its Billing page, pays by real card, invoice should turn Paid, then refund in Stripe) was put off by the owner.
+> Next: the $1 live check when the owner is ready; Twilio upgrade and texting registration; Retell; first real client's free week (`docs/free-week-runbook.md`). Renew the Claude key before 2026-12-23.
+
 > **AGENCY STRIPE LIVE (2026-11-23 ~23:46 Pacific).** Client invoices and retainers pay through Solwise's Stripe (restricted key, webhook /hooks/stripe/1); proven in test mode with a $1 invoice marked Paid automatically. Live keys and live webhook secret now in (owner, 2026-11-23); not yet proven with a real payment. `deploy/set-agency-stripe.sh` replaces the values.
 > **RELEASED (2026-11-23, ~23:05 Pacific): `210e227` on solwise.org and the backup remote (address fix, key swap script).** Backup `solwise-backup-20261124T070036Z.tar.gz` first; healthy; key pages 200; 29 database files ok; no log errors; Outreach still on Claude Sonnet 5.5, $3 cap.
 > **Outreach on Claude LIVE TEST (2026-11-23 ~22:50 Pacific).** 1 complete lead (phone, address, 3-sentence sourced background, good draft) for 6.9 cents. AI limits raised (owner). Claude key is a Default-workspace key that **expires 2026-12-23: renew it** with `deploy/replace-claude-key.sh`. Bug found live, fixed test-first and deployed (`210e227`): phone digits joined the street number. Lesson: Claude search returns few candidates when the map has none; many restaurant sites refuse robots.
