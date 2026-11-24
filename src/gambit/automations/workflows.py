@@ -47,6 +47,15 @@ TEMPLATES: dict[str, dict[str, Any]] = {
          "Reply STOP to opt out."},
         {"type": "before_appointment", "hours": 2},
         {"type": "text", "body": "See you soon! {business} at {appointment_time}. Reply STOP to opt out."}]},
+    # 2026-11-23 (owner: email-only free week while Twilio waits): the same reminders for clients without texting
+    "email_reminders": {"name": "Appointment reminders by email", "trigger": "booked", "steps": [
+        {"type": "before_appointment", "hours": 24},
+        {"type": "email", "subject": "Reminder: {appointment_type} with {business}",
+         "body": "Hi {first_name}, this is a reminder of your {appointment_type} with {business} on {appointment_time}. "
+         "Need a different time? Just reply to this email."},
+        {"type": "before_appointment", "hours": 2},
+        {"type": "email", "subject": "See you soon, {first_name}",
+         "body": "Hi {first_name}, see you soon! Your {appointment_type} with {business} is at {appointment_time}."}]},
     "review_after_job": {"name": "Review request after every job", "trigger": "completed", "steps": [
         {"type": "wait", "amount": 2, "unit": "hours"}, {"type": "review"}]},
     "we_missed_you": {"name": "We missed you", "trigger": "no_show", "steps": [

@@ -146,6 +146,41 @@ def test_reminders_before_the_appointment_and_cancelled_ones_stop(w):
     assert w.rows("SELECT status FROM workflow_runs")[0]["status"] == "stopped"
 
 
+def test_email_reminders_before_the_appointment_without_texting(tmp_path):
+    """2026-11-23 (owner: email-only free week while Twilio waits): the same reminders by email, for clients with no
+    texting yet. 24 hours and 2 hours before; a cancelled appointment stops them."""
+    world = World(tmp_path, now="2026-11-27T18:00:00+00:00")
+    world.ready_email()   # email only: no texting account at all
+    world.cap = Capture(world.crm, msg=world.msg)
+    world.slug = world.crm.get_client(world.owner, world.a, world.client)["slug"]
+    pat = world.cap.add_person(world.owner, world.a, world.client, name="Pat", hours=HOURS)
+    world.cap.add_type(world.owner, world.a, world.client, name="Free estimate", minutes=60, people=[pat])
+    workflows.from_template(world.crm, world.owner, world.a, world.client, "email_reminders")
+    start = world.cap.free_times(world.slug, "free-estimate", start=date(2026, 12, 2), days=1)["2026-12-02"][0]["start"]
+    booked = world.cap.book(world.slug, "free-estimate", start, name="Ann Lee", phone="", email="ann@x.example")
+    run(world)
+    before = len(sent(world))   # the booking confirmation only
+    world.clock.now = "2026-12-01T17:00:00+00:00"   # 24 hours before 9:00 Dec 2 in Los Angeles
+    run(world)
+    got = sent(world)
+    assert len(got) == before + 1 and got[-1]["channel"] == "email"
+    assert "free estimate" in got[-1]["body"].lower() and "Valley Plumbing" in got[-1]["body"]
+    assert got[-1]["subject"].startswith("Reminder:")
+    world.clock.now = "2026-12-02T15:00:00+00:00"   # 2 hours before
+    run(world)
+    assert len(sent(world)) == before + 2 and sent(world)[-1]["channel"] == "email"
+    assert "STOP" not in sent(world)[-1]["body"]   # no texting words in an email
+    # a second booking, cancelled, gets no reminder
+    start2 = world.cap.free_times(world.slug, "free-estimate", start=date(2026, 12, 4), days=1)["2026-12-04"][0]["start"]
+    other = world.cap.book(world.slug, "free-estimate", start2, name="Bo Diaz", phone="", email="bo@x.example")
+    world.cap.cancel_by_token(other["token"])
+    world.clock.now = "2026-12-03T17:00:00+00:00"
+    run(world)
+    subjects = [r["subject"] or "" for r in sent(world)]
+    assert sum(s.startswith("Reminder:") for s in subjects) == 1   # only Ann's, never the cancelled booking's
+    assert booked
+
+
 def test_review_request_after_a_finished_job(w):
     workflows.set_review(w.crm, w.owner, w.a, w.client, link="https://g.page/r/valley/review", message="")
     workflows.from_template(w.crm, w.owner, w.a, w.client, "review_after_job")
