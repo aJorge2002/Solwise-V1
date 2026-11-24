@@ -41,7 +41,11 @@
   {% if shown.added.values()|select|list %}
   <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="apply"><input type="hidden" name="ref" value="{{ chosen.ref }}">
     <button class="btn btn-small" type="submit">Apply {{ chosen.name }}</button></form>
+  {% if shown.added.booking_types %}{% if shown.booking_person %}
+  <p class="ag-muted">Booking types will book with {{ shown.booking_person }} and go live at once.</p>
+  {% else %}
   <p class="ag-muted">Booking types stay off until this client has a person who can be booked.</p>
+  {% endif %}{% endif %}
   {% else %}
   <p class="ag-muted">This client already has everything in it.</p>
   {% endif %}

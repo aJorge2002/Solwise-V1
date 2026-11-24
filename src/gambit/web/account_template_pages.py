@@ -77,11 +77,11 @@ def register_account_template_pages(app: Any, *, pages: AgencyPages, service: An
                 at.save_upload(crm, actor, agency_id, name=name, description=description, body=body)
                 pages.notice(f"Saved {name}. Open a client to apply it.")
             elif op == "rename":
-                at.rename_saved(crm, actor, agency_id, f.get("template_id", 0, type=int), name=f.get("name", ""),
+                at.rename_saved(crm, actor, agency_id, template_id(f.get("template_id", "")), name=f.get("name", ""),
                                 description=f.get("description", ""))
                 pages.notice("Saved.")
             elif op == "delete":
-                at.delete_saved(crm, actor, agency_id, f.get("template_id", 0, type=int))
+                at.delete_saved(crm, actor, agency_id, template_id(f.get("template_id", "")))
                 pages.notice("Template deleted. Clients set up from it keep what they have.")
             else:
                 raise Invalid("Pick a step on the page.")
@@ -112,7 +112,7 @@ def register_account_template_pages(app: Any, *, pages: AgencyPages, service: An
                 return redirect(url_for("agency_client_account_template", client_id=client_id, done=report["batch"]))
             elif op == "turn_on":
                 count = at.turn_on_added(crm, actor, agency_id, client_id, f.get("batch", ""))
-                pages.notice(f"Turned on {count} automations.")
+                pages.notice(f"Turned on {count} automation{'' if count == 1 else 's'}.")
                 return redirect(url_for("agency_client_account_template", client_id=client_id, done=f.get("batch", "")))
             else:
                 raise Invalid("Pick a step on the page.")
@@ -126,6 +126,14 @@ def register_account_template_pages(app: Any, *, pages: AgencyPages, service: An
         return pages.client_page("account_template.html", client_id, choices=at.choices(crm, actor, agency_id),
                                  chosen=chosen, shown=shown, sections=at.SECTIONS, batch=batch,
                                  added=at.added_in(crm, actor, agency_id, client_id, batch) if batch else [])
+
+
+def template_id(raw: str) -> int:
+    """A saved template's id from a form: plain digits that fit SQLite's integer, else not found (404)."""
+    raw = (raw or "").strip()
+    if not (raw.isascii() and raw.isdigit()) or len(raw) >= 19:
+        raise NotFound()
+    return int(raw)
 
 
 def applied_note(name: str, report: dict[str, Any]) -> str:

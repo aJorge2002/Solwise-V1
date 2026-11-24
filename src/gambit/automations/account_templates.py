@@ -23,7 +23,7 @@ from gambit.capture import forms as capture_forms
 from gambit.capture.booking import Capture
 from gambit.crm.access import Actor
 from gambit.crm.errors import Invalid, NotFound
-from gambit.crm.service import FIELD_TYPES, CrmService, Principal
+from gambit.crm.service import FIELD_TYPES, CrmService, Principal, field_key
 from gambit.crm.store import slugify
 
 FORMAT = "solwise.account_template"
@@ -45,7 +45,7 @@ EMAIL_BODY = 20000
 CHAT_LABEL, REVIEW_LABEL = "Website chat", "Review message"
 NOT_A_TEMPLATE = "That file is not a Solwise account template."
 _BAD_NAME = re.compile(r"[<>\x00-\x1f\x7f]")
-_FIELD_KEY = re.compile(r"[a-z0-9_]{1,100}")
+_FIELD_KEY = re.compile(r"[a-z0-9](?:[a-z0-9_]{0,98}[a-z0-9])?")   # only keys the store saves unchanged (field_key)
 _BATCH = re.compile(r"[0-9a-f]{32}")
 
 
@@ -112,6 +112,8 @@ def _steps(raw_steps: Any, tags: dict[str, str], stages: dict[str, dict[str, str
     out = []
     for raw in _list(raw_steps, "An automation's steps", workflows.MAX_STEPS, low=1):
         kind = raw.get("type") if isinstance(raw, dict) else None
+        if not isinstance(kind, str):
+            raise Invalid("One of the steps is not one Solwise knows.")
         if kind == "send_to_app":
             raise Invalid("Send to another app steps are not kept in templates: the address belongs to one business.")
         if kind not in workflows.STEPS:
@@ -148,7 +150,15 @@ def _stage_ref(raw: Any, stages: dict[str, dict[str, str]]) -> dict[str, str]:
 
 
 def validate(body: Any) -> dict[str, Any]:
-    """The template, cleaned, or Invalid. Used for uploads, for saved bodies and for the built in packs."""
+    """The template, cleaned, or Invalid. Used for uploads, for saved bodies and for the built in packs. Anything odd
+    that slips past the checks (a wrong type deep inside) is the same plain refusal, never a crash."""
+    try:
+        return _validate(body)
+    except (TypeError, ValueError, KeyError, AttributeError):
+        raise Invalid(NOT_A_TEMPLATE) from None
+
+
+def _validate(body: Any) -> dict[str, Any]:
     if not isinstance(body, dict):
         raise Invalid(NOT_A_TEMPLATE)
     try:
@@ -173,9 +183,9 @@ def validate(body: Any) -> dict[str, Any]:
     for f in _list(body.get("fields"), "Custom fields", LIMITS["fields"]):
         _shape(f, ("key", "label", "type", "choices"), "A custom field")
         key = f.get("key")
-        if not isinstance(key, str) or not _FIELD_KEY.fullmatch(key):
-            raise Invalid("A custom field's key is lowercase letters, digits and _ only.")
-        if f.get("type") not in FIELD_TYPES:
+        if not isinstance(key, str) or not _FIELD_KEY.fullmatch(key) or field_key(key) != key:
+            raise Invalid("A custom field's key is lowercase letters, digits and _ only, with no _ at either end.")
+        if not isinstance(f.get("type"), str) or f.get("type") not in FIELD_TYPES:
             raise Invalid("A custom field's type is not one Solwise knows.")
         choices = [_name(c, "A choice", 100) for c in _list(f.get("choices"), "Choices", LIMITS["choices"])]
         if f["type"] == "choice" and not choices:
@@ -193,7 +203,7 @@ def validate(body: Any) -> dict[str, Any]:
         for s in _list(p.get("stages"), "A pipeline's stages", LIMITS["stages"], low=1):
             _shape(s, ("name", "kind"), "A stage")
             kind = "open" if s.get("kind") is None else s.get("kind")
-            if kind not in ("open", "won", "lost"):
+            if not isinstance(kind, str) or kind not in ("open", "won", "lost"):
                 raise Invalid("A stage is open, won or lost.")
             rows.append({"name": _name(s.get("name"), "A stage", 60), "kind": kind})
         _unique([s["name"] for s in rows], "stages in one pipeline")
@@ -208,9 +218,11 @@ def validate(body: Any) -> dict[str, Any]:
         for field in _list(f.get("fields"), "A form's fields", capture_forms.MAX_FIELDS, low=1):
             _shape(field, ("key", "label", "required"), "A form field")
             key = field.get("key")
+            if not isinstance(key, str):
+                raise Invalid("A form asks for a field the template does not have.")
             if key in capture_forms.STANDARD:
                 default = capture_forms.STANDARD[key]
-            elif isinstance(key, str) and key.startswith("field:") and key[6:] in labels:
+            elif key.startswith("field:") and key[6:] in labels:
                 default = labels[key[6:]]
             else:
                 raise Invalid("A form asks for a field the template does not have.")
@@ -248,11 +260,11 @@ def validate(body: Any) -> dict[str, Any]:
     for a in _list(body.get("automations"), "Automations", LIMITS["automations"]):
         _shape(a, ("name", "trigger", "form", "stage", "steps"), "An automation")
         trigger = a.get("trigger")
-        if trigger not in workflows.TRIGGERS:
+        if not isinstance(trigger, str) or trigger not in workflows.TRIGGERS:
             raise Invalid("An automation starts in a way Solwise does not know.")
         form = stage = None
         if trigger == "form" and a.get("form") is not None:
-            form = form_names.get(str(a["form"]).strip().lower())
+            form = form_names.get(a["form"].strip().lower()) if isinstance(a["form"], str) else None
             if form is None:
                 raise Invalid("An automation starts on a form the template does not have.")
         elif trigger == "stage":
@@ -281,8 +293,9 @@ def read_file(data: bytes) -> tuple[str, str, dict[str, Any]]:
 
 
 def to_file(name: str, description: str, body: dict[str, Any]) -> bytes:
+    """Compact, so any body that passes ``validate`` (measured with spaces) downloads within ``MAX_FILE`` and uploads again."""
     return json.dumps({"format": FORMAT, "version": VERSION, "name": name, "description": description, "body": body},
-                      indent=1).encode("utf-8")
+                      separators=(",", ":")).encode("utf-8")
 
 
 # ------------------------------------------------------------------ reading a client's setup
@@ -349,7 +362,46 @@ def _capture(conn: sqlite3.Connection, client_id: int) -> tuple[dict[str, Any], 
            "chat": {"on": bool(chat["chat_on"]), "greeting": chat["chat_greeting"]} if chat else None,
            "review": {"message": review["message"]} if review and review["message"] else None,
            "automations": flows}
-    return validate(raw), notes
+    return _keep_valid(raw, notes), notes
+
+
+_ITEM = {"tags": ("The tag", "name"), "fields": ("The custom field", "label"), "pipelines": ("The pipeline", "name"),
+         "forms": ("The form", "name"), "booking_types": ("The booking type", "name"),
+         "automations": ("The automation", "name")}
+
+
+def _keep_valid(raw: dict[str, Any], notes: list[str]) -> dict[str, Any]:
+    """The captured setup, cleaned. Live data was made by older builders and by hand, so when the whole fails the
+    strict check, it is checked item by item in ``validate``'s order: an item that would fail is left out with a note
+    naming it (a form simply stops asking for a field left out), and the save goes ahead with the rest."""
+    try:
+        return validate(raw)
+    except Invalid:
+        pass
+    kept: dict[str, Any] = {"format": FORMAT, "version": VERSION}
+    for key, label in SECTIONS:
+        if key not in _ITEM:   # the chat and the review message: one each
+            kept[key] = raw.get(key)
+            try:
+                validate(kept)
+            except Invalid as e:
+                kept[key] = None
+                notes.append(f"The {label.lower()} is left out: {e}")
+            continue
+        kept[key] = []
+        what, name_key = _ITEM[key]
+        for item in raw.get(key) or []:
+            if key == "forms":
+                keys = {f["key"] for f in kept["fields"]}
+                item = dict(item, fields=[x for x in item["fields"]
+                                          if not str(x.get("key", "")).startswith("field:") or x["key"][6:] in keys])
+            kept[key].append(item)
+            try:
+                validate(kept)
+            except Invalid as e:
+                kept[key].pop()
+                notes.append(f"{what} {str(item.get(name_key) or item.get('key') or '')[:80]} is left out: {e}")
+    return validate(kept)
 
 
 def _capture_flow(wf: sqlite3.Row, tags: dict[int, str], stages: dict[int, dict[str, str]],
@@ -406,11 +458,18 @@ def _empty() -> dict[str, list[str]]:
     return {key: [] for key, _label in SECTIONS}
 
 
+def _first_person(conn: sqlite3.Connection, client_id: int) -> sqlite3.Row | None:
+    """The calendar person new booking types get: the client's first active one."""
+    return conn.execute("SELECT id, name FROM calendar_people WHERE client_id = ? AND active = 1 ORDER BY id LIMIT 1",
+                        (client_id,)).fetchone()
+
+
 def _plan(conn: sqlite3.Connection, client_id: int, body: dict[str, Any]) -> dict[str, Any]:
-    """What applying ``body`` adds and skips (same names), without writing."""
+    """What applying ``body`` adds and skips (same names), without writing. ``booking_person`` is who new booking
+    types will book with (they go live at once), or None (they come in off)."""
     added, skipped, notes = _empty(), _empty(), []
     have_tags = {r[0].lower() for r in conn.execute("SELECT name FROM tags WHERE client_id = ?", (client_id,))}
-    have_fields = {r[0] for r in conn.execute("SELECT key FROM custom_fields WHERE client_id = ?", (client_id,))}
+    have_fields = {field_key(r[0]) for r in conn.execute("SELECT key FROM custom_fields WHERE client_id = ?", (client_id,))}
     have_pipes: dict[str, set[str]] = {}
     for r in conn.execute("SELECT p.name AS pipe, s.name AS stage FROM pipelines p LEFT JOIN pipeline_stages s ON "
                           "s.pipeline_id = p.id WHERE p.client_id = ? ORDER BY p.id", (client_id,)):
@@ -420,7 +479,7 @@ def _plan(conn: sqlite3.Connection, client_id: int, body: dict[str, Any]) -> dic
     for t in body["tags"]:
         (skipped if t["name"].lower() in have_tags else added)["tags"].append(t["name"])
     for f in body["fields"]:
-        (skipped if f["key"] in have_fields else added)["fields"].append(f["label"])
+        (skipped if field_key(f["key"]) in have_fields else added)["fields"].append(f["label"])
     for p in body["pipelines"]:
         (skipped if p["name"].lower() in have_pipes else added)["pipelines"].append(p["name"])
     for f in body["forms"]:
@@ -446,7 +505,8 @@ def _plan(conn: sqlite3.Connection, client_id: int, body: dict[str, Any]) -> dic
                          f"{missing['stage']} stage.")
             continue
         added["automations"].append(a["name"])
-    return {"added": added, "skipped": skipped, "notes": notes}
+    person = _first_person(conn, client_id)
+    return {"added": added, "skipped": skipped, "notes": notes, "booking_person": person["name"] if person else None}
 
 
 def preview(crm: CrmService, actor: Actor, agency_id: int, client_id: int, body: dict[str, Any]) -> dict[str, Any]:
@@ -482,10 +542,11 @@ def _apply(crm: CrmService, conn: sqlite3.Connection, batch: str, actor: Actor, 
             crm._insert_tag(conn, batch, actor, agency_id, client_id, t["name"], t["color"])
     tag_ids = {r["name"].lower(): r["id"] for r in conn.execute("SELECT id, name FROM tags WHERE client_id = ?", (client_id,))}
     for f in body["fields"]:
-        if f["label"] in added["fields"] and f["key"] not in {r[0] for r in conn.execute(
+        if f["label"] in added["fields"] and field_key(f["key"]) not in {r[0] for r in conn.execute(
                 "SELECT key FROM custom_fields WHERE client_id = ?", (client_id,))}:
             crm._insert_field(conn, batch, actor, agency_id, client_id, f["key"], f["label"], f["type"], f["choices"])
-    field_ids = {r["key"]: r["id"] for r in conn.execute("SELECT id, key FROM custom_fields WHERE client_id = ?", (client_id,))}
+    field_ids = {field_key(r["key"]): r["id"] for r in conn.execute("SELECT id, key FROM custom_fields WHERE client_id = ?",
+                                                                    (client_id,))}
     for p in body["pipelines"]:
         if p["name"] in added["pipelines"]:
             pid = int(conn.execute("INSERT INTO pipelines (agency_id, client_id, name, created_at) VALUES (?, ?, ?, ?)",
@@ -501,7 +562,7 @@ def _apply(crm: CrmService, conn: sqlite3.Connection, batch: str, actor: Actor, 
     for f in body["forms"]:
         if f["name"] not in added["forms"]:
             continue
-        fields = [dict(x, key=f"field:{field_ids[x['key'][6:]]}") if x["key"].startswith("field:") else dict(x)
+        fields = [dict(x, key=f"field:{field_ids[field_key(x['key'][6:])]}") if x["key"].startswith("field:") else dict(x)
                   for x in f["fields"]]
         clean = capture_forms._clean_fields(conn, client_id, fields)
         form = int(conn.execute("INSERT INTO forms (agency_id, client_id, slug, name, fields, sms_text, thank_you, created_at) "
@@ -511,8 +572,7 @@ def _apply(crm: CrmService, conn: sqlite3.Connection, batch: str, actor: Actor, 
         _log(crm, conn, agency_id, client_id, batch, actor, "form", form, f"Form {f['name']}")
     form_ids = {r["name"].lower(): r["id"] for r in conn.execute("SELECT id, name FROM forms WHERE client_id = ? ORDER BY id "
                                                                  "DESC", (client_id,))}
-    person = conn.execute("SELECT id FROM calendar_people WHERE client_id = ? AND active = 1 ORDER BY id LIMIT 1",
-                          (client_id,)).fetchone()
+    person = _first_person(conn, client_id)
     for b in body["booking_types"]:
         if b["name"] not in added["booking_types"]:
             continue
@@ -709,7 +769,7 @@ def get_saved(crm: CrmService, actor: Actor, agency_id: int, template_id: int) -
 def body_for(crm: CrmService, actor: Actor, agency_id: int, ref: str) -> tuple[str, dict[str, Any]]:
     """(name, body) for ``pack:<key>`` or ``saved:<id>``; anything else is not found."""
     kind, _, key = (ref or "").partition(":")
-    if kind == "saved" and key.isdigit() and len(key) < 19:
+    if kind == "saved" and key.isascii() and key.isdigit() and len(key) < 19:
         got = get_saved(crm, actor, agency_id, int(key))
         return got["name"], got["body"]
     if kind == "pack" and key in PACKS:

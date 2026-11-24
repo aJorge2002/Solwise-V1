@@ -178,3 +178,38 @@ def test_posts_need_csrf(env, world):
         assert client.post(url, data={"op": "apply", "ref": "pack:any_business"}).status_code == 403, url
     assert client.post("/agency/clients/new", data={"name": "X", "account_template": "pack:any_business"}).status_code == 403
     assert rows(env, "SELECT COUNT(*) AS n FROM workflows")[0]["n"] == 0
+
+
+# ---------------------------------------------------------------- review fixes (2026-11-24)
+def test_preview_says_booking_types_go_live_with_the_clients_person(env, world):
+    from gambit.capture.booking import Capture
+    client, agency, actor, c = world
+    page = visible(text(client.get(f"/agency/c/{c}/account-template?ref=pack:home_services")))
+    assert "Booking types stay off until this client has a person who can be booked." in page
+    assert "will book with" not in page
+    Capture(env.svc).add_person(actor, agency, c, name="Kim Booker")
+    page = visible(text(client.get(f"/agency/c/{c}/account-template?ref=pack:home_services")))
+    assert "stay off" not in page
+    assert "Booking types will book with Kim Booker and go live at once." in page
+    no_dashes(text(client.get(f"/agency/c/{c}/account-template?ref=pack:home_services")))
+
+
+def test_a_huge_template_id_is_404_not_a_crash(env, world):
+    client, _agency, _actor, _c = world
+    for op in ("rename", "delete"):
+        for tid in ("9" * 19, "9" * 40, "²"):
+            got = post(env, client, "/agency/account-templates", op=op, template_id=tid, name="X", description="")
+            assert got.status_code == 404, (op, tid)
+    assert post(env, client, "/agency/account-templates", op="download", ref="saved:²").status_code == 404
+
+
+def test_turning_on_one_automation_says_one_automation(env, world):
+    client, agency, actor, c = world
+    body = at.validate({"format": at.FORMAT, "version": 1,
+                        "automations": [{"name": "Ask", "trigger": "completed", "steps": [{"type": "review"}]}]})
+    tid = at.save_upload(env.svc, actor, agency, name="One flow", description="", body=body)
+    got = post(env, client, f"/agency/c/{c}/account-template", op="apply", ref=f"saved:{tid}")
+    batch = got.headers["Location"].split("done=", 1)[1]
+    on = post(env, client, f"/agency/c/{c}/account-template", op="turn_on", batch=batch)
+    page = visible(text(client.get(on.headers["Location"])))
+    assert "Turned on 1 automation." in page and "1 automations" not in page

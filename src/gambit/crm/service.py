@@ -77,6 +77,11 @@ def _email(value: str) -> str:
     return (value or "").strip().lower()
 
 
+def field_key(key: str) -> str:
+    """A custom field's key as the store saves it: lowercase letters, digits and _, never _ at either end."""
+    return re.sub(r"[^a-z0-9_]+", "_", (key or "").strip().lower()).strip("_")
+
+
 def _when(text: str) -> datetime:
     moment = datetime.fromisoformat(text)
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
@@ -1071,7 +1076,7 @@ class CrmService:
 
     def _insert_field(self, conn: sqlite3.Connection, batch: str, actor: Actor | str, agency_id: int, client_id: int,
                       key: str, label: str, type: str, choices: list[str]) -> int:
-        key = re.sub(r"[^a-z0-9_]+", "_", (key or label or "").strip().lower()).strip("_")
+        key = field_key(key or label)
         label = (label or "").strip()
         clean_choices = [c.strip() for c in choices if c and c.strip()]
         if not key or not label or type not in FIELD_TYPES or (type == "choice" and not clean_choices):

@@ -437,3 +437,116 @@ def test_staff_and_agents_cannot(w):
             with pytest.raises((Forbidden, NotFound)):
                 call()
     assert count(w, "tags", w.client) == 0
+
+
+# ---------------------------------------------------------------- review fixes (2026-11-24)
+def test_field_keys_that_the_store_would_change_are_refused():
+    for key in ("a_", "_a", "_", "a" * 101, "A", "a-b"):
+        body = {"format": at.FORMAT, "version": 1, "fields": [{"key": key, "label": "A", "type": "text"}]}
+        with pytest.raises(Invalid):
+            at.validate(body)
+    for key in ("a", "a_b", "a__b", "a" * 100, "9"):
+        assert at.validate({"format": at.FORMAT, "version": 1,
+                            "fields": [{"key": key, "label": "A", "type": "text"}]})["fields"][0]["key"] == key
+
+
+def test_apply_with_an_edge_underscore_key_is_refused_not_a_crash(w):
+    w.crm.create_field(w.owner, w.a, w.client, key="a", label="A", type="text")
+    body = {"format": at.FORMAT, "version": 1, "fields": [{"key": "a_", "label": "A", "type": "text"}],
+            "forms": [{"name": "Ask", "fields": [{"key": "email"}, {"key": "field:a_"}]}]}
+    with pytest.raises(Invalid):
+        at.apply(w.crm, w.owner, w.a, w.client, body)
+    with pytest.raises(Invalid):
+        at.preview(w.crm, w.owner, w.a, w.client, body)
+    assert count(w, "custom_fields", w.client) == 1 and count(w, "forms", w.client) == 0
+
+
+def test_plan_compares_field_keys_the_way_the_store_saves_them(w):
+    w.crm.create_field(w.owner, w.a, w.client, key="a", label="A", type="text")
+    body = at.validate({"format": at.FORMAT, "version": 1})
+    body["fields"] = [{"key": "a_", "label": "A again", "type": "text", "choices": []}]   # as an older saved body might
+    with closing(w.crm.store.connect()) as conn:
+        plan = at._plan(conn, w.client, body)
+    assert plan["skipped"]["fields"] == ["A again"] and plan["added"]["fields"] == []
+
+
+@pytest.mark.parametrize("change", [
+    lambda f: f["body"]["automations"][0].update(trigger=[]),
+    lambda f: f["body"]["automations"][0].update(trigger={}),
+    lambda f: f["body"]["automations"][0]["steps"].append({"type": {}}),
+    lambda f: f["body"]["automations"][0]["steps"].append({"type": ["review"]}),
+    lambda f: f["body"].update(forms=[{"name": "Ask", "fields": [{"key": ["email"]}]}]),
+    lambda f: f["body"].update(forms=[{"name": "Ask", "fields": [{"key": {"a": 1}}]}]),
+    lambda f: f["body"].update(fields=[{"key": "a", "label": "A", "type": []}]),
+    lambda f: f["body"].update(pipelines=[{"name": "P", "stages": [{"name": "S", "kind": {}}]}]),
+    lambda f: f["body"]["automations"][0].update(trigger="form", form=["x"]),
+])
+def test_odd_types_are_refused_not_a_crash(change):
+    data = good_file()
+    change(data)
+    with pytest.raises(Invalid):
+        at.read_file(json.dumps(data).encode())
+    with pytest.raises(Invalid):
+        at.validate(data["body"])
+
+
+@pytest.mark.parametrize("error", [TypeError, ValueError, KeyError])
+def test_any_crash_inside_validate_is_a_plain_refusal(monkeypatch, error):
+    def boom(*args, **kwargs):
+        raise error("boom")
+    monkeypatch.setattr(at, "_steps", boom)
+    with pytest.raises(Invalid):
+        at.validate(good_file()["body"])
+
+
+def test_saving_a_client_with_odd_live_data_keeps_the_rest_and_names_what_is_left_out(w):
+    crm, o, a, c = w.crm, w.owner, w.a, w.client
+    crm.create_tag(o, a, c, name="Leads <50mi")
+    crm.create_tag(o, a, c, name="L" * 150)
+    good = crm.create_tag(o, a, c, name="Good")
+    crm.create_field(o, a, c, key="odd", label="Size > 5", type="text")
+    crm.create_field(o, a, c, key="fine", label="Fine", type="text")
+    forms.add_form(w.cap, o, a, c, name="Ask", fields=[{"key": "email", "label": "Email", "required": True}])
+    workflows.add_workflow(crm, o, a, c, name="Tagger", trigger="list", steps=[{"type": "tag_add", "tag_id": good}])
+    extra = workflows.add_workflow(crm, o, a, c, name="Extra keys", trigger="list", steps=[{"type": "review"}])
+    with closing(crm.store.connect()) as conn:
+        conn.execute("UPDATE workflows SET steps = ? WHERE id = ?",
+                     (json.dumps([{"type": "review", "note": "old builder field"}]), extra))
+    tid = at.save_from_client(crm, o, a, c, name="Odd one")
+    body = at.get_saved(crm, o, a, tid)["body"]
+    assert [t["name"] for t in body["tags"]] == ["Good"]
+    assert [f["key"] for f in body["fields"]] == ["fine"]
+    assert [f["name"] for f in body["forms"]] == ["Ask"]
+    assert [f["name"] for f in body["automations"]] == ["Tagger"]
+    notes = " ".join(at.capture_notes(crm, o, a, c))
+    for left_out in ("Leads <50mi", "L" * 40, "Size > 5", "Extra keys"):
+        assert left_out in notes, left_out
+    assert "Good" not in notes and "Tagger" not in notes
+
+
+def test_a_form_asking_for_a_left_out_field_keeps_its_other_fields(w):
+    crm, o, a, c = w.crm, w.owner, w.a, w.client
+    odd = crm.create_field(o, a, c, key="odd", label="Size > 5", type="text")
+    forms.add_form(w.cap, o, a, c, name="Ask", fields=[{"key": "email", "label": "Email", "required": True},
+                                                       {"key": f"field:{odd}", "label": "Size"}])
+    body = at.capture(crm, o, a, c)
+    assert body["fields"] == [] and [x["key"] for x in body["forms"][0]["fields"]] == ["email"]
+
+
+def near_limit_body():
+    """A body just under 256 KB with many small items, so indenting the file would add far more than 8 KB."""
+    flows = [{"name": f"Wait {i}", "trigger": "list", "steps": [{"type": "wait", "amount": 1, "unit": "days"}] * 20}
+             for i in range(49)]
+    body = {"format": at.FORMAT, "version": 1, "tags": [{"name": f"Tag {i}", "color": ""} for i in range(200)],
+            "automations": flows + [{"name": "Big", "trigger": "list", "steps": []}]}
+    body["automations"][-1]["steps"].append({"type": "email", "subject": "S", "body": "x"})
+    while (left := at.MAX_BYTES - len(json.dumps(at.validate(body)).encode()) - 200) > 0:
+        body["automations"][-1]["steps"].append({"type": "email", "subject": "S", "body": "x" * min(left, 19000)})
+    return at.validate(body)
+
+
+def test_a_near_limit_template_downloads_and_uploads_again():
+    body = near_limit_body()
+    assert at.MAX_BYTES - 1000 < len(json.dumps(body).encode()) <= at.MAX_BYTES
+    data = at.to_file("N" * 80, "é" * 300, body)
+    assert at.read_file(data) == ("N" * 80, "é" * 300, body)
