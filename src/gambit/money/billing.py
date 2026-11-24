@@ -372,6 +372,12 @@ def invoice_subscription(invoice: dict[str, Any]) -> str:
     return _id(parent.get("subscription")) or _id(invoice.get("subscription"))
 
 
+def invoice_metadata(invoice: dict[str, Any]) -> dict[str, Any]:
+    """The subscription's metadata on an invoice (``subscription_data.metadata`` set at checkout), new shape or old."""
+    parent = (invoice.get("parent") or {}).get("subscription_details") or {}
+    return parent.get("metadata") or (invoice.get("subscription_details") or {}).get("metadata") or {}
+
+
 PAID_EVENTS = ("checkout.session.completed", "checkout.session.async_payment_succeeded")
 
 
@@ -474,10 +480,18 @@ def _apply_event(crm: CrmService, agency_id: int, kind: str, obj: dict[str, Any]
                          "status = 'pending'", (sub, _now(crm), row["id"]))   # the id, even if sent as an object
             return "started"
         if kind == "invoice.paid" and invoice_subscription(obj):
+            sub = invoice_subscription(obj)
             row = conn.execute("SELECT * FROM retainers WHERE stripe_subscription_id = ? AND agency_id = ?",
-                               (invoice_subscription(obj), agency_id)).fetchone()
-            if row is None:
-                return "ignored"
+                               (sub, agency_id)).fetchone()
+            if row is None:   # Stripe may send the first invoice.paid before checkout.session.completed
+                token = str(invoice_metadata(obj).get("retainer") or "")
+                started = conn.execute("UPDATE retainers SET status = 'active', stripe_subscription_id = ?, started_at = ? "
+                                       "WHERE pay_token = ? AND agency_id = ? AND status = 'pending'",
+                                       (sub, _now(crm), token, agency_id)).rowcount if token else 0
+                if not started:   # unknown, or a second subscription (cancelled and refunded on its checkout event)
+                    return "ignored"
+                row = conn.execute("SELECT * FROM retainers WHERE pay_token = ? AND agency_id = ?",
+                                   (token, agency_id)).fetchone()
             _record_payment(conn, crm, agency_id=agency_id, client_id=row["client_id"], amount=int(obj.get("amount_paid") or 0),
                             reference=str(obj.get("id")), how="card", retainer_id=row["id"])
             return "recorded"

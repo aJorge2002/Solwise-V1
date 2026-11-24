@@ -323,6 +323,34 @@ def test_review_r7_a_partly_failed_refund_says_what_went_back(env, world, money)
     assert "$497.00 was refunded" in notes and "pi_b" in notes and "in Stripe" in notes
 
 
+def test_a_retainers_first_payment_counts_when_stripe_sends_it_before_the_checkout(env, world, money):
+    """Stripe does not promise event order: invoice.paid for a retainer's first subscription can come before
+    checkout.session.completed. The subscription's metadata (set by Solwise at checkout) names the retainer."""
+    _client, agency, actor, c, _cap, _pat = world
+    ret = billing.create_retainer(money["crm"], actor, agency, c, name="Monthly care", monthly="497")
+    token = count(env, f"SELECT pay_token FROM retainers WHERE id = {ret}")
+    hook = env.app.test_client()
+
+    def send(event):
+        return hook.post(f"/hooks/stripe/{agency}", data=json.dumps(event), headers={"Stripe-Signature": "ok"})
+    paid = {"type": "invoice.paid", "data": {"object": {"id": "in_1", "amount_paid": 49700, "parent": {
+        "subscription_details": {"subscription": "sub_1", "metadata": {"retainer": token}}}}}}
+    assert send(paid).status_code == 200
+    assert count(env, f"SELECT status FROM retainers WHERE id = {ret}") == "active"
+    assert count(env, f"SELECT stripe_subscription_id FROM retainers WHERE id = {ret}") == "sub_1"
+    assert count(env, f"SELECT SUM(amount_cents) FROM payments WHERE retainer_id = {ret}") == 49700
+    done = {"type": "checkout.session.completed", "data": {"object": {
+        "id": "cs_1", "mode": "subscription", "subscription": "sub_1", "invoice": "in_1", "metadata": {"retainer": token}}}}
+    assert send(done).status_code == 200 and send(paid).status_code == 200   # then the checkout, then a redelivery
+    assert money["stripe"].cancelled == [] and money["stripe"].refunded == []
+    assert count(env, f"SELECT SUM(amount_cents) FROM payments WHERE retainer_id = {ret}") == 49700   # counted once
+    other = {"type": "invoice.paid", "data": {"object": {"id": "in_9", "amount_paid": 49700, "parent": {
+        "subscription_details": {"subscription": "sub_9", "metadata": {"retainer": token}}}}}}
+    assert send(other).status_code == 200   # a second subscription's payment is never counted as the retainer's
+    assert count(env, f"SELECT SUM(amount_cents) FROM payments WHERE retainer_id = {ret}") == 49700
+    assert count(env, f"SELECT stripe_subscription_id FROM retainers WHERE id = {ret}") == "sub_1"
+
+
 def test_review_r7_the_real_client_refunds_each_paid_invoice_payment(monkeypatch):
     import stripe as stripe_lib
 

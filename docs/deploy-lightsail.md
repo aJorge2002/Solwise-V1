@@ -227,6 +227,8 @@ Messaging is off until `GAMBIT_MESSAGING_MODE=live` is in `/opt/solwise/deploy/.
           --bucket solwise-inbound-mail --sender-domain solwise.org --sender-email alerts@solwise.org
         sudo docker compose exec app python -m gambit.crm.admin show-messaging --agency 1
 
+   Email only (Twilio still a trial): `sudo bash /opt/solwise/deploy/set-email.sh` (copy of `deploy/set-email.sh`) asks
+   for the solwise-app access key with a hidden prompt and runs the command above without the Twilio flags.
 3. Add `GAMBIT_MESSAGING_MODE=live` to `/opt/solwise/deploy/.env` and restart. Startup stops with a clear message if a setting is missing.
 4. Point a free uptime monitor (for example UptimeRobot) at `https://solwise.org/healthz`. It answers "unavailable" when the messaging worker has stopped. The details are on **Clients, Health** in Solwise.
 
