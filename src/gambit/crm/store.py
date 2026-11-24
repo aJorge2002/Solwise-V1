@@ -19,7 +19,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "crm.db"
 DB_PATH_ENV_VAR = "GAMBIT_CRM_DB_PATH"
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 _PHASES = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer', 'prospect', 'paused', 'ended'"
 _WORKING = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer'"
@@ -757,6 +757,23 @@ CREATE TABLE webhook_deliveries (
 CREATE INDEX webhook_deliveries_due ON webhook_deliveries (status, next_at)
 """
 
+# Version 9 (2026-11-24, account templates): a client's setup saved per agency as JSON (never its business data), to give
+# another client the same setup. Spec docs/superpowers/specs/2026-11-24-account-templates-design.md.
+_V9_CHANGES = """
+CREATE TABLE account_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL REFERENCES agencies (id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK (length(name) > 0),
+    description TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '{}',
+    version INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX account_templates_name ON account_templates (agency_id, lower(name))
+"""
+
 TABLES = ("agencies", "members", "member_clients", "agent_clients", "client_accounts", "checklist_items", "contacts",
           "tags", "contact_tags", "custom_fields", "field_values", "notes", "consents", "templates", "agents", "activity",
           "approvals")
@@ -777,6 +794,8 @@ TABLES_V6 = TABLES
 TABLES = TABLES_V6 + ("agency_controls", "abuse_reports")
 TABLES_V7 = TABLES
 TABLES = TABLES_V7 + ("workflow_hooks", "webhook_deliveries")
+TABLES_V8 = TABLES
+TABLES = TABLES_V8 + ("account_templates",)
 
 
 def _run_script(conn: sqlite3.Connection, script: str) -> None:
@@ -877,6 +896,11 @@ class CrmStore:
                     _run_script(conn, _V8_CHANGES)
                     conn.execute("PRAGMA user_version = 8")
                     version = 8
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 8 and set(TABLES_V8) <= tables and not (set(TABLES) - set(TABLES_V8)) & tables:
+                    _run_script(conn, _V9_CHANGES)
+                    conn.execute("PRAGMA user_version = 9")
+                    version = 9
                     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:
                     raise CrmStoreError(f"This file is not a Solwise CRM store (version {version}). It was not changed.")

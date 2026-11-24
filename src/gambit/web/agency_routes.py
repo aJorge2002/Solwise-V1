@@ -376,14 +376,22 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
     @guarded
     def agency_client_new() -> Any:
         actor, agency_id, _row, _rows = context()
+        setups = app.config.get("AGENCY_ACCOUNT_TEMPLATES")   # 2026-11-24: account templates (their pages set this)
         if request.method == "POST":
-            f = request.form
-            cid = service().create_client(actor, agency_id, name=f.get("name", ""), website=f.get("website", ""),
-                                          phone=f.get("phone", ""), address=f.get("address", ""),
-                                          timezone=f.get("timezone", ""), phase=f.get("phase", "prospect"),
-                                          template_id=f.get("template_id", type=int) or None)
+            f, svc = request.form, service()
+            ref = (f.get("account_template") or "").strip() if setups is not None else ""
+            with svc.transaction():   # the client and its template together, or neither
+                cid = svc.create_client(actor, agency_id, name=f.get("name", ""), website=f.get("website", ""),
+                                        phone=f.get("phone", ""), address=f.get("address", ""),
+                                        timezone=f.get("timezone", ""), phase=f.get("phase", "prospect"),
+                                        template_id=f.get("template_id", type=int) or None)
+                report = setups.apply(actor, agency_id, cid, ref) if ref else None
+            if report is not None:
+                notice("Client added and set up. Its automations are off: check them, then turn them on.")
+                return redirect(url_for("agency_client_account_template", client_id=cid, done=report["batch"]))
             return redirect(url_for("agency_client", client_id=cid))
-        return render("client_new.html", templates=service().list_templates(actor, agency_id))
+        return render("client_new.html", templates=service().list_templates(actor, agency_id),
+                      account_templates=setups.choices(actor, agency_id) if setups is not None else [])
 
     @app.route("/agency/c/<int:client_id>", methods=["GET", "POST"], endpoint="agency_client")
     @guarded

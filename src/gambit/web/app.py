@@ -129,6 +129,7 @@ from gambit.web.error_alerts import ErrorAlerts
 from gambit.web.capture_pages import ENDPOINTS as CAPTURE_PAGE_ENDPOINTS, register_capture_pages
 from gambit.web.capture_routes import register_capture_routes
 from gambit.web.automation_pages import ENDPOINTS as AUTOMATION_PAGE_ENDPOINTS, register_automation_pages
+from gambit.web.account_template_pages import ENDPOINTS as ACCOUNT_TEMPLATE_ENDPOINTS, register_account_template_pages
 from gambit.web.results_pages import ENDPOINTS as RESULTS_PAGE_ENDPOINTS, register_results_pages
 from gambit.web.money_pages import ENDPOINTS as MONEY_PAGE_ENDPOINTS, register_money_pages
 from gambit.web.client_app import ENDPOINTS as CLIENT_APP_ENDPOINTS, register_client_app
@@ -159,6 +160,7 @@ PRIVATE_ENDPOINTS = frozenset({
     *MESSAGING_PAGE_ENDPOINTS,   # 2026-11-22 (project 2): inbox, calls, messaging setup, usage, health (Agency area)
     *CAPTURE_PAGE_ENDPOINTS,     # 2026-11-23 (project 4): booking, appointments, forms, chat setup (Agency area)
     *AUTOMATION_PAGE_ENDPOINTS,  # 2026-11-23 (project 5): pipeline board and automations (Agency area)
+    *ACCOUNT_TEMPLATE_ENDPOINTS,  # 2026-11-24: account templates, a client's setup saved and applied (Agency area)
     *RESULTS_PAGE_ENDPOINTS,     # 2026-11-23 (project 6): results report (Agency area)
     *MONEY_PAGE_ENDPOINTS,       # 2026-11-23 (project 7): billing, invoices, money (Agency area)
     *CLIENT_APP_ENDPOINTS,       # 2026-11-23 (project 8): the business owner's phone app (/app)
@@ -181,6 +183,7 @@ _RETURN_AFTER_LOGIN = {
     **{endpoint: "/agency" for endpoint in MESSAGING_PAGE_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in CAPTURE_PAGE_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in AUTOMATION_PAGE_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in ACCOUNT_TEMPLATE_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in RESULTS_PAGE_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in MONEY_PAGE_ENDPOINTS},
     **{endpoint: "/app" for endpoint in CLIENT_APP_ENDPOINTS},
@@ -1610,6 +1613,7 @@ def create_app(
     # 2026-11-24 (connect other apps): the root of each automation's signing key, shown on its page (None: not set up)
     app.config.setdefault("AUTOMATION_SIGNING_ROOT", automation_hooks.server_secret(deploy_env))
     register_automation_pages(app, pages=agency_pages, service=crm_service, ledger=ai_ledger, limits=ai_limits)
+    register_account_template_pages(app, pages=agency_pages, service=crm_service)   # 2026-11-24: account templates
     results_sealer = Sealer(integrations.key or messaging_config.key) if (integrations.key or messaging_config.key) else None
     register_results_pages(app, pages=agency_pages, service=crm_service,
                            sealer=lambda: results_sealer if state.auth_on else None)

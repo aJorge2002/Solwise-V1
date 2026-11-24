@@ -1,0 +1,50 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Account templates &middot; Solwise{% endblock %}
+{% block heading %}Account templates{% endblock %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="at-what">
+  <h2 id="at-what">Give a client the same setup in one click</h2>
+  <p class="ag-muted">A template holds tags, custom fields, pipelines, forms, booking types, the chat greeting, the review message and automations. Never contacts, messages, money or the review link.</p>
+  <p class="ag-muted">To save one, open a client and pick Account templates. To use one, pick it on the new client form or on a client's Account templates page.</p>
+</section>
+
+<section class="card wk-card" aria-labelledby="at-packs">
+  <h2 id="at-packs">Ready packs</h2>
+  <ul class="ag-items">
+    {% for t in packs %}
+    <li><form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="download"><input type="hidden" name="ref" value="{{ t.ref }}">
+      <span><strong>{{ t.name }}</strong> <span class="ag-muted">{{ t.description }} {{ t.counts.automations }} automations, {{ t.counts.forms }} forms, {{ t.counts.tags }} tags.</span></span>
+      <button class="btn btn-secondary btn-small" type="submit">Download</button></form></li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="card wk-card" aria-labelledby="at-saved">
+  <h2 id="at-saved">Saved by your agency</h2>
+  <ul class="ag-items">
+    {% for t in saved %}
+    <li>
+      <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="rename"><input type="hidden" name="template_id" value="{{ t.id }}">
+        <label>Name <input type="text" name="name" value="{{ t.name }}" maxlength="80" required></label>
+        <label>About it <input type="text" name="description" value="{{ t.description }}" maxlength="300"></label>
+        <button class="btn btn-secondary btn-small" type="submit">Save</button></form>
+      <span class="ag-muted">{{ t.counts.automations }} automations, {{ t.counts.forms }} forms, {{ t.counts.tags }} tags.</span>
+      <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="download"><input type="hidden" name="ref" value="saved:{{ t.id }}">
+        <button class="btn btn-secondary btn-small" type="submit">Download</button></form>
+      <form method="post" class="ag-row" onsubmit="return confirm('Delete this template? Clients set up from it keep what they have.');"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="delete"><input type="hidden" name="template_id" value="{{ t.id }}">
+        <button class="btn btn-secondary btn-small" type="submit">Delete</button></form>
+    </li>
+    {% else %}<li class="ag-muted">None yet. Open a client and save its setup as a template.</li>{% endfor %}
+  </ul>
+  <p class="ag-muted">Up to {{ max_saved }} templates.</p>
+</section>
+
+<section class="card wk-card" aria-labelledby="at-up">
+  <h2 id="at-up">Upload a template file</h2>
+  <p class="ag-muted">A file downloaded from Solwise, 256 KB at most. Solwise checks every part of it and refuses anything it does not know.</p>
+  <form method="post" class="ag-form" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="upload">
+    <label>Template file <input type="file" name="file" accept=".json,application/json" required></label>
+    <div><button class="btn btn-small" type="submit">Upload</button></div>
+  </form>
+</section>
+{% endblock %}

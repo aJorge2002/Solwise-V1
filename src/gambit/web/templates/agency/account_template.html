@@ -1,0 +1,61 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Account templates &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+{% if batch %}
+<section class="card wk-card" aria-labelledby="at-done">
+  <h2 id="at-done">Added by this template</h2>
+  {% if added %}
+  <ul class="ag-items">
+    {% for f in added %}
+    <li><a href="{{ url_for('agency_automation', client_id=client.id, workflow_id=f.id) }}"><strong>{{ f.name }}</strong></a>
+      {% if f.active %}<span class="pill">On</span>{% else %}<span class="pill pill-muted">Off</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% if added|rejectattr('active')|list %}
+  <p class="ag-muted">Check their messages first. Then turn them on together.</p>
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="turn_on"><input type="hidden" name="batch" value="{{ batch }}">
+    <button class="btn btn-small" type="submit">Turn them all on</button></form>
+  {% endif %}
+  {% else %}
+  <p class="ag-muted">No automations were added.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card wk-card" aria-labelledby="at-apply">
+  <h2 id="at-apply">Copy a template onto this client</h2>
+  <p class="ag-muted">It only adds what is missing. Anything with the same name stays as it is. Automations come in off.</p>
+  <form method="get" class="ag-row">
+    <label>Template <select name="ref">{% for c in choices %}<option value="{{ c.ref }}"{% if chosen and chosen.ref == c.ref %} selected{% endif %}>{{ c.name }}{% if c.kind == 'saved' %} (saved){% endif %}</option>{% endfor %}</select></label>
+    <button class="btn btn-secondary btn-small" type="submit">Show what it adds</button>
+  </form>
+  {% if shown %}
+  <h3>{{ chosen.name }}</h3>
+  {% for key, label in sections %}{% if shown.added[key] or shown.skipped[key] %}
+  <p><strong>{{ label }}</strong><br>
+    {% if shown.added[key] %}Will be added: {{ shown.added[key]|join(', ') }}<br>{% endif %}
+    {% if shown.skipped[key] %}<span class="ag-muted">Already here, skipped: {{ shown.skipped[key]|join(', ') }}</span>{% endif %}</p>
+  {% endif %}{% endfor %}
+  {% for note in shown.notes %}<p class="ag-muted">{{ note }}</p>{% endfor %}
+  {% if shown.added.values()|select|list %}
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="apply"><input type="hidden" name="ref" value="{{ chosen.ref }}">
+    <button class="btn btn-small" type="submit">Apply {{ chosen.name }}</button></form>
+  <p class="ag-muted">Booking types stay off until this client has a person who can be booked.</p>
+  {% else %}
+  <p class="ag-muted">This client already has everything in it.</p>
+  {% endif %}
+  {% endif %}
+</section>
+
+<section class="card wk-card" aria-labelledby="at-save">
+  <h2 id="at-save">Save this client as a template</h2>
+  <p class="ag-muted">Saves its tags, custom fields, pipelines, forms, booking types, chat greeting, review message and automations. Never its contacts, messages, money, phone numbers, people or review link.</p>
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="save">
+    <label>Name <input type="text" name="name" maxlength="80" required></label>
+    <label>About it <input type="text" name="description" maxlength="300"></label>
+    <div><button class="btn btn-small" type="submit">Save as a template</button></div>
+  </form>
+  <p class="ag-muted"><a href="{{ url_for('agency_account_templates') }}">All account templates</a></p>
+</section>
+{% endblock %}

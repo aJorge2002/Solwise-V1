@@ -33,7 +33,8 @@
     {% if is_admin and money_on %}<a href="{{ url_for('agency_billing', client_id=client.id) }}"{% if ep in ('agency_billing', 'agency_invoice') %} aria-current="page"{% endif %}>Billing</a>{% endif %}
     <a href="{{ url_for('agency_pipeline', client_id=client.id) }}"{% if ep == 'agency_pipeline' %} aria-current="page"{% endif %}>Pipeline</a>
     {% if is_admin %}<a href="{{ url_for('agency_automations', client_id=client.id) }}"{% if ep in ('agency_automations', 'agency_automation') %} aria-current="page"{% endif %}>Automations</a>
-    <a href="{{ url_for('agency_email_list', client_id=client.id) }}"{% if ep == 'agency_email_list' %} aria-current="page"{% endif %}>Email a list</a>{% endif %}
+    <a href="{{ url_for('agency_email_list', client_id=client.id) }}"{% if ep == 'agency_email_list' %} aria-current="page"{% endif %}>Email a list</a>
+    <a href="{{ url_for('agency_client_account_template', client_id=client.id) }}"{% if ep == 'agency_client_account_template' %} aria-current="page"{% endif %}>Account templates</a>{% endif %}
     {% if capture_on %}
     <a href="{{ url_for('agency_appointments', client_id=client.id) }}"{% if ep in ('agency_appointments', 'agency_appointment') %} aria-current="page"{% endif %}>Appointments</a>
     {% if is_admin %}<a href="{{ url_for('agency_booking', client_id=client.id) }}"{% if ep == 'agency_booking' %} aria-current="page"{% endif %}>Booking</a>
@@ -49,7 +50,8 @@
     <a href="{{ url_for('agency') }}"{% if ep == 'agency' %} aria-current="page"{% endif %}>Clients</a>
     <a href="{{ url_for('agency_templates') }}"{% if ep == 'agency_templates' %} aria-current="page"{% endif %}>Templates</a>
     <a href="{{ url_for('agency_activity') }}"{% if ep == 'agency_activity' %} aria-current="page"{% endif %}>Activity</a>
-    {% if is_admin %}<a href="{{ url_for('agency_approvals') }}"{% if ep == 'agency_approvals' %} aria-current="page"{% endif %}>Approvals</a>
+    {% if is_admin %}<a href="{{ url_for('agency_account_templates') }}"{% if ep == 'agency_account_templates' %} aria-current="page"{% endif %}>Account templates</a>
+    <a href="{{ url_for('agency_approvals') }}"{% if ep == 'agency_approvals' %} aria-current="page"{% endif %}>Approvals</a>
     <a href="{{ url_for('agency_agents') }}"{% if ep == 'agency_agents' %} aria-current="page"{% endif %}>Agents</a>
     {% if messaging_on %}<a href="{{ url_for('agency_usage') }}"{% if ep == 'agency_usage' %} aria-current="page"{% endif %}>Usage</a>
     <a href="{{ url_for('agency_health') }}"{% if ep == 'agency_health' %} aria-current="page"{% endif %}>Health</a>{% endif %}

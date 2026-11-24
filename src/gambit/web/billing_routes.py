@@ -27,6 +27,7 @@ from gambit.web.agency_routes import ENDPOINTS as AGENCY_ENDPOINTS
 from gambit.web.messaging_routes import ENDPOINTS as MESSAGING_PAGE_ENDPOINTS
 from gambit.web.capture_pages import ENDPOINTS as CAPTURE_PAGE_ENDPOINTS
 from gambit.web.automation_pages import ENDPOINTS as AUTOMATION_PAGE_ENDPOINTS
+from gambit.web.account_template_pages import ENDPOINTS as ACCOUNT_TEMPLATE_ENDPOINTS
 from gambit.web.results_pages import ENDPOINTS as RESULTS_PAGE_ENDPOINTS
 from gambit.web.money_pages import ENDPOINTS as MONEY_PAGE_ENDPOINTS
 from gambit.web.client_app import ENDPOINTS as CLIENT_APP_ENDPOINTS
@@ -53,6 +54,7 @@ EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(AGENCY_ENDPOINTS)  # private (si
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(MESSAGING_PAGE_ENDPOINTS)   # project 2: the Agency area's messaging pages
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(CAPTURE_PAGE_ENDPOINTS)   # project 4: booking, forms, chat setup
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(AUTOMATION_PAGE_ENDPOINTS)   # project 5: pipeline, automations
+EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(ACCOUNT_TEMPLATE_ENDPOINTS)   # 2026-11-24: account templates
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(RESULTS_PAGE_ENDPOINTS)   # project 6: results report
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(MONEY_PAGE_ENDPOINTS)   # project 7: billing, money
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(CLIENT_APP_ENDPOINTS)   # project 8: the phone app

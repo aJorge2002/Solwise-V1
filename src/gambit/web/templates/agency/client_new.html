@@ -16,6 +16,8 @@
       <label>Time zone <input type="text" name="timezone" maxlength="60" value="America/Los_Angeles"></label>
     </div>
     <label>Start from <select name="template_id"><option value="">Nothing</option>{% for t in templates %}<option value="{{ t.id }}"{% if loop.first %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+    {% if account_templates %}<label>Set up from <select name="account_template"><option value="">Nothing</option>{% for t in account_templates %}<option value="{{ t.ref }}">{{ t.name }}{% if t.kind == 'saved' %} (saved){% endif %}</option>{% endfor %}</select></label>
+    <p class="hint">Adds its tags, pipelines, forms, booking types and automations. Automations come in off.</p>{% endif %}
     <div><button class="btn" type="submit">Create client</button></div>
   </form>
 </section>
