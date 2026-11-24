@@ -19,7 +19,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "crm.db"
 DB_PATH_ENV_VAR = "GAMBIT_CRM_DB_PATH"
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 _PHASES = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer', 'prospect', 'paused', 'ended'"
 _WORKING = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer'"
@@ -727,6 +727,36 @@ DROP INDEX ai_calls_retell;
 CREATE UNIQUE INDEX ai_calls_retell ON ai_calls (agency_id, retell_call_id)
 """
 
+# Version 8 (2026-11-24, easier automations part E): the secret address another app uses to start an automation (only
+# the token's SHA-256 is kept) and the queue of "Send to another app" posts the messaging worker sends.
+_V8_CHANGES = """
+CREATE TABLE workflow_hooks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workflow_id INTEGER NOT NULL UNIQUE REFERENCES workflows (id) ON DELETE CASCADE,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    agency_id INTEGER NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE CHECK (length(token_hash) = 64),
+    created_at TEXT NOT NULL,
+    last_used_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE webhook_deliveries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    workflow_id INTEGER NOT NULL REFERENCES workflows (id) ON DELETE CASCADE,
+    run_id INTEGER REFERENCES workflow_runs (id) ON DELETE CASCADE,
+    url TEXT NOT NULL,
+    payload TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent', 'failed')),
+    tries INTEGER NOT NULL DEFAULT 0,
+    next_at TEXT NOT NULL,
+    last_error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    sent_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX webhook_deliveries_due ON webhook_deliveries (status, next_at)
+"""
+
 TABLES = ("agencies", "members", "member_clients", "agent_clients", "client_accounts", "checklist_items", "contacts",
           "tags", "contact_tags", "custom_fields", "field_values", "notes", "consents", "templates", "agents", "activity",
           "approvals")
@@ -745,6 +775,8 @@ TABLES_V5 = TABLES
 TABLES = TABLES_V5 + ("agency_payments", "invoices", "invoice_lines", "retainers", "payments")
 TABLES_V6 = TABLES
 TABLES = TABLES_V6 + ("agency_controls", "abuse_reports")
+TABLES_V7 = TABLES
+TABLES = TABLES_V7 + ("workflow_hooks", "webhook_deliveries")
 
 
 def _run_script(conn: sqlite3.Connection, script: str) -> None:
@@ -840,6 +872,11 @@ class CrmStore:
                     _run_script(conn, _V7_CHANGES)
                     conn.execute("PRAGMA user_version = 7")
                     version = 7
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 7 and set(TABLES_V7) <= tables and not (set(TABLES) - set(TABLES_V7)) & tables:
+                    _run_script(conn, _V8_CHANGES)
+                    conn.execute("PRAGMA user_version = 8")
+                    version = 8
                     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:
                     raise CrmStoreError(f"This file is not a Solwise CRM store (version {version}). It was not changed.")

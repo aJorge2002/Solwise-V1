@@ -57,8 +57,14 @@ HEARTBEAT_LIMIT = timedelta(minutes=2)
 
 
 class MessagingRuntime:
-    def __init__(self, config: MessagingConfig, crm: CrmService, *, opener: Any = None, start_worker: bool = True) -> None:
+    def __init__(self, config: MessagingConfig, crm: CrmService, *, opener: Any = None, start_worker: bool = True,
+                 environ: Any = None) -> None:
         self.config, self.crm = config, crm
+        # 2026-11-24 (connect other apps): "Send to another app" posts go out only in live mode; tests put fakes here
+        from gambit.automations import hooks as app_hooks
+        self.app_opener: Any = app_hooks.https_opener if config.live else None
+        self.app_resolver: Any = None   # None: the system's resolver
+        self.app_environ = environ   # None: os.environ (the signing secret)
         self.opener = opener or http.default_opener()
         self.sealer = Sealer(config.key) if config.key else None
         self.fake_twilio, self.fake_aws = (FakeTwilio(), FakeAws()) if not config.live else (None, None)
@@ -90,6 +96,12 @@ class MessagingRuntime:
         from gambit.automations import engine as automations   # project 5: due automation steps every tick
         if automations.run_due not in worker_mod.TICK:
             worker_mod.TICK.append(automations.run_due)
+        worker_mod.TICK[:] = [j for j in worker_mod.TICK if getattr(j, "__name__", "") != "app_deliveries"]
+
+        def app_deliveries(msg: Any) -> None:   # right after the automations' due steps, which queue these
+            app_hooks.deliver_due(msg.crm, opener=self.app_opener, now=msg.now(), resolver=self.app_resolver,
+                                  environ=self.app_environ)
+        worker_mod.TICK.append(app_deliveries)
         from gambit.messaging import porting
         worker_mod.PERIODIC[:] = [j for j in worker_mod.PERIODIC if getattr(j, "__name__", "") != "port_poll"]
 

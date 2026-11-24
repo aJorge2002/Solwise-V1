@@ -44,7 +44,7 @@ def schema() -> dict[str, Any]:
         "type": {"type": "string", "enum": list(workflows.STEPS)},
         "body": {"type": "string"}, "subject": {"type": "string"},
         "amount": {"type": "integer"}, "unit": {"type": "string", "enum": list(workflows.UNITS)},
-        "hours": {"type": "integer"}, "tag": {"type": "string"}, "stage": {"type": "string"}},
+        "hours": {"type": "integer"}, "tag": {"type": "string"}, "stage": {"type": "string"}, "url": {"type": "string"}},
         "required": ["type"], "additionalProperties": False}
     return {"type": "object", "properties": {
         "name": {"type": "string"}, "trigger": {"type": "string", "enum": list(workflows.TRIGGERS)},
@@ -75,6 +75,9 @@ Rules:
 - tag_add, tag_remove, stop_if_tag, stop_unless_tag: "tag", a tag name (a new name is fine).
 - move_stage: "stage", exactly one of the client's stage names.
 - review, stop_if_replied, stop_if_booked: nothing else.
+- send_to_app: "url", the other app's https address exactly as the owner gave it; leave this step out when the owner
+  gave no https address.
+- webhook trigger: when the owner says another app (like n8n or Zapier) sends the contact in.
 - In messages you may use only these placeholders: {marks}. Write short, friendly, plain messages.
 - At most {workflows.MAX_STEPS} steps."""
 
@@ -146,6 +149,10 @@ def _shape(raw: Any) -> dict[str, Any]:
         elif kind == "move_stage":
             step["stage"] = str(item.get("stage") or "").strip()
             if not step["stage"]:
+                raise ValueError
+        elif kind == "send_to_app":   # 2026-11-24: the address is checked again when saved (workflows._clean_steps)
+            step["url"] = str(item.get("url") or "").strip()[:500]
+            if not step["url"]:
                 raise ValueError
         out["steps"].append(step)
     return out

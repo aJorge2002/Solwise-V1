@@ -17,6 +17,7 @@ TRIGGERS = {
     "form": "A form is sent", "booked": "An appointment is booked", "completed": "An appointment is done",
     "no_show": "A customer did not show", "missed_call": "A call was missed", "stage": "A deal moves to a stage",
     "deal_won": "A deal is won", "list": "Run it for a list",
+    "webhook": "Another app sends it",   # 2026-11-24 (connect other apps): its secret address, see ``hooks``
 }
 STEPS = {
     "text": "Send a text", "email": "Send an email", "wait": "Wait", "before_appointment": "Wait until before the appointment",
@@ -25,6 +26,7 @@ STEPS = {
     # 2026-11-24 (simple conditions): branching made of stops; real if/else branches are left for later
     "stop_unless_tag": "Go on only if they have a tag", "stop_if_tag": "Stop if they have a tag",
     "stop_if_booked": "Stop if they booked",
+    "send_to_app": "Send to another app",   # 2026-11-24: queued, sent by the messaging worker (``hooks.deliver_due``)
 }
 TAG_STEPS = ("tag_add", "tag_remove", "stop_unless_tag", "stop_if_tag")
 UNITS = {"minutes": 60, "hours": 3600, "days": 86400}
@@ -161,6 +163,9 @@ def _clean_steps(conn: sqlite3.Connection, client_id: int, steps: Any) -> list[d
             if stage is None:
                 raise Invalid("Pick one of this client's stages.")
             step["stage_id"] = int(stage[0])
+        elif kind == "send_to_app":
+            from gambit.automations.hooks import check_app_url
+            step["url"] = check_app_url(str(raw.get("url") or ""))
         out.append(step)
     return out
 
@@ -287,17 +292,21 @@ def builder_choices(crm: CrmService, actor: Actor, agency_id: int, client_id: in
     return crm._read(actor, agency_id, go, client_id=client_id)
 
 
-def starter_step(kind: str, *, tag_id: int | None = None, stage_id: int | None = None) -> dict[str, Any]:
-    """A new step with a sensible start (2026-11-24, the builder's "Add a step"); tag and stage steps need one given."""
+def starter_step(kind: str, *, tag_id: int | None = None, stage_id: int | None = None, url: str = "") -> dict[str, Any]:
+    """A new step with a sensible start (2026-11-24, the builder's "Add a step"); tag and stage steps need one given,
+    and "Send to another app" needs its address (there is no sensible made up one)."""
     if kind not in STEPS:
         raise Invalid("Pick a kind of step.")
     if kind in TAG_STEPS and not tag_id:
         raise Invalid("Make a tag first, then add this step.")
     if kind == "move_stage" and not stage_id:
         raise Invalid("Add a pipeline stage first, then add this step.")
+    if kind == "send_to_app" and not (url or "").strip():
+        raise Invalid("Put in the other app's address, then add this step.")
     return {"text": {"type": "text", "body": "Hi {first_name}, this is {business}. Reply STOP to opt out."},
             "email": dict(STARTER), "wait": {"type": "wait", "amount": 1, "unit": "days"},
             "before_appointment": {"type": "before_appointment", "hours": 24},
+            "send_to_app": {"type": "send_to_app", "url": (url or "").strip()},
             "move_stage": {"type": "move_stage", "stage_id": stage_id}}.get(
         kind, {"type": kind, "tag_id": tag_id} if kind in TAG_STEPS else {"type": kind})
 

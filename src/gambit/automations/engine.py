@@ -1,7 +1,8 @@
 """Running automations (project 5). The messaging worker calls ``run_due`` every few seconds; each due run goes through
 its steps until it has to wait or ends. Sending only queues messages through the messaging service with the same checks
 as everything else (consent, STOP, undeliverable, readiness; automatic, so quiet hours apply); a step that may not send
-is skipped and noted, and the run goes on. Nothing here calls the network.
+is skipped and noted, and the run goes on. Nothing here calls the network ("Send to another app" only adds a row that
+the worker sends later through ``hooks.deliver_due``).
 
 Triggers come from the other areas through their hook lists: a form sent, an appointment booked, done or missed, a call
 missed, a deal moved or won."""
@@ -15,7 +16,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from gambit.automations import pipelines, workflows
+from gambit.automations import hooks, pipelines, workflows
 from gambit.capture import availability
 from gambit.capture import booking as booking_mod
 from gambit.capture import forms as forms_mod
@@ -124,7 +125,8 @@ def _booked(conn: sqlite3.Connection, run: sqlite3.Row) -> bool:
 def _advance(msg: Any, run_id: int) -> None:
     now = _naive(msg.now())
     with msg.crm.transaction() as conn:
-        run = conn.execute("SELECT r.*, w.steps, w.active FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id "
+        run = conn.execute("SELECT r.*, w.steps, w.active, w.name AS workflow_name FROM workflow_runs r JOIN workflows w "
+                           "ON w.id = r.workflow_id "
                            "WHERE r.id = ?", (run_id,)).fetchone()
         if run is None or run["status"] != "active":
             return
@@ -230,6 +232,8 @@ def _advance(msg: Any, run_id: int) -> None:
                 if _booked(conn, run):
                     finish("stopped", "they booked")
                     return
+            elif kind == "send_to_app":   # 2026-11-24: only queued here; the worker sends it (hooks.deliver_due)
+                hooks.queue_delivery(conn, run, step, automation=run["workflow_name"], now=_stamp(now))
             i += 1
         conn.execute("UPDATE workflow_runs SET step = ? WHERE id = ?", (i, run_id))
         finish("done")

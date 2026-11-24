@@ -6,15 +6,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from flask import redirect, request, url_for
+from flask import jsonify, make_response, redirect, request, url_for
+from werkzeug.exceptions import RequestEntityTooLarge
 
-from gambit.automations import describe, pipelines, workflows
+from gambit.automations import describe, hooks, pipelines, workflows
 from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound
 from gambit.web.agency_routes import AgencyPages
+from gambit.web.capture_routes import Limits
 from gambit.web.chat_limits import ChatRateLimit
 
 ENDPOINTS = ("agency_pipeline", "agency_automations", "agency_automation")
+PUBLIC_ENDPOINTS = ("hook_automation",)   # 2026-11-24: another app starts an automation through its secret address
 
 
 def money_cents(cents: int | None) -> str:
@@ -27,7 +30,8 @@ def edited_steps(steps: list[dict[str, Any]], form: Any) -> list[dict[str, Any]]
     ``update_workflow`` checks the result (2026-11-24)."""
     fields = {"text": {"body": "body"}, "email": {"subject": "subject", "body": "body"},
               "wait": {"amount": "amount", "unit": "unit"}, "before_appointment": {"hours": "hours"},
-              "move_stage": {"stage_id": "stage"}, **{k: {"tag_id": "tag"} for k in workflows.TAG_STEPS}}
+              "move_stage": {"stage_id": "stage"}, "send_to_app": {"url": "url"},
+              **{k: {"tag_id": "tag"} for k in workflows.TAG_STEPS}}
     out = []
     for i, old in enumerate(steps):
         step = dict(old)
@@ -183,9 +187,15 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
                 kind = f.get("step_type", "")
                 tags = workflows.builder_choices(crm, actor, agency_id, client_id)["tags"]
                 stage = pipelines.board(crm, actor, agency_id, client_id)["stages"][0]["id"] if kind == "move_stage" else None
-                step = workflows.starter_step(kind, tag_id=tags[0]["id"] if tags else None, stage_id=stage)
+                step = workflows.starter_step(kind, tag_id=tags[0]["id"] if tags else None, stage_id=stage,
+                                              url=f.get("step_url", "") if kind == "send_to_app" else "")
                 workflows.update_workflow(crm, actor, agency_id, client_id, workflow_id, steps=flow["steps"] + [step])
                 pages.notice("Step added at the end.")
+            elif op == "hook":   # 2026-11-24: a new secret address for another app; shown this once only
+                token = hooks.new_address(crm, actor, agency_id, client_id, workflow_id)
+                base = app.config.get("PUBLIC_URL_FOR_LINKS") or request.host_url.rstrip("/")
+                pages.notice(f"New address made. Copy it now, it is shown only this once: "
+                             f"{base}{url_for('hook_automation', token=token)} The old address no longer works.")
             elif op == "run":
                 ids = [int(x) for x in f.getlist("contact_ids") if x.isdigit()]
                 tag = f.get("tag_id", type=int)
@@ -194,10 +204,45 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any) -> 
             else:
                 raise Invalid("Pick a step on the page.")
             return redirect(url_for("agency_automation", client_id=client_id, workflow_id=workflow_id))
+        sends = manage and any(s["type"] == "send_to_app" for s in flow["steps"])
         return pages.client_page("automation.html", client_id, flow=flow, step_labels=workflows.STEPS,
                                  triggers=workflows.TRIGGERS, tags=crm.list_tags(actor, agency_id, client_id),
                                  can_manage=manage, units=workflows.UNITS, tag_steps=workflows.TAG_STEPS,
-                                 choices=workflows.builder_choices(crm, actor, agency_id, client_id) if manage else None)
+                                 choices=workflows.builder_choices(crm, actor, agency_id, client_id) if manage else None,
+                                 hook=hooks.address_info(crm, actor, agency_id, client_id, workflow_id)
+                                 if manage and flow["trigger"] == "webhook" else None,
+                                 signing_key=hooks.key_from_root(app.config.get("AUTOMATION_SIGNING_ROOT"), workflow_id)
+                                 if sends else None, sends=sends)
+
+    # ------------------------------------------------------------------ another app starts an automation (public)
+    hook_limit = Limits(hooks.PER_MINUTE, 60)
+
+    @app.post("/hooks/automation/<token>", endpoint="hook_automation")
+    def hook_automation(token: str) -> Any:
+        """No session and no CSRF: the secret address is the key. Never logs the token."""
+        def answer(body: dict[str, Any], status: int) -> Any:
+            response = make_response(jsonify(body), status)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        if not hook_limit.allow("hook:" + hooks.token_hash(token)):
+            return answer({"ok": False, "error": "Too many requests. Wait a minute, then send again."}, 429)
+        too_big = {"ok": False, "error": "That is too much to send. Keep it under 20 KB."}
+        if (request.content_length or 0) > hooks.MAX_BODY:
+            return answer(too_big, 413)
+        request.max_content_length = hooks.MAX_BODY   # also caps a body sent without a length
+        try:
+            data = request.get_json(silent=True) if request.is_json else request.form.to_dict()
+        except RequestEntityTooLarge:
+            return answer(too_big, 413)
+        if not isinstance(data, dict):
+            return answer({"ok": False, "error": "Send JSON or form fields."}, 400)
+        try:
+            hooks.receive(service(), token, data)
+        except NotFound:
+            return answer({"ok": False, "error": "Not found."}, 404)
+        except Invalid as error:
+            return answer({"ok": False, "error": str(error)}, 400)
+        return answer({"ok": True}, 200)
 
     # ------------------------------------------------------------------ the contact page
     def contact_extras(actor: Actor, agency_id: int, client_id: int, contact_id: int) -> dict[str, Any]:

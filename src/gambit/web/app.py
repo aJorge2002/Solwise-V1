@@ -1579,7 +1579,7 @@ def create_app(
             logging.getLogger(__name__).warning(
                 "Live messaging with GAMBIT_MESSAGING_WORKER=off: nothing is sent from this process, and /healthz "
                 "reports unavailable unless another process runs the worker.")
-        runtime = MessagingRuntime(messaging_config, crm_service(), start_worker=start)
+        runtime = MessagingRuntime(messaging_config, crm_service(), start_worker=start, environ=deploy_env)
     app.config["MESSAGING_RUNTIME"] = runtime
     register_hook_routes(app, deps=lambda: runtime.hook_deps() if runtime is not None else None)
     register_messaging_routes(app, pages=agency_pages, runtime=lambda: runtime, service=crm_service)
@@ -1606,6 +1606,9 @@ def create_app(
     from gambit.automations import describe as automation_describe
     # 2026-11-24: "Tell Sol what should happen" (None when ANTHROPIC_API_KEY or a Claude model is not set; tests put a fake)
     app.config.setdefault("AUTOMATION_BUILDER", automation_describe.client_from_env(deploy_env))
+    from gambit.automations import hooks as automation_hooks
+    # 2026-11-24 (connect other apps): the root of each automation's signing key, shown on its page (None: not set up)
+    app.config.setdefault("AUTOMATION_SIGNING_ROOT", automation_hooks.server_secret(deploy_env))
     register_automation_pages(app, pages=agency_pages, service=crm_service)
     results_sealer = Sealer(integrations.key or messaging_config.key) if (integrations.key or messaging_config.key) else None
     register_results_pages(app, pages=agency_pages, service=crm_service,
