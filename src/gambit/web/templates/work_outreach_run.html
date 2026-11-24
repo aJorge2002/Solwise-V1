@@ -1,4 +1,14 @@
 {% extends "base.html" %}
+{% macro lead_details(det, decision) %}
+{%- set checked = (det.checked or []) | join(', ') -%}
+{%- if 'web search' in (det.checked or []) or decision != 'held' -%}{%- set none_text = 'Not published (checked: ' ~ checked ~ ')' -%}
+{%- else -%}{%- set none_text = 'Not found yet (checked: ' ~ checked ~ '). Approve it to search the web.' -%}{%- endif %}
+<dl class="or-details">
+  <dt>Phone</dt><dd>{% for c in det.phones or [] %}{{ c.value }}{% if (det.phones | length) > 1 %} ({{ c.label }}){% endif %} <a class="hint" href="{{ c.source_url }}" rel="noopener noreferrer nofollow" target="_blank">source</a>{% if not loop.last %}<br>{% endif %}{% else %}<span class="hint">{{ none_text if checked else 'Not checked' }}</span>{% endfor %}</dd>
+  <dt>Address</dt><dd>{% for c in det.addresses or [] %}{{ c.value }}{% if (det.addresses | length) > 1 %} ({{ c.label }}){% endif %} <a class="hint" href="{{ c.source_url }}" rel="noopener noreferrer nofollow" target="_blank">source</a>{% if not loop.last %}<br>{% endif %}{% else %}<span class="hint">{{ none_text if checked else 'Not checked' }}</span>{% endfor %}</dd>
+  <dt>Background</dt><dd>{% if det.background and det.background.text %}{{ det.background.text }}{% for u in det.background.sources %} <a class="hint" href="{{ u }}" rel="noopener noreferrer nofollow" target="_blank">source</a>{% endfor %}{% else %}<span class="hint">Nothing about them on their website</span>{% endif %}</dd>
+</dl>
+{% endmacro %}
 {% block title %}Outreach run &middot; Solwise{% endblock %}
 {% block head_extra %}{% if run.status == 'running' %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endif %}<script src="{{ url_for('static', filename='outreach.js') }}" defer></script><link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='outreach.css') }}">{% endblock %}
 {% block content %}
@@ -46,6 +56,7 @@
           <span class="pill {% if d.status in ('accepted', 'sent') %}pill-ready{% elif d.status in ('held', 'uncertain', 'failed') %}pill-attention{% else %}pill-muted{% endif %}">
             {{ {'proposed': 'To review', 'accepted': 'Accepted', 'rejected': 'Rejected', 'held': 'Needs a fix', 'sent': ('Saved to test outbox' if gmail.mode == 'demo' else 'Sent'), 'uncertain': 'Not sure it went', 'failed': 'Not sent', 'submitting': 'Sending'}[d.status] }}</span>
         </div>
+        {{ lead_details(d.details or {}, d.decision) }}
         <p class="or-to">To {% if d.contact_name %}{{ d.contact_name }}{% if d.role %}, {{ d.role }}{% endif %} &lt;{{ d.contact_email }}&gt;{% else %}{{ d.contact_email }}{% endif %}</p>
         <details class="or-evidence"><summary>Why this prospect</summary>
           <p>{{ d.reason }}</p>
@@ -87,6 +98,7 @@
       <ul class="or-others">{% for p in others %}
         <li id="prospect-{{ p.id }}"><strong>{{ p.organization }}</strong>{% if p.contact_email %} &middot; {{ p.contact_email }}{% endif %}
           <span class="hint">{{ p.decision }}: {{ p.reason }}</span>
+          {{ lead_details(p.details or {}, p.decision) }}
           {% if p.decision == 'held' and p.contact_email and p.email_status == 'published' %}
           <form method="post" action="{{ url_for('work_outreach_approve', prospect_id=p.id) }}" class="or-inline"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-link btn-small" type="submit">Approve and draft</button></form>
           {% endif %}

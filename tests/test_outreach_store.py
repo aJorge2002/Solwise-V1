@@ -152,7 +152,7 @@ def test_v1_file_migrates_to_v2(tmp_path):
         conn.execute("INSERT INTO sender_profiles (owner_id, updated_at) VALUES ('alice', 'now')")
     st = OutreachStore(path)
     with sq.connect(path) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == s.SCHEMA_VERSION
     assert st.sender("alice")["website"] == "" and st.sender("alice")["profile"] == {}
 
 
@@ -208,3 +208,30 @@ def test_delete_refused_while_a_send_is_unresolved(store):
     store.finish_send("alice", did, status="uncertain")
     assert store.delete_run("alice", run) is False
     assert store.delete_all_runs("alice") == 0
+
+
+# ---- version 3 (2026-11-23): prospect details (phone, address, background)
+def test_v2_store_gains_details_column(tmp_path):
+    import sqlite3 as sq
+    from gambit.outreach import store as s
+    path = tmp_path / "v2.db"
+    with sq.connect(path) as conn:
+        conn.executescript(s._SCHEMA_V1.replace("PRAGMA user_version = 1;", s._V2_CHANGES + "PRAGMA user_version = 2;"))
+        conn.execute("INSERT INTO sender_profiles (owner_id, updated_at) VALUES ('alice', 'now')")
+    st = OutreachStore(path)
+    with sq.connect(path) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+    assert st.sender("alice") is not None
+
+
+def test_prospect_details_are_saved_and_read(store):
+    from gambit.outreach.qualify import Decision
+    run = store.create_run("alice", INPUTS)
+    pid = store.add_prospect("alice", run, "Valley Oak", "valleyoak.example", "https://valleyoak.example", "fixture",
+                             Decision(decision="skipped", reason="test"))
+    assert store.prospect("alice", pid)["details"] == {}
+    store.set_prospect_details("alice", pid, '{"phones": [{"value": "(559) 555-0199"}]}')
+    assert store.prospect("alice", pid)["details"]["phones"][0]["value"] == "(559) 555-0199"
+    assert store.prospects("alice", run)[0]["details"]["phones"][0]["value"] == "(559) 555-0199"
+    store.set_prospect_details("bob", pid, '{"phones": []}')   # another owner's id changes nothing
+    assert store.prospect("alice", pid)["details"]["phones"]

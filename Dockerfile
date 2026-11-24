@@ -9,7 +9,7 @@ ENV PYTHONUNBUFFERED=1 \
     LOCALAPPDATA=/data
 
 # Same pins as pyproject.toml (tests/test_deploy_files.py checks they match).
-RUN pip install --no-cache-dir cryptography==45.0.7 flask==3.1.3 pypdf==6.20.1 stripe==12.5.1 waitress==3.0.2
+RUN pip install --no-cache-dir anthropic==2.13.0 cryptography==45.0.7 flask==3.1.3 pypdf==6.20.1 stripe==12.5.1 waitress==3.0.2
 
 RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin solwise \
     && mkdir -p /data && chown solwise:solwise /data

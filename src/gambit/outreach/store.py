@@ -21,7 +21,7 @@ from gambit.outreach.qualify import Decision
 
 DB_FILENAME = "outreach.db"
 DB_PATH_ENV_VAR = "GAMBIT_OUTREACH_DB_PATH"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 DRAFT_STATUSES = ("proposed", "accepted", "rejected", "held", "submitting", "sent", "uncertain", "failed")
 _SCHEMA_V1 = f"""
 CREATE TABLE sender_profiles (
@@ -134,7 +134,11 @@ CREATE TABLE run_events (
 );
 CREATE INDEX run_events_run ON run_events (owner_id, run_id, seq);
 """
-_SCHEMA = _SCHEMA_V1.replace("PRAGMA user_version = 1;", _V2_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};")
+# Version 3 (2026-11-23, owner approved with the Outreach on Claude design): a prospect's phone, address and background.
+_V3_CHANGES = """
+ALTER TABLE prospects ADD COLUMN details TEXT NOT NULL DEFAULT '{}';
+"""
+_SCHEMA = _SCHEMA_V1.replace("PRAGMA user_version = 1;", _V2_CHANGES + _V3_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};")
 _TABLES = ("sender_profiles", "runs", "prospects", "evidence", "drafts", "sends", "suppressions", "run_events")
 _V1_TABLES = _TABLES[:-1]
 
@@ -153,6 +157,14 @@ def _owner(owner_id: object) -> str:
     return owner_id
 
 
+def _details(text: Any) -> dict[str, Any]:
+    try:
+        found = json.loads(text or "{}")
+    except ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
 def _row(row: sqlite3.Row | None) -> dict[str, Any] | None:
     return dict(row) if row is not None else None
 
@@ -168,7 +180,9 @@ class OutreachStore:
             if version == 0 and not tables:
                 conn.executescript("BEGIN;\n" + _SCHEMA + "\nCOMMIT;")
             elif version == 1 and set(_V1_TABLES) <= tables:   # additive, forward only, one transaction
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V2_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V2_CHANGES + _V3_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+            elif version == 2 and set(_TABLES) <= tables:
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V3_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version != SCHEMA_VERSION or not set(_TABLES) <= tables:
                 raise OutreachStoreError(f"This file is not a Solwise outreach store (version {version}). It was not changed.")
 
@@ -376,6 +390,7 @@ class OutreachStore:
             row = _row(conn.execute("SELECT * FROM prospects WHERE owner_id = ? AND id = ?", (owner, prospect_id)).fetchone())
             if row:
                 row["evidence"] = self._evidence(conn, owner, prospect_id)
+                row["details"] = _details(row.get("details"))
         return row
 
     def prospects(self, owner_id: str, run_id: int) -> list[dict[str, Any]]:
@@ -385,7 +400,13 @@ class OutreachStore:
                                                    (owner, run_id))]
             for r in rows:
                 r["evidence"] = self._evidence(conn, owner, r["id"])
+                r["details"] = _details(r.get("details"))
         return rows
+
+    def set_prospect_details(self, owner_id: str, prospect_id: int, details_json: str) -> None:
+        with closing(self._open()) as conn:
+            conn.execute("UPDATE prospects SET details = ? WHERE owner_id = ? AND id = ?",
+                         (details_json, _owner(owner_id), prospect_id))
 
     def has_contact(self, owner_id: str, email: str) -> bool:
         """This owner already has a prospect with this published address (from any search)."""

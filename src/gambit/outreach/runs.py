@@ -10,6 +10,7 @@ judgement as a middle ground: the AI decides how well a business fits, code keep
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -24,6 +25,8 @@ from gambit.outreach.config import OutreachConfig
 from gambit.outreach.drafting import SYSTEM_PROMPT, Writer, build_packet, offline_repair, offline_write
 from gambit.outreach.fit import FIT_PROMPT, validate_fit
 from gambit.outreach.htmlparse import INJECTION_RE
+from gambit.outreach import claude_client
+from gambit.outreach.details import Details, apply_gap_fill, details_from_json, free_details
 from gambit.outreach.openai_client import MAX_ANALYSIS_TOKENS, MAX_SEARCH_TOKENS, MAX_WRITE_TOKENS
 from gambit.outreach.profile import page_text
 from gambit.outreach.qualify import EvidenceItem, qualify
@@ -38,8 +41,12 @@ PURPOSE_WRITE = "outreach_draft"
 PURPOSE_SEARCH = "outreach_search"
 PURPOSE_FIT = "outreach_fit"
 PURPOSE_PROFILE = "outreach_profile"
+PURPOSE_DETAILS = "outreach_details"
 MAX_WRITE_OUTPUT = MAX_WRITE_TOKENS     # worst case reserved = the most the client lets the model produce
-MAX_SEARCH_INPUT, MAX_SEARCH_OUTPUT = 20_000, MAX_SEARCH_TOKENS
+MAX_SEARCH_INPUT, MAX_SEARCH_OUTPUT = 60_000, MAX_SEARCH_TOKENS   # three searches bring in many result pages
+MAX_DETAILS_INPUT, MAX_DETAILS_OUTPUT = 60_000, claude_client.MAX_DETAILS_TOKENS
+MAX_SEARCHES = claude_client.WEB_SEARCH_TOOL["max_uses"]
+SEARCH_WHEN_FEWER_THAN = 3   # times the requested drafts: below that, the web search tops up the map's list
 FIT_PAGE_CHARS = 6000
 DEFAULT_FIT_MIN = 6
 
@@ -58,6 +65,7 @@ class RunDeps:
     writer: Writer | None = None        # None: the free offline writer
     searcher: Any = None                 # an OpenAIClient with .search, or None
     assessor: Any = None                 # an OpenAIClient with .assess, or None (no AI fit judgement)
+    detailer: Any = None                 # a ClaudeClient with .find_details, or None (free details only)
     empty_message: str | None = None     # shown when no candidate was found at all (for example: no search set up)
     fit_min: int = DEFAULT_FIT_MIN       # AI fit score needed to draft; lower scores are held for the user
     source_label: str = "the map"        # how the candidate source is named in the live feed
@@ -72,15 +80,18 @@ class _Meter:
     def __init__(self, owner: str, deps: RunDeps) -> None:
         self.owner, self.deps, self.spent = owner, deps, 0
 
-    def call(self, purpose: str, est_input: int, max_output: int, fn: Callable[[], tuple[Any, int, int]]) -> Any:
+    def call(self, purpose: str, est_input: int, max_output: int, fn: Callable[[], tuple[Any, int, int]], *,
+             client: Any = None, max_searches: int = 0) -> Any:
+        """``max_searches``: web searches the call may make (Claude charges each); ``client`` reports how many it made."""
         cfg = self.deps.config.openai
         if cfg is None:
             raise BudgetStop("Paid writing is not set up.")
-        worst = cfg.pricing.cost_micro(est_input, max_output)
+        search_fee = cfg.search_micro_per_call
+        worst = cfg.pricing.cost_micro(est_input, max_output) + max_searches * search_fee
         if self.spent + worst > self.deps.config.run_max_micro:
             raise BudgetStop("This run used its spending budget. The drafts so far are kept.")
         try:
-            reservation = self.deps.ledger.reserve(self.owner, provider=PROVIDER, model=cfg.model, purpose=purpose,
+            reservation = self.deps.ledger.reserve(self.owner, provider=cfg.provider or PROVIDER, model=cfg.model, purpose=purpose,
                                                    max_cost_micro=worst, limits=self.deps.limits, credits=0)
         except BudgetExceeded:
             raise BudgetStop("Your AI budget is used up for now. The drafts so far are kept.") from None
@@ -88,14 +99,24 @@ class _Meter:
             result, inp, out = fn()
         except Exception as error:
             code = getattr(error, "code", "unexpected")
-            self.deps.ledger.fail(reservation, error_code=str(code), charge_micro=worst if code in ("timeout", "unexpected") else 0)
-            self.spent += worst if code in ("timeout", "unexpected") else 0
+            # the provider billed these (it answered, but cut off, declined or unreadable): charge the worst case reserved
+            billed = code in ("timeout", "unexpected", "truncated", "refused", "malformed")
+            self.deps.ledger.fail(reservation, error_code=str(code), charge_micro=worst if billed else 0)
+            self.spent += worst if billed else 0
             raise
-        cost = cfg.pricing.cost_micro(inp, out) if inp or out else worst
+        searches = int(getattr(client, "last_searches", 0) or 0)
+        cost = cfg.pricing.cost_micro(inp, out) + searches * search_fee if inp or out else worst
         self.deps.ledger.settle(reservation, input_tokens=inp or est_input, output_tokens=out or max_output,
                                 tokens_reported=bool(inp or out), cost_micro=cost)
         self.spent += cost
         return result
+
+
+def _limit(deps: RunDeps, openai_max: int, claude_max: int) -> int:
+    """The worst case reserved for one call: the most that provider's client lets the model produce (Claude's adaptive
+    thinking counts as output, so its limits are higher)."""
+    ai = deps.config.openai
+    return claude_max if ai is not None and ai.provider == "claude" else openai_max
 
 
 def _thought(note: Callable[[str, str], None], client: Any) -> None:
@@ -114,7 +135,7 @@ def make_draft(owner: str, run_id: int, prospect: dict[str, Any], sender: dict[s
         draft = offline_write(packet)
     else:
         est = len(SYSTEM_PROMPT) // 3 + len(str(packet)) // 3 + 50
-        draft = meter.call(PURPOSE_WRITE, est, MAX_WRITE_OUTPUT, lambda: deps.writer.write(packet))
+        draft = meter.call(PURPOSE_WRITE, est, _limit(deps, MAX_WRITE_OUTPUT, claude_client.MAX_WRITE_TOKENS), lambda: deps.writer.write(packet))
         _thought(note, deps.writer)
     problems = copy_problems(packet, draft, sender, prospect)
     if problems:
@@ -123,7 +144,7 @@ def make_draft(owner: str, run_id: int, prospect: dict[str, Any], sender: dict[s
             note("step", "Rewriting the draft once to fix: " + problems[0])
             est = len(SYSTEM_PROMPT) // 3 + len(str(packet)) // 3 + 400
             try:
-                repaired = meter.call(PURPOSE_WRITE, est, MAX_WRITE_OUTPUT,
+                repaired = meter.call(PURPOSE_WRITE, est, _limit(deps, MAX_WRITE_OUTPUT, claude_client.MAX_WRITE_TOKENS),
                                       lambda: deps.writer.write(packet, repair_notes=problems, previous=draft))
                 _thought(note, deps.writer)
             except BudgetStop:
@@ -167,6 +188,7 @@ def _judge(cand: Candidate, domain: str, pages: list, inputs: RunInputs, sender:
         d = qualify(cand.name, domain, pages, inputs, when, area_confirmed=(fit.location_city, fit.location_quote, fit.location_url))
     for r in fit.reasons:
         d.evidence.append(EvidenceItem(f"R{len(d.evidence) + 1}", "fit", r.url, r.quote, when, {"reason": r.text}))
+    d.background = fit.background
     d.fit_score = fit.score
     d.fit_reason = next((r.text for r in fit.reasons if r.text), "")
     contact_ok = bool(d.contact_email) and d.email_status == "published"
@@ -181,6 +203,58 @@ def _judge(cand: Candidate, domain: str, pages: list, inputs: RunInputs, sender:
             d.reason = f"AI fit {fit.score}/10: {d.fit_reason}" if d.fit_reason else f"AI fit {fit.score}/10"
             d.next_action = inputs.next_step
     return d
+
+
+def _place(inputs: RunInputs) -> str:
+    return ", ".join((*inputs.cities, *inputs.zips))
+
+
+def fill_details(owner: str, prospect: dict[str, Any], inputs: RunInputs, *, store: OutreachStore, deps: RunDeps,
+                 meter: _Meter, note: Callable[[str, str], None] | None = None) -> None:
+    """Paid gap fill for a prospect's missing phone or address (qualified in a run, or held and then approved). A value
+    is kept only when a cited, allowed source names the business; otherwise the card says where it was looked for."""
+    note = note or (lambda kind, text: None)
+    details = details_from_json(json.dumps(prospect.get("details") or {}))
+    missing = details.missing()
+    if not missing or deps.detailer is None:
+        return
+    org, site = str(prospect.get("organization") or ""), str(prospect.get("website") or "")
+    note("step", f"Looking up {' and '.join(missing)} for {org}...")
+    try:
+        raw = meter.call(PURPOSE_DETAILS, MAX_DETAILS_INPUT, MAX_DETAILS_OUTPUT,
+                         lambda: deps.detailer.find_details(org, site, _place(inputs), missing),
+                         client=deps.detailer, max_searches=MAX_SEARCHES)
+    except BudgetStop:
+        raise
+    except Exception as error:   # a failed lookup never stops the run: the card says where it was looked for
+        log.info("Outreach details lookup failed (%s)", getattr(error, "code", type(error).__name__))
+        raw = {"text": "", "citations": []}
+    details = apply_gap_fill(details, org, str(prospect.get("domain") or domain_of(site)), raw)
+    store.set_prospect_details(owner, int(prospect["id"]), details.to_json())
+
+
+def fill_details_later(owner: str, prospect_id: int, inputs: RunInputs, *, store: OutreachStore, deps: RunDeps) -> threading.Thread:
+    """Approve's lookup off the request (review fix, 2026-11-23): a web lookup can take minutes, past the tunnel's limit."""
+    def work() -> None:
+        try:
+            prospect = store.prospect(owner, prospect_id)
+            if prospect is not None:
+                fill_details(owner, prospect, inputs, store=store, deps=deps, meter=_Meter(owner, deps))
+        except Exception as error:   # a background lookup never surfaces as an error page; the card says where it looked
+            log.info("Outreach details lookup after approve failed (%s)", type(error).__name__)
+    thread = threading.Thread(target=work, name="outreach-details", daemon=True)
+    thread.start()
+    return thread
+
+
+def _first_details(pages: list, cand: Candidate, d: Any) -> Details:
+    details = free_details(pages, cand)
+    background = list(getattr(d, "background", None) or [])
+    details.background = {"text": " ".join(b.text for b in background),
+                          "sources": list(dict.fromkeys(b.url for b in background))}
+    if details.missing():
+        details.checked = ["their website", "OpenStreetMap"]
+    return details
 
 
 def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> None:
@@ -207,23 +281,26 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
     places = ", ".join((*inputs.cities, *inputs.zips))
     who = inputs.kind.label.lower() if inputs.buyer_kind != "other" else ", ".join(inputs.extra_words)
     note("step", f"Looking for {who} in {places} who could buy {inputs.service}.")
+    ai = deps.config.openai
+    ai_name = "Claude" if ai is not None and ai.provider == "claude" else "OpenAI"
     try:
         note("step", f"Searching {deps.source_label} in {places}...")
         candidates = list(deps.candidates(inputs))
         note("result", f"{len(candidates)} with a website found on {deps.source_label}.")
-        if deps.searcher is not None:
+        if deps.searcher is not None and len(candidates) < SEARCH_WHEN_FEWER_THAN * inputs.count:
             from gambit.outreach.sources import search_query
             query = search_query(inputs)
-            note("step", "Asking OpenAI to search the web for more...")
+            note("step", f"Asking {ai_name} to search the web for more...")
             try:
-                found = meter.call(PURPOSE_SEARCH, MAX_SEARCH_INPUT, MAX_SEARCH_OUTPUT, lambda: deps.searcher.search(query))
+                found = meter.call(PURPOSE_SEARCH, MAX_SEARCH_INPUT, _limit(deps, MAX_SEARCH_OUTPUT, claude_client.MAX_SEARCH_TOKENS), lambda: deps.searcher.search(query),
+                                   client=deps.searcher, max_searches=MAX_SEARCHES)
                 _thought(note, deps.searcher)
-                note("result", f"OpenAI suggested {len(found)} more. Each site is still read and checked here.")
+                note("result", f"{ai_name} suggested {len(found)} more. Each site is still read and checked here.")
                 candidates += found
             except BudgetStop:
                 raise
             except Exception as error:
-                note("result", "OpenAI search did not work this time; carrying on with what was found.")
+                note("result", f"{ai_name} search did not work this time; carrying on with what was found.")
                 log.info("Outreach search failed (code=%s)", getattr(error, "code", type(error).__name__))
         unique = dedupe(candidates)
         for n, cand in enumerate(unique, 1):
@@ -251,6 +328,9 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
                 note("result", f"{cand.name}: skipped, already in an earlier search.")
                 store.update_run(owner, run_id, **counts)
                 continue
+            store.set_prospect_details(owner, pid, _first_details(pages, cand, d).to_json())
+            if d.decision == "qualified":
+                fill_details(owner, store.prospect(owner, pid), inputs, store=store, deps=deps, meter=meter, note=note)
             key = {"qualified": "qualified", "held": "held"}.get(d.decision, "skipped")
             counts[key] += 1
             label = {"qualified": "good fit", "held": "held for you", "skipped": "skipped"}[key]

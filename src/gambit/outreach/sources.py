@@ -29,7 +29,9 @@ MAX_OSM_PER_CITY = 40
 class Candidate:
     name: str
     website: str
-    source: str   # openstreetmap | openai_search | fixture
+    source: str   # openstreetmap | openai_search | claude_search | fixture
+    phone: str = ""     # from the map listing, when it has one (2026-11-23, prospect details)
+    address: str = ""
 
 
 def domain_of(url: str) -> str:
@@ -129,8 +131,24 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
         except overpass.DiscoveryError:
             continue
         records, _ = overpass.elements_to_records(elements, category)
-        out += [Candidate(r["name"], r["website"], "openstreetmap") for r in records if r.get("website")][:MAX_OSM_PER_CITY]
+        phones = osm_phones(elements)
+        out += [Candidate(r["name"], r["website"], "openstreetmap", phone=phones.get(r["external_id"], ""),
+                          address=r.get("location") or "")
+                for r in records if r.get("website")][:MAX_OSM_PER_CITY]
     return out
+
+
+def osm_phones(elements: list[dict[str, Any]]) -> dict[str, str]:
+    """A business's listed phone by map id. Read here, for outreach only: the map search feature never collects phones."""
+    found = {}
+    for e in elements:
+        tags = e.get("tags") if isinstance(e, dict) else None
+        if not isinstance(tags, dict):
+            continue
+        phone = next((str(tags[k]).strip() for k in ("phone", "contact:phone") if str(tags.get(k) or "").strip()), "")
+        if phone:
+            found[f"{e.get('type')}/{e.get('id')}"] = phone[:40]
+    return found
 
 
 def search_query(inputs: RunInputs) -> str:

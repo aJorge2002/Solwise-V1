@@ -8,10 +8,12 @@ Ported from the Outreach Agent engine (commit 97e0b77).
 """
 from __future__ import annotations
 
+import json
 import re
 import urllib.parse
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+from typing import Any
 
 # Let urljoin resolve relative links on offline fixture pages like real web pages.
 for _lst in (urllib.parse.uses_relative, urllib.parse.uses_netloc):
@@ -54,6 +56,8 @@ class Page:
     links: list[Link]
     emails: list[tuple[str, str]]  # (email, heading of block where found)
     mail_context: dict[str, str] = field(default_factory=dict)  # address -> the text around its mailto link
+    phones: list[str] = field(default_factory=list)  # tel: link targets (2026-11-23, prospect details)
+    jsonld: list[Any] = field(default_factory=list)  # parsed JSON-LD blocks, read before scripts are skipped
 
     @property
     def text(self) -> str:
@@ -78,6 +82,9 @@ class _Parser(HTMLParser):
         self.mailtos: list[tuple[str, str]] = []
         self.mail_context: dict[str, str] = {}
         self.ctx_buf = ""  # text of the current block element for link context
+        self.tels: list[str] = []
+        self.jsonld_raw: list[str] = []
+        self.in_jsonld = False
 
     def _flush_line(self):
         t = re.sub(r"\s+", " ", self.line).strip()
@@ -90,6 +97,9 @@ class _Parser(HTMLParser):
         style = (a.get("style") or "").replace(" ", "").lower()
         hidden = ("display:none" in style or "visibility:hidden" in style or "hidden" in a
                   or a.get("aria-hidden") == "true")
+        if tag == "script" and (a.get("type") or "").strip().lower() == "application/ld+json":
+            self.in_jsonld = True   # structured business details (telephone, address) that sites publish for search engines
+            self.jsonld_raw.append("")
         if tag not in VOID:
             self.stack.append((tag, hidden))
             if hidden:
@@ -108,7 +118,9 @@ class _Parser(HTMLParser):
             self._flush_line()
         if tag == "a" and a.get("href"):
             href = a["href"].strip()
-            if href.lower().startswith("mailto:"):
+            if href.lower().startswith("tel:"):
+                self.tels.append(urllib.parse.unquote(href[4:]).strip())
+            elif href.lower().startswith("mailto:"):
                 raw = urllib.parse.unquote(href[7:].split("?")[0])
                 before = " ".join([*self.blocks[-1].lines[-2:], re.sub(r"\s+", " ", self.line)]).strip()
                 for addr in re.split(r"[,;]", raw):   # a mailto may list several addresses: each is judged alone
@@ -122,6 +134,8 @@ class _Parser(HTMLParser):
     def handle_endtag(self, tag):
         if tag in VOID:
             return
+        if tag == "script":
+            self.in_jsonld = False
         # pop to matching tag
         while self.stack:
             t, hidden = self.stack.pop()
@@ -150,6 +164,9 @@ class _Parser(HTMLParser):
             self.cur_link = None
 
     def handle_data(self, data):
+        if self.in_jsonld and self.jsonld_raw:
+            self.jsonld_raw[-1] += data
+            return
         if self.hidden_depth or self.skip_depth:
             return
         if self.in_title:
@@ -182,7 +199,14 @@ def parse(url: str, html: str) -> Page:
     for l in p.links:
         if not l.context:
             l.context = l.text
-    return Page(url=url, title=p.title.strip(), blocks=blocks, links=p.links, emails=emails, mail_context=p.mail_context)
+    jsonld = []
+    for raw in p.jsonld_raw[:10]:
+        try:
+            jsonld.append(json.loads(raw[:200_000]))
+        except ValueError:   # a broken block is ignored
+            continue
+    return Page(url=url, title=p.title.strip(), blocks=blocks, links=p.links, emails=emails, mail_context=p.mail_context,
+                phones=p.tels[:10], jsonld=jsonld)
 
 
 def sentences(text: str) -> list[str]:

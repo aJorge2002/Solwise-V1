@@ -254,3 +254,11 @@ All of these run inside Solwise once the Agency area is on. What to set up outsi
 **The phone app.** Nothing to set up. On a client's page in Solwise, "Give the business the phone app" with the owner's email; they sign in at `https://solwise.org/app` on their phone and use "Add to Home Screen".
 
 **First live checks:** book a time on a client's booking page and see it on the Calendar and the person's Google Calendar; send a form with the text box ticked; chat from the website; let a call reach Retell and see its summary in the inbox; send a $1 invoice and pay it with a real card, then refund it in Stripe.
+
+## Outreach on Claude (2026-11-23)
+Outreach's AI (finding businesses, fit check with background, phone and address lookup, writing) runs on Claude when
+its settings are set. **Server:** `sudo bash /opt/solwise/deploy/set-claude.sh` asks for the Claude API key (hidden),
+adds Sonnet 5.5 with its prices (2.00 / 10.00 USD per million tokens, web search 10.00 per 1000) and a 3.00 USD cap per
+run, then `cd /opt/solwise/deploy && sudo docker compose up -d`. When OpenAI is also set, `GAMBIT_OUTREACH_AI` picks one.
+Every phone and address on a lead comes from the business's own site, its map listing, or a cited listing (Google, Yelp,
+BBB, chamber, state registry) that names the business; otherwise the card says where it was looked for.

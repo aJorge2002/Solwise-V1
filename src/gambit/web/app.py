@@ -1521,8 +1521,12 @@ def create_app(
     def outreach_deps(owner: str) -> outreach_runs.RunDeps:
         """What one outreach run uses: fixtures in demo mode; OpenStreetMap, the safe fetcher and (when set up) OpenAI live."""
         cfg = outreach_config
-        openai = None
-        if cfg.openai is not None:
+        openai: Any = None
+        detailer: Any = None
+        if cfg.openai is not None and cfg.openai.provider == "claude":   # 2026-11-23: Outreach on Claude
+            from gambit.outreach.claude_client import ClaudeClient
+            openai = detailer = ClaudeClient(cfg.openai)
+        elif cfg.openai is not None:
             from gambit.outreach.openai_client import OpenAIClient
             openai = OpenAIClient(cfg.openai)
         if cfg.demo:
@@ -1533,11 +1537,11 @@ def create_app(
             fetcher = outreach_sources.live_fetcher()
         return outreach_runs.RunDeps(config=cfg, ledger=ai_ledger(), limits=ai_limits, candidates=candidates,
                                      fetcher_factory=fetcher, writer=openai, searcher=openai if not cfg.demo else None,
-                                     assessor=openai, fit_min=outreach_fit_min(),
+                                     assessor=openai, detailer=detailer, fit_min=outreach_fit_min(),
                                      source_label="demo businesses" if cfg.demo else "OpenStreetMap",
                                      empty_message=None if cfg.demo or openai is not None or state.geocoder.enabled else
                                      "Live search isn't set up on this server yet. Turn on map search "
-                                     "(GAMBIT_ENABLE_GEOCODING) or OpenAI search, then run again.")
+                                     "(GAMBIT_ENABLE_GEOCODING) or AI web search, then run again.")
 
     def outreach_fit_min() -> int:
         raw = str((state.environ if state.environ is not None else os.environ).get("GAMBIT_OUTREACH_FIT_MIN", "") or "").strip()
@@ -1552,6 +1556,7 @@ def create_app(
 
     outreach_secret = lambda: outreach_config.optout_secret or str(app.secret_key)  # noqa: E731
     app.config["OUTREACH_STORE"] = outreach_store
+    app.config["OUTREACH_DEPS_FOR"] = outreach_deps
     app.config["OUTREACH_OPTOUT_SECRET"] = outreach_secret
     register_outreach_routes(
         app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,

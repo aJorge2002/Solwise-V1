@@ -60,6 +60,7 @@ class Decision:
     evidence: list[EvidenceItem] = field(default_factory=list)
     fit_score: int | None = None      # AI fit score 1 to 10 (None: no AI analysis)
     fit_reason: str | None = None
+    background: list = field(default_factory=list)   # 2026-11-23: the fit check's background sentences (FitReason)
 
 
 def _norm(text: str) -> str:

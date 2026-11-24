@@ -240,7 +240,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         for d in drafts:
             d["rendered"] = render(sender, inputs, d, d["subject"], d["body"], unsubscribe_url=link(d["contact_email"] or ""))
         drafted = {d["prospect_id"] for d in drafts}
-        others = [p for p in store().prospects(owner, run_id) if p["id"] not in drafted]
+        prospects = store().prospects(owner, run_id)
+        by_id = {p["id"]: p for p in prospects}
+        for d in drafts:   # 2026-11-23: each lead's phone, address and background on its card
+            d["details"] = (by_id.get(d["prospect_id"]) or {}).get("details") or {}
+            d["decision"] = (by_id.get(d["prospect_id"]) or {}).get("decision") or ""
+        others = [p for p in prospects if p["id"] not in drafted]
         return page_response(render_template(
             "work_outreach_run.html", page="work", run=run, inputs=inputs, drafts=drafts, others=others,
             kind_label=inputs.kind.label, gmail=gmail_state(owner), notice=session.pop("outreach_notice", None),
@@ -302,6 +307,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             try:
                 runs.make_draft(owner, run["id"], store().prospect(owner, prospect_id), store().sender(owner) or {},
                                 RunInputs.from_dict(run["inputs"]), store=store(), deps=deps, meter=runs._Meter(owner, deps))
+                # 2026-11-23: the approved lead's missing phone or address is looked up in the background (it can take minutes)
+                runs.fill_details_later(owner, prospect_id, RunInputs.from_dict(run["inputs"]), store=store(), deps=deps)
             except runs.BudgetStop as stop:
                 flash(str(stop))
         return redirect(url_for("work_outreach_run", run_id=run["id"]) + "#drafts")

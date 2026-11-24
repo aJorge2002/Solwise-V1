@@ -4,6 +4,7 @@ test outbox end to end, unsubscribe page, privacy page and delete all data. Demo
 from __future__ import annotations
 
 import email
+import json
 import email.policy
 import re
 from pathlib import Path
@@ -329,3 +330,41 @@ def test_ai_picked_service_is_only_a_default_after_save(env):
                                               "postal_address": "1 Main Street, Fresno, CA 93721", "reply_to": "",
                                               "facts": "Clear View Analytics has built dashboards for 30 local businesses since 2019."})
     assert store.sender("id-alice@test.co")["profile"]["confirmed"] is True
+
+
+# ---------------------------------------------------------------- 2026-11-23: Outreach on Claude, prospect details
+CLAUDE_ENV = {"ANTHROPIC_API_KEY": "sk-ant-test", "GAMBIT_OUTREACH_CLAUDE_MODEL": "claude-sonnet-5-5",
+              "GAMBIT_OUTREACH_CLAUDE_PRICE_INPUT_USD_PER_MTOK": "2.00", "GAMBIT_OUTREACH_CLAUDE_PRICE_OUTPUT_USD_PER_MTOK": "10.00"}
+
+
+def test_claude_settings_build_a_claude_client(tmp_path):
+    from gambit.outreach.claude_client import ClaudeClient
+    env = OutEnv(tmp_path, extra_env=CLAUDE_ENV)
+    built = env.app.config["OUTREACH_DEPS_FOR"]("alice@test.co")
+    assert isinstance(built.writer, ClaudeClient) and built.detailer is built.writer and built.assessor is built.writer
+    assert built.searcher is None   # demo mode never searches the web
+
+
+def test_card_shows_details_and_not_published(env):
+    import sqlite3
+    alice = env.signed_in("alice@test.co")
+    _, run_id = setup_run(env, alice)
+    store = env.app.config["OUTREACH_STORE"]()
+    with sqlite3.connect(store.path) as conn:
+        owner = conn.execute("SELECT owner_id FROM runs WHERE id = ?", (run_id,)).fetchone()[0]
+    prospects = store.prospects(owner, run_id)
+    drafted = next(p for p in prospects if p["decision"] == "qualified")
+    held = next(p for p in prospects if p["decision"] == "held")
+    store.set_prospect_details(owner, drafted["id"], json.dumps({
+        "phones": [{"value": "(559) 555-0199", "label": "Main", "source_url": "https://valleyoak.example/contact", "how": "their website"}],
+        "addresses": [], "background": {"text": "Manages Fresno office buildings since 1998.", "sources": ["https://valleyoak.example/about"]},
+        "checked": ["their website", "OpenStreetMap", "web search"]}))
+    store.set_prospect_details(owner, held["id"], json.dumps({
+        "phones": [], "addresses": [], "background": {"text": "", "sources": []}, "checked": ["their website", "OpenStreetMap"]}))
+    html = text(alice.get(f"/work/outreach/runs/{run_id}"))
+    assert "(559) 555-0199" in html and "Manages Fresno office buildings since 1998." in html
+    assert "Not published (checked: their website, OpenStreetMap, web search)" in html
+    assert "Not found yet (checked: their website, OpenStreetMap). Approve it to search the web." in html
+    for block in html.split('class="or-details"')[1:]:
+        block = block.split("</dl>", 1)[0]
+        assert "–" not in block and " - " not in block   # no dashes in page copy
