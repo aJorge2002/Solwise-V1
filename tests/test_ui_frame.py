@@ -296,8 +296,8 @@ HOSTILE = ["x", {**OK_UNDO, "endpoint": "agency_client_delete"}, {**OK_UNDO, "va
            {**OK_UNDO, "endpoint": "agency_ai_agents", "fields": {"op": "make"}},
            {**OK_UNDO, "endpoint": "agency_ai_agents", "fields": {"op": "on", "workflow": "9"}},
            {k: v for k, v in OK_UNDO.items() if k != "word"}, [OK_UNDO],
-           {**OK_UNDO, "endpoint": "agency_message_stop",
-            "values": {"client_id": 3, "conversation_id": 4, "message_id": 5}, "fields": {}, "word": "Stop it"}]
+           {**OK_UNDO, "endpoint": "agency_message_stop",   # 3a: the endpoint exists now, so a text id is the hostile part
+            "values": {"client_id": 3, "conversation_id": 4, "message_id": "5"}, "fields": {}, "word": "Stop it"}]
 
 
 def notice_nodes(html: str) -> list[Node]:

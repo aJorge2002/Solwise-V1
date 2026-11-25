@@ -87,7 +87,7 @@ def test_suggestion_shows_and_a_member_sends_it_edited(env, world):
     conv = texted_in(world, body="Can you come this week?")
     ai_replies.run_due(rt.msg)
     page = text(client.get(f"/agency/c/{c}/inbox/{conv}"))
-    assert "Sol suggests" in page and "we can come Tuesday" in page
+    assert "Sol wrote this reply" in page and "we can come Tuesday" in page   # R20 (3a): was "Sol suggests"
     no_dashes(page)
     [job] = ai_replies.suggestions(env.svc, actor, agency, c, conv)
     got = post(client, env, f"/agency/c/{c}/inbox/{conv}/sol/{job['id']}", op="send", body="We can come Tuesday at 9.")
@@ -95,7 +95,7 @@ def test_suggestion_shows_and_a_member_sends_it_edited(env, world):
     with rt.crm.store.connect() as conn:
         assert conn.execute("SELECT body FROM messages WHERE direction = 'out'").fetchone()[0] == "We can come Tuesday at 9."
         assert conn.execute("SELECT status FROM ai_reply_jobs").fetchone()[0] == "sent"
-    assert "Sol suggests" not in text(client.get(f"/agency/c/{c}/inbox/{conv}"))
+    assert "Sol wrote this reply" not in text(client.get(f"/agency/c/{c}/inbox/{conv}"))
 
 
 def test_a_member_dismisses_a_suggestion(env, world):
@@ -132,7 +132,7 @@ def test_sols_own_answers_are_marked_in_the_conversation(env, world):
     conv = texted_in(world)
     ai_replies.run_due(rt.msg)
     page = text(client.get(f"/agency/c/{c}/inbox/{conv}"))
-    assert "yes we can" in page and "Sent by Sol" in page
+    assert "yes we can" in page and "sent by Sol" in page   # R20 (3a): was "Sent by Sol"
 
 
 def test_the_app_wires_the_worker_to_claude_and_the_ledger(env):

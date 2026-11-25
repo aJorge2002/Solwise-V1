@@ -461,6 +461,11 @@ class ClickPath:
             return [(node, False) for node in _top_level(root, lambda n: "ui-frame" in n.classes)]
         if within == "notice":
             return [(node, False) for node in _top_level(root, lambda n: n.attrs.get("role") == "status")]
+        if within.startswith("#"):   # 3a: one element by its id, such as the draft card or the reply form
+            found = [n for n in root.descendants() if n.attrs.get("id") == within[1:]]
+            if not found:
+                _fail(f"no element with the id {within[1:]!r} on {self.url}")
+            return [(found[0], False)]
         raise ValueError(f"unknown scope {within!r}")
 
     def open(self, words: str, within: str = "frame") -> "ClickPath":

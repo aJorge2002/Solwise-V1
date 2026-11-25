@@ -550,6 +550,33 @@ def test_submit_skips_frame_and_notice_forms_unless_asked():
         ClickPath(client).start("/").submit("Save", within="notice")
 
 
+def test_within_an_id_scopes_to_that_element():
+    """3a: the draft card and the reply form both say "Send to Ann"; within="#draft" picks the card's button."""
+    from flask import Flask
+    app = Flask(__name__)
+
+    @app.get("/")
+    def home():
+        return ('<main id="main"><section id="draft"><form method="post" action="/a"><button>Send to Ann</button>'
+                '</form></section><section id="reply"><form method="post" action="/b"><button>Send to Ann</button>'
+                '</form></section></main>')
+
+    @app.post("/a")
+    def a():
+        return "<main id='main'>A</main>"
+
+    @app.post("/b")
+    def b():
+        return "<main id='main'>B</main>"
+    client = app.test_client()
+    with pytest.raises(pytest.fail.Exception, match="2 buttons with the words 'Send to Ann'"):
+        ClickPath(client).start("/").submit("Send to Ann")
+    assert ClickPath(client).start("/").submit("Send to Ann", within="#draft").url == "/a"
+    assert ClickPath(client).start("/").submit("Send to Ann", within="#reply").url == "/b"
+    with pytest.raises(pytest.fail.Exception, match="no element with the id 'nope'"):
+        ClickPath(client).start("/").submit("Send to Ann", within="#nope")
+
+
 def test_frame_links_lists_every_frame_link_in_page_order():
     html = make_frame_app().test_client().get("/").get_data(as_text=True)
     assert frame_links(html) == [

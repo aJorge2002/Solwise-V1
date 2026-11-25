@@ -781,3 +781,36 @@ def test_agents_step_is_decided_inside_the_one_read(tmp_path, monkeypatch):
     assert not by_key(steps(w))["agents"]["done"]   # an AI step, but not active
     insert(w, "UPDATE workflows SET active = 1 WHERE name = 'Ai'")
     assert by_key(steps(w))["agents"]["done"]
+
+
+# ---------------------------------------------------------------- phase 3a: the Answer page's "Waiting for you" list
+
+
+def test_waiting_lists_who_waits_with_flags(tmp_path, monkeypatch):
+    w = World(tmp_path)
+    ann, bob, cy, dee = (named(w, f, "Lee", n) for n, f in enumerate(("Ann", "Bob", "Cy", "Dee"), 1))
+    conv_a = ui.unread_text(w.crm, w.msg, w.a, w.client, ann, "Need a plumber")
+    conv_b = ui.unread_text(w.crm, w.msg, w.a, w.client, bob, "Can you come?")
+    read(w, conv_b)
+    ui.sol_suggestion(w.crm, w.a, w.client, conv_b)
+    ui.agent_draft(w.crm, w.msg, w.owner, w.a, w.client, cy, monkeypatch)   # no conversation yet
+    conv_d = ui.unread_text(w.crm, w.msg, w.a, w.client, dee, "Thanks")
+    read(w, conv_d)                                                             # read, nothing waiting: not listed
+    got = today.waiting(w.crm, w.owner, w.a, w.client)
+    by_name = {r["name"]: r for r in got}
+    assert set(by_name) == {"Ann Lee", "Bob Lee", "Cy Lee"}
+    assert (by_name["Ann Lee"]["unread"], by_name["Ann Lee"]["sol"], by_name["Ann Lee"]["agent"]) == (True, False, False)
+    assert by_name["Ann Lee"]["conversation_id"] == conv_a and by_name["Ann Lee"]["preview"] == "Need a plumber"
+    assert (by_name["Bob Lee"]["sol"], by_name["Bob Lee"]["unread"]) == (True, False)
+    assert by_name["Cy Lee"]["agent"] is True and by_name["Cy Lee"]["conversation_id"] is None
+    assert len(got) == 3
+
+
+def test_waiting_needs_message_read_and_stays_in_the_client(tmp_path):
+    w = World(tmp_path)
+    ann = named(w, "Ann", "Lee", 1)
+    ui.unread_text(w.crm, w.msg, w.a, w.client, ann, "Hi")
+    other = w.crm.create_client(w.owner, w.a, name="Westside Dental")
+    assert today.waiting(w.crm, w.owner, w.a, other) == []
+    with pytest.raises(NotFound):
+        today.waiting(w.crm, w.owner, w.a, 999999)
