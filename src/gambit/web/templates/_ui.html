@@ -1,0 +1,78 @@
+{# UI components (spec 6.2). Import with: {% from "_ui.html" import tile, row, button, empty, step, meter, stat, icon %}.
+   Every macro takes plain values (hrefs, words, numbers), so none needs url_for or the request.
+   A form action is a dict: form={"action": url, "fields": {"csrf": token, ...}}; fields become hidden inputs.
+   Pages include _icons.html and _icons_app.html once. Icons are hidden from screen readers; the word is the label. #}
+
+{% macro icon(name) -%}
+{%- if not name %}{{ icon_name_is_required.x }}{% endif -%}
+<svg class="ui-icon" aria-hidden="true"><use href="#{{ name }}"/></svg>
+{%- endmacro %}
+
+{# The one big button: a link when href is given, a one button POST form when form is given; neither is an error.
+   extra adds classes to the grid item (the form for a form button, else the link). #}
+{% macro button(word, icon_name, href=None, form=None, kind="primary", extra="") -%}
+{%- if form -%}
+<form class="ui-form{% if extra %} {{ extra }}{% endif %}" method="post" action="{{ form.action }}">
+{%- for name, value in (form.fields or {}).items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor -%}
+<button class="ui-button ui-button--{{ kind }}" type="submit">{{ icon(icon_name) }}<span>{{ word }}</span></button>
+</form>
+{%- elif href -%}
+<a class="ui-button ui-button--{{ kind }}{% if extra %} {{ extra }}{% endif %}" href="{{ href }}">{{ icon(icon_name) }}<span>{{ word }}</span></a>
+{%- else -%}
+{{ button_needs_an_href_or_a_form.x }}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro tile(href, icon_name, word, count, quiet=False) -%}
+<a class="ui-tile" href="{{ href }}" aria-label="{{ word }}, {{ count }}">
+  {{ icon(icon_name) }}
+  <span class="ui-tile-word">{{ word }}</span>
+  <span class="ui-pill{% if quiet %} ui-pill--quiet{% endif %}">{{ count }}</span>
+</a>
+{%- endmacro %}
+
+{# picture: initials, or an icon id such as i-chat. action: {"word", "icon", "href"} or {"word", "icon", "form", "fields"};
+   one action only, and the icon is required. #}
+{% macro row(title, sub, picture, action) -%}
+<li class="ui-row">
+  <span class="ui-row-picture">{% if picture and picture.startswith("i-") %}{{ icon(picture) }}{% else %}<span aria-hidden="true">{{ picture }}</span>{% endif %}</span>
+  <div class="ui-row-text"><p class="ui-row-title">{{ title }}</p><p class="ui-row-sub">{{ sub }}</p></div>
+  {% if action.href -%}
+  {{ button(action.word, action.icon, href=action.href, kind="soft", extra="ui-row-action") }}
+  {%- elif action.form -%}
+  {{ button(action.word, action.icon, form={"action": action.form, "fields": action.fields}, kind="soft", extra="ui-row-action") }}
+  {%- else -%}
+  {{ row_action_needs_an_href_or_a_form.x }}
+  {%- endif %}
+</li>
+{%- endmacro %}
+
+{% macro empty(icon_name, words, action=None) -%}
+<div class="ui-empty">
+  {{ icon(icon_name) }}
+  <p>{{ words }}</p>
+  {% if action %}{{ button(action.word, action.icon, href=action.href) }}{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro step(done, word, detail, href) -%}
+<div class="ui-step {% if done %}ui-step--done{% else %}ui-step--left{% endif %}">
+  <div class="ui-step-text">
+    <p class="ui-step-word">{{ word }}</p>
+    <p class="ui-step-detail">{{ detail }}</p>
+    <p class="ui-step-state">{% if done %}{{ icon("i-check") }} Done{% else %}Left{% endif %}</p>
+  </div>
+  {% if done %}{{ button("Open", "i-arrow", href=href, kind="soft") }}{% else %}{{ button("Set up", "i-tasks", href=href) }}{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro meter(done, total) -%}
+<div class="ui-meter">
+  <meter min="0" max="{{ total }}" value="{{ done }}" aria-hidden="true">{{ done }} of {{ total }} done</meter>
+  <p>{{ done }} of {{ total }} done</p>
+</div>
+{%- endmacro %}
+
+{% macro stat(number, word) -%}
+<li class="ui-stat"><span class="ui-stat-number">{{ number }}</span><span class="ui-stat-word">{{ word }}</span></li>
+{%- endmacro %}

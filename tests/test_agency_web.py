@@ -123,7 +123,7 @@ def test_create_client_with_default_template_shows_checklist(env, owner):
     response = client.post("/agency/clients/new", data={"csrf": env.csrf(client), "name": "Acme", "phase": "free_week",
                                                         "timezone": "America/Los_Angeles", "template_id": str(tpl["id"])})
     assert response.status_code == 302
-    page = text(client.get(response.headers["Location"]))
+    page = text(client.get(response.headers["Location"] + "/about"))
     assert "Acme" in page and "AI receptionist on missed calls" in page and "Monthly retainer" in page
 
 

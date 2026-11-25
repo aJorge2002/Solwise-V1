@@ -4,11 +4,12 @@ results report page (members; settings and sending for owners and admins; cost f
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
 from flask import abort, make_response, redirect, request, url_for
 
+from gambit.crm import today
 from gambit.crm.errors import Forbidden, Invalid
 from gambit.results import report, retell
 from gambit.web.agency_routes import AgencyPages
@@ -32,10 +33,6 @@ def register_results_pages(app: Any, *, pages: AgencyPages, service: Callable[[]
         response = make_response("", 200)
         response.headers["Cache-Control"] = "no-store"
         return response
-
-    def today_for(client: dict[str, Any]) -> date:
-        from gambit.capture import availability
-        return availability.to_local(datetime.now(UTC).replace(tzinfo=None), client.get("timezone") or "America/Los_Angeles").date()
 
     @app.route("/agency/c/<int:client_id>/report", methods=["GET", "POST"], endpoint="agency_report")
     @pages.guarded
@@ -61,7 +58,7 @@ def register_results_pages(app: Any, *, pages: AgencyPages, service: Callable[[]
             return redirect(url_for("agency_report", client_id=client_id, start=f.get("start") or None,
                                     end=f.get("end") or None))
         period = request.args.get("period", "month")
-        start, end = report.preset(period, today_for(client))
+        start, end = report.preset(period, today.today_for(client, crm._now()))
         start, end = request.args.get("start") or start, request.args.get("end") or end
         found = report.build(crm, actor, agency_id, client_id, start=start, end=end)
         try:

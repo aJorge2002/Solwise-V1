@@ -34,7 +34,7 @@ MAX_HELD = 20
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 
 ENDPOINTS = (
-    "agency", "agency_switch", "agency_client_new", "agency_client", "agency_client_phase", "agency_checklist_item",
+    "agency", "agency_switch", "agency_client_new", "agency_client", "agency_client_about", "agency_client_phase", "agency_checklist_item",
     "agency_checklist_add", "agency_client_archive", "agency_client_delete", "agency_contacts", "agency_contact_new",
     "agency_contact", "agency_contact_note", "agency_contact_consent", "agency_contact_archive", "agency_contact_delete",
     "agency_import", "agency_import_confirm", "agency_export", "agency_settings", "agency_templates", "agency_activity",
@@ -49,6 +49,34 @@ STATUS_LABELS = {"opted_in": "Opted in", "opted_out": "Opted out", "unknown": "U
 TARGET_LABELS = {"first_name": "First name", "last_name": "Last name", "full_name": "Full name", "company": "Company",
                  "email": "Email", "phone": "Phone", "tags": "Tags", "consent_email": "Email consent",
                  "consent_sms": "Text consent", "consent_call": "Call consent"}
+
+
+AGENCY_WIDE = ("agency_brand", "agency_approvals")   # endpoints with no client in their address
+
+
+def dollars(cents: int) -> str:
+    """USD for page copy: "$498" for whole dollars, else "$498.50"."""
+    whole, part = divmod(int(cents), 100)
+    return f"${whole:,}" if not part else f"${cents / 100:,.2f}"
+
+
+def tile_count(key: str, counts: dict[str, Any]) -> str:
+    """The words in a Home tile's count (spec 8.2); every shown tile has one (P13). A tile that is shown has a count: a
+    ``None`` here means the shown tiles and ``today.tiles`` disagree, which must fail rather than read "All done"."""
+    needed = {"answer": ("answer",), "calendar": ("calendar",), "customers": ("customers",),
+              "money": ("money_owed_cents", "late")}[key]
+    missing = [name for name in needed if counts[name] is None]
+    if missing:
+        raise ValueError(f"The {key} tile is shown but its count is unknown: {', '.join(missing)}")
+    if key == "answer":
+        return f"{counts['answer']} waiting" if counts["answer"] else "All answered"
+    if key == "calendar":
+        return f"{counts['calendar']} today" if counts["calendar"] else "None today"
+    if key == "customers":
+        n = counts["customers"]
+        return "No one yet" if not n else ("1 person" if n == 1 else f"{n:,} people")
+    owed = f"{dollars(counts['money_owed_cents'])} owed" if counts["money_owed_cents"] else "All paid"
+    return owed + (f", {counts['late']} late" if counts["late"] else "")
 
 
 # Review R3 (2026-11-23): contact searches live on the server, keyed by the signed-in session, never in Flask's cookie
@@ -400,14 +428,63 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         svc = service()
         if request.method == "POST":
             f = request.form
+            target = url_for("agency_client", client_id=client_id)
             if f.get("op") == "invite_app":   # project 8: the business owner's phone app
                 svc.invite_client_user(actor, agency_id, client_id, f.get("email", ""))
                 notice("Done. They sign in on their phone with that email and open the app.")
-                return redirect(url_for("agency_client", client_id=client_id))
+                return redirect(safe_back(f.get("back"), target))
             svc.update_client(actor, agency_id, client_id, **{k: f.get(k, "") for k in
                                                               ("name", "website", "phone", "address", "timezone")})
             notice("Saved.")
-            return redirect(url_for("agency_client", client_id=client_id))
+            return redirect(safe_back(f.get("back"), target))
+        return client_page("home.html", client_id, **home_values(actor, agency_id, client_id))
+
+    def home_values(actor: Any, agency_id: int, client_id: int) -> dict[str, Any]:
+        """The client Home (UI revamp 1.14, spec 8.2): tiles, Needs you with the Set up row, and This month."""
+        from gambit.automations import workflows
+        from gambit.crm import today
+        from gambit.messaging import ai_replies
+        from gambit.results import report
+        from gambit.web import ui_nav
+        svc = service()
+        _actor, _agency, row, _rows = context()
+        can = ROLE_ACTIONS.get(row["role"], frozenset())
+        features = ui_nav.features_from(app.config, ai_replies=ai_replies.is_on(), ai_agents=workflows.ai_agents_on())
+        client = svc.get_client(actor, agency_id, client_id)
+        now = svc._now()
+        day = today.today_for(client, now)
+        counts = today.tiles(svc, actor, agency_id, client_id, features, day)
+        tiles = [{"href": url_for(t.endpoint, client_id=client_id), "icon": t.icon, "word": t.word,
+                  "count": tile_count(t.key, counts)} for t in ui_nav.tiles_shown(can, features)]
+        start, end = report.preset("month", day)
+        month = today.month(svc, actor, agency_id, client_id, features, start, end)
+        values: dict[str, Any] = {"tiles": tiles, "month": month, "paid": None if month["paid_cents"] is None
+                                  else dollars(month["paid_cents"]), "rows": [], "more": 0,
+                                  "archived": bool(client.get("archived_at"))}
+        if values["archived"]:   # the tiles still show; no Needs you and no Set up row
+            return values
+        steps = today.setup_steps(svc, None, actor, agency_id, client_id, features)
+        left = [s for s in steps if not s["done"]]
+        setup_row = None
+        if left:
+            first = left[0]
+            href = url_for(first["endpoint"], **({} if first["endpoint"] in AGENCY_WIDE else {"client_id": client_id}))
+            setup_row = {"kind": "setup", "title": "Set up", "done": len(steps) - len(left), "total": len(steps),
+                         "button": f"Next: {first['word']}", "href": href + first["anchor"]}
+        needs_all = request.args.get("needs") == "all"
+        found = today.needs_you(svc, actor, agency_id, [client_id], features, now, limit=100 if needs_all else 5,
+                                setup_row=setup_row)
+        for r in found["rows"]:
+            if r["kind"] != "setup":
+                r["href"] = url_for(r["endpoint"], **r["values"]) + r["anchor"]
+        values.update(rows=found["rows"], more=found["more"], needs_all=needs_all)   # needs=all: no link to itself
+        return values
+
+    @app.get("/agency/c/<int:client_id>/about", endpoint="agency_client_about")   # 2026-11-25: today's overview, moved here
+    @guarded
+    def agency_client_about(client_id: int) -> Any:
+        actor, agency_id, _row, _rows = context()
+        svc = service()
         return client_page("client.html", client_id, checklist=svc.checklist(actor, agency_id, client_id),
                            templates=svc.list_templates(actor, agency_id))
 
@@ -416,14 +493,14 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
     def agency_client_phase(client_id: int) -> Any:
         actor, agency_id, _row, _rows = context()
         service().set_phase(actor, agency_id, client_id, request.form.get("phase", ""))
-        return redirect(url_for("agency_client", client_id=client_id))
+        return redirect(safe_back(request.form.get("back"), url_for("agency_client", client_id=client_id)))
 
     @app.post("/agency/c/<int:client_id>/checklist/<int:item_id>", endpoint="agency_checklist_item")
     @guarded
     def agency_checklist_item(client_id: int, item_id: int) -> Any:
         actor, agency_id, _row, _rows = context()
         service().set_item_done(actor, agency_id, client_id, item_id, request.form.get("done") == "1")
-        return redirect(url_for("agency_client", client_id=client_id) + "#checklist")
+        return redirect(safe_back(request.form.get("back"), url_for("agency_client", client_id=client_id) + "#checklist"))
 
     @app.post("/agency/c/<int:client_id>/checklist", endpoint="agency_checklist_add")
     @guarded
@@ -432,7 +509,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         f = request.form
         service().add_checklist_item(actor, agency_id, client_id, phase=f.get("phase", ""), title=f.get("title", ""),
                                      tool=f.get("tool", ""))
-        return redirect(url_for("agency_client", client_id=client_id) + "#checklist")
+        return redirect(safe_back(f.get("back"), url_for("agency_client", client_id=client_id) + "#checklist"))
 
     @app.post("/agency/c/<int:client_id>/archive", endpoint="agency_client_archive")
     @guarded
@@ -441,7 +518,9 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         archived = request.form.get("archived", "1") == "1"
         service().archive_client(actor, agency_id, client_id, archived=archived)
         notice("Client archived." if archived else "Client restored.")
-        return redirect(url_for("agency") if archived else url_for("agency_client", client_id=client_id))
+        if archived:
+            return redirect(url_for("agency"))
+        return redirect(safe_back(request.form.get("back"), url_for("agency_client", client_id=client_id)))
 
     @app.post("/agency/c/<int:client_id>/delete", endpoint="agency_client_delete")
     @guarded

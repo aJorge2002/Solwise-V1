@@ -197,7 +197,7 @@ def test_phase2_staff_cannot_edit_agents_or_templates_but_may_apply(env, owner):
     staff = _staff(env, agency)
     assert staff.get(f"/agency/agents/{bot}").status_code == 404
     assert staff.get(f"/agency/templates/{tpl['id']}").status_code == 404
-    page = text(staff.get(f"/agency/c/{c}"))
+    page = text(staff.get(f"/agency/c/{c}/about"))
     assert "Copy in a template" in page and "Save this setup as a template" not in page
     staff.post("/agency/templates", data={"csrf": env.csrf(staff), "op": "apply", "client_id": str(c),
                                           "template_id": str(tpl["id"])})

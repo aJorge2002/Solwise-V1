@@ -289,7 +289,7 @@ def test_staff_reads_inbox_but_no_setup_tabs(env, world):
 def test_client_delete_page_releases_numbers(env, world):
     client, _agency, _actor, c, rt = world
     approved_number(world)
-    page = text(client.get(f"/agency/c/{c}"))
+    page = text(client.get(f"/agency/c/{c}/about"))
     assert "phone numbers are released" in page
     post(client, env, f"/agency/c/{c}/delete", confirm_name="Valley Plumbing")
     assert rt.fake_twilio.called("release_number")

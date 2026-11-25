@@ -1,0 +1,59 @@
+{% extends "agency/_layout.html" %}
+{% from "_ui.html" import tile, row, empty, meter, stat, button, icon %}
+{# The client Home (UI revamp 1.14, spec 8.2). The POST handler (details save, phone app invite) is unchanged;
+   its forms live on the About page. #}
+{% block title %}{{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+<div class="ui-page">
+  {% if archived %}
+  <section class="ui-card" aria-labelledby="home-archived">
+    <h2 id="home-archived">This client is archived.</h2>
+    {% if is_admin %}
+    {{ button("Restore", "i-up", form={"action": url_for('agency_client_archive', client_id=client.id), "fields": {"csrf": csrf_token, "archived": "0"}}) }}
+    {% else %}
+    <p>Ask an owner to bring it back.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <ul class="ui-tiles" aria-label="Shortcuts">
+    {% for t in tiles %}<li>{{ tile(t.href, t.icon, t.word, t.count) }}</li>{% endfor %}
+  </ul>
+
+  {% if not archived %}
+  <section class="ui-card" aria-labelledby="home-needs">
+    <h2 id="home-needs">Needs you</h2>
+    {% if rows %}
+    <ul class="ui-list">
+      {% for r in rows %}
+      {% if r.kind == "setup" %}
+      <li class="ui-row">
+        <span class="ui-row-picture">{{ icon("i-tasks") }}</span>
+        <div class="ui-row-text"><p class="ui-row-title">{{ r.title }}</p>{{ meter(r.done, r.total) }}</div>
+        {{ button(r.button, "i-arrow", href=r.href, kind="soft", extra="ui-row-action") }}
+      </li>
+      {% else %}
+      {{ row(r.title, r.detail, "i-" ~ r.icon, {"word": r.button, "icon": "i-arrow", "href": r.href}) }}
+      {% endif %}
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ empty("i-check", "Nothing needs you right now.") }}
+    {% endif %}
+    {% if more and not needs_all %}<p class="ui-more"><a href="{{ url_for('agency_client', client_id=client.id, needs='all') }}">{{ more }} more {{ "needs" if more == 1 else "need" }} you</a></p>{% endif %}
+  </section>
+  {% endif %}
+
+  <section class="ui-card" aria-labelledby="home-month">
+    <h2 id="home-month">This month</h2>
+    <ul class="ui-stats">
+      {{ stat(month.leads, "Leads") }}
+      {{ stat(month.booked, "Booked") }}
+      {% if paid is not none %}{{ stat(paid, "Paid") }}{% endif %}
+      {{ stat(month.reviews_asked, "Reviews asked") }}
+    </ul>
+    <p><a href="{{ url_for('agency_report', client_id=client.id) }}">See all results</a></p>
+  </section>
+</div>
+{% endblock %}

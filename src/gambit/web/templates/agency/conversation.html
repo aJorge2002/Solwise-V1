@@ -35,7 +35,7 @@
 </section>
 
 {% for d in sol_drafts %}
-<section class="card wk-card" aria-labelledby="sol{{ d.id }}">
+<section class="card wk-card"{% if loop.first %} id="draft"{% endif %} aria-labelledby="sol{{ d.id }}">
   <h2 id="sol{{ d.id }}">Sol suggests</h2>
   {% if d.reason %}<p class="ag-muted">{{ d.reason }}</p>{% endif %}
   <form method="post" action="{{ url_for('agency_sol_suggestion', client_id=client.id, conversation_id=conv.id, job_id=d.id) }}" class="ag-form">
@@ -48,7 +48,7 @@
 {% endfor %}
 
 {% for d in agent_drafts %}
-<section class="card wk-card" aria-labelledby="ad{{ d.id }}">
+<section class="card wk-card"{% if loop.first and not sol_drafts %} id="draft"{% endif %} aria-labelledby="ad{{ d.id }}">
   <h2 id="ad{{ d.id }}">Agent draft: {{ d.workflow_name }}</h2>
   <form method="post" action="{{ url_for('agency_ai_agents', client_id=client.id) }}" class="ag-form">
     <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="job" value="{{ d.id }}"><input type="hidden" name="conversation" value="{{ conv.id }}">
@@ -60,7 +60,7 @@
 </section>
 {% endfor %}
 
-<section class="card wk-card" aria-labelledby="rp">
+<section class="card wk-card" id="reply" aria-labelledby="rp">
   <h2 id="rp">Reply</h2>
   {% for channel, label in ([('chat', 'Chat')] if 'chat' in options else []) + [('sms', 'Text'), ('email', 'Email')] %}
   {% if options[channel] is none %}
