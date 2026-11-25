@@ -101,3 +101,53 @@ def missed_call(crm, agency_id: int, client_id: int, conversation_id: int | None
             "INSERT INTO calls (agency_id, client_id, conversation_id, twilio_sid, from_number, to_number, direction, "
             "outcome, at) VALUES (?, ?, ?, ?, '+15595551234', '+15595550000', ?, ?, ?)",
             (agency_id, client_id, conversation_id, f"CA{secrets.token_hex(8)}", direction, outcome, at or stamp(crm))).lastrowid)
+
+
+class _Counting:
+    """Wraps a store connection: counts statements and the rows each one hands back."""
+
+    def __init__(self, conn, log):
+        self._conn, self._log = conn, log
+
+    def execute(self, sql, *args):
+        cursor = self._conn.execute(sql, *args)
+        entry = [" ".join(sql.split()), 0]
+        self._log.append(entry)
+        return _CountingCursor(cursor, entry)
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+
+class _CountingCursor:
+    def __init__(self, cursor, entry):
+        self._cursor, self._entry = cursor, entry
+
+    def __iter__(self):
+        for row in self._cursor:
+            self._entry[1] += 1
+            yield row
+
+    def fetchone(self):
+        row = self._cursor.fetchone()
+        self._entry[1] += row is not None
+        return row
+
+    def fetchall(self):
+        rows = self._cursor.fetchall()
+        self._entry[1] += len(rows)
+        return rows
+
+    def __getattr__(self, name):
+        return getattr(self._cursor, name)
+
+
+def count_statements(store, monkeypatch, fn):
+    """Run ``fn()`` with every statement on ``store`` recorded: ``(result, [[sql, rows], ...])``."""
+    log: list = []
+    real = store.connect
+    monkeypatch.setattr(store, "connect", lambda: _Counting(real(), log))
+    try:
+        return fn(), log
+    finally:
+        monkeypatch.setattr(store, "connect", real)

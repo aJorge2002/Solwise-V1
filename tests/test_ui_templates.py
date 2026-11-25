@@ -11,7 +11,9 @@ import pytest
 from ui_helpers import copy_text
 
 TEMPLATES = Path(__file__).parents[1] / "src" / "gambit" / "web" / "templates"
-MIGRATED = ["_ui.html", "agency/home.html"]
+MIGRATED = ["_ui.html", "agency/home.html", "agency/setup.html", "agency/client_new.html",
+            "agency/more_client.html", "agency/more.html", "agency/_layout.html",
+            "agency/index.html", "agency/find.html", "agency/client.html"]
 
 _JINJA = re.compile(r"\{#.*?#\}|\{%.*?%\}|\{\{.*?\}\}", re.DOTALL)
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -64,5 +66,5 @@ def test_every_icon_a_migrated_template_uses_exists(name):
     for icons in ("_icons.html", "_icons_app.html"):
         have |= set(re.findall(r"<symbol\b[^>]*\bid=\"([^\"]+)\"", source(icons)))
     used = set(re.findall(r"['\"#](i-[a-z0-9-]+)", source(name)))
-    assert used, f"{name} uses no icons"
+    # F14b (2.7): the layout's icons come from ui_nav in Python (checked in test_ui_components), so a template may use none
     assert used <= have, f"{name}: missing symbols {sorted(used - have)}"

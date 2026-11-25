@@ -1,0 +1,26 @@
+{% extends "agency/_layout.html" %}
+{% from "_ui.html" import row, empty, icon %}
+{# Find a customer across every client (UI revamp phase 2, spec 8.1). The words are posted and kept on the server. #}
+{% block title %}Find a customer &middot; Solwise{% endblock %}
+{% block heading %}Find a customer{% endblock %}
+{% block body %}
+<div class="ui-page">
+  <section class="ui-card" aria-label="Find">
+    <form class="ui-fields" method="post" action="{{ url_for('agency_find') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label class="ui-label" for="find-q">Find a customer</label>
+      <input class="ui-field" id="find-q" type="search" name="q" value="{{ q }}" required minlength="2" maxlength="200" autocomplete="off">
+      <button class="ui-button ui-button--primary" type="submit">{{ icon("i-find") }}<span>Find</span></button>
+    </form>
+  </section>
+  {% if results %}
+  <ul class="ui-list">
+    {% for r in results %}{{ row(r.title, r.client, "i-clients", {"word": "Open", "icon": "i-arrow", "href": r.href}, row_id="found-" ~ loop.index) }}
+    {% endfor %}
+  </ul>
+  {% if results|length >= limit %}<p class="ui-note">Showing the first {{ limit }}.</p>{% endif %}
+  {% elif searched %}
+  {{ empty("i-find", "No one found.") }}
+  {% endif %}
+</div>
+{% endblock %}

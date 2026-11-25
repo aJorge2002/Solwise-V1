@@ -55,7 +55,8 @@ def test_agency_page_lists_packs_and_saved_with_no_dashes(env, world):
     page = text(client.get("/agency/account-templates"))
     for name in ("Home services", "Health and beauty", "Restaurants and shops", "Any business", "Plumber setup"):
         assert name in page
-    assert "Upload" in page and 'href="/agency/account-templates"' in page
+    # R20 (UI revamp 2.7): the menu link moved to Agency More; only that assertion's fetch address changes
+    assert "Upload" in page and 'href="/agency/account-templates"' in text(client.get("/agency/more"))
     no_dashes(page)
 
 

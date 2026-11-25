@@ -10,6 +10,9 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
+# Any one of these lets a member see the Set up page and the top bar item (spec 4.1); client_counts uses it too.
+SETUP_ACTIONS = ("messaging.setup", "capture.setup", "workflow.manage", "brand.manage")
+
 
 @dataclass(frozen=True)
 class Features:
@@ -97,11 +100,17 @@ def month(crm: Any, actor: Any, agency_id: int, client_id: int, features: Featur
 
 # ---- Set up (spec sections 4.4 and 8.3) ----
 
-TEXTING_WORDS = {"not_started": "Not started", "submitted": "Submitted", "waiting_for_code": "Waiting for a code",
-                 "in_review": "In review", "approved": "Approved", "rejected": "Needs a fix"}
+TEXTING_WORDS = {"not_started": "Not started", "submitted": "Submitted", "waiting_for_code": "Waiting for the code",
+                 "in_review": "In review", "approved": "Approved", "rejected": "Rejected"}
+# One source of truth: the Messaging page reads this map too (``messaging_routes.A2P_LABELS``).
 
 _BOOKING = ("SELECT 1 FROM booking_types t, json_each(t.people) j JOIN calendar_people p ON p.id = j.value "
             "WHERE t.client_id = :client AND t.active = 1 AND p.client_id = :client AND p.active = 1 LIMIT 1")
+
+
+# An active automation with an AI step (the rule of ``agents.agents``), in one query.
+_AGENTS = ("SELECT 1 FROM workflows w WHERE w.client_id = ? AND w.active = 1 AND EXISTS (SELECT 1 FROM json_each(w.steps) s "
+           "WHERE json_extract(s.value, '$.type') IN ('ai_text', 'ai_email')) LIMIT 1")
 
 
 def setup_steps(crm: Any, rt: Any, actor: Any, agency_id: int, client_id: int, features: Features) -> list[dict[str, Any]]:
@@ -127,9 +136,10 @@ def setup_steps(crm: Any, rt: Any, actor: Any, agency_id: int, client_id: int, f
                 "#m-mail", "Add the records at your domain host" if domain is not None and domain[0] != "verified" else "")
         if can_capture:
             slug = conn.execute("SELECT slug FROM client_accounts WHERE id = ?", (client_id,)).fetchone()[0]
-            ready = bool(slug) and conn.execute(_BOOKING, {"client": client_id}).fetchone() is not None
+            can_book = conn.execute(_BOOKING, {"client": client_id}).fetchone() is not None
+            ready = bool(slug) and can_book
             add("booking", "Online booking", ready, "agency_booking", "",
-                "" if ready else "Add a person and a booking type")
+                "" if ready else ("Choose a web address for booking" if can_book else "Add a person and a booking type"))
         if can_capture and features.messaging:
             add("chat", "Website chat", one("SELECT 1 FROM capture_settings WHERE client_id = ? AND chat_on = 1", client_id),
                 "agency_chat")
@@ -138,17 +148,14 @@ def setup_steps(crm: Any, rt: Any, actor: Any, agency_id: int, client_id: int, f
                 one("SELECT 1 FROM ai_reply_settings WHERE client_id = ? AND mode IN ('suggest', 'answer')", client_id),
                 "agency_sol_replies")
         if features.messaging and features.ai_agents and "workflow.manage" in p.allowed:
-            add("agents", "AI agents", False, "agency_ai_agents")   # decided below, by agents.agents
+            add("agents", "AI agents", one(_AGENTS, client_id), "agency_ai_agents")
         if "brand.manage" in p.allowed:
             add("brand", "Your brand", one("SELECT 1 FROM agency_brand WHERE agency_id = ? AND display_name <> ''",
                                            agency_id), "agency_brand")
         return out
     found = crm._read(actor, agency_id, go, client_id=client_id)
     for step in found:
-        if step["key"] == "agents":
-            from gambit.automations import agents
-            step["done"] = any(a["active"] for a in agents.agents(crm, actor, agency_id, client_id))
-        elif step["key"] == "phone" and rt is not None:
+        if step["key"] == "phone" and rt is not None:
             from gambit.messaging import a2p
             try:
                 status = a2p.summary(rt, actor, agency_id, client_id)["status"]
@@ -156,6 +163,53 @@ def setup_steps(crm: Any, rt: Any, actor: Any, agency_id: int, client_id: int, f
             except Exception:   # the Home must still load: leave the line empty
                 log.warning("Texting status unavailable for client %s", client_id, exc_info=True)
     return found
+
+
+def client_counts(crm: Any, rt: Any, actor: Any, agency_id: int, client_ids: Any,
+                  features: Features) -> dict[int, dict[str, int | None]]:
+    """What each client row shows (spec 7): ``{client_id: {"waiting": n or None, "setup_left": n or None}}`` for the given
+    ids this member can see (others are left out). ``waiting`` follows the Answer tile (contacts with an unread
+    conversation, a waiting Sol suggestion or a waiting agent draft), read for every client at once; ``None`` without
+    messaging or ``message.read``. ``setup_left`` is the number of Set up steps not done, ``None`` unless the member
+    holds one of ``SETUP_ACTIONS``. ``rt`` goes to ``setup_steps`` (Today passes ``None``)."""
+    def go(conn: sqlite3.Connection, p: Any) -> tuple[list[int], dict[int, int] | None, bool]:
+        wanted = {int(i) for i in client_ids}
+        if p.clients is not None:
+            wanted &= set(p.clients)
+        ids = sorted(r[0] for r in conn.execute("SELECT id FROM client_accounts WHERE agency_id = ?", (agency_id,))
+                     if r[0] in wanted)
+        waiting: dict[int, int] | None = None
+        if ids and features.messaging and "message.read" in p.allowed:
+            marks = _marks(ids)
+            waiting = {i: 0 for i in ids}
+            waiting.update({r[0]: r[1] for r in conn.execute(
+                "SELECT client_id, COUNT(*) FROM (SELECT client_id, contact_id FROM conversations WHERE unread > 0 "
+                f"AND client_id IN ({marks}) UNION SELECT c.client_id, c.contact_id FROM ai_reply_jobs j JOIN conversations c "
+                f"ON c.id = j.conversation_id WHERE j.status = 'suggested' AND j.client_id IN ({marks}) "
+                f"UNION SELECT client_id, contact_id FROM agent_jobs WHERE status = 'draft' AND client_id IN ({marks})) "
+                "GROUP BY client_id", ids * 3)})
+        return ids, waiting, any(a in p.allowed for a in SETUP_ACTIONS)
+    ids, waiting, can_set_up = crm._read(actor, agency_id, go)
+    out: dict[int, dict[str, int | None]] = {}
+    for cid in ids:
+        left = None
+        if can_set_up:
+            left = sum(1 for s in setup_steps(crm, rt, actor, agency_id, cid, features) if not s["done"])
+        out[cid] = {"waiting": None if waiting is None else waiting[cid], "setup_left": left}
+    return out
+
+
+def find(crm: Any, actor: Any, agency_id: int, words: str, limit: int = 20) -> list[dict[str, Any]]:
+    """Customers matching ``words`` across the member's visible clients, in client name order, at most ``limit`` rows:
+    ``{"client_id", "client_name", "contact"}`` (``contact`` as ``CrmService.list_contacts`` gives it)."""
+    out: list[dict[str, Any]] = []
+    for client in crm.visible_clients(actor, agency_id):
+        if len(out) >= limit:
+            break
+        found, _total = crm.list_contacts(actor, agency_id, client["id"], q=words, page=1)
+        for contact in found[:limit - len(out)]:
+            out.append({"client_id": client["id"], "client_name": client["name"], "contact": contact})
+    return out
 
 
 # ---- Needs you (spec sections 4.2, 7 and 8.2; R27) ----

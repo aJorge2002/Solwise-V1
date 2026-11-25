@@ -10,14 +10,14 @@
 
 {# The one big button: a link when href is given, a one button POST form when form is given; neither is an error.
    extra adds classes to the grid item (the form for a form button, else the link). #}
-{% macro button(word, icon_name, href=None, form=None, kind="primary", extra="") -%}
+{% macro button(word, icon_name, href=None, form=None, kind="primary", extra="", described_by=None) -%}
 {%- if form -%}
 <form class="ui-form{% if extra %} {{ extra }}{% endif %}" method="post" action="{{ form.action }}">
 {%- for name, value in (form.fields or {}).items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor -%}
-<button class="ui-button ui-button--{{ kind }}" type="submit">{{ icon(icon_name) }}<span>{{ word }}</span></button>
+<button class="ui-button ui-button--{{ kind }}" type="submit"{% if described_by %} aria-describedby="{{ described_by }}"{% endif %}>{{ icon(icon_name) }}<span>{{ word }}</span></button>
 </form>
 {%- elif href -%}
-<a class="ui-button ui-button--{{ kind }}{% if extra %} {{ extra }}{% endif %}" href="{{ href }}">{{ icon(icon_name) }}<span>{{ word }}</span></a>
+<a class="ui-button ui-button--{{ kind }}{% if extra %} {{ extra }}{% endif %}" href="{{ href }}"{% if described_by %} aria-describedby="{{ described_by }}"{% endif %}>{{ icon(icon_name) }}<span>{{ word }}</span></a>
 {%- else -%}
 {{ button_needs_an_href_or_a_form.x }}
 {%- endif -%}
@@ -32,15 +32,15 @@
 {%- endmacro %}
 
 {# picture: initials, or an icon id such as i-chat. action: {"word", "icon", "href"} or {"word", "icon", "form", "fields"};
-   one action only, and the icon is required. #}
-{% macro row(title, sub, picture, action) -%}
+   one action only, and the icon is required. row_id (optional) ids the title, and the button's aria-describedby names it. #}
+{% macro row(title, sub, picture, action, row_id=None) -%}
 <li class="ui-row">
   <span class="ui-row-picture">{% if picture and picture.startswith("i-") %}{{ icon(picture) }}{% else %}<span aria-hidden="true">{{ picture }}</span>{% endif %}</span>
-  <div class="ui-row-text"><p class="ui-row-title">{{ title }}</p><p class="ui-row-sub">{{ sub }}</p></div>
+  <div class="ui-row-text"><p class="ui-row-title"{% if row_id %} id="{{ row_id }}"{% endif %}>{{ title }}</p><p class="ui-row-sub">{{ sub }}</p></div>
   {% if action.href -%}
-  {{ button(action.word, action.icon, href=action.href, kind="soft", extra="ui-row-action") }}
+  {{ button(action.word, action.icon, href=action.href, kind="soft", extra="ui-row-action", described_by=row_id) }}
   {%- elif action.form -%}
-  {{ button(action.word, action.icon, form={"action": action.form, "fields": action.fields}, kind="soft", extra="ui-row-action") }}
+  {{ button(action.word, action.icon, form={"action": action.form, "fields": action.fields}, kind="soft", extra="ui-row-action", described_by=row_id) }}
   {%- else -%}
   {{ row_action_needs_an_href_or_a_form.x }}
   {%- endif %}
@@ -75,4 +75,88 @@
 
 {% macro stat(number, word) -%}
 <li class="ui-stat"><span class="ui-stat-number">{{ number }}</span><span class="ui-stat-word">{{ word }}</span></li>
+{%- endmacro %}
+
+
+{# Frame components (phase 2, spec 6.2). #}
+
+{# A closed disclosure that asks once, then posts. typed=(label, name) adds a required text field; note is an optional second sentence. #}
+{% macro confirm(word, question, action, fields, yes_word, kind="danger", typed=None, note=None) -%}
+<details class="ui-confirm">
+  <summary>{{ word }}</summary>
+  <p>{{ question }}</p>
+  {% if note %}<p>{{ note }}</p>{% endif %}
+  <form class="ui-form" method="post" action="{{ action }}">
+    {%- for name, value in (fields or {}).items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    {% if typed %}<label for="confirm-{{ typed[1] }}">{{ typed[0] }}</label>
+    <input class="ui-field" id="confirm-{{ typed[1] }}" type="text" name="{{ typed[1] }}" required autocomplete="off">{% endif %}
+    <button class="ui-button ui-button--{{ kind }}" type="submit"><span>{{ yes_word }}</span></button>
+  </form>
+</details>
+{%- endmacro %}
+
+{# action: {"href", "fields", "word"}; the view builds href with url_for. #}
+{% macro notice(words, link=None, action=None) -%}
+<div class="ui-notice" role="status">
+  <p>{{ words }}</p>
+  {% if link %}<a href="{{ link.href }}">{{ link.text }}</a>{% endif %}
+  {% if action %}
+  <form class="ui-form" method="post" action="{{ action.href }}">
+    {%- for name, value in (action.fields or {}).items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <button class="ui-button ui-button--soft" type="submit">{{ icon("i-undo") }}<span>{{ action.word }}</span></button>
+  </form>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro alert(words) -%}
+<div class="ui-alert" role="alert"><p>{{ words }}</p></div>
+{%- endmacro %}
+
+{# counts: {"waiting", "setup_left"}, either may be None (hidden). shortcuts: [(word, href)]. #}
+{% macro client_row(client, counts, shortcuts) -%}
+{%- set waiting = counts.get("waiting") if counts else none -%}
+{%- set left = counts.get("setup_left") if counts else none -%}
+<li class="ui-row ui-client-row">
+  <a class="ui-client-main" href="{{ client.href }}">
+    <span class="ui-client-name">{{ client.name }}</span>
+    {% if client.phase_label %}<span class="ui-client-phase">{{ client.phase_label }}</span>{% endif %}
+    {% if waiting is not none %}<span class="ui-client-count">{{ "All answered" if waiting == 0 else waiting ~ " waiting" }}</span>{% endif %}
+    {% if left is not none %}<span class="ui-client-count">{{ "Set up done" if left == 0 else (left ~ " set up step left" if left == 1 else left ~ " set up steps left") }}</span>{% endif %}
+    {% if client.archived %}<span class="ui-client-count">Archived</span>{% endif %}
+  </a>
+  {% for word, href in shortcuts %}<a class="ui-shortcut" href="{{ href }}">{{ word }}</a>{% endfor %}
+</li>
+{%- endmacro %}
+
+{# The top of every signed in agency page: the client picker and the tab bar. Unread comes from the messaging context
+   processor (preflight F8); picker.unread and client.new work too. items: [{"key", "word", "icon", "href", "count", "current"}]. #}
+{% macro topbar(picker, items, unread=False, unread_ids=()) -%}
+<header class="ui-topbar ui-frame">
+  <details class="ui-picker">
+    <summary><span>{{ picker.word }}</span>{% if unread or picker.unread %}<span class="ui-dot nav-dot" role="img" aria-label="New messages"></span>{% endif %}</summary>
+    <ul class="ui-picker-list">
+      {% for c in picker.clients %}<li><a href="{{ c.href }}"><span>{{ c.name }}</span>{% if c.id in unread_ids or c.new %} <span class="ui-pill">New</span>{% endif %}</a></li>{% endfor %}
+      <li><a href="{{ picker.all_href }}">All clients</a></li>
+      {% if picker.add_href %}<li><a href="{{ picker.add_href }}">Add a client</a></li>{% endif %}
+    </ul>
+    {% if picker.agencies and picker.agencies|length > 1 %}
+    <form class="ui-form" method="post" action="{{ picker.switch_action }}">
+      <input type="hidden" name="csrf" value="{{ picker.csrf }}">
+      <label for="picker-agency">Agency</label>
+      <select class="ui-field" id="picker-agency" name="agency_id">
+        {% for a in picker.agencies %}<option value="{{ a.agency_id }}"{% if a.agency_id == picker.agency_id %} selected{% endif %}>{{ a.agency_name }}</option>{% endfor %}
+      </select>
+      <button class="ui-button ui-button--soft" type="submit"><span>Switch</span></button>
+    </form>
+    {% endif %}
+  </details>
+  <nav class="ui-tabbar" aria-label="Main">
+    {% for item in items %}
+    <a class="ui-tab" href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}{% if item.key == "setup" and item.count is not none %} aria-label="{{ item.word }}, {{ item.count ~ ' left' if item.count is number else item.count }}"{% endif %}>
+      {{ icon(item.icon) }}<span>{{ item.word }}</span>{% if item.count is not none %}<span class="ui-tab-count">{{ item.count }}</span>{% endif %}
+    </a>
+    {% endfor %}
+  </nav>
+</header>
 {%- endmacro %}

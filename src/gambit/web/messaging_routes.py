@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import abort, g, make_response, redirect, request, session, url_for
 
+from gambit.crm import today
 from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound
 from gambit.integrations.http import ProviderError
@@ -34,8 +35,7 @@ A2P_FIELDS = ("kind", "legal_name", "ein", "business_type", "industry", "street"
               "website", "contact_name", "contact_email", "contact_phone", "rep_first_name", "rep_last_name", "rep_email",
               "rep_phone", "rep_title", "rep_position", "first_name", "last_name", "mobile", "email", "sample_1",
               "sample_2", "opt_in")
-A2P_LABELS = {"not_started": "Not started", "submitted": "Submitted", "waiting_for_code": "Waiting for the code",
-              "in_review": "In review", "approved": "Approved", "rejected": "Rejected"}
+A2P_LABELS = today.TEXTING_WORDS   # one map for this page and the Set up page
 SEND_LABELS = {"queued": "waiting to send", "sending": "sending", "sent": "sent", "delivered": "delivered",
                "undelivered": "not delivered", "failed": "not sent", "cancelled": "cancelled"}
 PORT_LABELS = {"submitted": "Submitted", "waiting_for_signature": "Waiting for the signature",
@@ -87,7 +87,8 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
     @app.context_processor
     def messaging_nav() -> dict[str, Any]:
         found = runtime()
-        values = {"messaging_on": found is not None, "messaging_unread": False}
+        # UI revamp 2.7: the ids too, for the picker's "New" beside each client (ints, as client ids are)
+        values = {"messaging_on": found is not None, "messaging_unread": False, "messaging_unread_clients": frozenset()}
         user = g.get("user")
         if found is None or user is None:
             return values
@@ -95,8 +96,9 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
             rows = pages.memberships(user)
             if rows:
                 chosen = session.get("agency_id")
-                row = next((r for r in rows if r["agency_id"] == chosen), rows[0])
-                values["messaging_unread"] = bool(found.msg.unread_clients(Actor.user(user.id), row["agency_id"]))
+                row = next((r for r in rows if r["agency_id"] == chosen), next((r for r in rows if r["role"] != "client"), rows[0]))   # final review I1: a staff agency before a client login
+                unread = frozenset(int(i) for i in found.msg.unread_clients(Actor.user(user.id), row["agency_id"]))
+                values.update(messaging_unread=bool(unread), messaging_unread_clients=unread)
         except Exception:   # noqa: BLE001 - the sidebar must never break a page
             log.exception("Unread check failed")
         return values

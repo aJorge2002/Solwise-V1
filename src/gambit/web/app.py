@@ -1137,16 +1137,32 @@ def create_app(
         session["login_notice"] = "Your password was changed. Sign in with the new one."
         return redirect(url_for("login"))
 
-    def _home_after_login() -> str:
-        """2026-11-24 (white label): on an agency's connected domain people sign in to the phone app."""
-        return "/app" if g.get("host_agency") is not None else "/workspace"
+    def _landing_for(user: Any) -> str:
+        """Where sign in lands when no page was asked for (UI revamp 2.11, spec 8.10): the phone app on an agency's
+        connected domain; else the agency area's answer (Today, or the one client's Home, or /app for client only
+        logins); else Home. A failed lookup never stops a sign in."""
+        if g.get("host_agency") is not None:
+            return "/app"
+        hook = app.extensions.get("agency_landing")
+        if hook is not None:
+            try:
+                found = hook(user)
+                if found:
+                    return found
+            except Exception:   # noqa: BLE001 - sign in must still succeed
+                log.exception("Sign in landing lookup failed")
+        return "/workspace"
 
     @app.get("/login")
     def login() -> Any:
         if not state.auth_on:
             return _auth_disabled_page()
         _ensure_csrf()
-        nxt = auth_security.safe_redirect(request.args.get("next") or session.get("after_signup"), default=_home_after_login())
+        asked = request.args.get("next") or session.get("after_signup") or ""
+        # 2026-11-25 (UI revamp 2.11): the form carries a next only when one was asked for, so sign in can work out
+        # the landing; on a connected domain it stays /app
+        nxt = (auth_security.safe_redirect(asked, default="") if asked
+               else ("/app" if g.get("host_agency") is not None else ""))
         return _no_store(make_response(render_template("login.html", page="account", error=None, email="", next=nxt,
                                                        notice=session.pop("login_notice", None))))
 
@@ -1157,7 +1173,8 @@ def create_app(
         _require_same_origin()
         email = (request.form.get("email") or "").strip()[:auth_security.MAX_EMAIL_LEN]
         password = request.form.get("password") or ""
-        nxt = auth_security.safe_redirect(request.form.get("next"), default=_home_after_login())
+        explicit = request.form.get("next") or ""
+        nxt = auth_security.safe_redirect(explicit, default="") if explicit else ""
         def again(message: str, status: int = 400) -> Any:
             return _no_store(make_response(render_template("login.html", page="account", error=message, email=email, next=nxt), status))
         if (expired := _expired_form_message()) is not None:
@@ -1192,6 +1209,7 @@ def create_app(
         if setup:
             session["setup"] = setup
         session.permanent = True  # the cookie lasts as long as the session may (PERMANENT_SESSION_LIFETIME)
+        nxt = nxt or _landing_for(user)
         return _no_store(make_response(redirect(nxt)))
 
     # ---------------------------------------------------------------- 2026-10-20: the beta access code

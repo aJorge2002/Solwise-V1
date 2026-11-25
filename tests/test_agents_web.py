@@ -138,7 +138,8 @@ def test_the_automation_editor_keeps_an_agents_prompt(env, world):
 
 def test_nav_links_to_agents(env, world):
     client, _agency, _actor, c, _rt = world
-    assert f"/agency/c/{c}/ai-agents" in client.get(f"/agency/c/{c}/inbox").get_data(as_text=True)
+    # R20 (UI revamp 2.7): the old menu is gone; the link lives on Client More
+    assert f"/agency/c/{c}/ai-agents" in client.get(f"/agency/c/{c}/more").get_data(as_text=True)
 
 
 def test_the_app_wires_the_agents_worker(env):

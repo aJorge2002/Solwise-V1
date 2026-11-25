@@ -13,7 +13,7 @@ import ui_support as ui
 from flask import url_for
 from test_agency_web import AgencyEnv
 from test_messaging_web import approved_number, staff_client, texted_in
-from ui_helpers import ClickPath, _links, forms, hrefs, main_choices, parse, plain_text, text_links, visible_text
+from ui_helpers import ClickPath, _links, find_card as card, forms, hrefs, main_choices, parse, plain_text, text_links, visible_text
 
 from gambit.crm import today
 from gambit.crm.today import Features
@@ -46,18 +46,7 @@ def test_agency_pages_load_ui_css_last(owner):
     assert sheets[-1].split("?")[0].endswith("/static/ui.css")
 
 
-def test_old_agency_frame_is_marked(env, owner):
-    client, agency, actor = owner
-    made = env.svc.create_client(actor, agency, name="Acme")
-    html = client.get(f"/agency/c/{made}/about").get_data(as_text=True)
-    nodes = list(parse(html).descendants())
-    header = [n for n in nodes if n.tag == "header" and "wk-head" in n.classes]
-    menu = [n for n in nodes if n.tag == "nav" and "ag-tabs" in n.classes]
-    assert header and "ui-frame" in header[0].classes
-    assert menu and "ui-frame" in menu[0].classes
-    menu_links = {n.attrs["href"] for n in menu[0].descendants() if n.tag == "a"}
-    assert menu_links
-    assert not menu_links & set(text_links(html))
+# test_old_agency_frame_is_marked: replaced by tests/test_ui_frame.py::test_frame_links_are_not_text_links (2.7 ruling)
 
 
 def test_workspace_pages_do_not_load_ui_css(owner):
@@ -161,19 +150,7 @@ def test_about_is_private_and_scoped(env, owner):
     assert "Copy in a template" in html and "Save this setup as a template" not in html
 
 
-def test_old_menu_says_home_and_about(env, owner):
-    client, _agency, _actor, made = about_of(env, owner)
-    for url in (f"/agency/c/{made}", f"/agency/c/{made}/about"):
-        html = client.get(url).get_data(as_text=True)
-        menu = next(n for n in parse(html).descendants() if n.tag == "nav" and "ag-tabs" in n.classes)
-        links = [(" ".join("".join(x for x in a.children if isinstance(x, str)).split()), a.attrs["href"], a.attrs.get("aria-current"))
-                 for a in menu.descendants() if a.tag == "a"]
-        words = [w for w, _h, _c in links]
-        assert "Overview" not in words
-        assert words[:2] == ["Home", "About"]
-        assert links[0][1] == f"/agency/c/{made}" and links[1][1] == f"/agency/c/{made}/about"
-        current = [w for w, _h, c in links if c == "page"]
-        assert current == (["Home"] if url.endswith(str(made)) else ["About"])
+# test_old_menu_says_home_and_about: the old menu is gone; tests/test_ui_frame.py covers the top bar (2.7 ruling)
 
 
 # ---------------------------------------------------------------- task 1.14: the client Home
@@ -203,14 +180,6 @@ def urls(env, endpoint, **values):
 
 def nodes_of(html):
     return list(parse(html).descendants())
-
-
-def card(html, heading):
-    """The ui-card whose h2 reads heading, or None."""
-    for node in nodes_of(html):
-        if "ui-card" in node.classes and any(h.tag == "h2" and plain_text(h) == heading for h in node.descendants()):
-            return node
-    return None
 
 
 def tiles_of(html):

@@ -1,74 +1,42 @@
-{% extends "base.html" %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='agency.css') }}">{% endblock %}
-{% block head_last %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endblock %}
-{% block content %}
-<div class="wk">
-  <header class="wk-head ui-frame">
-    <div class="wk-head-title"><h1>{% block heading %}Clients{% endblock %}</h1></div>
-    <form method="post" action="{{ url_for('agency_switch') }}" class="ag-switch" aria-label="Switch client">
-      <input type="hidden" name="csrf" value="{{ csrf_token }}">
-      {% if agencies|length > 1 %}
-      <select name="agency_id" aria-label="Agency">{% for a in agencies %}<option value="{{ a.agency_id }}"{% if a.agency_id == agency.agency_id %} selected{% endif %}>{{ a.agency_name }}</option>{% endfor %}</select>
-      {% endif %}
-      {% if clients or agencies|length > 1 %}
-      <select name="client_id" aria-label="Client">
-        <option value="">All clients</option>
-        {% for c in clients %}<option value="{{ c.id }}"{% if client and client.id == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
-      </select>
-      <button class="btn btn-secondary btn-small" type="submit">Open</button>
-      {% endif %}
-    </form>
-  </header>
-  <nav class="ag-tabs ui-frame" aria-label="Agency">
-    {% set ep = request.endpoint %}
-    {% if client %}
-    <a href="{{ url_for('agency_client', client_id=client.id) }}"{% if ep == 'agency_client' %} aria-current="page"{% endif %}>Home</a>
-    <a href="{{ url_for('agency_client_about', client_id=client.id) }}"{% if ep == 'agency_client_about' %} aria-current="page"{% endif %}>About</a>
-    <a href="{{ url_for('agency_contacts', client_id=client.id) }}"{% if ep in ('agency_contacts', 'agency_contact') %} aria-current="page"{% endif %}>Contacts</a>
-    <a href="{{ url_for('agency_import', client_id=client.id) }}"{% if ep == 'agency_import' %} aria-current="page"{% endif %}>Import</a>
-    <a href="{{ url_for('agency_settings', client_id=client.id) }}"{% if ep == 'agency_settings' %} aria-current="page"{% endif %}>Tags and fields</a>
-    {% if messaging_on %}
-    <a href="{{ url_for('agency_inbox', client_id=client.id) }}"{% if ep in ('agency_inbox', 'agency_conversation') %} aria-current="page"{% endif %}>Inbox</a>
-    <a href="{{ url_for('agency_calls', client_id=client.id) }}"{% if ep == 'agency_calls' %} aria-current="page"{% endif %}>Calls</a>
-    {% endif %}
-    <a href="{{ url_for('agency_report', client_id=client.id) }}"{% if ep == 'agency_report' %} aria-current="page"{% endif %}>Results</a>
-    {% if is_admin and money_on %}<a href="{{ url_for('agency_billing', client_id=client.id) }}"{% if ep in ('agency_billing', 'agency_invoice') %} aria-current="page"{% endif %}>Billing</a>{% endif %}
-    <a href="{{ url_for('agency_pipeline', client_id=client.id) }}"{% if ep == 'agency_pipeline' %} aria-current="page"{% endif %}>Pipeline</a>
-    {% if is_admin %}<a href="{{ url_for('agency_automations', client_id=client.id) }}"{% if ep in ('agency_automations', 'agency_automation') %} aria-current="page"{% endif %}>Automations</a>
-    <a href="{{ url_for('agency_email_list', client_id=client.id) }}"{% if ep == 'agency_email_list' %} aria-current="page"{% endif %}>Email a list</a>
-    <a href="{{ url_for('agency_client_account_template', client_id=client.id) }}"{% if ep == 'agency_client_account_template' %} aria-current="page"{% endif %}>Account templates</a>{% endif %}
-    {% if capture_on %}
-    <a href="{{ url_for('agency_appointments', client_id=client.id) }}"{% if ep in ('agency_appointments', 'agency_appointment') %} aria-current="page"{% endif %}>Appointments</a>
-    {% if is_admin %}<a href="{{ url_for('agency_booking', client_id=client.id) }}"{% if ep == 'agency_booking' %} aria-current="page"{% endif %}>Booking</a>
-    <a href="{{ url_for('agency_forms', client_id=client.id) }}"{% if ep == 'agency_forms' %} aria-current="page"{% endif %}>Forms</a>
-    {% if messaging_on %}<a href="{{ url_for('agency_chat', client_id=client.id) }}"{% if ep == 'agency_chat' %} aria-current="page"{% endif %}>Chat</a>{% endif %}{% endif %}
-    {% endif %}
-    {% if messaging_on %}
-    {% if is_admin %}<a href="{{ url_for('agency_messaging', client_id=client.id) }}"{% if ep == 'agency_messaging' %} aria-current="page"{% endif %}>Messaging</a>
-    <a href="{{ url_for('agency_ai_agents', client_id=client.id) }}"{% if ep == 'agency_ai_agents' %} aria-current="page"{% endif %}>AI agents</a>
-    <a href="{{ url_for('agency_sol_replies', client_id=client.id) }}"{% if ep == 'agency_sol_replies' %} aria-current="page"{% endif %}>Sol answers</a>
-    <a href="{{ url_for('agency_client_usage', client_id=client.id) }}"{% if ep == 'agency_client_usage' %} aria-current="page"{% endif %}>Usage</a>{% endif %}
-    {% endif %}
-    <a href="{{ url_for('agency') }}">All clients</a>
-    {% else %}
-    <a href="{{ url_for('agency') }}"{% if ep == 'agency' %} aria-current="page"{% endif %}>Clients</a>
-    <a href="{{ url_for('agency_templates') }}"{% if ep == 'agency_templates' %} aria-current="page"{% endif %}>Templates</a>
-    <a href="{{ url_for('agency_activity') }}"{% if ep == 'agency_activity' %} aria-current="page"{% endif %}>Activity</a>
-    {% if is_admin %}<a href="{{ url_for('agency_account_templates') }}"{% if ep == 'agency_account_templates' %} aria-current="page"{% endif %}>Account templates</a>
-    <a href="{{ url_for('agency_brand') }}"{% if ep == 'agency_brand' %} aria-current="page"{% endif %}>Brand</a>
-    <a href="{{ url_for('agency_approvals') }}"{% if ep == 'agency_approvals' %} aria-current="page"{% endif %}>Approvals</a>
-    <a href="{{ url_for('agency_agents') }}"{% if ep == 'agency_agents' %} aria-current="page"{% endif %}>Agents</a>
-    {% if messaging_on %}<a href="{{ url_for('agency_usage') }}"{% if ep == 'agency_usage' %} aria-current="page"{% endif %}>Usage</a>
-    <a href="{{ url_for('agency_health') }}"{% if ep == 'agency_health' %} aria-current="page"{% endif %}>Health</a>{% endif %}
-    {% if money_on %}<a href="{{ url_for('agency_money') }}"{% if ep == 'agency_money' %} aria-current="page"{% endif %}>Money</a>
-    <a href="{{ url_for('agency_plans') }}"{% if ep == 'agency_plans' %} aria-current="page"{% endif %}>Plans</a>
-    <a href="{{ url_for('agency_rebilling') }}"{% if ep == 'agency_rebilling' %} aria-current="page"{% endif %}>Rebilling</a>{% endif %}{% endif %}
-    {% endif %}
-  </nav>
-  {% if suspended_notice %}<div class="wk-notice" role="alert">{{ suspended_notice }}</div>{% endif %}
-  {% if notice %}<div class="wk-notice" role="status">{{ notice }}{% if notice_link %} <a href="{{ notice_link.href }}">{{ notice_link.text }}</a>{% endif %}</div>{% endif %}
-  <div class="wk-page">
-    {% block body %}{% endblock %}
+<!doctype html>
+<html lang="en">
+<head>
+{% include "_head.html" %}
+  <title>{% block title %}Solwise{% endblock %}</title>
+  {# UI revamp 2.7 (spec 4.1, 6.5): the agency frame no longer extends base.html. app.css stays while agency templates
+     still use its classes (Task 2.12 pins the set); ui.css loads last. #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='product.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='agency.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
+</head>
+{% from "_ui.html" import topbar, alert, notice as notice_line %}
+<body class="app ui-agency{% if mode == 'demo' %} is-demo{% endif %}">
+  <a class="skip" href="#main">Skip to content</a>
+{% include "_icons.html" %}
+{% include "_icons_app.html" %}
+  {{ topbar(frame["picker"], frame["items"], unread=messaging_unread, unread_ids=messaging_unread_clients or ()) }}
+  {% if mode == 'demo' %}
+  <div class="demo-banner" role="note">
+    <div><strong>Sample data.</strong> Every business here is fictional, created by Solwise to show how the tools work. Sample businesses are kept in a separate database. <a href="{{ request.path }}">Use real data</a></div>
   </div>
-</div>
-{% endblock %}
+  {% endif %}
+  {% if billing_nav and not billing_nav.active %}
+  <div class="demo-banner billing-banner" role="note">
+    <div>{% if billing_nav.reason == 'payment_recovery' %}<strong>Payment needed.</strong> Your last payment did not go through, so new reports and AI answers are paused. <a href="{{ url_for('billing_home') }}">Update payment method</a>{% else %}<strong>No active plan.</strong> Your saved work is here to read and download. To add reports or ask the assistant, <a href="{{ url_for('plans') }}">choose a plan</a>.{% endif %}</div>
+  </div>
+  {% endif %}
+  <main id="main">
+    <div class="wk">
+      <h1 class="ui-h1">{% block heading %}Today{% endblock %}</h1>
+      {% if suspended_notice %}{{ alert(suspended_notice) }}{% endif %}
+      {% if notice %}{{ notice_line(notice, notice_link, notice_action) }}{% endif %}
+      <div class="wk-page">{% block body %}{% endblock %}</div>
+    </div>
+  </main>
+  <footer class="ui-foot ui-frame">
+    <p><a href="{{ url_for('privacy') }}">Privacy</a> &middot; <a href="{{ url_for('terms') }}">Terms</a></p>
+  </footer>
+</body>
+</html>

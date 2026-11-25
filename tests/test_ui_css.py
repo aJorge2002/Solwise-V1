@@ -92,7 +92,7 @@ TEXT_PAIRS = [
     ("brand-ink", "brand"),
     ("good", "card"), ("warn", "card"), ("bad", "card"),
 ]
-EDGE_PAIRS = [("edge", "card"), ("edge", "bg"), ("focus", "card"), ("focus", "bg")]
+EDGE_PAIRS = [("edge", "card"), ("edge", "bg"), ("focus", "card"), ("focus", "bg"), ("bad", "card"), ("bad", "bg")]
 
 
 def test_ui_css_token_pairs_meet_contrast_light_and_dark():
@@ -135,11 +135,16 @@ def _rule_with(selector: str) -> dict[str, str]:
 
 def test_ui_css_focus_and_touch_rules():
     assert light_tokens()["--ui-touch"] == "48px"
-    for selector in (".ui-button", ".ui-tile", ".ui-row-action", ".ui-card summary", ".ui-more summary"):
+    for selector in (".ui-button", ".ui-tile", ".ui-row-action", ".ui-card summary", ".ui-more summary",
+                     ".ui-tab", ".ui-picker summary", ".ui-shortcut", ".ui-confirm summary"):
         assert _rule_with(selector).get("min-height") == "var(--ui-touch)", selector
     focus = _rule_with(".ui-page :focus-visible")
     assert focus["outline"] == "3px solid var(--ui-focus)"
     assert focus["outline-offset"] == "2px"
+    # preflight F7: the frame sits outside .ui-page, so it needs the same 3 px outline
+    for scope in (".ui-topbar", ".ui-notice", ".ui-foot"):
+        scoped = _rule_with(f"{scope} :focus-visible")
+        assert scoped["outline"] == "3px solid var(--ui-focus)" and scoped["outline-offset"] == "2px", scope
 
 
 def test_ui_css_brand_hook_and_budget():
@@ -165,3 +170,88 @@ def test_ui_css_button_borders_meet_three_to_one_light_and_dark():
             for back in ("card", "bg"):
                 got = ratio(palette[f"--ui-{token}"], palette[f"--ui-{back}"])
                 assert got >= 3.0, f"{name}: {selector} border {token} on {back} is {got:.2f}:1"
+
+
+def _block(media: str) -> dict[str, dict[str, str]]:
+    """Rules inside "@media <media>", or outside any @media when media is ""; selector lists split."""
+    found: dict[str, dict[str, str]] = {}
+    for selector_list, body, med in parse_rules(CSS_PATH.read_text(encoding="utf-8")):
+        if med == (f"@media {media}" if media else ""):
+            for selector in selector_list.split(","):
+                found.setdefault(selector.strip(), {}).update(declarations(body))
+    return found
+
+
+def test_ui_css_bottom_bar_on_phones_and_long_names():
+    block = _block("(max-width: 639.98px)")
+    tabbar = block[".ui-tabbar"]
+    assert tabbar["position"] == "fixed" and tabbar["bottom"] == "0"
+    assert tabbar["left"] == "0" and tabbar["right"] == "0"
+    assert block[".ui-tab"]["flex-direction"] == "column"
+    assert "padding-bottom" in block[".ui-agency"]
+    assert _rule_with(".ui-picker summary")["overflow-wrap"] == "anywhere"
+    assert _rule_with(".ui-client-main")["overflow-wrap"] == "anywhere"
+
+
+def test_ui_css_frame_classes_exist():
+    css = _strip(CSS_PATH.read_text(encoding="utf-8"))
+    for cls in (".ui-topbar", ".ui-picker", ".ui-tabbar", ".ui-tab", ".ui-dot", ".ui-client-row", ".ui-client-main",
+                ".ui-shortcut", ".ui-confirm", ".ui-notice", ".ui-alert", ".ui-h1", ".ui-foot"):
+        assert cls in css, cls
+    assert _rule_with(".ui-dot")["background"] == "var(--ui-bad)"
+
+
+def test_ui_css_notice_links_have_a_token_colour_and_fields_are_touch_size():
+    assert _rule_with(".ui-notice a")["color"] == "var(--ui-brand)"
+    assert _rule_with(".ui-alert a")["color"] == "var(--ui-brand)"
+    assert _rule_with(".ui-field")["min-height"] == "var(--ui-touch)"
+    assert _rule_with(".ui-tab-count")["font-weight"] == "700"
+
+
+def _specificity(selector: str) -> tuple[int, int, int]:
+    ids = len(re.findall(r"#[\w-]+", selector))
+    classes = len(re.findall(r"\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+", selector))
+    tags = len(re.findall(r"(?:^|[\s>+~])([a-z][\w-]*)", selector))
+    return ids, classes, tags
+
+
+def test_link_buttons_keep_their_ink_over_the_product_link_colour():
+    """2.14 fix: product.css sets "body.app a" (0,1,2), which beat ".ui-button--primary" (0,1,0) on <a> buttons, so
+    "Add a client" was blue words on a blue button. Each kind gets a rule for <a> that wins."""
+    product = (CSS_PATH.parent / "product.css").read_text(encoding="utf-8")
+    assert "body.app a { color: var(--accent); }" in product   # the rule to beat
+    beat = _specificity("body.app a")
+    assert beat == (0, 1, 2)
+    for kind, ink in (("primary", "var(--ui-brand-ink)"), ("soft", "var(--ui-ink)"), ("danger", "var(--ui-bad)")):
+        selector = f".ui-agency .ui-button--{kind}[href]"
+        assert _rule_with(selector)["color"] == ink, kind
+        assert _specificity(selector) > beat, kind
+
+
+HEAD_OF_UI_PAGE = ".ui-agency .wk:has(> .wk-page > .ui-page) > "
+
+
+def test_page_heading_sits_in_the_page_column():
+    """2.14 fix: the frame's h1, alert and notice sat outside .wk and .ui-page, so the h1 ran to the window's left
+    edge. They now sit in .wk (the old pages' column); on migrated pages they take the 960 px .ui-page column, and
+    .ui-page fills its grid cell instead of shrinking to its content."""
+    assert _specificity(".ui-agency .ui-h1") > _specificity("body.app h1")   # product.css sets the h1 font
+    assert tokens(".ui-agency .ui-h1")["font-family"] == tokens(".ui-page")["font-family"]
+    page = tokens(".ui-agency .wk-page > .ui-page")
+    assert page["width"] == "100%" and page["box-sizing"] == "border-box"
+    assert tokens(".ui-page")["max-width"] == "960px"
+    h1 = tokens(HEAD_OF_UI_PAGE + ".ui-h1")
+    assert h1 == {"max-width": "960px", "box-sizing": "border-box", "margin-inline": "auto",
+                  "padding-inline": tokens(".ui-page")["padding"]}
+    base = _block("")   # rules outside any @media, selector lists split
+    for box in (".ui-notice", ".ui-alert"):
+        got = base[HEAD_OF_UI_PAGE + box]
+        assert got["box-sizing"] == "border-box" and got["margin-inline"] == "auto", box
+        assert got["width"] == "calc(100% - 2 * var(--ui-space-4))", box
+        assert got["max-width"] == "calc(960px - 2 * var(--ui-space-4))", box
+    order = [(sel, med) for sel, _b, med in parse_rules(CSS_PATH.read_text(encoding="utf-8")) if ".ui-h1" in sel and ":has" in sel]
+    assert [med for _s, med in order] == ["", "@media (min-width: 640px)"]   # the wide rule comes later, so it wins
+    wide = _block("(min-width: 640px)")
+    assert wide[HEAD_OF_UI_PAGE + ".ui-h1"]["padding-inline"] == wide[".ui-page"]["padding"]
+    assert wide[HEAD_OF_UI_PAGE + ".ui-notice"]["width"] == "calc(100% - 2 * var(--ui-space-5))"
+    assert wide[HEAD_OF_UI_PAGE + ".ui-alert"]["max-width"] == "calc(960px - 2 * var(--ui-space-5))"

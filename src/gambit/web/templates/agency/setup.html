@@ -1,0 +1,22 @@
+{% extends "agency/_layout.html" %}
+{% from "_ui.html" import step, meter, button %}
+{# The Set up page (UI revamp phase 2, spec 8.3): every step the member can see, then one main button. #}
+{% block title %}Set up {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}Set up {{ client.name }}{% endblock %}
+{% block body %}
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="setup-progress">
+    <h2 id="setup-progress">Your progress</h2>
+    {{ meter(done, steps|length) }}
+    <ul class="ui-list">
+      {% for s in steps %}<li>{{ step(s.done, s.word, s.detail, s.href) }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% if next_step %}
+  {{ button("Next: " ~ next_step.word, "i-arrow", href=next_step.href) }}
+  {% else %}
+  {{ button("All set. Go home", "i-arrow", href=url_for('agency_client', client_id=client.id)) }}
+  {% endif %}
+</div>
+{% endblock %}

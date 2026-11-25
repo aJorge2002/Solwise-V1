@@ -475,7 +475,8 @@ def test_plans_page_makes_plans_and_shows_a_copy_field(env, site):
     post(env, client, "/agency/plans", op="save", plan_id=str(plan), name="Starter", monthly="59", description="",
          template_ref="", active="")
     assert rows(env, "SELECT monthly_cents, active FROM agency_plans")[0] == {"monthly_cents": 5900, "active": 0}
-    assert "/agency/plans" in text(client.get("/agency")) and "/agency/rebilling" in text(client.get("/agency"))
+    # R20 (UI revamp 2.7): the old menu is gone; the links live on Agency More
+    assert "/agency/plans" in text(client.get("/agency/more")) and "/agency/rebilling" in text(client.get("/agency/more"))
 
 
 def test_rebilling_page_saves_markups_and_drafts(env, site):

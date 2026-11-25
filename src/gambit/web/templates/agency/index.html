@@ -1,29 +1,52 @@
 {% extends "agency/_layout.html" %}
-{% block title %}Clients &middot; Solwise{% endblock %}
+{% from "_ui.html" import row, client_row, empty, button, icon %}
+{# Today (UI revamp phase 2, spec 8.1): what needs you across every client, Find, and the client list. #}
+{% block title %}Today &middot; Solwise{% endblock %}
+{% block heading %}Today{% endblock %}
 {% block body %}
-<section class="card wk-card">
-  <div class="wk-sec-head">
-    <h2>{% if archived %}Archived clients{% else %}{{ rows|length }} client{{ '' if rows|length == 1 else 's' }}{% endif %}</h2>
-    {% if is_admin %}<a class="btn btn-small" href="{{ url_for('agency_client_new') }}">New client</a>{% endif %}
-  </div>
-  {% if rows %}
-  <div class="ag-table-wrap"><table class="ag-table">
-    <thead><tr><th>Client</th><th>Phase</th><th class="ag-hide-sm">Days in phase</th><th>Open items</th><th class="ag-hide-sm">Contacts</th></tr></thead>
-    <tbody>
-      {% for c in rows %}
-      <tr>
-        <td><a href="{{ url_for('agency_client', client_id=c.id) }}">{{ c.name }}</a>{% if c.archived_at %} <span class="pill pill-muted">Archived</span>{% endif %}</td>
-        <td>{{ c.phase_label }}</td>
-        <td class="ag-hide-sm">{{ c.days_in_phase }}</td>
-        <td>{% if c.open_items %}<span class="pill pill-attention">{{ c.open_items }}</span>{% else %}<span class="ag-muted">0</span>{% endif %}</td>
-        <td class="ag-hide-sm">{{ c.contact_count }}</td>
-      </tr>
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="today-needs">
+    <div class="ui-card-head"><h2 id="today-needs">Needs you</h2>{% if rows or more %}<span class="ui-pill">{{ rows|length + more }}</span>{% endif %}</div>
+    {% if rows %}
+    <ul class="ui-list">
+      {% for r in rows %}
+      {{ row(r.title, (r.client_name ~ ": " ~ r.detail) if r.client_name else r.detail, "i-" ~ r.icon, {"word": r.button, "icon": "i-arrow", "href": r.href}, row_id="row-" ~ loop.index) }}
       {% endfor %}
-    </tbody>
-  </table></div>
-  {% elif not archived %}
-  <p>No clients yet.{% if is_admin %} <a href="{{ url_for('agency_client_new') }}">Add your first client</a>.{% endif %}</p>
+    </ul>
+    {% else %}
+    {{ empty("i-check", "Nothing needs you right now.") }}
+    {% endif %}
+    {% if more and not needs_all %}<p class="ui-more"><a href="{{ url_for('agency', needs='all') }}">{{ more }} more {{ "needs" if more == 1 else "need" }} you</a></p>{% endif %}
+  </section>
+
+  {% if client_list %}
+  <section class="ui-card" aria-labelledby="today-find">
+    <h2 id="today-find">Find</h2>
+    <form class="ui-fields" method="post" action="{{ url_for('agency_find') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label class="ui-label" for="today-q">Find a customer</label>
+      <input class="ui-field" id="today-q" type="search" name="q" required minlength="2" maxlength="200" autocomplete="off">
+      <button class="ui-button ui-button--primary" type="submit">{{ icon("i-find") }}<span>Find</span></button>
+    </form>
+  </section>
   {% endif %}
-  <p class="hint">{% if archived %}<a href="{{ url_for('agency') }}">Back to active clients</a>{% else %}<a href="{{ url_for('agency', archived=1) }}">Show archived</a>{% endif %}</p>
-</section>
+
+  <section class="ui-card" aria-labelledby="today-clients">
+    <h2 id="today-clients">Your clients</h2>
+    {% if client_list %}
+    <ul class="ui-list">
+      {% for c in client_list %}{{ client_row(c, c.counts, c.shortcuts) }}
+      {% endfor %}
+    </ul>
+    {% if "client.create" in can %}{{ button("Add a client", "i-plus", href=url_for('agency_client_new')) }}{% endif %}
+    {% elif "client.create" in can %}
+    {{ empty("i-clients", "Add your first client.", {"word": "Add a client", "icon": "i-plus", "href": url_for('agency_client_new')}) }}
+    {% else %}
+    {{ empty("i-clients", "No clients yet. Ask an owner to add one.") }}
+    {% endif %}
+    {% if client_list or has_archived %}
+    <p class="ui-more">{% if archived %}<a href="{{ url_for('agency') }}">Hide archived clients</a>{% else %}<a href="{{ url_for('agency', archived=1) }}">Show archived clients</a>{% endif %}</p>
+    {% endif %}
+  </section>
+</div>
 {% endblock %}

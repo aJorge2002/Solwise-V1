@@ -1,108 +1,124 @@
 {% extends "agency/_layout.html" %}
+{% from "_ui.html" import confirm %}
+{# About (UI revamp 2.10, spec 4.6 and 8.5): five cards. Every form keeps its action, method, op, fields and back. #}
 {% set about_url = url_for('agency_client_about', client_id=client.id) %}
 {% block title %}About {{ client.name }} &middot; Solwise{% endblock %}
 {% block heading %}About {{ client.name }}{% endblock %}
 {% block body %}
-{% if client.archived_at %}
-<section class="card wk-card"><div class="wk-sec-head"><p class="wk-missing">This client is archived. Restore it to make changes.</p>
-  {% if is_admin %}<form method="post" action="{{ url_for('agency_client_archive', client_id=client.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="archived" value="0"><input type="hidden" name="back" value="{{ about_url }}"><button class="btn btn-small" type="submit">Restore</button></form>{% endif %}</div></section>
-{% endif %}
+<div class="ui-page">
+  {% if client.archived_at %}<p class="ui-note">This client is archived. {{ "Restore it to make changes." if is_admin else "Ask an owner to bring it back." }}</p>{% endif %}
 
-<section class="card wk-card" aria-labelledby="ph">
-  <div class="wk-sec-head">
-    <h2 id="ph">{{ client.phase_label }} <span class="pill pill-muted">{{ client.days_in_phase }} days</span></h2>
-    <form method="post" action="{{ url_for('agency_client_phase', client_id=client.id) }}" class="ag-row">
+  <section class="ui-card" aria-labelledby="det">
+    <h2 id="det">Details</h2>
+    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_client', client_id=client.id) }}">
       <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ about_url }}">
-      <label class="ag-inline"><span class="sr-only">Move to phase</span><select name="phase">{% for p in all_phases %}<option value="{{ p }}"{% if p == client.phase %} selected{% endif %}>{{ phase_labels[p] }}</option>{% endfor %}</select></label>
-      <button class="btn btn-secondary btn-small" type="submit">Move</button>
+      <label class="ui-label" for="about-name">Business name</label>
+      <input class="ui-field" id="about-name" type="text" name="name" required maxlength="200" value="{{ client.name }}">
+      <label class="ui-label" for="about-website">Website</label>
+      <input class="ui-field" id="about-website" type="text" name="website" maxlength="300" value="{{ client.website }}">
+      <label class="ui-label" for="about-phone">Phone</label>
+      <input class="ui-field" id="about-phone" type="text" name="phone" maxlength="40" value="{{ client.phone }}">
+      <label class="ui-label" for="about-address">Address</label>
+      <input class="ui-field" id="about-address" type="text" name="address" maxlength="300" value="{{ client.address }}">
+      <label class="ui-label" for="about-timezone">Time zone</label>
+      <input class="ui-field" id="about-timezone" type="text" name="timezone" maxlength="60" value="{{ client.timezone }}">
+      <button class="ui-button ui-button--primary" type="submit"><span>Save</span></button>
     </form>
-  </div>
-  <div class="ag-phase" id="checklist">
-    {% for p in working %}{% set items = checklist[p] %}{% set open = items|rejectattr('done_at')|list|length %}
-    <details{% if p == client.phase or (client.phase not in working and loop.first) %} open{% endif %}>
-      <summary><h3 class="ag-inline">{{ phase_labels[p] }}{% if items %} <span class="pill {{ 'pill-ready' if not open else 'pill-muted' }}">{{ items|length - open }}/{{ items|length }}</span>{% endif %}</h3></summary>
-      <ul class="ag-items">
-        {% for item in items %}
-        <li class="{{ 'done' if item.done_at }}">
-          <form method="post" action="{{ url_for('agency_checklist_item', client_id=client.id, item_id=item.id) }}" class="ag-inline">
-            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="done" value="{{ '0' if item.done_at else '1' }}"><input type="hidden" name="back" value="{{ about_url }}#checklist">
-            <button class="ag-check" type="submit" aria-pressed="{{ 'true' if item.done_at else 'false' }}" aria-label="{{ 'Mark not done' if item.done_at else 'Mark done' }}: {{ item.title }}">{% if item.done_at %}&#10003;{% endif %}</button>
-          </form>
-          <span class="t">{{ item.title }}</span>{% if item.tool %} <span class="tool">{{ item.tool }}</span>{% endif %}
-        </li>
-        {% else %}<li class="ag-muted">Nothing here yet.</li>{% endfor %}
-      </ul>
-    </details>
-    {% endfor %}
-    <form method="post" action="{{ url_for('agency_checklist_add', client_id=client.id) }}" class="ag-row">
-      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ about_url }}#checklist">
-      <label>Add an item <input type="text" name="title" maxlength="200" required></label>
-      <label>Tool <input type="text" name="tool" maxlength="120"></label>
-      <label>Phase <select name="phase">{% for p in working %}<option value="{{ p }}"{% if p == client.phase %} selected{% endif %}>{{ phase_labels[p] }}</option>{% endfor %}</select></label>
-      <button class="btn btn-secondary btn-small" type="submit">Add</button>
-    </form>
-  </div>
-</section>
+  </section>
 
-<section class="card wk-card" aria-labelledby="det">
-  <h2 id="det">Details</h2>
-  <form method="post" action="{{ url_for('agency_client', client_id=client.id) }}" class="ag-form">
-    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ about_url }}">
-    <label>Business name <input type="text" name="name" required maxlength="200" value="{{ client.name }}"></label>
-    <div class="ag-row">
-      <label>Website <input type="text" name="website" maxlength="300" value="{{ client.website }}"></label>
-      <label>Phone <input type="text" name="phone" maxlength="40" value="{{ client.phone }}"></label>
-    </div>
-    <div class="ag-row">
-      <label>Address <input type="text" name="address" maxlength="300" value="{{ client.address }}"></label>
-      <label>Time zone <input type="text" name="timezone" maxlength="60" value="{{ client.timezone }}"></label>
-    </div>
-    <div><button class="btn btn-small" type="submit">Save</button></div>
-  </form>
-</section>
-
-{% if not is_admin and 'template.apply' in can and templates %}
-<section class="card wk-card" aria-labelledby="more">
-  <h2 id="more">More</h2>
-  <form method="post" action="{{ url_for('agency_templates') }}" class="ag-row">
-    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="client_id" value="{{ client.id }}"><input type="hidden" name="op" value="apply">
-    <label>Copy in a template <select name="template_id">{% for t in templates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
-    <button class="btn btn-secondary btn-small" type="submit">Apply</button>
-  </form>
-</section>
-{% endif %}
-{% if is_admin %}
-<section class="card wk-card" aria-labelledby="more">
-  <h2 id="more">More</h2>
-  <form method="post" action="{{ url_for('agency_templates') }}" class="ag-row">
-    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="client_id" value="{{ client.id }}"><input type="hidden" name="op" value="apply">
-    <label>Copy in a template <select name="template_id">{% for t in templates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
-    <button class="btn btn-secondary btn-small" type="submit">Apply</button>
-  </form>
-  <form method="post" action="{{ url_for('agency_templates') }}" class="ag-row">
-    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="client_id" value="{{ client.id }}"><input type="hidden" name="op" value="create">
-    <label>Save this setup as a template <input type="text" name="name" maxlength="120" placeholder="Template name" required></label>
-    <button class="btn btn-secondary btn-small" type="submit">Save</button>
-  </form>
-  {% if not client.archived_at %}
-  <form method="post" action="{{ url_for('agency_client_archive', client_id=client.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-secondary btn-small" type="submit">Archive client</button></form>
-  {% endif %}
   {% if is_admin %}
-  <details><summary>Give the business the phone app</summary>
-    <form method="post" action="{{ url_for('agency_client', client_id=client.id) }}" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="invite_app"><input type="hidden" name="back" value="{{ about_url }}">
-      <label>Their email <input type="email" name="email" maxlength="254" required></label>
-      <button class="btn btn-secondary btn-small" type="submit">Give access</button></form>
-    <p class="ag-muted">They sign in to Solwise with this email on their phone and see only this business: its inbox, calls and jobs.</p>
-  </details>
-  {% endif %}
-  <details class="ag-danger"><summary>Delete this client for good</summary>
-    <form method="post" action="{{ url_for('agency_client_delete', client_id=client.id) }}" class="ag-row">
-      <input type="hidden" name="csrf" value="{{ csrf_token }}">
-      {% if messaging_on %}<p>Its phone numbers are released too: texts and calls to them stop, and the numbers may go to someone else.</p>{% endif %}
-      <label>Type <strong>{{ client.name }}</strong> to delete it and all its contacts <input type="text" name="confirm_name" required autocomplete="off"></label>
-      <button class="btn btn-danger btn-small" type="submit">Delete</button>
+  <section class="ui-card" aria-labelledby="app">
+    <h2 id="app">Phone app for the owner</h2>
+    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_client', client_id=client.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="invite_app"><input type="hidden" name="back" value="{{ about_url }}">
+      <label class="ui-label" for="about-invite">Their email</label>
+      <input class="ui-field" id="about-invite" type="email" name="email" maxlength="254" required>
+      <button class="ui-button ui-button--primary" type="submit"><span>Give access</span></button>
     </form>
-  </details>
-</section>
-{% endif %}
+    <p class="ui-note">They sign in on their phone with this email.</p>
+  </section>
+  {% endif %}
+
+  <section class="ui-card" aria-labelledby="steps">
+    <h2 id="steps">Sales steps</h2>
+    <details>
+      <summary>Show sales steps</summary>
+      <p>{{ client.phase_label }}, {{ client.days_in_phase }} days.</p>
+      <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_client_phase', client_id=client.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ about_url }}">
+        <label class="ui-label" for="about-phase">Move to phase</label>
+        <select class="ui-field" id="about-phase" name="phase">{% for p in all_phases %}<option value="{{ p }}"{% if p == client.phase %} selected{% endif %}>{{ phase_labels[p] }}</option>{% endfor %}</select>
+        <button class="ui-button ui-button--soft" type="submit"><span>Move</span></button>
+      </form>
+      <div id="checklist">
+        {% for p in working %}{% set items = checklist[p] %}{% set open = items|rejectattr('done_at')|list|length %}
+        <h3>{{ phase_labels[p] }}{% if items %} <span class="ui-pill">{{ items|length - open }} of {{ items|length }}</span>{% endif %}</h3>
+        <ul class="ui-list">
+          {% for item in items %}
+          <li class="{{ 'done' if item.done_at }}">
+            <form class="ui-form" method="post" action="{{ url_for('agency_checklist_item', client_id=client.id, item_id=item.id) }}">
+              <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="done" value="{{ '0' if item.done_at else '1' }}"><input type="hidden" name="back" value="{{ about_url }}#checklist">
+              <button class="ui-button ui-button--soft" type="submit" aria-pressed="{{ 'true' if item.done_at else 'false' }}" aria-label="{{ 'Mark not done' if item.done_at else 'Mark done' }}: {{ item.title }}"><span>{% if item.done_at %}&#10003; {% endif %}{{ item.title }}{% if item.tool %} ({{ item.tool }}){% endif %}</span></button>
+            </form>
+          </li>
+          {% else %}<li class="ui-note">Nothing here yet.</li>{% endfor %}
+        </ul>
+        {% endfor %}
+      </div>
+      <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_checklist_add', client_id=client.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ about_url }}#checklist">
+        <label class="ui-label" for="about-item">Add an item</label>
+        <input class="ui-field" id="about-item" type="text" name="title" maxlength="200" required>
+        <label class="ui-label" for="about-tool">Tool</label>
+        <input class="ui-field" id="about-tool" type="text" name="tool" maxlength="120">
+        <label class="ui-label" for="about-item-phase">Phase</label>
+        <select class="ui-field" id="about-item-phase" name="phase">{% for p in working %}<option value="{{ p }}"{% if p == client.phase %} selected{% endif %}>{{ phase_labels[p] }}</option>{% endfor %}</select>
+        <button class="ui-button ui-button--soft" type="submit"><span>Add</span></button>
+      </form>
+    </details>
+  </section>
+
+  {% if is_admin or ('template.apply' in can and templates) %}
+  <section class="ui-card" aria-labelledby="tpl">
+    <h2 id="tpl">Template</h2>
+    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_templates') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="client_id" value="{{ client.id }}"><input type="hidden" name="op" value="apply">
+      <label class="ui-label" for="about-template">Copy in a template</label>
+      <select class="ui-field" id="about-template" name="template_id">{% for t in templates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
+      <button class="ui-button ui-button--soft" type="submit"><span>Apply</span></button>
+    </form>
+    {% if is_admin %}
+    <details>
+      <summary>Save as a template</summary>
+      <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_templates') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="client_id" value="{{ client.id }}"><input type="hidden" name="op" value="create">
+        <label class="ui-label" for="about-template-name">Template name</label>
+        <input class="ui-field" id="about-template-name" type="text" name="name" maxlength="120" required>
+        <button class="ui-button ui-button--soft" type="submit"><span>Save</span></button>
+      </form>
+    </details>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if is_admin %}
+  <section class="ui-card" id="archive" aria-labelledby="gone">
+    <h2 id="gone">Archive or delete</h2>
+    {% if client.archived_at %}
+    <form class="ui-form" method="post" action="{{ url_for('agency_client_archive', client_id=client.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="archived" value="0"><input type="hidden" name="back" value="{{ about_url }}">
+      <button class="ui-button ui-button--primary" type="submit"><span>Restore</span></button>
+    </form>
+    {% else %}
+    {{ confirm("Archive", "Archive " ~ client.name ~ "? It leaves your client list. You can bring it back.",
+               url_for('agency_client_archive', client_id=client.id),
+               {"csrf": csrf_token, "archived": "1", "back": about_url}, "Yes, archive", kind="soft") }}
+    {% endif %}
+    {{ confirm("Delete", "Delete " ~ client.name ~ " and all its customers for good? Type its name to confirm.",
+               url_for('agency_client_delete', client_id=client.id), {"csrf": csrf_token, "back": about_url}, "Delete for good",
+               typed=("Type its name to confirm", "confirm_name"),
+               note=("Its phone numbers are released too: texts and calls to them stop, and the numbers may go to someone else." if messaging_on else None)) }}
+  </section>
+  {% endif %}
+</div>
 {% endblock %}
