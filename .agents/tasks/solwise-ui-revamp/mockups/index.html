@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solwise UI revamp: three directions (mockups)</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  main { max-width:1100px; margin:0 auto; padding:24px 32px 60px; }
+  table { border-collapse:collapse; width:100%; background:#fff; border-radius:12px; overflow:hidden; }
+  th, td { border-bottom:1px solid var(--line); padding:10px 12px; text-align:left; vertical-align:top; font-size:15px; }
+  th { background:#f3f4f6; }
+  td.n { text-align:center; font-weight:700; }
+  .bad { color:var(--bad); }
+  .ok { color:var(--good); }
+  .pick { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin:20px 0; }
+  .pick a { display:block; background:#fff; border:2px solid var(--line); border-radius:16px; padding:18px; text-decoration:none; color:var(--ink); }
+  .pick a.rec { border-color:var(--brand); }
+  .pick b { font-size:19px; display:block; margin-bottom:6px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Solwise UI revamp: pick one direction</h1>
+  <p>Static mockups for the owner. Each page puts today's real screens next to the new idea: the client home, the menu, the inbox and the phone app.</p>
+</header>
+<main>
+  <div class="pick">
+    <a class="rec" href="A-tiles-home.html"><span class="pill">Recommended</span><b>A. Tiles home and More</b>Each client gets a home with 4 big tiles (Answer, Calendar, Customers, Money), a Needs you list, a This month band, one Set up checklist, and one More drawer.</a>
+    <a href="B-tab-bar.html"><b>B. One tab bar everywhere</b>Five tabs on every screen (Today, Inbox, Calendar, Customers, More): a left rail on a computer, a bottom bar on a phone.</a>
+    <a href="C-needs-you-feed.html"><b>C. Needs you feed first</b>Home is one feed of cards from every client, each with one big button. Clients and More hold the rest.</a>
+  </div>
+
+  <h2>Clicks from home, today and after (desktop / phone)</h2>
+  <table>
+    <thead><tr><th>Task</th><th>Today</th><th>A</th><th>B</th><th>C</th></tr></thead>
+    <tbody>
+      <tr><td>1. See who needs an answer and answer (Sol, agent drafts)</td><td class="n bad">5 / 6 per client</td><td class="n ok">2 / 2</td><td class="n ok">2 / 2</td><td class="n ok">1 / 1</td></tr>
+      <tr><td>2. See today and tomorrow; book for a customer</td><td class="n bad">1 to 3 / 2 to 4; book 6 / 7</td><td class="n ok">1; 3</td><td class="n ok">1; 3</td><td class="n ok">3; 3</td></tr>
+      <tr><td>3. Add a customer; find a customer</td><td class="n bad">4 / 5; 5 / 6</td><td class="n ok">3; 3</td><td class="n ok">3; 3</td><td class="n ok">2; 2</td></tr>
+      <tr><td>4. Make an AI agent from a job card; turn it on or off</td><td class="n bad">5 / 6; 5 / 6</td><td class="n ok">3; 3</td><td class="n ok">3; 3</td><td class="n ok">3; 3</td></tr>
+      <tr><td>5. Send an invoice; see who paid</td><td class="n bad">6 / 7; 3 / 4 per client</td><td class="n ok">3; 1</td><td class="n ok">3; 2</td><td class="n ok">3; 3</td></tr>
+      <tr><td>6. Set up a new client; see what is left</td><td class="n bad">3 / 4; about 11 / 12</td><td class="n ok">2; 1</td><td class="n ok">2; 2</td><td class="n ok">3; 1</td></tr>
+      <tr><td>7. This month's results (leads, booked, paid, reviews)</td><td class="n">3 / 4, plus Billing for paid</td><td class="n ok">0 to 1</td><td class="n ok">0 to 1</td><td class="n ok">2 to 3</td></tr>
+      <tr><td>8. Phone app: new messages; approve drafts; today's jobs</td><td class="n bad">0; not possible; 0 to 1</td><td class="n ok">0; 1; 0</td><td class="n ok">0; 1; 0</td><td class="n ok">0; 1; 0</td></tr>
+      <tr><td>Most main choices on one screen</td><td class="n bad">33 links + picker</td><td class="n ok">4</td><td class="n ok">5</td><td class="n ok">3</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Today's paths are in brainstorm.md. "Home" today is /workspace, where sign in lands. A phone adds one press today because the left menu hides behind the menu button.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Direction C: A Needs you feed first (mockup)</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  .feed { max-width:720px; margin:0 auto; }
+  .feed .card { display:flex; gap:14px; align-items:flex-start; }
+  .feed .card .who { flex:1; }
+  .tag { font-size:12px; font-weight:800; text-transform:uppercase; color:var(--muted); letter-spacing:.04em; }
+  .search { display:flex; gap:10px; margin-bottom:16px; }
+  .search input { flex:1; border:2px solid var(--line); border-radius:14px; padding:12px 16px; font:inherit; font-size:17px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-answer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M17 4a4 4 0 0 1 0 8M22 21c0-3-2-5-4-5.6"/></symbol>
+  <symbol id="i-money" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8v10H3z"/><path d="M9 21v-6h6v6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></symbol>
+  <symbol id="i-jobs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-2.4z"/></symbol>
+</svg>
+<header class="top">
+  <h1>Direction C: one "Needs you" feed is the home; every card has one big button</h1>
+  <p>Static mockup. Left: today's real screen. Right: Direction C. Cards from every client, newest first, each with one action. <a href="index.html">Back to all directions</a></p>
+</header>
+
+<section class="row" aria-labelledby="h-home">
+  <h2 id="h-home">1. Home (the feed, all clients)</h2>
+  <div>
+    <p class="label">Today: /agency "Clients" list</p>
+    <div class="shot"><img src="../screens/before/agency_index-desktop.png" alt="Today's clients list"></div>
+  </div>
+  <div class="screen">
+    <div class="bar"><span class="brand">Bright Agency</span><a class="navbtn" aria-current="page" href="#"><svg class="icon"><use href="#i-home"/></svg>Needs you <span class="pill">6</span></a><a class="navbtn" href="#"><svg class="icon"><use href="#i-people"/></svg>Clients</a><span class="spacer"></span><a class="navbtn" href="#"><svg class="icon"><use href="#i-more"/></svg>More</a></div>
+    <div class="page feed">
+      <div class="search"><input aria-label="Find a customer or client" placeholder="Find a customer or a client"><a class="big" href="#"><svg><use href="#i-plus"/></svg>Add</a></div>
+      <div class="card"><span class="avatar">AL</span><div class="who"><span class="tag">Valley Plumbing, text</span><b>Ann Lee: Can you come today?</b><p class="note">Sol wrote: "Hi Ann, yes. We have a 3 pm opening today."</p></div><button class="big"><svg><use href="#i-send"/></svg>Send</button></div>
+      <div class="card"><span class="avatar">BD</span><div class="who"><span class="tag">Valley Plumbing, agent</span><b>Quote follow up for Bo Diaz</b></div><button class="big">Check and send</button></div>
+      <div class="card"><span class="avatar">$</span><div class="who"><span class="tag">Sunny Dental, money</span><b>Invoice 1004 is 9 days late</b></div><button class="big soft">Remind</button></div>
+      <div class="card"><span class="avatar">&#10003;</span><div class="who"><span class="tag">Sunny Dental, set up</span><b>3 setup steps left</b></div><button class="big soft">Finish</button></div>
+      <div class="card"><span class="avatar">9am</span><div class="who"><span class="tag">Valley Plumbing, tomorrow</span><b>Estimate: Cy Park asked for a time</b></div><button class="big">Confirm</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="row" aria-labelledby="h-menu">
+  <h2 id="h-menu">2. The menu</h2>
+  <div>
+    <p class="label">Today: 21 client links plus 12 sidebar links</p>
+    <div class="shot"><img src="../screens/before/agency_contacts-desktop.png" alt="Today's menu"></div>
+  </div>
+  <div class="screen">
+    <div class="bar"><span class="brand">Bright Agency</span><a class="navbtn" href="#">Needs you</a><a class="navbtn" aria-current="page" href="#">Clients</a><span class="spacer"></span><a class="navbtn" href="#">More</a></div>
+    <div class="page">
+      <h3>Valley Plumbing</h3>
+      <div class="tiles">
+        <a class="tile" href="#"><svg><use href="#i-answer"/></svg><strong>Messages</strong></a>
+        <a class="tile" href="#"><svg><use href="#i-cal"/></svg><strong>Calendar</strong></a>
+        <a class="tile" href="#"><svg><use href="#i-people"/></svg><strong>Customers</strong></a>
+        <a class="tile" href="#"><svg><use href="#i-money"/></svg><strong>Money</strong></a>
+      </div>
+      <p class="note">Only 3 top choices. A client page is reached from Clients or from a card; its own tiles are the same as Direction A.</p>
+    </div>
+  </div>
+</section>
+
+<section class="row" aria-labelledby="h-inbox">
+  <h2 id="h-inbox">3. Answering</h2>
+  <div>
+    <p class="label">Today: a conversation</p>
+    <div class="shot"><img src="../screens/before/agency_conversation-desktop.png" alt="Today's conversation page"></div>
+  </div>
+  <div class="screen">
+    <div class="page feed">
+      <div class="card sol" style="display:block">
+        <span class="tag">Valley Plumbing, text</span>
+        <p class="bubble">Can you come today? The sink is leaking.</p>
+        <textarea aria-label="Reply">Hi Ann, yes. We have a 3 pm opening today. Book it here: valleyplumbing.example/book</textarea>
+        <p><button class="big"><svg><use href="#i-send"/></svg>Send</button> <button class="big soft">Skip</button> <a class="big soft" href="#">Open the whole talk</a></p>
+        <p class="note">The card opens in place; Send answers from the feed.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="row" aria-labelledby="h-app">
+  <h2 id="h-app">4. The phone app</h2>
+  <div>
+    <p class="label">Today: /app home</p>
+    <div class="shot phone"><img src="../screens/before/app_home-phone.png" alt="Today's phone app"></div>
+  </div>
+  <div class="phones">
+    <div class="phone-frame">
+      <div class="pbar">Valley Plumbing</div>
+      <div class="pbody">
+        <div class="card"><span class="tag">Sol wrote</span><p><b>Ann Lee</b>: Can you come today?</p><p class="note">"Hi Ann, yes. We have a 3 pm opening today."</p><button class="big">Send</button></div>
+        <div class="card"><span class="tag">New message</span><p><b>Bo Diaz</b>: How much for a water heater?</p><button class="big soft">Answer</button></div>
+        <div class="card"><span class="tag">Today 3 pm</span><p><b>Repair: Bo Diaz</b></p><button class="big soft">Done</button></div>
+      </div>
+      <nav class="tabs" aria-label="App">
+        <a aria-current="page" href="#"><svg><use href="#i-home"/></svg>Needs you</a>
+        <a href="#"><svg><use href="#i-answer"/></svg>Messages</a>
+        <a href="#"><svg><use href="#i-jobs"/></svg>Jobs</a>
+        <a href="#"><svg><use href="#i-more"/></svg>More</a>
+      </nav>
+    </div>
+  </div>
+</section>
+
+<section class="row"><div class="why" style="grid-column:1 / -1"><b>C in short:</b> the fewest presses for answering and approving, across every client at once. Browsing a calendar or a customer list takes one more step, and the feed needs new code that gathers items from messages, agents, money, booking and setup.</div></section>
+</body>
+</html>
