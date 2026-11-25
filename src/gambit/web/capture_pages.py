@@ -190,7 +190,7 @@ def register_capture_pages(app: Any, *, pages: AgencyPages, capture: Callable[[]
         if not rows:
             return out
         chosen = session.get("agency_id")
-        row = next((r for r in rows if r["agency_id"] == chosen), rows[0])
+        row = next((r for r in rows if r["agency_id"] == chosen), next((r for r in rows if r["role"] != "client"), rows[0]))   # final review I1: a staff agency before a client login
         start = availability.to_utc(datetime.combine(first, datetime.min.time()), tz) - timedelta(days=1)
         end = availability.to_utc(datetime.combine(last, datetime.max.time()), tz) + timedelta(days=1)
         from gambit.workspace import dates
@@ -212,7 +212,7 @@ def register_capture_pages(app: Any, *, pages: AgencyPages, capture: Callable[[]
         if not rows:
             return []
         chosen = session.get("agency_id")
-        row = next((r for r in rows if r["agency_id"] == chosen), rows[0])
+        row = next((r for r in rows if r["agency_id"] == chosen), next((r for r in rows if r["role"] != "client"), rows[0]))   # final review I1: a staff agency before a client login
         try:
             return [{"id": c["id"], "name": c["name"]} for c in found.crm.visible_clients(Actor.user(user.id), row["agency_id"])]
         except Exception:   # noqa: BLE001 - the filter is optional

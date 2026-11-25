@@ -1,8 +1,10 @@
-"""Click paths from the client Home (UI revamp phase 1, task 1.16; spec section 15). Each test walks real clicks from
-Home with `ClickPath` and counts the presses. Demo messaging, fakes only."""
+"""Click paths from the client Home (UI revamp phase 1, task 1.16) and from Today (phase 2, task 2.13; spec section 15).
+Each test walks real clicks with `ClickPath` and counts the presses. Demo messaging, fakes only. Phone counts equal
+desktop: the same HTML, and the bottom bar is CSS only."""
 
 from __future__ import annotations
 
+import re
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
@@ -13,7 +15,7 @@ from test_agency_web import AgencyEnv
 from test_ai_replies import FakeSdk, answer
 from test_ai_replies_web import plug_in
 from test_messaging_web import approved_number, texted_in
-from ui_helpers import ClickPath, parse, plain_text, visible_text
+from ui_helpers import ClickPath, card_of, find_main, parse, plain_text, rows_in, visible_text
 
 from gambit.messaging import ai_replies
 
@@ -40,6 +42,18 @@ def home_of(env, client, c) -> ClickPath:
     return ClickPath(client).start(home)
 
 
+def today_of(client) -> ClickPath:
+    walk = ClickPath(client).start("/agency")
+    assert walk.url == "/agency"   # two clients, so Today is not skipped (R2)
+    return walk
+
+
+def second_client(menv, world) -> int:
+    """F19: the second client sorts after Valley Plumbing, so the first match is always Valley Plumbing's."""
+    _client, agency, actor, _c, _rt = world
+    return menv.svc.create_client(actor, agency, name="Westside Dental")
+
+
 def rows(rt, sql, *args):
     with closing(rt.crm.store.connect()) as conn:
         return [tuple(r) for r in conn.execute(sql, args).fetchall()]
@@ -49,16 +63,17 @@ def now_utc():
     return datetime.now(UTC).replace(tzinfo=None)
 
 
-@pytest.mark.parametrize("start", ["home"])
+@pytest.mark.parametrize("start", ["home", "today"])
 def test_task1_plain_message_sol_and_agents_off(menv, world, monkeypatch, start):
     client, _agency, _actor, c, rt = world
     monkeypatch.delenv("GAMBIT_AI_REPLIES", raising=False)
     monkeypatch.delenv("GAMBIT_AI_AGENTS", raising=False)
+    second_client(menv, world)
     approved_number(world)
     conv = texted_in(world, body="Need a plumber today")
-    walk = home_of(menv, client, c)
+    walk = home_of(menv, client, c) if start == "home" else today_of(client)
     assert "Need a plumber today" in walk.html
-    first = next(n for n in parse(walk.html).descendants() if "ui-row" in n.classes)   # the first Needs you row
+    first = rows_in(card_of(walk.html, "Needs you"))[0]
     assert "Need a plumber today" in plain_text(first)
     walk.link("Answer")
     assert walk.url == f"/agency/c/{c}/inbox/{conv}"
@@ -168,6 +183,129 @@ def test_task7_this_month_from_home(menv, world):
     client, _agency, _actor, c, _rt = world
     walk = home_of(menv, client, c)
     assert walk.presses == 0
+    text = visible_text(walk.html)
+    for word in ("This month", "Leads", "Booked", "Paid", "Reviews asked"):
+        assert word in text
+
+
+# ---------------------------------------------------------------- phase 2 (task 2.13): from Today
+
+
+def test_task1_draft_from_today(menv, world, monkeypatch):
+    client, agency, actor, c, rt = world
+    second_client(menv, world)
+    monkeypatch.setenv("GAMBIT_AI_REPLIES", "on")
+    approved_number(world)
+    ai_replies.set_settings(menv.svc, actor, agency, c, mode="suggest", texts=True, chat=True, knows="", tone="")
+    plug_in(rt, FakeSdk(answer("Hi {first_name}, we can come Tuesday.")))
+    conv = texted_in(world, body="Can you come this week?")
+    ai_replies.run_due(rt.msg)
+    walk = today_of(client).link("Check and send")
+    assert walk.url == f"/agency/c/{c}/inbox/{conv}" and 'id="draft"' in walk.html
+    walk.submit("Send")
+    assert walk.presses == 2 and walk.presses <= 3
+    assert rows(rt, "SELECT status FROM ai_reply_jobs") == [("sent",)]
+
+
+def test_task1_agent_draft_from_today(menv, world, monkeypatch):
+    client, agency, actor, c, rt = world
+    second_client(menv, world)
+    approved_number(world)
+    ann = menv.svc.create_contact(actor, agency, c, first_name="Ann", last_name="Lee", email="ann@x.example")
+    draft = ui.agent_draft(menv.svc, rt.msg, actor, agency, c, ann, monkeypatch)
+    walk = today_of(client).link("Check and send")
+    walk.submit("Send")
+    assert walk.presses == 2 and walk.presses <= 3
+    assert rows(rt, "SELECT status FROM agent_jobs WHERE id = ?", draft["id"]) == [("sent",)]
+
+
+def test_task2a_calendar_from_today(menv, world):
+    client, agency, actor, c, _rt = world
+    second_client(menv, world)
+    tess = menv.svc.create_contact(actor, agency, c, first_name="Tess", last_name="Today", phone="+15595550102")
+    ui.appointment(menv.svc, agency, c, tess, (now_utc() + timedelta(hours=1)).isoformat(timespec="seconds"))
+    walk = today_of(client).link("Valley Plumbing")
+    assert walk.url == f"/agency/c/{c}"
+    walk.link("Calendar")
+    assert walk.presses == 2 and walk.presses <= 3
+    assert "Tess Today" in visible_text(walk.html)
+
+
+def test_task3a_add_customer_from_today(menv, world):
+    client, _agency, _actor, c, rt = world
+    second_client(menv, world)
+    walk = today_of(client).link("Valley Plumbing").link("Customers")
+    walk.submit("Add", first_name="Ann")
+    assert walk.presses == 3 and walk.presses <= 3
+    assert rows(rt, "SELECT first_name FROM contacts WHERE client_id = ?", c) == [("Ann",)]
+
+
+def test_task3b_find_customer_from_today(menv, world):
+    client, agency, actor, c, _rt = world
+    other = second_client(menv, world)
+    ann = menv.svc.create_contact(actor, agency, c, first_name="Ann", last_name="Lee")
+    menv.svc.create_contact(actor, agency, other, first_name="Bob", last_name="Lee")
+    walk = today_of(client).submit("Find", q="Ann Lee")
+    assert walk.url == "/agency/find"
+    walk.link("Open")   # the one result
+    assert walk.url == f"/agency/c/{c}/contacts/{ann}" and walk.presses == 2
+
+
+def test_task5b_who_paid_from_today(menv, world):
+    client, agency, _actor, c, _rt = world
+    second_client(menv, world)
+    ui.invoice(menv.svc, agency, c, 1001, 24900, "paid", "2026-01-02")
+    walk = today_of(client).link("Money")
+    assert walk.presses == 1 and walk.url == f"/agency/c/{c}/billing"
+    paid = [r for r in parse(walk.html).descendants() if r.tag == "tr" and "$249" in plain_text(r)]
+    assert len(paid) == 1 and "Paid" in plain_text(paid[0])
+
+
+def test_task6a_new_client_from_today(menv, world):
+    client, *_ = world
+    second_client(menv, world)
+    walk = today_of(client).link("Add a client")
+    walk.submit("Add", name="New Co")
+    assert walk.presses == 2 and walk.presses <= 3
+    assert walk.url.endswith("/setup") and walk.url.startswith("/agency/c/")
+
+
+def test_task6a_new_client_from_home(menv, world):
+    client, _agency, _actor, c, _rt = world
+    walk = home_of(menv, client, c).open("Valley Plumbing", within="frame").link("Add a client")
+    walk.submit("Add", name="New Co")
+    assert walk.presses == 3 and walk.presses <= 3
+    assert walk.url.endswith("/setup") and walk.url != f"/agency/c/{c}/setup"
+
+
+def test_task6b_what_is_left_from_today(menv, world):
+    client, _agency, _actor, c, _rt = world
+    second_client(menv, world)
+    walk = today_of(client)
+    assert walk.presses == 0
+    row = next(n for n in parse(walk.html).descendants()
+               if "ui-client-row" in n.classes and "Valley Plumbing" in plain_text(n))
+    assert re.search(r"\d+ set up steps? left", plain_text(row))
+    walk.link("Set up")
+    assert walk.presses == 1 and walk.url == f"/agency/c/{c}/setup"
+    assert [n for n in find_main(parse(walk.html)).descendants() if "ui-step" in n.classes]
+
+
+def test_task6b_what_is_left_from_home_tab(menv, world):
+    client, _agency, _actor, c, _rt = world
+    walk = home_of(menv, client, c)
+    assert walk.presses == 0
+    assert re.search(r"\d+ of \d+ done", visible_text(walk.html))
+    tab = next(n for n in parse(walk.html).descendants() if n.tag == "a" and "ui-tab" in n.classes
+               and (n.attrs.get("aria-label") or plain_text(n)).startswith("Set up"))
+    assert re.fullmatch(r"Set up, \d+ left", tab.attrs.get("aria-label") or plain_text(tab))
+
+
+def test_task7_this_month_from_today(menv, world):
+    client, _agency, _actor, c, _rt = world
+    second_client(menv, world)
+    walk = today_of(client).link("Valley Plumbing")
+    assert walk.presses == 1 and walk.url == f"/agency/c/{c}"
     text = visible_text(walk.html)
     for word in ("This month", "Leads", "Booked", "Paid", "Reviews asked"):
         assert word in text

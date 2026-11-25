@@ -1,24 +1,34 @@
 {% extends "agency/_layout.html" %}
-{% block title %}New client &middot; Solwise{% endblock %}
-{% block heading %}New client{% endblock %}
+{% from "_ui.html" import icon %}
+{% block title %}Add a client &middot; Solwise{% endblock %}
+{% block heading %}Add a client{% endblock %}
 {% block body %}
-<section class="card wk-card wk-narrow">
-  <form method="post" class="ag-form">
-    <input type="hidden" name="csrf" value="{{ csrf_token }}">
-    <label>Business name <input type="text" name="name" required maxlength="200" autofocus></label>
-    <div class="ag-row">
-      <label>Website <input type="text" name="website" maxlength="300" inputmode="url" placeholder="business.com"></label>
-      <label>Phone <input type="text" name="phone" maxlength="40" inputmode="tel"></label>
-    </div>
-    <label>Address <input type="text" name="address" maxlength="300"></label>
-    <div class="ag-row">
-      <label>Starting phase <select name="phase">{% for p in all_phases %}<option value="{{ p }}"{% if p == 'prospect' %} selected{% endif %}>{{ phase_labels[p] }}</option>{% endfor %}</select></label>
-      <label>Time zone <input type="text" name="timezone" maxlength="60" value="America/Los_Angeles"></label>
-    </div>
-    <label>Start from <select name="template_id"><option value="">Nothing</option>{% for t in templates %}<option value="{{ t.id }}"{% if loop.first %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
-    {% if account_templates %}<label>Set up from <select name="account_template"><option value="">Nothing</option>{% for t in account_templates %}<option value="{{ t.ref }}">{{ t.name }}{% if t.kind == 'saved' %} (saved){% endif %}</option>{% endfor %}</select></label>
-    <p class="hint">Adds its tags, pipelines, forms, booking types and automations. Automations come in off.</p>{% endif %}
-    <div><button class="btn" type="submit">Create client</button></div>
-  </form>
-</section>
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="new-client">
+    <h2 id="new-client">About the business</h2>
+    <form class="ui-fields" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label class="ui-label" for="new-name">Business name</label>
+      <input class="ui-field" id="new-name" type="text" name="name" required maxlength="200" autofocus>
+      <label class="ui-label" for="new-website">Website</label>
+      <input class="ui-field" id="new-website" type="text" name="website" maxlength="300" inputmode="url" placeholder="business.com">
+      <label class="ui-label" for="new-phone">Phone</label>
+      <input class="ui-field" id="new-phone" type="text" name="phone" maxlength="40" inputmode="tel">
+      <label class="ui-label" for="new-address">Address</label>
+      <input class="ui-field" id="new-address" type="text" name="address" maxlength="300">
+      <label class="ui-label" for="new-phase">Starting phase</label>
+      <select class="ui-field" id="new-phase" name="phase">{% for p in all_phases %}<option value="{{ p }}"{% if p == 'prospect' %} selected{% endif %}>{{ phase_labels[p] }}</option>{% endfor %}</select>
+      <label class="ui-label" for="new-zone">Time zone</label>
+      <input class="ui-field" id="new-zone" type="text" name="timezone" maxlength="60" value="America/Los_Angeles">
+      <label class="ui-label" for="new-template">Start from</label>
+      <select class="ui-field" id="new-template" name="template_id"><option value="">Nothing</option>{% for t in templates %}<option value="{{ t.id }}"{% if loop.first %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select>
+      {% if account_templates %}
+      <label class="ui-label" for="new-setup">Set up from</label>
+      <select class="ui-field" id="new-setup" name="account_template"><option value="">Nothing</option>{% for t in account_templates %}<option value="{{ t.ref }}">{{ t.name }}{% if t.kind == 'saved' %} (saved){% endif %}</option>{% endfor %}</select>
+      <p class="ui-note">Adds its tags, pipelines, forms, booking types and automations. Automations come in off.</p>
+      {% endif %}
+      <button class="ui-button ui-button--primary" type="submit">{{ icon("i-check") }}<span>Add</span></button>
+    </form>
+  </section>
+</div>
 {% endblock %}

@@ -38,7 +38,8 @@ ENDPOINTS = (
     "agency_checklist_add", "agency_client_archive", "agency_client_delete", "agency_contacts", "agency_contact_new",
     "agency_contact", "agency_contact_note", "agency_contact_consent", "agency_contact_archive", "agency_contact_delete",
     "agency_import", "agency_import_confirm", "agency_export", "agency_settings", "agency_templates", "agency_activity",
-    "agency_approvals", "agency_agents", "agency_start", "agency_agent_edit", "agency_template_edit",
+    "agency_approvals", "agency_agents", "agency_start", "agency_agent_edit", "agency_template_edit", "agency_setup",
+    "agency_client_more", "agency_more", "agency_find",
 )
 # Public, no sign-in (2026-11-23, phase 2): the "Report abuse" form linked from booking, form, chat and pay pages.
 PUBLIC_ENDPOINTS = ("report_abuse",)
@@ -58,6 +59,19 @@ def dollars(cents: int) -> str:
     """USD for page copy: "$498" for whole dollars, else "$498.50"."""
     whole, part = divmod(int(cents), 100)
     return f"${whole:,}" if not part else f"${cents / 100:,.2f}"
+
+
+def contact_name(contact: Any) -> str:
+    """A customer's name as the lists show it."""
+    name = f"{contact['first_name']} {contact['last_name']}".strip()
+    return name or contact["company"] or contact["email"] or contact["phone"] or "Customer"
+
+
+def needs_hrefs(rows: list[dict[str, Any]]) -> None:
+    """Give each Needs you row its address (Today and the client Home share this); the Set up row has its own."""
+    for r in rows:
+        if r["kind"] != "setup":
+            r["href"] = url_for(r["endpoint"], **r["values"]) + r["anchor"]
 
 
 def tile_count(key: str, counts: dict[str, Any]) -> str:
@@ -224,6 +238,24 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             log.exception("Agency nav check failed")
             return {"agency_nav": False}
 
+    def landing_for(user: Any) -> str | None:
+        """Where sign in lands for this user (UI revamp 2.11, spec 8.10): None without a membership; /app when every
+        membership is a client login; else the first non-client agency (kept in the session so context() agrees):
+        its one active client's Home, or Today."""
+        rows = service().memberships_for(user.id, user.email, user.email_confirmed)
+        if not rows:
+            return None
+        row = next((r for r in rows if r["role"] != "client"), None)
+        if row is None:
+            return "/app"
+        session["agency_id"] = row["agency_id"]
+        clients = service().visible_clients(Actor.user(user.id), row["agency_id"])
+        if len(clients) == 1:
+            return url_for("agency_client", client_id=clients[0]["id"])
+        return url_for("agency")
+
+    app.extensions["agency_landing"] = landing_for
+
     def context() -> tuple[Actor, int, dict[str, Any], list[dict[str, Any]]]:
         if not auth_on() or g.get("user") is None:
             abort(404)
@@ -231,7 +263,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         if not rows:
             abort(404)
         chosen = session.get("agency_id")
-        row = next((r for r in rows if r["agency_id"] == chosen), rows[0])
+        row = next((r for r in rows if r["agency_id"] == chosen), next((r for r in rows if r["role"] != "client"), rows[0]))   # final review I1: a staff agency before a client login
         if row["role"] == "client" and app.view_functions.get("client_app") is not None:
             abort(redirect(url_for("client_app")))   # a business owner's login uses the phone app (project 8)
         return Actor.user(g.user.id), row["agency_id"], row, rows
@@ -275,15 +307,78 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             return redirect(safe_back(request.form.get("back"), request.path))
         return inner
 
+    def features_now() -> Any:
+        from gambit.automations import workflows
+        from gambit.messaging import ai_replies
+        from gambit.web import ui_nav
+        return ui_nav.features_from(app.config, ai_replies=ai_replies.is_on(), ai_agents=workflows.ai_agents_on())
+
+    def client_setup_steps(actor: Actor, agency_id: int, client_id: int, rt: Any = None) -> list[dict[str, Any]]:
+        """The Set up steps (UI revamp 2.7): the one call Home, the Set up page and the top bar count share, so they
+        always agree. ``rt`` only fills the phone step's detail line (the Set up page passes it); it never changes
+        which steps show or which are done."""
+        from gambit.crm import today
+        return today.setup_steps(service(), rt, actor, agency_id, client_id, features_now())
+
+    _CURRENT = {"agency_setup": "setup", "agency_client_more": "more", "agency_more": "more"}
+
+    def frame_values(actor: Actor, agency_id: int, row: dict[str, Any], rows: list[dict[str, Any]],
+                     clients: list[dict[str, Any]], client: dict[str, Any] | None,
+                     setup_steps: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """The top bar (UI revamp 2.7, spec 4.1): the picker and the Home, Set up and More items, in the shapes the
+        ``topbar`` macro takes. The unread dot and "New" marks come from ``messaging_nav`` in the layout (F8)."""
+        from gambit.web import ui_nav
+        can = ROLE_ACTIONS.get(row["role"], frozenset())
+        endpoint = request.endpoint or ""
+        here = _CURRENT.get(endpoint)
+        if (endpoint == "agency_client" and client) or (endpoint == "agency" and not client):
+            here = "home"
+        items = []
+        for item in ui_nav.top_bar(can, features_now(), client):
+            count = None
+            if item.key == "setup" and client and not client.get("archived_at"):   # archived: no count, as on Home
+                try:   # spec 11: the page still renders without the count
+                    steps = setup_steps if setup_steps is not None else client_setup_steps(actor, agency_id, client["id"])
+                    left = sum(1 for s in steps if not s["done"])
+                    count = f"{left} left" if left else "Done"
+                except Exception:   # noqa: BLE001 - the frame must never break a page
+                    log.exception("Set up count failed")
+            items.append({"key": item.key, "word": item.word, "icon": item.icon, "current": item.key == here,
+                          "href": url_for(item.endpoint, **item.values) + item.anchor, "count": count})
+        picker = {
+            "word": client["name"] if client else row["agency_name"],
+            "clients": [{"id": c["id"], "name": c["name"], "href": url_for("agency_client", client_id=c["id"])}
+                        for c in clients],
+            "all_href": url_for("agency"),
+            "add_href": url_for("agency_client_new") if "client.create" in can else None,
+            "agencies": rows, "agency_id": agency_id, "switch_action": url_for("agency_switch"), "csrf": ensure_csrf(),
+        }
+        return {"picker": picker, "items": items}
+
+    def notice_action_now() -> dict[str, Any] | None:
+        """The one-time action beside the notice, rechecked here every time (the session value is never trusted)."""
+        from gambit.web import ui_nav
+        raw = session.pop("agency_notice_undo", None)
+        if raw is None:
+            return None
+        checked = ui_nav.notice_action(raw, app.view_functions)
+        if checked is None:
+            log.info("Notice action ignored")
+            return None
+        return {"href": url_for(checked["endpoint"], **checked["values"]),
+                "fields": {"csrf": ensure_csrf(), **checked["fields"]}, "word": checked["word"]}
+
     def render(template: str, **values: Any) -> Any:
         actor, agency_id, row, rows = context()
         svc = service()
         clients = svc.visible_clients(actor, agency_id)
         values.setdefault("client", None)
+        values["frame"] = frame_values(actor, agency_id, row, rows, clients, values["client"],
+                                       values.pop("setup_steps", None))
         return page(render_template(
             f"agency/{template}", page="work", agency=row, agencies=rows, clients=clients, phase_labels=phases.LABELS,
             working=phases.WORKING, all_phases=phases.ALL, notice=session.pop("agency_notice", None),
-            notice_link=session.pop("agency_notice_link", None), can=ROLE_ACTIONS.get(row["role"], frozenset()),
+            notice_link=session.pop("agency_notice_link", None), notice_action=notice_action_now(), can=ROLE_ACTIONS.get(row["role"], frozenset()),
             suspended_notice=None if svc.agency_active(agency_id) else SUSPENDED_NOTICE,
             is_admin=row["role"] in ("owner", "admin"), status_labels=STATUS_LABELS, **values))
 
@@ -374,7 +469,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
     def agency_home() -> Any:
         if wants_to_start():
             return page(render_template("agency/start.html", page="work", notice=session.pop("agency_notice", None)))
-        actor, agency_id, _row, _rows = context()
+        actor, agency_id, member, _rows = context()
         remembered = (session.get("agency_client") or {}).get(str(agency_id))
         if remembered is not None:
             try:
@@ -382,8 +477,45 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             except NotFound:
                 remember(agency_id, None)   # removed, hidden or deleted: forget it and show the list
         archived = request.args.get("archived") == "1"
-        rows = service().visible_clients(actor, agency_id, include_archived=archived)
-        return render("index.html", rows=rows, archived=archived)
+        from gambit.crm import today
+        from gambit.web import ui_nav
+        svc = service()
+        rows = svc.visible_clients(actor, agency_id, include_archived=archived)
+        active = [c["id"] for c in rows if not c["archived_at"]]   # an archived client never needs you or counts
+        has_archived = archived or any(c["archived_at"] for c in svc.visible_clients(actor, agency_id, include_archived=True))
+        features = features_now()
+        needs_all = request.args.get("needs") == "all"
+        found = today.needs_you(svc, actor, agency_id, active, features, svc._now(), limit=100 if needs_all else 5)
+        needs_hrefs(found["rows"])
+        counts = today.client_counts(svc, None, actor, agency_id, active, features)
+        can = ROLE_ACTIONS.get(member["role"], frozenset())
+        short = ui_nav.row_shortcuts(can, features)
+        client_list = [{"id": c["id"], "name": c["name"], "phase_label": c["phase_label"], "archived": bool(c["archived_at"]),
+                    "href": url_for("agency_client", client_id=c["id"]), "counts": counts.get(c["id"]),
+                    "shortcuts": [] if c["archived_at"] else [(word, url_for(endpoint, client_id=c["id"]))
+                                                              for word, endpoint in short]} for c in rows]
+        return render("index.html", rows=found["rows"], more=found["more"], needs_all=needs_all, archived=archived,
+                      client_list=client_list, has_archived=has_archived)
+
+    @app.route("/agency/find", methods=["GET", "POST"], endpoint="agency_find")   # UI revamp 2.9, spec 8.1
+    @guarded
+    def agency_find() -> Any:
+        from gambit.crm import today
+        actor, agency_id, _row, _rows = context()
+        key = _search_key(actor, 0)
+        if request.method == "POST":
+            words = (request.form.get("q") or "").strip()
+            if not 2 <= len(words) <= 200:
+                notice("Type at least 2 letters.")
+            else:
+                _remember_search(key, {"q": words})   # kept on the server, never in the address or the log
+            return redirect(url_for("agency_find"))
+        words = (_SEARCHES.get(key) or {}).get("q", "")
+        found = today.find(service(), actor, agency_id, words) if words.strip() else []
+        results = [{"title": contact_name(f["contact"]), "client": f["client_name"],
+                    "href": url_for("agency_contact", client_id=f["client_id"], contact_id=f["contact"]["id"])}
+                   for f in found]
+        return render("find.html", q=words, results=results, searched=bool(words.strip()), limit=20)
 
     @app.post("/agency/switch", endpoint="agency_switch")
     @guarded
@@ -417,6 +549,10 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             if report is not None:
                 notice("Client added and set up. Its automations are off: check them, then turn them on.")
                 return redirect(url_for("agency_client_account_template", client_id=cid, done=report["batch"]))
+            from gambit.web import ui_nav
+            _a, _g, row, _rows = context()
+            if ui_nav.can_set_up(ROLE_ACTIONS.get(row["role"], frozenset())):   # UI revamp 2.5: a new client lands on Set up
+                return redirect(url_for("agency_setup", client_id=cid))
             return redirect(url_for("agency_client", client_id=cid))
         return render("client_new.html", templates=service().list_templates(actor, agency_id),
                       account_templates=setups.choices(actor, agency_id) if setups is not None else [])
@@ -438,6 +574,11 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             notice("Saved.")
             return redirect(safe_back(f.get("back"), target))
         return client_page("home.html", client_id, **home_values(actor, agency_id, client_id))
+
+    def step_href(step: dict[str, Any], client_id: int) -> str:
+        """Where a Set up step goes (Home and the Set up page share this): agency wide pages carry no client."""
+        values = {} if step["endpoint"] in AGENCY_WIDE else {"client_id": client_id}
+        return url_for(step["endpoint"], **values) + step["anchor"]
 
     def home_values(actor: Any, agency_id: int, client_id: int) -> dict[str, Any]:
         """The client Home (UI revamp 1.14, spec 8.2): tiles, Needs you with the Set up row, and This month."""
@@ -463,22 +604,59 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                                   "archived": bool(client.get("archived_at"))}
         if values["archived"]:   # the tiles still show; no Needs you and no Set up row
             return values
-        steps = today.setup_steps(svc, None, actor, agency_id, client_id, features)
+        steps = client_setup_steps(actor, agency_id, client_id)
+        values["setup_steps"] = steps   # the top bar counts "N left" from these (one read, the same answer)
         left = [s for s in steps if not s["done"]]
         setup_row = None
         if left:
             first = left[0]
-            href = url_for(first["endpoint"], **({} if first["endpoint"] in AGENCY_WIDE else {"client_id": client_id}))
             setup_row = {"kind": "setup", "title": "Set up", "done": len(steps) - len(left), "total": len(steps),
-                         "button": f"Next: {first['word']}", "href": href + first["anchor"]}
+                         "button": f"Next: {first['word']}", "href": step_href(first, client_id)}
         needs_all = request.args.get("needs") == "all"
         found = today.needs_you(svc, actor, agency_id, [client_id], features, now, limit=100 if needs_all else 5,
                                 setup_row=setup_row)
-        for r in found["rows"]:
-            if r["kind"] != "setup":
-                r["href"] = url_for(r["endpoint"], **r["values"]) + r["anchor"]
+        needs_hrefs(found["rows"])
         values.update(rows=found["rows"], more=found["more"], needs_all=needs_all)   # needs=all: no link to itself
         return values
+
+    @app.get("/agency/c/<int:client_id>/setup", endpoint="agency_setup")   # UI revamp 2.5, spec 8.3
+    @guarded
+    def agency_setup(client_id: int) -> Any:
+        from gambit.web import ui_nav
+        actor, agency_id, row, _rows = context()
+        if not ui_nav.can_set_up(ROLE_ACTIONS.get(row["role"], frozenset())):
+            abort(404)
+        steps = client_setup_steps(actor, agency_id, client_id, app.config.get("MESSAGING_RUNTIME"))
+        shown = [{**s, "href": step_href(s, client_id)} for s in steps]
+        left = [s for s in shown if not s["done"]]
+        # setup_steps is passed on so the frame can count "N left" without reading again
+        return client_page("setup.html", client_id, steps=shown, done=len(shown) - len(left),
+                           next_step=left[0] if left else None, setup_steps=steps)
+
+    def more_links(client: Any, row: Any) -> list[dict[str, Any]]:
+        """The More groups for this member, each item with its href (UI revamp 2.6, spec 4.5)."""
+        from gambit.automations import workflows
+        from gambit.messaging import ai_replies
+        from gambit.web import ui_nav
+        features = ui_nav.features_from(app.config, ai_replies=ai_replies.is_on(), ai_agents=workflows.ai_agents_on())
+        can = ROLE_ACTIONS.get(row["role"], frozenset())
+        paywall_on = app.extensions["gambit"].billing is not None
+        return [{"word": grp.word, "items": [{"word": i.word, "href": url_for(i.endpoint, **i.values) + i.anchor}
+                                             for i in grp.items]}
+                for grp in ui_nav.more_groups(can, features, client, paywall_on=paywall_on)]
+
+    @app.get("/agency/c/<int:client_id>/more", endpoint="agency_client_more")   # UI revamp 2.6, spec 8.4
+    @guarded
+    def agency_client_more(client_id: int) -> Any:
+        actor, agency_id, row, _rows = context()
+        client = service().get_client(actor, agency_id, client_id)
+        return client_page("more_client.html", client_id, groups=more_links(client, row))
+
+    @app.get("/agency/more", endpoint="agency_more")   # UI revamp 2.6
+    @guarded
+    def agency_more() -> Any:
+        _actor, _agency_id, row, _rows = context()
+        return render("more.html", groups=more_links(None, row))
 
     @app.get("/agency/c/<int:client_id>/about", endpoint="agency_client_about")   # 2026-11-25: today's overview, moved here
     @guarded
@@ -519,6 +697,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         service().archive_client(actor, agency_id, client_id, archived=archived)
         notice("Client archived." if archived else "Client restored.")
         if archived:
+            session["agency_notice_undo"] = {"endpoint": "agency_client_archive", "values": {"client_id": client_id},
+                                             "fields": {"archived": "0"}, "word": "Undo"}
             return redirect(url_for("agency"))
         return redirect(safe_back(request.form.get("back"), url_for("agency_client", client_id=client_id)))
 

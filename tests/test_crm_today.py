@@ -404,54 +404,9 @@ def test_needs_you_one_row_per_conversation_for_a_missed_call(tmp_path, monkeypa
     assert kinds(got) == ["agent_draft"] and got["rows"][0]["values"]["conversation_id"] == conv2
 
 
-class _Counting:
-    """Wraps a store connection: counts statements and the rows each one hands back (phase 1 review, Important 1)."""
-
-    def __init__(self, conn, log):
-        self._conn, self._log = conn, log
-
-    def execute(self, sql, *args):
-        cursor = self._conn.execute(sql, *args)
-        entry = [" ".join(sql.split()), 0]
-        self._log.append(entry)
-        return _CountingCursor(cursor, entry)
-
-    def __getattr__(self, name):
-        return getattr(self._conn, name)
-
-
-class _CountingCursor:
-    def __init__(self, cursor, entry):
-        self._cursor, self._entry = cursor, entry
-
-    def __iter__(self):
-        for row in self._cursor:
-            self._entry[1] += 1
-            yield row
-
-    def fetchone(self):
-        row = self._cursor.fetchone()
-        self._entry[1] += row is not None
-        return row
-
-    def fetchall(self):
-        rows = self._cursor.fetchall()
-        self._entry[1] += len(rows)
-        return rows
-
-    def __getattr__(self, name):
-        return getattr(self._cursor, name)
-
-
 def counted(w, monkeypatch, **kwargs):
     """``needs`` with every statement and the rows it returned recorded: ``(result, [[sql, rows], ...])``."""
-    log: list = []
-    real = w.crm.store.connect
-    monkeypatch.setattr(w.crm.store, "connect", lambda: _Counting(real(), log))
-    try:
-        return needs(w, **kwargs), log
-    finally:
-        monkeypatch.setattr(w.crm.store, "connect", real)
+    return ui.count_statements(w.crm.store, monkeypatch, lambda: needs(w, **kwargs))
 
 
 def rows_from(log, table):
@@ -684,3 +639,145 @@ def test_setup_steps_phone_detail_needs_rt_and_setup_permission(tmp_path, caplog
     caplog.set_level("WARNING")
     assert by_key(steps(w, rt=bad))["phone"]["detail"] == ""
     assert "Texting status unavailable" in caplog.text
+
+
+# ---- client_counts, find, the parked Set up words (task 2.3; spec 7) ----
+
+MESSAGING_OFF = Features(False, True, True, True, True)
+PER_CLIENT = 12   # measured in task 2.3: 2003 statements for 200 clients (10.0 each); the margin is 2 each
+
+
+def test_client_counts_waiting_and_setup_left(tmp_path, monkeypatch):
+    w = World(tmp_path)
+    a_client, b_client = w.client, w.crm.create_client(w.owner, w.a, name="Bright Co")
+    people = [w.crm.create_contact(w.owner, w.a, a_client, first_name=f"P{n}", last_name="Lee", email=f"p{n}@x.example")
+              for n in range(1, 5)]
+    ui.unread_text(w.crm, w.msg, w.a, a_client, people[0])                      # one unread conversation
+    sol = ui.unread_text(w.crm, w.msg, w.a, a_client, people[1])                # a Sol suggestion on a second
+    ui.sol_suggestion(w.crm, w.a, a_client, sol)
+    ui.agent_draft(w.crm, w.msg, w.owner, w.a, a_client, people[2], monkeypatch)   # a draft, no conversation
+    read_one = ui.unread_text(w.crm, w.msg, w.a, a_client, people[3])           # read: not counted
+    read(w, read_one)
+    got = today.client_counts(w.crm, None, w.owner, w.a, [a_client, b_client], ON)
+    assert got[a_client]["waiting"] == 3 and got[b_client]["waiting"] == 0
+    left = [s for s in today.setup_steps(w.crm, None, w.owner, w.a, a_client, ON) if not s["done"]]
+    assert got[a_client]["setup_left"] == len(left) > 0
+    staff = today.client_counts(w.crm, None, w.staff(), w.a, [a_client, b_client], ON)
+    assert all(v["setup_left"] is None for v in staff.values()) and staff[a_client]["waiting"] == 3
+    assert today.client_counts(w.crm, None, w.owner, w.a, [a_client], MESSAGING_OFF)[a_client]["waiting"] is None
+    limited = w.staff("lim@a.com")
+    w.crm.limit_member(w.a, "lim@a.com", [a_client])
+    assert set(today.client_counts(w.crm, None, limited, w.a, [a_client, b_client], ON)) == {a_client}   # B left out
+    theirs = w.crm.create_client(w.owner_b, w.b, name="Their Co")
+    assert today.client_counts(w.crm, None, w.owner, w.a, [theirs], ON) == {}   # another agency: left out, no error
+    assert today.client_counts(w.crm, None, w.owner, w.a, [], ON) == {}
+    no_read = w.agent(["contact.create"])
+    assert today.client_counts(w.crm, None, no_read, w.a, [a_client], ON)[a_client]["waiting"] is None
+
+
+def test_client_counts_rt_only_adds_the_phone_line(tmp_path):
+    from types import SimpleNamespace
+    w = World(tmp_path)
+    with w.crm.transaction() as conn:
+        conn.execute("INSERT INTO messaging_accounts (client_id, agency_id, subaccount_sid, messaging_service_sid, "
+                     "a2p_status, updated_at) VALUES (?, ?, 'ACsub', 'MGsvc', 'in_review', 'now')", (w.client, w.a))
+    rt = SimpleNamespace(crm=w.crm, sealer=None)
+    assert (today.client_counts(w.crm, rt, w.owner, w.a, [w.client], ON)
+            == today.client_counts(w.crm, None, w.owner, w.a, [w.client], ON))
+
+
+def test_client_counts_reads_stay_bounded(tmp_path, monkeypatch):
+    """Spec 17: 200 clients. A fixed number of statements per client that does not grow with conversations or
+    workflows (PER_CLIENT was measured in task 2.3)."""
+    w = World(tmp_path)
+    ids = [w.client] + [w.crm.create_client(w.owner, w.a, name=f"Client {n:03d}") for n in range(199)]
+    assert len(ids) == 200
+    got, log = ui.count_statements(w.crm.store, monkeypatch, lambda: today.client_counts(w.crm, None, w.owner, w.a, ids, ON))
+    assert set(got) == set(ids)
+    waiting_reads = [sql for sql, _n in log if "GROUP BY" in sql]
+    assert len(waiting_reads) == 1, waiting_reads   # one read for every client's waiting count
+    assert len(log) <= PER_CLIENT * 200 + 10, len(log)
+    with w.crm.transaction() as conn:   # 20 more conversations and 2 more agents per client
+        for cid in ids:
+            for _n in range(20):
+                contact = conn.execute(
+                    "INSERT INTO contacts (agency_id, client_id, first_name, created_by, created_at, updated_at) VALUES (?, ?, 'X', 'u', 'now', "
+                    "'now')", (w.a, cid)).lastrowid
+                conn.execute("INSERT INTO conversations (agency_id, client_id, contact_id, unread, last_message_at, reply_token, created_at) "
+                             "VALUES (?, ?, ?, 1, 'now', ?, 'now')", (w.a, cid, contact, f"t{contact}"))
+            for _n in range(2):
+                conn.execute("INSERT INTO workflows (agency_id, client_id, name, trigger, steps, active, created_at, "
+                             "updated_at) VALUES (?, ?, 'A', 'form', ?, 1, 'now', 'now')",
+                             (w.a, cid, '[{"type": "ai_text", "prompt": "x"}]'))
+    more, log2 = ui.count_statements(w.crm.store, monkeypatch,
+                                     lambda: today.client_counts(w.crm, None, w.owner, w.a, ids, ON))
+    assert all(v["waiting"] == 20 for v in more.values())
+    assert len(log2) == len(log), (len(log), len(log2))
+
+
+def test_find_searches_every_visible_client(tmp_path):
+    w = World(tmp_path)
+    bright = w.crm.create_client(w.owner, w.a, name="Bright Co")
+    old = w.crm.create_client(w.owner, w.a, name="Old Co")
+    other = w.crm.create_client(w.owner_b, w.b, name="Other Co")
+    w.crm.create_contact(w.owner, w.a, w.client, first_name="Ann", last_name="Lee")
+    w.crm.create_contact(w.owner, w.a, bright, first_name="Ann", last_name="Ray")
+    w.crm.create_contact(w.owner, w.a, old, first_name="Ann", last_name="Old")
+    w.crm.create_contact(w.owner_b, w.b, other, first_name="Ann", last_name="Zed")
+    w.crm.archive_client(w.owner, w.a, old)
+    got = today.find(w.crm, w.owner, w.a, "Ann")
+    assert [(r["client_name"], r["contact"]["first_name"] + " " + r["contact"]["last_name"]) for r in got] == [
+        ("Bright Co", "Ann Ray"), ("Valley Plumbing", "Ann Lee")]
+    assert [r["client_id"] for r in got] == [bright, w.client]
+    limited = w.staff("lim@a.com")
+    w.crm.limit_member(w.a, "lim@a.com", [w.client])
+    assert {r["client_id"] for r in today.find(w.crm, limited, w.a, "Ann")} == {w.client}
+    assert today.find(w.crm, w.owner, w.a, "Nobody") == []
+    for n in range(25):
+        w.crm.create_contact(w.owner, w.a, w.client, first_name="Bea", last_name=f"Cole{n:02d}")
+    many = today.find(w.crm, w.owner, w.a, "Bea")
+    assert len(many) == 20 and {r["client_name"] for r in many} == {"Valley Plumbing"}
+    assert len(today.find(w.crm, w.owner, w.a, "Bea", limit=3)) == 3
+
+
+def test_texting_words_match_the_messaging_page():
+    from gambit.web.messaging_routes import A2P_LABELS
+    assert today.TEXTING_WORDS == A2P_LABELS
+    assert today.TEXTING_WORDS["waiting_for_code"] == "Waiting for the code" and today.TEXTING_WORDS["rejected"] == "Rejected"
+
+
+def test_booking_detail_names_what_is_missing(tmp_path):
+    w = World(tmp_path)
+    insert(w, "INSERT INTO calendar_people (agency_id, client_id, name, connect_token, active, created_at) VALUES "
+              "(?, ?, 'Sam', 't1', 1, 'now')", w.a, w.client)
+    person = w.rows("SELECT id FROM calendar_people")[0]["id"]
+
+    def booking():
+        return by_key(steps(w))["booking"]
+    insert(w, "UPDATE client_accounts SET slug = '' WHERE id = ?", w.client)
+    assert booking()["detail"] == "Add a person and a booking type" and not booking()["done"]   # nothing yet
+    insert(w, "INSERT INTO booking_types (agency_id, client_id, slug, name, people, active, created_at) VALUES "
+              "(?, ?, 'visit', 'Visit', ?, 1, 'now')", w.a, w.client, f"[{person}]")
+    assert booking()["detail"] == "Choose a web address for booking" and not booking()["done"]   # person and type, no slug
+    insert(w, "UPDATE client_accounts SET slug = 'valley' WHERE id = ?", w.client)
+    assert booking()["detail"] == "" and booking()["done"]
+    insert(w, "UPDATE booking_types SET active = 0")
+    assert booking()["detail"] == "Add a person and a booking type" and not booking()["done"]   # slug, no active type
+
+
+def test_agents_step_is_decided_inside_the_one_read(tmp_path, monkeypatch):
+    """Preflight F4: no `agents.agents` call; an active automation with an AI step makes the step done."""
+    w = World(tmp_path)
+
+    def boom(*args, **kwargs):
+        raise AssertionError("agents.agents called")
+    monkeypatch.setattr(agents, "agents", boom)
+    assert not by_key(steps(w))["agents"]["done"]
+    insert(w, "INSERT INTO workflows (agency_id, client_id, name, trigger, steps, active, created_at, updated_at) VALUES "
+              "(?, ?, 'Plain', 'form', '[{\"type\": \"send_email\"}]', 1, 'now', 'now')", w.a, w.client)
+    assert not by_key(steps(w))["agents"]["done"]   # active, but no AI step
+    insert(w, "INSERT INTO workflows (agency_id, client_id, name, trigger, steps, active, created_at, updated_at) VALUES "
+              "(?, ?, 'Ai', 'form', '[{\"type\": \"ai_email\", \"prompt\": \"x\"}]', 0, 'now', 'now')", w.a, w.client)
+    assert not by_key(steps(w))["agents"]["done"]   # an AI step, but not active
+    insert(w, "UPDATE workflows SET active = 1 WHERE name = 'Ai'")
+    assert by_key(steps(w))["agents"]["done"]

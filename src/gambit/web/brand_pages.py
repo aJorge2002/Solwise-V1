@@ -64,7 +64,8 @@ def pick_membership(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
     if host is not None:
         return next((r for r in rows if r["agency_id"] == host), None)
     chosen = session.get("agency_id")
-    return next((r for r in rows if r["agency_id"] == chosen), rows[0] if rows else None)
+    return next((r for r in rows if r["agency_id"] == chosen),   # final review I1: a staff agency first
+                next((r for r in rows if r["role"] != "client"), rows[0]) if rows else None)
 
 
 def register_brand_pages(app: Any, *, pages: AgencyPages, service: Callable[[], Any], auth_on: Callable[[], bool]) -> None:

@@ -8,10 +8,15 @@ from flask import Flask, redirect, request, session
 from ui_helpers import (
     Button,
     ClickPath,
+    card_of,
     copy_text,
+    find_card,
     forms,
+    frame_links,
     hrefs,
     main_choices,
+    plain_text,
+    rows_in,
     text_links,
     visible_text,
 )
@@ -460,3 +465,160 @@ def make_twice_app() -> Flask:
         )
 
     return app
+
+
+def make_frame_app() -> Flask:
+    app = Flask(__name__)
+
+    @app.get("/")
+    def index():
+        return (
+            "<html><body>"
+            '<header class="ui-frame"><details><summary>Pick a client</summary>'
+            '<a href="/b">B</a><form method="post" action="/switch"><button>Switch</button></form></details>'
+            '<a href="/top">Top link</a></header>'
+            '<main><a href="/c">B body</a>'
+            '<div role="status">Archived. <form method="post" action="/undo"><button>Undo</button></form></div>'
+            '<form method="post" action="/save"><button>Save</button></form>'
+            '<p role="alert"><a href="/alerted">Alerted</a></p>'
+            '<div class="ui-frame"><a href="/nested">Nested link</a></div>'
+            "<details><summary>More options</summary>"
+            '<a href="/inside">Inside link</a><form method="post" action="/export"><button>Export</button></form>'
+            "</details></main>"
+            '<footer class="ui-frame"><a href="/foot">Footer link</a></footer>'
+            "</body></html>"
+        )
+
+    def with_body_link():
+        return '<html><body><main><a href="/c">B body</a></main></body></html>'
+
+    app.add_url_rule("/inside", "inside", with_body_link)
+    app.add_url_rule("/export", "export", with_body_link, methods=["GET", "POST"])
+    for name in ("b", "c", "switch", "undo", "save"):
+        app.add_url_rule(
+            "/" + name, name, lambda name=name: f"<html><body><main>{name}</main></body></html>", methods=["GET", "POST"]
+        )
+    return app
+
+
+def test_click_path_presses_frame_links_and_disclosures():
+    client = make_frame_app().test_client()
+    walk = ClickPath(client).start("/")
+    walk.open("Pick").link("B")
+    assert walk.url == "/b" and walk.presses == 2
+    assert ClickPath(client).start("/").link("B").url == "/c"  # body only: the prefix match "B body"
+    with pytest.raises(pytest.fail.Exception, match="no link with the words 'Top link'"):
+        ClickPath(client).start("/").link("Top link")
+    assert ClickPath(client).start("/").link("Top link", within="frame").url == "/top"
+
+
+def test_open_counts_one_press_makes_no_request_and_scopes_one_step():
+    client = make_frame_app().test_client()
+    walk = ClickPath(client).start("/")
+    walk.open("Pick")
+    assert walk.presses == 1 and walk.url == "/"  # no request
+    walk.link("B")  # inside the open details only
+    assert walk.url == "/b" and walk.presses == 2
+    # the scope cleared after one step: from "/" again, a body link is found without any open
+    walk.start("/")
+    walk.open("More options", within="body")
+    assert walk.link("Inside link").url == "/inside"
+    walk.start("/")
+    walk.open("More options", within="body")
+    walk.submit("Export")
+    assert walk.url == "/export" and walk.presses == 2
+    walk.start("/")
+    walk.open("More options", within="body")
+    with pytest.raises(pytest.fail.Exception, match="no link with the words 'B body'"):
+        walk.link("B body")  # outside the details
+    walk.start("/")
+    with pytest.raises(pytest.fail.Exception, match="no disclosure with the words 'Nope'"):
+        walk.open("Nope")
+
+
+def test_submit_skips_frame_and_notice_forms_unless_asked():
+    client = make_frame_app().test_client()
+    walk = ClickPath(client).start("/")
+    with pytest.raises(pytest.fail.Exception, match="no button with the words 'Undo'"):
+        walk.submit("Undo")
+    with pytest.raises(pytest.fail.Exception, match="no button with the words 'Switch'"):
+        walk.submit("Switch")
+    assert walk.submit("Save").url == "/save"
+    assert ClickPath(client).start("/").submit("Undo", within="notice").presses == 1
+    assert ClickPath(client).start("/").submit("Switch", within="frame").presses == 1
+    with pytest.raises(pytest.fail.Exception, match="no button with the words 'Save'"):
+        ClickPath(client).start("/").submit("Save", within="notice")
+
+
+def test_frame_links_lists_every_frame_link_in_page_order():
+    html = make_frame_app().test_client().get("/").get_data(as_text=True)
+    assert frame_links(html) == [
+        ("B", "/b"),
+        ("Top link", "/top"),
+        ("Nested link", "/nested"),
+        ("Footer link", "/foot"),
+    ]
+
+
+CARDS = page(
+    '<div class="ui-card"><h2>Needs you</h2><ul class="ui-list"><li class="ui-row">Ann waiting</li></ul></div>'
+    '<div class="ui-card"><h2>Your clients</h2><ul class="ui-list">'
+    '<li class="ui-row">Valley   Plumbing</li><li class="ui-row"><b>Bright</b> Co</li></ul></div>'
+)
+
+
+def test_card_of_scopes_rows():
+    assert [plain_text(r) for r in rows_in(card_of(CARDS, "Your clients"))] == ["Valley Plumbing", "Bright Co"]
+    assert [plain_text(r) for r in rows_in(card_of(CARDS, "Needs you"))] == ["Ann waiting"]
+    with pytest.raises(AssertionError):
+        card_of(CARDS, "Nope")
+    assert find_card(CARDS, "Nope") is None
+    assert find_card(CARDS, "Needs you") is not None
+
+
+def test_the_scope_clears_after_one_step_even_when_the_step_fails():
+    client = make_frame_app().test_client()
+    walk = ClickPath(client).start("/")
+    walk.open("More options", within="body")
+    with pytest.raises(pytest.fail.Exception, match="no link with the words 'B body'"):
+        walk.link("B body")  # looks only inside the details
+    assert walk.link("B body").url == "/c"  # the failed step cleared the scope: same page, now unscoped
+    walk.start("/")
+    walk.open("More options", within="body")
+    with pytest.raises(pytest.fail.Exception, match="no button with the words 'Save'"):
+        walk.submit("Save")
+    assert walk.submit("Save").url == "/save"
+
+
+def test_the_scope_clears_after_a_step_that_succeeds():
+    client = make_frame_app().test_client()
+    walk = ClickPath(client).start("/")
+    walk.open("More options", within="body").link("Inside link")
+    assert walk.url == "/inside"
+    assert walk.link("B body").url == "/c"  # not stuck inside the old details
+    walk.start("/")
+    walk.open("More options", within="body").submit("Export")
+    assert walk.url == "/export"
+    assert walk.link("B body").url == "/c"
+
+
+def test_start_clears_an_open_scope():
+    walk = ClickPath(make_frame_app().test_client()).start("/")
+    walk.open("Pick")
+    walk.start("/")
+    assert walk.link("B body").url == "/c"
+
+
+def test_body_scope_leaves_out_alerts_and_nested_frames_but_frame_scope_finds_them():
+    client = make_frame_app().test_client()
+    for words in ("Alerted", "Nested link"):
+        with pytest.raises(pytest.fail.Exception, match="no link with the words"):
+            ClickPath(client).start("/").link(words)
+    assert ClickPath(client).start("/").link("Nested link", within="frame").url == "/nested"
+
+
+def test_a_second_open_looks_by_its_own_scope_not_inside_the_first():
+    walk = ClickPath(make_frame_app().test_client()).start("/")
+    walk.open("More options", within="body").open("Pick")
+    assert walk.presses == 2
+    assert walk.link("B").url == "/b"

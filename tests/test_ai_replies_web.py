@@ -75,7 +75,8 @@ def test_staff_get_404_on_settings_and_posts_need_csrf(env, world):
 
 def test_nav_links_to_sol_answers_for_owners(env, world):
     client, _agency, _actor, c, _rt = world
-    assert f"/agency/c/{c}/sol-replies" in client.get(f"/agency/c/{c}/inbox").get_data(as_text=True)
+    # R20 (UI revamp 2.7): the old menu is gone; the link lives on Client More
+    assert f"/agency/c/{c}/sol-replies" in client.get(f"/agency/c/{c}/more").get_data(as_text=True)
 
 
 def test_suggestion_shows_and_a_member_sends_it_edited(env, world):

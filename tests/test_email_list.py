@@ -8,6 +8,7 @@ import re
 from contextlib import closing
 
 import pytest
+from flask import url_for
 from messaging_support import World
 from test_agency_web import AgencyEnv, text
 
@@ -131,7 +132,11 @@ def test_page_shows_counts_and_is_linked(env, site):
     assert "{first_name}" in page and "{booking_link}" in page
     automations = text(client.get(f"/agency/c/{c}/automations"))
     assert f'<a href="/agency/c/{c}/email-list">Send one email to everyone with a tag</a>' in automations
-    assert 'href="/agency/c/%d/email-list" aria-current="page"' % c in page   # in the client's tabs
+    # F10 assertion exception (UI revamp 2.7, owner to see): the old client tabs are gone; the page is linked from Client More
+    with env.app.test_request_context():
+        href = url_for("agency_email_list", client_id=c)
+    more = text(client.get(f"/agency/c/{c}/more"))
+    assert f'<a href="{href}">Email a list</a>' in more
 
 
 def test_send_from_the_page_and_past_sends_listed(env, site):

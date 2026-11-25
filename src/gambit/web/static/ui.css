@@ -79,7 +79,24 @@
   .ui-page { font-size: 16px; padding: var(--ui-space-5); }
 }
 
-.ui-page :focus-visible {
+/* The frame's heading, alert and notice sit in .wk above the page (2.14). On a migrated page they take the
+   .ui-page column, and .ui-page fills its grid cell instead of shrinking to its content. */
+.ui-agency .ui-h1 { font-family: var(--ui-font); }
+.ui-agency .wk-page > .ui-page { width: 100%; box-sizing: border-box; }
+.ui-agency .wk:has(> .wk-page > .ui-page) > .ui-h1 { max-width: 960px; box-sizing: border-box; margin-inline: auto; padding-inline: var(--ui-space-4); }
+.ui-agency .wk:has(> .wk-page > .ui-page) > .ui-notice,
+.ui-agency .wk:has(> .wk-page > .ui-page) > .ui-alert { width: calc(100% - 2 * var(--ui-space-4)); max-width: calc(960px - 2 * var(--ui-space-4)); box-sizing: border-box; margin-inline: auto; }
+
+@media (min-width: 640px) {
+  .ui-agency .wk:has(> .wk-page > .ui-page) > .ui-h1 { padding-inline: var(--ui-space-5); }
+  .ui-agency .wk:has(> .wk-page > .ui-page) > .ui-notice,
+  .ui-agency .wk:has(> .wk-page > .ui-page) > .ui-alert { width: calc(100% - 2 * var(--ui-space-5)); max-width: calc(960px - 2 * var(--ui-space-5)); }
+}
+
+.ui-page :focus-visible,
+.ui-topbar :focus-visible,
+.ui-notice :focus-visible,
+.ui-foot :focus-visible {
   outline: 3px solid var(--ui-focus);
   outline-offset: 2px;
 }
@@ -219,6 +236,10 @@
 .ui-button--primary { background: var(--ui-brand); color: var(--ui-brand-ink); border-color: var(--ui-brand); }
 .ui-button--soft { background: var(--ui-soft); color: var(--ui-ink); border-color: var(--ui-edge); }
 .ui-button--danger { background: var(--ui-card); color: var(--ui-bad); border-color: var(--ui-bad); }
+/* product.css "body.app a" (0,1,2) would recolour link buttons: blue words on a blue button (2.14) */
+.ui-agency .ui-button--primary[href] { color: var(--ui-brand-ink); }
+.ui-agency .ui-button--soft[href] { color: var(--ui-ink); }
+.ui-agency .ui-button--danger[href] { color: var(--ui-bad); }
 .ui-form { margin: 0; }
 
 /* Empty, steps, meter, stats -------------------------------------------- */
@@ -318,3 +339,189 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* Frame: top bar, picker, tabs, client rows, confirm, notice, alert --------- */
+
+.ui-topbar {
+  font-family: var(--ui-font);
+  color: var(--ui-ink);
+  background: var(--ui-card);
+  border-bottom: 1px solid var(--ui-line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-2) var(--ui-space-4);
+}
+
+.ui-picker { position: relative; flex: 1 1 220px; min-width: 0; }
+
+.ui-picker summary {
+  min-height: var(--ui-touch);
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.ui-picker-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ui-space-1); }
+
+.ui-picker-list a {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-height: var(--ui-touch);
+  color: var(--ui-ink);
+  overflow-wrap: anywhere;
+}
+
+.ui-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ui-bad);
+}
+
+.ui-tabbar { display: flex; gap: var(--ui-space-2); }
+
+.ui-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-2);
+  min-height: var(--ui-touch);
+  min-width: var(--ui-touch);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  color: var(--ui-ink);
+  border-radius: var(--ui-radius-button);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ui-tab[aria-current="page"] { background: var(--ui-soft); color: var(--ui-ink); box-shadow: inset 0 -3px 0 var(--ui-brand); }
+
+@media (max-width: 639.98px) {
+  .ui-tabbar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    justify-content: space-around;
+    gap: 0;
+    padding: var(--ui-space-1) var(--ui-space-2);
+    background: var(--ui-card);
+    border-top: 1px solid var(--ui-line);
+  }
+  .ui-tab { flex: 1 1 0; flex-direction: column; gap: 2px; font-size: 14px; padding: var(--ui-space-1) var(--ui-space-2); }
+  .ui-agency { padding-bottom: 88px; }
+}
+
+.ui-client-row { grid-template-columns: minmax(0, 1fr); }
+
+.ui-client-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ui-space-1) var(--ui-space-3);
+  min-width: 0;
+  color: var(--ui-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.ui-client-name { font-weight: 700; }
+.ui-client-phase, .ui-client-count { color: var(--ui-muted); }
+
+.ui-shortcut {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ui-touch);
+  padding: 0 var(--ui-space-3);
+  color: var(--ui-brand);
+  font-weight: 600;
+}
+
+@media (min-width: 640px) {
+  .ui-client-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+}
+
+.ui-confirm summary {
+  min-height: var(--ui-touch);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--ui-bad);
+  font-weight: 600;
+}
+
+.ui-confirm p { margin: var(--ui-space-2) 0; }
+.ui-confirm .ui-form { display: grid; gap: var(--ui-space-2); }
+
+.ui-notice, .ui-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  background: var(--ui-card);
+  color: var(--ui-ink);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+}
+
+.ui-notice p, .ui-alert p { margin: 0; }
+.ui-notice a, .ui-alert a { color: var(--ui-brand); }
+.ui-field { min-height: var(--ui-touch); padding: 0 var(--ui-space-3); font: inherit; }
+.ui-tab-count { padding: 0 var(--ui-space-2); border: 1px solid var(--ui-edge); border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--ui-muted); }
+.ui-alert { border: 2px solid var(--ui-bad); }
+
+.ui-h1 { margin: 0; font-size: 26px; line-height: 1.2; overflow-wrap: anywhere; }
+.ui-foot { margin-top: var(--ui-space-5); padding: var(--ui-space-4); color: var(--ui-muted); font-size: 14px; }
+
+.ui-fields { display: grid; gap: var(--ui-space-2); }
+.ui-label { font-weight: 600; margin-top: var(--ui-space-2); }
+.ui-note { margin: 0; color: var(--ui-muted); font-size: 14px; }
+
+/* More pages: closed groups of plain links ------------------------------------ */
+
+.ui-more-group {
+  background: var(--ui-card);
+  color: var(--ui-ink);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  padding: 0 var(--ui-space-4);
+  margin-bottom: var(--ui-space-3);
+}
+
+.ui-more-group summary .ui-icon { margin-right: var(--ui-space-2); }
+
+.ui-more-group summary {
+  min-height: var(--ui-touch);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ui-more-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 var(--ui-space-3);
+}
+
+.ui-more-group a {
+  min-height: var(--ui-touch);
+  display: flex;
+  align-items: center;
+  color: var(--ui-brand);
+}
+
+/* Today (phase 2, 2.9): a card heading with its count beside it */
+.ui-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-2); }
+.ui-card-head h2 { margin: 0; }

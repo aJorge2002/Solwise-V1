@@ -34,7 +34,7 @@
         {{ button(r.button, "i-arrow", href=r.href, kind="soft", extra="ui-row-action") }}
       </li>
       {% else %}
-      {{ row(r.title, r.detail, "i-" ~ r.icon, {"word": r.button, "icon": "i-arrow", "href": r.href}) }}
+      {{ row(r.title, r.detail, "i-" ~ r.icon, {"word": r.button, "icon": "i-arrow", "href": r.href}, row_id="row-" ~ loop.index) }}
       {% endif %}
       {% endfor %}
     </ul>

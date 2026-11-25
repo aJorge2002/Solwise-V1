@@ -315,6 +315,11 @@ def _form_of(node: Node, url: str) -> Form:
     return form
 
 
+def form_of(node: Node, url: str = "") -> Form:
+    """A parsed <form> node as a Form, its action resolved against url."""
+    return _form_of(node, url)
+
+
 def forms(html: str, url: str = "") -> list[Form]:
     """Every form on the page with what a browser would send by default.
 
@@ -364,6 +369,59 @@ def copy_text(source: str) -> str:
 # ---------------------------------------------------------------- click paths
 
 
+def _descend(node: Node, skip_frame: bool):
+    """The descendants of node in page order; with skip_frame, the frame and what it holds are left out."""
+    for child in node.elements():
+        if skip_frame and is_frame(child):
+            continue
+        yield child
+        yield from _descend(child, skip_frame)
+
+
+def _top_level(root: Node, test) -> list[Node]:
+    """The outermost nodes that pass test, in page order (a match inside a match is not listed again)."""
+    found: list[Node] = []
+    for node in root.descendants():
+        if test(node) and not any(test(a) for a in _ancestors(node)):
+            found.append(node)
+    return found
+
+
+def _ancestors(node: Node):
+    current = node.parent
+    while current is not None:
+        yield current
+        current = current.parent
+
+
+def frame_links(html: str) -> list[tuple[str, str]]:
+    """(words, href) of every link inside any ui-frame element, in page order."""
+    found: list[tuple[str, str]] = []
+    for frame in _top_level(parse(html), lambda n: "ui-frame" in n.classes):
+        found += [(plain_text(n), n.attrs["href"] or "") for n in _descend(frame, False) if is_link(n)]
+    return found
+
+
+def find_card(html: str, heading: str) -> Node | None:
+    """The ui-card with an h2 whose words equal heading, or None."""
+    for node in parse(html).descendants():
+        if "ui-card" in node.classes and any(h.tag == "h2" and plain_text(h) == heading for h in node.descendants()):
+            return node
+    return None
+
+
+def card_of(html: str, heading: str) -> Node:
+    """Like find_card, but a missing card fails the test."""
+    node = find_card(html, heading)
+    assert node is not None, f"no card headed {heading!r}"
+    return node
+
+
+def rows_in(node: Node) -> list[Node]:
+    """The ui-row descendants of node, in order."""
+    return [n for n in node.descendants() if "ui-row" in n.classes]
+
+
 def _fail(message: str):
     pytest.fail(message, pytrace=False)
 
@@ -377,6 +435,7 @@ class ClickPath:
         self.response = None
         self.html = ""
         self.url = ""
+        self._open: Node | None = None
 
     def _land(self, response) -> None:
         self.response = response
@@ -388,10 +447,48 @@ class ClickPath:
     def start(self, url: str) -> "ClickPath":
         self._land(self.client.get(url, follow_redirects=True))
         self.presses = 0
+        self._open = None
         return self
 
-    def link(self, words: str) -> "ClickPath":
-        found = _links(self.html, "body")
+    def _scoped(self, within: str) -> list[tuple[Node, bool]]:
+        """(node, skip_frame) pairs to look inside: the open disclosure if one is set, else the named scope."""
+        if self._open is not None:
+            return [(self._open, False)]
+        root = parse(self.html)
+        if within == "body":
+            return [(find_main(root), True)]
+        if within == "frame":
+            return [(node, False) for node in _top_level(root, lambda n: "ui-frame" in n.classes)]
+        if within == "notice":
+            return [(node, False) for node in _top_level(root, lambda n: n.attrs.get("role") == "status")]
+        raise ValueError(f"unknown scope {within!r}")
+
+    def open(self, words: str, within: str = "frame") -> "ClickPath":
+        """Press a disclosure: the <details> whose <summary> words start with words. One press, no request.
+
+        The next link or submit looks only inside it, then the scope clears."""
+        self._open = None
+        found = []
+        for root, skip in self._scoped(within):
+            for node in _descend(root, skip):
+                if node.tag != "details":
+                    continue
+                summary = next((c for c in node.elements() if c.tag == "summary"), None)
+                if summary is not None and plain_text(summary).startswith(words):
+                    found.append(node)
+        if not found:
+            _fail(f"no disclosure with the words {words!r} on {self.url}")
+        self._open = found[0]
+        self.presses += 1
+        return self
+
+    def link(self, words: str, within: str = "body") -> "ClickPath":
+        found = []
+        for root, skip in self._scoped(within):
+            for node in _descend(root, skip):
+                if is_link(node):
+                    found.append((plain_text(node, skip), node.attrs["href"] or ""))
+        self._open = None
         exact = [href for text, href in found if text == words]
         prefix = [href for text, href in found if text.startswith(words)]
         chosen = exact or prefix
@@ -403,13 +500,14 @@ class ClickPath:
         self.presses += 1
         return self
 
-    def submit(self, words: str, **typed: str) -> "ClickPath":
-        matches = [
-            (form, button)
-            for form in forms(self.html, self.url)
-            for button in form.buttons
-            if button.words == words
-        ]
+    def submit(self, words: str, within: str = "body", **typed: str) -> "ClickPath":
+        matches = []
+        for root, skip in self._scoped(within):
+            for node in _descend(root, skip):
+                if node.tag == "form":
+                    form = _form_of(node, self.url)
+                    matches += [(form, b) for b in form.buttons if b.words == words]
+        self._open = None
         if not matches:
             _fail(f"no button with the words {words!r} on {self.url}")
         if len(matches) > 1:

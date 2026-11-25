@@ -279,8 +279,9 @@ def test_staff_reads_inbox_but_no_setup_tabs(env, world):
     texted_in(world)
     staff = staff_client(env, agency)
     page = text(staff.get(f"/agency/c/{c}/inbox"))
-    assert "Need a plumber" in page and f"/agency/c/{c}/messaging" not in page
-    owner_page = text(client.get(f"/agency/c/{c}/inbox"))
+    # R20 (UI revamp 2.7): the menu is gone, so the "no setup link" half reads Client More, where the links now live
+    assert "Need a plumber" in page and f"/agency/c/{c}/messaging" not in text(staff.get(f"/agency/c/{c}/more"))
+    owner_page = text(client.get(f"/agency/c/{c}/more"))   # R20 (UI revamp 2.7): the menu links moved to Client More
     assert f"/agency/c/{c}/messaging" in owner_page and f"/agency/c/{c}/calls" in owner_page
     assert a2p   # imported for the setup flow helpers
 
