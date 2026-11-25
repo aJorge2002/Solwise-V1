@@ -1,5 +1,7 @@
 # Status (update on "wrap up")
 
+> **RELEASED (2026-11-25, ~11:15 Pacific): UI revamp phase 1, `ccb196b` (PR aJorge2002/Solwise-V1#1, merge of `8cd332a`) on solwise.org.** Design system plus the client Home (Answer, Calendar, Customers, Money tiles; Needs you; This month; Set up row); old overview now at `/agency/c/<id>/about`. Backup `solwise-backup-20261125T191421Z.tar.gz` first; healthy; no log errors; /healthz, /, /login, /signup 200; /agency, /app, /agency/c/1, /agency/c/1/about 302; /static/ui.css 200. No database change. Suite 6,354 passed. Rollback = restore that backup. Not checked: a signed in client Home. Next: owner looks at a client Home; phase 2 (navigation and Set up). Ledger `.superpowers/sdd/2026-11-24-ui-revamp/` in the phase 1 worktree; review `.agents/tasks/solwise-ui-revamp/phase1-review.md`.
+
 > **AI AGENTS SWITCHED ON (2026-11-24, ~14:50 Pacific, owner):** `GAMBIT_AI_AGENTS=on` live (.env copy kept); healthy, no log errors. Rule exception extended in `01 Architecture Rules.md`. No client uses agents yet. Next: first real client (chat on, Sol answers Suggest, one approve-each agent); $1 Stripe check; Twilio upgrade.
 
 > **RELEASED (2026-11-24, ~14:40 Pacific): `2fc6eed` (AI agents, off) on solwise.org and the backup remote.** Backup `solwise-backup-20261124T223636Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200, /agency 302; crm.db v12 -> v13; 29 database files ok; no log errors; GAMBIT_AI_AGENTS not set. Rollback = restore that backup. Next: owner decides GAMBIT_AI_AGENTS=on.
