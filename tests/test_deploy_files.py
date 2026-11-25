@@ -1,0 +1,87 @@
+"""The server's deploy files agree with the code (2026-10-18, AWS Lightsail; docs/deploy-lightsail.md).
+
+Docker is not run here: these check the files' content so a mismatch is caught before it reaches the server."""
+import re
+import tomllib
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+DOCKERFILE = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+COMPOSE = (ROOT / "deploy" / "compose.yml").read_text(encoding="utf-8")
+TUNNEL = (ROOT / "deploy" / "cloudflared" / "config.yml").read_text(encoding="utf-8")
+ENV_EXAMPLE = (ROOT / "deploy" / "env.example").read_text(encoding="utf-8")
+
+
+def test_the_image_installs_exactly_the_pinned_dependencies():
+    wanted = set(tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"])
+    installed = set(re.search(r"pip install --no-cache-dir ([^\n]+)", DOCKERFILE).group(1).split())
+    assert installed == wanted
+    assert "FROM python:3.13" in DOCKERFILE  # pyproject needs Python >= 3.13
+
+
+def test_the_image_keeps_data_under_the_mounted_volume_and_does_not_run_as_root():
+    assert "LOCALAPPDATA=/data" in DOCKERFILE
+    assert re.search(r"^USER solwise$", DOCKERFILE, re.M)
+    assert "/healthz" in DOCKERFILE
+    assert "/srv/solwise/data:/data" in COMPOSE
+
+
+@pytest.fixture
+def server_data_dir(tmp_path, monkeypatch):
+    """As in the container: LOCALAPPDATA set, no per-store path variables."""
+    for name in ("GAMBIT_DB_PATH", "GAMBIT_AI_DB_PATH", "GAMBIT_BOOKS_DB_PATH", "GAMBIT_SALES_DB_PATH", "GAMBIT_SESSIONS_DB_PATH",
+                 "GAMBIT_CHAT_DB_PATH", "GAMBIT_BALANCE_DB_PATH", "GAMBIT_DOCUMENTS_DB_PATH", "GAMBIT_SOURCES_DB_PATH"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    (tmp_path / "Gambit").mkdir()  # made by the first database the app opens
+    return (tmp_path / "Gambit").resolve()
+
+
+def test_every_database_lands_in_the_one_data_folder_that_is_backed_up(server_data_dir):
+    from gambit.auth.session_db import SQLiteSessionStore
+    from gambit.backup import default_data_dir
+    from gambit.balance_store import BalanceStore
+    from gambit.books_store.sqlite_repository import default_books_db_path
+    from gambit.db.connection import resolve_db_path
+    from gambit.documents_store import DocumentStore
+    from gambit.insights.chat_store import ChatStore
+    from gambit.insights.ledger import default_ai_db_path
+    from gambit.sales_store.store import SalesStore
+    from gambit.sources_store import SourceStore
+
+    paths = [resolve_db_path(), default_books_db_path(), default_ai_db_path()]
+    paths += [cls().path for cls in (BalanceStore, DocumentStore, SourceStore, ChatStore, SalesStore, SQLiteSessionStore)]
+    assert default_data_dir().resolve() == server_data_dir
+    for path in paths:
+        assert Path(path).resolve().parent == server_data_dir, path
+
+
+def test_compose_runs_one_app_behind_the_local_tunnel_in_production():
+    assert "network_mode: host" in COMPOSE and "restart: unless-stopped" in COMPOSE
+    assert "GAMBIT_ENV: production" in COMPOSE and 'GAMBIT_TRUST_PROXY: "1"' in COMPOSE
+    assert "GAMBIT_PUBLIC_URL: https://solwise.org" in COMPOSE
+    assert "replicas" not in COMPOSE and "scale" not in COMPOSE  # SQLite and held uploads need a single process
+    assert "env_file: .env" in COMPOSE
+
+
+def test_the_tunnel_sends_only_solwise_hostnames_to_the_app_port():
+    from gambit.web.app import DEFAULT_PORT
+    hosts = re.findall(r"hostname: (\S+)", TUNNEL)
+    assert hosts == ["solwise.org", "www.solwise.org", "test.solwise.org"]
+    assert TUNNEL.count(f"service: http://127.0.0.1:{DEFAULT_PORT}") == len(hosts)
+    assert TUNNEL.rstrip().endswith("service: http_status:404")
+
+
+def test_the_env_example_holds_no_secret_values():
+    for line in ENV_EXAMPLE.splitlines():
+        if line.strip() and not line.startswith("#"):
+            name, _, value = line.partition("=")
+            assert value in ("", "1"), name
+
+
+def test_server_files_use_unix_line_endings():
+    for path in [ROOT / "Dockerfile", *(ROOT / "deploy").rglob("*")]:
+        if path.is_file():
+            assert b"\r\n" not in path.read_bytes(), path

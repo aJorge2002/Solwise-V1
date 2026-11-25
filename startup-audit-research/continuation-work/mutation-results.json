@@ -1,0 +1,47 @@
+[
+  {
+    "mutation": "duplicate",
+    "caught": true,
+    "exit_code": 1
+  },
+  {
+    "mutation": "currency",
+    "caught": true,
+    "exit_code": 1
+  },
+  {
+    "mutation": "period",
+    "caught": true,
+    "exit_code": 1
+  },
+  {
+    "mutation": "overlap",
+    "caught": true,
+    "exit_code": 1
+  },
+  {
+    "mutation": "denominator",
+    "caught": true,
+    "exit_code": 1
+  },
+  {
+    "mutation": "rounding",
+    "caught": true,
+    "exit_code": 1
+  },
+  {
+    "mutation": "binding_period",
+    "caught": true,
+    "exit_code": 1
+  },
+  {
+    "mutation": "binding_currency",
+    "caught": true,
+    "exit_code": 1
+  },
+  {
+    "mutation": "binding_metric",
+    "caught": true,
+    "exit_code": 1
+  }
+]

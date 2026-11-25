@@ -117,7 +117,7 @@ def test_the_clean_statement_report_shows_the_owners_cells_and_no_converted_rows
     assert "cell B2" in cells and "cell C2" in cells  # Gross Sales 2024 and 2025, row 2 of the owner's file
     assert all(re.fullmatch(r"cell [A-Z]+\d+", c) or c.startswith("not in your file") for c in cells), set(cells)
     assert "csv:row" not in page and "csv:" not in page
-    areas = text(alice.get("/areas"))
+    areas = "".join(text(alice.get(f"/dashboard?tab={t}")) for t in ("revenue", "marketing", "efficiency", "pricing"))
     assert "Your profit and loss file: cell B" in areas or "Your profit and loss file: cell C" in areas
     assert "csv:row" not in areas and "lines L0" not in areas
 

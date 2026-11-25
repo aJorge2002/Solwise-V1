@@ -1,20 +1,20 @@
 {% extends "base.html" %}
-{% block title %}{% if business %}Financial analysis &middot; {{ business.name }}{% else %}Financial analysis{% endif %} &middot; Solwise{% endblock %}
+{% block title %}{% if business %}Financial analysis &middot; {{ business.name }}{% elif home %}Reports{% else %}Financial analysis{% endif %} &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}">{% endblock %}
 
 {% import "_guide.html" as g %}
 {% block content %}
 {% if home %}
-<section class="page-head">
-  <div class="wrap">
-    <p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>
-    <p class="eyebrow">Private to your account</p>
-    <h1>My files and reports</h1>
-    {{ g.guide("Every file you have uploaded and every report you have saved, newest first. Files you have not finished checking are at the top.",
-               "Open a report to read it, or upload another file.", url_for('workspace') ~ '#upload', "Upload a file") }}
-  </div>
-</section>
-<div class="wrap section">
+{# 2026-10-20 redesign: Reports, one list of everything saved or waiting, with one Add reports action (the same panel as the
+   Overview). The overview uses the newest of each kind unless the owner chooses others there. #}
+<div class="wrap rp">
+  <header class="rp-head">
+    <div>
+      <h1>Reports</h1>
+      <p>Everything you have added, newest first. Private to your account.</p>
+    </div>
+    <a class="btn" href="{{ url_for('workspace') }}#add-reports" data-dialog-open="add-reports"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> Add reports</a>
+  </header>
   {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice.message }}</div></div>{% endif %}
   {% include "_upload_problem.html" %}
   {% include "_file_list.html" %}
@@ -26,7 +26,7 @@
     <p class="eyebrow">Financial analysis &middot; private to your account</p>
     <h1>Financial analysis for {{ business.name }}</h1>
     <p class="lead">Upload this business's profit-and-loss statement. The result is saved in your account, linked to this business, and no one else can see it. Choosing a business here does not show that you own it or give you access to its private records. Nothing is estimated or filled in: a figure the file does not support is shown as unavailable.</p>
-    <p class="quiet"><a class="plain-link" href="{{ url_for('research_view', business_id=business.business_id) }}">&larr; Back to {{ business.name }}</a> &middot; <a class="plain-link" href="{{ url_for('financials') }}">All your analyses</a> &middot; <a class="plain-link" href="{{ url_for('business_diagnosis', business_id=business.business_id) }}">Business diagnosis</a></p>
+    <p class="quiet">{{ business.name }} &middot; <a class="plain-link" href="{{ url_for('financials') }}">All your analyses</a></p>
     {% else %}
     <p class="eyebrow">Financial analysis &middot; private to your account</p>
     <h1>Analyze your financial statement</h1>

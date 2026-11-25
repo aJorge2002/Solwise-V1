@@ -200,3 +200,85 @@ def test_an_answer_round_trips_through_its_stored_form():
     answer = check(report, ci, uk_margin_reply(ci.payload))
     again = chat.ChatAnswer.from_dict(json.loads(json.dumps(answer.to_dict())))
     assert again == answer
+
+
+# ---------------------------------------------------------------- accuracy milestone (2026-10-13): a figure is bound to its meaning
+# A true number is not enough: it must sit beside the metric, expense group, period and direction it really has. The UK
+# fixture's figures (worked from the file, see test_chat_input): August 2026 net revenue £312,807.00, operating profit
+# £15,579.00; July 2026 gross margin 39.05%; Amazon fees fell £3,925.00 and stock write-offs rose £11,850.00 (August vs July);
+# net revenue fell 9.01% (July vs June).
+
+import pytest
+
+
+def one(report, ci, text, *cites):
+    """The checked answer for one fact sentence citing these refs (labels, periods), or None if it was dropped."""
+    refs = [c if c in ci.refs else ref(ci.payload, *c) for c in cites]
+    return check(report, ci, reply(answer=[(text, "fact", refs)]))
+
+
+@pytest.mark.parametrize("text, cites", [
+    ("Operating profit was £312,807.00 in August 2026.", [("Net revenue", "August 2026")]),                 # wrong metric
+    ("Net profit was £15,579.00 in August 2026.", [("Operating profit", "August 2026")]),                   # wrong metric
+    ("Gross margin was 39.05% in August 2026.", [("Gross margin", "July 2026")]),                            # wrong period
+    ("Amazon fees rose by £3,925.00 in August 2026.",
+     [("Expense category change", "August 2026", "Amazon fees (opex)")]),                                     # wrong direction
+    ("Stock write-offs fell by £11,850.00 in August 2026.",
+     [("Expense category change", "August 2026", "Stock write-offs (cogs)")]),                                # wrong direction
+    ("Salaries went up by £11,850.00 in August 2026.",
+     [("Expense category change", "August 2026", "Stock write-offs (cogs)")]),                                # wrong expense group
+    ("Net revenue rose 9.01% in July 2026.", [("Net revenue change (%)", "July 2026")]),                     # wrong direction
+])
+def test_a_true_number_beside_the_wrong_meaning_is_dropped(text, cites):
+    report, ci = uk_input()
+    assert one(report, ci, text, *cites) is None
+
+
+@pytest.mark.parametrize("text, cites", [
+    ("Operating profit was £15,579.00 in August 2026.", [("Operating profit", "August 2026")]),
+    ("Gross margin was 39.05% in July 2026.", [("Gross margin", "July 2026")]),
+    ("Amazon fees fell by £3,925.00 in August 2026.", [("Expense category change", "August 2026", "Amazon fees (opex)")]),
+    ("Stock write-offs went up by £11,850.00 in August 2026.",
+     [("Expense category change", "August 2026", "Stock write-offs (cogs)")]),
+    ("Net revenue fell 9.01% in July 2026.", [("Net revenue change (%)", "July 2026")]),
+    ("Your sales after refunds were £312,807.00 in August 2026.", [("Net revenue", "August 2026")]),       # no metric named
+])
+def test_the_same_numbers_beside_their_own_meaning_survive(text, cites):
+    report, ci = uk_input()
+    answer = one(report, ci, text, *cites)
+    assert answer is not None and answer.dropped == 0
+
+
+def test_a_finding_keeps_its_own_direction_and_periods():
+    report, ci = uk_input()
+    fell = pattern_ref(ci.payload, "Net revenue fell 0.25%")
+    assert one(report, ci, "Net revenue fell 0.25% between July 2026 and August 2026.", fell) is not None
+    assert one(report, ci, "Net revenue rose 0.25% between July 2026 and August 2026.", fell) is None
+    assert one(report, ci, "Net revenue fell 0.25% between June 2026 and July 2026.", fell) is None
+
+
+def test_the_shipped_well_behaved_answer_still_passes_whole():
+    report, ci = uk_input()
+    assert check(report, ci, uk_margin_reply(ci.payload)).dropped == 0
+
+
+def loss_input():
+    """LOSS (insights_support): 2024 net profit = 60,000 - 40,000 - 30,000 = -10,000; net margin -10,000 / 60,000 = -16.67%."""
+    from insights_support import LOSS, report_for
+    from test_chat_input import build
+    report = report_for(LOSS)
+    return report, build(report, "What was net profit in 2024?")
+
+
+@pytest.mark.parametrize("text, survives", [
+    ("Net profit was $10,000.00 in 2024.", False),          # a loss stated as a profit
+    ("Net margin was 16.67% in 2024.", False),
+    ("Net profit was -$10,000.00 in 2024.", True),
+    ("The business made a loss of $10,000.00 in 2024.", True),
+    ("Net loss was $10,000.00 in 2024.", True),
+    ("Net margin was -16.67% in 2024.", True),
+])
+def test_a_negative_figure_must_be_said_as_negative(text, survives):
+    report, ci = loss_input()
+    cites = [ref(ci.payload, "Net profit", "2024"), ref(ci.payload, "Net margin", "2024")]
+    assert (check(report, ci, reply(answer=[(text, "fact", cites)])) is not None) is survives

@@ -1,0 +1,95 @@
+{% extends "agency/_layout.html" %}
+{% block title %}{{ flow.name }} &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="af">
+  <div class="wk-sec-head"><h2 id="af">{{ flow.name }}</h2>
+    {% if can_manage %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="toggle">
+      <button class="btn {{ 'btn-secondary' if flow.active else '' }} btn-small" type="submit">{{ 'Turn off' if flow.active else 'Turn on' }}</button></form>{% endif %}</div>
+  <p class="ag-muted">Starts when: {{ triggers[flow.trigger] }}. Texts need the customer's opt in or their own message first; nothing automatic goes out before 8 am or after 9 pm.</p>
+{% if can_manage %}
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="save">
+    <button class="sr-only" type="submit" name="do" value="save" tabindex="-1" aria-hidden="true">Save</button>{# Enter saves #}
+    <label>Name <input type="text" name="name" maxlength="80" value="{{ flow.name }}"></label>
+    <div class="ag-row">
+      <label>Starts when <select name="trigger">{% for key, label in triggers.items() %}<option value="{{ key }}"{% if key == flow.trigger %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Which form <select name="form_id"><option value="">Any form</option>{% for x in choices.forms %}<option value="{{ x.id }}"{% if flow.trigger == 'form' and x.id == flow.trigger_ref %} selected{% endif %}>{{ x.name }}</option>{% endfor %}</select></label>
+      <label>Which stage <select name="stage_id"><option value="">Quote sent</option>{% for x in choices.stages %}<option value="{{ x.id }}"{% if flow.trigger == 'stage' and x.id == flow.trigger_ref %} selected{% endif %}>{{ x.pipeline }}: {{ x.name }}</option>{% endfor %}</select></label>
+    </div>
+    <p class="ag-muted">Which form counts only when a form starts it. Which stage counts only when a deal moving starts it.</p>
+    <ol class="af-steps">
+      {% for s in flow.steps %}{% set i = loop.index0 %}
+      <li><strong>{{ step_labels[s.type] }}</strong>
+        {% if s.type == 'wait' %}<div class="ag-row"><label>How long <input type="number" name="step_{{ i }}_amount" min="1" max="90" value="{{ s.amount }}"></label>
+          <label><span class="sr-only">Unit</span><select name="step_{{ i }}_unit">{% for u in units %}<option value="{{ u }}"{% if u == s.unit %} selected{% endif %}>{{ u }}</option>{% endfor %}</select></label></div>
+        {% elif s.type == 'before_appointment' %}<label>Hours before <input type="number" name="step_{{ i }}_hours" min="1" max="168" value="{{ s.hours }}"></label>
+        {% elif s.type == 'text' %}<label><span class="sr-only">Text</span><textarea name="step_{{ i }}_body" rows="2" maxlength="1600">{{ s.body }}</textarea></label>
+        {% elif s.type == 'email' %}<label>Subject <input type="text" name="step_{{ i }}_subject" maxlength="200" value="{{ s.subject }}"></label>
+          <label><span class="sr-only">Email</span><textarea name="step_{{ i }}_body" rows="3" maxlength="20000">{{ s.body }}</textarea></label>
+        {% elif s.type in tag_steps %}<label>Tag <select name="step_{{ i }}_tag">{% if s.tag_id not in choices.tags|map(attribute='id')|list %}<option value="" selected>Pick a tag</option>{% endif %}{% for t in choices.tags %}<option value="{{ t.id }}"{% if t.id == s.tag_id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+        {% elif s.type in ('ai_text', 'ai_email') %}<label>What the agent should say <textarea name="step_{{ i }}_prompt" rows="3" maxlength="800">{{ s.prompt }}</textarea></label>
+          <label>Before it sends <select name="step_{{ i }}_approve"><option value="1"{% if s.approve %} selected{% endif %}>A person approves each message</option><option value="0"{% if not s.approve %} selected{% endif %}>It sends by itself</option></select></label>
+        {% elif s.type == 'send_to_app' %}<label>Address of the other app <input type="url" name="step_{{ i }}_url" maxlength="500" value="{{ s.url }}" placeholder="https://"></label>
+        {% elif s.type == 'move_stage' %}<label>Stage <select name="step_{{ i }}_stage">{% if s.stage_id not in choices.stages|map(attribute='id')|list %}<option value="" selected>Pick a stage</option>{% endif %}{% for x in choices.stages %}<option value="{{ x.id }}"{% if x.id == s.stage_id %} selected{% endif %}>{{ x.pipeline }}: {{ x.name }}</option>{% endfor %}</select></label>
+        {% endif %}
+        <div class="ag-row">
+          {% if not loop.first %}<button class="btn btn-secondary btn-small" type="submit" name="do" value="up:{{ i }}">Move up</button>{% endif %}
+          {% if not loop.last %}<button class="btn btn-secondary btn-small" type="submit" name="do" value="down:{{ i }}">Move down</button>{% endif %}
+          <button class="btn btn-secondary btn-small" type="submit" name="do" value="remove:{{ i }}">Remove</button>
+        </div></li>
+      {% endfor %}
+    </ol>
+    <p class="ag-muted">You can use {first_name}, {business}, {booking_link}, {review_link} and {appointment_time}.</p>
+    <div><button class="btn btn-small" type="submit" name="do" value="save">Save</button></div>
+  </form>
+  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="add_step">
+    <label>Add a step <select name="step_type">{% for key, label in add_kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+    {% if 'send_to_app' in add_kinds %}<label>Address, for Send to another app <input type="url" name="step_url" maxlength="500" placeholder="https://"></label>{% endif %}
+    <button class="btn btn-secondary btn-small" type="submit">Add</button></form>
+  <p class="ag-muted">Save your changes first: adding a step keeps only what is saved.</p>
+  {% if sends %}
+  <p class="ag-muted">Send to another app posts the contact (first and last name, email, phone), the automation's name, the business and the run as JSON to an https address. Solwise tries 3 times. Each post is signed: the header <code>X-Solwise-Signature</code> holds sha256= and the HMAC SHA256 of the body, made with this automation's key:
+    {% if signing_key %}<code>{{ signing_key }}</code>{% else %}signing is not set up on this server yet, so nothing is sent.{% endif %}</p>
+  {% endif %}
+{% else %}
+  <ol class="af-steps">
+    {% for s in flow.steps %}
+    <li><strong>{{ step_labels[s.type] }}</strong>{% if s.type == 'wait' %} {{ s.amount }} {{ s.unit }}{% elif s.type in ('text', 'email') %}<br><span class="ag-muted">{{ s.body }}</span>{% endif %}</li>
+    {% endfor %}
+  </ol>
+  <p class="ag-muted">An owner or admin can change this automation. You can start it for a list below.</p>
+{% endif %}
+</section>
+
+{% if can_manage and flow.trigger == 'webhook' %}
+<section class="card wk-card" aria-labelledby="af-hook">
+  <h2 id="af-hook">Address for other apps</h2>
+  <p class="ag-muted">Another app (like n8n or Zapier) starts this automation by sending a POST to its secret address, as JSON or form fields: email or phone (one is needed), and first_name and last_name if it has them. Solwise finds the contact by email or phone, or adds it, then starts the automation. At most 60 a minute.</p>
+  {% if hook %}<p class="ag-muted">An address was made {{ hook.created_at[:10] }}. {% if hook.last_used_at %}Last used {{ hook.last_used_at[:10] }}.{% else %}Not used yet.{% endif %} It is shown only when it is made: if you lost it, make a new one.</p>
+  {% else %}<p class="ag-muted">No address yet.</p>{% endif %}
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="hook">
+    <button class="btn btn-small{{ ' btn-secondary' if hook else '' }}" type="submit">Make a new address</button></form>
+  {% if hook %}<p class="ag-muted">Making a new address stops the old one at once.</p>{% endif %}
+</section>
+{% endif %}
+
+{% if flow.trigger == 'list' and flow.active %}
+<section class="card wk-card" aria-labelledby="af-run">
+  <h2 id="af-run">Run it for a list</h2>
+  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="run">
+    <label>Everyone tagged <select name="tag_id" required>{% for t in tags %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+    <button class="btn btn-small" type="submit">Start</button></form>
+  {% if not tags %}<p class="ag-muted">Tag the contacts first (Contacts, tick them, add a tag).</p>{% endif %}
+</section>
+{% endif %}
+
+<section class="card wk-card" aria-labelledby="af-runs">
+  <h2 id="af-runs">Recent</h2>
+  <ul class="ag-items">
+    {% for r in flow.recent %}{% set who = (r.first_name ~ ' ' ~ r.last_name).strip() or r.email or r.phone|phone %}
+    <li><a href="{{ url_for('agency_contact', client_id=client.id, contact_id=r.contact_id) }}">{{ who }}</a>
+      <span class="ag-muted">{{ {'active': 'Running', 'done': 'Done', 'stopped': 'Stopped'}[r.status] }}{% if r.note %}: {{ r.note }}{% endif %}</span></li>
+    {% else %}<li class="ag-muted">Nobody yet.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

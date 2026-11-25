@@ -99,7 +99,7 @@ def test_a_workbook_with_several_sheets_starts_on_the_first_visible_one_and_can_
     assert re.search(r'<option value="2"[^>]*selected', picker) and "Old (hidden)" in picker and "Read me" in picker
     assert "This looks like a Square item sales export." in page
     assert post(env, alice, url + "/sheet", {"sheet": "1"}).status_code == 302  # the owner can still pick any sheet
-    assert "Square" not in text(alice.get(url))
+    assert "Square" not in text(alice.get(url)).split("<main", 1)[1].split("</main>", 1)[0]   # the page, not the Add reports panel
     assert post(env, alice, url + "/sheet", {"sheet": "2"}).status_code == 302
     assert "This looks like a Square item sales export." in text(alice.get(url))
     assert post(env, alice, url + "/sheet", {"sheet": "9"}).status_code == 400
@@ -146,4 +146,4 @@ def test_the_sheet_action_is_owner_only_and_needs_csrf(env, alice, data_kind):
 
 def test_the_upload_card_accepts_excel(env, alice):
     card = text(alice.get("/workspace")).split('action="/financials/upload"', 1)[1].split("</form>", 1)[0]
-    assert ".xlsx" in card and "File (CSV or Excel)" in card
+    assert ".xlsx" in card and "Report files (CSV, Excel or PDF)" in card   # 2026-10-20 Add reports panel

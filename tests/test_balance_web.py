@@ -93,3 +93,40 @@ def test_the_owner_can_delete_a_report_and_the_dashboard_lists_it(env):
 
 def test_a_signed_out_visitor_is_sent_to_sign_in(env):
     assert env.app.test_client().get("/financials/balance/" + "a" * 22).status_code == 302
+
+
+# ---------------------------------------------------------------- accuracy milestone (2026-10-13): a blocked date draws no conclusions
+
+def test_a_date_that_does_not_balance_shows_no_verdicts_or_ratios_worked_from_it(env):
+    """Found by the accuracy benchmark (B-P1): equity 1 short, the report still said "Short-term assets exceed short-term
+    bills" and "Current ratio 4.55 Above 1.0". The totals as read stay visible; nothing is concluded from them."""
+    data = (FIXTURES / "01_Xero_style_easy.csv").read_text(encoding="utf-8")
+    lines = data.splitlines()
+    equity = next(i for i, l in enumerate(lines) if l.startswith("Retained Earnings") or l.startswith("Current Year Earnings"))
+    label, value = lines[equity].rsplit(",", 1)
+    lines[equity] = f"{label},{int(value) - 1}"
+    client = env.signed_in("alice@test.co")
+    check = upload_bytes(env, client, "\n".join(lines).encode("utf-8")).headers["Location"]
+    saved = post(env, client, check + "/analyse")
+    report = text(client.get(saved.headers["Location"]))
+    assert "Does not balance" in report and "USD 170,000.00" in report        # the alert and the totals as read
+    for verdict in ("Short-term assets exceed", "Above 1.0", "Below 1.0", "3.14", "Positive"):
+        assert verdict not in report, verdict
+    assert "does not balance, so it is not worked out" in report
+
+
+def test_the_check_page_of_a_sheet_that_does_not_balance_says_so_first_and_does_not_promise_no_ai(env):
+    """Found in the browser pass: the check page showed a green tick, "was read (with 1 note)", and said "No AI is used and
+    your file is not sent anywhere" beside the AI second check."""
+    data = (FIXTURES / "01_Xero_style_easy.csv").read_text(encoding="utf-8")
+    lines = data.splitlines()
+    equity = next(i for i, l in enumerate(lines) if l.startswith("Retained Earnings") or l.startswith("Current Year Earnings"))
+    label, value = lines[equity].rsplit(",", 1)
+    lines[equity] = f"{label},{int(value) - 1}"
+    client = env.signed_in("alice@test.co")
+    check = upload_bytes(env, client, "\n".join(lines).encode("utf-8")).headers["Location"]
+    page = text(client.get(check))
+    assert "No AI is used" not in page and "not sent anywhere" not in page
+    assert "not add up" in page and "was read (with" not in page
+    clean = text(client.get(upload_bytes(env, client, data.encode("utf-8")).headers["Location"]))
+    assert "Your balance sheet was read" in clean and "not add up" not in clean

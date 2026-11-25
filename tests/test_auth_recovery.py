@@ -63,6 +63,11 @@ def real_client(recorder):
     return AuthClient(load_auth_config(AUTH_ENV), opener=recorder)
 
 
+def same_page(html: str) -> str:
+    """A page with the parts that differ on every response by design (CSRF token, script nonce) taken out."""
+    return re.sub(r'nonce="[^"]*"', "", re.sub(r'name="csrf" value="[^"]*"', "", html))
+
+
 def test_sign_up_asks_supabase_to_send_the_owner_back_to_this_address():
     rec = Recorder(b'{"id": "u1", "email": "a@test.co"}')
     real_client(rec).sign_up("a@test.co", "longenough", redirect_to="https://x.trycloudflare.com/auth/confirmed")
@@ -130,7 +135,7 @@ def test_resend_sends_a_new_link_and_never_says_whether_the_account_exists(tmp_p
     assert known.status_code == unknown.status_code == 302
     known_page = client.get(known.headers["Location"]).get_data(as_text=True).replace("a@test.co", "EMAIL")
     unknown_page = client.get(unknown.headers["Location"]).get_data(as_text=True).replace("b@test.co", "EMAIL")
-    assert re.sub(r'name="csrf" value="[^"]*"', "", known_page) == re.sub(r'name="csrf" value="[^"]*"', "", unknown_page)
+    assert same_page(known_page) == same_page(unknown_page)
     assert fake.resent == ["a@test.co", "b@test.co"] and fake.last_redirect.endswith("/auth/confirmed")
 
 
@@ -170,7 +175,7 @@ def test_forgot_password_always_gives_the_same_answer(tmp_path):
     second = client.post("/forgot-password", data={"csrf": csrf_of(client, "/forgot-password"), "email": "nobody@test.co"})
     assert first.status_code == second.status_code == 200
     assert "If that email has an account, we've sent a link to reset the password." in first.get_data(as_text=True)
-    assert first.get_data(as_text=True) == second.get_data(as_text=True)
+    assert same_page(first.get_data(as_text=True)) == same_page(second.get_data(as_text=True))
     assert fake.recovered == ["a@test.co", "nobody@test.co"] and fake.last_redirect.endswith("/reset-password")
 
 

@@ -111,12 +111,18 @@ class Draft:
     lines: list[DraftLine] = field(default_factory=list)
     totals: list[DraftTotal] = field(default_factory=list)
     checks: list[CrossCheck] = field(default_factory=list)
+    aggregate_columns: dict[int, tuple[int, ...]] = field(default_factory=dict)
+    ratios: list[tuple[str, str, SourceCell, tuple[str, ...]]] = field(default_factory=list)
     excluded: list[ExcludedItem] = field(default_factory=list)
     issues: list[ImportIssue] = field(default_factory=list)
     clarifications: list[Clarification] = field(default_factory=list)
     signals: Signals = field(default_factory=Signals)
     distinct_periods: bool = True  # two period columns/rows may not be the same period
     date_order_pending: bool = False
+    # the one period (start, end, title text) the statement's title states, month-aligned and unique; used for hints only
+    title_period: tuple[date, date, str] | None = None
+    # the month a title's "For the years ended 31 December" closes every year in; dates "FY 2024" columns when not answered
+    title_year_end: int | None = None
     # result rows Solwise does not calculate (EBITDA, EBIT): kept only as evidence for the lines above them
     result_rows: list[tuple[int, str, dict[str, object]]] = field(default_factory=list)
     next_order: int = 0

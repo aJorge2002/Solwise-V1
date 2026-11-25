@@ -138,9 +138,14 @@ ISSUE_SPECS: dict[str, tuple[Severity, bool]] = {
     # disclosed, not blocking
     "UNMATCHED_TOTAL": (Severity.WARNING, False),
     "TOTAL_NOT_CHECKED": (Severity.WARNING, False),
+    "RATIO_MISMATCH": (Severity.WARNING, False),
+    "RATIO_NOT_CHECKED": (Severity.WARNING, False),
     "DECODED_AS_WINDOWS_1252": (Severity.INFO, False),
     "COLUMN_IGNORED": (Severity.INFO, False),
     "ROW_EXCLUDED": (Severity.INFO, False),
+    "MONTHS_FROM_DATES": (Severity.INFO, False),
+    "SUBTOTAL_FROM_ARITHMETIC": (Severity.INFO, False),
+    "LAYOUT_FINDING": (Severity.INFO, False),
     "TOTAL_USED_AS_LINE": (Severity.INFO, False),
     "INFERRED_FROM_TOTAL": (Severity.INFO, False),
     "ALL_COSTS_TOTAL": (Severity.INFO, False),
@@ -148,8 +153,12 @@ ISSUE_SPECS: dict[str, tuple[Severity, bool]] = {
     "ZERO_FROM_NET_PROFIT": (Severity.INFO, False),
     "SIGNS_REVERSED": (Severity.INFO, False),
     "DECLARED_ZERO": (Severity.INFO, False),
+    "PLACED_BY_PRINTED_TOTAL": (Severity.INFO, False),
     "NOT_AVAILABLE_AS_BLANK": (Severity.INFO, False),
+    "CELL_SET_ASIDE": (Severity.WARNING, False),   # a cell that is not an amount: kept as unknown, never zero
     "DASH_RESOLVED": (Severity.INFO, False),
+    "DASH_PROVED_ZERO": (Severity.INFO, False),             # a stated total adds up only with the dash as zero
+    "FISCAL_YEAR_END_FROM_TITLE": (Severity.INFO, False),   # "For the years ended 31 December" dates the FY columns
     "PASSED_THROUGH": (Severity.INFO, False),
 }
 
@@ -420,6 +429,7 @@ class ImportLimits:
 
 _DATE_ORDERS = ("MDY", "DMY")
 _ROW_ROLES = ("detail", "subtotal")
+_DUPLICATE_ANSWERS = ("once", "both")
 _BASES = ("cash", "accrual")
 
 
@@ -450,6 +460,10 @@ class ImportOptions:
     period_overrides: Mapping[str, object] = field(default_factory=dict)
     row_roles: Mapping[int, str] = field(default_factory=dict)
     declared_zero_categories: frozenset[str] = frozenset()
+    statement_complete: bool | None = None  # the owner says the file lists all income and costs: unmentioned categories are zero
+    # an identical row directly below its twin that no printed total settles: the later row's number -> "once" (count it
+    # once) or "both" (two real lines)
+    duplicate_rows: Mapping[int, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.currency is not None:
@@ -491,9 +505,15 @@ class ImportOptions:
             if isinstance(key, bool) or not isinstance(key, int) or key < 1 or value not in _ROW_ROLES:
                 raise ValueError("row_roles maps a row number to 'detail' or 'subtotal'.")
             roles[key] = value
+        duplicates: dict[int, str] = {}
+        for key, value in dict(self.duplicate_rows).items():
+            if isinstance(key, bool) or not isinstance(key, int) or key < 1 or value not in _DUPLICATE_ANSWERS:
+                raise ValueError("duplicate_rows maps a row number to 'once' or 'both'.")
+            duplicates[key] = value
         zeros = frozenset(self.declared_zero_categories)
         if not zeros <= set(CATEGORY_VALUES):
             raise ValueError("declared_zero_categories must be categories.")
+        object.__setattr__(self, "duplicate_rows", MappingProxyType(duplicates))
         object.__setattr__(self, "category_overrides", MappingProxyType(categories))
         object.__setattr__(self, "period_overrides", MappingProxyType(periods))
         object.__setattr__(self, "row_roles", MappingProxyType(roles))
@@ -507,7 +527,7 @@ class ImportOptions:
         known = {
             "currency", "unit_scale", "accounting_basis", "date_order", "calendar_periods",
             "costs_are_negative", "dash_is_zero", "category_overrides", "period_overrides",
-            "row_roles", "declared_zero_categories",
+            "row_roles", "declared_zero_categories", "statement_complete", "duplicate_rows",
         }
         unknown = set(data) - known
         if unknown:
@@ -521,7 +541,7 @@ class ImportOptions:
             if not text.isdigit():
                 raise ValueError("unit_scale must be 1, 1000 or 1000000.")
             values["unit_scale"] = int(text)
-        for name in ("calendar_periods", "costs_are_negative", "dash_is_zero"):
+        for name in ("calendar_periods", "costs_are_negative", "dash_is_zero", "statement_complete"):
             values[name] = parse_yes_no(data.get(name), name)
         values["category_overrides"] = dict(data.get("category_overrides") or {})
         periods: dict[str, object] = {}
@@ -534,6 +554,12 @@ class ImportOptions:
                 raise ValueError("row_roles keys must be row numbers.")
             roles[int(key)] = str(value)
         values["row_roles"] = roles
+        duplicates: dict[int, str] = {}
+        for key, value in dict(data.get("duplicate_rows") or {}).items():
+            if not str(key).isdigit():
+                raise ValueError("duplicate_rows keys must be row numbers.")
+            duplicates[int(key)] = str(value)
+        values["duplicate_rows"] = duplicates
         values["declared_zero_categories"] = frozenset(str(v) for v in data.get("declared_zero_categories") or ())
         return cls(**values)
 
@@ -549,14 +575,28 @@ def parse_yes_no(value: object, name: str) -> bool | None:
     raise ValueError(f"{name} must be yes or no.")
 
 
+_PERIOD_EXAMPLE = "Write the dates like 1 Jan 2025 to 31 Dec 2025 (or 2025-01-01/2025-12-31)."
+_ISO_RANGE = re.compile(r"\s*(\d{4}-\d{2}-\d{2})\s*/\s*(\d{4}-\d{2}-\d{2})\s*")
+
+
 def parse_period_answer(value: object) -> object:
-    """``"ignore"``, ``"YYYY-MM-DD/YYYY-MM-DD"``, ``[start, end]`` or a ``(date, date)`` pair."""
+    """``"ignore"``, ``"YYYY-MM-DD/YYYY-MM-DD"``, a written range such as ``"1 Jan 2025 to 31 Dec 2025"`` or
+    ``"Year ended 31 Dec 2025"``, ``[start, end]`` or a ``(date, date)`` pair. A written range is accepted only when the
+    heading parser reads it with exactly one meaning (an explicit start and end); a single date, a bare year, a quarter
+    or numeric dates that read two ways are refused."""
     if value == IGNORE:
         return IGNORE
     if isinstance(value, tuple) and len(value) == 2 and all(isinstance(d, date) for d in value):
         return value
     if isinstance(value, str):
-        parts = value.split("/")
+        if (m := _ISO_RANGE.fullmatch(value)) is None:
+            from gambit.books_import.values import parse_period  # the same reader the column headings use
+
+            read = parse_period(value)
+            if read is None or read.kind != "exact":
+                raise ValueError("That is not a period with a clear start and end. " + _PERIOD_EXAMPLE)
+            return (read.start, read.end)
+        parts = [m[1], m[2]]
     elif isinstance(value, (list, tuple)):
         parts = list(value)
     else:
@@ -566,7 +606,7 @@ def parse_period_answer(value: object) -> object:
     try:
         start, end = (date.fromisoformat(str(p).strip()) for p in parts)
     except ValueError:
-        raise ValueError("Period dates must be written YYYY-MM-DD.") from None
+        raise ValueError("That is not a real date. " + _PERIOD_EXAMPLE) from None
     if end < start:
         raise ValueError("A period cannot end before it starts.")
     return (start, end)

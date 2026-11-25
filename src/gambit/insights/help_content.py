@@ -1,7 +1,7 @@
 """The help guide behind the Help page and Sol, the helper character: fixed friendly text (no AI), searched in code.
 
 Every entry is a question and a short plain answer. The word guide reuses the glossary text, so a word is explained the same way
-on the report, the six-area page and here. ``find`` scores entries by the words in the question; when nothing matches well it
+on the report, the dashboard and here. ``find`` scores entries by the words in the question; when nothing matches well it
 returns nothing, so Sol says "not sure" instead of guessing."""
 
 from __future__ import annotations
@@ -53,13 +53,13 @@ FAQ: tuple[dict[str, str], ...] = (
      "a": "No. A profit and loss shows totals for a period: what you earned and what you spent. A sales export lists each sale, with dates and customers. You can upload both: the profit and loss tells Solwise about money, and the sales file tells it about customers.",
      "kw": "sales profit loss difference same pl"},
     {"id": "faq-two-checks", "group": "Checks and AI", "q": "What are the two checks?",
-     "a": "First Python reads your file and re-adds the numbers a second way. Then an AI looks at what Python read next to the matching rows of your file. Two sets of eyes are better than one. The AI can only raise a concern. It can never change a figure.",
+     "a": "First Python reads your file and re-adds the numbers a second way. Then, when Solwise saves the file for you, an AI looks at what Python read next to some of the matching rows (you can also run it from the check page). It is a second look, not an audit. The AI can only raise a concern. It can never change a figure.",
      "kw": "two checks python ai second check layers"},
     {"id": "faq-concern", "group": "Checks and AI", "q": "What if a check finds a concern?",
      "a": "You decide. If you agree Python read it right, choose Python is right, keep it. If something looks wrong, fix the column or your answer and run the check again. Nothing is saved until you choose.",
      "kw": "concern flagged problem disagree check blocked cannot save"},
     {"id": "faq-ai-sees", "group": "Checks and AI", "q": "What does the AI see?",
-     "a": "Only a small summary: the figures Python read and the matching rows, with emails, phone numbers, addresses and card numbers hidden. Customer names are replaced by a label like [name]. It never gets your whole file, and it only runs when you tick the box.",
+     "a": "Only a small summary: the figures Python read and the matching rows, with emails, phone numbers, addresses and card numbers hidden. Customer names are replaced by a label like [name]. It never gets your whole file. It runs when Solwise saves a file for you, within your AI allowance. When you ask about a report, the AI gets your question as you typed it and the calculated figures it needs, including your expense category names.",
      "kw": "ai see sees sent groq privacy data file masked"},
     {"id": "faq-credits", "group": "Checks and AI", "q": "What is an AI credit?",
      "a": "Each AI question or check uses one credit from a small allowance, so costs stay small. The button says what it will use before you press it. Python checks are free.",
@@ -71,7 +71,7 @@ FAQ: tuple[dict[str, str], ...] = (
      "a": "Open the report from My files and reports and press Delete this report at the bottom. It is gone for good.",
      "kw": "delete remove report erase"},
     {"id": "faq-areas", "group": "Your reports", "q": "What are the six areas?",
-     "a": "Six questions your files can help answer: Customer retention, Revenue, Marketing, Operational efficiency, Demand forecasting and Pricing. Each card says what it found, or which file would unlock it.",
+     "a": "Six questions your files can help answer: Customer retention, Revenue, Marketing, Operational efficiency, Demand forecasting and Pricing. On your Dashboard each one has its own tab that says what it found, or which file would unlock it.",
      "kw": "six areas retention revenue marketing efficiency demand pricing"},
     {"id": "faq-ready", "group": "Your reports", "q": "What do Ready, Partly and Needs a file mean?",
      "a": "Ready means your files cover that area. Partly means there is something to see, but another file would add more. Needs a file means Solwise has nothing to say yet, and the card tells you which file to upload.",
@@ -98,9 +98,12 @@ def find(question: str, limit: int = 3) -> list[dict[str, str]]:
     if not text:
         return []
     wanted = set(_tokens(text))
+    exact = re.sub(r"[^a-z0-9%]+", " ", text).strip()
     scored: list[tuple[int, int, dict[str, str]]] = []
     for position, entry in enumerate(entries()):
         score = 0
+        if re.sub(r"[^a-z0-9%]+", " ", entry["q"].lower()).strip() == exact:  # the guide's own question always finds itself
+            score += 100
         term = entry.get("term")
         if term:
             phrase = re.sub(r"\s*\(%\)", "", term.lower()).strip()

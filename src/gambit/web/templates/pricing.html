@@ -2,12 +2,14 @@
 {% block title %}Pricing &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
 
-{% macro how(formula, source) %}<details class="fin-evidence"><summary>How calculated</summary><p class="mono">{{ formula }}</p><p class="quiet">{{ source }}.</p></details>{% endmacro %}
+{% macro how(formula, source) %}<details class="fin-evidence"><summary>How calculated</summary><p class="mono">{{ formula|plain }}</p><p class="quiet">{{ source|plain }}.</p></details>{% endmacro %}
 
+{% import "_crumbs.html" as nav %}
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <p class="quiet"><a class="plain-link" href="{{ url_for('areas', sales=sales_arg) }}">&larr; Your six areas</a></p>
+    {{ nav.crumbs(back_report, [("Dashboard", url_for('dashboard', sales=sales_arg or None, report=back_report.report_id if back_report else None))], "Pricing") }}
+    <p class="quiet"><a class="plain-link" href="{{ url_for('dashboard', sales=sales_arg or None, report=back_report.report_id if back_report else None) }}">&larr; Dashboard</a></p>
     <p class="eyebrow">Pricing &middot; private to your account</p>
     <h1>Your prices and what happened</h1>
     <p class="lead">From your sales file. What happened after each change, not a claim about why.</p>
@@ -20,44 +22,44 @@
       <label for="pick-sales">Sales file</label>
       <select id="pick-sales" name="sales">
         {% if uploads %}<option value=""{% if not sales_arg %} selected{% endif %}>Latest</option>{% endif %}
-        {% for u in uploads %}<option value="{{ u.upload_id }}"{% if sales_arg == u.upload_id %} selected{% endif %}>{{ u.layout_label or 'Sales file' }} &middot; {{ u.date_from }} to {{ u.date_to }}</option>{% endfor %}
+        {% for u in uploads %}<option value="{{ u.upload_id }}"{% if sales_arg == u.upload_id %} selected{% endif %}>{{ u.layout_label or 'Sales file' }} &middot; {{ u.date_from|plain }} to {{ u.date_to|plain }}</option>{% endfor %}
       </select>
     </div>
     <button class="btn btn-secondary btn-small" type="submit">Show</button>
   </form>
 
   {% if p.reason %}
-  <section class="card signals"><p>{{ p.reason }}</p><p><a class="btn" href="{{ url_for('workspace') }}">Upload a file</a></p></section>
+  <section class="card signals"><p>{{ p.reason|plain }}</p><p><a class="btn" href="{{ url_for('workspace') }}">Upload a file</a></p></section>
   {% else %}
   {% if p.no_quantity %}<div class="alert alert-warn" role="status"><div>{{ p.no_quantity }}</div></div>{% endif %}
 
   {% if p.worth_testing %}
   <section aria-labelledby="pr-ideas-title">
     <h2 id="pr-ideas-title" class="block-title">Prices worth testing</h2>
-    <ul class="fin-findings">{% for i in p.worth_testing %}<li class="card fin-finding"><p class="fin-finding-text">{{ i.text }}</p>{{ how(i.formula, i.source) }}</li>{% endfor %}</ul>
+    <ul class="fin-findings">{% for i in p.worth_testing %}<li class="card fin-finding"><p class="fin-finding-text">{{ i.text|plain }}</p>{{ how(i.formula, i.source) }}</li>{% endfor %}</ul>
     <p class="hint">Ideas to test, from what happened in your own sales. Change one price at a time and compare the next few weeks.</p>
   </section>
   {% endif %}
 
   {% if p.split %}{% set s = p.split %}
   <section aria-labelledby="pr-split-title">
-    <h2 id="pr-split-title" class="block-title">Why sales changed: {{ s.first }} to {{ s.last }}</h2>
+    <h2 id="pr-split-title" class="block-title">Why sales changed: {{ s.first|plain }} to {{ s.last|plain }}</h2>
     <div class="fin-table" role="region" aria-label="Why sales changed" tabindex="0">
       <table>
         <tbody>
-          <tr><th scope="row">Sales in {{ s.first }}</th><td class="num">{{ money(s.first_sales) }}</td></tr>
+          <tr><th scope="row">Sales in {{ s.first|plain }}</th><td class="num">{{ money(s.first_sales) }}</td></tr>
           <tr><th scope="row">Selling more or fewer items</th><td class="num">{{ money(s.volume) }}</td></tr>
           <tr><th scope="row">A different mix of items</th><td class="num">{{ money(s.mix) }}</td></tr>
           <tr><th scope="row">Different prices</th><td class="num">{{ money(s.price) }}</td></tr>
-          {% if s.new %}<tr><th scope="row">Items new in {{ s.last }}</th><td class="num">{{ money(s.new) }}</td></tr>{% endif %}
-          {% if s.dropped %}<tr><th scope="row">Items not sold in {{ s.last }}</th><td class="num">-{{ money(s.dropped) }}</td></tr>{% endif %}
-          <tr><th scope="row">Sales in {{ s.last }}</th><td class="num">{{ money(s.last_sales) }}</td></tr>
+          {% if s.new %}<tr><th scope="row">Items new in {{ s.last|plain }}</th><td class="num">{{ money(s.new) }}</td></tr>{% endif %}
+          {% if s.dropped %}<tr><th scope="row">Items not sold in {{ s.last|plain }}</th><td class="num">-{{ money(s.dropped) }}</td></tr>{% endif %}
+          <tr><th scope="row">Sales in {{ s.last|plain }}</th><td class="num">{{ money(s.last_sales) }}</td></tr>
         </tbody>
       </table>
     </div>
     {{ how("volume = (items sold in " ~ s.last ~ " - items sold in " ~ s.first ~ ") x average price in " ~ s.first ~ "; price = sales in " ~ s.last ~ " - the same quantities at " ~ s.first ~ " prices; mix = the rest, so the parts add up exactly. Items sold in only one of the two months are shown separately.", s.source) }}
   </section>
-  {% elif p.split_note %}<p class="hint">{{ p.split_note }}</p>{% endif %}
+  {% elif p.split_note %}<p class="hint">{{ p.split_note|plain }}</p>{% endif %}
 
   {% if p.changes %}
   <section aria-labelledby="pr-changes-title">
@@ -65,7 +67,7 @@
     <div class="fin-table" role="region" aria-label="Price changes" tabindex="0">
       <table>
         <thead><tr><th scope="col">Item</th><th scope="col">Month</th><th scope="col">Price</th><th scope="col">Quantity before</th><th scope="col">Quantity after</th></tr></thead>
-        <tbody>{% for c in p.changes %}<tr><th scope="row">{{ c.item }}</th><td>{{ c.month }}</td><td>{{ money(c.old_price) }} to {{ money(c.new_price) }} ({{ c.direction }} {{ c.move }})</td><td>{{ c.before|join(", ") or "none" }}</td><td>{{ c.after|join(", ") or "none" }}</td></tr>{% endfor %}</tbody>
+        <tbody>{% for c in p.changes %}<tr><th scope="row">{{ c.item|plain }}</th><td>{{ c.month|plain }}</td><td>{{ money(c.old_price) }} to {{ money(c.new_price) }} ({{ c.direction|plain }} {{ c.move|plain }})</td><td>{{ c.before|join(", ") or "none" }}</td><td>{{ c.after|join(", ") or "none" }}</td></tr>{% endfor %}</tbody>
       </table>
     </div>
     <p class="hint">A price change is a move of 5% or more in an item's average monthly price (sales before discounts / quantity). Quantities are per month, the same number of months on each side.</p>
@@ -76,11 +78,11 @@
   <section aria-labelledby="pr-hist-title">
     <h2 id="pr-hist-title" class="block-title">Price history by item</h2>
     {% for h in p.items[:10] %}
-    <details class="card fin-finding"{% if loop.first %} open{% endif %}><summary><strong>{{ h.item }}</strong> &middot; {{ money(h.sales) }} sold</summary>
+    <details class="card fin-finding"{% if loop.first %} open{% endif %}><summary><strong>{{ h.item|plain }}</strong> &middot; {{ money(h.sales) }} sold</summary>
       <div class="fin-table" role="region" aria-label="{{ h.item }} price history" tabindex="0">
         <table>
           <thead><tr><th scope="col">Month</th><th scope="col" class="num">Average price before discounts</th><th scope="col" class="num">Quantity</th></tr></thead>
-          <tbody>{% for m in h.months %}<tr><th scope="row">{{ m.month }}{% if m.changed %} <span class="chip">changed</span>{% endif %}</th><td class="num">{{ money(m.price) }}</td><td class="num">{{ m.quantity }}</td></tr>{% endfor %}</tbody>
+          <tbody>{% for m in h.months %}<tr><th scope="row">{{ m.month|plain }}{% if m.changed %} <span class="chip">changed</span>{% endif %}</th><td class="num">{{ money(m.price) }}</td><td class="num">{{ m.quantity }}</td></tr>{% endfor %}</tbody>
         </table>
       </div>
     </details>
@@ -91,8 +93,8 @@
   {% if p.discounts %}{% set d = p.discounts %}
   <section aria-labelledby="pr-disc-title">
     <h2 id="pr-disc-title" class="block-title">Discounts</h2>
-    <p>{{ d.rows_share }} of sales had a discount, averaging {{ d.average }} off; {{ money(d.total) }} in all.</p>
-    {% if d.items %}<ul class="plain-list">{% for i in d.items %}<li><strong>{{ i.item }}</strong>: {{ money(i.amount) }} off, on {{ i.rows_share }} of its sales</li>{% endfor %}</ul>{% endif %}
+    <p>{{ d.rows_share|plain }} of sales had a discount, averaging {{ d.average|plain }} off; {{ money(d.total) }} in all.</p>
+    {% if d.items %}<ul class="plain-list">{% for i in d.items %}<li><strong>{{ i.item|plain }}</strong>: {{ money(i.amount) }} off, on {{ i.rows_share|plain }} of its sales</li>{% endfor %}</ul>{% endif %}
     {{ how("discounted sales rows / all sales rows; average = discounts / (sales + discounts) on discounted rows", d.source) }}
   </section>
   {% endif %}
@@ -100,8 +102,8 @@
   {% if p.one_percent %}
   <section class="card signals" aria-labelledby="pr-one-title">
     <h2 id="pr-one-title" class="block-title">What 1% more would mean</h2>
-    <ul class="plain-list">{% for a in p.one_percent %}<li>1% more on <strong>{{ a.item }}</strong> would have added {{ money(a.extra) }} in {{ a.month }}.</li>{% endfor %}</ul>
-    <p class="hint">{{ p.one_percent_note }}</p>
+    <ul class="plain-list">{% for a in p.one_percent %}<li>1% more on <strong>{{ a.item|plain }}</strong> would have added {{ money(a.extra) }} in {{ a.month|plain }}.</li>{% endfor %}</ul>
+    <p class="hint">{{ p.one_percent_note|plain }}</p>
   </section>
   {% endif %}
   {% endif %}

@@ -1,0 +1,31 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Email a list &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+{% if not running %}<div class="wk-notice" role="status">Emails go out only when messaging is on for this server.</div>{% endif %}
+<section class="card wk-card" aria-labelledby="el">
+  <h2 id="el">Email a list</h2>
+  <p class="ag-muted">One email to everyone with a tag. People who opted out or whose email bounced are left out.</p>
+  {% if audiences %}
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>Subject <input type="text" name="subject" maxlength="200" required></label>
+    <label>Message <textarea name="body" rows="6" maxlength="20000" required placeholder="Hi {first_name},"></textarea></label>
+    <p class="ag-muted">You can use {% for p in placeholders %}{{ p }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+    <label>Send to everyone tagged <select name="tag_id">{% for a in audiences %}<option value="{{ a.id }}">{{ a.name }} ({{ a.tagged }} tagged, {{ a.can_email }} can get email)</option>{% endfor %}</select></label>
+    <div><button class="btn btn-small" type="submit">Send</button></div>
+  </form>
+  {% else %}
+  <p class="ag-muted">Make a tag and tag some contacts first, in <a href="{{ url_for('agency_settings', client_id=client.id) }}">Tags and fields</a>.</p>
+  {% endif %}
+</section>
+
+<section class="card wk-card" aria-labelledby="el-past">
+  <h2 id="el-past">Past sends</h2>
+  <ul class="ag-items">
+    {% for s in sends %}
+    <li><a href="{{ url_for('agency_automation', client_id=client.id, workflow_id=s.id) }}"><strong>{{ s.subject }}</strong></a>
+      <span class="ag-muted">{{ s.date }} &middot; {{ s.entered }} entered &middot; {{ s.done }} done &middot; {{ s.skipped }} skipped</span></li>
+    {% else %}<li class="ag-muted">None yet.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

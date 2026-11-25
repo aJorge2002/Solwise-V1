@@ -278,9 +278,9 @@ def _month_span(t: str) -> tuple[date, date] | None:
         if year:
             month = _MONTHS[m[1]]
             return date(year, month, 1), _month_end(year, month)
-    if (m := _YEAR_MONTH_NUM.fullmatch(t)) and 1 <= int(m[2]) <= 12:
+    if (m := _YEAR_MONTH_NUM.fullmatch(t)) and 1 <= int(m[1]) <= 9999 and 1 <= int(m[2]) <= 12:
         return date(int(m[1]), int(m[2]), 1), _month_end(int(m[1]), int(m[2]))
-    if (m := _MONTH_NUM_YEAR.fullmatch(t)) and 1 <= int(m[1]) <= 12:
+    if (m := _MONTH_NUM_YEAR.fullmatch(t)) and 1 <= int(m[2]) <= 9999 and 1 <= int(m[1]) <= 12:
         return date(int(m[2]), int(m[1]), 1), _month_end(int(m[2]), int(m[1]))
     return None
 
@@ -349,6 +349,25 @@ def fiscal_year(text: str) -> int | None:
     return 2000 + year if year < 100 else year
 
 
+_YEARS_ENDED = r"(?:fiscal |financial )?years? end(?:ed|ing)\s+"
+_YEARS_ENDED_DAY_MONTH = re.compile(_YEARS_ENDED + r"(\d{1,2})" + _ORD + r"\s+" + _MONTH + r"(?![a-z])")
+_YEARS_ENDED_MONTH_DAY = re.compile(_YEARS_ENDED + _MONTH + r"\s+(\d{1,2})" + _ORD + r"(?!\d)")
+
+
+def title_year_end(text: str) -> int | None:
+    """The month a title's "For the years ended 31 December" (or "December 31") closes every year in; None unless the day is
+    that month's last day (any year: 28 or 29 February both count). Used only to date "FY 2024" columns (2026-10-19)."""
+    t = " ".join(text.casefold().split())
+    m = _YEARS_ENDED_DAY_MONTH.search(t)
+    day, month = (int(m[1]), _MONTHS[m[2]]) if m else (None, None)
+    if not m and (m := _YEARS_ENDED_MONTH_DAY.search(t)):
+        day, month = int(m[2]), _MONTHS[m[1]]
+    if month is None:
+        return None
+    last = 29 if month == 2 else calendar.monthrange(2023, month)[1]
+    return month if day == last or (month == 2 and day == 28) else None
+
+
 def parse_period(text: str, order: str | None = None) -> PeriodParse | None:
     """Read a period label such as ``Jan - Dec 2023``, ``Q1 2024`` or ``Year ended 31 Dec 2023``.
 
@@ -392,16 +411,20 @@ def parse_period(text: str, order: str | None = None) -> PeriodParse | None:
         return PeriodParse("ambiguous", reason="a fiscal period does not say which months it covers")
     if span := _month_span(t):
         return PeriodParse("exact", *span)
-    if m := _CALENDAR_YEAR.fullmatch(t):
+    if (m := _CALENDAR_YEAR.fullmatch(t)) and 1 <= int(m[1]) <= 9999:
         year = int(m[1])
         return PeriodParse("exact", date(year, 1, 1), date(year, 12, 31))
     if m := _QUARTER.fullmatch(t):
         quarter, year = (int(m[1]), int(m[2])) if m[1] else (int(m[4]), int(m[3]))
+        if not 1 <= year <= 9999:
+            return None
         first = 3 * (quarter - 1) + 1
         return PeriodParse("calendar", date(year, first, 1), _month_end(year, first + 2),
                            reason="a quarter may be a calendar or a fiscal quarter")
     if m := _HALF.fullmatch(t):
         half, year = (int(m[1]), int(m[2])) if m[1] else (int(m[4]), int(m[3]))
+        if not 1 <= year <= 9999:
+            return None
         first = 1 if half == 1 else 7
         return PeriodParse("calendar", date(year, first, 1), _month_end(year, first + 5),
                            reason="a half-year may be a calendar or a fiscal half")
@@ -460,12 +483,22 @@ _CURRENCY_DECLARED = re.compile(
 _SYMBOL_CODES = {"us$": "USD", "c$": "CAD", "a$": "AUD", "nz$": "NZD", "€": "EUR", "£": "GBP"}
 
 
+# "in actual dollars" (and pounds, euros) states whole units. Only that exact phrase: "actual" alone ("Actual vs Budget",
+# "Actuals") says nothing about scale, and a text that also says thousands or millions is not read as whole units.
+_ACTUAL_UNITS = re.compile(
+    r"(?<![a-z])(?:actual|exact|whole)\s+(?:amounts?\s+in\s+)?(?:us\s+)?(?:dollars|pounds|euros|amounts?)(?![a-z])"
+    r"|(?<![a-z])amounts?\s+in\s+(?:us\s+)?(?:dollars|pounds|euros)(?![a-z])"
+)
+
+
 def unit_signal(text: str) -> int | None:
     t = text.casefold()
     if _MILLIONS.search(t):
         return 1_000_000
     if _THOUSANDS.search(t):
         return 1_000
+    if _ACTUAL_UNITS.search(t):
+        return 1
     return None
 
 
@@ -474,11 +507,18 @@ def basis_signal(text: str) -> str | None:
     return (m[1] or m[2]) if m else None
 
 
+# "USD actual dollars" / "GBP whole pounds": a code written directly in front of the "actual dollars" phrase states the
+# currency and the unit together (step 15). The code alone, or "actual dollars" alone, never declares a currency.
+_CODE_ACTUAL = re.compile(r"(?<![a-z])(usd|gbp|eur)\s+(?:actual|whole)\s+(?:dollars|pounds|euros)(?![a-z])", re.IGNORECASE)
+
+
 def currency_signal(text: str) -> str | None:
     """A currency declared in a title or header, e.g. "Amount (USD)" or "amounts in EUR".
 
     A bare "$" is never a declaration (it is written for several currencies).
     """
+    if (named := _CODE_ACTUAL.search(text)) is not None:
+        return named[1].upper()
     m = _CURRENCY_DECLARED.search(text)
     if not m:
         # a pound or euro sign in a title ("All figures in £", "£ unless stated") is unambiguous (2026-10-12)

@@ -79,11 +79,38 @@ def is_duplicate_import(snapshot: FinancialSnapshot, seen_content_hashes: set[st
     return snapshot.content_hash in seen_content_hashes
 
 
+def _net_revenue_includes_negatives(snapshot: FinancialSnapshot) -> set[str]:
+    """Periods whose stated net revenue equals the revenue lines as signed (negatives netted) minus the revenue
+    adjustments, with every amount present: the file's own structure says a negative revenue line is a reduction."""
+    stated: dict[str, list[int]] = {}
+    revenue: dict[str, list[int | None]] = {}
+    adjustments: dict[str, list[int | None]] = {}
+    for line in snapshot.lines:
+        amount = line.amount.minor if line.amount is not None else None
+        if line.line_role is not LineRole.DETAIL and line.category is StatedMeasure.NET_REVENUE:
+            if amount is not None:
+                stated.setdefault(line.period_id, []).append(amount)
+        elif line.line_role is LineRole.DETAIL and line.category is Category.REVENUE:
+            revenue.setdefault(line.period_id, []).append(amount)
+        elif line.line_role is LineRole.DETAIL and line.category is Category.REVENUE_ADJUSTMENT:
+            adjustments.setdefault(line.period_id, []).append(amount)
+    proven: set[str] = set()
+    for period_id, values in stated.items():
+        sales = revenue.get(period_id, [])
+        returns = adjustments.get(period_id, [])
+        if len(values) != 1 or not sales or None in sales or None in returns:
+            continue
+        if sum(sales) - sum(abs(v) for v in returns) == values[0]:  # type: ignore[arg-type]
+            proven.add(period_id)
+    return proven
+
+
 def validate_snapshot(snapshot: FinancialSnapshot) -> list[Issue]:
     issues: list[Issue] = []
     detail_by_period: dict[str, list[FinancialLine]] = {}
     seen_source_ids: dict[str, str] = {}
     stated_keys: dict[tuple[str, str], str] = {}
+    netted_revenue = _net_revenue_includes_negatives(snapshot)
 
     for line in snapshot.lines:
         if line.line_role is LineRole.DETAIL:
@@ -135,7 +162,23 @@ def validate_snapshot(snapshot: FinancialSnapshot) -> list[Issue]:
 
         # Sign convention: magnitudes are positive. Revenue adjustments may be written either way
         # (both reduce revenue) but must be consistent within a period; results may be negative.
+        # A negative revenue line is accepted as written only when the file's own stated net revenue
+        # includes it as a reduction; it is then flagged for review, never moved or re-signed.
         if (
+            line.amount is not None
+            and line.amount.minor < 0
+            and line.line_role is LineRole.DETAIL
+            and line.category is Category.REVENUE
+            and line.period_id in netted_revenue
+        ):
+            issues.append(make_issue(
+                "NEGATIVE_REVENUE_RECONCILED",
+                "A negative amount in the 'revenue' category. Your stated net revenue includes it as a "
+                "reduction, so it is counted as written. If it is a refund, return or discount, mark it as one "
+                "so it is reported as such.",
+                period_id=line.period_id, source_ref=line.source_ref, line_id=line.line_id,
+            ))
+        elif (
             line.amount is not None
             and line.amount.minor < 0
             and isinstance(line.category, Category)

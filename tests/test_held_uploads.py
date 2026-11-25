@@ -137,3 +137,27 @@ def test_nothing_is_written_to_disk(store, tmp_path, monkeypatch):
     store.update("alice", held.upload_id, unit_scale=1, answers={}, category_changes={})
     store.discard("alice", held.upload_id)
     assert list(os.scandir(tmp_path)) == []
+
+
+# ---------------------------------------------------------------- accuracy milestone (2026-10-13): "then deleted" is true on an idle server
+
+
+def test_a_sweep_deletes_an_expired_file_with_no_other_call(store, clock):
+    held = hold(store)
+    clock.now += HOLD_SECONDS
+    store.sweep()
+    assert held.upload_id not in store._records  # gone from memory, not only refused on the next read
+
+
+def test_the_background_sweeper_removes_expired_files_and_stops_when_asked(store, clock):
+    import time
+    held = hold(store)
+    clock.now += HOLD_SECONDS
+    stop = store.start_sweeper(interval=0.01)
+    try:
+        deadline = time.monotonic() + 2
+        while held.upload_id in store._records and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert held.upload_id not in store._records
+    finally:
+        stop.set()

@@ -3,10 +3,11 @@
 <head>
 {% include "_head.html" %}
   <title>{% block title %}Solwise &middot; See what your numbers show{% endblock %}</title>
-  <meta name="description" content="{% block description %}Upload your profit and loss and see what your numbers show, with the source row behind every finding.{% endblock %}">
+  <meta name="description" content="{% block description %}Tell us what feels stuck. Get a focused starting point for your business, then go deeper with your own reports.{% endblock %}">
   <link rel="stylesheet" href="{{ url_for('static', filename='public.css') }}">
   <script src="{{ url_for('static', filename='public.js') }}"></script>
   {% block head_extra %}{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='public_theme.css') }}">
 </head>
 <body class="pub{% block body_class %}{% endblock %}">
   <a class="skip" href="#main">Skip to content</a>
@@ -23,6 +24,7 @@
       <div class="pub-menu" id="pub-menu">
         <nav class="pub-links" aria-label="Main">
           <a href="{{ url_for('home') }}#how">How it works</a>
+          <a href="{{ url_for('plans') }}"{% if page == 'plans' %} aria-current="page"{% endif %}>Pricing</a>
         </nav>
         <div class="pub-actions">
           <div class="theme-switch" role="group" aria-label="Theme">
@@ -31,8 +33,8 @@
             <button type="button" data-theme-choice="dark" aria-pressed="false" aria-label="Dark theme"><svg class="icon"><use href="#i-moon"/></svg></button>
           </div>
           {% if auth_on and not nav_user %}<a class="pub-signin" href="{{ url_for('login') }}"{% if page == 'account' %} aria-current="page"{% endif %}>Sign in</a>
-          {% else %}<a class="pub-signin" href="{{ url_for('workspace') }}">{{ 'Workspace' if nav_user else 'Open workspace' }}</a>{% endif %}
-          <a class="btn btn-small pub-cta" href="{{ url_for('workspace') }}">Upload your statement</a>
+          {% elif not access_locked %}<a class="pub-signin" href="{{ url_for('workspace') }}">{{ 'Workspace' if nav_user else 'Open workspace' }}</a>{% endif %}
+          {% if page != 'account' %}{% if paywall_on and not nav_user %}<a class="btn btn-small pub-cta" href="{{ url_for('onboarding_quiz') }}">Get started</a>{% else %}<a class="btn btn-small pub-cta" href="{{ url_for('workspace') }}">Upload your statement</a>{% endif %}{% endif %}
         </div>
       </div>
     </div>
@@ -40,7 +42,7 @@
   {% endblock %}
   {% if mode == 'demo' %}
   {# Sample data stays labelled on public pages too. Leaving it goes to the flow's start: the two modes hold different records. #}
-  {% set live_path = url_for('owner_start') if (request.endpoint or '').startswith('owner_') else request.path %}
+  {% set live_path = request.path %}
   <div class="demo-banner pub-demo" role="note">
     <div class="wrap-pub"><strong>Sample data.</strong> The businesses here are fictional, created by Solwise to show how the tools work. <a href="{{ live_path }}">Use real data</a></div>
   </div>
@@ -57,17 +59,20 @@
       <nav class="pub-foot-links" aria-label="Footer">
         <h2 class="foot-h">Product</h2>
         <a href="{{ url_for('home') }}#how">How it works</a>
-        <a href="{{ url_for('about') }}">Data &amp; attribution</a>
+        <a href="{{ url_for('plans') }}">Pricing</a>
+        <a href="{{ url_for('about') }}">Your data</a>
         <a href="{{ url_for('privacy') }}">Privacy</a>
+        <a href="{{ url_for('terms') }}">Terms</a>
       </nav>
       <div class="pub-foot-note">
         <h2 class="foot-h">Your data</h2>
-        <p>Business listings are public. Your uploaded figures stay private to your account.</p>
+        <p>Your uploaded figures stay private to your account.</p>
       </div>
     </div>
-    <div class="wrap-pub pub-fine">{% block footer_fine %}<p>Local business listings come from OpenStreetMap contributors (Open Database License). See <a href="{{ url_for('about') }}">Data &amp; attribution</a>.</p>{% endblock %}</div>
+    <div class="wrap-pub pub-fine">{% block footer_fine %}{% endblock %}</div>
   </footer>
   {% endblock %}
+  {% if not brand %}{% include "_sol_widget.html" %}{% endif %}{# 2026-11-24: not on an agency's branded sign in #}
   {% block scripts %}{% endblock %}
 </body>
 </html>

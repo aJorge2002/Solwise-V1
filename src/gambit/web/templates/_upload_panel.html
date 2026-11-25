@@ -1,0 +1,44 @@
+{# 2026-10-20 redesign: the one way to add reports. Posts to the same upload route as before with return_to=overview, so saved
+   files come back to the Overview's "Just added" list. Choosing or dropping files sends them straight away when Solwise saves
+   on its own (gambit.js, data-dropzone); the button stays for keyboards and when scripts are off. Nothing here invents
+   progress: while the request runs the panel says only that Solwise is reading the files. #}
+{% macro panel(prefix, waiting=0, large=False) %}
+<form class="up-panel{% if large %} is-large{% endif %}" method="post" action="{{ url_for('financials_upload') }}" enctype="multipart/form-data"
+      data-busy-form data-dropzone data-upload-panel{% if auto_save_on %} data-auto-submit{% endif %} aria-describedby="{{ prefix }}-rules">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="return_to" value="overview">
+  {% if waiting %}
+  <p class="up-warning" role="note"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+    <span>{{ waiting }} file{{ "s are" if waiting != 1 else " is" }} waiting for your answer. Adding reports now replaces {{ "them" if waiting != 1 else "it" }}, so finish {{ "them" if waiting != 1 else "it" }} first if you want {{ "them" if waiting != 1 else "it" }} saved.</span></p>
+  {% endif %}
+  <label class="dropzone up-drop" for="{{ prefix }}-file">
+    <span class="up-drop-icon" aria-hidden="true"><svg class="icon"><use href="#i-upload"/></svg></span>
+    <span class="dropzone-title up-drop-title">Drop your reports here</span>
+    <span class="dropzone-sub up-drop-sub">or <span class="dropzone-link">browse your files</span></span>
+    <span class="dropzone-chosen up-chosen" data-dropzone-chosen aria-live="polite"></span>
+    <span class="sr-only">Report files (CSV, Excel or PDF)</span>
+    <input id="{{ prefix }}-file" class="dropzone-input" type="file" name="file" multiple required
+           accept=".csv,.tsv,.xlsx,.pdf,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+  </label>
+  <p class="up-busy" data-upload-busy role="status" hidden>
+    <span class="spinner" aria-hidden="true"></span>
+    <span><strong>Reading your reports.</strong> Solwise is reading each file and checking its figures against its own totals. This usually takes a few seconds; please keep this page open.</span>
+  </p>
+  <div class="up-rules" id="{{ prefix }}-rules">
+    <p><strong>Works with</strong> exports from QuickBooks, Xero, Square, Shopify, Toast or a spreadsheet: CSV, Excel (.xlsx) or a PDF with selectable text. Up to {{ upload_rules.files }} files at once; a profit and loss up to {{ upload_rules.pl_mb }} MB, a sales export up to {{ upload_rules.sales_mb }} MB.</p>
+    <p><strong>Reads</strong> profit and loss, sales exports (one row per sale), balance sheets, cash flow, receivables and payables aging, stock reports, CRM pipelines and sales targets. Solwise works out which is which.</p>
+  </div>
+  {% set known_name = last_business_name() %}
+  <details class="up-more">
+    <summary>{% if known_name %}Business name: {{ known_name }} (change){% else %}Add your business name (optional){% endif %}</summary>
+    <label for="{{ prefix }}-label">Business name</label>
+    <input id="{{ prefix }}-label" type="text" name="business_label" maxlength="80" autocomplete="organization" value="{{ known_name }}">
+    <p class="hint">Shown at the top of your overview{% if known_name %} and kept with the reports you add now{% endif %}. Solwise does not need it to read your reports.</p>
+  </details>
+  <div class="up-actions">
+    <button class="btn" type="submit"><span class="btn-label">Add reports</span><span class="spinner" aria-hidden="true"></span></button>
+    <p class="up-private"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg> <span>Private to your account. {% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Solwise never saves a file until you have checked how it was read. Your file is held for up to 15 minutes while you check it, then deleted. Only the results are saved.{% endif %}</span></p>
+  </div>
+  <p class="up-links"><a href="{{ url_for('accepted_files') }}">What each report needs</a> &middot; <a href="{{ url_for('financials_template') }}">Profit and loss template (CSV)</a></p>
+</form>
+{% endmacro %}

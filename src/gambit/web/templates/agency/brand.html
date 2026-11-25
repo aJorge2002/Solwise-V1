@@ -1,0 +1,48 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Brand &middot; Solwise{% endblock %}
+{% block heading %}Brand{% endblock %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="br-what">
+  <h2 id="br-what">Your brand on your clients' pages</h2>
+  <p class="ag-muted">Booking pages, forms, the chat window, pay pages, the calendar connect page, the phone app and its sign in show your name, logo and colour. Emails to your clients come from your name. The Report abuse link always stays.</p>
+  <form method="post" class="ag-form" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="brand">
+    <label>Name your clients see <input type="text" name="display_name" value="{{ current.display_name }}" maxlength="60"></label>
+    <label>Logo <span class="ag-muted">PNG, JPEG or WebP, {{ max_logo_kb }} KB at most.</span> <input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>
+    {% if current.has_logo %}<p><img src="{{ url_for('brand_logo', agency_id=agency.agency_id) }}" alt="Your logo" height="40"></p>
+    <label class="ag-check"><input type="checkbox" name="remove_logo" value="1"> Remove the logo</label>{% endif %}
+    <label>Colour <span class="ag-muted">Like #1d4ed8. It must be dark enough to read on white. Leave empty for blue.</span> <input type="text" name="accent" value="{{ current.accent }}" maxlength="7" placeholder="#1d4ed8"></label>
+    <label>Support email <span class="ag-muted">Optional. Shown to your clients for help.</span> <input type="email" name="support_email" value="{{ current.support_email }}" maxlength="254"></label>
+    <label class="ag-check"><input type="checkbox" name="show_powered" value="1"{% if current.show_powered %} checked{% endif %}> Show Powered by Solwise</label>
+    <div><button class="btn btn-small" type="submit">Save</button></div>
+  </form>
+</section>
+
+<section class="card wk-card" aria-labelledby="br-slug">
+  <h2 id="br-slug">Your sign up link name</h2>
+  <p class="ag-muted">Your plan sign up pages use it in their address. Changing it changes those links, so share the new ones.</p>
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="slug">
+    <label>Link name <span class="ag-muted">3 to 40 letters and numbers.</span> <input type="text" name="slug" value="{{ slug }}" maxlength="40" required></label>
+    <div><button class="btn btn-small" type="submit">Save</button></div>
+  </form>
+</section>
+
+<section class="card wk-card" aria-labelledby="br-domain">
+  <h2 id="br-domain">Your own domain</h2>
+  <p class="ag-muted">Your clients sign in and open pages at your address, like app.youragency.com.</p>
+  {% for d in domains %}
+  <div class="ag-row">
+    <span><strong>{{ d.host }}</strong> <span class="ag-muted">{{ domain_labels.get(d.status, d.status) }}</span></span>
+    <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="remove_domain"><input type="hidden" name="domain_id" value="{{ d.id }}">
+      <button class="btn btn-secondary btn-small" type="submit">Remove</button></form>
+  </div>
+  <p class="ag-muted">At your DNS provider add this line:</p>
+  <p><code>{{ d.host }}  CNAME  {{ dns_target }}</code></p>
+  {% if d.status == 'waiting' %}<p class="ag-muted">Then Solwise connects it. This can take a day.</p>{% endif %}
+  {% else %}
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="add_domain">
+    <label>Domain <input type="text" name="host" maxlength="253" placeholder="app.youragency.com" required></label>
+    <div><button class="btn btn-small" type="submit">Add</button></div>
+  </form>
+  {% endfor %}
+</section>
+{% endblock %}

@@ -1,0 +1,13 @@
+{# Where am I, and the way back (tester feedback 2026-10-15). `report` is an owner-checked report summary or None; `trail` is a
+   list of (label, href) for the pages between it and this one; `here` names this page. #}
+{% macro crumbs(report, trail, here) %}
+<nav class="crumbs" aria-label="You are here">
+  <ol>
+    <li><a href="{{ url_for('workspace') }}">Overview</a></li>
+    {% if report %}<li><a href="{{ url_for('financial_report', report_id=report.report_id) }}#report-actions">{{ report.business_label or 'Your report' }}</a></li>{% endif %}
+    {% for label, href in trail %}<li><a href="{{ href }}">{{ label }}</a></li>{% endfor %}
+    <li aria-current="page">{{ here }}</li>
+  </ol>
+</nav>
+{% if report %}<p class="crumbs-back"><a class="btn btn-secondary btn-small" href="{{ url_for('financial_report', report_id=report.report_id) }}#report-actions">&larr; Back to your report</a></p>{% endif %}
+{% endmacro %}

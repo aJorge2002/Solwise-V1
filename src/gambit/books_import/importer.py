@@ -37,11 +37,12 @@ from gambit.books_import.wide_layouts import read_accounts_by_period, read_perio
 _READERS = (read_long_variant, read_periods_by_category, read_accounts_by_period)
 
 
-def _rejected(code: str, message: str, sha: str, *, row: int | None = None, grid: Grid | None = None) -> ImportResult:
+def _rejected(code: str, message: str, sha: str, *, row: int | None = None, grid: Grid | None = None,
+              findings: Sequence = ()) -> ImportResult:
     none = Declaration(None, "none")
     return ImportResult(
         status=ImportStatus.REJECTED, layout=None, canonical_csv=None, passthrough=False, records=(), periods=(),
-        columns=(), mapping=(), excluded=(), issues=(make_issue(code, message, row=row),), clarifications=(),
+        columns=(), mapping=(), excluded=(), issues=(make_issue(code, message, row=row), *findings), clarifications=(),
         currency=none, unit_scale=none, accounting_basis=none, source_sha256=sha,
         encoding=grid.encoding if grid else None, delimiter=grid.delimiter if grid else None,
     )
@@ -102,8 +103,39 @@ def _from_grid(grid: Grid, options: ImportOptions, limits: ImportLimits, sha: st
         "period, account and amount, accounts in rows with periods in columns, or periods in rows with "
         "categories in columns. If each column is a year or period, Solwise needs the months it covers: write the "
         "headings as date ranges (2023-06-01 to 2024-05-31) or as 'Year ended 31 May 2024'.",
-        sha, grid=grid,
+        sha, grid=grid, findings=layout_findings(grid, options),
     )
+
+
+def layout_findings(grid: Grid, options: ImportOptions) -> tuple:
+    """What Solwise did find in a file it could not read as a statement (2026-10-18), so the owner sees why it stopped
+    rather than a list of formats. Cell references only: nothing from the file is quoted."""
+    from gambit.books_import.contracts import cell_ref
+    from gambit.books_import.labels import header_kind
+    from gambit.books_import.values import looks_numeric, parse_period
+
+    numeric_rows = [r for r, row in enumerate(grid.rows) if any(looks_numeric(cell) for cell in row[1:])]
+    if not numeric_rows:
+        return (make_issue("LAYOUT_FINDING", "No row holds an amount Solwise can read as a number."),)
+    found = [make_issue("LAYOUT_FINDING", f"Rows {numeric_rows[0] + 1} to {numeric_rows[-1] + 1} hold numbers "
+                                          f"({len(numeric_rows)} rows).")]
+    header = next((r for r in range(numeric_rows[0] - 1, -1, -1)
+                   if sum(1 for cell in grid.rows[r][1:] if cell.strip()) >= 1), None)
+    if header is None:
+        found.append(make_issue("LAYOUT_FINDING", "There is no heading row above the numbers, so no column says which "
+                                                  "period it covers."))
+        return tuple(found)
+    cells = [(c, text.strip()) for c, text in enumerate(grid.rows[header]) if c > 0 and text.strip()]
+    undated = [c for c, text in cells if header_kind(text) == "other"
+               and (parse_period(text, options.date_order) is None
+                    or parse_period(text, options.date_order).kind == "ambiguous")]
+    span = f"{cell_ref(header + 1, cells[0][0] + 1)} to {cell_ref(header + 1, cells[-1][0] + 1)}" if cells else ""
+    if undated:
+        found.append(make_issue(
+            "LAYOUT_FINDING",
+            f"Row {header + 1} looks like the column headings ({span}), but {len(undated)} of {len(cells)} headings "
+            "do not say which months they cover (a month, quarter, year or date range)."))
+    return tuple(found)
 
 
 _MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
@@ -138,6 +170,7 @@ def options_with_answers(
         "costs_are_negative": base.costs_are_negative, "dash_is_zero": base.dash_is_zero,
         "category_overrides": dict(base.category_overrides), "period_overrides": dict(base.period_overrides),
         "row_roles": dict(base.row_roles), "declared_zero_categories": set(base.declared_zero_categories),
+        "statement_complete": base.statement_complete, "duplicate_rows": dict(base.duplicate_rows),
     }
     for question in clarifications:
         if question.id not in answers:
@@ -152,6 +185,10 @@ def options_with_answers(
             data[field][question.answer_key] = parse_period_answer(value)
         elif field == "row_roles":
             data[field][int(question.answer_key)] = value
+        elif field == "duplicate_rows":
+            if value not in ("once", "both"):
+                raise ValueError(f"{question.id}: answer once or both.")
+            data[field][int(question.answer_key)] = value
         elif field == "declared_zero_categories":
             if value == "zero":
                 data[field].add(question.answer_key)
@@ -159,7 +196,7 @@ def options_with_answers(
                 data[field].discard(question.answer_key)
             else:
                 raise ValueError(f"{question.id}: answer zero or missing.")
-        elif field in ("calendar_periods", "costs_are_negative", "dash_is_zero"):
+        elif field in ("calendar_periods", "costs_are_negative", "dash_is_zero", "statement_complete"):
             data[field] = parse_yes_no(value, field)
         elif field == "unit_scale":
             if not value.isdigit():

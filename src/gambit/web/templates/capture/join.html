@@ -1,0 +1,27 @@
+{% extends "capture/_page.html" %}
+{% block title %}{% if view %}{{ view.plan.name }} from {{ view.agency_name }}{% else %}Sign up{% endif %}{% endblock %}
+{% block body %}
+{% if not view %}
+<h1>Sign up</h1>
+<p class="cp-muted">{{ closed }}</p>
+{% elif paid_now %}
+<h1>Thank you</h1>
+<p class="cp-ok" role="status">Your payment is being confirmed. Check your email for your sign in link. It can take a few minutes.</p>
+{% else %}
+<h1>{{ view.plan.name }}</h1>
+<p><strong>${{ '{:,.2f}'.format(view.plan.monthly_cents / 100) }} a month</strong> <span class="cp-muted">from {{ view.agency_name }}</span></p>
+{% if view.plan.description %}<p>{{ view.plan.description }}</p>{% endif %}
+{% if problem %}<p class="cp-problem" role="alert">{{ problem }}</p>{% endif %}
+<form method="post" class="cp-form">
+  <input type="hidden" name="csrf" value="{{ token }}">
+  <label>Business name <input type="text" name="business_name" maxlength="120" value="{{ form.business_name or '' }}" required autocomplete="organization"></label>
+  <label>Your name <input type="text" name="owner_name" maxlength="120" value="{{ form.owner_name or '' }}" required autocomplete="name"></label>
+  <label>Email <input type="email" name="email" maxlength="254" value="{{ form.email or '' }}" required autocomplete="email"></label>
+  <label>Mobile phone <input type="tel" name="phone" maxlength="40" value="{{ form.phone or '' }}" required autocomplete="tel"></label>
+  <div class="cp-hide" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+  <label class="cp-check"><input type="checkbox" name="consent" value="1" required> {{ view.consent }}</label>
+  <button type="submit" class="cp-button">Continue to payment</button>
+</form>
+<p class="cp-muted">You pay on Stripe's secure page and can cancel any time. Your card details never reach us. Your account is made once the first payment goes through.</p>
+{% endif %}
+{% endblock %}

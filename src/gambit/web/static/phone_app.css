@@ -1,0 +1,19 @@
+/* Phone app (2026-11-23, project 8): builds on capture.css. */
+body.ap { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+.ap-bar { position: sticky; top: 0; z-index: 2; display: flex; gap: 10px; align-items: center; padding: 12px 16px;
+  background: var(--cp-primary); color: #fff; padding-top: calc(12px + env(safe-area-inset-top)); }
+.ap-bar a { color: #fff; text-decoration: none; }
+.ap-call { margin-left: auto; border: 1px solid rgba(255,255,255,.6); border-radius: 999px; padding: 4px 12px; }
+.ap-back { font-size: 20px; }
+.ap-tabs { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: #fff; border-top: 1px solid var(--cp-line);
+  padding-bottom: env(safe-area-inset-bottom); }
+.ap-tabs a { flex: 1; text-align: center; padding: 14px 0; color: var(--cp-muted); text-decoration: none; font-weight: 600; }
+.ap-tabs a[aria-current="page"] { color: var(--cp-primary); box-shadow: inset 0 3px 0 var(--cp-primary); }
+.ap-unread { border-color: var(--cp-primary); }
+.ap-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--cp-primary); vertical-align: middle; }
+.ap-thread { max-height: none; margin-bottom: 12px; }
+.ap-time { font-size: .75rem; opacity: .75; }
+.ap-event { align-self: center; color: var(--cp-muted); font-size: .85rem; text-align: center; }
+.ap-reply { margin-top: 8px; }
+.ap-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.ap-actions form { margin: 0; }

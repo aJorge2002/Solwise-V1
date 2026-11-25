@@ -1,0 +1,67 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Automations &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+{% if not running %}<div class="wk-notice" role="status">Automations send texts and emails only when messaging is on for this server.</div>{% endif %}
+<section class="card wk-card" aria-labelledby="au-sol">
+  <h2 id="au-sol">Tell Sol what should happen</h2>
+  {% if sol_ready %}
+  <p class="ag-muted">Say it in your own words. Sol builds it and leaves it off, so you can check it first.</p>
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="describe">
+    <label>What should happen <textarea name="words" rows="3" maxlength="{{ sol_max }}" required placeholder="When someone misses a call, text them. If they do not book in a day, email them."></textarea></label>
+    <div><button class="btn btn-small" type="submit">Build it</button></div>
+  </form>
+  {% else %}
+  <p class="ag-muted">Sol is not set up on this server.</p>
+  {% endif %}
+</section>
+
+<section class="card wk-card" aria-labelledby="au">
+  <h2 id="au">Automations</h2>
+  <ul class="ag-items">
+    {% for f in flows %}
+    <li><a href="{{ url_for('agency_automation', client_id=client.id, workflow_id=f.id) }}"><strong>{{ f.name }}</strong></a>
+      <span class="ag-muted">{{ triggers[f.trigger] }} &middot; {{ f.running }} running</span>
+      {% if not f.active %}<span class="pill pill-muted">Off</span>{% endif %}</li>
+    {% else %}<li class="ag-muted">None yet. Add a ready made one or build your own below.</li>{% endfor %}
+  </ul>
+  <p><a href="{{ url_for('agency_email_list', client_id=client.id) }}">Send one email to everyone with a tag</a></p>
+</section>
+
+<section class="card wk-card" aria-labelledby="au-add">
+  <h2 id="au-add">Ready made automations</h2>
+  {% for group, items in groups if items %}
+  <h3>{{ group }}</h3>
+  <ul class="ag-items">
+    {% for key, t in items %}
+    <li><form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="template"><input type="hidden" name="key" value="{{ key }}">
+      <span><strong>{{ t.name }}</strong> <span class="ag-muted">{{ triggers[t.trigger] }}</span></span>
+      <button class="btn btn-secondary btn-small" type="submit">Add</button></form></li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+</section>
+
+<section class="card wk-card" aria-labelledby="au-build">
+  <h2 id="au-build">Build your own</h2>
+  <p class="ag-muted">It starts off with one email. Set up its steps, then turn it on.</p>
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="build">
+    <label>Name <input type="text" name="name" maxlength="80" required></label>
+    <label>Starts when <select name="trigger">{% for key, label in triggers.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>Which form <select name="form_id"><option value="">Any form</option>{% for x in choices.forms %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</select></label>
+    <label>Which stage <select name="stage_id"><option value="">Quote sent</option>{% for x in choices.stages %}<option value="{{ x.id }}">{{ x.pipeline }}: {{ x.name }}</option>{% endfor %}</select></label>
+    <p class="ag-muted">Which form counts only when a form starts it. Which stage counts only when a deal moving starts it.</p>
+    <div><button class="btn btn-small" type="submit">Build it</button></div>
+  </form>
+</section>
+
+<section class="card wk-card" aria-labelledby="au-rev">
+  <h2 id="au-rev">Reviews</h2>
+  <p>Paste the link to the Google review page (in the Google Business Profile, "Ask for reviews").</p>
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="review">
+    <label>Review link <input type="url" name="link" maxlength="500" value="{{ review.review_link }}" placeholder="https://g.page/r/..."></label>
+    <label>Message <textarea name="message" rows="2" maxlength="600" placeholder="Thanks for choosing {business}, {first_name}! Would you leave us a quick review? {review_link}">{{ review.message }}</textarea></label>
+    <div><button class="btn btn-small" type="submit">Save</button></div>
+  </form>
+</section>
+{% endblock %}

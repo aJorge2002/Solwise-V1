@@ -13,7 +13,7 @@ from markupsafe import escape
 
 from gambit.finance import apple_example as apple
 from gambit.web import apple_story
-from test_deep_research_web import Env as AuthEnv
+from test_financial_upload_web import FinEnv as AuthEnv
 from test_web_app import Env, block_network
 
 PDF_2025 = "https://s2.q4cdn.com/470004039/files/doc_earnings/2025/q4/filing/10K-Q4-2025-as-filed.pdf"

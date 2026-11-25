@@ -24,15 +24,45 @@
             {% if chat.starters %}<p class="quiet">You could ask:</p>
             <ul class="plain-list fin-chat-suggest">{% for q in chat.starters %}<li>{{ q }}</li>{% endfor %}</ul>{% endif %}
           {% else %}
-            {% for s in a.sentences %}
-            <p class="fin-chat-sentence">{% if s.reason %}<span class="tag tag-ai">Possible reason, not proven</span> {% endif %}{{ s.text }}</p>
+            {% if a.analysis %}{% set an = a.analysis %}
+            {# Solwise's own two-period calculation (insights/analysis.py): exact, from verified figures, never the AI's words #}
+            <div class="fin-chat-analysis">
+              <p class="fin-chat-label">Calculated by Solwise, {{ an.from }} (baseline) to {{ an.to }}</p>
+              <p class="fin-chat-status fin-chat-status-{{ an.status }}">{{ an.status_text }}</p>
+              <p class="fin-chat-sentence"><span class="fin-chat-label">Outcome:</span> net profit {{ an.outcome.a }} in {{ an.from }}, {{ an.outcome.b }} in {{ an.to }}; change {{ an.outcome.change }}.</p>
+              <div class="fin-table" role="region" tabindex="0" aria-label="Profit bridge: scrolls sideways on a narrow screen"><table>
+                <caption>Profit bridge: what changed net profit</caption>
+                <thead><tr><th scope="col">Part</th><th scope="col">{{ an.from }}</th><th scope="col">{{ an.to }}</th><th scope="col">Change</th><th scope="col">Effect on net profit</th><th scope="col">Checked</th></tr></thead>
+                <tbody>{% for r in an.bridge %}<tr><th scope="row">{{ r.label }}</th><td class="num">{{ r.a }}</td><td class="num">{{ r.b }}</td><td class="num">{{ r.change }}</td><td class="num">{{ r.effect or 'not verified' }}</td><td>{{ r.check }}</td></tr>{% endfor %}
+                <tr><th scope="row">Total of the verified parts</th><td></td><td></td><td></td><td class="num">{{ an.total }}</td><td>{% if an.difference %}Change in net profit minus this total: {{ an.difference }}{% endif %}</td></tr></tbody>
+              </table></div>
+              {% if an.missing or an.contradictions %}<ul class="plain-list fin-chat-uncertain">{% for m in an.missing %}<li>Not verified: {{ m }}</li>{% endfor %}{% for c in an.contradictions %}<li>Contradiction: {{ c }}</li>{% endfor %}</ul>{% endif %}
+              {% if an.ranking %}
+              <div class="fin-table" role="region" tabindex="0" aria-label="Largest cost increases: scrolls sideways on a narrow screen"><table>
+                <caption>Largest individual cost increases (single lines, never subtotals)</caption>
+                <thead><tr><th scope="col">Line</th><th scope="col">{{ an.from }}</th><th scope="col">{{ an.to }}</th><th scope="col">Increase</th><th scope="col">% of {{ an.from }}</th><th scope="col">Where in your file</th></tr></thead>
+                <tbody>{% for r in an.ranking %}<tr><th scope="row">{{ loop.index }}. {{ r.label }}</th><td class="num">{{ r.a }}</td><td class="num">{{ r.b }}</td><td class="num">{{ r.change }}</td><td class="num">{{ r.percent or 'n/a' }}</td><td>{{ r.source }}</td></tr>{% endfor %}</tbody>
+              </table></div>
+              {% endif %}
+              {% if an.margins %}<p class="fin-chat-sentence"><span class="fin-chat-label">Margins (outcomes, not causes):</span> {% for m in an.margins %}{{ m.label }} {{ m.a }} to {{ m.b }} ({{ m.change }}){{ '; ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
+            </div>
+            {% endif %}
+            {% for group, title in [('outcome', 'What happened'), ('driver', 'What moved it'), ('reason', 'Possible reasons, not proven'), ('investigate', 'Worth investigating')] %}
+            {% set ns = namespace(items=[]) %}
+            {% for s in a.sentences %}{% set kind = s.kind or ('reason' if s.reason else 'fact') %}{% if kind == group or (group == 'outcome' and kind == 'fact') %}{% set ns.items = ns.items + [s] %}{% endif %}{% endfor %}
+            {% if ns.items %}
+            {% if a.analysis or group != 'outcome' %}<p class="fin-chat-label">{{ title }}</p>{% endif %}
+            {% for s in ns.items %}
+            <p class="fin-chat-sentence">{% if group == 'reason' %}<span class="tag tag-ai">Possible reason, not proven</span> {% endif %}{{ s.text }}</p>
+            {% endfor %}
+            {% endif %}
             {% endfor %}
             {% if a.figures %}
             <details class="fin-chat-figures">
               <summary>Figures used</summary>
               <div class="fin-table" role="region" tabindex="0" aria-label="Figures used: scrolls sideways on a narrow screen"><table>
-                <thead><tr><th scope="col">Figure</th><th scope="col">Period</th><th scope="col">Value</th><th scope="col">How calculated</th></tr></thead>
-                <tbody>{% for f in a.figures %}<tr><th scope="row">{{ gl.term(f.label) }}{% if f.subject %} &middot; {{ f.subject }}{% endif %}</th><td>{{ f.period }}</td><td class="num">{{ f.value }}</td><td>{% if f.how %}{{ f.how }} {% endif %}{% if f.formula %}<span class="quiet">Formula: {{ f.formula }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+                <thead><tr><th scope="col">Figure</th><th scope="col">Period</th><th scope="col">Value</th><th scope="col">How calculated</th><th scope="col">Source</th></tr></thead>
+                <tbody>{% for f in a.figures %}<tr><th scope="row">{{ gl.term(f.label) }}{% if f.subject %} &middot; {{ f.subject }}{% endif %}</th><td>{{ f.period }}</td><td class="num">{{ f.value }}</td><td>{% if f.how %}{{ f.how }} {% endif %}{% if f.formula %}<span class="quiet">Formula: {{ f.formula }}</span>{% endif %}</td><td>{{ f.source or '' }}</td></tr>{% endfor %}</tbody>
               </table></div>
             </details>
             {% endif %}
@@ -46,6 +76,7 @@
               {% if loop.last and ai_available %}
               <form method="post" action="{{ url_for('financial_chat', report_id=report_id) }}#chat" class="fin-chat-next" data-busy-form>
                 <input type="hidden" name="csrf" value="{{ csrf_token }}">
+                {% if chat.sales and chat.sales.usable %}<input type="hidden" name="sales_offered" value="1">{% if chat.use_sales %}<input type="hidden" name="use_sales" value="1">{% endif %}{% endif %}
                 <span class="fin-chat-label">You could ask next:</span>
                 <button class="btn btn-secondary btn-small" type="submit" name="suggested" value="{{ a.next_step.text }}">{{ a.next_step.text }}</button>
               </form>
@@ -67,18 +98,21 @@
       <p class="hint" id="chat-hint">Up to {{ chat.max_chars }} characters. Answers use only this report's calculated figures.</p>
       {% if chat.sales and chat.sales.usable %}
       <input type="hidden" name="sales_offered" value="1">
-      <label class="check"><input type="checkbox" name="use_sales" value="1" checked> Use my sales upload</label>
+      <label class="check"><input type="checkbox" name="use_sales" value="1"{% if chat.use_sales %} checked{% endif %}> Use my sales upload</label>
       {% endif %}
       {% if chat.consent_needed %}
       <label class="check"><input type="checkbox" name="ai_consent" value="1"> Send the calculated results and my question to Groq, an AI provider, for an answer.</label>
-      <p class="hint">Asked once per conversation. Never your file, a text cell, a customer name or your email. Each question uses one credit.</p>
+      <p class="hint">Asked once per conversation. Groq gets your question as you type it and the calculated figures it needs, including your expense category names; never your file or a customer name. Each question uses one credit.</p>
       {% endif %}
       <button class="btn" type="submit"><span class="btn-label">Ask</span><span class="spinner" aria-hidden="true"></span></button>
       {% if chat.starters %}
-      <p class="fin-chat-label" id="chat-starters-title">Or ask one of these</p>
+      {# once a conversation has started the suggestions fold away, so they never crowd the answers (2026-10-15) #}
+      {% if chat.exchanges %}<details class="check-more fin-chat-more"><summary id="chat-starters-title">More questions you could ask</summary>{% else %}
+      <p class="fin-chat-label" id="chat-starters-title">Or ask one of these</p>{% endif %}
       <ul class="fin-chat-starters" aria-labelledby="chat-starters-title">
         {% for q in chat.starters %}<li><button class="btn btn-secondary btn-small" type="submit" name="starter" value="{{ loop.index0 }}">{{ q }}</button></li>{% endfor %}
       </ul>
+      {% if chat.exchanges %}</details>{% endif %}
       {% endif %}
     </form>
     {% else %}

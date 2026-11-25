@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal, getcontext
 
+from gambit.insights.sales_basis import SalesBasis, basis_of
 from gambit.sales_import.contracts import SalesKind
 from gambit.sales_store.store import SavedUpload, StoredLine
 
@@ -20,7 +21,7 @@ ZERO = Decimal("0")
 class Figure:
     figure_id: str
     label: str
-    value: Decimal | int
+    value: Decimal | int | None      # None: not provided by the file (shown as "Not provided", never as zero)
     formula: str
     source_rows: tuple[int, ...]
     rows_total: int
@@ -43,10 +44,11 @@ class Overview:
     repeat_customers: Figure | None
     no_customer_share: Figure | None
     cannot_support: tuple[str, ...]
+    basis: SalesBasis = SalesBasis("standard", None)
 
 
 def _rows(lines: Sequence[StoredLine]) -> tuple[tuple[int, ...], int]:
-    rows = [l.source_row for l in lines]
+    rows = list(dict.fromkeys(l.source_row for l in lines))  # a refunded sale is two lines from one row: listed once
     return tuple(rows[:MAX_EVIDENCE_ROWS]), len(rows)
 
 
@@ -71,24 +73,64 @@ def _ranked(groups: dict[str, list[StoredLine]], limit: int | None, by_label: bo
     return tuple(out)
 
 
+def _shipping_in_amount(sales: Sequence[StoredLine]) -> bool:
+    """True when the file's own amounts include the shipping the buyer paid: gross - discount + shipping = amount on every sale
+    line that has a gross and some shipping (2026-10-19, owner's e-commerce export). Never row by row; a blank is no proof."""
+    checked = [l for l in sales if l.gross_amount is not None and l.shipping]
+    return bool(checked) and all(l.gross_amount - (l.discount or ZERO) + l.shipping == l.amount for l in checked)
+
+
 def build_overview(upload: SavedUpload, lines: Sequence[StoredLine]) -> Overview:
     sales = [l for l in lines if not l.refund]
     refunds = [l for l in lines if l.refund]
+    basis = basis_of(upload)
+    refunds_provided = bool(refunds) or bool(basis.refunds_provided)
+    kind = basis.kind
+    net_value = sum((l.amount for l in lines), ZERO)
+    totals: list[Figure] = []
+    if refunds_provided or kind == "standard":
+        totals.append(_figure("gross_sales", "Sales before refunds", sum((l.amount for l in sales), ZERO),
+                              "sum of amount on rows that are not refunds", sales))
+    if refunds_provided:
+        totals.append(_figure("refunds", "Refunds", sum((l.amount for l in refunds), ZERO), "sum of amount on refund rows", refunds))
+    else:
+        totals.append(Figure("refunds", "Refunds", None, "this file has no refund amounts, refund column or refund rows, so "
+                             "refunds are not provided (that is not the same as zero)", (), 0))
+    formula = {
+        "standard": "sales before refunds + refunds (tax and tips not included)" if refunds_provided
+                    else "sum of amount (tax and tips not included); this file has no refund data",
+        "unresolved": "sum of the recorded order total on the orders counted; the file does not say what it includes, and "
+                      "has no refund data",
+        "order_total": "sum of (recorded order total - tax - shipping) on the orders counted"
+                       + ("" if refunds_provided else "; this file has no refund data, so any refunds are not taken off"),
+        "merchandise": "sum of the amount column (tax and shipping are on top and not subtracted again)"
+                       + ("" if refunds_provided else "; this file has no refund data, so any refunds are not taken off"),
+    }[kind]
+    totals.append(_figure("net_sales", basis.sales_label + ("" if kind == "standard" or refunds_provided or kind == "unresolved"
+                                                           else " (before any refunds not reported)"), net_value, formula, lines))
+    if kind == "order_total":
+        recorded = [l for l in lines if l.order_total is not None]
+        totals.append(_figure("recorded_order_total", "Recorded order total (tax and shipping included)",
+                              sum((l.order_total for l in recorded), ZERO), "sum of the recorded order total", recorded))
     discounted = [l for l in lines if l.discount is not None]
-    taxed = [l for l in lines if l.tax is not None]
-    tipped = [l for l in lines if l.tip is not None]
-    totals = [
-        _figure("gross_sales", "Sales before refunds", sum((l.amount for l in sales), ZERO),
-                "sum of amount on rows that are not refunds", sales),
-        _figure("refunds", "Refunds", sum((l.amount for l in refunds), ZERO), "sum of amount on refund rows", refunds),
-        _figure("net_sales", "Net sales", sum((l.amount for l in lines), ZERO),
-                "sales before refunds + refunds (tax and tips not included)", lines),
-    ]
     if discounted:
-        totals.append(_figure("discounts", "Discounts (already taken off net sales)",
+        totals.append(_figure("discounts", "Discounts (already taken off net sales)" if kind == "standard" else "Discounts",
                               sum((l.discount for l in discounted), ZERO), "sum of discount", discounted))
+    taxed = [l for l in lines if l.tax is not None]
+    tax_label, shipping_label = {
+        "standard": ("Sales tax (kept separate)", "Shipping charged (kept separate)"),
+        "merchandise": ("Sales tax (kept separate)", "Shipping charged (kept separate)"),
+        "order_total": ("Tax (inside the order total)", "Shipping (inside the order total)"),
+        "unresolved": ("Tax (as listed)", "Shipping (as listed)"),
+    }[kind]
     if taxed:
-        totals.append(_figure("tax", "Sales tax (kept separate)", sum((l.tax for l in taxed), ZERO), "sum of tax", taxed))
+        totals.append(_figure("tax", tax_label, sum((l.tax for l in taxed), ZERO), "sum of tax", taxed))
+    shipped = [l for l in lines if l.shipping is not None]
+    if shipped:
+        if kind == "standard" and _shipping_in_amount(sales):
+            shipping_label = "Shipping charged (included in net sales)"
+        totals.append(_figure("shipping", shipping_label, sum((l.shipping for l in shipped), ZERO), "sum of shipping", shipped))
+    tipped = [l for l in lines if l.tip is not None]
     if tipped:
         totals.append(_figure("tips", "Tips (kept separate)", sum((l.tip for l in tipped), ZERO), "sum of tips", tipped))
 
@@ -111,7 +153,8 @@ def build_overview(upload: SavedUpload, lines: Sequence[StoredLine]) -> Overview
     if upload.kind is SalesKind.DETAIL and customers:
         repeaters = [group for group in customers.values() if len({l.sale_date for l in group if l.sale_date}) > 1]
         repeat = _figure("repeat_customers", "Customers who bought on more than one day", len(repeaters),
-                         "count of customers with purchases on 2 or more different dates",
+                         "count of customers with purchases on 2 or more different dates; customers are matched on the name or "
+                         "code in the file, and names are not guaranteed to be unique customers",
                          [l for group in repeaters for l in group])
     elif upload.kind is SalesKind.SUMMARY:
         cannot.append("This is a summary report (one row per period), so it cannot show retention or monthly demand. "
@@ -125,7 +168,7 @@ def build_overview(upload: SavedUpload, lines: Sequence[StoredLine]) -> Overview
     if lines and net:
         # Decimal division through the context (the insights package allows no "/" operator: no float can slip in).
         percent = getcontext().divide(sum((l.amount for l in no_customer), ZERO) * 100, net)
-        share = _figure("no_customer_share", "Share of net sales with no customer", percent.quantize(Decimal("0.1")),
-                        "net sales on rows with no customer / net sales x 100", no_customer)
+        share = _figure("no_customer_share", f"Share of {basis.sales_noun} with no customer", percent.quantize(Decimal("0.1")),
+                        f"{basis.sales_noun} on rows with no customer / {basis.sales_noun} x 100", no_customer)
     return Overview(tuple(totals), _ranked(months, None, by_label=True), _ranked(items, TOP), _ranked(customers, TOP),
-                    repeat, share, tuple(cannot))
+                    repeat, share, tuple(cannot), basis)

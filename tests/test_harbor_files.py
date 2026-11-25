@@ -30,14 +30,14 @@ def test_the_clean_profit_and_loss_reads_without_a_category_question_once_the_un
     assert "Net revenue" in text(client.get(done.headers["Location"])) or "revenue" in text(client.get(done.headers["Location"])).lower()
 
 
-def test_the_messy_balance_sheet_asks_one_question_and_then_saves(tmp_path):
+def test_the_messy_balance_sheet_asks_nothing_and_saves(tmp_path):
+    # 2026-10-15: the units question is gone (whole units by default, recorded as an assumption), so nothing is asked
     env = FinEnv(tmp_path)
     client = env.signed_in("alice@test.co")
     check = upload(env, client, "Solwise_02_Messy_Balance_Sheet.csv")
     page = text(client.get(check))
-    assert "1 quick question" in page or "quick question" in page and "13 quick questions" not in page
+    assert "quick question" not in page
     assert "Which part of the balance sheet does" not in page
-    client.post(check + "/answers", data={"csrf": env.csrf(client), "ans:units": "1"})
     done = client.post(check + "/analyse", data={"csrf": env.csrf(client), "ai_consent": ""})
     assert done.status_code == 302
 

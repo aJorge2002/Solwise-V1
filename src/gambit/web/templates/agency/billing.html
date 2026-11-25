@@ -1,0 +1,53 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Billing &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% macro line_rows(lines) %}
+<div class="ag-table-wrap"><table class="ag-table">
+  <thead><tr><th>What</th><th>How many</th><th>Price each ($)</th></tr></thead>
+  <tbody>{% for i in range(1, 9) %}{% set l = lines[i - 1] if lines|length >= i else {} %}
+  <tr><td><label><span class="sr-only">Line {{ i }}</span><input type="text" name="desc_{{ i }}" maxlength="200" value="{{ l.description or '' }}"></label></td>
+    <td><input type="number" name="qty_{{ i }}" min="1" max="100000" value="{{ l.quantity or 1 }}" aria-label="How many, line {{ i }}"></td>
+    <td><input type="text" name="unit_{{ i }}" inputmode="decimal" maxlength="14" value="{{ '%.2f'|format(l.unit_cents / 100) if l.unit_cents is defined else '' }}" aria-label="Price, line {{ i }}"></td></tr>
+  {% endfor %}</tbody></table></div>
+{% endmacro %}
+{% block body %}
+{% set status_words = {'draft': 'Draft', 'sent': 'Sent', 'paid': 'Paid', 'void': 'Void'} %}
+<section class="card wk-card" aria-labelledby="bl-inv">
+  <h2 id="bl-inv">Invoices</h2>
+  <div class="ag-table-wrap"><table class="ag-table">
+    <thead><tr><th>Number</th><th>What</th><th>Total</th><th>Status</th></tr></thead>
+    <tbody>{% for i in found.invoices %}
+    <tr><td><a href="{{ url_for('agency_invoice', client_id=client.id, invoice_id=i.id) }}">{{ i.number }}</a></td><td>{{ i.title }}</td>
+      <td>{{ i.total_cents|money_cents }}</td><td>{{ status_words[i.status] }}</td></tr>
+    {% else %}<tr><td colspan="4" class="ag-muted">No invoices yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <details><summary>New invoice</summary>
+    <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="invoice">
+      <div class="ag-row"><label>For <input type="text" name="title" maxlength="120" placeholder="Website and booking setup"></label>
+        <label>Send to <input type="email" name="to_email" maxlength="254"></label>
+        <label>Due <input type="date" name="due_date"></label></div>
+      {{ line_rows([]) }}
+      <div><button class="btn btn-small" type="submit">Make invoice</button></div>
+    </form>
+  </details>
+</section>
+
+<section class="card wk-card" aria-labelledby="bl-ret">
+  <h2 id="bl-ret">Retainers</h2>
+  <ul class="ag-items">{% for r in found.retainers %}
+    <li><strong>{{ r.name }}</strong> {{ r.monthly_cents|money_cents }} a month
+      <span class="pill {{ 'pill-ready' if r.status == 'active' else 'pill-muted' }}">{{ {'pending': 'Waiting for the first payment', 'active': 'Active', 'cancelled': 'Cancelled'}[r.status] }}</span>
+      {% if r.status == 'pending' %}<br><span class="ag-muted">Send the client this link: <code>{{ r.link }}</code></span>{% endif %}</li>
+  {% else %}<li class="ag-muted">No retainers yet.</li>{% endfor %}</ul>
+  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="retainer">
+    <label>Name <input type="text" name="name" maxlength="120" placeholder="Monthly care" required></label>
+    <label>Each month ($) <input type="text" name="monthly" inputmode="decimal" maxlength="14" required></label>
+    <button class="btn btn-secondary btn-small" type="submit">Add retainer</button></form>
+</section>
+
+<section class="card wk-card" aria-labelledby="bl-pay">
+  <h2 id="bl-pay">Payments</h2>
+  <ul class="ag-items">{% for p in found.payments %}<li>{{ p.at|when(client.timezone) }} {{ p.amount_cents|money_cents }} <span class="ag-muted">{{ p.how }}</span></li>
+  {% else %}<li class="ag-muted">None yet.</li>{% endfor %}</ul>
+</section>
+{% endblock %}

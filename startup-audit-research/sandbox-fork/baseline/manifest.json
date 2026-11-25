@@ -1,0 +1,17 @@
+{
+  "files": [
+    {
+      "source": "Solwise-V1-main/src/gambit/insights/pricing.py",
+      "name": "pricing.py",
+      "sha256": "ec1f5c6cee2989fb4a61aab425ff681f53a0f355deb312b7e309be152518f6c8"
+    },
+    {
+      "source": "Solwise-V1-main/src/gambit/review/ai_review.py",
+      "name": "ai_review.py",
+      "sha256": "6d4a88ab4d94bfcb65e39ae3878a3dfc37b5890b2255ab33399d030d85364453"
+    }
+  ],
+  "author": "Codex",
+  "model": "GPT-6",
+  "date": "2026-10-13"
+}

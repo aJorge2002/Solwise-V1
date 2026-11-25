@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from gambit.crm_import.headers import find_header, match_headings, norm, read_rows
+from gambit.crm_import.headers import find_header, norm, read_rows
 from gambit.crm_import.values import Amount, clean_name, read_amount
 
 SYNONYMS = {

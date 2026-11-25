@@ -66,11 +66,11 @@ def explained_on(page: str) -> dict[str, str]:
             for t, x in re.findall(r"<dt>([^<]+)</dt><dd>([^<]+)</dd>", page.split('class="fin-glossary"', 1)[-1])}
 
 
-def assert_every_mentioned_term_is_explained(page: str) -> set[str]:
+def assert_every_mentioned_term_is_explained(page: str, *, may_have_none: bool = False) -> set[str]:
     words = visible_text(page)
     explained = explained_on(page)
     mentioned = {term for term in GLOSSARY if re.search(rf"(?<!\w){re.escape(term)}(?!\w)", words, re.IGNORECASE)}
-    assert mentioned, "no glossary term on the page"
+    assert mentioned or may_have_none, "no glossary term on the page"
     for term in mentioned:
         assert explained.get(term) == GLOSSARY[term], term
     return mentioned
@@ -127,12 +127,16 @@ def test_the_six_area_page_explains_its_terms_and_every_entry_is_used(env):
     alice = env.signed_in("alice@test.co")
     report_id = env.report_id(env.upload(alice, DECLINING))
     add_sales(env, alice)
-    areas = text(alice.get("/areas"))
-    mentioned = assert_every_mentioned_term_is_explained(areas)
-    assert {"Net sales", "Repeat customers", "Marketing spend", "Gross margin"} <= inline_terms(areas)
+    tabs = [text(alice.get(f"/dashboard?tab={key}")) for key in
+            ("overview", "revenue", "marketing", "customers", "efficiency", "busy", "pricing")]  # every dashboard tab
+    # A tab may mention no glossary word (2026-10-16: each tab's guide holds only its own words); the dashboard as a whole must.
+    mentioned = set().union(*(assert_every_mentioned_term_is_explained(page, may_have_none=True) for page in tabs))
+    assert mentioned
+    shown = set().union(*(inline_terms(page) for page in tabs))
+    assert {"Net sales", "Repeat customers", "Marketing spend", "Gross margin"} <= shown
     assert env.model.calls == []
     partial = env.report_id(env.upload(alice, NO_COGS))
-    used = set(mentioned) | inline_terms(areas)
+    used = mentioned | shown
     for rid in (report_id, partial):
         page = text(alice.get(f"/financials/reports/{rid}"))
         used |= inline_terms(page) | set(explained_on(page))

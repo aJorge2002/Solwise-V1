@@ -1,4 +1,6 @@
-{# Three steps so people always know where they are. Set `step` (1 upload, 2 check, 3 saved) before including. #}
+{# Three steps so people always know where they are. Set `step` (1 upload, 2 check, 3 saved) before including.
+   Upload is a link once done (tester feedback 2026-10-15): going back keeps a held file and its answers until it expires. #}
 <ol class="stepper" aria-label="Progress">
-  {% for name in ("Upload", "Check", "Saved") %}<li class="{{ 'is-done' if loop.index < step else 'is-now' if loop.index == step else '' }}"{% if loop.index == step %} aria-current="step"{% endif %}>{{ name }}</li>{% endfor %}
+  {% for name in ("Upload", "Check", "Saved") %}<li class="{{ 'is-done' if loop.index < step else 'is-now' if loop.index == step else '' }}"{% if loop.index == step %} aria-current="step"{% endif %}>{% if name == "Upload" and step > 1 %}<a href="{{ url_for('workspace') }}#upload">{{ name }}</a>{% else %}{{ name }}{% endif %}</li>{% endfor %}
 </ol>
+{% if step == 2 %}<p class="check-back-row"><a class="plain-link check-back" href="{{ url_for('workspace') }}#upload">&larr; Back to upload</a><span class="quiet">Your file and answers are kept while it is held (listed under Your files on Home).</span></p>{% endif %}

@@ -1,0 +1,100 @@
+"""Deterministic copy rules: the zero dash rule, banned phrases, and helpers.
+
+Ported unchanged from the Outreach Agent engine (commit 97e0b77), except the generic stop words."""
+from __future__ import annotations
+
+import re
+
+# Every character we treat as a visible dash in email copy.
+DASH_CHARS = {
+    "-": "hyphen-minus",
+    "­": "soft hyphen",
+    "‐": "hyphen",
+    "‑": "non-breaking hyphen",
+    "‒": "figure dash",
+    "–": "en dash",
+    "—": "em dash",
+    "―": "horizontal bar",
+    "⁃": "hyphen bullet",
+    "−": "minus sign",
+    "⸺": "two-em dash",
+    "⸻": "three-em dash",
+    "﹘": "small em dash",
+    "﹣": "small hyphen-minus",
+    "－": "fullwidth hyphen-minus",
+}
+DASH_RE = re.compile("[" + "".join(re.escape(c) for c in DASH_CHARS) + "]")
+
+URL_RE = re.compile(r"https?://\S+|fixture://\S+")
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+
+
+def find_dashes(text: str) -> list[tuple[int, str]]:
+    return [(m.start(), DASH_CHARS[m.group()]) for m in DASH_RE.finditer(text)]
+
+
+def has_dash(text: str) -> bool:
+    return bool(DASH_RE.search(text or ""))
+
+
+def rewrite_prose_dashes(text: str, protected: list[str]) -> str:
+    """Rewrite dashes in ordinary prose without touching protected spans
+    (names, addresses, URLs, email addresses). Protected spans that contain a
+    dash are left alone; validation will then hold the draft."""
+    spans = list(protected) + URL_RE.findall(text) + EMAIL_RE.findall(text)
+    placeholders = {}
+    for i, span in enumerate(sorted(set(s for s in spans if s), key=len, reverse=True)):
+        token = f"\u0000{i}\u0000"
+        placeholders[token] = span
+        text = text.replace(span, token)
+    text = text.replace("­", "")
+    # Number ranges first (before the comma rules): "55–100" -> "55 to 100".
+    text = re.sub(r"(\d)\s*[‒–]\s*(\d)", r"\1 to \2", text)
+    # Spaced dashes used as punctuation become commas.
+    text = re.sub(r"\s+[‒–—―−\-]{1,2}\s+", ", ", text)
+    # Unspaced em/en dashes between words also become commas.
+    text = re.sub(r"(?<=\w)[–—―](?=\w)", ", ", text)
+    # Hyphenated compounds: "follow-up" -> "follow up", "e-mail" -> "email".
+    text = re.sub(r"\be-mail\b", "email", text, flags=re.I)
+    text = re.sub(r"(?<=[A-Za-z0-9])[\-‐‑](?=[A-Za-z0-9])", " ", text)
+    text = DASH_RE.sub(" ", text)  # anything left (protected spans are placeholders)
+    text = re.sub(r" {2,}", " ", text)
+    text = re.sub(r" ,", ",", text)
+    for token, span in placeholders.items():
+        text = text.replace(token, span)
+    return text
+
+
+BANNED_PHRASES = [
+    "just reaching out", "just wanted to", "hope this finds you", "hope you're well",
+    "hope you are well", "i came across", "touching base", "circle back", "quick question",
+    "amazing", "incredible", "world class", "world-class", "best in class", "game changer",
+    "revolutionary", "act now", "limited time", "don't miss", "before it's too late",
+    "urgent", "guarantee", "guaranteed", "save you", "cut your costs", "lower your bills",
+    "%", "dear sir", "dear madam", "to whom it may concern", "as per", "synergy",
+    "i noticed your website", "love what you", "big fan",
+]
+
+# Phrases that imply the buyer has a problem or is shopping. Not allowed for
+# fit only prospects.
+NEED_IMPLYING = [
+    "your system", "your units are", "failing", "breakdown", "break down", "repairs you need",
+    "problem with", "issues with", "replace your", "looking for a new vendor",
+    "shopping for", "your current vendor", "unhappy", "costing you", "inefficient",
+    "out of date", "outdated", "aging equipment", "old equipment",
+]
+
+GENERIC_STOP = set(
+    """a an the and or but of for to in on at by with from your you we our us i it this that
+    is are was be can could would will would like me my their they them as so if about into
+    over after before up out just one page send team help happy work works service
+    services local next review hi hello""".split()
+)
+
+
+def word_count(text: str) -> int:
+    return len(re.findall(r"[A-Za-z0-9']+", text))
+
+
+def content_tokens(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9']+", (text or "").lower()) if w not in GENERIC_STOP and len(w) > 2}

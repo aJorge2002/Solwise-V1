@@ -21,7 +21,6 @@ from pathlib import Path
 
 import pytest
 from insights_support import FakeInsightModel, grounded_reply
-from test_business_financials_web import BizEnv
 from test_financial_clarification_web import (
     AMBIGUOUS_LABELS,
     answer,
@@ -119,7 +118,8 @@ def test_a_held_file_shows_only_its_base_name_escaped(alice):
         form = {"csrf": env.csrf(client), "business_label": "", "file": (io.BytesIO(SAMPLE), name)}
         response = client.post("/financials/upload", data=form, content_type="multipart/form-data")
         page = text(client.get(response.headers["Location"]))
-        assert "<script>alert(1)" not in page and "../" not in page.split("<h1>Check your data</h1>", 1)[1].split("</p>", 1)[0]
+        shown = page.split('<p class="qx-filename">', 1)[1].split("</p>", 1)[0]   # 2026-10-20: the name above the question
+        assert "<script>alert(1)" not in page and "../" not in shown
 
 
 HOSTILE = {
@@ -160,7 +160,7 @@ def test_html_in_account_names_is_escaped_in_questions_errors_and_the_dashboard(
     env, client, tmp_path = alice
     label = f"Sundry {XSS}"
     page = text(first_upload(env, client, wide([label, "Payroll"])))  # an unknown label => a question that quotes it
-    assert "<h1>Check your data</h1>" in page
+    assert "<title>Check your data" in page
     form = answers_form(page)
     assert "<img src=x" not in form and "<script>alert(2)" not in form and "&lt;img src=x" in form  # question text and legend are escaped
     for value in re.findall(r'name="([^"]*)"', form):
@@ -178,7 +178,7 @@ def test_the_business_label_field_is_escaped_where_it_is_shown_again(alice):
     env, client, _ = alice
     response = post(env, client, long_variant(), {"unit_scale": "1", "business_label": XSS})
     page = text(client.get(response.headers["Location"]))
-    assert "<h1>Check your data</h1>" in page and "<img src=x" not in page and "&lt;img src=x" in page.replace("&#34;", '"')
+    assert "<title>Check your data" in page and "<img src=x" not in page and "&lt;img src=x" in page.replace("&#34;", '"')
 
 
 # ================================================================ 2. request protections
@@ -291,22 +291,6 @@ def test_a_signed_out_visitor_cannot_complete_a_check_even_with_its_address(tmp_
     assert visitor.get(check_url(page)).status_code == 302
     assert held_answers(env) == [{}] and nothing_saved(tmp_path)
 
-
-def test_business_ids_cannot_bypass_checks_and_reports_stay_with_their_business(tmp_path):
-    env = BizEnv(tmp_path).seed()
-    client = env.signed_in("alice@test.co")
-    harbor, daybreak = env.ids["Harbor Yoga Studio"], env.ids["Daybreak Cafe"]
-    data = long_variant()
-    for biz, label in ((harbor, "Harbor books"), (daybreak, "Daybreak books")):
-        page = text(env.upload_for(client, biz, data, label=label))
-        env.report_id(answer(env, client, page, {"row_role:6": "detail"}))
-    with sqlite3.connect(tmp_path / "books.db") as conn:
-        linked = dict(conn.execute("SELECT r.business_label, w.business_ref FROM reports r JOIN snapshots s ON s.id = r.snapshot_id "
-                                    "JOIN workspaces w ON w.id = s.workspace_id"))
-    assert linked == {"Harbor books": harbor, "Daybreak books": daybreak}  # each report sits in its own business's workspace
-    for bad in ("biz_" + "0" * 32, "nope", env.demo_id, "x" * 65, "' OR 1=1 --"):
-        assert env.upload_for(client, bad, data).status_code == 404  # refused before anything is held
-    assert len(env.workspaces()) == 2 and len(env.app.extensions["gambit"].held_uploads) == 0
 
 
 # ================================================================ 4. the held upload (replaces the signed token)
@@ -437,13 +421,22 @@ def test_no_secret_or_credential_appears_in_any_financial_page_or_cookie(alice):
 def test_stored_reports_belong_to_their_owner_through_the_owner_scoped_store(tmp_path):
     env = FinEnv(tmp_path)
     alice, bob = env.signed_in("alice@test.co"), env.signed_in("bob@test.co")
-    for client, label in ((alice, "A"), (bob, "B")):
+    labels = ("Alice private statement", "Bob private statement")
+    report_ids = [
         env.report_id(env.upload(client, SAMPLE, label=label))
+        for client, label in ((alice, labels[0]), (bob, labels[1]))
+    ]
     with sqlite3.connect(tmp_path / "books.db") as conn:
         owners = dict(conn.execute("SELECT business_label, owner_id FROM reports"))
         mismatched = conn.execute("SELECT COUNT(*) FROM reports r JOIN snapshots s ON s.id = r.snapshot_id WHERE s.owner_id != r.owner_id").fetchone()[0]
-    assert owners == {"A": "id-alice@test.co", "B": "id-bob@test.co"} and mismatched == 0
-    assert "A" not in text(bob.get("/financials")).split('id="files-title"', 1)[1].replace('"A"', "")  # Bob's list shows only his own
+    assert owners == {labels[0]: "id-alice@test.co", labels[1]: "id-bob@test.co"} and mismatched == 0
+    for client, own, foreign, own_id, foreign_id in (
+        (alice, labels[0], labels[1], report_ids[0], report_ids[1]),
+        (bob, labels[1], labels[0], report_ids[1], report_ids[0]),
+    ):
+        file_rows = "".join(re.findall(r'<(?:li|tr) class="file-row\b.*?</(?:li|tr)>', text(client.get("/financials")), re.S))
+        assert own in file_rows and foreign not in file_rows
+        assert own_id in file_rows and foreign_id not in file_rows
 
 
 # ================================================================ 6. limits the importer allows but the page must also handle

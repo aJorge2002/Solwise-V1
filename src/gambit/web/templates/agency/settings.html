@@ -1,0 +1,26 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Tags and fields &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+<section class="card wk-card">
+  <h2>Tags</h2>
+  <ul class="ag-items">{% for t in tags %}
+    <li><span class="t">{{ t.name }}</span> <span class="tool">{{ t.uses }} contacts</span>
+      <form method="post" class="ag-inline"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="tag_delete"><input type="hidden" name="tag_id" value="{{ t.id }}"><button class="btn btn-danger-link btn-small" type="submit" aria-label="Delete tag {{ t.name }}">Delete</button></form></li>
+  {% else %}<li class="ag-muted">No tags yet.</li>{% endfor %}</ul>
+  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="tag_create">
+    <label>New tag <input type="text" name="name" maxlength="60" required></label><button class="btn btn-secondary btn-small" type="submit">Add</button></form>
+</section>
+<section class="card wk-card">
+  <h2>Custom fields</h2>
+  <ul class="ag-items">{% for f in fields %}
+    <li><span class="t">{{ f.label }}</span> <span class="tool">{{ f.type|replace('_', '/') }}{% if f.choices %}: {{ f.choices|join(', ') }}{% endif %}</span>
+      <form method="post" class="ag-inline"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="field_delete"><input type="hidden" name="field_id" value="{{ f.id }}"><button class="btn btn-danger-link btn-small" type="submit" aria-label="Delete field {{ f.label }}">Delete</button></form></li>
+  {% else %}<li class="ag-muted">No custom fields yet.</li>{% endfor %}</ul>
+  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="field_create">
+    <label>Name <input type="text" name="label" maxlength="60" required></label>
+    <label>Kind <select name="type"><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option><option value="choice">Pick from a list</option><option value="yes_no">Yes or no</option></select></label>
+    <label>List choices <input type="text" name="choices" maxlength="300" placeholder="Small, Medium, Large"></label>
+    <button class="btn btn-secondary btn-small" type="submit">Add</button></form>
+</section>
+{% endblock %}

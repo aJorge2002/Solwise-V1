@@ -120,7 +120,8 @@ def sales_facts(result: Any, grid_rows: Sequence[Sequence[str]], seed: str) -> F
     else:
         chosen = lines
     for line in chosen:
-        figures.append({"id": f"S{line.source_row}", "label": "sale line", "category": "sale",
+        figures.append({"id": f"S{line.source_row}{'_refund' if line.refund and result.layout == 'shopify_orders' else ''}",
+                        "label": "refund line" if line.refund else "sale line", "category": "sale",
                         "period": str(line.sale_date or line.period_start or ""), "value": str(line.amount),
                         "rows": [line.source_row]})
         rows[str(line.source_row)] = _cells(grid_rows, line.source_row, hide, mapped)

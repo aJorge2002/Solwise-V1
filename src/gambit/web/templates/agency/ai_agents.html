@@ -1,0 +1,68 @@
+{% extends "agency/_layout.html" %}
+{% block title %}AI agents &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}{{ client.name }}{% endblock %}
+{% block body %}
+{% if not server_on %}
+<p class="ag-muted">AI agents are switched off on this server. Agents you make are saved and start working once they are on.</p>
+{% endif %}
+
+{% if drafts %}
+<section class="card wk-card" aria-labelledby="dw">
+  <h2 id="dw">Waiting for your OK</h2>
+  {% for d in drafts %}
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="job" value="{{ d.id }}">
+    <p><strong>{{ (d.first_name ~ ' ' ~ d.last_name).strip() or 'A customer' }}</strong> &middot; {{ d.workflow_name }} &middot; {{ 'Text' if d.channel == 'sms' else 'Email' }}</p>
+    {% if d.channel == 'email' %}<label>Subject <input type="text" name="subject" maxlength="200" value="{{ d.subject }}" required></label>{% endif %}
+    <label><span class="sr-only">Message</span><textarea name="body" rows="4" maxlength="{{ 1600 if d.channel == 'sms' else 2000 }}" required>{{ d.body }}</textarea></label>
+    <div><button class="btn btn-small" type="submit" name="op" value="send">Send</button>
+      <button class="btn btn-small btn-secondary" type="submit" name="op" value="skip" formnovalidate>Skip</button></div>
+  </form>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if is_admin %}
+{% if card %}
+<section class="card wk-card" aria-labelledby="mk">
+  <h2 id="mk">{{ card.title }}</h2>
+  <p>{{ card.description }}</p>
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="make"><input type="hidden" name="card" value="{{ card.key }}">
+    <label>Name <input type="text" name="name" maxlength="80" value="{{ card.title }}"></label>
+    <label>What it should say and how it should sound <textarea name="prompt" rows="4" maxlength="{{ max_prompt }}">{{ card.prompt }}</textarea></label>
+    <fieldset><legend>Send by</legend>
+      <label class="ag-inline"><input type="radio" name="channel" value="text"{% if card.channel == 'text' %} checked{% endif %}> Text</label>
+      <label class="ag-inline"><input type="radio" name="channel" value="email"{% if card.channel == 'email' %} checked{% endif %}> Email</label>
+    </fieldset>
+    <fieldset><legend>Before it sends</legend>
+      <label class="ag-inline"><input type="radio" name="approve" value="1" checked> I approve each message</label>
+      <label class="ag-inline"><input type="radio" name="approve" value="0"> It sends by itself</label>
+    </fieldset>
+    <div><button class="btn btn-small" type="submit">Create</button> <a href="{{ url_for('agency_ai_agents', client_id=client.id) }}">Back</a></div>
+  </form>
+</section>
+{% else %}
+<section class="card wk-card" aria-labelledby="pk">
+  <h2 id="pk">Make an agent</h2>
+  <p>Pick a job. Say in a sentence or two how you want it done. The agent writes each message for this customer and follows every texting and email rule.</p>
+  <ul class="ag-cards">
+    {% for key, c in cards.items() %}
+    <li class="card"><strong>{{ c.title }}</strong><p class="ag-muted">{{ c.description }}</p>
+      <a class="btn btn-small btn-secondary" href="{{ url_for('agency_ai_agents', client_id=client.id, card=key) }}">Use this</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endif %}
+
+<section class="card wk-card" aria-labelledby="ls">
+  <h2 id="ls">This client's agents</h2>
+  {% if made %}
+  <table class="ag-table"><thead><tr><th>Agent</th><th>Starts when</th><th>On</th><th>Waiting</th><th>Sent this month</th><th>Replies this month</th></tr></thead><tbody>
+    {% for a in made %}
+    <tr><td><a href="{{ url_for('agency_automation', client_id=client.id, workflow_id=a.id) }}">{{ a.name }}</a><br><span class="ag-muted">{{ a.prompt }}</span></td>
+      <td>{{ a.trigger_label }}</td><td>{{ 'On' if a.active else 'Off' }}</td><td>{{ a.drafts_waiting }}</td><td>{{ a.sent_this_month }}</td><td>{{ a.replies_this_month }}</td></tr>
+    {% endfor %}
+  </tbody></table>
+  {% else %}<p class="ag-muted">No agents yet.</p>{% endif %}
+</section>
+{% endblock %}

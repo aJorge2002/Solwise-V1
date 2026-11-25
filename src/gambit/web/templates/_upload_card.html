@@ -1,14 +1,29 @@
-{# M5.2: the upload form, shared by the dashboard and /financials. The file is held for its owner while they check it. #}
-<form class="card signals fin-form" method="post" action="{{ url_for('financials_upload') }}" enctype="multipart/form-data" data-busy-form aria-labelledby="upload-title">
-  <h2 id="upload-title" class="block-title">Upload a file</h2>
+{# M5.2: the upload form, shared by Home and /financials. 2026-10-16: a drop zone; dropping or choosing files sends them
+   straight away when Solwise saves on its own (gambit.js, data-dropzone), and the button stays for keyboards and no-JS. #}
+<form class="card signals fin-form upload-card{% if compact %} is-compact{% endif %}" method="post" action="{{ url_for('financials_upload') }}" enctype="multipart/form-data" data-busy-form data-dropzone{% if auto_save_on %} data-auto-submit{% endif %} aria-labelledby="upload-title">
+  <h2 id="upload-title" class="block-title">{{ upload_title or "Upload a file" }}</h2>
   <input type="hidden" name="csrf" value="{{ csrf_token }}">
   <input type="hidden" name="return_to" value="{{ return_to }}">
   {% if business %}<input type="hidden" name="business_id" value="{{ business.business_id }}">{% endif %}
-  <label for="fin-file">File (CSV or Excel)</label>
-  <input id="fin-file" type="file" name="file" multiple accept=".csv,.tsv,.xlsx,.pdf,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
-  <p class="hint">You can choose up to 5 files at once; each is checked on its own. A profit and loss from QuickBooks, Xero or a spreadsheet (up to {{ max_mb }} MB), or a sales export from Square, Toast, QuickBooks or any system (up to 20 MB). A balance sheet works too, and text PDFs of a profit and loss or balance sheet. <a href="{{ url_for('financials_template') }}">Download a profit-and-loss template</a> &middot; <a href="{{ url_for('accepted_files') }}">What can I upload?</a></p>
-  <label for="fin-label">Business name (optional)</label>
-  <input id="fin-label" type="text" name="business_label" maxlength="80" autocomplete="off" value="{% if business %}{{ business.name }}{% else %}{{ prefill or '' }}{% endif %}">
-  <button class="btn" type="submit"><span class="btn-label">Upload and check</span><span class="spinner" aria-hidden="true"></span></button>
-  <p class="hint">Your file is held for up to 15 minutes while you check it, then deleted. Only the results are saved.</p>
+  <label class="dropzone" for="fin-file">
+    <span class="dropzone-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg></span>
+    <span class="dropzone-title">Drop your files here</span>
+    <span class="dropzone-sub">or <span class="dropzone-link">choose files</span> &middot; CSV, Excel or a text PDF</span>
+    <span class="dropzone-chosen" data-dropzone-chosen aria-live="polite"></span>
+    <span class="sr-only">File (CSV or Excel)</span>
+    <input id="fin-file" class="dropzone-input" type="file" name="file" multiple accept=".csv,.tsv,.xlsx,.pdf,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+  </label>
+  <ul class="kind-chips" aria-label="Files Solwise reads">
+    <li>Profit and loss</li><li>Sales export</li><li>Balance sheet</li><li>Cash flow</li><li>CRM pipeline</li><li>Targets</li>
+  </ul>
+  <details class="upload-more">
+    <summary>Limits, templates and a business name</summary>
+    <p class="hint">You can choose up to 5 files at once; each is checked on its own. A profit and loss from QuickBooks, Xero or a spreadsheet (up to {{ max_mb }} MB), or a sales export from Square, Toast, QuickBooks or any system (up to 20 MB). A balance sheet works too, and text PDFs of a profit and loss or balance sheet. <a href="{{ url_for('financials_template') }}">Download a profit-and-loss template</a> &middot; <a href="{{ url_for('accepted_files') }}">What can I upload?</a></p>
+    <label for="fin-label">Business name (optional)</label>
+    <input id="fin-label" type="text" name="business_label" maxlength="80" autocomplete="off" value="{% if business %}{{ business.name }}{% else %}{{ prefill or '' }}{% endif %}">
+  </details>
+  <div class="upload-actions">
+    <button class="btn" type="submit"><span class="btn-label">{% if auto_save_on %}Upload a file{% else %}Upload and check{% endif %}</span><span class="spinner" aria-hidden="true"></span></button>
+    <p class="hint upload-promise"><span aria-hidden="true">&#128274;</span> {% if auto_save_on %}Private to your account. Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Your file is held for up to 15 minutes while you check it, then deleted. Only the results are saved.{% endif %}</p>
+  </div>
 </form>

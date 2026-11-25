@@ -138,6 +138,11 @@
 .check-status-fix { border-left-color: var(--warn-ink); }
 .check-status-title { margin: 0 0 var(--s2); font-size: 1.25rem; }
 .check-plain li { padding: var(--s1) 0; }
+.check-problem-summary { font-weight: 600; color: var(--text-strong); margin: var(--s2) 0; }
+.check-problem-hint { margin: 0 0 var(--s1); font-size: .9rem; }
+.check-evidence { margin-top: var(--s1); font-size: .9rem; }
+.check-evidence > summary { cursor: pointer; color: var(--text-muted); }
+.check-evidence p { margin: var(--s1) 0 0; overflow-wrap: anywhere; }
 .check-steps { display: flex; gap: var(--s3); list-style: none; margin: var(--s3) 0 0; padding: 0; font-size: 0.85rem; color: var(--text-muted); flex-wrap: wrap; }
 .check-steps li::before { content: "\25CB  "; }
 .check-steps li.done::before { content: "\25CF  "; color: var(--accent); }
@@ -190,3 +195,82 @@
 .fin-chat-next { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin: 0; }
 .fin-chat-clear { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 .term-text { display: block; margin: var(--s1) 0; padding: var(--s1) var(--s2); border-left: 3px solid var(--border-strong); font-size: 0.84rem; font-weight: 400; line-height: 1.45; color: var(--text); text-transform: none; letter-spacing: 0; white-space: normal; max-width: 32rem; }
+
+/* Tester feedback 2026-10-15: a folded section must look openable (display:flex hides the browser's own triangle) */
+.check-more > summary, .check-technical > summary, .check-ai > summary { list-style: none; gap: var(--s2); }
+.check-more > summary::-webkit-details-marker, .check-technical > summary::-webkit-details-marker, .check-ai > summary::-webkit-details-marker { display: none; }
+.check-more > summary::before, .check-technical > summary::before, .check-ai > summary::before { content: "\25B8"; display: inline-block; width: 1em; font-size: 1.25em; line-height: 1; color: var(--accent, #20a36b); transition: transform .15s; }
+.check-more[open] > summary::before, .check-technical[open] > summary::before, .check-ai[open] > summary::before { transform: rotate(90deg); }
+.check-more > summary .count { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 var(--s2); border-radius: 13px; background: var(--surface-2); color: var(--text-muted); font-size: .8rem; }
+.check-remaining { border: 1px solid var(--border); border-radius: var(--radius); padding: 0 var(--s4); background: var(--surface); }
+.check-group-title { font-size: 1rem; margin: var(--s4) 0 var(--s2); }
+.check-why { margin-top: 0; }
+.check-progress { width: 100%; height: 10px; accent-color: var(--accent, #20a36b); }
+.check-progress-text { margin-bottom: var(--s1); }
+.check-kind { border: 2px solid var(--accent, #20a36b); }
+
+/* Where am I, and the way back (tester feedback 2026-10-15) */
+.crumbs ol { list-style: none; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); margin: 0 0 var(--s2); padding: 0; font-size: .9rem; color: var(--text-muted); }
+.crumbs li { display: inline-flex; align-items: center; }
+.crumbs li + li::before { content: "\203A"; margin-right: var(--s2); color: var(--text-muted); }
+.crumbs a { color: inherit; display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+.crumbs [aria-current="page"] { color: var(--text-strong); font-weight: 600; }
+.crumbs-back { margin: 0 0 var(--s3); }
+.crumbs-back .btn { min-height: 44px; }
+/* The report's two ways in, each with a one-line description */
+.report-paths { list-style: none; margin: var(--s3) 0; padding: 0; display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.report-path { display: grid; gap: var(--s1); height: 100%; padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); text-decoration: none; }
+.report-path strong { color: var(--accent-ink, var(--text-strong)); font-size: 1rem; }
+.report-path span { font-size: .9rem; color: var(--text-muted); }
+.report-path:hover, .report-path:focus-visible { border-color: var(--accent, #20a36b); outline: none; box-shadow: 0 0 0 3px var(--accent-soft, rgba(32,163,107,.2)); }
+#report-actions { scroll-margin-top: 80px; }
+
+.read-strip { margin-bottom: 1rem; }
+.read-strip summary { cursor: pointer; }
+.read-strip-row { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin: .75rem 0; }
+@media (max-width: 480px) { .read-strip-row select { width:100%; } }
+
+/* ---- sales overview (2026-10-16 MVP polish): totals as a grid, ranked rows with bars ---- */
+.sales-kpis { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); margin: 0; padding: 0; }
+.sales-kpi { display: grid; align-content: start; gap: var(--s1); padding: var(--s4); border-radius: var(--r-lg); margin: 0; }
+.sales-kpi > strong { font-size: var(--t-xs); font-weight: 650; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
+.sales-kpi-value { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.02em; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.sales-kpi.is-lead { border-color: var(--brand-green); box-shadow: inset 0 3px 0 var(--brand-green); }
+.sales-kpi .fin-evidence summary { font-size: var(--t-xs); color: var(--text-muted); }
+.bar-table { padding: var(--s2) var(--s4); border-radius: var(--r-lg); }
+.bar-table table { width: 100%; border-collapse: collapse; }
+.bar-table th, .bar-table td { padding: 7px var(--s2); border-bottom: 1px solid var(--border-soft); vertical-align: middle; }
+.bar-table tr:last-child th, .bar-table tr:last-child td { border-bottom: 0; }
+.bar-table th { font-weight: 600; text-align: left; white-space: nowrap; }
+.bar-cell { width: 45%; }
+.bar { display: block; height: 10px; width: var(--w); min-width: 2px; border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--brand-green), #5cc895); }
+@media (max-width: 600px) { .bar-cell { display: none; } .sales-kpis { grid-template-columns: 1fr 1fr; } }
+
+/* ---- profit and loss report (2026-10-16 MVP polish): figures first, larger ---- */
+.report-page .fin-kpis { gap: 0; border-radius: var(--r-lg); overflow: hidden; box-shadow: 0 1px 2px rgba(11, 31, 58, .04), 0 10px 28px -20px rgba(11, 31, 58, .3); }
+.report-page .fin-kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr)); }
+.report-page .fin-kpis .kpi { container-type: inline-size; }
+/* the number is sized to its own tile and never breaks mid-figure */
+.report-page .fin-kpis .kpi-value { font-size: clamp(1.1rem, 12cqi, 1.75rem); white-space: nowrap; overflow-wrap: normal;
+  letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.report-page #fin-kpi-title { margin-top: var(--s2); }
+.fin-method { margin: var(--s2) 0 0; max-width: 60rem; }
+.report-page .report-ready { margin-top: var(--s5); }
+.report-page .fin-kpis .kpi:has(.kpi-missing) { background: var(--surface-2); }
+.report-page .fin-kpis .kpi:has(.kpi-missing) .kpi-sub { color: var(--text-subtle); }
+.sales-kpi.is-lead { order: -1; }
+/* report chat: Solwise's own two-period analysis (bridge, ranking), 2026-10-19 */
+.fin-chat-analysis { border-left: 3px solid var(--border, #d0d7e2); padding-left: 12px; margin: 8px 0 12px; }
+.fin-chat-analysis .fin-table { max-width: 100%; overflow-x: auto; margin: 8px 0; }
+.fin-chat-analysis table { min-width: 34rem; }
+.fin-chat-analysis caption { text-align: left; font-weight: 600; padding-bottom: 4px; }
+.fin-chat-analysis td.num { white-space: nowrap; }
+.fin-chat-status { font-weight: 600; }
+.fin-chat-status-incomplete, .fin-chat-status-does_not_reconcile { color: var(--warn-text, #8a4b00); }
+
+/* 2026-11-17 design pass: the rest of a report's findings, one click away */
+.fin-more { margin-top: var(--sp-3, 12px); }
+.fin-more > summary { cursor: pointer; display: inline-block; padding: 8px 0; font-weight: 650; color: var(--primary-text, var(--primary)); }
+.fin-more > summary:hover { text-decoration: underline; }
+.fin-more[open] > summary { margin-bottom: var(--sp-3, 12px); }

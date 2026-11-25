@@ -21,7 +21,7 @@
 .sol-me { background: var(--accent, #20a36b); color: #fff; justify-self: end; border-bottom-right-radius: .25rem; }
 .sol-msg strong { display: block; margin-bottom: .15rem; }
 .sol-action { justify-self: start; }
-.sol-chips { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0 .9rem .6rem; }
+.sol-chips { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0 .9rem .6rem; } .sol-chips[hidden] { display: none; }
 .sol-chip { border: 1px solid var(--border-strong, var(--border)); background: var(--surface); color: var(--text); border-radius: 999px; padding: .25rem .7rem; font-size: .8rem; cursor: pointer; }
 .sol-chip:hover, .sol-chip:focus-visible { border-color: var(--accent, #20a36b); }
 .sol-form { display: flex; gap: .4rem; padding: .6rem .9rem; border-top: 1px solid var(--border); }
@@ -51,3 +51,40 @@
 .word-card { padding: var(--s4); background: var(--surface); border: 1px solid var(--border); border-left: 4px solid #f2b632; border-radius: var(--radius); line-height: 1.55; }
 .word-card h4 { margin: 0 0 var(--s1); } .word-card p { margin: 0; }
 .word-card[hidden], .word-group[hidden] { display: none; }
+
+
+/* Sol v2: AI answers, figures, consent */
+.sol-head .sol-clear { margin-left: auto; margin-right: var(--s2); background: none; border: 0; color: var(--text-muted); font-size: var(--t-xs); cursor: pointer; text-decoration: underline; min-height: 44px; }
+.sol-text { margin: 0 0 var(--s2); }
+.sol-q { display: block; margin-bottom: var(--s1); }
+.sol-next { margin: var(--s2) 0 0; color: var(--text-muted); font-size: var(--t-sm); }
+.sol-figs { margin-top: var(--s2); font-size: var(--t-sm); }
+.sol-figs summary { cursor: pointer; color: var(--accent); min-height: 44px; display: flex; align-items: center; }
+.sol-figlist { margin: var(--s1) 0 0; padding-left: var(--s4); }
+.sol-how { display: block; color: var(--text-muted); overflow-wrap: anywhere; }
+.sol-consent { margin: 0 var(--s3) var(--s3); padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--t-sm); }
+.sol-consent p { margin: 0 0 var(--s2); }
+
+.sol-panel { grid-template-rows: auto minmax(4rem, 1fr) auto auto auto auto; }
+.sol-msg { overflow-wrap: anywhere; }
+.sol-chip, .sol-send, .sol-x, .sol-clear { min-height: 44px; }
+.sol-figlist { padding-left: 1rem; }
+.sol-send:disabled, .sol-clear:disabled { opacity: .6; cursor: wait; }
+.sol-consent { padding: .7rem; border-radius: .7rem; }
+@media (max-width: 520px) { .sol-panel { max-height: calc(100dvh - 7rem); } .site-footer, .pub-footer { padding-bottom: 6rem; } }
+/* On a phone, a check page, report or six-areas page is long and full of controls: Sol sits at the end of the page instead of floating over its controls */
+@media (max-width: 640px) { body:has(.check-page) .sol, body:has(.fin-page) .sol { position: static; justify-items: center; margin: var(--s5, 1.5rem) auto var(--s4, 1rem); } }
+
+/* 2026-10-18: unobtrusive helper: no unsolicited greeting, no bobbing, small, and it can be minimised to a tab */
+.sol-hello { display: none !important; }
+.sol-launcher { width: 3rem; height: 3rem; animation: none; box-shadow: 0 2px 10px rgba(20, 36, 61, .18); }
+.sol-launcher .sol-face-lg { width: 2.5rem; height: 2.5rem; }
+.sol-launcher:hover, .sol-launcher:focus-visible { transform: none; }
+.sol-min { position: absolute; left: -10px; top: -6px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border, #E2E8F0);
+  background: var(--surface, #fff); color: var(--text-muted, #526078); font-size: 14px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.sol-min::after { content: ""; position: absolute; inset: -11px; }   /* a 44px touch area around the small dot */
+.sol-restore { display: none; padding: 6px 12px; min-height: 36px; border-radius: 8px; border: 1px solid var(--border, #E2E8F0);
+  background: var(--surface, #fff); color: var(--text, #14243D); font: inherit; font-size: 13px; cursor: pointer; }
+.sol.is-min .sol-launcher, .sol.is-min .sol-min { display: none; }
+.sol.is-min .sol-restore { display: inline-flex; align-items: center; }
+.sol-section { margin: var(--s1) 0; } .sol-section-title { font-weight: 600; margin: 0; }

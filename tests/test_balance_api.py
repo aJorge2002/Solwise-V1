@@ -42,7 +42,8 @@ def test_sage_september_reports_what_is_unavailable_and_what_to_supply():
 
 def test_missing_units_returns_questions_not_figures():
     result = text("Balance Sheet\nAccount,30 Sep 2026\nASSETS\nCurrent Assets\nCash,100\n")
-    assert result.status == "needs_clarification" and {q.id for q in result.questions} >= {"units", "currency"}
+    assert result.status == "needs_clarification" and {q.id for q in result.questions} == {"currency"}
+    assert [a.id for a in result.assumptions] == ["units"]   # 2026-10-15: units default to whole units, recorded not asked
     assert result.dates == ()
     answered = analyze_balance_sheet(
         b"Balance Sheet\nAccount,30 Sep 2026\nASSETS\nCurrent Assets\nCash,100\n", BalanceOptions(unit_scale=1, currency="USD"))

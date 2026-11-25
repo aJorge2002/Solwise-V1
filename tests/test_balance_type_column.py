@@ -13,9 +13,10 @@ def ready():
     return analyze_balance_sheet(MESSY, BalanceOptions(unit_scale=1))
 
 
-def test_the_only_question_left_is_the_units_the_file_never_states():
+def test_the_units_the_file_never_states_are_an_assumption_not_a_question():
     first = analyze_balance_sheet(MESSY)
-    assert [q.id for q in first.questions] == ["units"]
+    assert [q.id for q in first.questions] == []
+    assert [a.id for a in first.assumptions] == ["units"]
 
 
 def test_with_the_units_answered_the_sheet_is_read_at_three_dates_and_balances():

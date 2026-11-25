@@ -1,0 +1,424 @@
+"""Messaging pages in the Agency area (2026-11-22, project 2): the per-client setup checklist (owner and admin), the
+inbox and replies, the call log and recordings, usage and cost, and the health page. Spec:
+docs/superpowers/specs/2026-11-22-messaging-design.md.
+
+Same rules as the Agency pages: private, no-store, POSTs need the same origin and CSRF, another agency's or a hidden
+client's record answers 404. With messaging off (GAMBIT_MESSAGING_MODE unset) every page here answers 404. Recordings
+and pictures are fetched from Twilio for signed-in members only and are never stored. Logs name ids, never contacts."""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Callable
+from datetime import UTC
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from flask import abort, g, make_response, redirect, request, session, url_for
+
+from gambit.crm.access import Actor
+from gambit.crm.errors import Forbidden, Invalid, NotFound
+from gambit.integrations.http import ProviderError
+from gambit.capture import chat
+from gambit.messaging import ai_replies
+from gambit.messaging import a2p, calls, email_domains, email_inbound, forwarding, numbers, porting, reports, sms
+from gambit.messaging.rules import utc_naive
+from gambit.web.agency_routes import AgencyPages
+
+log = logging.getLogger(__name__)
+ENDPOINTS = ("agency_messaging", "agency_inbox", "agency_conversation", "agency_message_media", "agency_calls",
+             "agency_call_recording", "agency_client_usage", "agency_usage", "agency_health", "agency_unmatched_email",
+             "agency_sol_replies", "agency_sol_suggestion", "agency_ai_agents")
+A2P_FIELDS = ("kind", "legal_name", "ein", "business_type", "industry", "street", "city", "region", "postal_code",
+              "website", "contact_name", "contact_email", "contact_phone", "rep_first_name", "rep_last_name", "rep_email",
+              "rep_phone", "rep_title", "rep_position", "first_name", "last_name", "mobile", "email", "sample_1",
+              "sample_2", "opt_in")
+A2P_LABELS = {"not_started": "Not started", "submitted": "Submitted", "waiting_for_code": "Waiting for the code",
+              "in_review": "In review", "approved": "Approved", "rejected": "Rejected"}
+SEND_LABELS = {"queued": "waiting to send", "sending": "sending", "sent": "sent", "delivered": "delivered",
+               "undelivered": "not delivered", "failed": "not sent", "cancelled": "cancelled"}
+PORT_LABELS = {"submitted": "Submitted", "waiting_for_signature": "Waiting for the signature",
+               "in_progress": "In progress", "foc_set": "Date set", "completed": "Done", "rejected": "Turned down",
+               "cancelled": "Cancelled", "not_found": "Not found"}
+OUTCOME_LABELS = {"ringing": "Ringing", "answered": "Answered", "missed": "Missed", "voicemail": "Voicemail",
+                  "retell": "Sent to the AI receptionist"}
+PICTURE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
+PROVIDER_TROUBLE = "Twilio or Amazon did not answer just now. Nothing was changed; try again in a minute."
+
+
+def phone_text(number: str) -> str:
+    """+15595550101 shown as (559) 555-0101; anything else as given."""
+    digits = "".join(ch for ch in number or "" if ch.isdigit())
+    if number and number.startswith("+1") and len(digits) == 11:
+        return f"({digits[1:4]}) {digits[4:7]}-{digits[7:]}"
+    return number or ""
+
+
+def when_text(value: str, tz: str | None = None) -> str:
+    """A stored UTC time shown in the client's time zone: "23 Nov 2026, 9:51 pm"."""
+    try:
+        moment = utc_naive(str(value)).replace(tzinfo=UTC).astimezone(ZoneInfo(tz or "America/Los_Angeles"))
+    except (ValueError, ZoneInfoNotFoundError):
+        return str(value or "")
+    hour = moment.hour % 12 or 12
+    return f"{moment.day} {moment:%b %Y}, {hour}:{moment:%M} {'am' if moment.hour < 12 else 'pm'}"
+
+
+def money_text(micro: int | None) -> str:
+    return f"${(micro or 0) / 1_000_000:,.2f}"
+
+
+def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable[[], Any],
+                              service: Callable[[], Any]) -> None:
+    def pages_service_delete(actor: Actor, agency_id: int, client_id: int, confirm_name: str) -> None:
+        service().delete_client(actor, agency_id, client_id, confirm_name)
+
+    app.jinja_env.filters["phone"] = phone_text
+    app.jinja_env.filters["money"] = money_text
+    app.jinja_env.filters["when"] = when_text
+
+    def rt() -> Any:
+        found = runtime()
+        if found is None:
+            abort(404)
+        return found
+
+    @app.context_processor
+    def messaging_nav() -> dict[str, Any]:
+        found = runtime()
+        values = {"messaging_on": found is not None, "messaging_unread": False}
+        user = g.get("user")
+        if found is None or user is None:
+            return values
+        try:
+            rows = pages.memberships(user)
+            if rows:
+                chosen = session.get("agency_id")
+                row = next((r for r in rows if r["agency_id"] == chosen), rows[0])
+                values["messaging_unread"] = bool(found.msg.unread_clients(Actor.user(user.id), row["agency_id"]))
+        except Exception:   # noqa: BLE001 - the sidebar must never break a page
+            log.exception("Unread check failed")
+        return values
+
+    def contact_extras(actor: Actor, agency_id: int, client_id: int, contact_id: int) -> dict[str, Any]:
+        found = runtime()
+        if found is None:
+            return {}
+        with found.crm._reading() as conn:
+            row = conn.execute("SELECT id FROM conversations WHERE client_id = ? AND contact_id = ?",
+                               (client_id, contact_id)).fetchone()
+        if row is None:
+            return {"conversation": None}
+        try:
+            got = found.msg.get_conversation(actor, agency_id, client_id, row[0], mark_read=False)
+        except (NotFound, Exception):   # noqa: BLE001 - no message.read: the contact page shows no conversation
+            return {"conversation": None}
+        return {"conversation": got["conversation"], "conversation_items": got["items"][-10:]}
+    app.config["AGENCY_CONTACT_EXTRAS"] = contact_extras
+
+    def client_delete(actor: Actor, agency_id: int, client_id: int, confirm_name: str) -> None:
+        found = runtime()
+        if found is None:
+            pages_service_delete(actor, agency_id, client_id, confirm_name)
+            return
+        numbers.delete_client(found, actor, agency_id, client_id, confirm_name=confirm_name)
+    app.config["AGENCY_CLIENT_DELETE"] = client_delete
+
+    def provider_safe(fn: Callable[[], Any]) -> Any:
+        try:
+            return fn()
+        except ProviderError as error:
+            log.warning("Messaging setup: provider call failed (%s)", error.code)
+            raise Invalid(PROVIDER_TROUBLE) from None
+
+    # ------------------------------------------------------------------ setup checklist
+    def setup_values(r: Any, actor: Actor, agency_id: int, client_id: int) -> dict[str, Any]:
+        with r.crm._reading() as conn:
+            lines = [dict(n) for n in conn.execute("SELECT * FROM phone_numbers WHERE client_id = ? AND status = 'active' "
+                                                   "ORDER BY id", (client_id,))]
+            domain = conn.execute("SELECT * FROM email_domains WHERE client_id = ?", (client_id,)).fetchone()
+        domain = dict(domain) | {"records": json.loads(domain["dns_records"])} if domain else None
+        texting = a2p.summary(r, actor, agency_id, client_id)
+        return {"lines": lines, "domain": domain, "texting": texting, "a2p_labels": A2P_LABELS,
+                "a2p_industries": a2p.INDUSTRIES, "a2p_positions": a2p.POSITIONS,
+                "ports": porting.summary(r, actor, agency_id, client_id), "port_labels": PORT_LABELS,
+                "carriers": forwarding.instructions(lines[0]["number"]) if lines else [],
+                "default_textback": numbers.DEFAULT_TEXTBACK}
+
+    def uploaded_bill() -> bytes:
+        upload = request.files.get("bill")
+        return upload.read(porting.MAX_BILL_BYTES + 1) if upload is not None else b""
+
+    @app.route("/agency/c/<int:client_id>/messaging", methods=["GET", "POST"], endpoint="agency_messaging")
+    @pages.guarded
+    def agency_messaging(client_id: int) -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        numbers.require(r, actor, agency_id, client_id)
+        results = None
+        if request.method == "POST":
+            f, op = request.form, request.form.get("op", "")
+            number_id = f.get("number_id", 0, type=int)
+            if op == "search":
+                results = provider_safe(lambda: numbers.search(r, actor, agency_id, client_id, f.get("area_code", "")))
+                if not results:
+                    pages.notice("No numbers are free in that area code right now. Try a nearby one.")
+            else:
+                done = {
+                    "buy": lambda: (numbers.buy(r, actor, agency_id, client_id, f.get("number", "")), "Number bought."),
+                    "routing": lambda: (numbers.update_routing(
+                        r, actor, agency_id, client_id, number_id, mode=f.get("mode", ""),
+                        business_phone=f.get("business_phone", ""), ring_seconds=f.get("ring_seconds", 20, type=int),
+                        retell_number=f.get("retell_number", ""), textback=f.get("textback", ""),
+                        recording=bool(f.get("recording")), screening=bool(f.get("screening"))), "Call routing saved."),
+                    "test_call": lambda: (numbers.test_call(r, actor, agency_id, client_id, number_id),
+                                          "Calling the business phone now. Let it ring: if forwarding works, the call "
+                                          "comes back and the log shows it."),
+                    "a2p_submit": lambda: (a2p.submit(r, actor, agency_id, client_id,
+                                                      {k: f.get(k, "") for k in A2P_FIELDS}),
+                                           "Texting registration sent to Twilio."),
+                    "a2p_code": lambda: (a2p.resend_code(r, actor, agency_id, client_id), "A new code is on its way."),
+                    "a2p_refresh": lambda: ("", "Texting registration: "
+                                            + A2P_LABELS.get(a2p.refresh(r, agency_id, client_id), "checked") + "."),
+                    "domain_add": lambda: (email_domains.add(r, actor, agency_id, client_id, f.get("domain", ""),
+                                                             f.get("from_name", ""), f.get("local_part", "hello")),
+                                           "Add the records below at the domain's DNS host, then press Check."),
+                    "domain_check": lambda: ("", "Email domain: " + email_domains.check(r, actor, agency_id, client_id)
+                                             .replace("verified", "verified, email can be sent") + "."),
+                    "release": lambda: (numbers.release(r, actor, agency_id, client_id, number_id,
+                                                        confirm=f.get("confirm", "")), "Number released."),
+                    "port_submit": lambda: (porting.submit(r, actor, agency_id, client_id, f.to_dict(),
+                                                           bill=uploaded_bill()),
+                                            "Port request sent. Twilio emails the authorized person a form to sign."),
+                    "port_refresh": lambda: ("", "Number move: " + PORT_LABELS.get(porting.refresh(
+                        r, agency_id, client_id, f.get("port_id", 0, type=int)), "checked").lower() + "."),
+                }.get(op)
+                if done is None:
+                    raise Invalid("Pick a step on the page.")
+                pages.notice(provider_safe(done)[1])
+                return redirect(url_for("agency_messaging", client_id=client_id))
+        return pages.client_page("messaging.html", client_id, results=results,
+                                 **setup_values(r, actor, agency_id, client_id))
+
+    # ------------------------------------------------------------------ inbox
+    @app.get("/agency/c/<int:client_id>/inbox", endpoint="agency_inbox")
+    @pages.guarded
+    def agency_inbox(client_id: int) -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        channel = request.args.get("channel") if request.args.get("channel") in ("sms", "email", "call") else None
+        unread = request.args.get("unread") == "1"
+        page_no = request.args.get("page", 1, type=int)
+        rows = r.msg.list_conversations(actor, agency_id, client_id, unread_only=unread, channel=channel, page=page_no)
+        return pages.client_page("inbox.html", client_id, conversations=rows, channel=channel or "", unread=unread,
+                                 page_no=page_no)
+
+    @app.route("/agency/c/<int:client_id>/inbox/<int:conversation_id>", methods=["GET", "POST"],
+               endpoint="agency_conversation")
+    @pages.guarded
+    def agency_conversation(client_id: int, conversation_id: int) -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        if request.method == "POST":
+            got = r.msg.get_conversation(actor, agency_id, client_id, conversation_id, mark_read=False)
+            f = request.form
+            cap = app.config.get("CAPTURE")
+            if f.get("channel") == "chat" and cap is not None:   # project 4: an answer in the visitor's chat window
+                chat.reply(cap, actor, agency_id, client_id, conversation_id, f.get("body", ""))
+                pages.notice("Sent to the chat window.")
+                return redirect(url_for("agency_conversation", client_id=client_id, conversation_id=conversation_id))
+            r.msg.queue(actor, agency_id, client_id, got["contact"]["id"], channel=f.get("channel", ""),
+                        body=f.get("body", ""), subject=f.get("subject", ""))
+            pages.notice("Added to the send queue. It goes out within the allowed hours.")
+            return redirect(url_for("agency_conversation", client_id=client_id, conversation_id=conversation_id))
+        got = r.msg.get_conversation(actor, agency_id, client_id, conversation_id)
+        for item in got["items"]:
+            if item["kind"] == "message":
+                item["pictures"] = len(json.loads(item.get("media") or "[]"))
+        options = r.msg.reply_options(actor, agency_id, client_id, got["contact"]["id"])
+        cap = app.config.get("CAPTURE")
+        if cap is not None and any(i["kind"] == "chat" for i in got["items"]):
+            options["chat"] = None if chat.is_open(cap, conversation_id) else "their chat window is closed"
+        return pages.client_page("conversation.html", client_id, conv=got["conversation"], contact=got["contact"],
+                                 items=got["items"], options=options, outcome_labels=OUTCOME_LABELS,
+                                 send_labels=SEND_LABELS, sol_actor=str(ai_replies.SOL),
+                                 sol_drafts=ai_replies.suggestions(r.crm, actor, agency_id, client_id, conversation_id),
+                                 agent_drafts=agent_drafts_for(r, actor, agency_id, client_id, conversation_id))
+
+    # ------------------------------------------------------------------ agents (2026-11-24)
+    def agent_drafts_for(r: Any, actor: Actor, agency_id: int, client_id: int, conversation_id: int) -> list[Any]:
+        from gambit.automations import agents
+        try:
+            return agents.drafts(r.crm, actor, agency_id, client_id, conversation_id=conversation_id)
+        except Forbidden:   # only members who may send see drafts
+            return []
+
+    @app.route("/agency/c/<int:client_id>/ai-agents", methods=["GET", "POST"], endpoint="agency_ai_agents")
+    @pages.guarded
+    def agency_ai_agents(client_id: int) -> Any:
+        from gambit.automations import agents, workflows
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        if request.method == "POST":
+            f, op = request.form, request.form.get("op", "")
+            back = url_for("agency_ai_agents", client_id=client_id)
+            conv = f.get("conversation", 0, type=int)
+            if conv:
+                back = url_for("agency_conversation", client_id=client_id, conversation_id=conv)
+            if op == "make":
+                agents.make_agent(r.crm, actor, agency_id, client_id, f.get("card", ""), f.get("name", ""),
+                                  f.get("prompt", ""), f.get("channel", ""), f.get("approve") == "1")
+                pages.notice("Agent made. It is on." if f.get("approve") == "1" else
+                             "Agent made. It is off: turn it on on its Automations page when you are ready.")
+                return redirect(back)
+            job = f.get("job", 0, type=int)
+            with r.crm._reading() as conn:
+                if conn.execute("SELECT 1 FROM agent_jobs WHERE id = ? AND client_id = ? AND agency_id = ?",
+                                (job, client_id, agency_id)).fetchone() is None:
+                    abort(404)
+            if op == "send":
+                agents.send_draft(r.msg, actor, agency_id, client_id, job, f.get("body", ""), subject=f.get("subject", ""))
+                pages.notice("Sent.")
+            elif op == "skip":
+                agents.skip_draft(r.msg, actor, agency_id, client_id, job)
+                pages.notice("Skipped. The automation goes on.")
+            return redirect(back)
+        card = request.args.get("card", "")
+        try:
+            waiting = agents.drafts(r.crm, actor, agency_id, client_id)
+        except Forbidden:
+            waiting = []
+        return pages.client_page("ai_agents.html", client_id, cards=agents.CARDS, card=agents.CARDS.get(card),
+                                 made=agents.agents(r.crm, actor, agency_id, client_id), drafts=waiting,
+                                 server_on=workflows.ai_agents_on(), max_prompt=workflows.MAX_PROMPT)
+
+    # ------------------------------------------------------------------ Sol answers texts and chats (2026-11-24)
+    @app.post("/agency/c/<int:client_id>/inbox/<int:conversation_id>/sol/<int:job_id>", endpoint="agency_sol_suggestion")
+    @pages.guarded
+    def agency_sol_suggestion(client_id: int, conversation_id: int, job_id: int) -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        if not any(s["id"] == job_id for s in ai_replies.suggestions(r.crm, actor, agency_id, client_id, conversation_id)):
+            with r.crm._reading() as conn:   # handled already (a notice) or another conversation's (404)
+                if conn.execute("SELECT 1 FROM ai_reply_jobs WHERE id = ? AND client_id = ? AND conversation_id = ?",
+                                (job_id, client_id, conversation_id)).fetchone() is None:
+                    abort(404)
+            raise Invalid("This suggestion was already sent or dismissed.")
+        if request.form.get("op") == "dismiss":
+            ai_replies.dismiss(r.crm, actor, agency_id, client_id, job_id)
+            pages.notice("Dismissed.")
+        else:
+            ai_replies.send_suggestion(r.msg, actor, agency_id, client_id, job_id, request.form.get("body", ""),
+                                       cap=app.config.get("CAPTURE"))
+            pages.notice("Sent.")
+        return redirect(url_for("agency_conversation", client_id=client_id, conversation_id=conversation_id))
+
+    @app.route("/agency/c/<int:client_id>/sol-replies", methods=["GET", "POST"], endpoint="agency_sol_replies")
+    @pages.guarded
+    def agency_sol_replies(client_id: int) -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        numbers.require(r, actor, agency_id, client_id)   # owner and admin only (messaging.setup)
+        if request.method == "POST":
+            f = request.form
+            ai_replies.set_settings(r.crm, actor, agency_id, client_id, mode=f.get("mode", ""), texts=f.get("texts") == "1",
+                                    chat=f.get("chat") == "1", knows=f.get("knows", ""), tone=f.get("tone", ""))
+            pages.notice("Saved.")
+            return redirect(url_for("agency_sol_replies", client_id=client_id))
+        return pages.client_page("sol_replies.html", client_id,
+                                 settings=ai_replies.get_settings(r.crm, actor, agency_id, client_id),
+                                 max_knows=ai_replies.MAX_KNOWS, max_tone=ai_replies.MAX_TONE)
+
+    @app.get("/agency/c/<int:client_id>/inbox/<int:conversation_id>/media/<int:message_id>/<int:index>",
+             endpoint="agency_message_media")
+    @pages.guarded
+    def agency_message_media(client_id: int, conversation_id: int, message_id: int, index: int) -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        with r.crm._reading() as conn:
+            if conn.execute("SELECT 1 FROM messages WHERE id = ? AND conversation_id = ? AND client_id = ?",
+                            (message_id, conversation_id, client_id)).fetchone() is None:
+                abort(404)
+        try:
+            kind, data = sms.media_bytes(r, actor, agency_id, client_id, message_id, index)
+        except ProviderError:
+            abort(502)
+        response = make_response(data)
+        response.mimetype = kind if kind in PICTURE_TYPES else "application/octet-stream"
+        if kind not in PICTURE_TYPES:
+            response.headers["Content-Disposition"] = "attachment"
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    # ------------------------------------------------------------------ calls
+    @app.get("/agency/c/<int:client_id>/calls", endpoint="agency_calls")
+    @pages.guarded
+    def agency_calls(client_id: int) -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        show = request.args.get("show", "")
+        rows = calls.list_calls(r, actor, agency_id, client_id, show=show, page=request.args.get("page", 1, type=int))
+        return pages.client_page("calls.html", client_id, calls=rows, show=show if show in calls.CALL_FILTERS else "",
+                                 outcome_labels=OUTCOME_LABELS)
+
+    @app.get("/agency/c/<int:client_id>/calls/<int:call_id>/recording", endpoint="agency_call_recording")
+    @pages.guarded
+    def agency_call_recording(client_id: int, call_id: int) -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        try:
+            data = calls.recording_bytes(r, actor, agency_id, client_id, call_id)
+        except ProviderError:
+            abort(502)
+        response = make_response(data)
+        response.mimetype = "audio/mpeg"
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    # ------------------------------------------------------------------ usage and health
+    @app.get("/agency/c/<int:client_id>/usage", endpoint="agency_client_usage")
+    @pages.guarded
+    def agency_client_usage(client_id: int) -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        return pages.client_page("usage.html", client_id, months=reports.client_usage(r, actor, agency_id, client_id),
+                                 per_client=None)
+
+    @app.get("/agency/usage", endpoint="agency_usage")
+    @pages.guarded
+    def agency_usage() -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        totals = reports.agency_usage(r, actor, agency_id)
+        return pages.render("usage.html", months=totals["summary"], per_client=totals)
+
+    @app.get("/agency/health", endpoint="agency_health")
+    @pages.guarded
+    def agency_health() -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        return pages.render("health.html", health=reports.health(r, actor, agency_id))
+
+    @app.route("/agency/health/unmatched/<int:unmatched_id>", methods=["GET", "POST"], endpoint="agency_unmatched_email")
+    @pages.guarded
+    def agency_unmatched_email(unmatched_id: int) -> Any:
+        """Phase 2: an owner or admin opens an unmatched email (a press reads it from the bucket) or files it."""
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        item = email_inbound.unmatched_row(r, actor, agency_id, unmatched_id)
+        body = None
+        if request.method == "POST":
+            f = request.form
+            if f.get("op") == "assign":
+                conv = provider_safe(lambda: email_inbound.assign_unmatched(
+                    r, actor, agency_id, unmatched_id, f.get("client_id", 0, type=int), f.get("email", "")))
+                pages.notice("Email filed in the contact's conversation.")
+                return redirect(url_for("agency_conversation", client_id=f.get("client_id", 0, type=int),
+                                        conversation_id=conv))
+            if f.get("op") != "open":
+                raise Invalid("Pick a step on the page.")
+            body = provider_safe(lambda: email_inbound.read_unmatched(r, actor, agency_id, unmatched_id))["body"]
+        return pages.render("unmatched_email.html", item=item, body=body)

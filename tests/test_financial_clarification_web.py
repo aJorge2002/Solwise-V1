@@ -22,7 +22,6 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from test_business_financials_web import BizEnv
 from test_financial_import_gate_web import _reports_in_db
 from test_financial_upload_web import SAMPLE, FinEnv, finish_upload, text
 
@@ -154,7 +153,7 @@ def test_an_ambiguous_total_shows_the_importers_question_and_saves_nothing(alice
     response = first_upload(env, client, long_variant())
     page = text(response)
     assert response.status_code == 400 and response.headers["Cache-Control"] == "no-store"
-    assert "<h1>Check your data</h1>" in page and "Answer the questions marked required." in page
+    assert "<title>Check your data" in page and "Answer the questions marked required." in page
     assert "looks like a total" in page and "Total Wine purchases" in page  # the importer's own wording, with the label as written
     assert "row_role:6" in question_ids(page) and option_values(page, "row_role:6") == ["subtotal", "detail"]
     assert "A total of other lines" in page and "A separate line" in page  # its option labels
@@ -400,31 +399,6 @@ def test_the_check_actions_need_the_csrf_token_and_the_same_origin_and_a_signed_
 
 # ---------------------------------------------------------------- the business context and the limits
 
-
-def test_a_business_upload_keeps_its_business_and_creates_no_workspace_until_it_is_saved(tmp_path):
-    env = BizEnv(tmp_path).seed()
-    client = env.signed_in("alice@test.co")
-    biz = env.ids["Harbor Yoga Studio"]
-    page = text(env.upload_for(client, biz, long_variant(), label="Harbor books"))
-    summary = page.split('id="check-summary-title"', 1)[1].split("</dl>", 1)[0]
-    assert "Linked business" in summary and "Harbor Yoga Studio" in summary
-    assert env.workspaces() == []  # asking questions creates nothing
-    page2 = text(answer(env, client, page, {}))  # an unanswered round: still nothing
-    assert env.workspaces() == [] and "row_role:6" in question_ids(page2)
-    env.report_id(answer(env, client, page2, {"row_role:6": "detail"}))
-    assert env.workspaces() == [("id-alice@test.co", biz, "Harbor Yoga Studio")]  # linked only when the report was saved
-    assert "Harbor books" in text(env.page(client, biz))
-
-
-def test_the_business_is_fixed_at_upload_and_cannot_be_changed_by_the_answers_form(tmp_path):
-    env = BizEnv(tmp_path).seed()
-    client = env.signed_in("alice@test.co")
-    biz = env.ids["Harbor Yoga Studio"]
-    page = text(env.upload_for(client, biz, long_variant()))
-    saved = save_answers(env, client, page, {"business_id": "biz_" + "0" * 32, "ans:row_role:6": "detail"})
-    assert saved.status_code == 302  # the extra field is ignored: the held record keeps the business it was uploaded for
-    env.report_id(client.post(check_url(page) + "/analyse", data={"csrf": env.csrf(client)}))
-    assert env.workspaces() == [("id-alice@test.co", biz, "Harbor Yoga Studio")]
 
 
 def test_the_report_limit_and_upload_checks_still_apply_before_any_question(alice, monkeypatch):

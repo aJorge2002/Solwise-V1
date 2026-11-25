@@ -22,7 +22,7 @@ HOLD_SECONDS = 15 * 60
 MAX_HELD = 20
 MAX_HELD_BYTES = 200 * 1024 * 1024  # M6: sales files can be 20 MB; all held files together stay under this
 SALES_FIELDS = frozenset({"kind", "sales_options", "ai_suggestion", "matching_source", "overlap_choice", "notice",
-                          "workbook", "sheets", "sheet_index", "currency", "help", "pdf", "review"})
+                          "workbook", "sheets", "sheet_index", "currency", "help", "pdf", "review", "assumptions", "replaces", "rivals"})
 MAX_DISPLAY_CHARS = 80
 
 
@@ -73,7 +73,10 @@ class HeldUpload:
     pdf: Any = None
     # Two-layer check: layer 2 (AI) outcome and the owner's decisions (review.model.ReviewState), and the batch this file came in
     review: Any = None
+    rivals: tuple = ()  # (candidate source, ((column index, field value), ...)) for a saved amount choice
+    assumptions: tuple = ()  # 2026-10-15: assumptions.Assumption items, defaults used because the file did not say
     batch_id: str | None = None
+    replaces: tuple[str, str] | None = None  # saved report retained until this reading saves
 
     @property
     def expires_at(self) -> float:
@@ -95,6 +98,23 @@ class HeldUploads:
         now = self._clock()
         for upload_id in [i for i, r in self._records.items() if now >= r.expires_at]:
             del self._records[upload_id]
+
+    def sweep(self) -> None:
+        """Delete every expired file now (the store's other methods also do this on the way in)."""
+        with self._lock:
+            self._sweep()
+
+    def start_sweeper(self, interval: float = 30.0) -> threading.Event:
+        """Sweep every ``interval`` seconds on a daemon thread, so an expired file is deleted even while nobody uses
+        Solwise. Set the returned event to stop. Started by the real servers only, never by ``create_app``."""
+        stop = threading.Event()
+
+        def loop() -> None:
+            while not stop.wait(interval):
+                self.sweep()
+
+        threading.Thread(target=loop, name="held-upload-sweeper", daemon=True).start()
+        return stop
 
     def hold(self, *, owner_id: str, business_id: str | None, business_label: str, filename: str,
              data: bytes, batch_id: str | None = None) -> HeldUpload:
@@ -158,7 +178,7 @@ class HeldUploads:
                 return None
             updated = replace(record, data=bytes(data), sha256=hashlib.sha256(data).hexdigest(), sheet_index=sheet_index,
                               kind=kind, unit_scale=None, answers=MappingProxyType({}),
-                              category_changes=MappingProxyType({}), sales_options=None, ai_suggestion=None,
+                              category_changes=MappingProxyType({}), sales_options=None, ai_suggestion=None, assumptions=(),
                               matching_source="layout", overlap_choice=None, notice=None)
             self._records[upload_id] = updated
             return updated

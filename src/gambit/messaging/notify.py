@@ -1,0 +1,70 @@
+"""Emails to a client business itself (not to its customers): AI call summaries and results reports (project 6). They
+go through the outbox as "maintenance" rows on the ``notify_email`` channel and are sent by the worker from the agency's
+own sending address (``agency_messaging.sender_email``) through Amazon SES. The payload holds the address, subject and
+text; it is blanked once sent."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from email.message import EmailMessage
+from email.utils import formataddr
+from typing import Any
+
+from gambit.crm import brand
+from gambit.integrations.http import ProviderError
+from gambit.messaging.rules import one_line
+
+CHANNEL = "notify_email"
+
+
+def queue_notice(conn: sqlite3.Connection, agency_id: int, client_id: int, *, to: str, subject: str, body: str, key: str,
+                 now: str, contact_id: int | None = None) -> None:
+    """``contact_id``: the customer the notice is about (a call summary), so deleting them removes it too."""
+    if not to:
+        return
+    conn.execute("INSERT OR IGNORE INTO outbox (agency_id, client_id, kind, channel, payload, send_after, idempotency_key, "
+                 "created_at) VALUES (?, ?, 'maintenance', ?, ?, ?, ?, ?)",
+                 (agency_id, client_id, CHANNEL, json.dumps({"to": to, "subject": one_line(subject)[:200],
+                                                             "body": body[:20000], "contact": contact_id}),
+                  now, f"notice:{key}", now))
+
+
+def forget_contact(conn: sqlite3.Connection, agency_id: int, client_id: int, contact: sqlite3.Row, now: str) -> None:
+    """Contact delete hook: notices about this customer that have not gone (or failed) keep nothing about them."""
+    conn.execute("UPDATE outbox SET payload = '{}', status = CASE WHEN status = 'queued' THEN 'cancelled' ELSE status END "
+                 "WHERE channel = ? AND client_id = ? AND json_extract(payload, '$.contact') = ?",
+                 (CHANNEL, client_id, contact["id"]))
+
+
+def send_notice(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
+    payload = json.loads(row["payload"] or "{}")
+    sender = conn.execute("SELECT sender_email FROM agency_messaging WHERE agency_id = ?", (row["agency_id"],)).fetchone()
+    if sender is None or not sender["sender_email"] or not payload.get("to"):
+        raise ProviderError("denied")   # no agency sending address set: failed, with the reason in the health page
+    mail = EmailMessage()
+    # 2026-11-24 (white label): the agency's brand name is the sender name the client user sees
+    name = brand.sender_name(conn, row["agency_id"])
+    mail["From"] = formataddr((name, sender["sender_email"])) if name else sender["sender_email"]
+    mail["To"], mail["Subject"] = payload["to"], one_line(payload["subject"])
+    mail.set_content(payload["body"])
+    provider_id = msg.providers(row["agency_id"]).aws.send_raw(from_=sender["sender_email"], to=payload["to"],
+                                                              raw=mail.as_bytes())
+    with msg.crm.transaction() as write:
+        write.execute("UPDATE outbox SET payload = '{}' WHERE id = ?", (row["id"],))
+    return str(provider_id or "")
+
+
+def register(maintenance: dict[str, Any], hooks: list[Any] | None = None) -> None:
+    maintenance[CHANNEL] = send_notice
+    if hooks is not None and forget_contact not in hooks:
+        hooks.append(forget_contact)
+
+
+def _register_delete_hook() -> None:
+    from gambit.crm.service import CONTACT_DELETE_HOOKS
+    if forget_contact not in CONTACT_DELETE_HOOKS:
+        CONTACT_DELETE_HOOKS.append(forget_contact)
+
+
+_register_delete_hook()   # whenever notices exist, deleting a contact clears the ones about them

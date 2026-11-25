@@ -1,0 +1,31 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Unmatched email &middot; Solwise{% endblock %}
+{% block heading %}Email with no conversation{% endblock %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="ue">
+  <h2 id="ue">{{ item.subject or "(no subject)" }}</h2>
+  <p><span class="ag-muted">From</span> {{ item.sender }} <span class="ag-muted">&middot; {{ item.received_at|when if item.received_at[:1].isdigit() else item.received_at }}</span></p>
+  {% if body is not none %}
+  <pre class="ag-message" style="white-space:pre-wrap">{{ body }}</pre>
+  {% else %}
+  <form method="post" class="ag-row">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="open">
+    <button class="btn btn-secondary btn-small" type="submit">Open the email</button>
+  </form>
+  <p class="ag-muted">Opening reads the email from the mail bucket. Nothing else is fetched until you press it.</p>
+  {% endif %}
+</section>
+<section class="card wk-card" aria-labelledby="ua">
+  <h2 id="ua">File it with a contact</h2>
+  <p class="ag-muted">Pick the client and type the contact's email address. The email joins that contact's conversation.</p>
+  <form method="post" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="assign">
+    <label>Client <select name="client_id" required>
+      {% for c in clients %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+    </select></label>
+    <label>Contact email <input type="email" name="email" required value="{{ item.sender }}"></label>
+    <div><button class="btn btn-small" type="submit">File the email</button></div>
+  </form>
+</section>
+<p><a href="{{ url_for('agency_health') }}">Back to messaging health</a></p>
+{% endblock %}

@@ -18,6 +18,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 from gambit.auth.config import AuthConfig
@@ -48,6 +49,7 @@ class AuthUser:
     id: str
     email: str
     email_confirmed: bool
+    created_at: float | None = None  # unix seconds when the account was made, when Supabase says (2026-10-20: access code)
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,17 @@ class SignupResult:
     user: AuthUser | None
     tokens: AuthTokens | None
     needs_confirmation: bool
+
+
+def _timestamp(value: object) -> float | None:
+    """Supabase's ISO time (e.g. 2026-10-01T12:00:00.123456Z) as unix seconds, or None."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).timestamp()
 
 
 class AuthClient:
@@ -153,6 +166,7 @@ class AuthClient:
             id=str(obj["id"]),
             email=str(obj["email"]),
             email_confirmed=bool(obj.get("email_confirmed_at") or obj.get("confirmed_at")),
+            created_at=_timestamp(obj.get("created_at")),
         )
 
     @staticmethod
@@ -228,6 +242,24 @@ class AuthClient:
         if tokens is None:
             raise AuthError("invalid_session", "Your session has expired. Please sign in again.")
         return tokens
+
+    def join_waitlist(self, email: str, source: str, user_id: str | None = None) -> None:
+        """Add one address to the ``waitlist`` table in Supabase (2026-10-20; made by ``deploy/supabase_waitlist.sql``).
+        Sent with the public key only: the table lets anyone add a row and nobody read one. An address already there is
+        fine. Any other failure raises AuthError; the caller keeps its own copy."""
+        url = f"{self._config.supabase_url}/rest/v1/waitlist"
+        body = json.dumps({"email": email, "source": source, "user_id": user_id}).encode("utf-8")
+        headers = {"apikey": self._config.publishable_key, "Content-Type": "application/json", "Prefer": "return=minimal"}
+        request = urllib.request.Request(url, data=body, method="POST", headers=headers)
+        try:
+            with self._opener(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+                response.read(MAX_RESPONSE_BYTES)
+        except urllib.error.HTTPError as error:
+            if error.code == 409:  # already on the list
+                return
+            raise AuthError("waitlist_unavailable", "The waitlist could not be saved.", retryable=True) from None
+        except (urllib.error.URLError, OSError):
+            raise AuthError("waitlist_unavailable", "The waitlist could not be reached.", retryable=True) from None
 
     def sign_out(self, access_token: str) -> None:
         """Revoke the session for an access token at Supabase. Best-effort: a failure here still

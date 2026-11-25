@@ -1,0 +1,49 @@
+{% extends "agency/_layout.html" %}
+{% block title %}Rebilling &middot; Solwise{% endblock %}
+{% block heading %}Rebilling{% endblock %}
+{% set status_words = {'draft': 'Draft', 'sent': 'Sent', 'paid': 'Paid', 'void': 'Void'} %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="rb-mark">
+  <h2 id="rb-mark">Your markup</h2>
+  <p class="ag-muted">What your clients pay for texts, calls, AI and email: what it costs you plus this much. Whole numbers from 0 to {{ max_markup }} percent.</p>
+  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="markups">
+    <div class="ag-row">{% for key, label in groups %}
+      <label>{{ label }} (%) <input type="number" name="{{ key }}" min="0" max="{{ max_markup }}" step="1" value="{{ view.markups[key] }}" required></label>{% endfor %}
+    </div>
+    <label class="ag-check"><input type="checkbox" name="auto_send" value="1"{% if view.auto_send %} checked{% endif %}> Send them by themselves on the 2nd</label>
+    <p class="ag-muted">Off: drafts wait for you to press Send on each one. On: on the 2nd of each month Solwise makes last month's drafts and sends those that have an email address.</p>
+    <div><button class="btn btn-small" type="submit">Save</button></div>
+  </form>
+</section>
+
+<section class="card wk-card" aria-labelledby="rb-draft">
+  <h2 id="rb-draft">Usage invoices for {{ view.month_label }}</h2>
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="draft">
+    <button class="btn btn-small" type="submit">Draft usage invoices for last month</button></form>
+  <p class="ag-muted">One draft per client with usage, one line per kind. A client gets one usage invoice a month, even if you void it.</p>
+  <div class="ag-table-wrap"><table class="ag-table">
+    <thead><tr><th>Client</th><th>Invoice</th><th>Total</th><th>Status</th></tr></thead>
+    <tbody>{% for d in view.drafts %}
+    <tr><td>{{ d.name }}</td>
+      <td>{% if d.invoice_id %}<a href="{{ url_for('agency_invoice', client_id=d.client_id, invoice_id=d.invoice_id) }}">{{ d.number }}</a>{% else %}<span class="ag-muted">Deleted</span>{% endif %}</td>
+      <td>{{ (d.total_cents or 0)|money_cents }}</td><td>{{ status_words.get(d.status, '') }}</td></tr>
+    {% else %}<tr><td colspan="4" class="ag-muted">None yet for {{ view.month_label }}.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section class="card wk-card" aria-labelledby="rb-client">
+  <h2 id="rb-client">A different markup for one client</h2>
+  <p class="ag-muted">Leave a box empty to use your markup above. Leave all four empty to go back to yours.</p>
+  {% if view.overrides %}<div class="ag-table-wrap"><table class="ag-table">
+    <thead><tr><th>Client</th>{% for key, label in groups %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for o in view.overrides %}<tr><td>{{ o.name }}</td>{% for key, label in groups %}<td>{% if o[key] is none %}<span class="ag-muted">Yours</span>{% else %}{{ o[key] }}%{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>{% endif %}
+  {% if view.clients %}<form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="client">
+    <label>Client <select name="client_id">{% for c in view.clients %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
+    <div class="ag-row">{% for key, label in groups %}
+      <label>{{ label }} (%) <input type="number" name="{{ key }}" min="0" max="{{ max_markup }}" step="1"></label>{% endfor %}
+    </div>
+    <div><button class="btn btn-secondary btn-small" type="submit">Save</button></div>
+  </form>{% else %}<p class="ag-muted">No clients yet.</p>{% endif %}
+</section>
+{% endblock %}

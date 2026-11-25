@@ -73,13 +73,20 @@ SECTION_HEADINGS: dict[Category, frozenset[str]] = {
 }
 CONTAINER_HEADINGS = _keys("ordinary income/expense", "other income/expense", "profit and loss", "profit & loss",
                            "income statement", "statement of operations", "statement of profit or loss",
-                           "trading account")
+                           "trading account",
+                           # 2026-10-19 (owner's HarborPine P&L): a heading that only names the results below it ("OPERATING
+                           # RESULT" over operating profit, interest, profit before tax, tax and net profit) groups them;
+                           # each line is still read by its own name, and an unknown one is still asked about.
+                           "operating result", "operating results", "result", "results", "net result", "results summary",
+                           "summary", "profit summary", "bottom line", "profit and loss summary")
 
 _EXTRA_CATEGORIES: dict[str, Category | StatedMeasure] = {
-    **dict.fromkeys(_keys("sales revenue", "turnover", "revenue from sales", "sales income"), Category.REVENUE),
-    **dict.fromkeys(_keys("returns", "sales returns", "returns and discounts", "sales returns and discounts",
+    **dict.fromkeys(_keys("sales revenue", "turnover", "revenue from sales", "sales income", "gross product sales", "product sales",
+                          "product revenue", "service sales"), Category.REVENUE),
+    **dict.fromkeys(_keys("returns", "sales returns", "sales refunds", "returns and discounts", "sales returns and discounts",
                           "returns and credits", "credits", "credit notes", "returns and refunds",
-                          "discounts and returns", "allowances", "sales allowances", "returns and refunds"),
+                          "discounts and returns", "discounts & promotions", "discounts and promotions",
+                          "promotions and discounts", "allowances", "sales allowances", "returns and refunds"),
                     Category.REVENUE_ADJUSTMENT),  # everyday names for returns (owner's statements, 2026-10-12)
     **dict.fromkeys(_keys("operating costs", "overheads", "overhead expenses"), Category.OPEX),
     **dict.fromkeys(_keys("income tax expense", "taxes on income", "corporation tax"), Category.TAX),
@@ -107,8 +114,17 @@ UNSUPPORTED_MEASURES = _keys(
     "ebitda", "ebit", "earnings before interest and taxes", "profit before tax", "profit before taxes",
     "income before taxes", "income before income taxes", "income before tax", "pre-tax income",
     "pretax income", "earnings before tax", "earnings before taxes", "net income before taxes",
+    "profit before income tax", "profit before income taxes", "income before income tax", "earnings before income tax",
+    "earnings before income taxes", "net income before income taxes",
     "net other income", "net other income/expense", "net other income (expense)", "total other income/expense",
+    "operational indicators", "operational metrics", "operating metrics", "orders exported", "order count",
+    "orders", "units sold", "customer count", "average order value", "aov",
 )
+# A heading over counts rather than money ("Key metrics"): the unknown rows under it are left out, not asked about.
+METRICS_HEADINGS = _keys("key metrics", "metrics", "kpis", "kpi", "key performance indicators", "operating statistics",
+                         "statistics", "non-financial metrics", "nonfinancial metrics", "non financial metrics")
+PERCENT_MEASURES = _keys("gross margin", "gross margin percentage", "operating margin",
+                         "operating margin percentage", "net margin", "net profit margin")
 TOTAL_HEADERS = _keys("total", "amount", "amounts", "balance", "value", "net", "total amount", "ytd total", "ytd",
                       "year to date", "full year", "fy total")  # a YTD column beside month columns totals them
 IGNORED_HEADER_WORDS = ("budget", "variance", "change", "forecast", "target", "plan", "difference", "percent",
@@ -120,15 +136,33 @@ _TOTAL_PATTERNS = (
 )
 
 
+def _section_of(key: str) -> Category | None:
+    return next((category for category, names in SECTION_HEADINGS.items() if key in names), None)
+
+
+def _joins_sections(key: str) -> bool:
+    """'Other income and expenses', 'Other income (expense)', 'Income and expenses': a heading naming two sections, so
+    it groups them and its lines are read by their own names (five owner test files, 2026-10-19). The second name may
+    share the first one's leading words ('other income and expenses' = other income + other expenses)."""
+    parts = key.split(" and ", 1) if " and " in key else key.rsplit(" ", 1) if key.endswith(" expense") else []
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        return False
+    first, second = parts
+    if _section_of(first) is None:
+        return False
+    lead = first.split()[:-1]
+    candidates = [second] + [" ".join(lead[:n] + [second]) for n in range(1, len(lead) + 1)]
+    return any(_section_of(c) is not None and _section_of(c) != _section_of(first) for c in candidates)
+
+
 def section_heading(label: str) -> Category | str | None:
     """A section heading's category, 'container' for a heading that groups sections, or None."""
     key = label_key(label)
     for keys in (key, normalize_label(_PARENS.sub(" ", split_code(label)[1]))):
-        if keys in CONTAINER_HEADINGS:
+        if keys in CONTAINER_HEADINGS or _joins_sections(keys):
             return "container"
-        for category, names in SECTION_HEADINGS.items():
-            if keys in names:
-                return category
+        if (category := _section_of(keys)) is not None:
+            return category
     return None
 
 
@@ -142,6 +176,32 @@ class LabelInfo:
     inner_key: str | None = None  # for totals: the key of what is totalled ("" for a bare "Total")
     inner_target: Category | StatedMeasure | None = None
     soft: bool = False  # an everyday-name guess that a section heading in the file overrides
+
+
+# Contra-revenue and income-tax accounts named in the owner's own words ("Promotional discounts", "Product refunds",
+# "Entity income tax expense"; Harbor & Pine, 2026-10-19). Read by their words, never by their sign: a word that names
+# the reduction, and none that makes it a cost, a balance or income instead ("Return shipping costs", "Purchase
+# discounts", "Discount income received"). Only for labels that are otherwise unknown; a section heading that disagrees
+# still turns it into a question.
+_CONTRA_WORDS = frozenset({"discount", "discounts", "refund", "refunds", "return", "returns", "allowance", "allowances",
+                           "rebate", "rebates", "chargeback", "chargebacks", "markdown", "markdowns", "comps", "credit",
+                           "credits"})
+_NOT_CONTRA_WORDS = frozenset({"cost", "costs", "fee", "fees", "expense", "expenses", "shipping", "freight", "postage",
+                               "processing", "purchase", "purchases", "supplier", "suppliers", "vendor", "vendors",
+                               "income", "received", "earned", "interest", "tax", "taxes", "payable", "receivable",
+                               "materials", "reserve", "liability", "card", "cards", "line", "facility", "loan"})
+_INCOME_TAX = re.compile(r"\b(?:income tax(?:es)?|corporation tax|corporate tax(?:es)?)\b")
+_NOT_TAX_EXPENSE_WORDS = frozenset({"payable", "receivable", "liability", "liabilities", "collected", "asset", "assets",
+                                    "sales"})
+
+
+def _by_words(key: str) -> LabelInfo | None:
+    words = set(key.split())
+    if _INCOME_TAX.search(key) and not words & _NOT_TAX_EXPENSE_WORDS:
+        return LabelInfo("category", Category.TAX)
+    if words & _CONTRA_WORDS and not words & _NOT_CONTRA_WORDS:
+        return LabelInfo("category", Category.REVENUE_ADJUSTMENT)
+    return None
 
 
 def _lookup(name: str) -> LabelInfo:
@@ -159,7 +219,7 @@ def _lookup(name: str) -> LabelInfo:
         return LabelInfo("measure" if isinstance(target, StatedMeasure) else "category", target)
     if mapping.status is MappingStatus.SUGGESTED:
         return LabelInfo("ambiguous", candidates=mapping.suggestions)
-    return LabelInfo("unknown")
+    return _by_words(key) or LabelInfo("unknown")
 
 
 def classify_label(label: str) -> LabelInfo:
@@ -167,6 +227,8 @@ def classify_label(label: str) -> LabelInfo:
     if "%" in name:
         return LabelInfo("percent")
     key = normalize_label(name)
+    if key in PERCENT_MEASURES:
+        return LabelInfo("percent")
     if key == "total":
         return LabelInfo("total", inner_key="")
     for pattern in _TOTAL_PATTERNS:
@@ -247,12 +309,19 @@ def long_header_field(header: str) -> str | None:
     return None
 
 
+# "6-month total", "12 months total", "Total (12 months)", "Total for 3 months": a column that totals the months beside
+# it (2026-10-18). It is checked against them like any total column and never becomes a period of its own.
+_MONTHS_TOTAL = re.compile(
+    r"(?:\d{1,2} ?(?:m|mo|mos|months?) total|total(?: for| of)? \d{1,2} ?(?:m|mo|mos|months?)|total (?:fy ?)?\d{4}"
+    r"|(?:fy ?)?\d{4} total)")  # "12M Total" (Harbor & Pine, 2026-10-19)
+
+
 def header_kind(header: str) -> str:
     """For an accounts-by-period header cell: total, ignored or other."""
     key = normalize_label(_PARENS.sub(" ", header))
     if "%" in header:
         return "ignored"
-    if key in TOTAL_HEADERS:
+    if key in TOTAL_HEADERS or _MONTHS_TOTAL.fullmatch(normalize_label(header).replace("-", " ")):
         return "total"
     if any(re.search(rf"\b{re.escape(word)}\b", key) for word in IGNORED_HEADER_WORDS):
         return "ignored"

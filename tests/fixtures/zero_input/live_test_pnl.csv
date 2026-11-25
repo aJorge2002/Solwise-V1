@@ -1,0 +1,26 @@
+Account,Apr 2026,May 2026,Jun 2026,Jul 2026,Aug 2026,Sep 2026,Notes
+Company,Harbor Goods - FICTIONAL,,,,,,Synthetic test data; not an actual company
+Report,Profit and Loss,,,,,,Accrual basis; USD actual dollars; monthly amounts
+Gross product sales,80000,85000,92000,101000,112000,125000,Excludes sales tax
+Discounts,(4000),(5100),(6440),(8080),(11200),(15000),Contra revenue
+Returns and refunds,(2400),(2975),(3680),(5050),(7840),(11250),Contra revenue
+Net revenue,73600,76925,81880,87870,92960,98750,
+Product cost,30000,32500,35500,39000,44500,49000,Expense amounts shown positive
+Inbound freight,2400,2700,3100,3500,4300,5100,
+Total cost of goods sold,32400,35200,38600,42500,48800,54100,
+Gross profit,41200,41725,43280,45370,45160,44650,Management-entered subtotal
+Paid advertising,12000,13500,16000,19000,23500,,September agency invoice pending; amount unknown
+Payroll,11500,11500,12000,12000,12500,12500,
+Warehouse rent,2500,2500,2500,2500,2500,2500,
+Outbound shipping,4200,4500,5000,5800,6800,7900,
+Payment processing fees,2208,2308,2456,2636,2789,2963,
+Software subscriptions,600,600,650,650,700,700,
+Insurance,400,400,400,400,400,400,
+Professional fees,800,800,1000,800,1200,800,
+Total operating expenses,34208,36108,40006,43786,50389,,September incomplete
+Operating profit,6992,5617,3274,1584,-6229,,September incomplete
+Interest expense,300,300,325,325,350,350,
+Income tax expense,0,0,0,0,0,0,No tax provision posted; not a claim of no tax liability
+Net profit,6692,5317,2949,1259,-6579,,September incomplete
+Bookkeeper note,,,,,,,August gross-profit subtotal was typed manually; verify against revenue and COGS
+Scope note,,,,,,,No cash balances or balance sheet provided; this report alone cannot establish cash runway

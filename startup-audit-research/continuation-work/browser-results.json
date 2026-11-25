@@ -1,0 +1,30 @@
+[
+  {
+    "width": 1280,
+    "signed_out_guide": "pass",
+    "explicit_consent": "pass",
+    "sum": "$79,000.00",
+    "share": "25.15%",
+    "source_figures": "pass",
+    "transport_recovery": "pass",
+    "clear": "pass",
+    "escape": "pass",
+    "shared_pages": "pass",
+    "horizontal_overflow": false,
+    "page_errors": []
+  },
+  {
+    "width": 375,
+    "signed_out_guide": "pass",
+    "explicit_consent": "pass",
+    "sum": "$79,000.00",
+    "share": "25.15%",
+    "source_figures": "pass",
+    "transport_recovery": "pass",
+    "clear": "pass",
+    "escape": "pass",
+    "shared_pages": "pass",
+    "horizontal_overflow": false,
+    "page_errors": []
+  }
+]

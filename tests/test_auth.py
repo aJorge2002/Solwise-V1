@@ -46,6 +46,8 @@ class FakeAuthClient:
         self.recovered: list[str] = []
         self.updated: list[tuple[str, str]] = []
         self.resend_error = self.recover_error = self.update_error = None
+        self.waitlisted: list[tuple[str, str, str | None]] = []  # 2026-10-20: (email, source, user_id) sent to Supabase
+        self.waitlist_error = None
 
     def _issue(self, email: str) -> AuthTokens:
         self._n += 1
@@ -117,6 +119,12 @@ class FakeAuthClient:
             raise self.update_error
         self.updated.append((access_token, password))
 
+    def join_waitlist(self, email, source, user_id=None):
+        self.calls.append("join_waitlist")
+        if self.waitlist_error:
+            raise self.waitlist_error
+        self.waitlisted.append((email, source, user_id))
+
     # test helpers
     def confirm(self, email):
         self.users[email]["confirmed"] = True
@@ -148,7 +156,7 @@ def test_auth_disabled_by_default_and_routes_404(tmp_path):
     assert app.extensions["gambit"].auth_on is False
     for path in ("/login", "/signup", "/account", "/check-email"):
         assert client.get(path).status_code == 404
-    assert client.get("/explore").status_code == 200  # public unaffected
+    assert client.get("/").status_code == 200  # public unaffected
 
 
 @pytest.mark.parametrize("env", [
@@ -406,9 +414,9 @@ def test_authenticated_responses_are_not_cached(tmp_path):
 def test_public_routes_work_with_auth_enabled(tmp_path):
     app, _ = make_app(tmp_path)
     client = app.test_client()
-    for path in ("/", "/about", "/demo/apple", "/owner"):
+    for path in ("/", "/about", "/demo/apple"):
         assert client.get(path).status_code == 200
-    for path in ("/explore", "/businesses"):  # workspace pages need sign-in (test_security_access)
+    for path in ("/workspace", "/financials"):  # workspace pages need sign-in (test_security_access)
         assert client.get(path).status_code == 302
 
 

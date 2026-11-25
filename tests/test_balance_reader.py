@@ -58,10 +58,11 @@ def test_sage_signals_thousands_decimal_comma_basis_not_recorded():
     assert s.dates == ("2026-09-30", "2025-12-31")  # 30/09/2026 is day-first because 30 > 12
 
 
-def test_unstated_units_and_currency_are_asked_then_answered():
+def test_unstated_currency_is_asked_and_units_default_to_an_assumption():
     text = csv("Balance Sheet\nAs at 30 September 2026\nAccount,30 Sep 2026\nASSETS\nCurrent Assets\nCash,100\nTotal Current Assets,100\n")
     s = read_statement(text)
-    assert {q.id for q in s.questions} == {"units", "currency"}
+    assert {q.id for q in s.questions} == {"currency"}
+    assert [a.id for a in s.assumptions] == ["units"] and s.unit_scale == 1
     s = read_statement(text, BalanceOptions(unit_scale=1, currency="USD"))
     assert not s.questions and (s.unit_scale, s.currency) == (1, "USD")
 
@@ -192,7 +193,10 @@ def test_label_with_long_term_and_no_heading_is_classified_and_disclosed():
 
 
 def test_unclassifiable_line_is_asked_and_answered():
-    text = csv("Balance Sheet (USD, whole dollars)\nAccount,30 Sep 2026\nASSETS\nCash,10\nLIABILITIES\nShareholder loan,100\nTotal Liabilities,100\n")
+    # 2026-10-19: asked only when the file itself splits liabilities into current and non-current (here a Current Liabilities
+    # heading), so the line's place matters and cannot be read from the file.
+    text = csv("Balance Sheet (USD, whole dollars)\nAccount,30 Sep 2026\nASSETS\nCash,10\nLIABILITIES\nShareholder loan,100\n"
+               "Current Liabilities\nAccounts payable,5\nTotal Current Liabilities,5\nTotal Liabilities,105\n")
     s = read_statement(text)
     assert "section:6" in {q.id for q in s.questions}
     s = read_statement(text, BalanceOptions(row_sections={6: "non_current_liability"}))
@@ -211,3 +215,34 @@ def test_a_heading_written_in_the_code_column_is_a_heading_not_an_account():
     text = csv("Balance Sheet (USD, whole dollars)\nCode,Account,30 Sep 2026\nASSETS\nCurrent Assets\n1000,Cash,100\n")
     s = read_statement(text)
     assert [(i.code, i.label, i.section) for i in s.lines] == [("1000", "Cash", "current_asset")]
+
+
+def test_a_file_that_never_splits_a_side_counts_the_line_in_that_side_and_withholds_liquidity_instead_of_asking():
+    text = csv("Balance Sheet (USD, whole dollars)\nAccount,30 Sep 2026\nASSETS\nCash,110\nLIABILITIES\nShareholder loan,100\n"
+               "Total Liabilities,100\nEQUITY\nOwner capital,10\n")
+    s = read_statement(text)
+    assert not s.questions and s.unsplit == ("liability",)
+    assert line(s, 6).section == "non_current_liability" and any("does not split liabilities" in n for n in line(s, 6).notes)
+    from gambit.balance.api import analyze_balance_sheet
+    result = analyze_balance_sheet(text)
+    date = result.dates[0]
+    # hand: assets 110 = liabilities 100 + equity 10
+    assert date.balance_check == "balanced"
+    assert date.metrics["total_liabilities"].value == 100
+    for name in ("current_liabilities", "non_current_liabilities", "working_capital", "current_ratio", "quick_ratio"):
+        assert date.metrics[name].status == "missing" and "does not split" in date.metrics[name].reason
+
+
+def test_an_equity_name_under_liabilities_is_asked_about_not_counted_as_a_liability():
+    # 2026-10-19: the unsplit-side default never moves a line whose own name belongs to another part
+    text = csv("Balance Sheet (USD, whole dollars)\nAccount,30 Sep 2026\nASSETS\nCash,110\nLIABILITIES\nBank loan,100\n"
+               "Retained earnings,10\n")
+    s = read_statement(text)
+    assert "section:7" in {q.id for q in s.questions}
+
+
+def test_a_net_line_that_does_not_equal_its_lines_stays_a_line():
+    text = csv("Balance Sheet (USD, whole dollars)\nAccount,30 Sep 2026\nASSETS\nCurrent Assets\nCash,100\nDeposits,20\n"
+               "Net receivables,30\nTotal Current Assets,150\n")
+    s = read_statement(text)
+    assert line(s, 7).role == "detail" and not any(i.code == "NET_SUBTOTAL" for i in s.issues)

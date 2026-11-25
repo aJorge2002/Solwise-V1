@@ -1,0 +1,4 @@
+"Date","Time","TimeZone","Name","Type","Status","Currency","Gross","Fee","Net","From Email Address","To Email Address","Transaction ID","Balance"
+"03/01/2025","10:12:01","PST","Ana Diaz","Website Payment","Completed","USD","45.00","-1.80","43.20","ana@example.com","shop@example.com","1AB","43.20"
+"03/03/2025","15:40:22","PST","Ben Ode","Website Payment","Completed","USD","60.00","-2.23","57.77","ben@example.com","shop@example.com","2CD","100.97"
+"03/05/2025","09:00:00","PST","","General Withdrawal","Completed","USD","-100.00","0.00","-100.00","shop@example.com","","3EF","0.97"

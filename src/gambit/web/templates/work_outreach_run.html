@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% macro lead_details(det, decision) %}
+{%- set checked = (det.checked or []) | join(', ') -%}
+{%- if 'web search' in (det.checked or []) or decision != 'held' -%}{%- set none_text = 'Not published (checked: ' ~ checked ~ ')' -%}
+{%- else -%}{%- set none_text = 'Not found yet (checked: ' ~ checked ~ '). Approve it to search the web.' -%}{%- endif %}
+<dl class="or-details">
+  <dt>Phone</dt><dd>{% for c in det.phones or [] %}{{ c.value }}{% if (det.phones | length) > 1 %} ({{ c.label }}){% endif %} <a class="hint" href="{{ c.source_url }}" rel="noopener noreferrer nofollow" target="_blank">source</a>{% if not loop.last %}<br>{% endif %}{% else %}<span class="hint">{{ none_text if checked else 'Not checked' }}</span>{% endfor %}</dd>
+  <dt>Address</dt><dd>{% for c in det.addresses or [] %}{{ c.value }}{% if (det.addresses | length) > 1 %} ({{ c.label }}){% endif %} <a class="hint" href="{{ c.source_url }}" rel="noopener noreferrer nofollow" target="_blank">source</a>{% if not loop.last %}<br>{% endif %}{% else %}<span class="hint">{{ none_text if checked else 'Not checked' }}</span>{% endfor %}</dd>
+  <dt>Background</dt><dd>{% if det.background and det.background.text %}{{ det.background.text }}{% for u in det.background.sources %} <a class="hint" href="{{ u }}" rel="noopener noreferrer nofollow" target="_blank">source</a>{% endfor %}{% else %}<span class="hint">Nothing about them on their website</span>{% endif %}</dd>
+</dl>
+{% endmacro %}
+{% block title %}Outreach run &middot; Solwise{% endblock %}
+{% block head_extra %}{% if run.status == 'running' %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endif %}<script src="{{ url_for('static', filename='outreach.js') }}" defer></script><link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='outreach.css') }}">{% endblock %}
+{% block content %}
+<div class="wk">
+  <header class="wk-head"><div class="wk-head-title"><h1>Outreach</h1></div></header>
+  {% if notice %}<div class="wk-notice" role="status">{{ notice }}</div>{% endif %}
+  <div class="wk-page">
+    <p class="back-to-overview"><a href="{{ url_for('work_outreach') }}">&larr; Outreach</a></p>
+    <header class="wk-detail-head"><div>
+      <h2 class="wk-detail-title">{{ inputs.service }} &middot; {{ kind_label }} in {{ (inputs.cities + inputs.zips)|join(', ') }}</h2>
+      <p class="wk-detail-meta" id="or-counts">
+        {% if run.status == 'running' %}Working&hellip; {% endif %}Found {{ run.found }} &middot; drafted {{ run.drafted }} of {{ inputs.count }} &middot; held {{ run.held }} &middot; skipped {{ run.skipped }}
+        {% if run.message and (run.status != 'done' or run.found == 0) %}<br>{{ run.message }}{% endif %}
+      </p>
+    </div></header>
+
+    <section class="card wk-card or-feed-card" aria-labelledby="or-feed-title">
+      <details{% if run.status == 'running' %} open{% endif %}><summary id="or-feed-title">{% if run.status == 'running' %}What the agent is doing{% else %}How this search went{% endif %}</summary>
+        <ol id="or-feed" class="or-feed" aria-live="polite" data-url="{{ url_for('work_outreach_events', run_id=run.id) }}" data-status="{{ run.status }}" data-after="{{ events[-1].seq if events else 0 }}">
+          {% for e in events %}<li class="or-ev or-ev-{{ e.kind }}">{{ e.text }}</li>{% endfor %}
+        </ol>
+      </details>
+    </section>
+
+    {% if run.status != 'running' and drafts %}
+    <section class="card wk-card or-sendbar">
+      <form method="post" action="{{ url_for('work_outreach_send', run_id=run.id) }}" data-busy-form>
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        {% if gmail.mode == 'demo' %}
+        <button class="btn" type="submit"{% if not accepted %} disabled{% endif %}><span class="btn-label">Save {{ accepted }} accepted to test outbox</span><span class="spinner" aria-hidden="true"></span></button>
+        {% elif gmail.connection and gmail.connection.status == 'ok' %}
+        <button class="btn" type="submit"{% if not accepted %} disabled{% endif %}><span class="btn-label">Send {{ accepted }} accepted from {{ gmail.connection.account }}</span><span class="spinner" aria-hidden="true"></span></button>
+        {% else %}
+        <p class="hint">Connect your Gmail on the <a href="{{ url_for('work_outreach') }}">Outreach page</a> to send.</p>
+        {% endif %}
+      </form>
+    </section>
+    {% endif %}
+
+    <section id="drafts" aria-label="Drafts">
+    {% for d in drafts %}
+      <article class="card wk-card or-draft" id="draft-{{ d.id }}" data-status="{{ d.status }}">
+        <div class="wk-sec-head">
+          <h3>{{ d.organization }}</h3>
+          <span class="pill {% if d.status in ('accepted', 'sent') %}pill-ready{% elif d.status in ('held', 'uncertain', 'failed') %}pill-attention{% else %}pill-muted{% endif %}">
+            {{ {'proposed': 'To review', 'accepted': 'Accepted', 'rejected': 'Rejected', 'held': 'Needs a fix', 'sent': ('Saved to test outbox' if gmail.mode == 'demo' else 'Sent'), 'uncertain': 'Not sure it went', 'failed': 'Not sent', 'submitting': 'Sending'}[d.status] }}</span>
+        </div>
+        {{ lead_details(d.details or {}, d.decision) }}
+        <p class="or-to">To {% if d.contact_name %}{{ d.contact_name }}{% if d.role %}, {{ d.role }}{% endif %} &lt;{{ d.contact_email }}&gt;{% else %}{{ d.contact_email }}{% endif %}</p>
+        <details class="or-evidence"><summary>Why this prospect</summary>
+          <p>{{ d.reason }}</p>
+          <ul>{% for e in d.evidence %}<li>&ldquo;{{ e.excerpt }}&rdquo; <a href="{{ e.url }}" rel="noopener noreferrer nofollow" target="_blank">{{ e.url }}</a> <span class="hint">Retrieved {{ e.retrieved_at[:10] }}</span></li>{% endfor %}</ul>
+        </details>
+        {% if d.problems %}<ul class="or-problems">{% for p in d.problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+        <p class="or-subject"><strong>{{ d.rendered.subject }}</strong></p>
+        <pre class="or-email">{{ d.rendered.text }}</pre>
+        {% if d.status in ('proposed', 'accepted', 'held', 'rejected', 'failed') %}
+        <div class="wk-form-actions">
+          {% if d.status in ('proposed', 'rejected') and not d.problems %}<form method="post" action="{{ url_for('work_outreach_accept', draft_id=d.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-small" type="submit">Accept</button></form>{% endif %}
+          {% if d.status != 'rejected' %}<form method="post" action="{{ url_for('work_outreach_reject', draft_id=d.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-link btn-small" type="submit">Reject</button></form>{% endif %}
+        </div>
+        <details class="or-edit"{% if d.status == 'held' %} open{% endif %}><summary>Edit</summary>
+          <form method="post" action="{{ url_for('work_outreach_edit', draft_id=d.id) }}" class="or-form">
+            <input type="hidden" name="csrf" value="{{ csrf_token }}">
+            <label>Subject <input name="subject" maxlength="120" value="{{ d.subject }}"></label>
+            <label>Message <textarea name="body" rows="8" maxlength="2000">{{ d.body }}</textarea></label>
+            <button class="btn btn-small" type="submit">Save and accept</button>
+            <p class="hint">Your edit is checked again before it is accepted.</p>
+          </form>
+        </details>
+        {% elif d.status == 'uncertain' %}
+        <p class="hint">Gmail did not answer in time. Check your Sent folder.</p>
+        <div class="wk-form-actions">
+          <form method="post" action="{{ url_for('work_outreach_resolve', draft_id=d.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="outcome" value="sent"><button class="btn btn-small" type="submit">It was sent</button></form>
+          <form method="post" action="{{ url_for('work_outreach_resolve', draft_id=d.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="outcome" value="retry"><button class="btn btn-link btn-small" type="submit">It was not sent</button></form>
+        </div>
+        {% endif %}
+      </article>
+    {% else %}
+      {% if run.status != 'running' %}<p class="hint">No drafts in this run.</p>{% endif %}
+    {% endfor %}
+    </section>
+
+    {% if others %}
+    <section class="card wk-card" aria-labelledby="or-others">
+      <h3 id="or-others">Held and skipped</h3>
+      <ul class="or-others">{% for p in others %}
+        <li id="prospect-{{ p.id }}"><strong>{{ p.organization }}</strong>{% if p.contact_email %} &middot; {{ p.contact_email }}{% endif %}
+          <span class="hint">{{ p.decision }}: {{ p.reason }}</span>
+          {{ lead_details(p.details or {}, p.decision) }}
+          {% if p.decision == 'held' and p.contact_email and p.email_status == 'published' %}
+          <form method="post" action="{{ url_for('work_outreach_approve', prospect_id=p.id) }}" class="or-inline"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-link btn-small" type="submit">Approve and draft</button></form>
+          {% endif %}
+          {% if p.evidence %}<details><summary>Evidence</summary><ul>{% for e in p.evidence %}<li>&ldquo;{{ e.excerpt }}&rdquo; <span class="hint">{{ e.url }}</span></li>{% endfor %}</ul></details>{% endif %}
+        </li>
+      {% endfor %}</ul>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -43,7 +43,7 @@ def test_the_clean_statement_asks_two_questions_one_at_a_time_and_reaches_the_re
     alice = env.signed_in("alice@test.co")
     url = upload(env, alice, "clean_pl.csv")
     page = text(alice.get(url))
-    assert "2 quick questions" in page
+    assert "2 questions before Solwise saves this report" in page
     shown = visible(page)
     assert 'id="check-units"' in shown and "Are these calendar periods?" not in shown  # one question at a time
     assert "Which category is" not in page  # the 13 questions that caused the false mismatches are gone
@@ -55,14 +55,14 @@ def test_the_clean_statement_asks_two_questions_one_at_a_time_and_reaches_the_re
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})
     assert done.status_code == 302 and "/financials/reports/" in done.headers["Location"]
     report = text(alice.get(done.headers["Location"]))
-    assert "Your financial report is ready" in report and "$910,000.00" in report and "$1,060,000.00" in report
+    assert ("Calculated, not audited" in report or "Partial: some figures missing" in report) and "$910,000.00" in report and "$1,060,000.00" in report
 
 
 def test_the_messy_statement_is_cleaned_and_analysed_with_2025_limits_explained(env):
     alice = env.signed_in("alice@test.co")
     url = upload(env, alice, "messy_pl.csv")
     page = text(alice.get(url))
-    assert "2 quick questions" in page and "Which category is" not in page
+    assert "2 questions before Solwise saves this report" in page and "Which category is" not in page
     answer(env, alice, url, unit_scale="1")
     page = answer(env, alice, url, **{"ans:periods:fiscal_year_end": "12"})
     assert "Your statement is ready to analyse" in page
@@ -71,8 +71,8 @@ def test_the_messy_statement_is_cleaned_and_analysed_with_2025_limits_explained(
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})
     assert done.status_code == 302
     report = text(alice.get(done.headers["Location"]))
-    assert "Your financial report is ready" in report and "$150,000.00" in report  # 2024 operating profit
-    assert "Some figures could not be calculated" in report  # FY25 Software / Apps is blank: never treated as zero
+    assert ("Calculated, not audited" in report or "Partial: some figures missing" in report) and "$150,000.00" in report  # 2024 operating profit
+    assert "Some figures are not available" in report  # FY25 Software / Apps is blank: never treated as zero
 
 
 def test_a_genuine_mismatch_is_still_refused_and_explained_in_one_plain_sentence(env):
@@ -113,13 +113,13 @@ def test_the_monthly_coffee_table_reaches_a_report_with_one_tap(env, path):
     assert r.status_code == 302 and "/financials/check/" in r.headers["Location"], text(r)[:400]
     url = r.headers["Location"]
     page = text(alice.get(url))
-    assert "1 quick question" in page and "UNRECOGNIZED_LAYOUT" not in page
+    assert "One question before Solwise saves this report<" in page and "UNRECOGNIZED_LAYOUT" not in page
     page = answer(env, alice, url, unit_scale="1")
     assert "Your statement is ready to analyse" in page
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})
     assert done.status_code == 302, text(done)[-600:]
     report = text(alice.get(done.headers["Location"]))
-    assert "Your financial report is ready" in report and "12 months, January to December 2025" in report
+    assert ("Calculated, not audited" in report or "Partial: some figures missing" in report) and "12 months, January to December 2025" in report
     assert "$68,750.00" in report and "$16,620.00" in report  # December revenue and net profit, no false mismatch
 
 
@@ -155,7 +155,8 @@ def test_uk_sales_orders_are_recognised_and_shown_in_pounds_once_the_owner_says_
     page = text(alice.get(url))
     assert "standard sales export" in page and '<option value="USD" selected>' in page  # no sign in the file: asked
     r = alice.post(url + "/answers", data={"csrf": env.csrf(alice), "currency": "GBP", "ans:date_order": "DMY",
-                                           "ans:negatives": "yes"})
+                                           "ans:negatives": "yes", "ans:exact_copies": "once",
+                                           "ans:two_digit_years": "yes"})  # 7 repeated rows (2026-10-15); 27-Feb-26 dates (2026-10-16)
     assert r.status_code == 302, text(r)[-500:]
     assert '<option value="GBP" selected>' in text(alice.get(url))
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})

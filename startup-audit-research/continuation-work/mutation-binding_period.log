@@ -1,0 +1,21 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+______ test_sol_rejects_wrong_metric_period_and_sign_with_valid_numbers _______
+
+    def test_sol_rejects_wrong_metric_period_and_sign_with_valid_numbers():
+        report = owner_report(UK)
+        inp = chat.build_chat_input(report, notable_patterns(report), 'Net revenue in August 2026?', [])
+        evidence = sol_tools.evidence_for(report)
+        sol_tools.figure_pack(inp, evidence)
+        revenue = next(m for m in inp.payload['metrics'] if m['l'] == 'Net revenue' and m['p'] == 'August 2026')
+        assert check_text('Net revenue was ' + revenue['d'] + ' in August 2026.', evidence) is not None
+        assert check_text('Operating profit was ' + revenue['d'] + ' in August 2026.', evidence) is None
+        assert check_text('Net revenue was ' + revenue['d'] + ' in January 2026.', evidence) is None
+>       assert check_text('Net revenue was ' + revenue['d'] + ' in July 2026.', evidence) is None
+E       AssertionError: assert 'Net revenue was £312,807.00 in July 2026.' is None
+E        +  where 'Net revenue was £312,807.00 in July 2026.' = check_text((('Net revenue was ' + '£312,807.00') + ' in July 2026.'), <gambit.insights.sol_check.Evidence object at 0x0000017B1C392A50>)
+
+tests\test_sol_bound.py:17: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_sol_bound.py::test_sol_rejects_wrong_metric_period_and_sign_with_valid_numbers
+1 failed in 0.79s

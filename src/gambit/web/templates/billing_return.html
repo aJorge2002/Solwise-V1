@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{# 2026-11-08: back from Stripe Checkout. Access appears only once the server has the subscription from Stripe; until then
+   the page checks /billing/status a few times (static/billing.js) and says plainly what is happening. #}
+{% block title %}{% if view.ent.active %}You're all set{% else %}Confirming your subscription{% endif %} &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='billing.css') }}"><script src="{{ url_for('static', filename='billing.js') }}" defer></script>{% endblock %}
+
+{% block content %}
+<div class="wrap br">
+  <section class="card br-card" aria-live="polite" data-billing-confirm="{{ url_for('billing_status') }}" data-next="{{ next_url }}"{% if view.ent.active %} data-done{% endif %}>
+    <div class="br-pending"{% if view.ent.active %} hidden{% endif %}>
+      <span class="br-spinner" aria-hidden="true"></span>
+      <h1>Confirming your subscription&hellip;</h1>
+      <p>{% if paid %}Stripe has your payment. Solwise is waiting for Stripe's confirmation, which usually takes a few seconds.{% else %}Your checkout is not finished yet. If you completed payment, this page updates by itself.{% endif %}</p>
+    </div>
+    <div class="br-slow" hidden>
+      <h1>Still confirming</h1>
+      <p>This is taking longer than usual. You will not be charged twice. Refresh this page in a minute, or open <a href="{{ url_for('billing_home') }}">Billing</a> to check.</p>
+    </div>
+    <div class="br-done"{% if not view.ent.active %} hidden{% endif %}>
+      <h1>You're all set{% if view.plan %} on {{ view.plan.name }}{% endif %}</h1>
+      <p>Your plan is active. Start with the step you picked during setup.</p>
+      <p><a class="btn btn-hero" href="{{ next_url }}">{{ next_label }}<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
+      <p class="bb-fine"><a href="{{ url_for('billing_home') }}">See your allowances</a></p>
+    </div>
+  </section>
+</div>
+{% endblock %}

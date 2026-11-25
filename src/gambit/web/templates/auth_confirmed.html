@@ -10,7 +10,7 @@
       <a class="btn btn-hero btn-wide" href="{{ url_for('login') }}">Sign in</a>
     </div>
     <div data-link-failed>
-      <p class="auth-lead"><strong>That link has expired or was already used.</strong> Links work once, for about an hour. Ask for a new one:</p>
+      <p class="auth-lead"><strong>That link has expired or was already used.</strong> Links work once, for about an hour. <strong>If you already clicked it once, your email is probably confirmed:</strong> try <a class="plain-link" href="{{ url_for('login') }}">signing in</a> first. Otherwise ask for a new link:</p>
       <form class="auth-form" method="post" action="{{ url_for('check_email_resend') }}">
         <input type="hidden" name="csrf" value="{{ csrf_token }}">
         <div class="field">

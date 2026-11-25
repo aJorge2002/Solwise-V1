@@ -326,3 +326,7 @@ body.pub-focus { min-height: 100vh; min-height: 100dvh; display: flex; flex-dire
 .waitlist-ok { background: rgba(22, 163, 74, .12); }
 .waitlist-bad { background: rgba(220, 38, 38, .12); }
 .waitlist-fine { font-size: .85rem; color: var(--text-muted); margin: 12px 0 0; }
+
+/* 2026-11-08: the saved brief's headline on the sign-up page */
+.auth-brief { margin: 0 0 var(--s4); padding: var(--s3) var(--s4); border-left: 3px solid #2458d3; background: var(--surface-2); border-radius: 0 var(--r-md) var(--r-md) 0; font-weight: 650; color: var(--text-strong); }
+.auth-brief-label { display: block; font-size: var(--t-xs); font-weight: 650; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }

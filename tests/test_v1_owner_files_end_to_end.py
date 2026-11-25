@@ -67,7 +67,7 @@ def test_each_owner_statement_reaches_a_report_with_five_parts_glossary_and_owne
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})
     assert done.status_code == 302 and "/financials/reports/" in done.headers["Location"], text(done)[-600:]
     page = text(alice.get(done.headers["Location"]))
-    assert "Your financial report is ready" in page
+    assert "Calculated, not audited" in page or "Partial: some figures missing" in page
     cards = finding_cards(page, 'id="fin-findings-title"', "</ol>")
     assert cards
     for card in cards:
@@ -81,7 +81,7 @@ def test_each_owner_statement_reaches_a_report_with_five_parts_glossary_and_owne
     assert 'id="fin-words-title"' in page
     assert_glossary_complete(page)
 
-    areas = text(alice.get("/areas"))
+    areas = text(alice.get("/dashboard"))
     assert 'id="words-title"' in areas and "csv:row" not in areas and "lines L0" not in areas
     assert_glossary_complete(areas)
     if 'id="top-title"' in areas and "Profit and loss" in areas:
@@ -94,12 +94,13 @@ def test_each_owner_statement_reaches_a_report_with_five_parts_glossary_and_owne
 def test_the_owner_sales_orders_reach_the_overview_and_the_six_areas(env):
     alice = env.signed_in("alice@test.co")
     url = held_upload(env, alice, "uk_sales_orders.xlsx")
-    answer_all(env, alice, url, [{"currency": "GBP", "ans:date_order": "DMY", "ans:negatives": "yes"}])
+    answer_all(env, alice, url, [{"currency": "GBP", "ans:date_order": "DMY", "ans:negatives": "yes",
+                                    "ans:exact_copies": "once", "ans:two_digit_years": "yes"}])  # 7 repeated rows (2026-10-15); 27-Feb-26 dates (2026-10-16)
     done = alice.post(url + "/analyse", data={"csrf": env.csrf(alice)})
     assert done.status_code == 302 and "/sales/" in done.headers["Location"], text(done)[-500:]
     overview = text(alice.get(done.headers["Location"]))
     assert "Net sales" in overview and "£" in overview and "csv:row" not in overview
-    areas = text(alice.get("/areas"))
+    areas = text(alice.get("/dashboard"))
     assert 'id="words-title"' in areas and "csv:row" not in areas
     assert "Net sales" in {htmllib.unescape(t) for t in re.findall(r"<dt>([^<]+)</dt>", areas.split('class="fin-glossary"', 1)[1])}
     assert_glossary_complete(areas)

@@ -1,0 +1,19 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+___ test_report_chat_rejects_a_known_number_in_the_wrong_period_or_currency ___
+
+calculation_context = ({'schema_version': 'gambit.books.report.v1', 'business_label': 'Unnamed business', 'generated_at': '2026-10-14T06:11:...ext='', parts=())}, period_words=('2024', '2025')), <function calculation_context.<locals>.find at 0x000001E7611B1300>)
+
+    def test_report_chat_rejects_a_known_number_in_the_wrong_period_or_currency(calculation_context):
+        report, inp, find = calculation_context
+        ref = find(label='Net revenue')
+        value = inp.figures[ref]['value']
+        for text in (f'Net revenue in 2024 was {value}.', f'Net revenue in 2025 was {value.replace("$", "€")}.'):
+            out = chat.validate_answer(json.dumps(reply(answer=[(text, 'fact', [ref])])), report, inp)
+>           assert out is None
+E           AssertionError: assert ChatAnswer(status='answered', lead='', sentences=[{'text': 'Net revenue in 2025 was €242,500.00.', 'reason': False, 'c...profit.v1:P2024-01-01_2024-12-31', 'net_margin.v1:P2024-01-01_2024-12-31', 'total_expenses.v1:P2024-01-01_2024-12-31']) is None
+
+tests\test_chat_calculations.py:117: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_chat_calculations.py::test_report_chat_rejects_a_known_number_in_the_wrong_period_or_currency
+1 failed in 0.71s

@@ -102,6 +102,30 @@ def test_ordinary_order_headings_are_recognised_without_matching_by_hand():
                       5: Field.ITEM, 6: Field.QUANTITY, 7: Field.UNIT_PRICE, 8: Field.DISCOUNT, 9: Field.AMOUNT}
 
 
+SNAKE_CASE_ORDERS = (
+    b"order_id,order_date,customer_id,sku,product_name,sales_channel,quantity,unit_price,gross_sales,"
+    b"discount_amount,refund_amount,net_sales,cost_of_goods_sold,order_status,currency\n"
+    b"A1,2026-01-02,C1,SKU-1,Cap,online,2,10.00,20.00,2.00,0.00,18.00,8.00,paid,USD\n"
+    b"A2,2026-01-03,C2,SKU-2,Hat,shop,1,15.00,15.00,0.00,15.00,0.00,refunded,USD\n"
+)
+
+
+def test_self_describing_snake_case_export_is_recognised_and_proves_refunds_are_already_in_net_sales():
+    match = recognise(read_sales_grid(SNAKE_CASE_ORDERS))
+    assert match is not None and match.layout_id == "generic_headings"
+    assert set(match.columns.values()) >= {
+        Field.ORDER_ID, Field.SALE_DATE, Field.ITEM, Field.CHANNEL, Field.QUANTITY, Field.UNIT_PRICE,
+        Field.GROSS_AMOUNT, Field.DISCOUNT, Field.REFUND_AMOUNT, Field.AMOUNT, Field.STATUS,
+    }
+    assert match.columns[4] is Field.ITEM and 3 not in match.columns
+    result = import_sales(SNAKE_CASE_ORDERS, SalesOptions(**NO_PLACEHOLDERS))
+    assert result.status is ImportStatus.READY, (result.questions, result.checks)
+    assert not any(q.question_id == "refund_amounts" for q in result.questions)
+    assert result.counts.net_sales == Decimal("18.00")
+    check = next(check for check in result.checks if check.name == "refund_basis")
+    assert check.passed and "after refunds" in check.detail
+
+
 @pytest.mark.parametrize("header", [
     b"Deal ID,Deal Name,Company,Deal Stage,Amount,Close Date,Create Date",  # a CRM pipeline: not sales
     b"Invoice No,Supplier,Inv Date,Due Date,Net,VAT,Gross,Currency,Status",  # supplier bills: costs, not sales

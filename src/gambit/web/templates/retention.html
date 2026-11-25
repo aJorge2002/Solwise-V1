@@ -3,15 +3,17 @@
 {% block title %}Customer retention &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
 
-{% macro how(formula, source) %}<details class="fin-evidence"><summary>How calculated</summary><p class="mono">{{ formula }}</p><p class="quiet">{{ source }}.</p></details>{% endmacro %}
+{% macro how(formula, source) %}<details class="fin-evidence"><summary>How calculated</summary><p class="mono">{{ formula|plain }}</p><p class="quiet">{{ source|plain }}.</p></details>{% endmacro %}
 
+{% import "_crumbs.html" as nav %}
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <p class="quiet"><a class="plain-link" href="{{ url_for('areas', sales=sales_arg) }}">&larr; Your six areas</a></p>
+    {{ nav.crumbs(back_report, [("Dashboard", url_for('dashboard', sales=sales_arg or None, report=back_report.report_id if back_report else None))], "Customer retention") }}
+    <p class="quiet"><a class="plain-link" href="{{ url_for('dashboard', sales=sales_arg or None, report=back_report.report_id if back_report else None) }}">&larr; Dashboard</a></p>
     <p class="eyebrow">Customer retention &middot; private to your account</p>
     <h1>Who keeps coming back</h1>
-    <p class="lead">From your sales file{% if r.as_of %}, as of its last sale on {{ r.as_of }}{% endif %}. What happened, not a prediction.</p>
+    <p class="lead">From your sales file{% if r.as_of %}, as of its last sale on {{ r.as_of|plain }}{% endif %}. What happened, not a prediction.</p>
   </div>
 </section>
 
@@ -21,30 +23,30 @@
       <label for="pick-sales">Sales file</label>
       <select id="pick-sales" name="sales">
         {% if uploads %}<option value=""{% if not sales_arg %} selected{% endif %}>Latest</option>{% endif %}
-        {% for u in uploads %}<option value="{{ u.upload_id }}"{% if sales_arg == u.upload_id %} selected{% endif %}>{{ u.layout_label or 'Sales file' }} &middot; {{ u.date_from }} to {{ u.date_to }}</option>{% endfor %}
+        {% for u in uploads %}<option value="{{ u.upload_id }}"{% if sales_arg == u.upload_id %} selected{% endif %}>{{ u.layout_label or 'Sales file' }} &middot; {{ u.date_from|plain }} to {{ u.date_to|plain }}</option>{% endfor %}
       </select>
     </div>
     <button class="btn btn-secondary btn-small" type="submit">Show</button>
   </form>
 
   {% if r.reason %}
-  <section class="card signals"><p>{{ r.reason }}</p><p><a class="btn" href="{{ url_for('workspace') }}">Upload a file</a></p></section>
+  <section class="card signals"><p>{{ r.reason|plain }}</p><p><a class="btn" href="{{ url_for('workspace') }}">Upload a file</a></p></section>
   {% else %}
 
   {% if r.findings %}
   <section aria-labelledby="ret-find-title">
     <h2 id="ret-find-title" class="block-title">What stands out</h2>
-    <ul class="fin-findings">{% for f in r.findings %}<li class="card fin-finding"><p class="fin-finding-text">{{ f.text }}</p>{{ how(f.formula, f.source) }}</li>{% endfor %}</ul>
+    <ul class="fin-findings">{% for f in r.findings %}<li class="card fin-finding"><p class="fin-finding-text">{{ f.text|plain }}</p>{{ how(f.formula, f.source) }}</li>{% endfor %}</ul>
   </section>
   {% endif %}
 
   <section aria-labelledby="ret-status-title">
     <h2 id="ret-status-title" class="block-title">Active, at risk and lapsed</h2>
-    <p class="hint">{{ r.rhythm_note }}</p>
+    <p class="hint">{{ r.rhythm_note|plain }}</p>
     <ul class="fin-findings areas-grid">
-      {% for f in r.figures %}<li class="card fin-finding"><strong>{{ f.label }}</strong>: {{ f.value }}{{ how(f.formula, f.source) }}</li>{% endfor %}
+      {% for f in r.figures %}<li class="card fin-finding"><strong>{{ f.label|plain }}</strong>: {{ f.value|plain }}{{ how(f.formula, f.source) }}</li>{% endfor %}
     </ul>
-    {% if r.walk_in_share %}<p class="hint">{{ r.walk_in_share.label }}: {{ r.walk_in_share.value }}.</p>{% endif %}
+    {% if r.walk_in_share %}<p class="hint">{{ r.walk_in_share.label|plain }}: {{ r.walk_in_share.value|plain }}.</p>{% endif %}
   </section>
 
   <section aria-labelledby="ret-contact-title">
@@ -54,7 +56,7 @@
     <div class="fin-table" role="region" aria-label="Who to contact first" tabindex="0">
       <table>
         <thead><tr><th scope="col">Customer</th><th scope="col">Status</th><th scope="col">Last purchase</th><th scope="col" class="num">Visits</th><th scope="col" class="num">Spent</th></tr></thead>
-        <tbody>{% for c in r.contact_first %}<tr><th scope="row">{{ c.name }}</th><td>{{ status_text[c.status] }} ({{ c.days_since }} days)</td><td>{{ c.last }}</td><td class="num">{{ c.visits }}</td><td class="num">{{ money(c.spend) }}</td></tr>{% endfor %}</tbody>
+        <tbody>{% for c in r.contact_first %}<tr><th scope="row">{{ c.name|plain }}</th><td>{{ status_text[c.status]|plain }} ({{ c.days_since|plain }} days)</td><td>{{ c.last|plain }}</td><td class="num">{{ c.visits|plain }}</td><td class="num">{{ money(c.spend) }}</td></tr>{% endfor %}</tbody>
       </table>
     </div>
     {% else %}<p class="quiet">No repeat customer is at risk or has lapsed.</p>{% endif %}
@@ -65,7 +67,7 @@
     <div class="fin-table" role="region" aria-label="New and returning sales by month" tabindex="0">
       <table>
         <thead><tr><th scope="col">Month</th><th scope="col" class="num">From new customers</th><th scope="col" class="num">From returning customers</th></tr></thead>
-        <tbody>{% for m in r.by_month %}<tr><th scope="row">{{ m.month }}</th><td class="num">{{ money(m.new) }}</td><td class="num">{{ money(m.returning) }}</td></tr>{% endfor %}</tbody>
+        <tbody>{% for m in r.by_month %}<tr><th scope="row">{{ m.month|plain }}</th><td class="num">{{ money(m.new) }}</td><td class="num">{{ money(m.returning) }}</td></tr>{% endfor %}</tbody>
       </table>
     </div>
     <p class="hint">New means the customer's first purchase in this file was in that month.</p>
@@ -77,11 +79,11 @@
     <p class="hint">Customers grouped by the month of their first purchase; each column is the share of that group who bought in a later month.</p>
     <div class="fin-table" role="region" aria-label="Monthly groups" tabindex="0">
       <table>
-        <thead><tr><th scope="col">First bought</th><th scope="col" class="num">Customers</th>{% for m in r.months[1:] %}<th scope="col" class="num">{{ m }}</th>{% endfor %}</tr></thead>
-        <tbody>{% for g in r.groups %}{% set skip = r.months.index(g.month) %}<tr><th scope="row">{{ g.month }}</th><td class="num">{{ g.size }}</td>{% for i in range(r.months|length - 1) %}<td class="num">{% if i >= skip %}{{ g.came_back[i - skip] }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        <thead><tr><th scope="col">First bought</th><th scope="col" class="num">Customers</th>{% for m in r.months[1:] %}<th scope="col" class="num">{{ m|plain }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for g in r.groups %}{% set skip = r.months.index(g.month) %}<tr><th scope="row">{{ g.month|plain }}</th><td class="num">{{ g.size|plain }}</td>{% for i in range(r.months|length - 1) %}<td class="num">{% if i >= skip %}{{ g.came_back[i - skip]|plain }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
       </table>
     </div>
-    {% else %}<p class="quiet">{{ r.groups_note }}</p>{% endif %}
+    {% else %}<p class="quiet">{{ r.groups_note|plain }}</p>{% endif %}
   </section>
   {% endif %}
 </div>

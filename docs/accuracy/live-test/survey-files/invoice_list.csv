@@ -1,0 +1,8 @@
+"Harbor Design Co"
+"Invoice List"
+"January - March 2025"
+
+"Date","Num","Customer","Due date","Amount","Open balance"
+"01/04/2025","1001","Ana Diaz","02/03/2025","1,200.00","0.00"
+"02/10/2025","1002","Ben Ode","03/12/2025","850.00","850.00"
+"03/02/2025","1003","Cy Park","04/01/2025","2,300.00","2,300.00"

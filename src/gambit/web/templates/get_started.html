@@ -1,0 +1,127 @@
+{% extends "_public_base.html" %}
+{# 2026-11-08 onboarding (five screens since 2026-11-10): one question per screen, each option with a muted example line, plain forms (web/brief_routes.py). Answers are kept on the
+   server; this page only shows them back. Nothing auto-advances: Continue is always the owner's click.
+   2026-11-12 look (owner: homepage + a consumer onboarding example): segmented progress, one column of rounded rows with an
+   emoji in a tinted circle and the mark on the right, a chevron Back, one full-width pill Continue. #}
+{% block title %}Question {{ step }} of {{ total }}{% if heading %}: {{ heading }}{% endif %} &middot; Solwise{% endblock %}
+{% block body_class %} pub-focus ob-page{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='onboarding.css') }}"><script src="{{ url_for('static', filename='onboarding.js') }}" defer></script>{% endblock %}
+
+{% macro val(name) %}{{ (form.get(name) if form else answers.get(name)) or '' }}{% endmacro %}
+{% macro err(name) %}{% if errors.get(name) %}<p class="ob-error" id="err-{{ name }}" role="alert">{{ errors[name] }}</p>{% endif %}{% endmacro %}
+{% macro tile(type, name, value, label, checked, hint='') %}
+<label class="ob-tile">
+  <input type="{{ type }}" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}{% if errors.get(name) %} aria-describedby="err-{{ name }}"{% endif %}>
+  <span class="ob-icon" aria-hidden="true">{{ icons.get(name if name == 'website_none' else value, default_icon) }}</span>
+  <span class="ob-tile-text"><span class="ob-tile-label">{{ label }}</span>{% if hint %}<span class="ob-tile-hint">{{ hint }}</span>{% endif %}</span>
+  <span class="ob-mark" aria-hidden="true"></span>
+</label>
+{% endmacro %}
+
+{% block header %}
+<header class="ob-bar">
+  <div class="ob-bar-inner">
+    <a class="brand" href="{{ url_for('home') }}" aria-label="Solwise home">solwise<span class="dot">.</span></a>
+    <nav class="ob-bar-links" aria-label="Brief"><a href="{{ url_for('plans') }}">Pricing</a></nav>
+  </div>
+</header>
+<div class="ob-progress-row">
+  <div class="ob-progress-inner">
+    <a class="ob-back-chevron" href="{{ back }}" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    <span class="ob-segments" role="progressbar" aria-label="Question {{ step }} of {{ total }}" aria-valuemin="1" aria-valuemax="{{ total }}" aria-valuenow="{{ step }}">
+      {% for n in range(1, total + 1) %}<span class="ob-seg{% if n < step %} is-done{% elif n == step %} is-now{% endif %}"></span>{% endfor %}
+    </span>
+    <span class="ob-progress-label">Question {{ step }} of {{ total }}</span>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="ob-layout">
+  {% if not recap %}<div class="ob-rail ob-rail-empty" aria-hidden="true"></div>{% else %}
+  <aside class="ob-rail" aria-label="Your answers so far">
+    <details class="ob-rail-box" open>
+      <summary class="ob-rail-title">Your context</summary>
+      <dl class="ob-rail-list">
+        {% for n, name, value in recap %}
+        <div><dt>{{ name }}</dt><dd>{{ value }}</dd><dd><a href="{{ url_for('onboarding_step', step=n) }}">Edit<span class="sr-only"> {{ name | lower }}</span></a></dd></div>
+        {% endfor %}
+      </dl>
+    </details>
+  </aside>
+  {% endif %}
+
+  <main class="ob-main" id="question">
+    {% if notice %}<div class="ob-notice" role="status">{{ notice }}</div>{% endif %}
+    {% if errors.get('form') %}<p class="ob-error" role="alert">{{ errors['form'] }}</p>{% endif %}
+    <form method="post" action="{{ url_for('onboarding_answer', step=step) }}" class="ob-form" novalidate{% if step == total %} data-ob-final{% elif step == 2 %} data-ob-site{% endif %}>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="revision" value="{{ revision }}">
+      <fieldset class="ob-fieldset">
+        <legend><h1 class="ob-q" tabindex="-1" data-ob-heading>
+          {% if step == 4 and follow.acknowledgement %}<span class="ob-ack">{{ follow.acknowledgement }}</span>{% endif %}
+          {{ heading }}</h1></legend>
+        <p class="ob-helper">{{ helper }}</p>
+
+        {% if step == 1 %}
+        <div class="ob-tiles">{% for o in business_types %}{{ tile('radio', 'business_type', o.id, o.label, val('business_type') == o.id, o.hint) }}{% endfor %}</div>
+        {{ err('business_type') }}
+        <div class="ob-field">
+          <label for="business_description">What does the business do? <span class="ob-optional">optional, needed for Something else</span></label>
+          <input id="business_description" name="business_description" type="text" maxlength="240" value="{{ val('business_description') }}"{% if errors.get('business_description') %} aria-invalid="true" aria-describedby="err-business_description"{% endif %}>
+          {{ err('business_description') }}
+        </div>
+
+        {% elif step == 2 %}
+        {% set typed = form.get('website_url') if form else (site.url if site.status in ('read', 'failed', 'pending') else '') %}
+        <div class="ob-field ob-field-first">
+          <label for="website_url">Your website address</label>
+          <input id="website_url" name="website_url" type="text" inputmode="url" autocomplete="url" spellcheck="false" maxlength="200" placeholder="yourbusiness.com" value="{{ typed or '' }}"{% if errors.get('website_url') %} aria-invalid="true" aria-describedby="err-website_url"{% endif %}>
+          {{ err('website_url') }}
+        </div>
+        <div class="ob-tiles ob-tiles-one">{{ tile('checkbox', 'website_none', '1', 'No website yet', (form.get('website_none') if form else site.status == 'none'), "That's fine. Most owners start here") }}</div>
+        <p class="ob-small">We read your public pages the way a customer would: the homepage and up to two more. Your brief can quote them. Nothing is sent to the AI until you ask for your brief.</p>
+
+        {% elif step == 3 %}
+        <div class="ob-tiles">{% for o in goals %}{{ tile('radio', 'primary_goal', o.id, o.label, val('primary_goal') == o.id, o.hint) }}{% endfor %}</div>
+        {{ err('primary_goal') }}
+
+        {% elif step == 4 %}
+        <div class="ob-tiles">{% for o in follow_options %}{{ tile('radio', 'follow_up_answer', o.id, o.label, val('follow_up_answer') == o.id, o.hint) }}{% endfor %}</div>
+        {{ err('follow_up_answer') }}
+        <div class="ob-field">
+          <label for="obstacle">Anything else? <span class="ob-optional">optional</span></label>
+          <textarea id="obstacle" name="obstacle" rows="2" maxlength="500" placeholder="For example: we're busy every weekend but still short at the end of the month" aria-describedby="obstacle-note">{{ val('obstacle') }}</textarea>
+          <p class="ob-small" id="obstacle-note">Leave out customer names. <a href="{{ url_for('privacy') }}#brief">How your answers are used</a></p>
+        </div>
+
+        {% elif step == 5 %}
+        {% set picked = (form.getlist('available_records') if form else answers.get('available_records')) or [] %}
+        <div class="ob-tiles">{% for o in records %}{{ tile('checkbox', 'available_records', o.id, o.label, o.id in picked, o.hint) }}{% endfor %}</div>
+        {{ err('available_records') }}
+        {% if recap %}
+        <details class="ob-review">
+          <summary>Check your answers</summary>
+          <dl>{% for n, name, value in recap %}<div><dt>{{ name }}</dt><dd>{{ value }} <a href="{{ url_for('onboarding_step', step=n) }}">Edit<span class="sr-only"> {{ name | lower }}</span></a></dd></div>{% endfor %}</dl>
+        </details>
+        {% endif %}
+        {% endif %}
+      </fieldset>
+
+      <div class="ob-actions ob-actions-pill">
+        <button class="ob-btn ob-btn-primary ob-btn-pill" type="submit" data-ob-submit>{% if step == total %}Show my free brief{% else %}Continue{% endif %}<svg class="ob-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <a class="ob-text-back" href="{{ back }}">Back</a>
+      </div>
+      {% if step == total %}<p class="ob-small ob-final-note">Free. No account or card needed to see it.</p>{% endif %}
+    </form>
+    <ul class="ob-trust" aria-label="What you get">
+      <li>Free brief, no card</li>
+      <li>One thing to check and one step for today</li>
+      <li>Your answers are deleted in 24 hours unless you save them</li>
+    </ul>
+    <p class="ob-foot">{% if sales_open %}Plans from $9.99/month.{% else %}Paid plans opening soon.{% endif %} <a href="{{ url_for('plans') }}">See pricing</a></p>
+  </main>
+</div>
+{% endblock %}
+
+{% block footer %}{% endblock %}

@@ -2,71 +2,82 @@
 {% block title %}Sales overview &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
 
-{% macro evidence(rows, total) %}<details class="fin-evidence"><summary>How calculated</summary>{{ caller() }}<p class="quiet">From rows {{ rows|join(", ") }}{% if total > rows|length %} ({{ rows|length }} of {{ total }} rows shown){% endif %} of your file.</p></details>{% endmacro %}
+{% macro evidence(rows, total) %}<details class="fin-evidence"><summary>How calculated</summary>{{ caller() }}<p class="quiet">From rows {{ rows|join(", ") }}{% if total > rows|length %} ({{ rows|length }} of {{ total|plain }} rows shown){% endif %} of your file.</p></details>{% endmacro %}
 
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('workspace') }}">Overview</a> <span aria-hidden="true">/</span> <a href="{{ url_for('financials') }}">Reports</a> <span aria-hidden="true">/</span> <span aria-current="page">Sales</span></nav>
     <p class="eyebrow">Sales overview &middot; private to your account</p>
-    <h1>{% if business %}{{ business.name }}{% else %}Your sales{% endif %}</h1>
-    <p class="lead">{{ upload.date_from }} to {{ upload.date_to }} &middot; {{ "Detail report (one row per sale)" if upload.kind == "detail" else "Summary report (one row per period)" }} &middot;
-      {% if upload.layout_label %}{{ upload.layout_label }}{% elif upload.matching_source == "ai_confirmed" %}Suggested by AI, confirmed by you{% else %}Matched by you{% endif %}
-      &middot; {{ upload.rows_read }} rows read{% if upload.rows_left_out %}, {{ upload.rows_left_out }} left out{% endif %}</p>
+    <h1>{% if business %}{{ business.name|plain }}{% else %}Your sales{% endif %}</h1>
+    <p class="lead">{{ upload.date_from.day }} {{ upload.date_from.strftime('%b %Y') }} to {{ upload.date_to.day }} {{ upload.date_to.strftime('%b %Y') }} &middot; {{ "Detail report (one row per sale)" if upload.kind == "detail" else "Summary report (one row per period)" }} &middot;
+      {% if read_strip and read_strip.reading_label %}{{ read_strip.reading_label|plain }}{% elif upload.layout_label %}{{ upload.layout_label|plain }}{% elif upload.matching_source == "ai_confirmed" %}Suggested by AI, confirmed by you{% else %}Matched by you{% endif %}
+      &middot; {{ upload.rows_read|plain }} rows read{% if upload.rows_left_out %}, {{ upload.rows_left_out|plain }} left out{% endif %}</p>
+    {# 2026-11-17: the same action row, in the same place, as the profit and loss report; Delete stays at the top too (2026-10-19) #}
+    <p class="report-actions">
+      <a class="btn" href="{{ url_for('dashboard', sales=upload.upload_id) }}">Explore this report</a>
+      <a class="btn btn-secondary" href="{{ url_for('workspace') }}#add-reports" data-dialog-open="add-reports">Add reports</a>
+    </p>
+    <form class="report-delete" method="post" action="{{ url_for('sales_delete', sales_id=upload.upload_id) }}" data-confirm="Delete this report? Its figures, findings and saved answers are removed for good. This cannot be undone.">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-link btn-danger-link btn-small" type="submit">Delete report</button></form>
   </div>
 </section>
 
 <div class="wrap fin-page">
-  {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
+  {% include "_read_strip.html" %}
+  {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice|plain }}</div></div>{% endif %}
 
   <section aria-labelledby="totals-title">
     <h2 id="totals-title" class="block-title">Totals</h2>
-    <ul class="plain-list fin-findings">
+    {# 2026-10-16: the totals as a grid of figures; each keeps its formula and source rows one click away #}
+    <ul class="plain-list sales-kpis">
       {% for f in o.totals %}
-      <li class="card fin-finding"><strong>{{ f.label }}</strong>: {{ money(f.value) }}
-        {% call evidence(f.source_rows, f.rows_total) %}<p class="mono">{{ f.formula }}</p>{% endcall %}</li>
+      <li class="card fin-finding sales-kpi{% if f.figure_id == 'net_sales' %} is-lead{% endif %}"><strong>{{ f.label|plain }}</strong><span class="sr-only">:</span> <span class="sales-kpi-value">{{ money(f.value) if f.value is not none else "Not provided" }}</span>
+        {% call evidence(f.source_rows, f.rows_total) %}<p class="mono">{{ f.formula|plain }}</p>{% endcall %}</li>
       {% endfor %}
       {% if o.repeat_customers %}
-      <li class="card fin-finding"><strong>{{ o.repeat_customers.label }}</strong>: {{ o.repeat_customers.value }}
-        {% call evidence(o.repeat_customers.source_rows, o.repeat_customers.rows_total) %}<p class="mono">{{ o.repeat_customers.formula }}</p>{% endcall %}</li>
+      <li class="card fin-finding sales-kpi"><strong>{{ o.repeat_customers.label|plain }}</strong><span class="sr-only">:</span> <span class="sales-kpi-value">{{ o.repeat_customers.value|plain }}</span>
+        {% call evidence(o.repeat_customers.source_rows, o.repeat_customers.rows_total) %}<p class="mono">{{ o.repeat_customers.formula|plain }}</p>{% endcall %}</li>
       {% endif %}
       {% if o.no_customer_share %}
-      <li class="card fin-finding"><strong>{{ o.no_customer_share.label }}</strong>: {{ o.no_customer_share.value }}%
-        {% call evidence(o.no_customer_share.source_rows, o.no_customer_share.rows_total) %}<p class="mono">{{ o.no_customer_share.formula }}</p>{% endcall %}</li>
+      <li class="card fin-finding sales-kpi"><strong>{{ o.no_customer_share.label|plain }}</strong><span class="sr-only">:</span> <span class="sales-kpi-value">{{ o.no_customer_share.value|plain }}%</span>
+        {% call evidence(o.no_customer_share.source_rows, o.no_customer_share.rows_total) %}<p class="mono">{{ o.no_customer_share.formula|plain }}</p>{% endcall %}</li>
       {% endif %}
     </ul>
-    {% for line in o.cannot_support %}<p class="hint">{{ line }}</p>{% endfor %}
+    {% if o.basis.note %}<p class="hint sales-basis-note" role="note">{{ o.basis.note|plain }}</p>{% endif %}
+    {% for line in o.cannot_support %}<p class="hint">{{ line|plain }}</p>{% endfor %}
   </section>
 
   {% for title, rows in (("Sales by month", o.by_month), ("Top items", o.top_items), ("Top customers", o.top_customers)) %}{% if rows %}
-  <section aria-label="{{ title }}">
-    <h2 class="block-title">{{ title }}</h2>
-    <div class="fin-table" role="region" aria-label="{{ title }}" tabindex="0">
+  {% set top = rows|map(attribute="amount")|max %}
+  <section aria-label="{{ title }}" class="sales-ranked">
+    <h2 class="block-title">{{ title|plain }}</h2>
+    <div class="card fin-table bar-table" role="region" aria-label="{{ title }}" tabindex="0">
       <table>
-        <tbody>{% for r in rows %}<tr><th scope="row">{{ r.label }}</th><td class="num">{{ money(r.amount) }}</td><td class="quiet">{{ r.rows_total }} row{{ "s" if r.rows_total != 1 }}</td></tr>{% endfor %}</tbody>
+        <tbody>{% for r in rows %}<tr><th scope="row">{{ r.label|plain }}</th><td class="bar-cell" aria-hidden="true"><span class="bar" style="--w: {{ ((r.amount / top * 100) if top > 0 and r.amount > 0 else 0)|round(1) }}%"></span></td><td class="num">{{ money(r.amount) }}</td><td class="quiet">{{ r.rows_total|plain }} row{{ "s" if r.rows_total != 1 }}</td></tr>{% endfor %}</tbody>
       </table>
     </div>
   </section>
   {% endif %}{% endfor %}
 
   <section class="card signals" aria-labelledby="next-title">
-    <h2 id="next-title" class="block-title">What's next</h2>
-    <p>See what this file says about retention, revenue, marketing, efficiency, demand and pricing, alongside your profit and loss.</p>
-    <p><a class="btn btn-secondary btn-small" href="{{ url_for('areas', sales=upload.upload_id) }}">See your six areas</a></p>
+    <h2 id="next-title" class="block-title">Downloads</h2>
+    <p><a class="btn btn-secondary btn-small" href="{{ url_for('sales_report', sales_id=upload.upload_id, download=1) }}">Download the report</a>
+      <a class="btn btn-secondary btn-small" href="{{ url_for('sales_products_csv', sales_id=upload.upload_id) }}">Download the product table (CSV)</a></p>
   </section>
 
   <section class="card signals fin-manage" aria-labelledby="manage-title">
     <h2 id="manage-title" class="block-title">Your data</h2>
-    <p class="hint">Customer names are kept for your account only. Emails, phone numbers, addresses and card digits were dropped when you uploaded. Your uploaded file was deleted when this upload was saved.</p>
+    <p class="hint">Private to your account. Contact details were dropped when you uploaded.</p>
     <details><summary>Delete customer names for this business</summary>
-      <form method="post" action="{{ url_for('sales_delete_names', sales_id=upload.upload_id) }}">
+      <form method="post" action="{{ url_for('sales_delete_names', sales_id=upload.upload_id) }}" data-confirm="Delete the customer names for this business? Figures stay; names cannot be brought back.">
         <input type="hidden" name="csrf" value="{{ csrf_token }}">
         <p>Every customer becomes a code such as &ldquo;Customer 0042&rdquo;. Figures do not change. This cannot be undone.</p>
         <button class="btn btn-secondary" type="submit">Delete the names</button>
       </form>
     </details>
     <details><summary>Delete this upload</summary>
-      <form method="post" action="{{ url_for('sales_delete', sales_id=upload.upload_id) }}">
+      <form method="post" action="{{ url_for('sales_delete', sales_id=upload.upload_id) }}" data-confirm="Delete this sales upload and its figures? This cannot be undone.">
         <input type="hidden" name="csrf" value="{{ csrf_token }}">
         <p>Removes these sales rows from Solwise. This cannot be undone.</p>
         <button class="btn btn-secondary" type="submit">Delete this upload</button>

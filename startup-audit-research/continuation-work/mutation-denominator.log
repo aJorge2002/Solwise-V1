@@ -1,0 +1,22 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+___ test_overlapping_sources_cross_period_and_zero_denominator_are_refused ____
+
+calculation_context = ({'schema_version': 'gambit.books.report.v1', 'business_label': 'Unnamed business', 'generated_at': '2026-10-14T06:11:...ext='', parts=())}, period_words=('2024', '2025')), <function calculation_context.<locals>.find at 0x0000024E0E7C8D60>)
+
+    def test_overlapping_sources_cross_period_and_zero_denominator_are_refused(calculation_context):
+        from gambit.insights.calculations import calculate
+        _, inp, find = calculation_context
+        payroll, rent = find(subject='Payroll'), find(subject='Rent')
+        figures = {r: dict(f) for r, f in inp.figures.items()}
+        for field, value in [('period', '2024'), ('_currency', 'EUR'), ('_amount', '0'), ('_amount', '-1')]:
+            changed = {r: dict(f) for r, f in figures.items()}
+            changed[rent][field] = value
+>           assert 'error' in calculate('share', [payroll, rent], changed)
+E           AssertionError: assert 'error' in {'figure': {'id': 'calculation:share:expense_category_total.v1:P2025-01-01_2025-12-31:opex:payroll:expense_category_to... '', 'period': '2025', ...}, 'text': 'Payroll as a share of Rent for 2025: -6,100,000.00%.', 'operands': ['m7', 'm10']}
+E            +  where {'figure': {'id': 'calculation:share:expense_category_total.v1:P2025-01-01_2025-12-31:opex:payroll:expense_category_to... '', 'period': '2025', ...}, 'text': 'Payroll as a share of Rent for 2025: -6,100,000.00%.', 'operands': ['m7', 'm10']} = <function calculate at 0x0000024E0D7EDA80>('share', ['m7', 'm10'], {'m1': {'id': 'net_revenue.v1:P2025-01-01_2025-12-31', 'label': 'Net revenue', 'subject': '', 'period': '2025', ...}, ...'m4': {'id': 'net_profit.v1:P2025-01-01_2025-12-31', 'label': 'Net profit', 'subject': '', 'period': '2025', ...}, ...})
+
+tests\test_chat_calculations.py:87: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_chat_calculations.py::test_overlapping_sources_cross_period_and_zero_denominator_are_refused
+1 failed in 0.77s

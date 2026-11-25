@@ -1,8 +1,16 @@
-{# Shown on the P&L and balance sheet check pages when the figures were read from a PDF. Needs: pdf_note (PdfHeld). #}
+{# Shown on the check pages when the figures were read from a PDF. Needs: pdf_note (PdfHeld). 2026-10-19: offline readings say
+   how they were read and whether the statement's own arithmetic checked them. #}
 {% if pdf_note and pdf_note.sources %}
 <section class="card signals" aria-labelledby="pdf-banner-title">
+  {% if pdf_note.method == "ai" %}
   <h2 id="pdf-banner-title" class="block-title">Read from a PDF by AI <span class="chip">AI-generated</span></h2>
   <p>Every figure below was found word for word in your PDF's text at the place shown. Check them against your PDF before you save.{% if pdf_note.dropped %} {{ pdf_note.dropped }} figure{{ "s" if pdf_note.dropped != 1 }} the AI proposed could not be confirmed in the text and {{ "were" if pdf_note.dropped != 1 else "was" }} not used.{% endif %}</p>
+  {% else %}
+  <h2 id="pdf-banner-title" class="block-title">Read from your PDF{% if pdf_note.method == "ocr" %} (a scan, read by OCR){% else %} with no AI{% endif %}</h2>
+  <p>Every figure below was copied from your PDF at the page and line shown.
+    {% if pdf_note.validated %}Solwise checked the reading: {{ pdf_note.validation }}.{% else %}Solwise could not check the reading against the statement's own totals ({{ pdf_note.validation }}), so compare the figures with your PDF before you save.{% endif %}</p>
+  {% endif %}
+  {% if pdf_note.unread %}<p class="hint"><strong>Not read, so not in this report:</strong> {% for u in pdf_note.unread %}{{ u }}.{% if not loop.last %} {% endif %}{% endfor %}</p>{% endif %}
   <details><summary>Where each figure was found ({{ pdf_note.sources|length }})</summary>
     <div class="fin-table check-scroll" role="region" aria-label="Where each figure was found" tabindex="0">
       <table><thead><tr><th scope="col">Line item</th><th scope="col">Column</th><th scope="col">As printed</th><th scope="col">In the PDF</th></tr></thead><tbody>

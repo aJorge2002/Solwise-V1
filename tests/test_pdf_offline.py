@@ -111,3 +111,28 @@ def test_garbage_replies_are_handled_and_the_row_count_is_capped():
     assert kept == [] and len(dropped) == 3
     many = [row()] * 1000
     assert len(verify_rows(many, TEXT)[0]) == 400
+
+
+# ---------------------------------------------------------------- accuracy milestone (2026-10-13): the amount must sit under its column
+
+def test_an_amount_placed_under_the_other_period_on_its_line_is_dropped():
+    """Found by the accuracy benchmark (PDF-period): the AI swapped the two years on "Payroll 20,000 30,000" and both
+    figures are on the line, so the old check kept FY2024 = 20,000. The header line "Account FY2023 FY2024" fixes the order."""
+    swapped = [row(label="Payroll", line=6, period_or_date="FY2023", amount_text="30,000"),
+               row(label="Payroll", line=6, period_or_date="FY2024", amount_text="20,000")]
+    kept, dropped = verify_rows(swapped, TEXT)
+    assert kept == [] and [d.reason for d in dropped] == ["bad_column", "bad_column"]
+
+
+def test_the_same_amount_in_both_columns_is_kept_for_either():
+    text = extract(make_pdf([["Account FY2023 FY2024", "Rent 9,600 9,600", "A further line of the statement text"]]))
+    rows = [{"label": "Rent", "period_or_date": p, "amount_text": "9,600", "page": 1, "line": 2} for p in ("FY2023", "FY2024")]
+    assert len(verify_rows(rows, text)[0]) == 2
+
+
+def test_when_the_column_order_cannot_be_found_a_line_with_two_figures_is_not_trusted():
+    text = extract(make_pdf([["FY2023", "FY2024", "Payroll 20,000 30,000", "A further line of the statement text"]]))  # order unknown
+    kept, dropped = verify_rows([{"label": "Payroll", "period_or_date": "FY2024", "amount_text": "30,000", "page": 1, "line": 3}], text)
+    assert kept == [] and [d.reason for d in dropped] == ["bad_column"]
+    single = extract(make_pdf([["FY2024", "Payroll 30,000", "A further line of the statement text"]]))  # one figure: nothing to confuse
+    assert verify_rows([{"label": "Payroll", "period_or_date": "FY2024", "amount_text": "30,000", "page": 1, "line": 2}], single)[0]

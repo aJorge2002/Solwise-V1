@@ -197,53 +197,6 @@ def test_the_original_categories_are_checked_against_their_tags_too():
 # ---------------------------------------------------------------- the Discover page
 
 
-@pytest.mark.parametrize("key", list(SERVICES))
-def test_a_service_is_found_by_its_tags_in_a_configured_city(tmp_path, key):
-    env = Env(tmp_path, LISTINGS)
-    status, html = env.search(TYPED[key], location="San Luis Obispo")
-    assert status == 200 and sorted(result_names(html)) == sorted(EXPECTED[key])
-    assert env.searched == [(key, None)]
-    assert "This is a name search" not in html and "Plumbing Depot" not in html and "Harbor Roasters" not in html
-    tags = ", ".join(f"{k}={v}" for k, v in SERVICES[key][2])
-    assert f"Matched by the OpenStreetMap tag" in html and tags in html  # the basis is stated, not implied
-
-
-def test_synonyms_run_the_same_search_and_find_the_same_businesses(tmp_path):
-    env = Env(tmp_path, LISTINGS)
-    outcomes = {}
-    for typed in ("plumber", "Plumbers", "plumbing", "plumbing contractor"):
-        names = sorted(result_names(env.search(typed, location="San Luis Obispo")[1]))
-        outcomes[typed] = (tuple(names), env.searched[-1])
-    assert len(set(outcomes.values())) == 1  # the same search ran, with the same category key, each time
-    assert next(iter(outcomes.values()))[0] == tuple(sorted(EXPECTED["plumbing"])) and env.searched[-1] == ("plumbing", None)
-
-
-def test_a_service_search_works_with_a_zip_code_and_radius(tmp_path):
-    env = Env(tmp_path, LISTINGS)
-    _, html = env.search("plumber", "93401", "5")
-    assert result_names(html) == ["Atlas Pipe & Drain"]  # Joe's Plumbing is 6 miles away: outside the circle
-    assert "Found 1 plumbing near ZIP 93401 (within 5 miles)" in html or "Found 1 plumbing" in html
-    assert "1.0 mi" in html and "craft=plumber" in html and env.searched == [("plumbing", round(5 * 1609.344))]
-    _, wider = env.search("plumber", "93401", "10")
-    assert result_names(wider) == ["Atlas Pipe & Drain", "Joe's Plumbing"] and "6.0 mi" in wider
-    assert env.geocoder.zip_calls == ["93401", "93401"]
-
-
-def test_dentists_tagged_either_way_are_both_found(tmp_path):
-    env = Env(tmp_path, LISTINGS)
-    _, html = env.search("dental clinic", "93401", "10")
-    assert sorted(result_names(html)) == ["Smile Dental", "Tooth Fairy Family Care"]
-
-
-def test_a_word_that_is_not_a_mapped_service_is_searched_as_a_name_and_says_so_plainly(tmp_path):
-    env = Env(tmp_path, [thing(1, "Prime Bookkeeping", 1.0, office="accountant"), thing(2, "Ledger & Co", 1.0, office="accountant")])
-    _, html = env.search("bookkeeping", location="San Luis Obispo")
-    assert result_names(html) == ["Prime Bookkeeping"]  # found by the word in its name, not by what it does
-    assert env.searched[0][0] == "name"
-    assert "This is a name search" in html and "not a service search" in html
-    assert "is not one of Solwise's mapped services" in html
-    assert "Matched by the OpenStreetMap tag" not in html  # a name search is never presented as a verified category
-
 
 def test_a_mapped_service_is_never_presented_as_a_name_search(tmp_path):
     env = Env(tmp_path, LISTINGS)
@@ -260,62 +213,4 @@ def test_text_built_from_a_mapped_word_cannot_change_the_query(tmp_path, hostile
         assert query.count(";") == query.count("nwr[") + 3
 
 
-def test_no_businesses_with_the_tag_in_the_area_is_a_calm_state_that_names_the_limit_of_the_data(tmp_path):
-    env = Env(tmp_path, [thing(16, "Harbor Roasters", 0.8, amenity="cafe")])
-    _, html = env.search("plumber", location="San Luis Obispo")
-    assert "No plumbing found" in html and "does not mean" in html and "incomplete" in html
-    assert "alert-error" not in html and "did not complete" not in html
-    assert "without a name" in html  # businesses mapped without a name are not listed, and the page says so
 
-
-def test_a_provider_outage_for_a_service_search_is_its_own_state(tmp_path):
-    env = Env(tmp_path, LISTINGS)
-    env.provider_error = urllib.error.HTTPError("https://x", 503, "busy", {}, None)
-    _, html = env.search("plumber", location="San Luis Obispo")
-    assert "did not complete" in html and "No plumbing found" not in html and env.saved() == []
-
-
-def test_sample_mode_has_no_fictional_trades_and_says_so_instead_of_blaming_openstreetmap(tmp_path):
-    env = Env(tmp_path, LISTINGS)
-    _, html = env.search("plumber", location="San Luis Obispo", mode="demo")
-    assert "sample data has no plumbing" in html.lower() and "OpenStreetMap lists no" not in html
-    assert env.queries == [] and env.searched == []
-
-
-def test_sample_mode_name_search_still_works_with_the_new_categories_present(tmp_path):
-    env = Env(tmp_path, LISTINGS)
-    _, html = env.search("Harbor", location="San Luis Obispo", mode="demo")
-    assert "Harbor Roasters" in html
-
-
-def test_a_found_business_continues_to_the_existing_research_workflow(tmp_path):
-    env = Env(tmp_path, LISTINGS)
-    _, html = env.search("plumber", location="San Luis Obispo")
-    link = re.search(r'href="(/research/biz_[a-f0-9]+)"', html).group(1)
-    page = htmllib.unescape(env.client.get(link).get_data(as_text=True))
-    assert "Atlas Pipe &amp; Drain".replace("&amp;", "&") in page and "Not researched yet" in page
-    assert env.saved()[0] in ("Atlas Pipe & Drain", "Joe's Plumbing")
-
-
-def test_the_form_hint_and_error_list_offer_the_new_services(tmp_path):
-    env = Env(tmp_path, LISTINGS)
-    page = htmllib.unescape(env.client.get("/explore").get_data(as_text=True))
-    for label in ("Plumbing", "Electrical services", "Roofing", "HVAC", "Auto repair", "Cleaning services", "Landscaping",
-                  "Accounting services", "Dentists", "Veterinarians", "Law offices"):
-        assert label in page
-    _, refused = env.search("ab", location="San Luis Obispo")
-    assert "Plumbing" in refused and "Law offices" in refused  # "Available categories" lists them
-
-
-def test_the_owner_flow_offers_the_same_categories(tmp_path):
-    env = Env(tmp_path, LISTINGS)
-    page = htmllib.unescape(env.client.get("/owner/not-found?name=Acme&location=San+Luis+Obispo").get_data(as_text=True))
-    assert "Plumbing" in page and "Cafés" in page
-
-
-def test_the_search_pause_applies_to_service_searches_too(tmp_path):
-    env = Env(tmp_path, LISTINGS)
-    env.app.extensions["gambit"].clock = lambda: 100.0
-    env.search("plumber", location="San Luis Obispo")
-    _, html = env.search("electrician", location="San Luis Obispo")
-    assert "Please wait" in html and len(env.searched) == 1

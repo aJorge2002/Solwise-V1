@@ -6,6 +6,8 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Mapping
 
+from gambit.assumptions import Assumption
+
 SECTIONS = ("current_asset", "non_current_asset", "current_liability", "non_current_liability", "equity")
 SECTION_LABELS = {
     "current_asset": "current assets",
@@ -13,7 +15,10 @@ SECTION_LABELS = {
     "current_liability": "current liabilities",
     "non_current_liability": "non-current liabilities",
     "equity": "equity",
+    "total": "None of these: it is a total or subtotal (leave it out of the sums)",
 }
+# A row can also be marked a total or subtotal by the owner (for example Xero's "Net Assets"): it is then not a line at all.
+ROW_CHOICES = SECTIONS + ("total",)
 UNIT_SCALES = (1, 1000, 1000000)
 
 
@@ -34,6 +39,8 @@ class BalanceOptions:
     currency: str | None = None
     date_order: str | None = None  # "DMY" or "MDY"
     row_sections: Mapping[int, str] = field(default_factory=lambda: MappingProxyType({}))
+    # the owner says the sheet lists everything: parts with no lines and no printed total are counted as zero (None: not asked)
+    sections_complete: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +101,11 @@ class Statement:
     ignored: tuple[Ignored, ...]
     issues: tuple[Issue, ...]
     questions: tuple[Question, ...]
+    optional_questions: tuple[Question, ...] = ()   # never block saving; the report is the same without an answer
+    assumptions: tuple[Assumption, ...] = ()        # 2026-10-15: defaults used because the file did not say
+    unsplit: tuple[str, ...] = ()                   # 2026-10-19: sides with a line Solwise could not place as current or non-current
+    listed_without_split: tuple[str, ...] = ()      # 2026-10-19: sides the file lists with no current / non-current split at all
+    rounding_unit: Decimal | None = None            # 2026-10-19: declared rounding tolerance (one printed unit), or None: exact
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,3 +158,6 @@ class BalanceResult:
     ignored: tuple[Ignored, ...]
     changes: tuple[Change, ...] = ()
     reject_reason: str | None = None
+    optional_questions: tuple[Question, ...] = ()
+    assumptions: tuple[Assumption, ...] = ()
+    rounding_unit: Decimal | None = None   # 2026-10-19: the declared rounding tolerance used, or None (exact)

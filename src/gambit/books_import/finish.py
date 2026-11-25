@@ -17,6 +17,7 @@ Order of work (each step only uses what the earlier steps settled):
 
 from __future__ import annotations
 
+import calendar
 import csv
 import decimal
 import io
@@ -61,8 +62,8 @@ from gambit.books_import.contracts import (
 )
 from gambit.books_import.draft import Draft, DraftLine, DraftTotal
 from gambit.books_import.labels import classify_label
-from gambit.books_import.long_layouts import category_options, missing_question, stated_role, total_row_question
-from gambit.books_import.values import AmountCell, decimal_text, fiscal_year
+from gambit.books_import.long_layouts import category_options, complete_question, missing_question, stated_role, total_row_question
+from gambit.books_import.values import AmountCell, _add_months, _month_end, decimal_text, fiscal_year, parse_amount_cell, parse_date
 
 ENGINE_MAX_ROWS = EngineLimits().max_rows
 _EXACT = decimal.Context(prec=80)
@@ -100,13 +101,26 @@ class _Finisher:
         self.lines: list[DraftLine] = list(draft.lines)
         self.totals: list[DraftTotal] = list(draft.totals)
         self.dash_seen = False
+        self.dash_zero = options.dash_is_zero   # the owner's answer, or True when a stated total proves it (dashes())
         self.not_available = 0
+        self.kept_duplicates: set[int] = set()   # repeated rows a printed total proves are real lines (see evidence)
 
     # ------------------------------------------------------------------ helpers
 
     def issue(self, code: str, message: str, source=None) -> None:
         self.issues.append(make_issue(
             code, message, row=source.row if source else None, column=source.column if source else None))
+
+    def set_aside(self, source, reason: str | None, consequence: str) -> None:
+        """A cell that is not an amount is kept as unknown, never zero, and said plainly; the rest of the file is read
+        (owner, 2026-10-14). It used to reject the whole file."""
+        shown = (source.text or "").strip()
+        shown = shown if len(shown) <= 30 else shown[:30] + "…"
+        # only plain text is echoed back: a formula-like cell (=, +, @, # ...) is never repeated in a message
+        quoted = f" (“{shown}”)" if shown and shown[0].isalnum() and shown.isprintable() else ""
+        self.issue("CELL_SET_ASIDE",
+                   f"Cell {source.ref}{quoted} is not an amount ({reason}). It was set aside and counts as "
+                   f"unknown, not zero. {consequence}", source)
 
     def value(self, cell: AmountCell | None) -> tuple[Decimal | None, str]:
         if cell is None:
@@ -115,7 +129,7 @@ class _Finisher:
             return cell.value, "explicit_zero" if cell.value == 0 else "present"
         if cell.kind == "dash":
             self.dash_seen = True
-            if self.o.dash_is_zero is True:
+            if self.dash_zero is True:
                 return Decimal(0), "explicit_zero"
             return None, "blank"
         return None, "blank"
@@ -138,6 +152,7 @@ class _Finisher:
     def periods(self) -> None:
         calendar_refs = []
         fiscal_refs = []
+        title_dated: list[str] = []
         unresolved: dict[str, list] = {}
         if self.d.date_order_pending and not self.o.date_order:
             self.questions.append(Clarification(
@@ -178,10 +193,18 @@ class _Finisher:
             elif (year := fiscal_year(ref.label)) is not None:
                 if self.o.fiscal_year_end:  # one answer dates every "FY 2024" column (owner, 2026-10-12)
                     ref.resolved, ref.source = _fiscal_dates(year, self.o.fiscal_year_end), "fiscal_year_end"
+                elif self.d.title_year_end:  # the title says so: "For the years ended 31 December" (2026-10-19)
+                    ref.resolved, ref.source = _fiscal_dates(year, self.d.title_year_end), "preamble"
+                    title_dated.append(ref.label)
                 else:
                     fiscal_refs.append(ref)
             else:
                 unresolved.setdefault(ref.label_key, []).append((ref, parse.reason))
+        if title_dated:
+            self.issues.append(make_issue(
+                "FISCAL_YEAR_END_FROM_TITLE",
+                f"The title says the years end in {calendar.month_name[self.d.title_year_end]}, so "
+                + ", ".join(dict.fromkeys(title_dated)) + " each end on the last day of that month."))
         if calendar_refs:
             labels = list(dict.fromkeys(ref.label for ref in calendar_refs))
             self.questions.append(Clarification(
@@ -204,9 +227,9 @@ class _Finisher:
         for key, items in unresolved.items():
             ref, reason = items[0]
             self.questions.append(Clarification(
-                id=f"period:{key}", kind="period",
+                id=f"period:{key}", kind="period", suggestion=self._period_hint(ref),
                 question=f"Which dates does \u201c{ref.label}\u201d cover? ({reason}.) Answer with a start and end date, "
-                         "or leave it out.",
+                         "for example 1 Jan 2025 to 31 Dec 2025, or leave it out.",
                 subject=ref.label, options=(ClarificationOption(IGNORE, "Leave this period out"),),
                 answer_field="period_overrides", answer_key=key,
                 locations=tuple(r for item, _ in items for r in item.refs)[:_MAX_LOCATIONS],
@@ -300,22 +323,20 @@ class _Finisher:
             open_rows = [r for r in above if all(l.target is None and l.mapping_key not in self.o.category_overrides
                                                   for l in rows[r])]
             known = [r for r in above if r not in open_rows]
-            if not known or any(l.target is not target for r in known for l in rows[r]):
+            if any(l.target is not target for r in known for l in rows[r]):
+                continue
+            if not known and len(open_rows) < 2:   # step 16: no known anchor needs at least two lines and the exact sum below
                 continue
             duplicates = [b for a, b in zip(above, above[1:]) if self._same_row(rows[a], rows[b])]
+            if duplicates:
+                with_all, against_all = self._block_adds_up(totals, above, rows)
+                if with_all and not against_all:   # the printed total includes both copies: two real lines, no question
+                    self.kept_duplicates.update(duplicates)
+                    duplicates = []
             if not open_rows and not duplicates:
                 continue
             counted = [r for r in above if r not in duplicates]
-            proved, contradicted = False, False
-            for total in totals:
-                stated, _ = self.value(total.cell)
-                parts = [self.value(l.cell)[0] for r in counted for l in rows[r] if l.period_key == total.period_key]
-                if stated is None or any(p is None for p in parts):
-                    continue
-                if sum(parts, Decimal(0)) == stated:
-                    proved = True
-                else:
-                    contradicted = True
+            proved, contradicted = self._block_adds_up(totals, counted, rows)
             if not proved or contradicted:
                 continue
             name = DISPLAY_NAMES[target].lower()
@@ -335,6 +356,83 @@ class _Finisher:
                 self.excluded.append(ExcludedItem(ref, rows[r][0].label,
                                                   f"an exact duplicate of the row above; counted once because "
                                                   f"“{totals[0].label}” only adds up that way"))
+
+    def _block_adds_up(self, totals: list[DraftTotal], counted: list[int],
+                       rows: dict[int, list[DraftLine]]) -> tuple[bool, bool]:
+        """(proved, contradicted): whether the rows in ``counted`` add up exactly to a stated total in at least one period,
+        and whether some period with every amount present does not add up."""
+        proved = contradicted = False
+        for total in totals:
+            stated, _ = self.value(total.cell)
+            parts = [self.value(l.cell)[0] for r in counted for l in rows[r] if l.period_key == total.period_key]
+            if stated is None or any(p is None for p in parts):
+                continue
+            if sum(parts, Decimal(0)) == stated:
+                proved = True
+            else:
+                contradicted = True
+        return proved, contradicted
+
+    def _a_total_includes_both(self, pair: list[DraftLine]) -> bool:
+        """True when a printed total (a group subtotal, for example) lists both rows among its lines and adds up exactly
+        with both counted in at least one period, with no period that has every amount present disagreeing."""
+        proved = contradicted = False
+        for total in self.totals:
+            mine = {id(l) for l in pair if l.period_key == total.period_key}
+            kids = [c for c in total.children if not c.excluded]
+            if not mine or not mine <= {id(c) for c in kids}:
+                continue
+            stated, _ = self.value(total.cell)
+            parts = [self.value(c.cell)[0] for c in kids]
+            if stated is None or any(p is None for p in parts):
+                continue
+            if sum(parts, Decimal(0)) == stated:
+                proved = True
+            else:
+                contradicted = True
+        return proved and not contradicted
+
+    def duplicates(self) -> None:
+        """An exact duplicate row (same label, same amounts in every period, directly below its twin, no total between)
+        that no printed total settled is never counted twice in silence: the owner says whether the second is a repeat.
+        Real statements do repeat a label, so this asks; it does not guess (owner, 2026-10-14)."""
+        live = {id(l) for l in self.active()}
+        rows = {r: [l for l in ls if id(l) in live and l.role is LineRole.DETAIL and not isinstance(l.target, StatedMeasure)]
+                for r, ls in self._rows().items()}
+        rows = {r: ls for r, ls in rows.items() if ls}
+        total_rows = {t.source.row for t in self.totals if t.source is not None}
+        ordered = sorted(rows)
+        for above, row in zip(ordered, ordered[1:]):
+            if any(above < t < row for t in total_rows) or row in self.kept_duplicates:
+                continue
+            if not self._same_row(rows[above], rows[row]) or rows[above][0].label.strip().casefold() != \
+                    rows[row][0].label.strip().casefold():
+                continue   # the long layout matches on category, so two accounts in one category must also share a name
+            if self._a_total_includes_both(rows[above] + rows[row]):
+                continue   # a printed group total adds up with both copies: two real lines
+            if all(v in (None, 0) for v in (self.value(l.cell)[0] for l in rows[row])):
+                continue   # a repeated line that is zero (or unknown) everywhere changes nothing
+            first = rows[row][0]
+            answer = self.o.duplicate_rows.get(row)
+            if answer == "once":
+                for l in rows[row]:
+                    l.excluded, l.basis = True, "duplicate_row"
+                self.excluded.append(ExcludedItem(first.source.ref, first.label,
+                                                  "an exact duplicate of the row above; counted once, as you chose"))
+            elif answer == "both":
+                for l in rows[row]:
+                    l.notes.append("Listed twice with the same amounts; counted twice, as the owner chose.")
+            else:
+                self.questions.append(Clarification(
+                    id=f"duplicate:{row}", kind="duplicate_row",
+                    question=(f"“{first.label}” is listed twice in a row with the same amount in every "
+                              "period. Is the second one a repeat by mistake, or are they two real lines?"),
+                    subject=first.label,
+                    options=(ClarificationOption("once", "A repeat: count it once"),
+                             ClarificationOption("both", "Two real lines: count both")),
+                    answer_field="duplicate_rows", answer_key=str(row),
+                    locations=(rows[above][0].source.ref, first.source.ref), blocking=True,
+                ))
 
     def _between_results(self, rows: dict[int, list[DraftLine]]) -> None:
         """Lines between two stated results: Total Revenue ... Gross Profit holds cost of goods sold, Gross Profit ...
@@ -392,6 +490,43 @@ class _Finisher:
                 rows.setdefault(line.source.row, []).append(line)
         return rows
 
+    _SWAPPABLE = frozenset({Category.OPEX, Category.OTHER_EXPENSE})
+
+    def _place_by_printed_total(self) -> None:
+        """Step 13: a line whose name says one expense kind but which the file lists under the other (Interest Expense under
+        Operating Expenses) is placed by the file's own grouping, only when in EVERY period the section's printed total equals
+        its lines with the line and does not without it. Only operating versus other expense; the owner's answer still wins."""
+        groups: dict[str, list[DraftLine]] = {}
+        for line in self.lines:
+            if line.conflict and len(line.candidates) == 2 and line.mapping_key not in self.o.category_overrides:
+                groups.setdefault(line.mapping_key, []).append(line)
+        for key, lines in groups.items():
+            label_cat, section_cat = (target_from_value(c) for c in lines[0].candidates)
+            if label_cat not in self._SWAPPABLE or section_cat not in self._SWAPPABLE or label_cat is section_cat:
+                continue
+            distinguishing = False
+            proven = True
+            for line in lines:
+                total = next((t for t in self.totals if t.kind == "group" and t.is_section and t.target == section_cat
+                              and t.period_key == line.period_key and any(c is line for c in t.children)), None)
+                stated = self.value(total.cell)[0] if total is not None else None
+                parts = [self.value(c.cell)[0] for c in total.children] if total is not None else []
+                if stated is None or any(p is None for p in parts) or sum(parts, Decimal(0)) != stated:
+                    proven = False
+                    break
+                mine = self.value(line.cell)[0]
+                distinguishing = distinguishing or bool(mine)
+            if not proven or not distinguishing:
+                continue
+            for line in lines:
+                line.target, line.basis, line.conflict = section_cat, "section_total", False
+                line.notes.append("Placed by the file's own grouping: its printed total includes this line.")
+            self.issues.append(make_issue(
+                "PLACED_BY_PRINTED_TOTAL",
+                f"“{lines[0].mapping_label}” sounds like {DISPLAY_NAMES[str(label_cat)].lower()} but your file lists it under "
+                f"{DISPLAY_NAMES[str(section_cat)].lower()}, and that section's printed total includes it in every period, so it is "
+                "counted there. You can change it."))
+
     def _same_row(self, a: list[DraftLine], b: list[DraftLine]) -> bool:
         if not a or len(a) != len(b) or a[0].mapping_key != b[0].mapping_key:
             return False
@@ -403,6 +538,7 @@ class _Finisher:
         self.evidence()
         self._between_results(self._rows())
         pending: dict[str, list[DraftLine]] = {}
+        self._place_by_printed_total()
         for line in self.lines:
             answer = self.o.category_overrides.get(line.mapping_key)
             if answer == IGNORE:
@@ -524,8 +660,7 @@ class _Finisher:
         if total.cell.kind == "blank":
             pass
         elif total.cell.kind in ("invalid", "percent"):
-            self.issue("INVALID_AMOUNT",
-                       f"Cell {total.source.ref} is a total but not an amount ({total.cell.reason}).", total.source)
+            self.set_aside(total.source, total.cell.reason, "The total was not checked.")
         elif stated is None or any(part is None for part in parts):
             self.issue("TOTAL_NOT_CHECKED",
                        f"Cell {total.source.ref}: the total could not be checked because a value is missing.", total.source)
@@ -592,24 +727,55 @@ class _Finisher:
 
     # ------------------------------------------------------------------ 5/6. values and cross totals
 
+    def dashes(self) -> None:
+        """A dash is zero when every one sits under a stated total that adds up with it as zero: Wages 160,000 + Rent 48,000 +
+        Marketing "-" = Total operating expenses 208,000 (live-test samples 02 and 07, 2026-10-19). Whatever a dash was meant to
+        say, the total leaves it no other value. A dash with no such total, or a total that does not add up, is still asked."""
+        if self.dash_zero is not None:
+            return
+        dashed = [l for l in self.active() if l.cell is not None and l.cell.kind == "dash"]
+        if not dashed:
+            return
+        proved: dict[int, str] = {}
+        for total in self.totals:
+            children = total.children
+            if self._ignored(total.period_key) or total.cell is None or total.cell.kind != "number" or not any(
+                    c.cell is not None and c.cell.kind == "dash" for c in children):
+                continue
+            if any(c.cell is None or c.cell.kind not in ("number", "dash") for c in children):
+                continue   # a blank or unreadable line: this total proves nothing
+            if sum((c.cell.value for c in children if c.cell.kind == "number"), Decimal(0)) != total.cell.value:
+                return     # the total does not add up with the dash as zero: ask
+            proved.update((id(c), total.label) for c in children if c.cell.kind == "dash")
+        if all(id(l) in proved for l in dashed):
+            self.dash_zero = True
+            where = "; ".join(f"{l.label} ({self.d.periods[l.period_key].label if l.period_key in self.d.periods else ''}), "
+                              f"under {proved[id(l)]}" for l in dashed[:5])
+            self.issues.append(make_issue(
+                "DASH_PROVED_ZERO", f"A dash is read as zero because the stated total adds up only that way: {where}."
+                + (f" ({len(dashed) - 5} more.)" if len(dashed) > 5 else "")))
+
     def values(self) -> None:
         for line in self.active():
             if line.cell is None:
                 continue
             kind = line.cell.kind
             if kind in ("invalid", "percent"):
-                self.issue("INVALID_AMOUNT", f"Cell {line.source.ref} is not an amount ({line.cell.reason}).", line.source)
+                self.set_aside(line.source, line.cell.reason,
+                               "Results that need it are unavailable until it is fixed.")
             elif kind == "not_available":
                 self.not_available += 1
                 line.notes.append("Written as not available; kept as a missing value.")
             line.amount, line.value_state = self.value(line.cell)
-            if kind == "dash" and self.o.dash_is_zero is not None:
+            if kind == "dash" and self.o.dash_is_zero is None and self.dash_zero:
+                line.notes.append("A dash, read as zero: the stated total adds up only that way.")
+            elif kind == "dash" and self.o.dash_is_zero is not None:
                 line.notes.append("A dash, read as zero by the owner." if self.o.dash_is_zero
                                   else "A dash, read as missing by the owner.")
         if self.not_available:
             self.issues.append(make_issue(
                 "NOT_AVAILABLE_AS_BLANK", f"{self.not_available} cell(s) say not available; they are kept as missing."))
-        if self.dash_seen and self.o.dash_is_zero is None:
+        if self.dash_seen and self.dash_zero is None:
             self.questions.append(Clarification(
                 id="values:dash", kind="dash",
                 question="Some cells contain only a dash (-). Does a dash mean zero, or a missing value?",
@@ -617,7 +783,7 @@ class _Finisher:
                                       ClarificationOption("no", "A dash means the value is missing")),
                 answer_field="dash_is_zero", answer_key=None, locations=(), blocking=True,
             ))
-        elif self.dash_seen:
+        elif self.dash_seen and self.o.dash_is_zero is not None:
             self.issues.append(make_issue(
                 "DASH_RESOLVED", "Dashes were read as " + ("zero" if self.o.dash_is_zero else "missing values") + " (owner's answer)."))
 
@@ -625,7 +791,7 @@ class _Finisher:
         unchecked = 0
         for check in self.d.checks:
             if check.total.kind in ("invalid", "percent"):
-                self.issue("INVALID_AMOUNT", f"Cell {check.source.ref} is not an amount.", check.source)
+                self.set_aside(check.source, check.total.reason, "The total was not checked.")
                 continue
             stated, _ = self.value(check.total)
             parts = [self.value(part)[0] for part in check.parts]
@@ -640,6 +806,52 @@ class _Finisher:
         if unchecked:
             self.issues.append(make_issue(
                 "TOTAL_NOT_CHECKED", f"{unchecked} total(s) across periods could not be checked because a value is missing."))
+
+    def ratios(self) -> None:
+        for name, raw, source, keys in self.d.ratios:
+            parsed = parse_amount_cell(raw.strip().removesuffix("%"))
+            percent = raw.strip().endswith("%")
+            stated = parsed.value if parsed.kind == "number" else None
+            if stated is not None and percent:
+                stated = _EXACT.divide(stated, Decimal(100))
+            usable, numerator, denominator = True, Decimal(0), Decimal(0)
+            for key in keys:
+                span = self.period_of(key)
+                here = [line for line in self.active() if span and self.period_of(line.period_key) == span
+                        and line.role is LineRole.DETAIL and isinstance(line.target, Category)]
+                needed = {Category.REVENUE, Category.REVENUE_ADJUSTMENT, Category.COGS}
+                if not name.startswith("gross"):
+                    needed.add(Category.OPEX)
+                if name.startswith("net"):
+                    needed = set(Category)
+                if not needed <= {line.target for line in here} or any(
+                        line.amount is None for line in here if line.target in needed):
+                    usable = False
+                    break
+                totals = {category: sum((line.amount for line in here if line.target == category), Decimal(0))
+                          for category in needed}
+                revenue = totals[Category.REVENUE] - sum(
+                    abs(line.amount) for line in here if line.target is Category.REVENUE_ADJUSTMENT)
+                profit = revenue - totals[Category.COGS]
+                if Category.OPEX in needed:
+                    profit -= totals[Category.OPEX]
+                if name.startswith("net"):
+                    profit += totals[Category.OTHER_INCOME] - totals[Category.OTHER_EXPENSE] - totals[Category.TAX]
+                numerator += profit
+                denominator += revenue
+            if stated is None or (not percent and abs(stated) > 1) or not usable or denominator <= 0:
+                self.issues.append(make_issue(
+                    "RATIO_NOT_CHECKED",
+                    f"Cell {source.ref}: margin excluded; its units or component amounts could not be established.",
+                    row=source.row, column=source.column))
+                continue
+            tolerance = _EXACT.divide(
+                Decimal(5).scaleb(parsed.value.as_tuple().exponent - 1), Decimal(100 if percent else 1))
+            if abs(_EXACT.divide(numerator, denominator) - stated) > tolerance:
+                self.issues.append(make_issue(
+                    "RATIO_MISMATCH",
+                    f"Cell {source.ref}: printed margin does not match profit divided by net revenue; the printed ratio is excluded.",
+                    row=source.row, column=source.column))
 
     # ------------------------------------------------------------------ 7. declarations
 
@@ -728,6 +940,33 @@ class _Finisher:
 
     # ------------------------------------------------------------------ 8/9. signs and precision
 
+    def negative_costs_reconcile(self, costs) -> bool:
+        period_keys = {line.period_key for line in costs}
+        if len(period_keys) < 2:
+            return False
+        for key in period_keys:
+            here = [line for line in self.active() if line.period_key == key]
+            details = [line for line in here if line.role is LineRole.DETAIL and isinstance(line.target, Category)]
+            if any(line.amount is None for line in details):
+                return False
+            totals = {category: sum((line.amount for line in details if line.target == category), Decimal(0))
+                      for category in Category}
+            if not any(line.target is Category.REVENUE for line in details):
+                return False
+            revenue = totals[Category.REVENUE] - sum(
+                abs(line.amount) for line in details if line.target is Category.REVENUE_ADJUSTMENT)
+            gross = revenue + totals[Category.COGS]
+            operating = gross + totals[Category.OPEX]
+            net = operating + totals[Category.OTHER_INCOME] + totals[Category.OTHER_EXPENSE] + totals[Category.TAX]
+            expected = {StatedMeasure.NET_REVENUE: revenue, StatedMeasure.GROSS_PROFIT: gross,
+                        StatedMeasure.OPERATING_PROFIT: operating, StatedMeasure.NET_PROFIT: net}
+            stated = [line for line in here if line.role is not LineRole.DETAIL and line.target in expected]
+            if sum(line.target is StatedMeasure.NET_PROFIT and line.amount is not None for line in stated) != 1:
+                return False
+            if any(line.amount is None or line.amount != expected[line.target] for line in stated):
+                return False
+        return bool(costs)
+
     def signs(self) -> None:
         costs = [l for l in self.active() if l.role is LineRole.DETAIL and l.target in COST_CATEGORIES
                  and l.amount is not None and l.amount != 0]
@@ -749,6 +988,16 @@ class _Finisher:
                     flipped += 1
             self.issues.append(make_issue("SIGNS_REVERSED", f"{flipped} cost amount(s) written as negatives were made positive."))
         elif self.o.costs_are_negative is None and negative and not positive:
+            if self.negative_costs_reconcile(costs):
+                for line in self.active():
+                    if line.target in COST_CATEGORIES and line.amount is not None and line.amount < 0:
+                        line.amount = -line.amount
+                        line.notes.append("Negative cost sign normalized after reconciling the file's printed results; original sign retained in source.")
+                self.issues.append(make_issue(
+                    "SIGNS_REVERSED",
+                    "Costs are written as negatives (in brackets). They are read as costs because the statement's printed results add "
+                    "up only that way; the file's own figures are kept as written."))
+                return
             self.questions.append(Clarification(
                 id="signs:costs", kind="sign_convention",
                 question=("Every cost in this file is a negative number. Are costs written as negatives (so Solwise "
@@ -774,6 +1023,25 @@ class _Finisher:
 
     # ------------------------------------------------------------------ 10. missing categories
 
+    def _period_hint(self, ref) -> str | None:
+        """A hint, never an answer: a bare month-end date under a title that states one period length (for example "For
+        the year ended 31 December 2025") would be the same length ending that day, if the column has the title's length."""
+        title = self.d.title_period
+        if title is None or ref.parse is None or ref.parse.kind != "ambiguous" or "single date" not in ref.parse.reason:
+            return None
+        read = parse_date(ref.label, self.o.date_order)
+        if read is None or read.value is None or read.value != _month_end(read.value.year, read.value.month):
+            return None
+        t_start, t_end, t_text = title
+        months = (t_end.year - t_start.year) * 12 + t_end.month - t_start.month + 1
+        if t_start.day != 1 or t_end != _month_end(t_end.year, t_end.month) or not 1 <= months <= 12:
+            return None
+        year, month = _add_months(read.value.year, read.value.month, -(months - 1))
+        start = date(year, month, 1)
+        shown = lambda d: f"{d.day} {d.strftime('%b')} {d.year}"  # noqa: E731
+        return (f"The title says “{t_text}” ({months} months). If this column is also {months} months long, it is "
+                f"{shown(start)} to {shown(read.value)}. Check it, then type it below.")
+
     def missing(self) -> None:
         if any(q.kind in ("category", "period", "calendar_periods", "date_order") for q in self.questions):
             return  # ask once the lines and periods are settled
@@ -790,13 +1058,20 @@ class _Finisher:
             if span and line.role is LineRole.DETAIL and isinstance(line.target, Category):
                 present[period_id_for(*span)].add(line.target)
         proved = self._net_profit_proves_nothing_else(periods)
+        gaps = [str(c) for c in Category if any(c not in present[pid] and pid not in proved for pid in periods)
+                and str(c) not in self.o.declared_zero_categories]
+        if gaps and self.o.statement_complete is None:
+            self.questions.append(complete_question(gaps))
         for category in Category:
             absent = sorted(pid for pid in periods if category not in present[pid])
             if not absent:
                 continue
             value = str(category)
-            if value not in self.o.declared_zero_categories and all(pid in proved for pid in absent):
-                for pid in absent:
+            proved_here = [pid for pid in absent if pid in proved]
+            # step 17: with no contradicting period, the periods whose printed net profit proves it; the rest are asked
+            if (value not in self.o.declared_zero_categories and proved_here
+                    and (len(proved_here) == len(absent) or not self._np_contradicted)):
+                for pid in proved_here:
                     self.lines.append(DraftLine(
                         order=10**9 + len(self.lines), period_key=keys[pid],
                         label=f"{DISPLAY_NAMES[value]} (none, per your net profit)", mapping_key="", mapping_label="",
@@ -807,9 +1082,13 @@ class _Finisher:
                 self.issues.append(make_issue(
                     "ZERO_FROM_NET_PROFIT",
                     f"{DISPLAY_NAMES[value]}: none in your file, and your net profit equals revenue minus the costs "
-                    "listed, so it is counted as zero."))
+                    "listed, so it is counted as zero" + ("" if len(proved_here) == len(absent) else " in the periods where it does")
+                    + "."))
+                rest = [pid for pid in absent if pid not in proved]
+                if rest:
+                    self.questions.append(missing_question(value, rest))
                 continue
-            if value not in self.o.declared_zero_categories:
+            if value not in self.o.declared_zero_categories and self.o.statement_complete is not True:
                 self.questions.append(missing_question(value, absent))
                 continue
             for pid in absent:
@@ -827,6 +1106,7 @@ class _Finisher:
         """Periods whose stated net profit equals revenue - refunds + other income - every cost line, exactly, with
         every amount present: the statement itself then says it has no other items (owner, 2026-10-12)."""
         proved = set()
+        self._np_contradicted = False   # a period with a printed net profit and every amount present that does NOT add up
         for pid, span in periods.items():
             here = [l for l in self.active() if self.period_of(l.period_key) == span]
             stated = [l.amount for l in here if l.target is StatedMeasure.NET_PROFIT and l.role is not LineRole.DETAIL]
@@ -843,6 +1123,8 @@ class _Finisher:
                     total -= l.amount
             if total == stated[0]:
                 proved.add(pid)
+            else:
+                self._np_contradicted = True
         return proved
 
     # ------------------------------------------------------------------ result
@@ -907,6 +1189,8 @@ def finish(draft: Draft, options: ImportOptions, limits: ImportLimits, *, sha: s
     f.childless_totals()
     f.categories()
     f.total_rows()
+    f.duplicates()
+    f.dashes()
     f.resolve_totals()
     f.values()
     f.cross_totals()
@@ -916,6 +1200,7 @@ def finish(draft: Draft, options: ImportOptions, limits: ImportLimits, *, sha: s
     f.signs()
     f.precision(currency.value, unit.value)
     f.missing()
+    f.ratios()
     if not f.active():
         f.issues.append(make_issue("NO_DATA_ROWS", "No statement lines were found."))
     if len(f.active()) > ENGINE_MAX_ROWS:

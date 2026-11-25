@@ -1,0 +1,162 @@
+"""Sending accepted drafts (2026-11-21). Ported from the Outreach Agent engine's ``sending.py`` (commit 97e0b77).
+
+Only drafts the user accepted are sent, only when the user presses Send, and never by a background worker. Each draft is
+re-rendered and rechecked right before sending (suppression, already contacted, sender details, dashes). A draft is claimed
+with ``BEGIN IMMEDIATE`` and a unique per recipient ``send_key`` before the provider call, so a double press sends once. A
+timeout marks the draft uncertain: it is never retried silently; the user marks it sent or tries again.
+
+Adapters: ``LocalOutbox`` (demo mode only: ``.eml`` files) and ``GmailAdapter`` (the user's own Gmail, live mode)."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+from collections.abc import Callable
+from dataclasses import dataclass
+from email.message import EmailMessage
+from email.utils import formataddr, formatdate
+from pathlib import Path
+from typing import Any
+
+from gambit.outreach.buyers import RunInputs
+from gambit.outreach.checks import send_key, send_problems
+from gambit.outreach.config import OutreachConfig
+from gambit.outreach.render import Rendered, render
+from gambit.outreach.store import OutreachStore
+
+
+class ProviderTimeout(Exception):
+    """The provider did not answer in time: the message may or may not have gone out."""
+
+
+class ProviderRejected(Exception):
+    """The provider refused the message: it did not go out."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def build_message(rendered: Rendered, from_addr: str, message_id: str, unsubscribe_url: str) -> EmailMessage:
+    msg = EmailMessage()
+    msg["From"] = formataddr((rendered.from_name, from_addr))
+    msg["To"] = rendered.to
+    if rendered.reply_to:
+        msg["Reply-To"] = rendered.reply_to
+    msg["Subject"] = rendered.subject
+    msg["Date"] = formatdate(localtime=False)
+    msg["Message-ID"] = message_id
+    msg["List-Unsubscribe"] = f"<{unsubscribe_url}>"
+    msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+    msg.set_content(rendered.text, cte="7bit" if rendered.text.isascii() else "quoted-printable")
+    return msg
+
+
+class LocalOutbox:
+    """Demo mode only: writes each message as an .eml file. Labelled 'saved to test outbox', never 'sent'."""
+
+    name = "test_outbox"
+    from_addr = "outbox@solwise.invalid"
+
+    def __init__(self, outbox_dir: Path, owner_id: str) -> None:
+        self.dir = Path(outbox_dir) / hashlib.sha256(owner_id.encode()).hexdigest()[:16]
+
+    def send(self, msg: EmailMessage, key: str) -> str:
+        path = self.dir / f"{key}.eml"
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_bytes(bytes(msg))
+            tmp.replace(path)
+        return key
+
+
+class GmailAdapter:
+    """The signed in user's own Gmail (gmail.send), through the integrations service."""
+
+    name = "gmail"
+
+    def __init__(self, calendars: Any, owner_id: str, account: str) -> None:
+        self._calendars, self._owner, self.from_addr = calendars, owner_id, account
+
+    def send(self, msg: EmailMessage, key: str) -> str:
+        from gambit.integrations.http import ProviderError
+        raw = base64.urlsafe_b64encode(bytes(msg)).decode("ascii").rstrip("=")
+        try:
+            return self._calendars.send_gmail(self._owner, raw)
+        except ProviderError as error:
+            # Only a clear refusal means "not sent". A timeout, a network drop, an unreadable success or a server error
+            # may have gone out: those become uncertain and are never retried silently.
+            if error.code in ("timeout", "network", "malformed") or (error.status or 0) >= 500:
+                raise ProviderTimeout(error.code) from None
+            raise ProviderRejected(error.code) from None
+
+
+def adapter_for(config: OutreachConfig, calendars: Any, owner_id: str) -> LocalOutbox | GmailAdapter | None:
+    """Demo: the local outbox. Live: the owner's connected Gmail, or None (Send is refused until Gmail is connected)."""
+    if config.demo:
+        return LocalOutbox(config.outbox_dir, owner_id)
+    if calendars is None or not calendars.offered("gmail"):
+        return None
+    conn = calendars.store().connection(owner_id, "gmail")
+    if not conn or conn.get("status") != "ok":
+        return None
+    return GmailAdapter(calendars, owner_id, conn.get("account") or "")
+
+
+@dataclass
+class SendSummary:
+    sent: int = 0
+    held: int = 0
+    uncertain: int = 0
+    failed: int = 0
+
+
+def send_accepted(owner: str, run_id: int, *, store: OutreachStore, adapter: Any, sender: dict[str, Any] | None,
+                  inputs: RunInputs, unsubscribe_url: Callable[[str], str]) -> SendSummary:
+    summary = SendSummary()
+    for draft in store.drafts(owner, run_id):
+        if draft["status"] != "accepted":
+            continue
+        prospect = store.prospect(owner, draft["prospect_id"])
+        if prospect is None:
+            continue
+        url = unsubscribe_url(prospect["contact_email"] or "")
+        rendered = render(sender or {}, inputs, prospect, draft["subject"], draft["body"], unsubscribe_url=url)
+        problems = send_problems(store, owner, prospect, sender, rendered)
+        if problems:
+            store.set_draft(owner, draft["id"], status="held", problems=problems)
+            summary.held += 1
+            continue
+        key = send_key(owner, prospect["contact_email"])
+        domain = adapter.from_addr.rsplit("@", 1)[-1] if "@" in adapter.from_addr else "solwise.invalid"
+        try:   # built before the claim: a message that cannot be built never holds a send key
+            msg = build_message(rendered, adapter.from_addr, f"<{key}@{domain}>", url)
+        except (ValueError, TypeError):
+            store.set_draft(owner, draft["id"], status="held", problems=["This email could not be built. Edit it and try again."])
+            summary.held += 1
+            continue
+        if not store.claim_send(owner, draft["id"], key):
+            continue
+        try:
+            message_id = adapter.send(msg, key)
+        except ProviderRejected:
+            store.finish_send(owner, draft["id"], status="failed")
+            summary.failed += 1
+            continue
+        except Exception:   # ProviderTimeout or anything unexpected: it may have gone out, so never silently retried
+            store.finish_send(owner, draft["id"], status="uncertain", provider=getattr(adapter, "name", ""))
+            summary.uncertain += 1
+            continue
+        store.finish_send(owner, draft["id"], status="sent", message_id=message_id, provider=getattr(adapter, "name", ""))
+        summary.sent += 1
+    return summary
+
+
+def resolve_uncertain(owner: str, draft_id: int, outcome: str, *, store: OutreachStore) -> bool:
+    """The user's answer for an uncertain send: 'sent' (it arrived, keep it) or 'retry' (it did not; accept it again)."""
+    draft = store.draft(owner, draft_id)
+    if draft is None or draft["status"] != "uncertain" or outcome not in ("sent", "retry"):
+        return False
+    store.finish_send(owner, draft_id, status="sent" if outcome == "sent" else "accepted")
+    return True

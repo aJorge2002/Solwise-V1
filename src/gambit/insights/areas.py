@@ -1,4 +1,4 @@
-"""The six-area page (M8): what a saved P&L report and a saved sales upload can say in each of the owner's six areas,
+"""The six areas behind the dashboard (M8): what a saved P&L report and a saved sales upload can say in each of the owner's six areas,
 what they cannot, and which file would answer the rest. Pure: nothing is stored, nothing is sent anywhere.
 
 Every figure comes from a number the engine or the sales overview already calculated, except two small ones (owner
@@ -80,6 +80,7 @@ class Finding:
     source: str
     impact: str | None = None  # V1 2A: P&L pattern findings carry the report's impact and next action
     next_action: str | None = None
+    amount: Decimal | None = None  # the engine's own money figure the finding rests on; used only to rank findings
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,10 +101,27 @@ class AreasView:
     has_pl: bool
     has_sales: bool
     glossary: tuple[dict[str, str], ...] = ()  # V1 2A: fixed explanations of the words the page uses
+    all_findings: tuple[Finding, ...] = ()  # every finding, ranked; findings is the top few
 
 
 def _div(a: Decimal, b: Decimal) -> Decimal:
     return getcontext().divide(a, b)
+
+
+def _impact_amount(report: dict[str, object], impact: object) -> Decimal | None:
+    """The size, as a positive amount, of the engine money figure behind a finding's impact line; None when it holds none."""
+    metric_id = impact.get("metric_id") if isinstance(impact, dict) else None
+    if not metric_id:
+        return None
+    held = next((m for m in report["metrics"] if m["id"] == metric_id), None)  # type: ignore[union-attr, index]
+    if held is None or held["status"] != "ok" or held["value_kind"] != "money":
+        return None
+    return abs(Decimal(str(held["value"])))
+
+
+def _rank(findings: list[Finding]) -> list[Finding]:
+    """Findings with a measured amount first, largest first; the rest keep their order (the sort is stable)."""
+    return sorted(findings, key=lambda f: (f.amount is None, -(f.amount or Decimal(0))))
 
 
 def _pct1(fraction: Decimal) -> str:
@@ -222,6 +240,7 @@ class _Sales:
         self.findings: list[Finding] = []
         totals = {f.figure_id: f for f in self.overview.totals}
         self.net = totals["net_sales"].value if lines else ZERO
+        self.noun = self.overview.basis.sales_noun   # "net sales", or what the amount column really holds
         if not lines:
             return
         self._revenue(totals["net_sales"])
@@ -239,17 +258,17 @@ class _Sales:
         return _div(ranked.amount, self.net) if self.net > 0 else None
 
     def _revenue(self, net: Figure) -> None:
-        self.add("revenue", "Net sales in this file", money_text(net.value), net.formula, net.source_rows, net.rows_total)
+        self.add("revenue", f"{net.label} in this file", money_text(net.value), net.formula, net.source_rows, net.rows_total)
         items = self.overview.top_items
         if items:
             top = items[0]
             share = self._share(top)
-            value = money_text(top.amount) + (f" ({_pct1(share)} of net sales)" if share is not None else "")
+            value = money_text(top.amount) + (f" ({_pct1(share)} of {self.noun})" if share is not None else "")
             self.add("revenue", f"Top item: {top.label}", value, "sum of amount on this item's rows", top.source_rows,
                      top.rows_total)
             if share is not None and len(items) > 1 and share > TOP_ITEM_SHARE:
-                self.find("revenue", f"{top.label} makes up {_pct1(share)} of net sales, so a lot rides on one item.",
-                          "this item's sales / net sales", top.source_rows, top.rows_total)
+                self.find("revenue", f"{top.label} makes up {_pct1(share)} of {self.noun}, so a lot rides on one item.",
+                          f"this item's sales / {self.noun}", top.source_rows, top.rows_total)
 
     def _retention(self) -> None:
         customers = self.overview.top_customers
@@ -257,11 +276,11 @@ class _Sales:
             top = customers[0]
             share = self._share(top)
             if share is not None:
-                self.add("customer_retention", f"Biggest customer: {top.label}", f"{_pct1(share)} of net sales",
-                         "this customer's sales / net sales", top.source_rows, top.rows_total)
+                self.add("customer_retention", f"Biggest customer: {top.label}", f"{_pct1(share)} of {self.noun}",
+                         f"this customer's sales / {self.noun}", top.source_rows, top.rows_total)
                 if len(customers) > 1 and share > TOP_CUSTOMER_SHARE:
-                    self.find("customer_retention", f"{top.label} accounts for {_pct1(share)} of net sales. Losing "
-                              "one customer would show quickly.", "this customer's sales / net sales",
+                    self.find("customer_retention", f"{top.label} accounts for {_pct1(share)} of {self.noun}. Losing "
+                              "one customer would show quickly.", f"this customer's sales / {self.noun}",
                               top.source_rows, top.rows_total)
         repeat = self.overview.repeat_customers
         named = {name for l in self.lines if (name := _customer(l)) is not None}
@@ -350,7 +369,8 @@ def build_areas(report: dict[str, object] | None, report_id: str | None, upload:
             refs = [r for mid in pattern.metric_ids for r in pl.idx.metrics.get(mid, {}).get("evidence_refs", [])]
             parts = pattern_parts(report, pattern)
             findings.append(Finding(area, TITLES[area], pattern.text, pattern.rule_text, _refs_text(refs, owner_refs),
-                                    parts["impact"]["text"], parts["next_action"]))
+                                    parts["impact"]["text"], parts["next_action"],
+                                    _impact_amount(report, parts["impact"])))
     if sales is not None:
         with currency_context(sales_currency):
             findings.extend(Finding(f.area_key, f.area_title, f.text, f.formula, f.source)
@@ -368,10 +388,12 @@ def build_areas(report: dict[str, object] | None, report_id: str | None, upload:
         next_upload = "A profit and loss statement would add Marketing and Operational Efficiency, and margins for Pricing."
     else:
         next_upload = None
+    findings = _rank(findings)
     shown = findings[:MAX_FINDINGS]
     texts: list[object] = [next_upload]
     for f in shown:
         texts += [f.text, f.formula, f.source, f.impact, f.next_action]
     for a in areas:
         texts += [a.title, a.unlock, *a.cannot] + [x for fig in a.figures for x in (fig.label, fig.formula)]
-    return AreasView(tuple(shown), tuple(areas), next_upload, "pl" in held, "sales" in held, tuple(terms_in(texts)))
+    return AreasView(tuple(shown), tuple(areas), next_upload, "pl" in held, "sales" in held, tuple(terms_in(texts)),
+                     all_findings=tuple(findings))

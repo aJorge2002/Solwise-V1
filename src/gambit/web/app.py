@@ -12,7 +12,6 @@ Demo mode uses fictional records and a separate database file, never the real on
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import hashlib
 import logging
 import math
@@ -22,16 +21,18 @@ import secrets
 import sqlite3
 import sys
 import threading
+import urllib.parse
 import time
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, abort, g, make_response, redirect, render_template, request, session, url_for
+from flask import Flask, abort, g, got_request_exception, make_response, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from gambit.auth import access
 from gambit.auth import client as auth_client
 from gambit.auth import security as auth_security
 from gambit.auth.config import auth_enabled, load_auth_config
@@ -42,9 +43,10 @@ from gambit.books_store.sqlite_repository import SQLiteBooksRepository
 from gambit.insights import glossary
 from gambit.balance_store import BalanceStore
 from gambit.documents_store import DocumentStore
+from gambit.sources_store import SourceStore
 from gambit.insights.chat_store import ChatStore
 from gambit.insights.ledger import AiLedger, limits_from_env, pricing_from_env
-from gambit.insights.metering import RunMeter, tool_fee_micro_from_env
+from gambit.insights.metering import tool_fee_micro_from_env
 
 from gambit.db.connection import (
     SchemaVersionError,
@@ -54,30 +56,33 @@ from gambit.db.connection import (
     resolve_db_path,
 )
 from gambit.discovery import business_types, geocoding, overpass, service, suggestions
-from gambit.finance import companies as finance_companies
-from gambit.finance import demo as finance_demo
-from gambit.finance import workspace
 from gambit.web.help_flow import register_help_routes
-from gambit.web.home_page import build_home
-from gambit.web import apple_story, financials, onboarding, welcome
-from gambit.web.diagnosis import register_diagnosis_routes
+from gambit.web import owner_text, sol_limits
+from gambit.web.sol_routes import register_sol_routes
+from gambit.web.home_page import build_home, doc_period
+from gambit.web import home_glance
+from gambit.insights.patterns import notable_patterns
+from gambit.insights.viewmodel import build_dashboard
+from gambit.web import apple_story, financials, onboarding
 from gambit.sales_store import SalesStore
 from gambit.web import balance_flow, docs_flow, pdf_flow, sales_flow
 from gambit.web.held_uploads import HeldUploads
+from gambit.web.auto_save import auto_on
 from gambit.web.upload_limits import UploadRateLimit
 from gambit.web.chat_limits import ChatRateLimit
 from gambit.web.waitlist import Waitlist, clean_email
-from gambit.web.areas_page import register_areas_routes
-from gambit.research import groq
+from gambit.web.areas_page import load_owner_data, register_areas_routes
+from gambit.web.charts import grouped_bar_chart
+from gambit.web import overview_page
+from gambit.insights.patterns import money_text as _money_text
+from gambit.insights.owner_overview import pl_period_text
+from gambit.web.sales_report import register_report_routes
 from gambit.research import service as research_service
 from gambit.research import store as research_store
 from gambit.research import discovery as site_discovery
-from gambit.research import websites, workflow
-from gambit.research.pages import COVERAGE_LABELS, reclassify_saved_report
+from gambit.research import websites
 from gambit.research.safe_fetch import SiteFetcher
 from gambit.research.deep_research import store as deep_store
-from gambit.research.deep_research.agent import run_deep_research
-from gambit.research.deep_research.contracts import SOURCE_FIRST, ClarificationNeeded, DeepResearchError, ResearchRequest
 
 log = logging.getLogger(__name__)
 
@@ -100,24 +105,94 @@ INVALID_NAME_MESSAGE = (
 
 # Workspace pages and every route that can call OpenStreetMap, Groq or a website. With accounts on,
 # each needs a verified user; without accounts the app is one person's local tool and they stay open.
+from gambit.web.workspace_routes import ENDPOINTS as WORKSPACE_ENDPOINTS, daily_from_env as workspace_daily, register_workspace_routes
+from gambit.workspace.store import WorkspaceStore
+from gambit.integrations import config as integrations_config
+from gambit.integrations.http import default_opener as calendar_default_opener
+from gambit.integrations.service import Calendars
+from gambit.integrations.store import IntegrationsStore
+from gambit.web.calendar_connections import ENDPOINTS as CALENDAR_ENDPOINTS, register_calendar_connection_routes
+from gambit.billing.gateway import config_from_env as stripe_config_from_env
+from gambit.billing.store import BillingStore
+from gambit.brief.store import DraftStore
+from gambit.web.billing_routes import ENDPOINTS as BILLING_ENDPOINTS, Billing, MeteredLedger, register_billing_routes
+from gambit.web.brief_routes import ENDPOINTS as BRIEF_ENDPOINTS, register_brief_routes
+from gambit.outreach import runs as outreach_runs
+from gambit.outreach import sources as outreach_sources
+from gambit.outreach.config import OutreachConfig, OutreachConfigError
+from gambit.outreach.store import OutreachStore
+from gambit.web.outreach_routes import ENDPOINTS as OUTREACH_ENDPOINTS, register_outreach_routes
+from gambit.web.agency_routes import ENDPOINTS as AGENCY_ENDPOINTS, register_agency_routes
+from gambit.web.hooks_routes import register_hook_routes
+from gambit.web.messaging_routes import ENDPOINTS as MESSAGING_PAGE_ENDPOINTS, register_messaging_routes
+from gambit.web.error_alerts import ErrorAlerts
+from gambit.web.capture_pages import ENDPOINTS as CAPTURE_PAGE_ENDPOINTS, register_capture_pages
+from gambit.web.capture_routes import register_capture_routes
+from gambit.web.automation_pages import ENDPOINTS as AUTOMATION_PAGE_ENDPOINTS, register_automation_pages
+from gambit.web.account_template_pages import ENDPOINTS as ACCOUNT_TEMPLATE_ENDPOINTS, register_account_template_pages
+from gambit.web.results_pages import ENDPOINTS as RESULTS_PAGE_ENDPOINTS, register_results_pages
+from gambit.web.money_pages import ENDPOINTS as MONEY_PAGE_ENDPOINTS, register_money_pages
+from gambit.web.resale_pages import ENDPOINTS as RESALE_PAGE_ENDPOINTS, register_resale_pages
+from gambit.web.client_app import ENDPOINTS as CLIENT_APP_ENDPOINTS, register_client_app
+from gambit.web.brand_pages import ENDPOINTS as BRAND_PAGE_ENDPOINTS, register_brand_pages
+from gambit.capture.booking import Capture
+from gambit.capture.google import FakeGoogle, GoogleCalendars
+from gambit.messaging.secrets import Sealer
+from gambit.messaging.config import MessagingConfig
+from gambit.messaging.runtime import MessagingRuntime
+from gambit.crm.service import CrmService
+from gambit.crm.store import CrmStore
+
 PRIVATE_ENDPOINTS = frozenset({
-    "workspace", "explore", "discover", "businesses", "research_run", "research_view",
-    "website_form", "website_submit", "companies", "company",
+    "workspace",
     "financials", "financials_template", "financials_upload", "financial_report", "financial_explain", "financial_delete",
+    "source_change", "source_check",
     "financial_chat", "financial_chat_clear",
-    "financial_check", "financial_check_answers", "financial_check_analyse", "financial_check_cancel",
+    "financial_check", "financial_check_download", "financial_check_answers", "financial_check_analyse", "financial_check_cancel",
     "financial_check_kind", "financial_check_columns", "financial_check_ai_suggest", "financial_check_sheet",
     "financial_balance_report", "financial_balance_delete", "financial_check_help", "financial_check_pdf_read", "financial_check_review", "financial_check_review_decide", "financial_batch", "financial_batch_review", "financial_document_report", "financial_document_delete",
-    "sales_overview", "sales_delete", "sales_delete_names", "areas", "areas_retention", "areas_pricing",
-    "business_diagnosis", "help_ask",
+    "sales_overview", "sales_download", "sales_report", "sales_products_csv", "account_delete_data", "sales_delete", "sales_delete_names", "areas", "dashboard", "areas_retention", "areas_pricing",
+    "sol_panel", "sol_ask", "sol_consent", "sol_clear", "upload_summary_dismiss",
+    *WORKSPACE_ENDPOINTS,   # 2026-10-20: the Workspace (chat, plans, calendar), all private and owner-scoped
+    *CALENDAR_ENDPOINTS,    # 2026-10-20: connected calendars (Google Calendar, Calendly)
+    *BILLING_ENDPOINTS,     # 2026-11-08: billing, checkout return and access codes (signed in, never behind the paywall)
+    *BRIEF_ENDPOINTS,       # 2026-11-08: the first paid task after the free brief
+    *OUTREACH_ENDPOINTS,    # 2026-11-21: the Outreach tab (drafts reviewed by the owner, sent from their own Gmail)
+    *AGENCY_ENDPOINTS,      # 2026-11-22: the Agency area (agency members only; agency-scoped; never behind the paywall)
+    *MESSAGING_PAGE_ENDPOINTS,   # 2026-11-22 (project 2): inbox, calls, messaging setup, usage, health (Agency area)
+    *CAPTURE_PAGE_ENDPOINTS,     # 2026-11-23 (project 4): booking, appointments, forms, chat setup (Agency area)
+    *AUTOMATION_PAGE_ENDPOINTS,  # 2026-11-23 (project 5): pipeline board and automations (Agency area)
+    *ACCOUNT_TEMPLATE_ENDPOINTS,  # 2026-11-24: account templates, a client's setup saved and applied (Agency area)
+    *RESULTS_PAGE_ENDPOINTS,     # 2026-11-23 (project 6): results report (Agency area)
+    *MONEY_PAGE_ENDPOINTS,       # 2026-11-23 (project 7): billing, invoices, money (Agency area)
+    *RESALE_PAGE_ENDPOINTS,      # 2026-11-24 (white label part 2): plans and rebilling (Agency area)
+    *CLIENT_APP_ENDPOINTS,       # 2026-11-23 (project 8): the business owner's phone app (/app)
+    *BRAND_PAGE_ENDPOINTS,       # 2026-11-24 (white label): the agency's brand and custom domain (Agency area)
 })
+# 2026-10-20 (owner): with the beta access code on, these need an account that has entered the code (or is older than the gate).
+ACCESS_GATED_ENDPOINTS = PRIVATE_ENDPOINTS
 # A POST-only route returns to its page after sign-in.
 _RETURN_AFTER_LOGIN = {
-    "discover": "/explore", "financials_upload": "/workspace", "financial_explain": "/financials", "financial_delete": "/financials",
+    "source_change": "/workspace", "source_check": "/workspace", "account_delete_data": "/account",
+    "financials_upload": "/workspace", "financial_explain": "/financials", "financial_delete": "/financials",
     "financial_chat": "/financials", "financial_chat_clear": "/financials", "financial_balance_delete": "/workspace", "financial_check_help": "/workspace", "financial_check_pdf_read": "/workspace", "financial_check_review": "/workspace", "financial_check_review_decide": "/workspace", "financial_batch_review": "/workspace", "financial_document_delete": "/workspace",
     "financial_check_answers": "/workspace", "financial_check_analyse": "/workspace", "financial_check_cancel": "/workspace",
     "financial_check_kind": "/workspace", "financial_check_sheet": "/workspace", "financial_check_columns": "/workspace", "financial_check_ai_suggest": "/workspace",
     "sales_delete": "/workspace", "sales_delete_names": "/workspace",
+    "sol_ask": "/workspace", "sol_consent": "/workspace", "sol_clear": "/workspace", "upload_summary_dismiss": "/workspace",
+    **{endpoint: "/work/chat" for endpoint in WORKSPACE_ENDPOINTS},   # a Workspace POST returns to the Workspace after sign-in
+    **{endpoint: "/work/connections" for endpoint in CALENDAR_ENDPOINTS},
+    **{endpoint: "/work/outreach" for endpoint in OUTREACH_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in AGENCY_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in MESSAGING_PAGE_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in CAPTURE_PAGE_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in AUTOMATION_PAGE_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in ACCOUNT_TEMPLATE_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in RESULTS_PAGE_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in MONEY_PAGE_ENDPOINTS},
+    **{endpoint: "/agency" for endpoint in RESALE_PAGE_ENDPOINTS},
+    **{endpoint: "/app" for endpoint in CLIENT_APP_ENDPOINTS},
+    **{endpoint: "/agency/brand" for endpoint in BRAND_PAGE_ENDPOINTS},
 }
 
 
@@ -127,6 +202,24 @@ class AuthConfigurationError(RuntimeError):
 
 class DeploymentConfigurationError(RuntimeError):
     """GAMBIT_ENV is not 'local' or 'production', or production was asked for with accounts off (launch gate D3)."""
+
+
+PUBLIC_URL_VAR = "GAMBIT_PUBLIC_URL"  # e.g. https://solwise.org: the address every emailed link (confirm, reset) points to
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]", "0.0.0.0"})
+
+
+def public_base_url(environ: Any) -> str | None:
+    """GAMBIT_PUBLIC_URL as scheme://host[:port], or None when unset. Only https, except a loopback address for local work;
+    no path, query or credentials. A wrong value stops the app rather than emailing people a broken link (2026-10-15)."""
+    raw = str((environ if environ is not None else os.environ).get(PUBLIC_URL_VAR, "") or "").strip().rstrip("/")
+    if not raw:
+        return None
+    parts = urllib.parse.urlsplit(raw)
+    host = (parts.hostname or "").lower()
+    if (parts.scheme not in ("https", "http") or not host or parts.path or parts.query or parts.fragment or parts.username
+            or (parts.scheme == "http" and host not in _LOOPBACK_HOSTS)):
+        raise DeploymentConfigurationError(f"{PUBLIC_URL_VAR} must look like https://solwise.org (no path).")
+    return f"{parts.scheme}://{parts.netloc.lower()}"
 
 
 ENV_VAR = "GAMBIT_ENV"  # "local" (the default) or "production"; production is also the gambit.web.wsgi entry
@@ -144,17 +237,6 @@ RESULT_FILTERS = (
     ("website", "Has website"),
 )
 
-
-def _matches(row: service.BusinessRow, show: str) -> bool:
-    if show == "new":
-        return row.status == "new"
-    if show == "saved":
-        return row.status in ("known", "known_changed")
-    if show == "review":
-        return row.status == "known_changed" or row.possible_duplicate
-    if show == "website":
-        return bool(row.website_url)
-    return True
 
 
 class _State:
@@ -185,9 +267,16 @@ class _State:
         # disabled: the auth routes show a "not configured" page and the app is the local
         # single-person tool. Asking for auth with bad settings stops create_app instead.
         self.auth_config: Any = None
+        self.public_url: str | None = None  # GAMBIT_PUBLIC_URL, for emailed links
         self.auth_client_factory: Callable[[Any], Any] | None = None
         self.sessions: Any = None
         self.login_throttle: Any = None
+        # Beta access code (2026-10-20): on with GAMBIT_ACCESS_CODE, and always in production with accounts on.
+        self.access_code: str = ""
+        self.access_store: Any = None  # access.AccessStore when the gate is on, else None
+        self.access_throttle: Any = None
+        # Paywall (2026-11-08): on in production with accounts on (or with GAMBIT_PAYWALL=1); None leaves the app free.
+        self.billing: Any = None
         # Deep Research: owner-scoped reports beside the database; one run at a time.
         self.deep_research_dir: Any = None
         self.deep_research_lock = threading.Lock()
@@ -237,11 +326,16 @@ def create_app(
     chat_db_path: str | None = None,
     balance_db_path: str | None = None,
     documents_db_path: str | None = None,
+    sources_db_path: str | None = None,
     environ: Any = None,
     search_paused: bool = False,
     held_uploads: HeldUploads | None = None,
     upload_limit: UploadRateLimit | None = None,
     production: bool = False,
+    calendar_opener: Any = None,
+    outreach_runner: Any = None,
+    billing_db_path: str | None = None,
+    stripe_gateway_factory: Any = None,
 ) -> Flask:
     """Build the app. ``fetch`` and ``clock`` can be replaced in tests; paths default to the
     per-user app-data folder (never OneDrive), with demo data in its own file beside it.
@@ -288,6 +382,19 @@ def create_app(
             "GAMBIT_FLASK_SECRET_KEY (at least 32 characters) are not all set correctly."
         )
     state.production = production
+    state.public_url = public_base_url(deploy_env)
+    try:   # 2026-10-20: Google Calendar and Calendly; a half-set or invalid setting stops startup (fail closed)
+        integrations = integrations_config.load(deploy_env)
+    except integrations_config.IntegrationsConfigError as error:
+        raise DeploymentConfigurationError(str(error)) from None
+    try:   # 2026-11-21: the Outreach tab; a half-set OpenAI setting stops startup (fail closed)
+        outreach_config = OutreachConfig.from_env(deploy_env)
+    except OutreachConfigError as error:
+        raise DeploymentConfigurationError(str(error)) from None
+    if production and state.public_url and urllib.parse.urlsplit(state.public_url).hostname in _LOOPBACK_HOSTS:
+        raise DeploymentConfigurationError(f"In production {PUBLIC_URL_VAR} cannot be this computer's own address.")
+    if production and state.auth_config is not None and not state.public_url:
+        log.warning("%s is not set: email links will use the address each request came in on.", PUBLIC_URL_VAR)
     if production and state.auth_config is None:
         # Without accounts every private page is open to anyone who can reach the server.
         raise DeploymentConfigurationError(
@@ -300,6 +407,26 @@ def create_app(
     else:
         state.sessions = SQLiteSessionStore(sessions_db_path) if state.auth_config else SessionStore()
     state.login_throttle = auth_security.LoginThrottle()
+    # Beta access code (2026-10-20, owner): one code sent to testers by email. In production the gate is always on with
+    # accounts on, so a missing setting lets nobody new in (they join the waitlist) rather than opening sign-up.
+    state.access_code = str(deploy_env.get(access.CODE_ENV_VAR) or "").strip()
+    if state.auth_config is not None and (state.access_code or production):
+        state.access_store = access.AccessStore(live_path.with_name("access.db"))
+        state.access_store.started_at()  # fixed now, so accounts from before the gate keep signing in as before
+        state.access_throttle = auth_security.LoginThrottle(max_attempts=5, window_seconds=3600)
+        if not state.access_code:
+            log.warning("%s is not set: new accounts cannot enter a code and can only join the waitlist.",
+                        access.CODE_ENV_VAR)
+    # Paywall (2026-11-08): with accounts on, production always charges (GAMBIT_PAYWALL=1 turns it on locally). Missing
+    # Stripe settings close checkout only; paid routes stay locked, so turning sales off never opens them.
+    paywall_wanted = str(deploy_env.get("GAMBIT_PAYWALL", "") or "").strip().lower() in ("1", "true", "yes", "on")
+    if state.auth_config is not None and (production or paywall_wanted):
+        billing_store = BillingStore(billing_db_path or deploy_env.get("GAMBIT_BILLING_DB_PATH") or live_path.with_name("billing.db"))
+        billing_store.fixed_time("paywall_started_at")
+        stripe_config, stripe_missing = stripe_config_from_env(deploy_env, state.public_url)
+        if stripe_missing:
+            log.warning("Checkout is closed until these settings are present: %s", ", ".join(stripe_missing))
+        state.billing = Billing(billing_store, stripe_config, stripe_missing, gateway_factory=stripe_gateway_factory)
     # The client factory builds a stateless AuthClient from the config; tests inject a fake.
     state.auth_client_factory = auth_client_factory or (lambda cfg: auth_client.AuthClient(cfg))
 
@@ -307,8 +434,12 @@ def create_app(
     # the app rather than leaving spending unlimited or unpriced.
     try:
         ai_pricing, ai_limits, ai_search_fee = pricing_from_env(environ), limits_from_env(environ), tool_fee_micro_from_env(environ)
+        sol_daily = sol_limits.daily_questions_from_env(environ)
     except ValueError as error:
         raise AiConfigurationError(str(error)) from None
+    state.sol_limit = sol_limits.make_limit(sol_daily)  # Sol: per-account daily questions, memory only
+    state.workspace_limit = ChatRateLimit(per_hour=workspace_daily(environ if environ is not None else os.environ),
+                                          per_day=workspace_daily(environ if environ is not None else os.environ))
 
     app = Flask(__name__)
     app.extensions["gambit"] = state
@@ -357,6 +488,8 @@ def create_app(
         for conn in g.pop("databases", {}).values():
             conn.close()
 
+    app.jinja_env.filters["plain"] = owner_text.plain   # 2026-11-17: dates in words, no engine tags (visible text only)
+    app.jinja_env.filters["day"] = owner_text.day_words
     app.jinja_env.globals["glossary"] = glossary.lookup  # V1 2A: fixed term explanations, also inside imported macros
 
     @app.url_defaults
@@ -382,25 +515,99 @@ def create_app(
             "mode": mode,
             "mode_url": mode_url,
             "search_paused": state.search_paused,
+            "auto_save_on": auto_on(state.environ),
             "status_labels": service.STATUS_LABELS,
             "attribution": overpass.ATTRIBUTION,
             "copyright_url": overpass.COPYRIGHT_URL,
             "cooldown_seconds": COOLDOWN_SECONDS,
             "verification_labels": websites.METHODS,
+            "csp_nonce": _csp_nonce(),
+            # 2026-10-20: the Add reports panel (on every signed-in page) states the real limits
+            "upload_rules": {"files": financials.MAX_BATCH_FILES, "pl_mb": financials.UPLOAD_LIMIT // (1024 * 1024),
+                             "sales_mb": financials.SALES_UPLOAD_LIMIT // (1024 * 1024)},
         }
 
     @app.before_request
     def require_sign_in() -> Any:
         """With accounts on, a private endpoint needs a user confirmed with Supabase on this request,
-        checked before the route runs, so a signed-out request never reaches a search, fetch or model."""
-        if not state.auth_on or request.endpoint not in PRIVATE_ENDPOINTS:
+        checked before the route runs, so a signed-out request never reaches a search, fetch or model.
+        With the access code on, a signed-in account that has not entered it goes to the code page instead."""
+        if not state.auth_on or request.endpoint not in ACCESS_GATED_ENDPOINTS:
             return None
-        g.user = current_user()
-        if g.user is None:
-            back = (request.full_path.rstrip("?") if request.method == "GET"
-                    else _RETURN_AFTER_LOGIN.get(request.endpoint, request.path))
-            return redirect(url_for("login", next=back))
+        back = (request.full_path.rstrip("?") if request.method == "GET"
+                else _RETURN_AFTER_LOGIN.get(request.endpoint, request.path))
+        user = current_user()
+        if request.endpoint in PRIVATE_ENDPOINTS:
+            g.user = user
+            if user is None:
+                return redirect(url_for("login", next=back))
+        if user is not None and state.billing is not None:
+            if not state.billing.entitlement_for(user.id).active:
+                state.billing.beta_grace(user.id, state.access_store is not None and let_in(user))
+            blocked = state.billing.gate(user, request.endpoint, back)
+            return None if blocked is None else _no_store(make_response(blocked))
+        if user is not None and not let_in(user):
+            return _no_store(make_response(redirect(url_for("access_page", next=back))))
         return None
+
+    @app.teardown_request
+    def billing_usage(_error: BaseException | None) -> None:
+        """Count the analysis or AI reply this request completed; release any hold it did not use."""
+        if state.billing is not None and request.endpoint is not None:
+            try:
+                state.billing.finish_request()
+            except Exception as error:  # noqa: BLE001 - a counting failure must not turn a finished page into an error
+                log.error("Usage could not be recorded (%s)", type(error).__name__)
+
+    def let_in(user: Any) -> bool:
+        """Whether this account may see private pages: always without the gate; with it, once the code was entered, or
+        when the account (or this sign-in) is older than the gate."""
+        store = state.access_store
+        if store is None or store.is_unlocked(user.id):
+            return True
+        started = store.started_at()
+        if user.created_at is not None and user.created_at < started:
+            store.unlock(user.id, "existing account")
+            return True
+        stored = _current_session()
+        if stored is not None and stored.user_id == user.id and stored.created_at < started:
+            store.unlock(user.id, "existing sign-in")
+            return True
+        return False
+
+    def _csp_nonce() -> str:
+        """One random value per response; only inline scripts carrying it may run (2026-10-15 security review)."""
+        if "csp_nonce" not in g:
+            g.csp_nonce = secrets.token_urlsafe(16)
+        return g.csp_nonce
+
+    @app.after_request
+    def security_headers(response: Any) -> Any:
+        """2026-10-15 (tester saw a fake "13 viruses" notification; nothing in Solwise caused it): the browser is told to
+        run only Solwise's own scripts and Cloudflare's analytics beacon (added at Cloudflare's edge), never to frame
+        Solwise inside another site, never to guess a file's type, and to send other sites no full addresses."""
+        headers = response.headers
+        headers.setdefault("Content-Security-Policy", "; ".join((
+            "default-src 'self'",
+            f"script-src 'self' 'nonce-{_csp_nonce()}' https://static.cloudflareinsights.com",
+            "style-src 'self' 'unsafe-inline'",   # style attributes only; no stylesheet comes from elsewhere
+            "img-src 'self' data:", "font-src 'self'",
+            "connect-src 'self' https://cloudflareinsights.com",
+            # 2026-11-08: a plan button posts here and is redirected to Stripe's hosted checkout or billing portal; browsers
+            # apply form-action to that redirect, so exactly those two Stripe pages are allowed as well.
+            # 2026-11-23: likewise Connect Gmail and Connect Google/Calendly calendar redirect to the provider's sign-in page.
+            "object-src 'none'", "base-uri 'self'",
+            "form-action 'self' https://checkout.stripe.com https://billing.stripe.com https://accounts.google.com "
+            "https://auth.calendly.com",
+            # 2026-11-23: booking pages, forms and the chat window are made to sit inside clients' own websites
+            "frame-ancestors *" if g.get("embeddable") else "frame-ancestors 'none'",
+        )))
+        if not g.get("embeddable"):
+            headers.setdefault("X-Frame-Options", "DENY")
+        headers.setdefault("X-Content-Type-Options", "nosniff")
+        headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+        return response
 
     @app.after_request
     def private_pages_not_cached(response: Any) -> Any:
@@ -408,10 +615,6 @@ def create_app(
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    def viewer() -> str:
-        """Whose private state a private endpoint uses: the verified user's id with accounts on, ""
-        for the local single-person app."""
-        return g.user.id if state.auth_on else ""
 
     def research_dir_for(user_id: str) -> Any:
         """Website-research reports: one folder per account with accounts on (named by a hash of the
@@ -471,36 +674,6 @@ def create_app(
                     )
         return outcome
 
-    def search(mode: str, category_key: str, area_key: str) -> dict[str, Any]:
-        outcome: dict[str, Any] = {"category": category_key, "area": area_key}
-        if category_key not in overpass.CATEGORIES or area_key not in overpass.AREAS:
-            outcome["error"] = {
-                "code": "invalid_choice",
-                "message": "Please choose a location and an industry from the lists.",
-            }
-            return outcome
-        return _run_bounded(outcome, mode, category_key, area_key=area_key)
-
-    def search_by_type(mode: str, typed_text: str, area_key: str) -> dict[str, Any]:
-        """Run a search for what an analyst typed against a fixed area. A supported category name searches
-        that category; any other text is a business-name search. Either way only a fixed category key, or
-        the strict pattern ``overpass.clean_name_query`` makes, can reach the Overpass query. Text with too
-        little to search is refused without a search or a cooldown."""
-        typed = onboarding.clean_text(typed_text, TYPE_INPUT_LIMIT)
-        category_key = business_types.resolve(typed)
-        if category_key is None:
-            refusal = name_search_refusal(typed)
-            if refusal is not None:
-                return {"category": "", "area": area_key, "typed": typed, "supported": business_types.supported_labels(), "error": refusal}
-            outcome: dict[str, Any] = {"category": "", "area": area_key, "typed": typed, "name_search": True,
-                                       "supported": business_types.supported_labels()}
-            if area_key not in overpass.AREAS:
-                outcome["error"] = {"code": "invalid_choice", "message": "Please choose a location from the list."}
-                return outcome
-            return _run_bounded(outcome, mode, None, area_key=area_key, name_category=overpass.name_category(typed))
-        outcome = search(mode, category_key, area_key)
-        outcome["typed"] = typed
-        return outcome
 
     def search_by_zip(
         outcome: dict[str, Any], mode: str, zip_typed: str, radius_text: str, category_key: str | None,
@@ -594,478 +767,47 @@ def create_app(
         outcome["location_label"] = place.display_name
         return _run_bounded(outcome, mode, category_key, area=place.area, name_category=name_category)
 
-    def search_by_type(mode: str, typed_text: str, area_key: str) -> dict[str, Any]:
-        """Run a search for what an analyst typed against a fixed area. A supported category name searches
-        that category; any other text is a business-name search. Either way only a fixed category key, or
-        the strict pattern ``overpass.clean_name_query`` makes, can reach the Overpass query. Text with too
-        little to search is refused without a search or a cooldown."""
-        typed = onboarding.clean_text(typed_text, TYPE_INPUT_LIMIT)
-        category_key = business_types.resolve(typed)
-        if category_key is None:
-            refusal = name_search_refusal(typed)
-            if refusal is not None:
-                return {"category": "", "area": area_key, "typed": typed, "supported": business_types.supported_labels(), "error": refusal}
-            outcome: dict[str, Any] = {"category": "", "area": area_key, "typed": typed, "name_search": True,
-                                       "supported": business_types.supported_labels()}
-            if area_key not in overpass.AREAS:
-                outcome["error"] = {"code": "invalid_choice", "message": "Please choose a location from the list."}
-                return outcome
-            return _run_bounded(outcome, mode, None, area_key=area_key, name_category=overpass.name_category(typed))
-        outcome = search(mode, category_key, area_key)
-        outcome["typed"] = typed
-        return outcome
-
-    @app.get("/explore")
-    def explore() -> str:
-        if state.search_paused:
-            return render_template("search_paused.html", page="discover")
-        mode = _mode()
-        last = state.last.get((mode, viewer()))
-        show = request.args.get("show", "all")
-        if show not in dict(RESULT_FILTERS):
-            show = "all"
-        all_rows = last["run"].rows if last and "run" in last else []
-        # The way forward from a result: its research page (a plain link; nothing runs until the
-        # button there is clicked). "Researched" is looked up in the viewer's own reports only.
-        saved = [row for row in all_rows if row.business_id and not row.is_demo]
-        researchable = {row.business_id for row in saved if research_service.is_eligible(row, mode)}
-        researched = {row.business_id for row in saved if research_store.has_report(row.business_id, research_dir_for(viewer()))}
-        return render_template(
-            "index.html",
-            researchable=researchable,
-            researched=researched,
-            page="discover",
-            categories=list(overpass.CATEGORIES.values()),
-            type_suggestions=business_types.suggestions(),
-            supported_types=business_types.supported_labels(),
-            areas=list(overpass.AREAS.values()),
-            stats=service.overview(database(mode)),
-            last=last,
-            filters=RESULT_FILTERS,
-            show=show,
-            counts={key: sum(_matches(row, key) for row in all_rows) for key, _ in RESULT_FILTERS},
-            rows=[row for row in all_rows if _matches(row, show)],
-        )
-
-    @app.post("/discover")
-    def discover() -> Any:
-        _require_same_origin()
-        if state.search_paused:  # nothing is searched, geocoded or saved
-            return render_template("search_paused.html", page="discover")
-        mode = _mode()
-        if "location" in request.form:  # the Discover page: typed business type + typed city
-            state.last[mode, viewer()] = search_by_type_and_location(
-                mode,
-                request.form.get("business_type", ""),
-                request.form["location"],
-                request.form.get("chosen_place") or None,
-                request.form.get("zip", ""),
-                request.form.get("radius", ""),
-            )
-        elif "business_type" in request.form:  # a typed type against a fixed area key
-            state.last[mode, viewer()] = search_by_type(mode, request.form["business_type"], request.form.get("area", ""))
-        else:  # a category key posted directly (still validated against the fixed list)
-            state.last[mode, viewer()] = search(mode, request.form.get("category", ""), request.form.get("area", ""))
-        return redirect(url_for("explore", mode="demo" if mode == "demo" else None, _anchor="results"))
-
-    @app.get("/businesses")
-    def businesses() -> str:
-        conn = database(_mode())
-        q = request.args.get("q", "").strip()[:80]
-        industry = request.args.get("industry", "").strip()
-        website_only = request.args.get("website") == "1"
-        mode = _mode()
-        confirmed = (
-            tuple(sorted({*websites.confirmed_ids(state.websites_dir), *site_discovery.selected_ids(state.discovery_dir)}))
-            if mode == "live"
-            else ()
-        )
-        rows = service.saved_businesses(
-            conn,
-            BUSINESS_LIST_LIMIT,
-            query=q or None,
-            industry=industry or None,
-            with_website=website_only,
-            also_with_website=confirmed,
-        )
-        if mode == "live":
-            site_discovery.apply_discovered(rows, state.discovery_dir)
-            websites.apply_confirmed(rows, state.websites_dir)
-        stats = service.overview(conn)
-        if confirmed:  # confirmed websites count as websites even though the database holds none
-            marks = ",".join("?" for _ in confirmed)
-            stats["with_website"] += conn.execute(
-                f"SELECT COUNT(*) FROM businesses WHERE primary_domain IS NULL AND id IN ({marks})", confirmed
-            ).fetchone()[0]
-        return render_template(
-            "businesses.html",
-            page="saved",
-            rows=rows,
-            researchable={row.business_id for row in rows if research_service.is_eligible(row, mode)},
-            researched={
-                row.business_id for row in rows
-                if row.business_id and research_store.has_report(row.business_id, research_dir_for(viewer()))
-            },
-            stats=stats,
-            industries=service.industries(conn),
-            q=q,
-            industry=industry,
-            website_only=website_only,
-            filtered=bool(q or industry or website_only),
-        )
-
-    def research_notice(business: service.BusinessRow, search_again: bool = False) -> dict[str, Any]:
-        """Research one business: find its website if needed, then analyse it. This is the only place
-        the web and the model are used for research."""
-        if not research_service.is_eligible(business, "live"):
-            return {"error": {"code": "not_eligible", "message": "Only saved, real businesses can be researched."}}
-        if not state.research_lock.acquire(blocking=False):
-            return {"error": {"code": "busy", "message": "Another research run is still in progress. Wait for it to finish, then try again."}}
-        try:
-            outcome = workflow.run_business_research(
-                database("live"),
-                business,
-                research_dir=research_dir_for(viewer()),
-                discovery_dir=state.discovery_dir,
-                websites_dir=state.websites_dir,
-                fetcher_factory=state.site_fetcher_factory,
-                client_factory=state.client_factory,
-                environ=state.environ,
-                search_again=search_again,
-            )
-            return {
-                "ok": True,
-                "from_cache": outcome.research.from_cache,
-                "searched": outcome.searched,
-                "found_by_search": outcome.discovery is not None and outcome.research.report.get("website_source") == "groq_discovery",
-            }
-        except research_service.ResearchError as error:
-            return {"error": {"code": error.code, "message": error.message}}
-        except Exception:  # never show a traceback to the page
-            app.logger.exception("research failed")
-            return {"error": {"code": "unexpected", "message": "Research stopped unexpectedly and nothing was saved."}}
-        finally:
-            state.research_lock.release()
-
-    @app.post("/research/<business_id>")
-    def research_run(business_id: str) -> Any:
-        """The only route that starts research. It never runs on GET, refresh or filtering."""
-        _require_same_origin()
-        if state.search_paused:  # launch gate D4: no paid call or shared write while search is paused
-            return _no_store(make_response(render_template("search_paused.html", page="discover")))
-        if _mode() != "live":
-            abort(404)
-        business = service.business_by_id(database("live"), business_id)
-        if business is None:
-            abort(404)
-        state.research_notes[viewer(), business_id] = research_notice(business, search_again=request.form.get("search_again") == "1")
-        return redirect(url_for("research_view", business_id=business_id))
-
-    @app.get("/research/<business_id>")
-    def research_view(business_id: str) -> str:
-        """Show the saved report. Read-only: no website or AI request is ever made here."""
-        if _mode() != "live":
-            abort(404)
-        business = service.business_by_id(database("live"), business_id)
-        if business is None:
-            abort(404)
-        site_discovery.apply_discovered([business], state.discovery_dir)
-        websites.apply_confirmed([business], state.websites_dir)
-        try:
-            search = site_discovery.load_discovery(business_id, state.discovery_dir)
-        except research_store.ReportError:
-            search = None
-        report, problem = None, None
-        try:
-            report = research_store.load_report(business_id, research_dir_for(viewer()))
-            if report is not None:
-                report = reclassify_saved_report(report)  # display only; nothing is written on a GET
-        except research_store.ReportError as error:
-            problem = str(error)
-        return render_template(
-            "research.html",
-            page="saved",
-            business=business,
-            report=report,
-            problem=problem,
-            notice=state.research_notes.pop((viewer(), business_id), None),
-            can_research=research_service.is_eligible(business, "live"),
-            model_id=groq.MODEL_ID,
-            coverage_labels=COVERAGE_LABELS,
-            search=search,
-            outcome_labels=site_discovery.OUTCOME_LABELS,
-        )
-
-    def render_website(business: service.BusinessRow, status: int = 200, **context: Any) -> tuple[str, int]:
-        """The add/confirm-website page. ``business`` is the plain database row."""
-        shown = dataclasses.replace(business)
-        site_discovery.apply_discovered([shown], state.discovery_dir)
-        websites.apply_confirmed([shown], state.websites_dir)
-        try:
-            record = websites.load_confirmed(business.business_id or "", state.websites_dir)
-        except research_store.ReportError:
-            record = None
-        return (
-            render_template(
-                "website.html",
-                page="saved",
-                business=shown,
-                osm_url=business.website_url,
-                record=record,
-                **context,
-            ),
-            status,
-        )
-
-    def live_business(business_id: str) -> service.BusinessRow:
-        if _mode() != "live":
-            abort(404)
-        business = service.business_by_id(database("live"), business_id)
-        if business is None or business.is_demo:
-            abort(404)
-        return business
-
-    @app.get("/website/<business_id>")
-    def website_form(business_id: str) -> tuple[str, int]:
-        """Read-only: shows the website status and the form. Nothing is fetched here."""
-        business = live_business(business_id)
-        return render_website(
-            business, notice=state.website_notes.pop((viewer(), business_id), None),
-            value=request.args.get("url", "")[:websites.MAX_URL_CHARS], outcome=None, error=None,
-        )
-
-    @app.post("/website/<business_id>")
-    def website_submit(business_id: str) -> Any:
-        """Check a website against the saved business and, if it matches, save it as confirmed."""
-        _require_same_origin()
-        if state.search_paused:  # launch gate D4: no paid call or shared write while search is paused
-            return _no_store(make_response(render_template("search_paused.html", page="discover")))
-        business = live_business(business_id)
-        value = request.form.get("url", "")[:websites.MAX_URL_CHARS + 50]
-        attest = request.form.get("attest") == "1"
-        replace = request.form.get("replace") == "1"
-        context: dict[str, Any] = {"notice": None, "value": value, "outcome": None, "error": None}
-        if not state.website_lock.acquire(blocking=False):
-            context["error"] = "Another website check is still running. Wait for it to finish, then try again."
-            return render_website(business, **context)
-        try:
-            outcome = websites.confirm_website(
-                database("live"),
-                business,
-                value,
-                directory=state.websites_dir,
-                fetcher_factory=state.site_fetcher_factory,
-                attest=attest,
-                replace=replace,
-                discovery_directory=state.discovery_dir,
-            )
-        except websites.WebsiteError as error:
-            context["error"] = error.message
-            return render_website(business, **context)
-        except Exception:  # never show a traceback to the page
-            app.logger.exception("website check failed")
-            context["error"] = "The website check stopped unexpectedly and nothing was saved."
-            return render_website(business, **context)
-        finally:
-            state.website_lock.release()
-        if outcome.status == "saved":
-            state.website_notes[viewer(), business_id] = outcome
-            return redirect(url_for("website_form", business_id=business_id))
-        context.update(outcome=outcome, replace=replace)
-        return render_website(business, **context)
 
     # ---- home, analyst entry and the guided business-owner flow -----------------------------------
     # The flow keeps its state in the page address (name, place, chosen business, chosen goals), so
     # nothing is stored, a refresh repeats only a read, and nothing here starts research by itself.
 
-    def with_websites(rows: list[service.BusinessRow], mode: str) -> list[service.BusinessRow]:
-        if mode == "live":
-            site_discovery.apply_discovered(rows, state.discovery_dir)
-            websites.apply_confirmed(rows, state.websites_dir)
-        return rows
-
-    def flow_args() -> dict[str, str]:
-        return {
-            "name": onboarding.clean_text(request.values.get("name")),
-            "location": onboarding.clean_text(request.values.get("location")),
-        }
-
-    def required_errors() -> dict[str, str]:
-        args, errors = flow_args(), {}
-        if not args["name"]:
-            errors["name"] = "Enter your business's name."
-        if not args["location"]:
-            errors["location"] = "Enter the city or area where it is located."
-        return errors
-
-    def render_start(errors: dict[str, str] | None = None, status: int = 200) -> tuple[str, int]:
-        return render_template("owner_start.html", page="owner", step=1, errors=errors or {}, **flow_args()), status
-
-    def find_context(extra: dict[str, Any] | None = None) -> dict[str, Any]:
-        mode, args = _mode(), flow_args()
-        rows = with_websites(service.saved_businesses(database(mode), 500), mode)
-        context: dict[str, Any] = {
-            "page": "owner", "step": 2, "searched": request.args.get("searched") == "1", "search_error": None,
-            "matches": onboarding.match_businesses(rows, args["name"], args["location"]),
-            "area": onboarding.area_for_location(args["location"]),
-            "categories": list(overpass.CATEGORIES.values()), "areas": list(overpass.AREAS.values()), **args,
-        }
-        context.update(extra or {})
-        return context
-
-    def owner_business(business_id: str) -> service.BusinessRow:
-        mode = _mode()
-        business = service.business_by_id(database(mode), business_id)
-        if business is None:
-            abort(404)
-        with_websites([business], mode)
-        return business
 
     waitlist = Waitlist(state.paths["live"].with_name("waitlist.db"))
 
+    def _funnel(name: str, subject: str) -> None:
+        """2026-11-10: one funnel row (once per visitor, no content); a lost row never breaks the page."""
+        try:
+            state.billing.store.record(name, subject)
+        except Exception as error:  # noqa: BLE001
+            log.warning("Funnel step not recorded (%s)", type(error).__name__)
+
     @app.get("/")
     def home() -> str:
-        """The public landing page. It holds no live data, so it is the same in both data modes."""
-        _ensure_csrf()  # the waitlist form posts back here
-        status = request.args.get("waitlist", "")
-        return render_template("landing.html", page="home", preview=apple_story.stage(2),
-                               waitlist=status if status in ("joined", "invalid", "later") else "")
+        """The public home page: the free business brief first (2026-11-08). 2026-11-12: the older landing page is gone,
+        so a build without billing shows the same page with paid plans "opening soon"."""
+        if state.billing is None:
+            return render_template("opening.html", page="home", sales_open=False)
+        _funnel("home_viewed", "v:" + hashlib.sha256((request.remote_addr or "").encode()).hexdigest()[:12])
+        return render_template("opening.html", page="home", sales_open=state.billing.sales_open)
 
-    @app.post("/waitlist", endpoint="waitlist_join")
-    def waitlist_join() -> Any:
-        """Join the waitlist: an email address only. A filled hidden field (a bot) is thanked and ignored."""
-        _require_same_origin()
-        _check_csrf_or_403()
-        if request.form.get("website"):
-            return redirect(url_for("home", waitlist="joined", _anchor="waitlist"))
-        email = clean_email(request.form.get("email", "")[:400])
-        if email is None:
-            return redirect(url_for("home", waitlist="invalid", _anchor="waitlist"))
-        if not waitlist.allow(request.remote_addr or "unknown"):
-            return redirect(url_for("home", waitlist="later", _anchor="waitlist"))
-        waitlist.add(email)
-        return redirect(url_for("home", waitlist="joined", _anchor="waitlist"))
+
+    def send_to_supabase_waitlist(email: str, source: str, user_id: str | None = None) -> None:
+        """2026-10-20 (owner): the waitlist lives in Supabase. The local copy (waitlist.db) is always written first, so a
+        Supabase failure loses nobody; ``python -m gambit.waitlist_sync`` sends the local copy later."""
+        if not state.auth_on:
+            return
+        try:
+            _auth_client().join_waitlist(email, source, user_id)
+        except auth_client.AuthError as error:
+            log.warning("The Supabase waitlist could not be reached (%s); the address is kept in waitlist.db", error.code)
 
     @app.get("/workspace", endpoint="workspace")  # named function: ``workspace`` is the finance module here
     def workspace_home() -> Any:
         """The dashboard: upload first, then this account's recent analyses. Read-only; never fetches or calls a model."""
         return dashboard_page(None, 200)
 
-    @app.get("/start", endpoint="welcome")
-    def welcome_flow() -> str:
-        """The two-question welcome flow. The answers are in the address; unknown ones are ignored."""
-        step, role, goal = welcome.step(request.args.get("role"), request.args.get("goal"))
-        context: dict[str, Any] = {"page": "start", "step": step, "role": role, "goal": goal, "roles": welcome.ROLES}
-        if step == "goal":
-            context.update(goals=welcome.GOALS[role.key], role_page=welcome.ROLE_PAGES[role.key])
-        elif step == "result":
-            result = welcome.result(role.key, goal.key)
-            action_url, action_label = url_for(result.endpoint), result.action
-            if result.endpoint == "workspace" and state.auth_on and _current_session() is None:
-                # Research needs an account when accounts are on: offer sign-in, then the workspace.
-                action_url, action_label = url_for("login") + "?next=" + url_for("workspace"), "Sign in to research"
-            context.update(result=result, action_url=action_url, action_label=action_label)
-        return render_template("start.html", **context)
 
-    @app.get("/for/owners")
-    def for_owners() -> str:
-        return render_template("for_owners.html", page="owners", goal=welcome.goal("owner", request.args.get("goal")))
-
-    @app.get("/for/analysts")
-    def for_analysts() -> str:
-        return render_template("for_analysts.html", page="analysts", goal=welcome.goal("analyst", request.args.get("goal")))
-
-    @app.get("/analyst")
-    def analyst() -> Any:
-        """The old analyst entry page; its tools now live on the workspace overview."""
-        return redirect(url_for("for_analysts"))
-
-    @app.get("/owner")
-    def owner_start() -> Any:
-        return render_start()
-
-    @app.get("/owner/find")
-    def owner_find() -> Any:
-        errors = required_errors()
-        if errors:
-            return render_start(errors, 400)
-        return render_template("owner_find.html", **find_context())
-
-    @app.post("/owner/find")
-    def owner_find_on_map() -> Any:
-        """The explicit "Find my business" action: one search of the public OpenStreetMap data."""
-        _require_same_origin()
-        if state.search_paused:  # launch gate D4: no paid call or shared write while search is paused
-            return _no_store(make_response(render_template("search_paused.html", page="discover")))
-        errors = required_errors()
-        if errors:
-            return render_start(errors, 400)
-        args, mode = flow_args(), _mode()
-        category, area = request.form.get("category", ""), onboarding.area_for_location(args["location"])
-        if category not in overpass.CATEGORIES:
-            return render_template("owner_find.html", **find_context({"search_error": "Choose the kind of business to look for."})), 400
-        if area is None:
-            covered = " and ".join(a.label for a in overpass.AREAS.values())
-            message = f"The public map search covers {covered} only, and \"{args['location']}\" is outside it. Nothing was searched."
-            return render_template("owner_find.html", **find_context({"search_error": message}))
-        outcome = search(mode, category, area.key)
-        if "error" in outcome:
-            return render_template("owner_find.html", **find_context({"search_error": outcome["error"]["message"]}))
-        return redirect(url_for("owner_find", name=args["name"], location=args["location"], searched=1, mode="demo" if mode == "demo" else None))
-
-    @app.get("/owner/confirm/<business_id>")
-    def owner_confirm(business_id: str) -> str:
-        business = owner_business(business_id)
-        return render_template(
-            "owner_confirm.html", page="owner", step=3, business=business,
-            website_status=onboarding.website_status(business), **flow_args(),
-        )
-
-    @app.get("/owner/not-found")
-    def owner_not_found() -> str:
-        args = flow_args()
-        return render_template(
-            "owner_not_found.html", page="owner", step=3, area=onboarding.area_for_location(args["location"]),
-            categories=list(overpass.CATEGORIES.values()), areas=list(overpass.AREAS.values()), search_error=None, **args,
-        )
-
-    def render_goals(business: service.BusinessRow, chosen: list[str], error: str | None = None, status: int = 200) -> tuple[str, int]:
-        return render_template(
-            "owner_goals.html", page="owner", step=4, business=business, goals=onboarding.GOALS,
-            chosen=chosen, error=error, unsure=onboarding.UNSURE, **flow_args(),
-        ), status
-
-    @app.get("/owner/goals/<business_id>")
-    def owner_goals(business_id: str) -> Any:
-        return render_goals(owner_business(business_id), onboarding.selected_goals(request.args.getlist("focus")))
-
-    @app.get("/owner/preview/<business_id>")
-    def owner_preview(business_id: str) -> Any:
-        business = owner_business(business_id)
-        chosen = onboarding.selected_goals(request.args.getlist("focus"))
-        if not chosen:
-            return render_goals(business, [], "Choose at least one area, or \"I'm not sure yet\".", 400)
-        mode, report = _mode(), None
-        # A public page: with accounts on it shows only the signed-in viewer's own research.
-        g.user = current_user() if state.auth_on else None
-        if mode == "live" and (g.user is not None or not state.auth_on):
-            try:
-                report = research_store.load_report(business_id, research_dir_for(viewer()))
-            except research_store.ReportError:
-                report = None
-            report = reclassify_saved_report(report) if report else None
-        wanted = [key for key in chosen if key != onboarding.UNSURE]
-        hypotheses = report["hypotheses"] if report else []
-        labels = research_service.validation.CATEGORIES
-        return render_template(
-            "owner_preview.html", page="owner", step=5, business=business, report=report, chosen=chosen,
-            website_status=onboarding.website_status(business), labels=labels, unsure=onboarding.UNSURE,
-            matched=[h for h in hypotheses if h["category"] in wanted],
-            others=[h for h in hypotheses if h["category"] not in wanted],
-            gaps=[(key, labels[key], onboarding.DATA_NEEDED[key]) for key in wanted if not any(h["category"] == key for h in hypotheses)],
-            observed=[s for s in (report["observed_signals"] if report else []) if s["origin"] == "page_quote"][:3],
-            can_research=research_service.is_eligible(business, mode), **flow_args(),
-        )
 
     # ---- the public Apple example: verified historical figures, no sign-in, no network, no model ----
 
@@ -1087,14 +829,43 @@ def create_app(
     def apple_dashboard() -> str:
         return render_template("apple_dashboard.html", page="apple", board=apple_story.dashboard())
 
+    @app.get("/healthz")
+    def healthz() -> Any:
+        """Public, for the server's container check and uptime monitor (2026-10-18): "ok" when the main database answers a
+        read, otherwise 503 with no detail, so a visitor never learns a path or an error."""
+        try:
+            database("live").execute("SELECT 1").fetchone()
+            body, status = "ok\n", 200
+            messaging = app.config.get("MESSAGING_RUNTIME")
+            if messaging is not None and messaging.config.live and messaging.heartbeat_stale():
+                body, status = "unavailable\n", 503   # live messaging's worker has stopped (details: /agency/health)
+        except (sqlite3.Error, OSError, RuntimeError):
+            body, status = "unavailable\n", 503
+        response = make_response(body, status)
+        response.mimetype = "text/plain"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     @app.get("/about")
     def about() -> str:
-        return render_template("about.html", page="about")
+        """Public: what happens to uploaded files, in plain words (2026-11-10)."""
+        environ = state.environ if state.environ is not None else os.environ
+        contact = str(environ.get("GAMBIT_PRIVACY_CONTACT") or "").strip()
+        return render_template("about.html", page="about",
+                               contact=contact if re.fullmatch(r"[^@\s<>\"']+@[^@\s<>\"']+\.[a-z]{2,}", contact) else "")
 
     @app.get("/files")
     def accepted_files() -> str:
         """Public: which documents and file types Solwise reads, which it refuses, and why (2026-10-13)."""
         return render_template("accepted_files.html", page="files")
+
+    @app.get("/terms")
+    def terms() -> str:
+        """Public: the beta terms of use, in plain words (2026-10-18)."""
+        environ = state.environ if state.environ is not None else os.environ
+        contact = str(environ.get("GAMBIT_PRIVACY_CONTACT") or "").strip()
+        return render_template("terms.html", page="terms",
+                               contact=contact if re.fullmatch(r"[^@\s<>\"']+@[^@\s<>\"']+\.[a-z]{2,}", contact) else "")
 
     @app.get("/privacy")
     def privacy() -> str:
@@ -1106,57 +877,6 @@ def create_app(
 
     # ---------------------------------------------------------------- public companies
 
-    def company_listings(mode: str) -> list[workspace.Listing]:
-        """Live mode offers the pilot public companies; demo mode only fictional ones."""
-        if mode == "demo":
-            return [workspace.Listing(key, ticker, name, None, True)
-                    for key, (ticker, name, _builder) in finance_demo.DEMO_COMPANIES.items()]
-        return [workspace.Listing(c.cik, c.ticker, c.name, c.cik, False) for c in finance_companies.COMPANIES.values()]
-
-    def company_data(listing: workspace.Listing) -> dict[str, Any] | None:
-        """The facts document behind a company, with when and where it came from, or None.
-
-        Only demo companies have data: no live financial data source is connected (the SEC EDGAR
-        integration was discontinued), so a live company always shows the unavailable state."""
-        if listing.demo:
-            return {"payload": finance_demo.demo_payload(listing.key), "retrieved_at": None, "source_url": None}
-        return None
-
-    def find_listing(company_id: str) -> workspace.Listing:
-        listing = next((item for item in company_listings(_mode()) if item.key == company_id), None)
-        if listing is None:
-            abort(404)
-        return listing
-
-    @app.get("/companies")
-    def companies() -> str:
-        mode, query = _mode(), onboarding.clean_text(request.args.get("q", ""), TYPE_INPUT_LIMIT)
-        listings = company_listings(mode)
-        results = workspace.find_companies(query, listings)
-        chosen = request.args.get("select", "")
-        selected = next((item for item in results if item.key == chosen), results[0] if results else None)
-        preview = None
-        if selected is not None:
-            data = company_data(selected)
-            preview = workspace.build_workspace(
-                selected, data["payload"] if data else None, retrieved_at=data and data["retrieved_at"],
-            )
-        return render_template(
-            "companies.html", page="companies", query=query, results=results, selected=selected,
-            preview=preview, total=len(listings),
-        )
-
-    @app.get("/companies/<company_id>")
-    def company(company_id: str) -> str:
-        listing = find_listing(company_id)
-        data = company_data(listing)
-        view = workspace.build_workspace(
-            listing, data["payload"] if data else None,
-            retrieved_at=data and data["retrieved_at"], source_url=data and data["source_url"],
-        )
-        return render_template(
-            "company.html", page="companies", view=view, classes=workspace.CLASSIFICATIONS,
-        )
 
     # ---------------------------------------------------------------- authentication
 
@@ -1169,6 +889,11 @@ def create_app(
         if not token:
             token = auth_security.new_csrf_token()
             session["csrf"] = token
+            # 2026-10-15 (tester's "Request blocked" at signup): a browser-session cookie is thrown away when iPhone Safari is
+            # closed in the background while the signup tab stays open, so the form came back with a token nothing matched.
+            # The cookie holds only this token (and an opaque id once signed in); keeping it for the session lifetime lets
+            # an open form still work. HttpOnly, SameSite=Lax and Secure are unchanged.
+            session.permanent = True
         return token
 
     def _current_session() -> Any:
@@ -1202,9 +927,33 @@ def create_app(
             if stored is not None:
                 # A lightweight, non-verifying hint for the nav only (templates show email).
                 user = {"email": stored.email, "email_confirmed": stored.email_confirmed}
+        # 2026-10-20: the Add reports panel warns that a new upload replaces a file still waiting for an answer (held_uploads)
+        waiting = len(state.held_uploads.pending(stored.user_id)) if user is not None else 0
         # Signed-in visitors see the info pages (files, about, privacy) inside the app, with the sidebar and a way home.
-        return {"auth_on": state.auth_on, "nav_user": user, "csrf_token": session.get("csrf", ""),
-                "layout_template": "base.html" if user is not None else "_public_base.html"}
+        billing_nav = None
+        if user is not None and state.billing is not None:  # the plan chip and the "no access" / "test access" notes
+            try:
+                billing_nav = state.billing.entitlement_for(stored.user_id)
+            except Exception as error:  # noqa: BLE001 - a page still draws; the gate itself fails closed
+                log.error("Billing state could not be read for the page (%s)", type(error).__name__)
+        return {"auth_on": state.auth_on, "access_gate": state.access_store is not None, "nav_user": user,
+                "billing_nav": billing_nav, "paywall_on": state.billing is not None,
+                "sales_open": state.billing is not None and state.billing.sales_open, "csrf_token": _ensure_csrf() if user is not None else session.get("csrf", ""),
+                "layout_template": "base.html" if user is not None else "_public_base.html", "add_waiting": waiting,
+                "last_business_name": (lambda: last_business_name(stored.user_id)) if user is not None else (lambda: "")}
+
+    def last_business_name(owner_id: str) -> str:
+        """2026-10-20: the name on the owner's newest named profit and loss, filled in (and changeable) on the Add reports panel,
+        so a newer report keeps the business name. Read only when a page draws the panel."""
+        try:   # the owner's own reports only: one linked to a researched business carries that business's name, not theirs
+            service = books_service()
+            own = {w.workspace_id for w in service.list_workspaces(owner_id) if w.business_ref is None}
+            named = [r for r in service.list_reports(owner_id) if r.workspace_id in own
+                     and r.business_label and r.business_label.strip().casefold() not in ("unnamed business", "untitled analysis")]
+        except Exception as exc:
+            log.warning("The last business name could not be read (%s)", type(exc).__name__)
+            return ""
+        return named[-1].business_label if named else ""   # the store lists oldest first
 
     def _no_store(response: Any) -> Any:
         response.headers["Cache-Control"] = "no-store"
@@ -1217,38 +966,73 @@ def create_app(
             404,
         )
 
+    def _email_link(endpoint: str) -> str | None:
+        """Where a Supabase email (confirm, resend, reset) sends the owner back to. 2026-10-15 (tester: "Access to 127.0.0.1
+        was denied"): the canonical GAMBIT_PUBLIC_URL when set, else this request's own address. In production a link to
+        this computer is never emailed: None leaves Supabase to use its Site URL instead."""
+        link = (state.public_url + url_for(endpoint)) if state.public_url else url_for(endpoint, _external=True)
+        if state.production and (urllib.parse.urlsplit(link).hostname or "") in _LOOPBACK_HOSTS:
+            log.error("An email link would point to this computer (%s); none was sent. Set %s.", endpoint, PUBLIC_URL_VAR)
+            return None
+        return link
+
     def _check_csrf_or_403() -> None:
         if not auth_security.csrf_ok(session.get("csrf"), request.form.get("csrf")):
             abort(403)
+
+    def _expired_form_message() -> str | None:
+        """For the sign-up and sign-in forms, AFTER the same-origin check: None when the form's token matches. Otherwise
+        nothing is done with the form and the owner gets the form back (with a fresh token) and a message that says
+        what happened, instead of a dead-end "Request blocked" page. A cross-site post never gets here."""
+        if auth_security.csrf_ok(session.get("csrf"), request.form.get("csrf")):
+            return None
+        had_cookie = app.config["SESSION_COOKIE_NAME"] in request.cookies
+        session.pop("csrf", None)
+        _ensure_csrf()
+        if had_cookie:
+            return ("This page had been open for a while, so for your security nothing was sent. Check your details and "
+                    "press the button again.")
+        return ("Your browser did not keep Solwise's security cookie, so nothing was sent. Allow cookies for this site "
+                "(on an iPhone: Settings, Safari, turn off Block All Cookies), or open the page in Safari or Chrome rather "
+                "than an app's built-in browser, then press the button again.")
 
     @app.get("/signup")
     def signup() -> Any:
         if not state.auth_on:
             return _auth_disabled_page()
         _ensure_csrf()
-        return _no_store(make_response(render_template("signup.html", page="account", error=None, email="")))
+        wanted = auth_security.safe_redirect(request.args.get("next"), default="")
+        if wanted:  # 2026-11-08: a plan or setup chosen before the account existed comes back after the first sign-in
+            session["after_signup"] = wanted
+        lookup = app.extensions.get("brief_lookup")
+        saved = lookup() if lookup else None   # 2026-11-08: "Keep your brief" when one was just made
+        return _no_store(make_response(render_template("signup.html", page="account", error=None, email="",
+                                                       saved_brief=(saved or {}).get("brief"))))
 
     @app.post("/signup")
     def signup_submit() -> Any:
         if not state.auth_on:
             return _auth_disabled_page()
         _require_same_origin()
-        _check_csrf_or_403()
         email = (request.form.get("email") or "").strip()[:auth_security.MAX_EMAIL_LEN]
         password = request.form.get("password") or ""
         def again(message: str, status: int = 400) -> Any:
             return _no_store(make_response(render_template("signup.html", page="account", error=message, email=email), status))
+        if (expired := _expired_form_message()) is not None:
+            return again(expired, 403)
         if not auth_security.looks_like_email(email):
             return again("Enter a valid email address.")
         if not auth_security.password_acceptable(password):
             return again(f"Choose a password of at least {auth_security.MIN_PASSWORD_LEN} characters.")
         try:
-            result = _auth_client().sign_up(email, password, redirect_to=url_for("auth_confirmed", _external=True))
+            result = _auth_client().sign_up(email, password, redirect_to=_email_link("auth_confirmed"))
         except auth_client.AuthError as error:
             # Generic: do not reveal whether the email is already registered when avoidable.
             return again(error.message if error.code in ("invalid_input", "rate_limited") else
                          "We could not create the account. If you already have one, try signing in.",
                          503 if error.retryable else 400)
+        if state.billing is not None and result.user is not None:  # 2026-11-08 funnel: an opaque account id only
+            state.billing.store.record("signup_completed", result.user.id)
         if not result.needs_confirmation:  # Supabase's "Confirm email" is off: the account is ready now
             session["login_notice"] = "Your account is ready. Sign in."
             return redirect(url_for("login"))
@@ -1279,7 +1063,7 @@ def create_app(
         if auth_security.looks_like_email(email) and not state.login_throttle.blocked(key):
             state.login_throttle.record(key)
             try:
-                _auth_client().resend_confirmation(email, redirect_to=url_for("auth_confirmed", _external=True))
+                _auth_client().resend_confirmation(email, redirect_to=_email_link("auth_confirmed"))
             except auth_client.AuthError:
                 pass  # unknown, already confirmed or rate-limited: the answer is the same
         return redirect(url_for("check_email", email=email, sent="1"))
@@ -1309,7 +1093,7 @@ def create_app(
         if auth_security.looks_like_email(email) and not state.login_throttle.blocked(key):
             state.login_throttle.record(key)
             try:
-                _auth_client().recover(email, redirect_to=url_for("reset_password", _external=True))
+                _auth_client().recover(email, redirect_to=_email_link("reset_password"))
             except auth_client.AuthError:
                 pass  # the same answer either way
         return _no_store(make_response(render_template("forgot_password.html", page="account", sent=True, email="")))
@@ -1353,12 +1137,16 @@ def create_app(
         session["login_notice"] = "Your password was changed. Sign in with the new one."
         return redirect(url_for("login"))
 
+    def _home_after_login() -> str:
+        """2026-11-24 (white label): on an agency's connected domain people sign in to the phone app."""
+        return "/app" if g.get("host_agency") is not None else "/workspace"
+
     @app.get("/login")
     def login() -> Any:
         if not state.auth_on:
             return _auth_disabled_page()
         _ensure_csrf()
-        nxt = auth_security.safe_redirect(request.args.get("next"), default="/workspace")
+        nxt = auth_security.safe_redirect(request.args.get("next") or session.get("after_signup"), default=_home_after_login())
         return _no_store(make_response(render_template("login.html", page="account", error=None, email="", next=nxt,
                                                        notice=session.pop("login_notice", None))))
 
@@ -1367,12 +1155,13 @@ def create_app(
         if not state.auth_on:
             return _auth_disabled_page()
         _require_same_origin()
-        _check_csrf_or_403()
         email = (request.form.get("email") or "").strip()[:auth_security.MAX_EMAIL_LEN]
         password = request.form.get("password") or ""
-        nxt = auth_security.safe_redirect(request.form.get("next"), default="/workspace")
+        nxt = auth_security.safe_redirect(request.form.get("next"), default=_home_after_login())
         def again(message: str, status: int = 400) -> Any:
             return _no_store(make_response(render_template("login.html", page="account", error=message, email=email, next=nxt), status))
+        if (expired := _expired_form_message()) is not None:
+            return again(expired, 403)
         throttle_key = email.lower()
         if state.login_throttle.blocked(throttle_key):
             return again("Too many attempts. Please wait a minute and try again.", 429)
@@ -1387,6 +1176,8 @@ def create_app(
                 return redirect(url_for("check_email", email=email))
             return again(error.message, 503 if error.retryable else 400)
         state.login_throttle.reset(throttle_key)
+        if state.access_store is not None:
+            let_in(user)  # an account made before the gate is let in now, while Supabase's account date is at hand
         # New server-side session; rotate the id to defeat session fixation.
         try:
             sid = state.sessions.create(user)
@@ -1394,11 +1185,86 @@ def create_app(
         except sqlite3.Error as error:
             log.error("The sessions store could not save a sign-in (%s)", type(error).__name__)
             return again("Sign-in is not available right now. Try again shortly.", 503)
+        setup = session.get("setup")  # 2026-11-08: the setup answers given before sign-in (low-sensitivity, never access)
         session.clear()
         session["sid"] = sid
         session["csrf"] = auth_security.new_csrf_token()
+        if setup:
+            session["setup"] = setup
         session.permanent = True  # the cookie lasts as long as the session may (PERMANENT_SESSION_LIFETIME)
         return _no_store(make_response(redirect(nxt)))
+
+    # ---------------------------------------------------------------- 2026-10-20: the beta access code
+
+    def _access_user(next_path: str) -> tuple[Any, Any]:
+        """(user, None) for a signed-in account while the gate is on; otherwise (None, response). With the paywall on the
+        shared beta code is retired: these pages lead to plan choice (where a personal test code can be entered)."""
+        if state.billing is not None:
+            return None, redirect(url_for("plans"))
+        if state.access_store is None:
+            return None, _auth_disabled_page()
+        user = current_user()
+        if user is None:
+            return None, redirect(url_for("login", next=next_path))
+        return user, None
+
+    def _render_access(user: Any, nxt: str, error: str | None = None, status: int = 200) -> Any:
+        return _no_store(make_response(render_template("access.html", page="account", access_locked=True, user=user, next=nxt,
+                                                       error=error), status))
+
+    @app.get("/access", endpoint="access_page")
+    def access_page() -> Any:
+        """Asks a new account for the access code, or offers the waitlist."""
+        user, response = _access_user("/access")
+        if response is not None:
+            return response
+        nxt = auth_security.safe_redirect(request.args.get("next"), default="/workspace")
+        if let_in(user):
+            return _no_store(make_response(redirect(nxt)))
+        _ensure_csrf()
+        return _render_access(user, nxt)
+
+    @app.post("/access", endpoint="access_submit")
+    def access_submit() -> Any:
+        user, response = _access_user("/access")
+        if response is not None:
+            return response
+        _require_same_origin()
+        _check_csrf_or_403()
+        nxt = auth_security.safe_redirect(request.form.get("next"), default="/workspace")
+        key = "access:" + user.id
+        if state.access_throttle.blocked(key):
+            return _render_access(user, nxt, "Too many tries. Wait an hour, or join the waitlist below.", 429)
+        if not access.code_matches(request.form.get("code"), state.access_code):
+            state.access_throttle.record(key)
+            return _render_access(user, nxt, "That code does not match. Check your invite email and try again.", 400)
+        state.access_throttle.reset(key)
+        state.access_store.unlock(user.id, "code")
+        return _no_store(make_response(redirect(nxt)))
+
+    @app.post("/access/waitlist", endpoint="access_waitlist_join")
+    def access_waitlist_join() -> Any:
+        """'I don't have a code': this account's email joins the waitlist (Supabase, plus the local copy)."""
+        user, response = _access_user("/access")
+        if response is not None:
+            return response
+        _require_same_origin()
+        _check_csrf_or_403()
+        email = clean_email(user.email)
+        if email is not None:
+            waitlist.add(email)
+            send_to_supabase_waitlist(email, "signup", user.id)
+        return _no_store(make_response(redirect(url_for("access_waitlist"))))
+
+    @app.get("/access/waitlist", endpoint="access_waitlist")
+    def access_waitlist() -> Any:
+        user, response = _access_user("/access/waitlist")
+        if response is not None:
+            return response
+        if let_in(user):
+            return _no_store(make_response(redirect(url_for("workspace"))))
+        _ensure_csrf()
+        return _no_store(make_response(render_template("access_waitlist.html", page="account", access_locked=True, user=user)))
 
     @app.post("/logout")
     def logout() -> Any:
@@ -1413,7 +1279,7 @@ def create_app(
         except sqlite3.Error as error:
             log.error("The sessions store could not end a session (%s)", type(error).__name__)
         session.clear()
-        return _no_store(make_response(redirect(url_for("explore"))))
+        return _no_store(make_response(redirect(url_for("home"))))
 
     @app.get("/account")
     def account() -> Any:
@@ -1427,86 +1293,6 @@ def create_app(
 
     # ---------------------------------------------------------------- deep research (owners only)
 
-    def _deep_research_user(next_path: str) -> tuple[Any, Any]:
-        """(user, None) for a verified signed-in user; otherwise (None, response): 404 when accounts
-        are not configured, a login redirect when nobody is signed in. Reports are private, so
-        there is no anonymous access."""
-        if not state.auth_on:
-            return None, _auth_disabled_page()
-        user = current_user()
-        if user is None:
-            return None, redirect(url_for("login", next=next_path))
-        return user, None
-
-    def render_deep_research(user: Any, status: int = 200, preselect: str | None = None, **context: Any) -> Any:
-        rows = with_websites(service.saved_businesses(database("live"), BUSINESS_LIST_LIMIT), "live")
-        reports = deep_store.list_for_owner(user.id, state.deep_research_dir)
-        # Preselect only a business that is already offered in the list; anything else is ignored.
-        if preselect and "form" not in context and any(r.business_id == preselect and not r.is_demo for r in rows):
-            context["form"] = {"question": "", "business_id": preselect}
-        _ensure_csrf()
-        html = render_template("deep_research.html", page="deep_research", businesses=rows, reports=reports, **context)
-        return _no_store(make_response(html, status))
-
-    @app.get("/deep-research")
-    def deep_research_home() -> Any:
-        """The question form. ``?business_id=`` only preselects a saved business; a GET never runs research."""
-        wanted = request.args.get("business_id") or ""
-        wanted = wanted if _BUSINESS_REF.fullmatch(wanted) else None
-        user, response = _deep_research_user(url_for("deep_research_home", business_id=wanted))
-        if response is None and state.search_paused:  # launch gate D4: the form is closed while search is paused
-            return _no_store(make_response(render_template("search_paused.html", page="discover")))
-        return response if response is not None else render_deep_research(user, preselect=wanted)
-
-    @app.post("/deep-research")
-    def deep_research_start() -> Any:
-        """The only route that starts Deep Research: signed-in owner, same origin, valid CSRF token."""
-        _require_same_origin()
-        user, response = _deep_research_user("/deep-research")
-        if response is not None:
-            return response
-        if state.search_paused:  # launch gate D4: no paid call or shared write while search is paused
-            return _no_store(make_response(render_template("search_paused.html", page="discover")))
-        _check_csrf_or_403()
-        question = request.form.get("question", "")[:1000]
-        business_id = request.form.get("business_id") or None
-        mode = request.form.get("mode") or SOURCE_FIRST
-        form = {"question": question, "business_id": business_id}
-        if not state.deep_research_lock.acquire(blocking=False):
-            return render_deep_research(user, 409, form=form, error="Another research run is in progress. Try again in a moment.")
-        try:
-            result = run_deep_research(
-                ResearchRequest(owner_id=user.id, question=question, business_id=business_id, mode=mode),
-                conn=database("live"), store_dir=state.deep_research_dir, websites_dir=state.websites_dir,
-                discovery_dir=state.discovery_dir, client_factory=state.client_factory,
-                fetcher_factory=state.site_fetcher_factory, environ=state.environ,
-                # every provider request is recorded in the AI ledger against THIS signed-in account, never a form value
-                meter_factory=lambda report_id: RunMeter(
-                    ai_ledger(), user.id, pricing=ai_pricing, limits=ai_limits, model=groq.MODEL_ID,
-                    report_id=report_id, search_fee_micro=ai_search_fee),
-            )
-        except ClarificationNeeded as needed:
-            return render_deep_research(user, 409, form=form, error=needed.message, candidates=needed.candidates)
-        except DeepResearchError as error:
-            status = {"invalid_request": 400, "company_not_found": 404, "forbidden": 403, "mode_disabled": 403}.get(error.code, 503)
-            return render_deep_research(user, status, form=form, error=error.message)
-        except Exception:  # never show a traceback; the full error stays in the server log
-            app.logger.exception("deep research failed (business_id=%s, mode=%s)", (business_id or "")[:64], mode[:20])
-            return render_deep_research(user, 503, form=form, error=(
-                "An unexpected problem stopped the research before a report was saved. Try again later."))
-        finally:
-            state.deep_research_lock.release()
-        return redirect(url_for("deep_research_report", report_id=result.report["report_id"]))
-
-    @app.get("/deep-research/<report_id>")
-    def deep_research_report(report_id: str) -> Any:
-        user, response = _deep_research_user(f"/deep-research/{report_id}")
-        if response is not None:
-            return response
-        report = deep_store.load_for_owner(report_id, user.id, state.deep_research_dir)
-        if report is None:
-            abort(404)  # missing and not-yours look the same: a report's existence is not disclosed
-        return _no_store(make_response(render_template("deep_research_report.html", page="deep_research", report=report)))
 
     def show_error(title: str, message: str, status: int) -> tuple[str, int]:
         return render_template("error.html", page="", title=title, message=message), status
@@ -1532,8 +1318,46 @@ def create_app(
     def ai_ledger() -> AiLedger:
         with lazy_lock:
             if "ledger" not in lazy:
-                lazy["ledger"] = AiLedger(ai_db_path)
+                lazy["ledger"] = MeteredLedger(ai_db_path, billing=state.billing) if state.billing is not None else AiLedger(ai_db_path)
             return lazy["ledger"]
+
+    def calendars() -> Calendars | None:
+        """None unless this server has the token key (GAMBIT_INTEGRATIONS_KEY); each provider also needs its OAuth client."""
+        if integrations.key is None:
+            return None
+        with lazy_lock:
+            if "calendars" not in lazy:
+                lazy["calendars"] = Calendars(integrations, lambda: integrations_store(),
+                                              lambda: calendar_opener or calendar_default_opener())
+            return lazy["calendars"]
+
+    def integrations_store() -> IntegrationsStore:
+        with lazy_lock:
+            if "integrations" not in lazy:
+                lazy["integrations"] = IntegrationsStore(integrations.key)   # integrations.db (GAMBIT_INTEGRATIONS_DB_PATH)
+            return lazy["integrations"]
+
+    def crm_service() -> CrmService:
+        with lazy_lock:
+            if "crm" not in lazy:
+                lazy["crm"] = CrmService(CrmStore((state.environ or {}).get("GAMBIT_CRM_DB_PATH") or None))   # 2026-11-22: crm.db
+            return lazy["crm"]
+
+    def outreach_store() -> OutreachStore:
+        with lazy_lock:
+            if "outreach" not in lazy:
+                lazy["outreach"] = OutreachStore()   # 2026-11-21: outreach.db (GAMBIT_OUTREACH_DB_PATH)
+                outreach_runs.recover(lazy["outreach"])   # a run cut off by a restart is marked interrupted
+            return lazy["outreach"]
+
+    def workspace_store() -> WorkspaceStore:
+        with lazy_lock:
+            if "workspace" not in lazy:
+                lazy["workspace"] = WorkspaceStore()  # 2026-10-20: workspace.db (GAMBIT_WORKSPACE_DB_PATH)
+                if state.billing is not None:  # 2026-11-08: each plan allows a number of unarchived saved plans
+                    lazy["workspace"].plan_cap = state.billing.plan_cap
+                    lazy["workspace"].plan_saved = lambda owner: state.billing.store.record("first_plan_saved", owner)
+            return lazy["workspace"]
 
     def chat_store() -> ChatStore:
         with lazy_lock:
@@ -1553,6 +1377,14 @@ def create_app(
                 lazy["documents"] = DocumentStore(documents_db_path)  # documents.db: saved pipeline and targets reports
             return lazy["documents"]
 
+    def sources_store() -> SourceStore:
+        with lazy_lock:
+            if "sources" not in lazy:
+                lazy["sources"] = SourceStore(sources_db_path)  # sources.db: the cells behind each saved report
+            return lazy["sources"]
+
+    state.sources_store = sources_store
+
     def financial_business(business_id: str) -> service.BusinessRow | None:
         """A saved, real business for the financial pages, or None. The id comes from the client: only the
         saved-id shape is looked up, always in the live database, and a sample business never qualifies."""
@@ -1563,10 +1395,29 @@ def create_app(
 
     def home_for(owner_id: str, limit: int = 20) -> dict[str, Any]:
         """The Home view-model for one owner (their saved reports of every kind and their files waiting to be checked)."""
-        return build_home(reports=books_service().list_reports(owner_id)[:limit], sales=sales_store().list_uploads(owner_id)[:limit],
-                          balance=balance_store().list_reports(owner_id)[:limit], docs=documents_store().list_reports(owner_id)[:limit],
+        reports = list(reversed(books_service().list_reports(owner_id)))[:limit]   # newest first (the store lists oldest first)
+        periods: dict[str, str] = {}
+        for summary in reports[:8]:   # the reporting period of each recent profit and loss (not the date it was saved)
+            try:
+                periods[summary.report_id] = pl_period_text(books_service().get_report(owner_id, summary.report_id))
+            except Exception as exc:
+                log.warning("Home: a report period could not be read (%s)", type(exc).__name__)
+        docs = documents_store().list_reports(owner_id)[:limit]
+        for d in docs:   # 2026-10-24: the period an aging or cash flow report covers, as its reader saved it
+            try:
+                saved = documents_store().get(owner_id, d["doc_id"])
+                d["period"] = doc_period(d["kind"], saved["report"] if saved else None)
+            except Exception as exc:
+                log.warning("Home: a document period could not be read (%s)", type(exc).__name__)
+        return build_home(reports=reports, sales=sales_store().list_uploads(owner_id)[:limit],
+                          balance=balance_store().list_reports(owner_id)[:limit], docs=docs,
                           held=state.held_uploads.pending(owner_id), link=lambda endpoint, **values: url_for(endpoint, **values),
-                          seconds_left=state.held_uploads.remaining_seconds)
+                          seconds_left=state.held_uploads.remaining_seconds, pl_periods=periods)
+
+    def overview_chart(c: Any) -> Any:
+        return grouped_bar_chart(c.categories, c.series, title=f"{c.title}, {c.subtitle}",
+                                 value_text=lambda v: _money_text(v, c.currency).removesuffix(".00"),
+                                 labels=False)   # 2026-10-24: exact values are on hover and in the table, not over every bar
 
     def dashboard_page(problem: dict[str, Any] | None, status: int) -> Any:
         """The dashboard (M5.2): the upload card, the latest five analyses and what is on the way. With accounts off the
@@ -1586,14 +1437,33 @@ def create_app(
             recent_docs = documents_store().list_reports(user.id)[:6]
             prefill = next((r.business_label for r in recent if r.business_label and r.business_label != "Unnamed business"), "")
             home = home_for(user.id)
+            if not home["empty"]:   # 2026-10-18: the Overview (one place for the owner's headline figures; the dashboard is Explore)
+                data = load_owner_data(user.id, request.args.get("report", ""), request.args.get("sales", ""),
+                                       books=books_service, sales_store=sales_store)
+                try:   # 2026-10-20 redesign: summary, metrics, findings with evidence, attention, deeper, just added
+                    home["page"] = overview_page.build(
+                        user.id, data, home, books=books_service, sources=sources_store,
+                        held_get=lambda upload_id: state.held_uploads.get(user.id, upload_id),
+                        link=lambda endpoint, **values: url_for(endpoint, **values), session=session, chart=overview_chart)
+                    home["ov"], home["chart"] = home["page"]["ov"], home["page"]["chart"]
+                except Exception as exc:   # the rest of the page still works (type only, never the content)
+                    log.warning("Overview could not be built (%s)", type(exc).__name__)
+                home["data"] = data
         html = render_template(
             "workspace.html", page="workspace", home=home, recent=recent, recent_sales=recent_sales, recent_balance=recent_balance, recent_docs=recent_docs, prefill=prefill, problem=problem,
             notice=session.pop("dash_notice", None) if state.auth_on else None,
-            max_mb=financials.UPLOAD_LIMIT // (1024 * 1024),
+            max_mb=financials.UPLOAD_LIMIT // (1024 * 1024), money=_money_text,
+            # 2026-10-24: Sol answers about the reports the Overview shows, not always the newest
+            report_arg=(home or {}).get("page", {}).get("ask", {}).get("report_id", "") if home else "",
+            sales_arg=(home or {}).get("page", {}).get("ask", {}).get("sales_id", "") if home else "",
         )
         return make_response(html, status)
 
     balance_flow_obj = balance_flow.BalanceFlow(held=lambda: state.held_uploads, store=balance_store, ensure_csrf=_ensure_csrf)
+    state.sales_flow = sales_flow.SalesFlow(
+        held=lambda: state.held_uploads, sales_store=sales_store, ledger=ai_ledger,
+        client_factory=lambda: state.client_factory, environ=lambda: state.environ, pricing=ai_pricing,
+        limits=ai_limits, find_business=financial_business, ensure_csrf=_ensure_csrf, sources_store=sources_store)
     financials.register_financial_routes(
         app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, books=books_service, ledger=ai_ledger,
@@ -1601,40 +1471,215 @@ def create_app(
         show_error=show_error, find_business=financial_business, held=lambda: state.held_uploads,
         upload_limit=lambda: state.upload_limit,
         chat_store=chat_store, chat_limit=lambda: state.chat_limit, sales_store=sales_store,
-        sales=sales_flow.SalesFlow(
-            held=lambda: state.held_uploads, sales_store=sales_store, ledger=ai_ledger,
-            client_factory=lambda: state.client_factory, environ=lambda: state.environ, pricing=ai_pricing,
-            limits=ai_limits, find_business=financial_business, ensure_csrf=_ensure_csrf),
+        sales=state.sales_flow,
         balance=balance_flow_obj,
         docs=docs_flow.DocsFlow(held=lambda: state.held_uploads, store=documents_store, ensure_csrf=_ensure_csrf),
         pdf=pdf_flow.PdfFlow(held=lambda: state.held_uploads, ledger=ai_ledger, client_factory=lambda: state.client_factory,
                              environ=lambda: state.environ, pricing=ai_pricing, limits=ai_limits, ensure_csrf=_ensure_csrf,
                              balance=balance_flow_obj),
-        dashboard_page=dashboard_page, home_for=home_for,
+        dashboard_page=dashboard_page, home_for=home_for, sources_store=sources_store,
+        extra_owner_deletes=lambda: [lambda owner: workspace_store().delete_owner(owner),
+                                     lambda owner: DraftStore().delete_owner(owner),
+                                     lambda owner: outreach_store().delete_owner(owner),
+                                     *([state.billing.store.forget_user] if state.billing is not None else [])]
+        + ([lambda owner: calendars().delete_owner(owner)] if integrations.key else []),
     )
 
     sales_flow.register_sales_routes(
         app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, sales_store=sales_store,
-        find_business=financial_business,
+        find_business=financial_business, sources_store=sources_store,
     )
-    register_help_routes(app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
-                         require_same_origin=_require_same_origin, ledger=ai_ledger, client_factory=lambda: state.client_factory,
-                         environ=lambda: state.environ, pricing=ai_pricing, limits=ai_limits)
+    register_help_routes(app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf)
+
+    def sol_search(type_text: str, place_text: str) -> dict[str, Any]:
+        """Sol's business search: the same search as Discover, for one typed kind and one typed place."""
+        if state.search_paused:
+            return {"error": {"code": "paused", "message": "Business search is switched off right now."}}
+        return search_by_type_and_location("live", type_text, place_text)
+
+    def sol_tools_enabled() -> bool:
+        source = state.environ if state.environ is not None else os.environ
+        return str(source.get("GAMBIT_SOL_TOOLS", "1")).strip() != "0"  # set to 0 to fall back to one call with code-built context
+
+    register_sol_routes(
+        app, auth_on=lambda: state.auth_on, check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin,
+        ledger=ai_ledger, client_factory=lambda: state.client_factory, environ=lambda: state.environ, pricing=ai_pricing,
+        limits=ai_limits, books=books_service, sales_store=sales_store, chat_store=chat_store, sol_limit=lambda: state.sol_limit,
+        tools_enabled=sol_tools_enabled, search=sol_search)
     register_areas_routes(app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
                           books=books_service, sales_store=sales_store, documents=documents_store)
+    register_report_routes(app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, books=books_service,
+                           sales_store=sales_store, documents=documents_store)
+    register_workspace_routes(
+        app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
+        check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, store=workspace_store, books=books_service,
+        sales_store=sales_store, ledger=ai_ledger, client_factory=lambda: state.client_factory, environ=lambda: state.environ,
+        pricing=ai_pricing, limits=ai_limits, limiter=lambda: state.workspace_limit, calendars=calendars,
+        other_reports=lambda owner: len(balance_store().list_reports(owner)) + len(documents_store().list_reports(owner)))
+    register_billing_routes(
+        app, billing=state.billing, current_user=current_user, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
+        same_origin=_require_same_origin, no_store=_no_store, auth_on=lambda: state.auth_on,
+        throttle=auth_security.LoginThrottle(max_attempts=5, window_seconds=3600))
+    register_brief_routes(
+        app, auth_on=lambda: state.auth_on, current_user=current_user, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
+        same_origin=_require_same_origin, no_store=_no_store, billing=state.billing, ledger=ai_ledger,
+        client_factory=lambda: state.client_factory, environ=lambda: state.environ, pricing=ai_pricing, limits=ai_limits,
+        production=state.production, site_fetcher=lambda: state.site_fetcher_factory)
+    register_calendar_connection_routes(
+        app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
+        check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, calendars=calendars,
+        workspace_store=workspace_store, public_url=lambda: state.public_url)
 
-    def research_for_diagnosis(business_id: str) -> tuple[dict[str, Any] | None, str | None]:
-        """This viewer's saved research for a business, or why it cannot be read. Reads one local file; never the network."""
-        try:
-            return research_store.load_report(business_id, research_dir_for(viewer())), None
-        except research_store.ReportError as error:
-            return None, str(error)
+    def outreach_deps(owner: str) -> outreach_runs.RunDeps:
+        """What one outreach run uses: fixtures in demo mode; OpenStreetMap, the safe fetcher and (when set up) OpenAI live."""
+        cfg = outreach_config
+        openai: Any = None
+        detailer: Any = None
+        if cfg.openai is not None and cfg.openai.provider == "claude":   # 2026-11-23: Outreach on Claude
+            from gambit.outreach.claude_client import ClaudeClient
+            openai = detailer = ClaudeClient(cfg.openai)
+        elif cfg.openai is not None:
+            from gambit.outreach.openai_client import OpenAIClient
+            openai = OpenAIClient(cfg.openai)
+        if cfg.demo:
+            candidates = lambda inputs: outreach_sources.fixture_candidates(cfg.fixtures_dir, inputs)  # noqa: E731
+            fetcher = outreach_sources.fixture_fetcher(cfg.fixtures_dir)
+        else:
+            candidates = lambda inputs: outreach_sources.osm_candidates(inputs, geocoder=state.geocoder)  # noqa: E731
+            fetcher = outreach_sources.live_fetcher()
+        return outreach_runs.RunDeps(config=cfg, ledger=ai_ledger(), limits=ai_limits, candidates=candidates,
+                                     fetcher_factory=fetcher, writer=openai, searcher=openai if not cfg.demo else None,
+                                     assessor=openai, detailer=detailer, fit_min=outreach_fit_min(),
+                                     source_label="demo businesses" if cfg.demo else "OpenStreetMap",
+                                     empty_message=None if cfg.demo or openai is not None or state.geocoder.enabled else
+                                     "Live search isn't set up on this server yet. Turn on map search "
+                                     "(GAMBIT_ENABLE_GEOCODING) or AI web search, then run again.")
 
-    register_diagnosis_routes(
-        app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf, books=books_service,
-        find_business=financial_business, load_research=research_for_diagnosis,
-    )
+    def outreach_fit_min() -> int:
+        raw = str((state.environ if state.environ is not None else os.environ).get("GAMBIT_OUTREACH_FIT_MIN", "") or "").strip()
+        return max(1, min(10, int(raw))) if raw.isdigit() else outreach_runs.DEFAULT_FIT_MIN
+
+    def outreach_onboarding(owner: str) -> dict[str, Any]:
+        draft = DraftStore().for_owner(owner)
+        return dict(draft.answers) if draft is not None and isinstance(draft.answers, dict) else {}
+
+    def outreach_start(owner: str, run_id: int, store: OutreachStore, deps: outreach_runs.RunDeps) -> Any:
+        return outreach_runs.start_background(owner, run_id, store=store, deps=deps)
+
+    outreach_secret = lambda: outreach_config.optout_secret or str(app.secret_key)  # noqa: E731
+    app.config["OUTREACH_STORE"] = outreach_store
+    app.config["OUTREACH_DEPS_FOR"] = outreach_deps
+    app.config["OUTREACH_OPTOUT_SECRET"] = outreach_secret
+    register_outreach_routes(
+        app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
+        require_same_origin=_require_same_origin, store=outreach_store, config=outreach_config, deps_for=outreach_deps,
+        runner=outreach_runner or outreach_start, calendars=calendars, public_url=lambda: state.public_url,
+        secret=outreach_secret, onboarding=outreach_onboarding)
+    def brand_link(agency_id: int | None) -> str:
+        """Links sent from the worker (no request): the agency's connected domain, else GAMBIT_PUBLIC_URL (2026-11-24)."""
+        from gambit.crm import brand as crm_brand
+        if agency_id is not None and state.auth_on:
+            try:
+                host = crm_brand.connected_host(crm_service(), agency_id)
+            except Exception:   # noqa: BLE001 - the link falls back to the main address
+                logging.getLogger(__name__).exception("Connected domain lookup failed")
+                host = None
+            if host:
+                return f"https://{host}"
+        return state.public_url or "http://localhost"
+
+    agency_pages = register_agency_routes(
+        app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
+        require_same_origin=_require_same_origin, service=crm_service, current_user=current_user,
+        signup_open=lambda: str(deploy_env.get("GAMBIT_AGENCY_SIGNUP", "") or "").strip().lower() == "open")
+
+    # 2026-11-22 (project 2): messaging is off unless GAMBIT_MESSAGING_MODE is demo or live; live settings missing stop
+    # startup. The worker runs in live mode (GAMBIT_MESSAGING_WORKER=off stops it) and in demo only when asked (=on).
+    messaging_config = MessagingConfig.from_env(deploy_env)
+    runtime = None
+    if messaging_config.on and state.auth_on:
+        worker_flag = str(deploy_env.get("GAMBIT_MESSAGING_WORKER", "") or "").strip().lower()
+        start = worker_flag != "off" if messaging_config.live else worker_flag == "on"
+        if messaging_config.live and not start:
+            logging.getLogger(__name__).warning(
+                "Live messaging with GAMBIT_MESSAGING_WORKER=off: nothing is sent from this process, and /healthz "
+                "reports unavailable unless another process runs the worker.")
+        runtime = MessagingRuntime(messaging_config, crm_service(), start_worker=start, environ=deploy_env)
+    app.config["MESSAGING_RUNTIME"] = runtime
+    register_hook_routes(app, deps=lambda: runtime.hook_deps() if runtime is not None else None)
+    register_messaging_routes(app, pages=agency_pages, runtime=lambda: runtime, service=crm_service)
+    # 2026-11-24 (white label part 1): the agency's brand, its logo, connected custom domains and trusted link bases
+    register_brand_pages(app, pages=agency_pages, service=crm_service, auth_on=lambda: state.auth_on)
+
+    # 2026-11-23 (project 4): booking on the one calendar, forms and website chat. Needs accounts (the Agency area).
+    # A person's Google Calendar uses the calendar connection's OAuth client; demo messaging uses a fake Google.
+    capture = None
+    if state.auth_on:
+        google_client = integrations.clients.get("google")
+        if google_client is not None and integrations.key:
+            cap_google: Any = GoogleCalendars(calendar_opener or calendar_default_opener(), google_client.client_id,
+                                              google_client.client_secret)
+        else:
+            cap_google = FakeGoogle() if messaging_config.on and not messaging_config.live else None
+        cap_key = integrations.key or messaging_config.key
+        capture = Capture(crm_service(), google=cap_google, msg=runtime.msg if runtime is not None else None,
+                          sealer=Sealer(cap_key) if cap_key else None,
+                          url=lambda path, agency_id=None: brand_link(agency_id) + path)
+    app.config["CAPTURE"] = capture
+    app.config["PUBLIC_URL_FOR_LINKS"] = state.public_url or ""
+    if runtime is not None:   # 2026-11-24: Sol answers texts and chats (the worker's Claude client, AI ledger and limits)
+        from gambit.messaging import ai_replies
+        ai_replies.configure(runtime.msg, client=app.config.setdefault("AI_REPLIER", ai_replies.client_from_env(deploy_env)),
+                             ledger=ai_ledger, limits=ai_limits, capture=capture)
+        from gambit.automations import agents as ai_agents   # 2026-11-24: agents made from job cards
+        ai_agents.configure(runtime.msg, client=app.config.setdefault("AI_AGENT_WRITER", ai_agents.client_from_env(deploy_env)),
+                            ledger=ai_ledger, limits=ai_limits)
+    register_capture_routes(app, capture=lambda: capture, secret=lambda: str(app.secret_key))
+    register_capture_pages(app, pages=agency_pages, capture=lambda: capture)
+    import gambit.automations.engine  # noqa: F401  (project 5: registers the automations' triggers)
+    from gambit.automations import describe as automation_describe
+    # 2026-11-24: "Tell Sol what should happen" (None when ANTHROPIC_API_KEY or a Claude model is not set; tests put a fake)
+    app.config.setdefault("AUTOMATION_BUILDER", automation_describe.client_from_env(deploy_env))
+    from gambit.automations import hooks as automation_hooks
+    # 2026-11-24 (connect other apps): the root of each automation's signing key, shown on its page (None: not set up)
+    app.config.setdefault("AUTOMATION_SIGNING_ROOT", automation_hooks.server_secret(deploy_env))
+    register_automation_pages(app, pages=agency_pages, service=crm_service, ledger=ai_ledger, limits=ai_limits)
+    register_account_template_pages(app, pages=agency_pages, service=crm_service)   # 2026-11-24: account templates
+    results_sealer = Sealer(integrations.key or messaging_config.key) if (integrations.key or messaging_config.key) else None
+    register_results_pages(app, pages=agency_pages, service=crm_service,
+                           sealer=lambda: results_sealer if state.auth_on else None)
+    # 2026-11-23 (project 7): invoices and retainers paid through each agency's own Stripe account (fake in demo)
+    from gambit.money.stripe import AgencyStripe, FakeAgencyStripe
+    money = None
+    if state.auth_on and results_sealer is not None:
+        demo_stripe = messaging_config.on and not messaging_config.live   # demo messaging also fakes the agency's Stripe
+        money = {"crm": crm_service(), "sealer": results_sealer, "stripe": FakeAgencyStripe() if demo_stripe else AgencyStripe()}
+    app.config["MONEY"] = money
+    register_money_pages(app, pages=agency_pages, money=lambda: money)
+    # 2026-11-24 (white label part 2): plans with public sign up pages, and rebilling usage at a markup
+    register_resale_pages(app, pages=agency_pages, money=lambda: money, ensure_csrf=_ensure_csrf,
+                          check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin)
+    register_client_app(app, auth_on=lambda: state.auth_on, memberships=agency_pages.memberships, service=crm_service,
+                        check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin)
+
+    # 2026-11-23: error pages email the owners of GAMBIT_ERROR_ALERTS_AGENCY (at most once an hour) through that agency's
+    # sending address in live messaging; otherwise the alert is only logged. Off when the setting is unset.
+    alert_agency = str(deploy_env.get("GAMBIT_ERROR_ALERTS_AGENCY", "") or "").strip()
+    error_alerts = None
+    if alert_agency.isdigit():
+        def _send_error_alert(reasons: list[str]) -> None:
+            if runtime is not None and runtime.config.live:
+                runtime.notify_agency(int(alert_agency), reasons)
+            else:
+                logging.getLogger(__name__).warning("Error page alert (not emailed, messaging is not live): %s",
+                                                    " ".join(reasons))
+        error_alerts = ErrorAlerts(send=_send_error_alert)
+
+        def _on_error(_sender: Any, exception: BaseException, **_extra: Any) -> None:
+            error_alerts.record(request.endpoint or "unknown page", type(exception).__name__)
+        got_request_exception.connect(_on_error, app, weak=False)
+    app.config["ERROR_ALERTS"] = error_alerts
 
     @app.errorhandler(413)
     def too_large(_error: Exception) -> tuple[str, int]:
@@ -1643,7 +1688,10 @@ def create_app(
 
     @app.errorhandler(403)
     def forbidden(_error: Exception) -> tuple[str, int]:
-        return show_error("Request blocked", "That request did not come from this Solwise page.", 403)
+        return show_error("This form could not be accepted",
+                          "For your security, Solwise only accepts a form sent from its own pages while they are fresh. Nothing "
+                          "was saved or sent. Go back, reload the page and try again. If it keeps happening, make sure cookies "
+                          "are allowed for this site.", 403)
 
     @app.errorhandler(404)
     def not_found(_error: Exception) -> tuple[str, int]:
@@ -1689,6 +1737,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Solwise is running at http://127.0.0.1:{args.port}  (this computer only, {sign_in})")
     print(f"Database: {paths['live']}")
     print("Press Ctrl+C to stop.")
+    app.extensions["gambit"].held_uploads.start_sweeper()  # held files deleted at their deadline, even when idle
     server = None
     if os.environ.get("GAMBIT_SERVER", "").strip().casefold() != "dev":
         try:

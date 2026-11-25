@@ -1,0 +1,65 @@
+Reporte de ventas,,,,,,
+Sucursal Centro,,,,,,
+,,,,,,
+Fecha,Folio,Producto,Cantidad,Precio unitario,Importe,Forma de pago
+01/07/2026,F-1000,Muffin,2,3.20,6.40,Tarjeta
+01/07/2026,F-1001,Bagel,2,5.25,10.50,Efectivo
+02/07/2026,F-1002,Sandwich,3,9.50,28.50,Tarjeta
+02/07/2026,F-1003,Flat white,1,4.50,4.50,Efectivo
+03/07/2026,F-1004,Cold brew,3,5.00,15.00,Tarjeta
+03/07/2026,F-1005,Bagel,3,5.25,15.75,Tarjeta
+04/07/2026,F-1006,Sandwich,3,9.50,28.50,Tarjeta
+04/07/2026,F-1007,Croissant,3,3.80,11.40,Efectivo
+05/07/2026,F-1008,Croissant,1,3.80,3.80,Efectivo
+05/07/2026,F-1009,Sandwich,3,9.50,28.50,Efectivo
+06/07/2026,F-1010,Bagel,3,5.25,15.75,Efectivo
+06/07/2026,F-1011,Sandwich,3,9.50,28.50,Efectivo
+07/07/2026,F-1012,Bagel,2,5.25,10.50,Efectivo
+07/07/2026,F-1013,Muffin,2,3.20,6.40,Efectivo
+08/07/2026,F-1014,Sandwich,2,9.50,19.00,Tarjeta
+08/07/2026,F-1015,Flat white,2,4.50,9.00,Tarjeta
+09/07/2026,F-1016,Muffin,1,3.20,3.20,Tarjeta
+09/07/2026,F-1017,Flat white,2,4.50,9.00,Tarjeta
+10/07/2026,F-1018,Muffin,1,3.20,3.20,Tarjeta
+10/07/2026,F-1019,Croissant,1,3.80,3.80,Efectivo
+11/07/2026,F-1020,Croissant,3,3.80,11.40,Tarjeta
+11/07/2026,F-1021,Flat white,2,4.50,9.00,Efectivo
+12/07/2026,F-1022,Bagel,1,5.25,5.25,Efectivo
+12/07/2026,F-1023,Bagel,3,5.25,15.75,Tarjeta
+13/07/2026,F-1024,Bagel,2,5.25,10.50,Efectivo
+13/07/2026,F-1025,Bagel,1,5.25,5.25,Tarjeta
+14/07/2026,F-1026,Bagel,1,5.25,5.25,Efectivo
+14/07/2026,F-1027,Bagel,1,5.25,5.25,Tarjeta
+15/07/2026,F-1028,Sandwich,2,9.50,19.00,Tarjeta
+15/07/2026,F-1029,Sandwich,1,9.50,9.50,Efectivo
+16/07/2026,F-1030,Bagel,2,5.25,10.50,Efectivo
+16/07/2026,F-1031,Sandwich,3,9.50,28.50,Tarjeta
+17/07/2026,F-1032,Flat white,3,4.50,13.50,Efectivo
+17/07/2026,F-1033,Cold brew,2,5.00,10.00,Tarjeta
+18/07/2026,F-1034,Croissant,1,3.80,3.80,Tarjeta
+18/07/2026,F-1035,Croissant,3,3.80,11.40,Efectivo
+19/07/2026,F-1036,Croissant,1,3.80,3.80,Tarjeta
+19/07/2026,F-1037,Bagel,2,5.25,10.50,Efectivo
+20/07/2026,F-1038,Croissant,2,3.80,7.60,Efectivo
+20/07/2026,F-1039,Sandwich,2,9.50,19.00,Tarjeta
+21/07/2026,F-1040,Sandwich,2,9.50,19.00,Tarjeta
+21/07/2026,F-1041,Flat white,3,4.50,13.50,Efectivo
+22/07/2026,F-1042,Muffin,3,3.20,9.60,Efectivo
+22/07/2026,F-1043,Croissant,3,3.80,11.40,Tarjeta
+23/07/2026,F-1044,Muffin,1,3.20,3.20,Tarjeta
+23/07/2026,F-1045,Flat white,3,4.50,13.50,Tarjeta
+24/07/2026,F-1046,Muffin,2,3.20,6.40,Tarjeta
+24/07/2026,F-1047,Croissant,3,3.80,11.40,Tarjeta
+25/07/2026,F-1048,Muffin,3,3.20,9.60,Tarjeta
+25/07/2026,F-1049,Flat white,2,4.50,9.00,Efectivo
+26/07/2026,F-1050,Croissant,2,3.80,7.60,Tarjeta
+26/07/2026,F-1051,Croissant,2,3.80,7.60,Efectivo
+27/07/2026,F-1052,Sandwich,3,9.50,28.50,Tarjeta
+27/07/2026,F-1053,Flat white,2,4.50,9.00,Efectivo
+28/07/2026,F-1054,Muffin,1,3.20,3.20,Tarjeta
+28/07/2026,F-1055,Bagel,1,5.25,5.25,Efectivo
+29/07/2026,F-1056,Bagel,2,5.25,10.50,Tarjeta
+29/07/2026,F-1057,Cold brew,3,5.00,15.00,Efectivo
+30/07/2026,F-1058,Muffin,1,3.20,3.20,Efectivo
+30/07/2026,F-1059,Croissant,3,3.80,11.40,Efectivo
+Total,,,,,683.80,

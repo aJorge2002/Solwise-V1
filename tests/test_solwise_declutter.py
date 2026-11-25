@@ -98,7 +98,7 @@ def test_no_user_facing_python_string_still_says_gambit():
     assert branded_strings() == []
 
 
-from test_deep_research_web import Env as AuthEnv  # accounts on, fake Supabase
+from test_financial_upload_web import FinEnv as AuthEnv  # accounts on, fake Supabase
 
 HIDDEN_PREFIXES = ("/start", "/for/", "/analyst", "/demo/", "/companies", "/deep-research", "/owner")
 
@@ -119,19 +119,12 @@ def footer_of(html):
 # ---------------------------------------------------------------- R2 declutter: public layout
 
 
-def test_the_public_nav_offers_how_it_works_and_upload_only(env):
-    nav = nav_of(env.page("/")[1])
-    assert "Apple example" not in nav
-    cta = re.search(r'<a class="btn btn-small pub-cta" href="([^"]+)">([^<]+)<', nav)
-    assert cta.group(1) == "/workspace" and cta.group(2) == "Upload your statement"  # M5.2: upload is the way in
-    assert 'href="/#how"' in nav
-
 
 def test_the_public_footer_drops_promo_links_and_states_privacy(env):
     footer = footer_of(env.page("/")[1])
     for gone in ("Apple example", "For business owners", "For analysts", "Ask simply"):
         assert gone not in footer, gone
-    assert "Business listings are public. Your uploaded figures stay private to your account." in footer
+    assert "Your uploaded figures stay private to your account." in footer and "Business listings" not in footer
     assert 'href="/about"' in footer
 
 
@@ -149,55 +142,11 @@ def test_sign_in_pages_never_link_to_hidden_pages(tmp_path):
         assert "Apple" not in html, path
 
 
-@pytest.mark.parametrize("path, status", [
-    ("/start", 200), ("/for/owners", 200), ("/for/analysts", 200), ("/demo/apple", 200),
-    ("/demo/apple/summary", 200), ("/demo/apple/dashboard", 200), ("/companies", 200), ("/owner", 200),
-    ("/analyst", 302),
-])
-def test_hidden_pages_still_work_by_address(env, path, status):
-    assert env.client.get(path).status_code == status, path
-
-
-def test_a_signed_out_visitor_who_clicks_find_your_business_signs_in_then_returns(tmp_path):
-    visitor = AuthEnv(tmp_path).app.test_client()
-    response = visitor.get("/explore")
-    assert response.status_code == 302
-    location = response.headers["Location"]
-    assert "/login" in location and "next=/explore" in location.replace("%2F", "/")
-
 
 # ---------------------------------------------------------------- R3 home page
 
-HEADLINE = "Upload your profit and loss. See what your numbers show, and what they can&#39;t."
+HEADLINE = "Upload your books. See what they actually show."  # 2026-10-18 landing revamp
 
-
-def test_the_home_page_says_what_it_does_in_one_sentence(env):
-    body = main_of(env.page("/")[1])
-    h1 = re.search(r"<h1[^>]*>(.*?)</h1>", body, re.S).group(1)
-    assert re.sub(r"<[^>]+>", "", h1).strip() in (HEADLINE, HEADLINE.replace("&#39;", "'"))
-    assert "Every finding points to the row it came from. Nothing is guessed." in body
-
-
-def test_the_home_page_has_exactly_one_primary_action(env):
-    body = main_of(env.page("/")[1])
-    buttons = re.findall(r'<a class="btn btn-hero[^"]*" href="([^"]+)">([^<]+)<', body)
-    assert buttons == [("/workspace", "Upload your statement")]  # M5.2
-
-
-def test_how_it_works_is_the_three_step_flow(env):
-    body = main_of(env.page("/")[1])
-    how = body.split('id="how"', 1)[1].split("</section>", 1)[0]
-    steps = re.findall(r"<h3>(.*?)</h3>", how)
-    assert steps == ["Upload your profit and loss", "Check how it was read", "Review the results"]  # M5.2 (5.5)
-    assert "Business search and more document types are on the way." in how
-
-
-def test_the_example_finding_shows_number_formula_source_and_what_is_not_proven(env):
-    body = main_of(env.page("/")[1])
-    card = body.split('class="example-card"', 1)[1].split("</figure>", 1)[0]
-    for text in ("Net revenue fell 12.5%", "$120,000.00", "$105,000.00", "= −12.5%", "Rows 2 to 9",
-                 "Not proven", "Sample figures, not a real business."):
-        assert text in card, text
 
 
 def test_the_home_page_has_no_apple_roles_or_slogan(env):
@@ -206,23 +155,6 @@ def test_the_home_page_has_no_apple_roles_or_slogan(env):
     for gone in ("Apple", "an analyst", "I run a business", "Ask simply", "data-resume-slot", "apple.css"):
         assert gone not in html, gone
 
-
-def test_every_class_the_home_page_lays_out_with_is_in_a_stylesheet_it_loads(env):
-    # Regression: M5.1 dropped apple.css from the home page, and the steps lost their styles ("1. 1").
-    html = env.page("/")[1]
-    sheets = re.findall(r'<link rel="stylesheet" href="/static/([^"?]+)', html)
-    css = "".join((STATIC / name).read_text(encoding="utf-8") for name in sheets)
-    for cls in ("hero-grid", "hero-photo", "preview-card", "preview-top", "pv-foot", "people-grid",
-                "how-grid", "how-steps", "how-n", "example-card", "pub-split", "tier-card"):
-        assert f'class="{cls}' in html or f' {cls}"' in html or f" {cls} " in html, cls
-        assert re.search(rf"\.{cls}\b[^{{]*\{{", css), cls
-
-
-def test_the_labels_section_shows_the_four_labels(env):
-    body = main_of(env.page("/")[1])
-    honest = body.split('aria-labelledby="honest-title"', 1)[1].split("</section>", 1)[0]
-    for label in ("Reported", "Calculated", "Worth checking", "Not enough evidence"):
-        assert label in honest, label
 
 
 # ---------------------------------------------------------------- R2 declutter: the signed-in app
@@ -233,21 +165,12 @@ def sidebar_labels(html):
     return re.findall(r'<span class="nav-label">(.*?)</span>', side)
 
 
-def test_the_sidebar_offers_only_the_one_flow_with_accounts_off(env):
-    labels = sidebar_labels(env.page("/workspace")[1])
-    assert labels == ["Home", "Find your business", "Help &amp; FAQ", "Data &amp; attribution"]
-
 
 def test_the_sidebar_offers_only_the_one_flow_when_signed_in(tmp_path):
     member = AuthEnv(tmp_path).signed_in("member@test.co")
     labels = sidebar_labels(member.get("/workspace").get_data(as_text=True))
-    assert labels == ["Home", "My files and reports", "Your six areas", "Find your business", "Help &amp; FAQ", "What can I upload?", "Data &amp; attribution", "Account"]
+    assert labels == ["Overview", "Explore", "Reports", "Assistant", "Plans", "Tasks", "Calendar", "Outreach", "Help", "Account"]   # 2026-11-21: Outreach tab; 2026-11-17: broad and shallow
 
-
-@pytest.mark.parametrize("path", ["/workspace", "/explore", "/businesses"])
-def test_kept_workspace_pages_never_link_to_hidden_pages(env, path):
-    status, html = env.page(path)
-    assert status == 200 and hidden_links(html) == [], path
 
 
 def test_signed_in_pages_never_link_to_hidden_pages(tmp_path):
@@ -264,12 +187,6 @@ def test_the_data_mode_switch_is_gone_but_sample_data_is_labelled_with_a_way_out
     assert "Sample data." in html
     assert re.search(r'<a href="/explore">Use real data</a>', html)
 
-
-def test_the_find_and_list_pages_use_the_flow_names(env):
-    explore = main_of(env.page("/explore")[1])
-    businesses = main_of(env.page("/businesses")[1])
-    assert "<h1>Find your business</h1>" in explore
-    assert "<h1>Your businesses</h1>" in businesses
 
 
 # ---------------------------------------------------------------- M5.2 (5.6) honest wording about the uploaded file

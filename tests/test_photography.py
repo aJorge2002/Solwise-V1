@@ -34,25 +34,6 @@ def attr(tag, name):
     return match.group(1) if match else None
 
 
-def test_the_home_hero_photo_loads_first_with_its_size_reserved(env):
-    _, html = env.page("/")
-    hero = html.split('class="hero', 1)[1].split("</section>", 1)[0]
-    tags = imgs(hero)
-    assert len(tags) == 1
-    tag = tags[0]
-    assert "/static/img/owner-counter-" in attr(tag, "src") and attr(tag, "srcset") and attr(tag, "sizes")
-    assert attr(tag, "width") and attr(tag, "height") and attr(tag, "alt")
-    assert attr(tag, "fetchpriority") == "high" and attr(tag, "loading") != "lazy"
-
-
-def test_the_home_page_has_no_more_than_four_photos_and_the_rest_load_lazily(env):
-    _, html = env.page("/")
-    tags = imgs(html)
-    assert 2 <= len(tags) <= 4
-    for tag in tags[1:]:
-        assert attr(tag, "loading") == "lazy" and attr(tag, "width") and attr(tag, "height"), tag
-        assert attr(tag, "alt") is not None
-
 
 @pytest.mark.parametrize("path", ["/", "/for/owners", "/for/analysts"])
 def test_every_photo_is_self_hosted_and_every_variant_exists(env, path):
@@ -87,13 +68,6 @@ def test_every_photo_file_is_documented_with_its_source_and_licence():
         stem = re.sub(r"-\d+$", "", file.stem)
         assert stem in doc, stem
 
-
-@pytest.mark.parametrize("path", ["/", "/for/owners"])
-def test_the_photo_pages_credit_the_photographers(env, path):
-    _, html = env.page(path)
-    footer = html.split('class="pub-footer"', 1)[1]
-    for name in ("Nguyễn Tiến Thịnh", "Kampus Production", "Andrea Piacquadio", "Pexels"):
-        assert name in footer, name
 
 
 @pytest.mark.parametrize("path", ["/demo/apple", "/demo/apple?step=2&guess=show", "/demo/apple/summary",

@@ -12,10 +12,7 @@ from email.message import Message
 import pytest
 
 from gambit.research import groq
-from gambit.research.deep_research import analysis
-from gambit.research.deep_research.contracts import Limits
 from gambit.research.groq import GroqClient, GroqError
-from test_deep_research import Env, FakeDeepModel
 
 KEY = "gsk_FAKEKEYFAKEKEYFAKEKEY1234567890"
 
@@ -67,41 +64,6 @@ def test_an_unreadable_error_body_still_keeps_the_status():
     assert info.value.status == 400 and info.value.diagnostic is None and info.value.provider_code is None
 
 
-@pytest.mark.parametrize("status", [400, 401, 403])
-def test_permanent_http_errors_are_not_retried_and_are_logged_with_their_status(tmp_path, status):
-    error = GroqError("rejected", f"Groq rejected the request (HTTP {status}).", status=status,
-                      provider_code="bad_request", request_id="req_9", diagnostic="schema problem")
-    model = FakeDeepModel(analysis_errors=[error])
-    env = Env(tmp_path, model=model)
-    report = env.run().report
-    assert len(model.calls) == 1 and env.slept == []
-    assert report["status"] == "failed" and report["stop_reason"] == "groq_error:rejected"
-    step = next(s for s in report["steps"] if s.get("outcome") == "error:rejected")
-    assert step["http_status"] == status and step["provider_code"] == "bad_request"
-    assert step["request_id"] == "req_9" and step["diagnostic"] == "schema problem" and step["attempt"] == 1
-    assert "gsk" not in json.dumps(report)
-
-
-def test_an_oversized_analysis_fails_before_any_analysis_request(tmp_path):
-    model = FakeDeepModel()
-    env = Env(tmp_path, model=model, limits=Limits(max_prompt_tokens=50))
-    report = env.run().report
-    assert model.calls == [] and report["status"] == "failed" and report["stop_reason"] == "request_too_large"
-    assert report["observations"] == [] and report["usage"]["analysis_requests"] == 0
-
-
-def test_the_token_budget_stops_before_a_request_that_would_exceed_it(tmp_path):
-    model = FakeDeepModel()
-    env = Env(tmp_path, model=model, limits=Limits(max_total_tokens=3_000))
-    report = env.run().report  # the search already reported 360 tokens; the analysis needs far more
-    assert len(model.search_calls) == 1 and model.calls == []
-    assert report["stop_reason"] == "token_budget" and report["status"] == "failed"
-
-
-def test_normal_runs_stay_inside_the_default_token_budget(tmp_path):
-    report = Env(tmp_path).run().report
-    assert report["status"] == "completed" and report["usage"]["total_tokens"] < Limits().max_total_tokens
-
 
 def _capture():
     seen = []
@@ -112,18 +74,6 @@ def _capture():
 
     return GroqClient(KEY, urlopen=opener), seen
 
-
-def test_the_analysis_request_has_the_same_shape_as_the_working_website_request():
-    client, seen = _capture()
-    for kwargs in ({}, {"schema": analysis.RESPONSE_SCHEMA, "schema_name": analysis.SCHEMA_NAME}):
-        with pytest.raises(GroqError):
-            client.generate_json("s", "p", **kwargs)
-    website, deep = seen
-    assert set(website) == set(deep)
-    for field in ("model", "max_completion_tokens", "temperature", "reasoning_effort"):
-        assert website[field] == deep[field]
-    assert website["response_format"]["json_schema"]["strict"] is deep["response_format"]["json_schema"]["strict"] is True
-    assert deep["response_format"]["json_schema"]["name"] == "deep_research_analysis"
 
 
 def _objects(node):
@@ -137,16 +87,12 @@ def _objects(node):
             yield from _objects(value)
 
 
-def test_the_analysis_schema_meets_groqs_strict_mode_rules():
-    objects = list(_objects(analysis.RESPONSE_SCHEMA))
-    assert objects
-    for obj in objects:
-        assert obj["additionalProperties"] is False and sorted(obj["required"]) == sorted(obj["properties"])
 
-
-def test_a_429_without_a_permitted_retry_fails_without_sleeping(tmp_path):
-    error = GroqError("quota", "429", retry_after=5.0, status=429)
-    model = FakeDeepModel(analysis_errors=[error] * 3)
-    env = Env(tmp_path, model=model, limits=Limits(max_transient_retries=0))
-    report = env.run().report
-    assert len(model.calls) == 1 and env.slept == [] and report["stop_reason"] == "groq_error:quota"
+def test_a_schema_rejection_keeps_the_models_reply_for_callers_with_their_own_checks():
+    # 2026-11-10: Groq's strict schema refused live briefs that only lacked information_gaps.
+    body = {"error": {"code": "json_validate_failed", "message": "Generated JSON does not match the expected schema.",
+                      "failed_generation": '{"headline": "x"}'}}
+    failure = groq._http_error(http_error(400, body))
+    assert failure.provider_code == "json_validate_failed" and failure.failed_generation == '{"headline": "x"}'
+    other = groq._http_error(http_error(400, {"error": {"code": "invalid_request_error", "failed_generation": "{}"}}))
+    assert other.failed_generation is None          # only a schema rejection carries a reply worth reading

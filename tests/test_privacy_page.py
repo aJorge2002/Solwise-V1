@@ -28,10 +28,12 @@ def test_it_states_what_is_stored_how_long_and_what_the_ai_sees(env):
         "Customer names",                   # kept for the owner only, deletable
         "phone numbers",                    # contact details dropped at upload
         "Groq",                             # the AI provider, named
-        "Never your file, a text cell, a customer name or your email",
+        "Your file itself is never sent",   # accuracy milestone: text from it is, as each line above says
         "gambit_session",                   # the one cookie
         "Supabase",                         # where sign-in lives
         "Cloudflare",                       # what carries the traffic
+        "Amazon Web Services in Oregon",    # 2026-10-18: where the server runs (was the owner's PC)
+        "gone from backups within 14 days", # nightly backups keep deleted data this long
         "Delete",                           # how to remove data
         "last 20 questions and answers",    # D4: the report chat's storage, owner-only
         "until you delete the report or clear the conversation",
@@ -39,6 +41,13 @@ def test_it_states_what_is_stored_how_long_and_what_the_ai_sees(env):
         "Clear conversation",
     ):
         assert words in body, words
+
+
+def test_it_says_the_cells_of_a_saved_report_are_kept_without_contact_details(env):
+    """Zero-input Task 7 (owner decision 2026-10-15): sources.db keeps the cells so the owner can change how a file was read."""
+    body = text(env.app.test_client().get("/privacy"))
+    assert ("The cells of each file you saved a report from (contact details removed), so you can change how it was read. "
+            "Deleted when you delete the report.") in body
 
 
 def test_the_contact_line_uses_the_configured_address_or_says_how_to_reach_us(tmp_path):
@@ -55,5 +64,31 @@ def test_public_pages_link_to_it(env, path):
 
 def test_signed_in_pages_link_to_it(env):
     alice = env.signed_in("alice@test.co")
-    for path in ("/workspace", "/financials", "/areas"):
+    for path in ("/workspace", "/financials", "/dashboard"):
         assert 'href="/privacy"' in text(alice.get(path)), path
+
+
+# ---------------------------------------------------------------- accuracy milestone (2026-10-13): promises match what is sent
+
+
+STALE = ("No AI is used on balance sheets", "Never your file, a text cell", "by two independent checks",
+         "sees only your question, never your files", "Every file is checked twice")
+
+
+def test_no_page_promises_what_the_code_does_not_do(env):
+    """The audit (BUSINESS-THREAD S018) found each of these false against the code: balance sheets do get an AI second check,
+    expense group names and masked rows are text cells, the AI check sees Python-selected rows, and Sol can send figures."""
+    alice = env.signed_in("alice@test.co")
+    pages = [text(env.app.test_client().get(p)) for p in ("/privacy", "/files", "/help")]
+    pages.append(open("src/gambit/web/templates/_chat_panel.html", encoding="utf-8").read())
+    pages.append(open("src/gambit/web/templates/_review_panel.html", encoding="utf-8").read())
+    pages.append(text(alice.get("/workspace")))
+    for page in pages:
+        for words in STALE:
+            assert words not in page, words
+
+
+def test_the_privacy_page_says_typed_questions_are_sent_as_typed_and_masking_has_limits(env):
+    body = text(env.app.test_client().get("/privacy"))
+    assert "sent as you type it" in body and "not every name" in body
+    assert "balance sheet" in body.split("For the second check", 1)[1].split("</li>", 1)[0]

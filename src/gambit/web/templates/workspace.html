@@ -1,80 +1,279 @@
 {% extends "base.html" %}
-{% block title %}Home &middot; Solwise{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}">{% endblock %}
+{% import "_upload_panel.html" as up with context %}
+{% import "_evidence.html" as ev with context %}
+{% set pg = home.page if home and home.page else None %}
+{# the overview once something is saved; a file still waiting for an answer alone keeps the first-visit screen #}
+{% set show_overview = home and not home.empty and pg and home.files|rejectattr('action', 'equalto', 'Finish checking')|list %}
+{% block title %}{% if show_overview %}Overview{% else %}Add your reports{% endif %} &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
+{# The first-visit screen has its own inline panel, so the Add reports dialog is not needed there. #}
+{% block add_reports %}{% if show_overview %}{{ super() }}{% endif %}{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <div class="wrap">
-    <p class="eyebrow">Home</p>
-    <h1>{% if home and not home.empty %}Welcome back{% else %}Welcome to Solwise{% endif %}</h1>
-    <p class="lead">Here is where you are and what to do next. Solwise never saves a file until you have checked how it was read.</p>
-  </div>
-</section>
-
-<div class="wrap home">
-  {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice }}</div></div>{% endif %}
+{# 2026-10-20 redesign. First visit: one starting point (add reports). Afterwards: the Overview answers what happened, what
+   deserves attention and what to check next, with the evidence one click away. Every figure comes from a saved calculation
+   (web/overview_page.py, insights/overview_findings.py); nothing is calculated in this template. #}
+{% if show_overview %}
+{% set ov = pg.ov %}{% set data = home.data %}
+{# 2026-10-24 simpler Overview, in reading order: A. the period and the reports it uses, B. one sentence, C. three figures,
+   D. up to three findings (repeats folded into a trend), E. one chart, F. a follow-up question; everything else behind
+   "More detail". Every figure still comes from a saved calculation; nothing is calculated in this template. #}
+<div class="wrap ovx">
+  {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice|plain }}</div></div>{% endif %}
   {% include "_upload_problem.html" %}
 
-  {% if not auth_on or not home %}
-  <div class="card signals"><p>Uploading needs sign-in, and accounts are not set up on this computer.</p></div>
-  {% else %}
-
-  <ol class="home-steps" aria-label="Your progress">
-    {% for s in home.steps %}<li class="home-step is-{{ s.state }}"{% if s.state == 'current' %} aria-current="step"{% endif %}><span class="home-step-n">{% if s.state == 'done' %}&#10003;{% else %}{{ loop.index }}{% endif %}</span><span>{{ s.label }}</span></li>{% endfor %}
-  </ol>
-
-  <section class="home-next" aria-labelledby="next-title">
-    <p class="home-next-label">Your next step</p>
-    <h2 id="next-title">{{ home.next.title }}</h2>
-    <p>{{ home.next.text }}</p>
-    <a class="btn" href="{{ home.next.url }}">{{ home.next.button }}</a>
-  </section>
-
-  <div class="home-grid">
-    <div id="upload" class="home-upload">
-      {% with return_to="dashboard", business=None %}{% include "_upload_card.html" %}{% endwith %}
-    </div>
-
-    <section class="card signals home-files" aria-labelledby="files-title">
-      <h2 id="files-title" class="block-title">Your files</h2>
-      {% if home.files %}
-      <ul class="file-list">
-        {% for f in home.files[:8] %}
-        <li class="file-row tone-{{ f.tone }}">
-          <div class="file-main"><strong>{{ f.title }}</strong>
-            <span class="quiet">{{ f.kind }} &middot; {{ f.when }}{% if f.detail %} &middot; {{ f.detail }}{% endif %}</span></div>
-          <span class="status-pill {{ 'is-ok' if f.tone == 'good' else 'is-warn' }}">{{ f.status }}</span>
-          <a class="btn btn-secondary btn-small" href="{{ f.url }}">{{ f.action }}</a>
-        </li>{% endfor %}
-      </ul>
-      {% if home.files|length > 8 %}<p><a class="plain-link" href="{{ url_for('financials') }}">See all {{ home.files|length }} files and reports</a></p>{% endif %}
-      {% else %}
-      <p class="empty-state"><strong>Nothing here yet.</strong> When you upload a file it appears here, and you can come back to it any time.</p>
+  <header class="ovx-head">
+    <div class="ovx-title">
+      <h1>{{ pg.business or "Your results" }}</h1>
+      {% if ov.kind == 'pl' %}
+      <p class="ovx-period"><span class="ovx-period-main">{{ ov.extra.pl_latest|plain }}</span> <span class="ovx-period-vs">{% if ov.extra.pl_compared %}compared with {{ ov.extra.pl_compared|plain }}{% else %}no earlier period to compare with{% endif %}</span></p>
+      {% elif ov.kind == 'sales' %}
+      <p class="ovx-period"><span class="ovx-period-main">{{ ov.extra.sales_span|plain }}</span> <span class="ovx-period-vs">from your sales file</span></p>
       {% endif %}
-    </section>
-  </div>
-
-  <section aria-labelledby="areas-title">
-    <h2 id="areas-title" class="block-title">Your six areas <span class="quiet">&middot; {{ home.ready_areas }} of 6 have something to show</span></h2>
-    <div class="area-tiles">
-      {% for a in home.areas %}
-      <a class="area-tile tone-{{ a.tone }}" href="{{ url_for('areas') }}">
-        <span class="status-pill {{ 'is-ok' if a.status == 'Ready' else 'is-warn' }}">{{ a.status }}</span>
-        <strong>{{ a.name }}</strong>
-        <span class="quiet">{{ a.shows }}</span>
-        {% if a.more %}<span class="area-more">{{ a.more }}</span>{% endif %}
-      </a>{% endfor %}
+      {# 2026-11-17 (design principles, meaningful output): the period is said once, here. "Using ..." only when two
+         reports feed the page; the upload date lives on Reports, where it is a column. #}
+      {% if (pg.ask.scope and pg.ask.scope|length > 1) or pg.ask.left_out %}
+      <p class="ovx-scope">
+        {% if pg.ask.scope and pg.ask.scope|length > 1 %}<span>Using {{ pg.ask.scope|join(' and ') }}</span>{% endif %}
+        {% if pg.ask.left_out %}<span><a class="plain-link" href="{{ url_for('financials') }}">{{ pg.ask.left_out|plain }} other saved report{{ "s" if pg.ask.left_out != 1 }}</a> not used here</span>{% endif %}
+      </p>
+      {% endif %}
     </div>
+    <div class="ovx-actions">
+      {% if data.reports|length > 1 or data.uploads|length > 1 or (data.reports and data.uploads) %}
+      <details class="ovx-sources">
+        <summary>Change reports</summary>
+        <form class="ovx-sources-form" method="get" action="{{ url_for('workspace') }}" aria-label="Choose which reports the overview uses">
+          <label for="ov-report">Profit and loss</label>
+          <select id="ov-report" name="report">
+            {% for r in pg.report_options %}<option value="{{ r.id }}"{% if r.selected %} selected{% endif %}>{{ r.label|plain }}</option>{% endfor %}
+            <option value="none"{% if not data.summary %} selected{% endif %}>None</option>
+          </select>
+          <label for="ov-sales">Sales</label>
+          <select id="ov-sales" name="sales">
+            {% for u in data.uploads %}<option value="{{ u.upload_id }}"{% if data.upload and u.upload_id == data.upload.upload_id %} selected{% endif %}>{{ u.date_from.strftime('%b %Y') }} to {{ u.date_to.strftime('%b %Y') }}</option>{% endfor %}
+            <option value="none"{% if not data.upload %} selected{% endif %}>None</option>
+          </select>
+          <button class="btn btn-secondary btn-small" type="submit">Show</button>
+          <p class="hint">The overview uses your newest reports unless you choose others, and leads with the latest period in the profit and loss.</p>
+        </form>
+      </details>
+      {% endif %}
+      <a class="btn" href="#add-reports" data-dialog-open="add-reports"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> Add reports</a>
+    </div>
+  </header>
+
+  {% macro file_row(r) %}
+      <li class="file-row2 is-{{ r.status }}">
+        <span class="file-status" aria-hidden="true"><svg class="icon"><use href="#{{ {'ready': 'i-ok', 'attention': 'i-wait', 'failed': 'i-fail'}[r.status] }}"/></svg></span>
+        <div class="file-main2">
+          <p class="file-name">{{ r.name|plain }}</p>
+          <p class="file-meta">{{ r.kind|plain }}{% if r.period %} &middot; {{ r.period|plain }}{% endif %}</p>
+          {% if r.detail or r.title %}<p class="file-detail">{% if r.title %}<strong>{{ r.title|plain }}.</strong> {% endif %}{{ r.detail|plain }}</p>{% endif %}
+        </div>
+        <span class="pill pill-{{ r.status }}">{{ r.status_text|plain }}</span>
+        <a class="btn {{ 'btn-secondary' if r.status == 'ready' else '' }} btn-small" href="{{ r.url }}"{% if r.url == '#add-reports' %} data-dialog-open="add-reports"{% endif %}>{{ r.action|plain }}</a>
+      </li>
+  {% endmacro %}
+  {% if pg.just_added %}
+  {% set ready = pg.just_added|selectattr('status', 'equalto', 'ready')|list %}
+  {% set open_rows = pg.just_added|rejectattr('status', 'equalto', 'ready')|list %}
+  <section class="card ovx-added" id="just-added" aria-labelledby="just-added-title" tabindex="-1">
+    <div class="ovx-added-head">
+      <svg class="icon ovx-added-icon{% if open_rows %} is-attention{% endif %}" aria-hidden="true"><use href="#{{ 'i-alert' if open_rows else 'i-ok' }}"/></svg>
+      <h2 id="just-added-title">Just added: {% if not open_rows %}{{ ready|length }} file{{ "s" if ready|length != 1 }} ready{% else %}{{ ready|length }} of {{ pg.just_added|length }} files ready, {{ open_rows|length }} need{{ "s" if open_rows|length == 1 }} attention{% endif %}</h2>
+      <form method="post" action="{{ url_for('upload_summary_dismiss') }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-link btn-small" type="submit">Hide this list</button></form>
+    </div>
+    {% if open_rows and ready %}<p class="ovx-added-note">{{ ready|length }} of {{ pg.just_added|length }} files are saved and used below. Nothing from the others is included until they are fixed or answered.</p>{% endif %}
+    {% if open_rows %}<ul class="file-rows">{% for r in open_rows %}{{ file_row(r) }}{% endfor %}</ul>{% endif %}
+    {% if ready and not open_rows and ready|length <= 2 %}<ul class="file-rows">{% for r in ready %}{{ file_row(r) }}{% endfor %}</ul>
+    {% elif ready %}
+    <details class="ovx-added-more">
+      <summary>Show the {{ ready|length }} ready file{{ "s" if ready|length != 1 }}</summary>
+      <ul class="file-rows">{% for r in ready %}{{ file_row(r) }}{% endfor %}</ul>
+    </details>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if pg.attention %}
+  <section class="ovx-attention" aria-labelledby="attention-title">
+    <h2 id="attention-title" class="sr-only">Needs your attention</h2>
+    {% for a in pg.attention %}
+    <div class="attn">
+      <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+      <div><p class="attn-title"><span class="attn-kicker">Needs your attention</span> {{ a.title|plain }}</p><p class="attn-text">{{ a.text|plain }}</p></div>
+      <a class="btn btn-small" href="{{ a.url }}">{{ a.action|plain }}</a>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% if ov.kind != 'empty' %}
+  {% if pg.summary.headline %}
+  <section class="ovx-takeaway" aria-labelledby="takeaway-title">
+    <h2 id="takeaway-title" class="kicker">The main takeaway</h2>
+    <p class="ovx-takeaway-text">{{ pg.summary.headline|plain }}</p>
+  </section>
+  {% endif %}
+
+  <section class="ovx-figures" aria-labelledby="metrics-title">
+    <h2 id="metrics-title" class="sr-only">Key figures</h2>
+    <div class="metrics metrics-{{ pg.metrics|length }}">
+      {% for m in pg.metrics %}
+      <div class="metric">
+        {% set lead_period = ov.extra.pl_latest if ov.kind == 'pl' else ov.extra.sales_span %}
+        <p class="metric-name">{{ m.name|plain }}{% if m.period != lead_period %}<span class="metric-period"> &middot; {{ m.period|plain }}</span>{% endif %}</p>
+        {% if m.value is not none %}<p class="metric-value">{{ m.value|plain }}</p>
+        {% else %}<p class="metric-value is-missing">Not available</p><p class="metric-why">{{ m.unavailable|plain }}</p>{% endif %}
+        {% if m.comparison %}<p class="metric-change is-{{ m.direction }}"><span aria-hidden="true">{{ {'up': '↑', 'down': '↓'}.get(m.direction, '→') }}</span><span class="sr-only">{{ {'up': 'Better or higher', 'down': 'Worse or lower'}.get(m.direction, 'Unchanged') }}: </span>{{ m.comparison|plain }}</p>
+        {% elif m.value is not none and m.no_comparison %}<p class="metric-why">{{ m.no_comparison|plain }}</p>{% endif %}
+        {% if m.name in ('Net profit', 'Net loss') and m.value is not none %}<p class="metric-meta">Profit, not cash in the bank</p>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {# the sales file's own dates: one line, never a fourth tile beside a single month's revenue #}
+    {% for n in ov.notices %}{% if not (pg.sales_line and n.title in ('Different reporting periods', 'Files cover different periods')) %}<p class="ovx-note" role="note"><strong>{{ n.title|plain }}.</strong> {{ n.text|plain }}</p>{% endif %}{% endfor %}
+    {% if pg.sales_line %}
+    {% set apart = ov.notices|selectattr('title', 'in', ['Different reporting periods', 'Files cover different periods'])|first %}
+    <p class="ovx-note ovx-sales-line" role="note"><strong>Sales file, {{ pg.sales_line.span|plain }}:</strong> {{ pg.sales_line.label|lower }} of {{ pg.sales_line.value|plain }} over those dates.
+      {% if apart and apart.title == 'Different reporting periods' %}Those dates do not overlap the profit and loss, so the two are shown apart and never added together.{% elif apart %}Those dates only partly overlap the profit and loss, so the two are shown apart.{% else %}A total for the whole file, so it is shown apart from the single period above.{% endif %}
+      <a href="{{ pg.sales_line.url }}">Open the sales report</a></p>
+    {% endif %}
   </section>
 
-  <section class="card signals home-help" aria-labelledby="help-title">
-    <h2 id="help-title" class="block-title">Not sure what to do?</h2>
-    <ul class="plain-list">
-      <li><a class="plain-link" href="{{ url_for('accepted_files') }}">What files can I upload?</a> The file types Solwise reads, with what each needs.</li>
-      <li><a class="plain-link" href="{{ url_for('financials_template') }}">Download the profit and loss template</a> and copy your numbers into it.</li>
-      <li>Stuck on a file? Open it from your list and press <strong>Ask for help</strong>: Solwise explains what is stopping it in plain words.</li>
+  <section class="ovx-findings" aria-labelledby="findings-title">
+    <div class="ovx-section-head">
+      <h2 id="findings-title">What deserves your attention</h2>
+    </div>
+    {% if pg.findings %}
+    <div class="fx-grid fx-grid-{{ [pg.findings|length, 3]|min }}">
+      {% for f in pg.findings[:3] %}{{ ev.card(f, question=pg.finding_q.get(f.id, '')) }}{% endfor %}
+    </div>
+    {% else %}
+    <div class="card empty-note">
+      <p><strong>Nothing stands out yet.</strong> Solwise flags a change only when your reports show it clearly: for example a fall in revenue, a narrower margin or a cost that grew faster than sales. {% if ov.kind == 'pl' and ov.extra.get('pl_compared') is none %}Your profit and loss has one period, so there is nothing to compare it with yet. Adding a report with an earlier period makes changes visible.{% endif %}</p>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if pg.chart %}{% set c = ov.chart %}
+  <section class="card ovx-chart" aria-labelledby="chart-title">
+    <div class="ovx-section-head">
+      <h2 id="chart-title">{{ c.title|plain }}</h2>
+      <p class="quiet">{{ c.subtitle|plain }}</p>
+    </div>
+    {% if c.series|length > 1 %}<ul class="ov-legend" aria-label="Legend">{% for name, _ in c.series %}<li><span aria-hidden="true" style="background: var(--bar{{ '' if loop.first else '-2' }})"></span>{{ name|plain }}</li>{% endfor %}</ul>{% endif %}
+    {{ pg.chart|plain }}
+    <details class="fin-table">
+      <summary>Show as a table</summary>
+      <div class="table-wrap"><table>
+        <caption class="sr-only">{{ c.title|plain }} ({{ c.subtitle|plain }})</caption>
+        <thead><tr><th scope="col">Period</th>{% for name, _ in c.series %}<th scope="col">{{ name|plain }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for cat in c.categories %}{% set i = loop.index0 %}<tr><th scope="row">{{ cat|plain }}</th>{% for name, vals in c.series %}<td class="num">{{ money(vals[i], c.currency) if vals[i] is not none else 'Not available' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+  </section>
+  {% endif %}
+
+  {% if ov.kind != 'empty' and nav_user %}
+  <section class="card ovx-ask" aria-labelledby="ask-title">
+    <h2 id="ask-title">Ask about these results</h2>
+    {% if pg.ask.scope %}<p class="ovx-ask-scope">Reads the figures from {{ pg.ask.scope|join(' and ') }}, never your files.</p>{% endif %}
+    {% if pg.ask.questions %}
+    <ul class="ovx-ask-qs" aria-label="Suggested questions">
+      {% for q in pg.ask.questions %}<li><a class="ovx-ask-q" href="{{ url_for('work_chat', ask=q) }}" data-sol-ask="{{ q }}" data-sol-kind="ai">{{ q|plain }}</a></li>{% endfor %}
     </ul>
+    {% endif %}
+    <form class="ovx-ask-form" method="get" action="{{ url_for('work_chat') }}" data-sol-form>
+      <label class="sr-only" for="ovx-ask-input">Your question about these results</label>
+      <input id="ovx-ask-input" type="text" name="ask" maxlength="500" placeholder="Ask a question about these results" autocomplete="off">
+      <button class="btn btn-secondary" type="submit">Ask</button>
+    </form>
+  </section>
+  {% endif %}
+
+  <details class="card ovx-detail" id="more-detail">
+    <summary><span class="ovx-detail-title">More detail</span> <span class="quiet">{% if pg.all_findings|length > pg.findings[:3]|length %}all {{ pg.all_findings|length }} findings, {% endif %}full reports, areas{% if pg.other_reports %}, other reports{% endif %}</span></summary>
+    <div class="ovx-detail-body">
+      {% if pg.all_findings|length > pg.findings[:3]|length %}
+      <section aria-labelledby="all-findings-title">
+        <h3 id="all-findings-title">All findings ({{ pg.all_findings|length }})</h3>
+        <div class="fx-list">{% for f in pg.all_findings %}{{ ev.card(f, compact=True, question=pg.finding_q.get(f.id, '')) }}{% endfor %}</div>
+      </section>
+      {% endif %}
+      {% if pg.reports_used %}
+      <section aria-labelledby="full-reports-title">
+        <h3 id="full-reports-title">Full reports</h3>
+        <ul class="ovx-report-links">{% for name, url in pg.reports_used %}<li><a href="{{ url }}">{{ name|plain }} <span aria-hidden="true">&rarr;</span></a></li>{% endfor %}</ul>
+      </section>
+      {% endif %}
+      {% if pg.deeper %}
+      <section aria-labelledby="areas-title">
+        <h3 id="areas-title">By area</h3>
+        <ul class="ax-list">
+          {% for a in pg.deeper %}
+          <li><a class="ax" href="{{ a.url }}">
+            <span class="ax-top"><span class="ax-title">{{ a.title|plain }}</span><span class="pill pill-{{ {'good': 'ready', 'limited': 'attention', 'missing': 'muted'}[a.tone] }}">{{ a.status|plain }}</span></span>
+            <span class="ax-blurb">{{ a.blurb|plain }}</span></a></li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+      {% if pg.other_reports %}
+      <section aria-labelledby="other-reports-title">
+        <h3 id="other-reports-title">Reports not used above</h3>
+        <ul class="ovx-report-links">{% for f in pg.other_reports %}<li><a href="{{ f.url }}">{{ f.title|plain }} <span class="quiet">&middot; {{ f.kind|plain }} &middot; {{ f.period or 'Period not detected' }}</span> <span aria-hidden="true">&rarr;</span></a></li>{% endfor %}</ul>
+      </section>
+      {% endif %}
+      {% if pg.see_more %}
+      <section aria-labelledby="see-more-title">
+        <h3 id="see-more-title">To see more</h3>
+        <ul class="ovx-see-more">{% for st in pg.see_more %}<li><strong>{{ st.title|plain }}.</strong> {{ st.why }} <a href="#add-reports" data-dialog-open="add-reports">Add reports</a></li>{% endfor %}</ul>
+      </section>
+      {% endif %}
+      <p class="ovx-deeper-foot"><a href="{{ url_for('financials') }}">All reports and files</a></p>
+    </div>
+  </details>
+
+  {% if ov.kind == 'empty' %}
+  <section class="card empty-note">
+    <p><strong>Add a profit and loss or a sales export to see your headline figures and what changed.</strong> Balance sheets, cash flow, aging and stock reports each have their own page, listed under Reports.</p>
+  </section>
+  {% endif %}
+
+  {% set drawn = namespace(ids=[]) %}
+  {% for f in pg.findings + pg.all_findings %}{% if f.id not in drawn.ids %}{% set drawn.ids = drawn.ids + [f.id] %}{{ ev.drawer(f) }}{% endif %}{% endfor %}
+</div>
+{% else %}
+<div class="wrap start">
+  {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice|plain }}</div></div>{% endif %}
+  {% include "_upload_problem.html" %}
+  {% if not auth_on or not home %}
+  <div class="card empty-note"><p>Adding reports needs sign-in, and accounts are not set up on this computer.</p></div>
+  {% else %}
+  {% if home.pending %}
+  {% set waiting = home.files|selectattr('action', 'equalto', 'Finish checking')|first %}
+  <div class="attn">
+    <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+    <div><p class="attn-title"><span class="attn-kicker">Needs your attention</span> {{ waiting.title|plain }} is waiting for you</p><p class="attn-text">Solwise needs an answer before it can save this report. {{ waiting.detail|plain }}.</p></div>
+    <a class="btn btn-small" href="{{ waiting.url }}">Answer and save</a>
+  </div>
+  {% endif %}
+  <section class="start-grid" aria-labelledby="start-title">
+    <div class="start-copy">
+      <p class="kicker">Welcome to Solwise</p>
+      <h1 id="start-title">See what your numbers are telling you</h1>
+      <p class="start-lead">Add the reports you export from your accounting or sales system. Solwise checks them and shows what matters.</p>
+      
+    </div>
+    <div class="start-panel" id="add-reports">
+      <h2 class="start-panel-title">Add reports</h2>
+      {{ up.panel("start", waiting=home.pending, large=True) }}
+    </div>
   </section>
   {% endif %}
 </div>
+{% endif %}
 {% endblock %}

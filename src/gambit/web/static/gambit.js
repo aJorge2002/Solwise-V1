@@ -220,6 +220,40 @@
     document.querySelectorAll('.ws-section').forEach(function (section) { observer.observe(section); });
   }
 
+  // 2026-10-16: the upload drop zone. Dropping or choosing files names them and, when Solwise saves on its own, sends them
+  // straight away (the submit button stays for forms without data-auto-submit and when scripts are off).
+  document.querySelectorAll('[data-dropzone]').forEach(function (form) {
+    var zone = form.querySelector('.dropzone');
+    var input = form.querySelector('input[type="file"]');
+    var chosen = form.querySelector('[data-dropzone-chosen]');
+    if (!zone || !input) { return; }
+    form.classList.add('is-enhanced');
+    var send = function () {
+      var files = Array.prototype.map.call(input.files || [], function (f) { return f.name; });
+      if (!files.length) { return; }
+      if (chosen) { chosen.textContent = files.length === 1 ? files[0] : files.length + ' files: ' + files.join(', '); }
+      if (form.hasAttribute('data-auto-submit')) {
+        zone.classList.add('is-sending');
+        if (chosen) { chosen.textContent = 'Reading ' + chosen.textContent + '…'; }
+        if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }
+      }
+    };
+    ['dragenter', 'dragover'].forEach(function (name) {
+      zone.addEventListener(name, function (event) { event.preventDefault(); zone.classList.add('is-over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (name) {
+      zone.addEventListener(name, function () { zone.classList.remove('is-over'); });
+    });
+    zone.addEventListener('drop', function (event) {
+      event.preventDefault();
+      if (event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length) {
+        input.files = event.dataTransfer.files;
+        send();
+      }
+    });
+    input.addEventListener('change', send);
+  });
+
   // A busy state for long-running forms, so a slow request is not sent twice.
   document.querySelectorAll('[data-busy-form]').forEach(function (form) {
     form.addEventListener('submit', function () {
@@ -373,4 +407,60 @@
   // Crossing the breakpoint while open: re-evaluate whether the panel is a dialog.
   var onSheetChange = function () { if (isOpen()) { open({ tab: panel.querySelector('[aria-selected="true"]').getAttribute('data-tab') }); } };
   if (sheetQuery.addEventListener) { sheetQuery.addEventListener('change', onSheetChange); }
+})();
+
+/* 2026-10-18 redesign: "See evidence" opens its disclosure; "Ask about this report" opens an accessible dialog (native
+   <dialog>: focus moves in, Escape closes, focus returns to the button). Without JavaScript the dialog's content is
+   reachable through the #chat link, so nothing depends on this script. */
+(function () {
+  document.addEventListener('click', function (e) {
+    var reveal = e.target.closest && e.target.closest('[data-reveal]');
+    if (reveal) {
+      var d = document.getElementById(reveal.getAttribute('data-reveal'));
+      if (d && d.tagName === 'DETAILS') { d.open = true; }
+    }
+    var opener = e.target.closest && e.target.closest('[data-dialog-open]');
+    if (opener) {
+      var dlg = document.getElementById(opener.getAttribute('data-dialog-open'));
+      if (dlg && typeof dlg.showModal === 'function') { e.preventDefault(); dlg.showModal(); dlg._opener = opener;
+        var first = dlg.querySelector('textarea, input:not([type=hidden]), button'); if (first) { first.focus(); } }
+    }
+    var closer = e.target.closest && e.target.closest('[data-dialog-close]');
+    if (closer) { var c = closer.closest('dialog'); if (c) { c.close(); } }
+  });
+  document.addEventListener('close', function (e) {
+    if (e.target.tagName === 'DIALOG' && e.target._opener) { e.target._opener.focus(); }
+  }, true);
+  document.addEventListener('DOMContentLoaded', function () {
+    // after asking, the page comes back at #chat or #chat-latest: reopen the dialog so the answer is in view
+    if (/^#chat/.test(location.hash)) {
+      var dlg = document.getElementById('ask-dialog');
+      if (dlg && typeof dlg.showModal === 'function' && !dlg.open) { dlg.showModal(); var t = document.getElementById('chat-latest'); if (t) { t.focus(); } }
+    }
+  });
+})();
+
+/* destructive actions ask once more (the form still works without JavaScript, behind its own disclosure) */
+document.addEventListener('submit', function (e) {
+  var f = e.target;
+  if (f.matches && f.matches('form.fin-delete, form[data-confirm]')) {
+    var msg = f.getAttribute('data-confirm') || 'Delete this permanently? This cannot be undone.';
+    if (!window.confirm(msg)) { e.preventDefault(); }
+  }
+}, true);
+
+/* Sol can be minimised to a small tab; the choice is remembered on this device only */
+(function () {
+  function apply() { var s = document.getElementById('sol'); if (!s) { return; }
+    try { s.classList.toggle('is-min', localStorage.getItem('sol-min') === '1'); } catch (e) {} }
+  document.addEventListener('DOMContentLoaded', apply);
+  document.addEventListener('click', function (e) {
+    var min = e.target.closest && e.target.closest('[data-sol-min]');
+    var back = e.target.closest && e.target.closest('[data-sol-restore]');
+    if (!min && !back) { return; }
+    try { localStorage.setItem('sol-min', min ? '1' : '0'); } catch (err) {}
+    apply();
+    var focus = document.getElementById(min ? 'sol' : 'sol-open'); if (focus && !min) { focus.focus(); }
+    if (min) { var r = document.querySelector('[data-sol-restore]'); if (r) { r.focus(); } }
+  });
 })();

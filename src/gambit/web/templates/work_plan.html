@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% import "_work_task.html" as wt with context %}
+{% block title %}{{ plan.title }} &middot; Plans &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='plan_builder.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='work_map.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='plans_board.css') }}">{% endblock %}
+{% block content %}
+{% set section = 'plans' %}
+<div class="wk">
+  {% include "_work_head.html" %}
+  <div class="wk-page wk-detail">
+    <p class="back-to-overview"><a href="{{ url_for('work_plans') }}">&larr; All plans</a></p>
+    <header class="wk-detail-head">
+      <div>
+        <p class="kicker">Plan &middot; {{ plan.status|capitalize }}</p>
+        <h2 class="wk-detail-title">{{ plan.title }}</h2>
+        <p class="wk-detail-meta">
+          {% if plan.target_date %}Target {{ plan.target_date }} &middot; {% endif %}Updated {{ plan.updated_at[:10] }}
+          {% if idea %} &middot; From the idea <a href="{{ url_for('work_idea', iid=idea.id) }}">{{ idea.title }}</a>{% endif %}
+          {% if conversation %} &middot; <a href="{{ url_for('work_conversation', cid=conversation.id) }}">Open the conversation</a>{% endif %}
+        </p>
+        {% if source %}<p class="wk-source">{% if source.deleted %}Based on a figure from a report that has since been deleted: {{ source.label }}{% else %}Based on <a href="{{ source.url }}">{{ source.label }}</a>{% endif %}</p>{% endif %}
+      </div>
+      <form method="post" action="{{ url_for('work_plan_edit', pid=plan.id) }}" class="wk-status-form">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <label for="plan-status">Status</label>
+        <select id="plan-status" name="status">{% for s in plan_statuses %}<option value="{{ s }}"{% if s == plan.status %} selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}</select>
+        <button class="btn btn-secondary btn-small" type="submit">Update</button>
+      </form>
+    </header>
+
+    {% if flow %}
+    <section class="pl pl-flow-card card" aria-label="Where this plan is">
+      <ol class="pl-flow pl-flow-wide" aria-label="Stage {{ flow.position }} of 5: {{ flow.current_label }}">
+        {% for st in flow.stages %}<li class="{{ 'is-done' if st.done else '' }}{{ ' is-current' if st.current else '' }}"><span class="pl-flow-dot" aria-hidden="true"></span><span class="pl-flow-label">{{ st.label }}</span></li>{% endfor %}
+      </ol>
+      <div class="pl-flow-next">
+        <p><strong>{{ 'Finished' if not flow.current else 'Now: ' ~ flow.current_label }}</strong>{% if flow.note %} &middot; {{ flow.note }}{% endif %}</p>
+        {% if flow.action %}{% set a = flow.action %}{% if a.post %}<form method="post" action="{{ a.post }}" class="pl-action-form"><input type="hidden" name="csrf" value="{{ csrf_token }}">{% for k, v in a.fields.items() %}{% if k != 'next' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}<button class="btn btn-small" type="submit">{{ a.label }}</button></form>{% else %}<a class="btn btn-small" href="{{ a.url }}">{{ a.label }}</a>{% endif %}{% endif %}
+      </div>
+    </section>
+    {% endif %}
+    {% if head %}
+    <a class="pb-summary card" href="{{ url_for('work_build', pid=plan.id) }}">
+      <span class="pill pb-verdict-pill pb-verdict-{{ head.verdict.key }}">{{ head.verdict.word }}</span>
+      <span class="pb-summary-kpi"><span>Pays back</span><strong>{{ payback_text(head.payback, head.horizon) }}</strong></span>
+      <span class="pb-summary-kpi"><span>Net gain ({{ head.horizon }} mo)</span><strong>{{ money(head.net, head.currency, sign=True) }}</strong></span>
+      <span class="pb-summary-kpi"><span>ROI</span><strong>{{ roi_text(head.roi) }}</strong></span>
+      <span class="pb-summary-kpi"><span>Cash needed</span><strong>{{ money(head.cash_needed, head.currency) }}</strong></span>
+      <span class="pb-summary-go">Open the builder <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span>
+    </a>
+    {% else %}
+    <p class="pb-summary-empty">Want the payback and ROI before you commit? <a href="{{ url_for('work_build_kits') }}">Build it from blocks</a>.</p>
+    {% endif %}
+    {% if tasks %}
+    <section class="wm wm-plan" aria-labelledby="plan-map-h">
+      <div class="wk-sec-head"><h3 id="plan-map-h">Plan map</h3><a class="btn btn-link btn-small" href="{{ url_for('work_plans') }}">Plans board &rarr;</a></div>
+      <div class="wm-map" data-map>
+        <svg class="wm-lines" data-map-lines aria-hidden="true" focusable="false"></svg>
+                {% macro task_branch(t, idx) -%}{% set cl = t.checklist or [] %}{% set iso = today.isoformat() %}
+        <article class="wm-branch wm-task{{ ' is-done' if t.status == 'done' else (' is-overdue' if t.due_date and t.due_date < iso else '') }}" data-branch="t{{ idx }}">
+          <header class="wm-branch-head">
+            <span class="wm-branch-icon" aria-hidden="true"><svg class="icon"><use href="#{{ 'i-check' if t.status == 'done' else 'i-dot' }}"/></svg></span>
+            <div><h3><a href="#task-{{ t.id }}">{{ t.title }}</a></h3>
+              <p>{% if t.status == 'done' %}Done{% elif t.due_date %}{{ 'Overdue, was due' if t.due_date < iso else 'Due' }} {{ t.due_date }}{% else %}No date{% endif %}{% if cl %} &middot; {{ cl|selectattr('done')|list|length }}/{{ cl|length }} steps{% endif %}</p></div>
+          </header>
+          {% if cl %}<ul class="wm-steps">{% for i in cl[:5] %}<li class="{{ 'is-done' if i.done else '' }}">{{ i.text }}</li>{% endfor %}{% if cl|length > 5 %}<li>and {{ cl|length - 5 }} more</li>{% endif %}</ul>{% endif %}
+        </article>
+        {%- endmacro %}
+        {% set shown = tasks[:8] %}{% set half = ((shown|length) / 2)|round(0, 'ceil')|int %}
+        <div class="wm-col wm-left">{% for t in shown[:half] %}{{ task_branch(t, loop.index0) }}{% endfor %}</div>
+        <div class="wm-center-wrap">
+          <div class="wm-center" data-map-center>
+            <span class="wm-center-kicker">{{ flow.state if flow.all_done and plan.status in ('draft', 'active') else {'draft': 'Weighing up', 'active': 'Doing', 'completed': 'Done', 'archived': 'Archived'}[plan.status] }}</span>
+            <p class="wm-center-title">{{ plan.title }}</p>
+            {% set done = tasks|selectattr('status', 'equalto', 'done')|list|length %}
+            <p class="wm-center-line">{{ done }} of {{ tasks|length }} tasks done{% if head %} &middot; {{ payback_phrase(head.payback, head.horizon) }}{% endif %}</p>
+            <span class="wm-progress" style="width: 100%"><i style="width: {{ (done * 100 / tasks|length)|round|int }}%; background: var(--fact)"></i></span>
+          </div>
+        </div>
+        <div class="wm-col wm-right">{% for t in shown[half:] %}{{ task_branch(t, half + loop.index0) }}{% endfor %}</div>
+      </div>
+      {% if tasks|length > 8 %}<p class="wm-plan-more"><a href="#plan-tasks">and {{ tasks|length - 8 }} more task{{ 's' if tasks|length - 8 != 1 }} below</a></p>{% endif %}
+    </section>
+    {% endif %}
+    <div class="wk-detail-grid">
+      <section class="card wk-card" aria-labelledby="plan-what">
+        <div class="wk-sec-head"><h3 id="plan-what">The plan</h3>{% if not editing %}<a class="btn btn-link btn-small" href="{{ url_for('work_plan', pid=plan.id, edit='1') }}">Edit</a>{% endif %}</div>
+        {% if editing %}
+        <form method="post" action="{{ url_for('work_plan_edit', pid=plan.id) }}" class="wk-form">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}">
+          <label>Title <input type="text" name="title" value="{{ plan.title }}" maxlength="160" required></label>
+          <label>Goal <textarea name="goal" rows="2">{{ plan.goal }}</textarea></label>
+          <label>Why this plan <textarea name="rationale" rows="4">{{ plan.rationale }}</textarea></label>
+          <label>Steps (one per line) <textarea name="steps" rows="6">{{ plan.steps|join('\n') }}</textarea></label>
+          <label>Target date (optional) <input type="date" name="target_date" value="{{ plan.target_date }}"></label>
+          <input type="hidden" name="status" value="{{ plan.status }}">
+          <div class="wk-form-actions"><button class="btn" type="submit">Save plan</button> <a class="btn btn-secondary" href="{{ url_for('work_plan', pid=plan.id) }}">Cancel</a></div>
+        </form>
+        {% else %}
+        <dl class="wk-dl">
+          <div><dt>Goal</dt><dd>{{ plan.goal or 'Not set yet.' }}</dd></div>
+          {% if plan.rationale %}<div><dt>Why</dt><dd class="wk-pre">{{ plan.rationale }}</dd></div>{% endif %}
+        </dl>
+        <h4 class="wk-sub">Steps</h4>
+        {% if plan.steps %}<ol class="wk-steps">{% for s in plan.steps %}<li>{{ s }}</li>{% endfor %}</ol>
+        {% else %}<p class="hint">No steps yet. <a href="{{ url_for('work_plan', pid=plan.id, edit='1') }}">Add steps</a>.</p>{% endif %}
+        {% endif %}
+      </section>
+
+      <section class="card wk-card" aria-labelledby="plan-tasks">
+        <div class="wk-sec-head"><h3 id="plan-tasks">Tasks</h3>
+          {% if plan.steps and not head %}<form method="post" action="{{ url_for('work_plan_tasks', pid=plan.id) }}" data-busy-form>
+            <input type="hidden" name="csrf" value="{{ csrf_token }}">
+            <button class="btn btn-secondary btn-small" type="submit"><span class="btn-label">Create tasks from steps</span><span class="spinner" aria-hidden="true"></span></button>
+          </form>{% endif %}
+        </div>
+        {% if tasks %}
+        {% set done = tasks|selectattr('status', 'equalto', 'done')|list %}
+        <p class="wk-progress"><span class="wk-bar" aria-hidden="true"><span style="width: {{ (done|length * 100 // tasks|length) }}%"></span></span> {{ done|length }} of {{ tasks|length }} done</p>
+        <ul class="wk-task-list">{% for t in tasks %}{{ wt.task_row(t) }}{% endfor %}</ul>
+        {% else %}<p class="hint">No tasks yet.{% if plan.steps %} Create one per step, or add your own below.{% endif %}</p>{% endif %}
+        <form method="post" action="{{ url_for('work_task_new') }}" class="wk-add-task">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="request_key" value="{{ form_key() }}">
+          <input type="hidden" name="plan_id" value="{{ plan.id }}"><input type="hidden" name="next" value="{{ url_for('work_plan', pid=plan.id) }}">
+          <label class="sr-only" for="pt-title">New task for this plan</label>
+          <input id="pt-title" type="text" name="title" maxlength="160" placeholder="Add a task to this plan" required>
+          <label class="sr-only" for="pt-due">Due date (optional)</label><input id="pt-due" type="date" name="due_date">
+          <button class="btn btn-small" type="submit">Add</button>
+        </form>
+        {% if sessions %}
+        <h4 class="wk-sub">Scheduled work</h4>
+        <ul class="wk-sessions">{% for e in sessions %}<li><a href="{{ url_for('work_event', eid=e.id) }}">{{ e.title }}</a> <span class="quiet">&middot; {{ e.date }}{% if e.start_time %} {{ e.start_time }}{% endif %}</span></li>{% endfor %}</ul>
+        {% endif %}
+      </section>
+    </div>
+
+    <details class="wk-danger">
+      <summary>Delete this plan</summary>
+      <form method="post" action="{{ url_for('work_plan_delete', pid=plan.id) }}" data-confirm="Delete this plan? Its tasks and calendar entries are kept, without the link. This cannot be undone.">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <p class="hint">Its tasks and calendar entries are kept, without the link to the plan.</p>
+        <button class="btn btn-danger btn-small" type="submit">Delete plan</button>
+      </form>
+    </details>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='workspace.js') }}" defer></script><script src="{{ url_for('static', filename='work_map.js') }}" defer></script>{% endblock %}

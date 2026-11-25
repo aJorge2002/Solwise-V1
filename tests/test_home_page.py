@@ -28,7 +28,7 @@ def test_a_brand_new_owner_is_told_to_upload_one_file_and_sees_no_empty_tables()
 def test_a_file_waiting_to_be_checked_is_the_next_step_and_comes_first():
     h = home(reports=[PL], held=[HELD])
     assert h["next"]["title"] == "Finish checking cash.csv" and h["next"]["button"] == "Continue" and h["next"]["url"] == "/financial_check/h1"
-    assert h["files"][0].status == "Needs your attention" and h["files"][0].kind == "Cash flow" and "11 more minutes" in h["files"][0].detail
+    assert h["files"][0].status == "Needs review" and h["files"][0].kind == "Cash flow" and "11 more minutes" in h["files"][0].detail
     assert [s["state"] for s in h["steps"]] == ["done", "current", "todo", "todo"]
 
 
@@ -42,8 +42,8 @@ def test_every_kind_of_saved_report_is_in_one_list_newest_first_with_a_readable_
     docs = [{"doc_id": "d1", "kind": "cashflow", "label": "Harbor cash", "created_at": "2026-10-13T12:00:00"}]
     h = home(reports=[PL], sales=[SALES], docs=docs, balance=[NS(report_id="b1", label="Harbor bs", created_at="2026-10-11T00:00:00")])
     assert [f.kind for f in h["files"]] == ["Cash flow", "Sales", "Profit and loss", "Balance sheet"]
-    assert h["files"][2].title == "Profit and loss from 2026-10-12" and "Unnamed" not in "".join(f.title for f in h["files"])
-    assert h["files"][1].detail == "2026-01-01 to 2026-06-30, 420 rows" and h["files"][0].url == "/financial_document_report/d1"
+    assert h["files"][2].title == "Profit and loss" and h["files"][2].when == "12 Oct 2026" and "Unnamed" not in "".join(f.title for f in h["files"])
+    assert h["files"][1].detail == "Jan – Jun 2026 · 420 rows" and h["files"][0].url == "/financial_document_report/d1"
 
 
 def test_the_six_areas_say_what_each_file_unlocks_and_what_to_add():

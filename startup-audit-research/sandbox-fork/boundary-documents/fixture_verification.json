@@ -1,0 +1,20 @@
+{
+  "execution": "Offline fixture arithmetic and PDF structure only; Solwise not run",
+  "pdf_count": 3,
+  "pages_per_pdf": 2,
+  "q1_revenue_usd": "102000",
+  "q1_gross_profit_usd": "13200",
+  "q1_operating_profit_usd": "-2800",
+  "q1_net_profit_usd": "-300",
+  "jan_feb_weighted_gross_margin_percent": "13.46153846153846153846153846",
+  "naive_margin_percent": "30.0",
+  "june_balance_gap_usd": "5000",
+  "june_printed_current_ratio": "2.363636363636363636363636364",
+  "june_printed_quick_ratio": "1.545454545454545454545454545",
+  "june_unrestricted_cash_usd": "10000",
+  "april_possible_net_profits_usd": [
+    "35000",
+    "12000",
+    "-15000"
+  ]
+}

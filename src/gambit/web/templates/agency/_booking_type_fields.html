@@ -1,0 +1,14 @@
+<div class="ag-row">
+  <label>Name <input type="text" name="name" maxlength="80" value="{{ k.name }}" placeholder="Free estimate" required></label>
+  <label>Minutes <input type="number" name="minutes" min="5" max="480" value="{{ k.minutes }}"></label>
+</div>
+<label>Short description <input type="text" name="description" maxlength="300" value="{{ k.description }}"></label>
+<div class="ag-row">
+  <label>Book at least (minutes ahead) <input type="number" name="notice_minutes" min="0" max="20160" value="{{ k.notice_minutes }}"></label>
+  <label>Gap between bookings (minutes) <input type="number" name="buffer_minutes" min="0" max="240" value="{{ k.buffer_minutes }}"></label>
+  <label>Days ahead <input type="number" name="days_ahead" min="1" max="365" value="{{ k.days_ahead }}"></label>
+</div>
+<fieldset><legend>Who does it</legend>
+  {% for p in people %}<label class="ag-inline"><input type="checkbox" name="people" value="{{ p.id }}"{% if p.id in k.people %} checked{% endif %}> {{ p.name }}</label> {% endfor %}
+</fieldset>
+<label class="ag-inline"><input type="checkbox" name="confirm_first" value="1"{% if k.confirm_first %} checked{% endif %}> I confirm each booking first</label>

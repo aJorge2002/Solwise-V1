@@ -1,17 +1,37 @@
-{# Every file and report in one list (web/home_page.py). Used by "My files and reports". #}
-<section class="card signals home-files" aria-labelledby="files-title">
-  <h2 id="files-title" class="block-title">{{ home.files|length }} file{{ "s" if home.files|length != 1 }} and report{{ "s" if home.files|length != 1 }}</h2>
+{# Every file and report in one list (web/home_page.py), used by Reports. The reporting period (what the figures describe) is
+   kept apart from the saved date (when you uploaded the file). Deleting is here and on each report, with what it removes
+   spelled out. 2026-10-20 redesign: one table, plain status words. 2026-10-24: says which reports the Overview and the
+   assistant use (the newest profit and loss and the newest sales file, unless the owner picks others on the Overview), and
+   Delete sits in a "More" menu beside Open. #}
+{% set saved_rows = home.files|rejectattr('action', 'equalto', 'Finish checking')|list %}
+{% set newest_pl = saved_rows|selectattr('kind', 'equalto', 'Profit and loss')|first %}
+{% set newest_sales = saved_rows|selectattr('kind', 'equalto', 'Sales')|first %}
+{% set in_use = [newest_pl.url if newest_pl else '', newest_sales.url if newest_sales else '']|select|list %}
+<section class="card rp-table-card" aria-labelledby="files-title">
+  <h2 id="files-title" class="rp-counts">{% if home.files %}{{ saved_rows|length }} saved{% if home.pending %} &middot; {{ home.pending|plain }} waiting for your answer{% endif %} &middot; {{ in_use|length }} used in the Overview{% else %}<span class="sr-only">No files or reports yet</span>{% endif %}</h2>
   {% if home.files %}
-  <ul class="file-list">
+  <div class="table-wrap"><table class="rp-table files-table">
+    <thead><tr><th scope="col">Report</th><th scope="col">Type</th><th scope="col">Period covered</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
     {% for f in home.files %}
-    <li class="file-row tone-{{ f.tone }}">
-      <div class="file-main"><strong>{{ f.title }}</strong>
-        <span class="quiet">{{ f.kind }} &middot; {{ f.when }}{% if f.detail %} &middot; {{ f.detail }}{% endif %}</span></div>
-      <span class="status-pill {{ 'is-ok' if f.tone == 'good' else 'is-warn' }}">{{ f.status }}</span>
-      <a class="btn btn-secondary btn-small" href="{{ f.url }}">{{ f.action }}</a>
-    </li>{% endfor %}
-  </ul>
+    <tr class="file-row tone-{{ f.tone }}">
+      <th scope="row"><span class="rp-name">{{ f.title|plain }}</span><span class="rp-sub">Uploaded {{ f.when|plain }}</span>{% if f.tone != 'good' and f.detail %}<span class="rp-sub">{{ f.detail|plain }}</span>{% endif %}</th>
+      <td>{{ f.kind|plain }}</td>
+      <td>{{ f.period or 'Period not detected' }}</td>
+      <td><span class="pill {{ 'pill-ready' if f.tone == 'good' else 'pill-attention' }}">{{ 'Needs your attention' if f.action == 'Finish checking' else 'Ready' if f.status == 'Report available' else f.status }}</span>{% if f.url in in_use %} <span class="pill pill-used">In Overview</span>{% endif %}</td>
+      <td class="rp-actions file-actions"><a class="btn {{ 'btn-secondary' if f.tone == 'good' else '' }} btn-small" href="{{ f.url }}">{{ 'Answer and save' if f.action == 'Finish checking' else 'Open' }}</a>
+        {% if f.delete_url %}<details class="rp-more">
+          <summary class="btn btn-link btn-small" aria-label="More actions for {{ f.title }}">More</summary>
+          <div class="rp-more-body"><form method="post" action="{{ f.delete_url }}" data-confirm="{{ f.delete_confirm }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="return_to" value="files">
+            {% for name, value in f.delete_fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+            <button class="btn btn-link btn-small btn-danger-link" type="submit" aria-label="Delete {{ f.title }}">Delete</button></form></div>
+        </details>{% endif %}</td>
+    </tr>{% endfor %}
+    </tbody>
+  </table></div>
   {% else %}
-  <p class="empty-state"><strong>Nothing here yet.</strong> <a class="plain-link" href="{{ url_for('workspace') }}#upload">Upload your first file</a>: it appears here, and you can come back to it any time.</p>
+  <p class="empty-state rp-empty"><strong>Nothing here yet.</strong> <a class="plain-link" href="{{ url_for('workspace') }}#add-reports">Add your first report</a>: it appears here, and you can come back to it any time.</p>
   {% endif %}
 </section>
+

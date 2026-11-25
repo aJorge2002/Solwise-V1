@@ -44,6 +44,8 @@ LIMIT_MESSAGES = {
     "user_credits": "You have reached your beta AI usage limit, so no research request was made.",
     "app_daily": "Solwise's AI usage limit for today has been reached, so no research request was made. Try again tomorrow.",
     "app_monthly": "Solwise's AI usage limit for this month has been reached, so no research request was made.",
+    "plan_replies": "You have used this billing period's AI replies on your plan. They renew on your next billing date (shown in Billing), and nothing was charged. No research request was made.",
+    "plan_required": "AI answers need an active plan or test access. Choose one in Billing; nothing was charged.",
 }
 
 

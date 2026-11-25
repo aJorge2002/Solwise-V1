@@ -256,7 +256,8 @@ def _one_percent(by_item: dict[str, list[StoredLine]], full: set[str]) -> tuple[
     top = sorted(((s, i) for i, s in totals.items() if s > 0), key=lambda t: (-t[0], t[1]))[:3]
     return (tuple(OnePercent(item, last, _cents(s * ONE_PERCENT)) for s, item in top),
             f"Arithmetic, not a forecast: 1% of what each item sold in {last}, assuming the same quantities and "
-            "nothing else changing. A price rise adds no cost, so any extra would add to gross profit.")
+            "nothing else changing. It assumes what each item costs you, and any charges tied to sales (card fees, "
+            "commission), stay the same; such charges would take part of the extra.")
 
 
 def _split(priced: dict[str, list[StoredLine]], by_item: dict[str, list[StoredLine]],
@@ -315,11 +316,16 @@ def _rise_held(changes: list[Change], priced: dict[str, list[StoredLine]]) -> li
 def _no_change(items: list[ItemHistory], priced: dict[str, list[StoredLine]]) -> list[Idea]:
     ideas = []
     for h in items[:TOP_ITEMS]:
-        if len(h.months) >= NO_CHANGE_MONTHS and not any(m.changed for m in h.months):
+        first, last = h.months[0].price, h.months[-1].price
+        # Small monthly moves can add up (five 4% rises = +21.67%), so the whole span must stay within 5% as well.
+        if len(h.months) >= NO_CHANGE_MONTHS and not any(m.changed for m in h.months) \
+                and first > 0 and abs(_div(last - first, first)) < CHANGE:
+            span = money_text(last) if first == last else f"{money_text(first)} to {money_text(last)}"
             ideas.append(Idea("no_change", h.item,
-                              f"{h.item} is one of your top sellers and its price has not changed in {len(h.months)} "
-                              f"months ({money_text(h.months[-1].price)}). Consider testing a small rise.",
-                              "monthly average price (sales before discounts / quantity) moved less than 5% every month",
+                              f"{h.item} is one of your top sellers and its average price before discounts stayed within 5% "
+                              f"over {len(h.months)} months ({span}). Consider testing a small rise.",
+                              "monthly average price (sales before discounts / quantity) moved less than 5% every month, "
+                              "and less than 5% from the first month to the last",
                               _rows_text([l.source_row for l in priced[h.item]])))
     return ideas
 

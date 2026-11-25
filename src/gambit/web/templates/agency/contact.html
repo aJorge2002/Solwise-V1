@@ -1,0 +1,102 @@
+{% extends "agency/_layout.html" %}
+{% set who = (contact.first_name ~ ' ' ~ contact.last_name).strip() or contact.company or contact.email or contact.phone %}
+{% block title %}{{ who }} &middot; Solwise{% endblock %}
+{% block heading %}{{ who }}{% endblock %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="det">
+  <div class="wk-sec-head"><h2 id="det">Details</h2>{% if contact.archived_at %}<span class="pill pill-muted">Archived</span>{% endif %}</div>
+  <form method="post" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <div class="ag-row">
+      <label>First name <input type="text" name="first_name" maxlength="100" value="{{ contact.first_name }}"></label>
+      <label>Last name <input type="text" name="last_name" maxlength="100" value="{{ contact.last_name }}"></label>
+    </div>
+    <div class="ag-row">
+      <label>Email <input name="email" type="email" maxlength="254" value="{{ contact.email }}"></label>
+      <label>Phone <input type="text" name="phone" maxlength="40" value="{{ contact.phone }}">{% if not contact.phone_ok %}<span class="hint">Not a US number, kept as typed.</span>{% endif %}</label>
+    </div>
+    <label>Company <input type="text" name="company" maxlength="200" value="{{ contact.company }}"></label>
+    {% if tags %}
+    <fieldset class="ag-tags"><legend>Tags</legend>
+      {% set mine = contact.tags|map(attribute='id')|list %}
+      {% for t in tags %}<label class="ag-inline"><input type="checkbox" name="tags" value="{{ t.id }}"{% if t.id in mine %} checked{% endif %}> {{ t.name }}</label>{% endfor %}
+    </fieldset>
+    {% endif %}
+    {% for f in fields %}
+    <label>{{ f.label }}
+      {% if f.type == 'choice' %}<select name="field_{{ f.id }}"><option value="">None</option>{% for c in f.choices %}<option{% if values.get(f.id) == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+      {% elif f.type == 'yes_no' %}<select name="field_{{ f.id }}"><option value="">Not set</option><option value="yes"{% if values.get(f.id) == 'yes' %} selected{% endif %}>Yes</option><option value="no"{% if values.get(f.id) == 'no' %} selected{% endif %}>No</option></select>
+      {% elif f.type == 'date' %}<input type="date" name="field_{{ f.id }}" value="{{ values.get(f.id, '') }}">
+      {% elif f.type == 'number' %}<input type="text" inputmode="decimal" name="field_{{ f.id }}" value="{{ values.get(f.id, '') }}">
+      {% else %}<input type="text" name="field_{{ f.id }}" maxlength="500" value="{{ values.get(f.id, '') }}">{% endif %}
+    </label>
+    {% endfor %}
+    <div><button class="btn btn-small" type="submit">Save</button></div>
+  </form>
+</section>
+
+<section class="card wk-card" aria-labelledby="consent" id="consent">
+  <h2 id="consent-h">Consent</h2>
+  <p>{% for ch, label in [('email', 'Email'), ('sms', 'Text'), ('call', 'Call')] %}<span class="pill {{ 'pill-ready' if contact.consent[ch] == 'opted_in' else 'pill-failed' if contact.consent[ch] == 'opted_out' else 'pill-muted' }}">{{ label }}: {{ status_labels[contact.consent[ch]] }}</span> {% endfor %}</p>
+  <form method="post" action="{{ url_for('agency_contact_consent', client_id=client.id, contact_id=contact.id) }}" class="ag-row">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>Channel <select name="channel"><option value="email">Email</option><option value="sms">Text</option><option value="call">Call</option></select></label>
+    <label>Status <select name="status"><option value="opted_in">Opted in</option><option value="opted_out">Opted out</option></select></label>
+    <label>How <input type="text" name="source" maxlength="80" placeholder="quote form, phone call"></label>
+    <label>Proof <input type="text" name="evidence" maxlength="300" placeholder="Needed to opt in"></label>
+    <button class="btn btn-secondary btn-small" type="submit">Record</button>
+  </form>
+  {% if contact.consent_history %}
+  <details><summary>History ({{ contact.consent_history|length }})</summary>
+    <ul>{% for h in contact.consent_history %}<li>{{ h.recorded_at|day }}: {{ h.channel }} {{ status_labels[h.status]|lower }} ({{ h.source }}){% if h.evidence %}: {{ h.evidence }}{% endif %}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+</section>
+
+{% if conversation is defined %}
+<section class="card wk-card" aria-labelledby="conv-h" id="conversation">
+  <div class="wk-sec-head"><h2 id="conv-h">Messages and calls</h2>{% if conversation %}<a href="{{ url_for('agency_conversation', client_id=client.id, conversation_id=conversation.id) }}">Open the conversation</a>{% endif %}</div>
+  {% if conversation %}
+  <ul class="ag-items">{% for i in conversation_items %}
+    <li><span class="ag-muted">{{ i.at|when(client.timezone) }}</span> {% if i.kind == 'call' %}Call{% else %}{{ 'Text' if i.channel == 'sms' else 'Email' }} {{ 'from them' if i.direction == 'in' else 'sent' }}: {{ (i.subject ~ ' ' ~ i.body).strip()|truncate(100) }}{% endif %}</li>
+  {% endfor %}</ul>
+  {% else %}<p class="ag-muted">No texts, emails or calls yet.</p>{% endif %}
+</section>
+{% endif %}
+
+{% if deals is defined %}
+<section class="card wk-card" aria-labelledby="deals-h" id="deals">
+  <div class="wk-sec-head"><h2 id="deals-h">Deals</h2><a href="{{ url_for('agency_pipeline', client_id=client.id) }}">Pipeline</a></div>
+  <ul class="ag-items">{% for d in deals %}<li><strong>{{ d.title }}</strong> {{ d.value_cents|money_cents }} <span class="pill pill-muted">{{ d.stage_name }}</span></li>
+  {% else %}<li class="ag-muted">No deals yet.</li>{% endfor %}</ul>
+  <form method="post" action="{{ url_for('agency_pipeline', client_id=client.id) }}" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="op" value="add"><input type="hidden" name="contact_id" value="{{ contact.id }}">
+    <input type="hidden" name="back" value="{{ url_for('agency_contact', client_id=client.id, contact_id=contact.id) }}">
+    <label>What <input type="text" name="title" maxlength="120" required></label>
+    <label>Value in dollars <input type="text" name="value" inputmode="decimal" maxlength="14"></label>
+    <button class="btn btn-secondary btn-small" type="submit">Add deal</button></form>
+  {% if contact_runs %}<p class="ag-muted">Automations: {% for r in contact_runs %}{{ r.name }} ({{ {'active': 'running', 'done': 'done', 'stopped': 'stopped'}[r.status] }}){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+</section>
+{% endif %}
+
+<section class="card wk-card" aria-labelledby="notes-h" id="notes">
+  <h2 id="notes-h">Notes</h2>
+  <form method="post" action="{{ url_for('agency_contact_note', client_id=client.id, contact_id=contact.id) }}" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label><span class="sr-only">New note</span><textarea name="body" rows="2" maxlength="5000" required></textarea></label>
+    <div><button class="btn btn-secondary btn-small" type="submit">Add note</button></div>
+  </form>
+  {% for n in contact.notes %}<p><span class="ag-muted">{{ n.created_at|day }}</span> {{ n.body }}</p>{% endfor %}
+</section>
+
+<section class="card wk-card" aria-labelledby="hist">
+  <h2 id="hist">History</h2>
+  <ul>{% for h in history %}<li><span class="ag-muted">{{ h.created_at|day }}</span> {{ h.summary or h.action }} <span class="ag-muted">by {{ h.actor }}</span></li>{% endfor %}</ul>
+  <div class="ag-row">
+    <form method="post" action="{{ url_for('agency_contact_archive', client_id=client.id, contact_id=contact.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="archived" value="{{ '0' if contact.archived_at else '1' }}"><button class="btn btn-secondary btn-small" type="submit">{{ 'Restore' if contact.archived_at else 'Archive' }}</button></form>
+    {% if is_admin %}<details class="ag-danger"><summary>Delete for good</summary>
+      <form method="post" action="{{ url_for('agency_contact_delete', client_id=client.id, contact_id=contact.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn btn-danger btn-small" type="submit">Delete this contact and its notes</button></form>
+    </details>{% endif %}
+  </div>
+</section>
+{% endblock %}

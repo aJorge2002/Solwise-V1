@@ -36,10 +36,11 @@ def no_real_network(monkeypatch):
 
 
 class FinEnv:
-    def __init__(self, tmp_path, *, model=None, extra_env=None, accounts=True):
+    def __init__(self, tmp_path, *, model=None, extra_env=None, accounts=True, site_fetcher=None):
         self.tmp_path = tmp_path
+        self.site_fetcher = site_fetcher
         self.model = model or FakeInsightModel(grounded_reply)
-        self.extra_env = extra_env or {}
+        self.extra_env = {"GAMBIT_AUTO_SAVE": "off", **(extra_env or {})}
         self.accounts = accounts
         self.build()
 
@@ -56,6 +57,7 @@ class FinEnv:
             books_db_path=str(self.tmp_path / "books.db"), ai_db_path=str(self.tmp_path / "ai.db"),
             auth_client_factory=auth_factory, client_factory=lambda key: self.model,
             environ={**(AUTH_ENV if self.accounts else {}), "GROQ_API_KEY": "gsk_FAKE_TEST_KEY", **self.extra_env},
+            **({"site_fetcher_factory": self.site_fetcher} if self.site_fetcher else {}),
         )
         self.app.testing = True
 
@@ -170,7 +172,8 @@ def test_the_page_states_supported_files_limits_consent_and_offers_a_template(tm
     env = FinEnv(tmp_path)
     client = env.signed_in("alice@test.co")
     html = text(client.get("/workspace"))  # the upload form is on Home
-    for expected in ("File (CSV or Excel)", "up to 5 MB", "a sales export from Square", "Download a profit-and-loss template",
+    for expected in ("Report files (CSV, Excel or PDF)", "a profit and loss up to 5 MB", "a sales export up to 20 MB", "Square",
+                     "Profit and loss template (CSV)",   # 2026-10-20: the Add reports panel
                      "held for up to 15 minutes while you check it, then deleted", 'name="csrf"', 'type="file"'):
         assert expected in html, expected
     # M5.2: the AI choice is made at "Looks right, analyse", on the check page
@@ -200,7 +203,7 @@ def test_a_valid_statement_is_analyzed_saved_and_shown_without_any_ai_unless_req
     response = env.upload(client)
     report_id = env.report_id(response)
     html = text(client.get(f"/financials/reports/{report_id}"))
-    for expected in ("Fictional Co", "$109,500.00", "$75,500.00", "$34,000.00", "$27,500.00", "25.11%", "+15.26% vs 2023-01-01 to 2023-12-31",
+    for expected in ("Fictional Co", "$109,500.00", "$75,500.00", "$34,000.00", "$27,500.00", "25.11%", "+15.26% vs 2023",
                      "Calculated from the file you supplied", "not audited", "Generate AI explanation", "Delete report and analysis"):
         assert expected in html, expected
     assert env.model.calls == [] and env.ledger_rows() == []  # no AI, no cost, without consent
@@ -212,12 +215,13 @@ def test_the_dashboard_shows_charts_a_table_alternative_findings_evidence_and_fo
     client = env.signed_in("alice@test.co")
     html = text(client.get(f"/financials/reports/{env.report_id(env.upload(client, DECLINING))}"))
     assert "<svg" in html and 'role="img"' in html and "Net revenue" in html
-    assert "Pattern flagged by a rule" in html and "Net revenue fell 10.00%" in html
+    assert "Flagged by a Solwise rule" in html   # 2026-11-17: said once, in the limits, not as a tag too
+    assert "Net revenue fell 10.00%" in html
     # evidence rows (V1 2A: named in the owner's terms; this file has no recorded cell, so the row is labelled plainly)
     assert "of the file Solwise made from yours" in html and "csv:row" not in html and "Payroll" in html
     assert "Hypothesis to check" in html  # the engine's own hypothesis is labelled as one
     assert "not an accounting standard" in html  # the rule behind a pattern is disclosed
-    assert "Materials (cogs)" in html and "$45,000.00" in html  # the expense chart
+    assert "Materials" in html and "(cogs)" not in html and "$45,000.00" in html  # the expense chart, in the owner's words
     assert "View the chart as a table" in html
 
 
@@ -228,7 +232,7 @@ def test_a_consenting_upload_adds_an_ai_explanation_tied_to_the_calculations_and
     html = text(client.get(f"/financials/reports/{report_id}"))
     assert len(env.model.calls) == 1
     for expected in ("AI explanation", "AI-generated", "Net revenue went from $100,000.00 to $90,000.00.", "Hypothesis to check",
-                     "Based on:", "Net revenue (2023-01-01 to 2023-12-31)"):
+                     "Based on:", "Net revenue (2023)"):
         assert expected in html, expected
     assert "Generate AI explanation" not in html  # already done
     rows = env.ledger_rows()
@@ -254,7 +258,7 @@ def test_the_same_file_uploaded_again_shows_the_saved_report_and_is_not_charged_
     second = env.report_id(env.upload(client, DECLINING, consent=True))
     assert first == second and len(env.model.calls) == 1 and len(env.ledger_rows()) == 1
     history = text(client.get("/financials"))
-    assert history.count(f"/financials/reports/{first}") == 1
+    assert history.count(f'href="/financials/reports/{first}"') == 1   # listed once (its Delete form posts to .../delete)
 
 
 def test_an_ai_explanation_can_be_requested_later_with_consent_only(tmp_path):
@@ -300,7 +304,7 @@ def test_unsupported_files_are_refused_with_a_clear_reason_and_nothing_is_saved(
     response = env.upload(client, data, name=name, consent=True)
     assert response.status_code == 400 and expected in text(response)
     assert env.model.calls == [] and env.ledger_rows() == []
-    assert "Upload" in text(response)  # the form is offered again
+    assert 'action="/financials/upload"' in text(response)  # the form is offered again (2026-10-20: "Add reports")
 
 
 def test_a_statement_the_engine_cannot_use_lists_the_problems_and_saves_nothing(tmp_path):
@@ -315,7 +319,7 @@ def test_a_statement_the_engine_cannot_use_lists_the_problems_and_saves_nothing(
     assert "INVALID_AMOUNT" in html or "amount" in html.lower()
     problems = html.split('id="check-problems-title"', 1)[1].split("</section>", 1)[0]
     assert "CANARY-ACCT-7781" not in problems  # explanations never quote the file (the owner's own preview may show it)
-    assert env.model.calls == [] and "<h1>Check your data</h1>" in html  # M5.2: explained on the check page, file still held
+    assert env.model.calls == [] and "<title>Check your data" in html  # M5.2: explained on the check page, file still held
     assert sqlite3.connect(tmp_path / "books.db").execute("SELECT COUNT(*) FROM reports").fetchone()[0] == 0
 
 
@@ -426,7 +430,7 @@ def test_a_reply_that_fails_the_evidence_checks_is_not_shown(tmp_path):
 
 def test_a_missing_provider_key_means_no_ai_and_no_cost(tmp_path):
     env = FinEnv(tmp_path)
-    env.extra_env = {"GROQ_API_KEY": ""}
+    env.extra_env = {**env.extra_env, "GROQ_API_KEY": ""}   # keeps FinEnv's GAMBIT_AUTO_SAVE=off
     env.build()
     client = env.signed_in("alice@test.co")
     html = text(client.get(f"/financials/reports/{env.report_id(env.upload(client, DECLINING, consent=True))}"))

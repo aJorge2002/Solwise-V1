@@ -53,7 +53,7 @@ class Grid:
 
 
 def decode(data: bytes, limits: ImportLimits) -> tuple[str, str]:
-    """Return (text, encoding). UTF-8 (with or without BOM) first, then strict Windows-1252."""
+    """Return (text, encoding). UTF-16 with a byte-order mark, else UTF-8 (with or without BOM), else strict Windows-1252."""
     if len(data) > limits.max_bytes:
         raise GridError(
             "INPUT_TOO_LARGE", f"The file is {len(data)} bytes; the limit is {limits.max_bytes} bytes."
@@ -66,11 +66,18 @@ def decode(data: bytes, limits: ImportLimits) -> tuple[str, str]:
                 "UNSUPPORTED_FILE_TYPE",
                 f"The file looks like {kind}, not a CSV text file. Export or save it as CSV.",
             )
-    for mark in (codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE, codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE):
+    for mark in (codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE):   # UTF-32 LE starts with the UTF-16 LE mark: test it first
         if data.startswith(mark):
-            raise GridError(
-                "UNSUPPORTED_ENCODING", "UTF-16 and UTF-32 files are not supported. Save the file as UTF-8 CSV."
-            )
+            raise GridError("UNSUPPORTED_ENCODING", "UTF-32 files are not supported. Save the file as UTF-8 CSV.")
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        # 2026-10-18: Excel's "Unicode Text" export. Only with a byte-order mark (never guessed), decoded strictly.
+        try:
+            text = data.decode("utf-16")
+        except UnicodeDecodeError:
+            raise GridError("INVALID_ENCODING", "The file is marked as UTF-16 but could not be read as text.") from None
+        if not text.strip():
+            raise GridError("EMPTY_FILE", "The file is empty.")
+        return text, "utf-16"
     encoding = "utf-8"
     if data.startswith(codecs.BOM_UTF8):
         data = data[len(codecs.BOM_UTF8):]

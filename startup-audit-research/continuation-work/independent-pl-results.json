@@ -1,0 +1,445 @@
+[
+  {
+    "file": "Solwise_PL_01_Profitable.csv",
+    "blanks": [],
+    "printed_identity_discrepancies": [],
+    "stages": [
+      {
+        "stage": "default",
+        "status": "needs_clarification",
+        "questions": [
+          "currency",
+          "unit_scale",
+          "accounting_basis"
+        ]
+      },
+      {
+        "stage": "usd_unit",
+        "status": "ready",
+        "questions": [
+          "accounting_basis"
+        ],
+        "compared": 30,
+        "net_profit": [
+          {
+            "period": "2026-01",
+            "metric": "net_profit",
+            "expected": "8384.00",
+            "actual": "8384",
+            "status": "ok"
+          },
+          {
+            "period": "2026-02",
+            "metric": "net_profit",
+            "expected": "9947.20",
+            "actual": "9947.2",
+            "status": "ok"
+          },
+          {
+            "period": "2026-03",
+            "metric": "net_profit",
+            "expected": "11509.60",
+            "actual": "11509.6",
+            "status": "ok"
+          },
+          {
+            "period": "2026-04",
+            "metric": "net_profit",
+            "expected": "13072.00",
+            "actual": "13072",
+            "status": "ok"
+          },
+          {
+            "period": "2026-05",
+            "metric": "net_profit",
+            "expected": "14635.20",
+            "actual": "14635.2",
+            "status": "ok"
+          },
+          {
+            "period": "2026-06",
+            "metric": "net_profit",
+            "expected": "16198.40",
+            "actual": "16198.4",
+            "status": "ok"
+          }
+        ],
+        "missing": [],
+        "discrepancies": [],
+        "issue_codes": [
+          "ACCOUNTING_BASIS_UNKNOWN"
+        ]
+      },
+      {
+        "stage": "complete",
+        "status": "ready",
+        "questions": [
+          "accounting_basis"
+        ],
+        "compared": 30,
+        "net_profit": [
+          {
+            "period": "2026-01",
+            "metric": "net_profit",
+            "expected": "8384.00",
+            "actual": "8384",
+            "status": "ok"
+          },
+          {
+            "period": "2026-02",
+            "metric": "net_profit",
+            "expected": "9947.20",
+            "actual": "9947.2",
+            "status": "ok"
+          },
+          {
+            "period": "2026-03",
+            "metric": "net_profit",
+            "expected": "11509.60",
+            "actual": "11509.6",
+            "status": "ok"
+          },
+          {
+            "period": "2026-04",
+            "metric": "net_profit",
+            "expected": "13072.00",
+            "actual": "13072",
+            "status": "ok"
+          },
+          {
+            "period": "2026-05",
+            "metric": "net_profit",
+            "expected": "14635.20",
+            "actual": "14635.2",
+            "status": "ok"
+          },
+          {
+            "period": "2026-06",
+            "metric": "net_profit",
+            "expected": "16198.40",
+            "actual": "16198.4",
+            "status": "ok"
+          }
+        ],
+        "missing": [],
+        "discrepancies": [],
+        "issue_codes": [
+          "ACCOUNTING_BASIS_UNKNOWN"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "Solwise_PL_02_Loss_Making.csv",
+    "blanks": [],
+    "printed_identity_discrepancies": [],
+    "stages": [
+      {
+        "stage": "default",
+        "status": "needs_clarification",
+        "questions": [
+          "currency",
+          "unit_scale",
+          "accounting_basis"
+        ]
+      },
+      {
+        "stage": "usd_unit",
+        "status": "ready",
+        "questions": [
+          "accounting_basis"
+        ],
+        "compared": 30,
+        "net_profit": [
+          {
+            "period": "2026-01",
+            "metric": "net_profit",
+            "expected": "-6620.00",
+            "actual": "-6620",
+            "status": "ok"
+          },
+          {
+            "period": "2026-02",
+            "metric": "net_profit",
+            "expected": "-8094.00",
+            "actual": "-8094",
+            "status": "ok"
+          },
+          {
+            "period": "2026-03",
+            "metric": "net_profit",
+            "expected": "-9568.00",
+            "actual": "-9568",
+            "status": "ok"
+          },
+          {
+            "period": "2026-04",
+            "metric": "net_profit",
+            "expected": "-11042.00",
+            "actual": "-11042",
+            "status": "ok"
+          },
+          {
+            "period": "2026-05",
+            "metric": "net_profit",
+            "expected": "-12516.00",
+            "actual": "-12516",
+            "status": "ok"
+          },
+          {
+            "period": "2026-06",
+            "metric": "net_profit",
+            "expected": "-13990.00",
+            "actual": "-13990",
+            "status": "ok"
+          }
+        ],
+        "missing": [],
+        "discrepancies": [],
+        "issue_codes": [
+          "ACCOUNTING_BASIS_UNKNOWN"
+        ]
+      },
+      {
+        "stage": "complete",
+        "status": "ready",
+        "questions": [
+          "accounting_basis"
+        ],
+        "compared": 30,
+        "net_profit": [
+          {
+            "period": "2026-01",
+            "metric": "net_profit",
+            "expected": "-6620.00",
+            "actual": "-6620",
+            "status": "ok"
+          },
+          {
+            "period": "2026-02",
+            "metric": "net_profit",
+            "expected": "-8094.00",
+            "actual": "-8094",
+            "status": "ok"
+          },
+          {
+            "period": "2026-03",
+            "metric": "net_profit",
+            "expected": "-9568.00",
+            "actual": "-9568",
+            "status": "ok"
+          },
+          {
+            "period": "2026-04",
+            "metric": "net_profit",
+            "expected": "-11042.00",
+            "actual": "-11042",
+            "status": "ok"
+          },
+          {
+            "period": "2026-05",
+            "metric": "net_profit",
+            "expected": "-12516.00",
+            "actual": "-12516",
+            "status": "ok"
+          },
+          {
+            "period": "2026-06",
+            "metric": "net_profit",
+            "expected": "-13990.00",
+            "actual": "-13990",
+            "status": "ok"
+          }
+        ],
+        "missing": [],
+        "discrepancies": [],
+        "issue_codes": [
+          "ACCOUNTING_BASIS_UNKNOWN"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "Solwise_PL_03_Messy.csv",
+    "blanks": [
+      [
+        "software",
+        "2026-04"
+      ]
+    ],
+    "printed_identity_discrepancies": [],
+    "stages": [
+      {
+        "stage": "default",
+        "status": "needs_clarification",
+        "questions": [
+          "currency",
+          "unit_scale",
+          "complete:all",
+          "missing:other_income"
+        ]
+      },
+      {
+        "stage": "usd_unit",
+        "status": "ready",
+        "questions": [
+          "complete:all",
+          "missing:other_income"
+        ],
+        "compared": 30,
+        "net_profit": [
+          {
+            "period": "2026-01",
+            "metric": "net_profit",
+            "expected": "11920.00",
+            "actual": "None",
+            "status": "missing"
+          },
+          {
+            "period": "2026-02",
+            "metric": "net_profit",
+            "expected": "12124.80",
+            "actual": "None",
+            "status": "missing"
+          },
+          {
+            "period": "2026-03",
+            "metric": "net_profit",
+            "expected": "12329.60",
+            "actual": "None",
+            "status": "missing"
+          },
+          {
+            "period": "2026-04",
+            "metric": "net_profit",
+            "expected": "None",
+            "actual": "None",
+            "status": "missing"
+          },
+          {
+            "period": "2026-05",
+            "metric": "net_profit",
+            "expected": "12739.20",
+            "actual": "None",
+            "status": "missing"
+          },
+          {
+            "period": "2026-06",
+            "metric": "net_profit",
+            "expected": "12944.00",
+            "actual": "None",
+            "status": "missing"
+          }
+        ],
+        "missing": [
+          [
+            "2026-01",
+            "net_profit"
+          ],
+          [
+            "2026-02",
+            "net_profit"
+          ],
+          [
+            "2026-03",
+            "net_profit"
+          ],
+          [
+            "2026-04",
+            "operating_expenses"
+          ],
+          [
+            "2026-04",
+            "operating_profit"
+          ],
+          [
+            "2026-04",
+            "net_profit"
+          ],
+          [
+            "2026-05",
+            "net_profit"
+          ],
+          [
+            "2026-06",
+            "net_profit"
+          ]
+        ],
+        "discrepancies": [],
+        "issue_codes": [
+          "BLANK_AMOUNT",
+          "RECONCILIATION_SKIPPED"
+        ]
+      },
+      {
+        "stage": "complete",
+        "status": "ready",
+        "questions": [],
+        "compared": 30,
+        "net_profit": [
+          {
+            "period": "2026-01",
+            "metric": "net_profit",
+            "expected": "11920.00",
+            "actual": "11920",
+            "status": "ok"
+          },
+          {
+            "period": "2026-02",
+            "metric": "net_profit",
+            "expected": "12124.80",
+            "actual": "12124.8",
+            "status": "ok"
+          },
+          {
+            "period": "2026-03",
+            "metric": "net_profit",
+            "expected": "12329.60",
+            "actual": "12329.6",
+            "status": "ok"
+          },
+          {
+            "period": "2026-04",
+            "metric": "net_profit",
+            "expected": "None",
+            "actual": "None",
+            "status": "missing"
+          },
+          {
+            "period": "2026-05",
+            "metric": "net_profit",
+            "expected": "12739.20",
+            "actual": "12739.2",
+            "status": "ok"
+          },
+          {
+            "period": "2026-06",
+            "metric": "net_profit",
+            "expected": "12944.00",
+            "actual": "12944",
+            "status": "ok"
+          }
+        ],
+        "missing": [
+          [
+            "2026-04",
+            "operating_expenses"
+          ],
+          [
+            "2026-04",
+            "operating_profit"
+          ],
+          [
+            "2026-04",
+            "net_profit"
+          ]
+        ],
+        "discrepancies": [],
+        "issue_codes": [
+          "BLANK_AMOUNT",
+          "RECONCILIATION_SKIPPED"
+        ]
+      }
+    ]
+  }
+]

@@ -16,12 +16,13 @@ from gambit.research import groq
 from gambit.review import ai_review
 from gambit.review.crosscheck import balance_crosscheck, batch_crosscheck, pl_crosscheck, sales_crosscheck
 from gambit.crm_import.detect import DOC_KINDS
-from gambit.review.crm import cashflow_crosscheck, cashflow_facts, pipeline_crosscheck, pipeline_facts, targets_crosscheck, targets_facts
+from gambit.review.crm import (aging_crosscheck, aging_facts, cashflow_crosscheck, cashflow_facts, pipeline_crosscheck, pipeline_facts, stock_crosscheck, stock_facts,
+                               targets_crosscheck, targets_facts)
 from gambit.review.facts import Facts, balance_facts, pl_facts, sales_facts
 from gambit.review.model import Concern, ReviewState, label, open_concerns, save_blocker
 from gambit.sales_import.reader import read_sales_grid
 
-REVIEWED_KINDS = ("pl", "sales", "balance", "pipeline", "targets", "cashflow")
+REVIEWED_KINDS = ("pl", "sales", "balance", "pipeline", "targets", "cashflow", "stock", "receivables", "payables")
 
 
 def _ready(result: Any) -> bool:
@@ -97,6 +98,11 @@ class ReviewFlow:
                 if record.kind == "cashflow":
                     from gambit.crm_import.cashflow import sent_columns
                     return cashflow_facts(result, analysis, grid.rows, sent_columns(record.data)), cashflow_crosscheck(result, analysis)
+                if record.kind in ("receivables", "payables"):
+                    return aging_facts(result, analysis, grid.rows, record.sha256), aging_crosscheck(result, analysis)
+                if record.kind == "stock":
+                    from gambit.crm_import.stock import sent_columns as stock_columns
+                    return stock_facts(result, analysis, grid.rows, record.sha256, stock_columns(record.data)), stock_crosscheck(result, analysis)
                 if record.kind == "pipeline":
                     from gambit.crm_import.pipeline import SYNONYMS as P_SYN
                     from gambit.crm_import.headers import find_header as _find
@@ -122,7 +128,7 @@ class ReviewFlow:
     def state(self, record: Any, facts: Facts | None) -> ReviewState:
         """The AI outcome for this file as it is NOW: a review of an older reading of the file counts as not run."""
         state = record.review if isinstance(record.review, ReviewState) else ReviewState()
-        if facts is not None and state.status == "done" and state.fingerprint != self.fingerprint(facts):
+        if facts is not None and state.status in ("done", "incomplete") and state.fingerprint != self.fingerprint(facts):
             return ReviewState()
         return state
 
@@ -181,9 +187,10 @@ class ReviewFlow:
         outcome = ai_review.review(facts, owner_id=owner_id, client=self.client(), ledger=self.ledger(), pricing=self.pricing,
                                    limits=self.limits)
         old = record.review if isinstance(record.review, ReviewState) else ReviewState()
-        if outcome.state == "done":
+        if outcome.state in ("done", "incomplete"):
             new_ids = {c.id for c in outcome.concerns}
-            state = ReviewState("done", outcome.concerns, old.decided & new_ids, facts.sampled, "", self.fingerprint(facts))
+            state = ReviewState(outcome.state, outcome.concerns, old.decided & new_ids, facts.sampled, outcome.message,
+                                self.fingerprint(facts))
         else:
             status = "unavailable" if outcome.state in ("unavailable", "limit") else "failed"
             state = ReviewState(status, (), frozenset(), facts.sampled, outcome.message)

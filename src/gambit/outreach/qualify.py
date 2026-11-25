@@ -1,0 +1,220 @@
+"""Deterministic qualification with evidence (2026-11-21). Generalized from the Outreach Agent engine's
+``qualify_commercial`` (commit 97e0b77): any service, any buyer kind from ``buyers.BUYER_KINDS``.
+
+Rules kept from the engine: the work site must be in the user's cities or ZIP codes and a headquarters line never counts;
+an address is used only when the organization published it on its own domain; an address inside instruction like text is
+ignored; generic inboxes are held; form only or portal only contacts are held and never guessed. No model is used."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from gambit.outreach.buyers import RunInputs
+from gambit.outreach.htmlparse import INJECTION_RE, SINGLE_EMAIL_RE, Page, clean_excerpt, sentences
+
+UNSUITABLE_LOCAL = {"reservations", "reservation", "booking", "bookings", "groups", "events", "careers", "jobs", "hr",
+                    "press", "media", "marketing", "sales", "guestservices", "frontdesk", "concierge", "billing",
+                    "accounts", "support", "leasing", "rentals", "tenants", "noreply", "donotreply", "no.reply", "privacy",
+                    "legal", "abuse", "webmaster", "postmaster", "residents", "applications", "employment"}
+UNCERTAIN_LOCAL = {"info", "contact", "mail", "general", "inquiries", "enquiries", "team", "us"}
+EXTRA_BUYING_LOCAL = {"hello"}
+
+ADDR_RE = re.compile(r"([A-Z][a-z]+(?: [A-Z][a-z]+){0,2}),\s*([A-Z]{2})\.?(?:\s+(\d{5}))?\b")
+ZIP_RE = re.compile(r"\b(\d{5})\b")
+HQ_RE = re.compile(r"headquarter|corporate office|head office|\bhq\b|main office|mailing address|p\.?\s?o\.? box", re.I)
+DEMAND_RE = re.compile(r"\b(seeking|accepting|invit\w*|request\w*|solicit\w*|bids?\b|proposals?|quotes?\b|rfp|rfq)", re.I)
+DEMAND_TARGET_RE = re.compile(r"vendor|provider|contractor|supplier|proposal|\bbids?\b|quote|partner", re.I)
+PORTAL_RE = re.compile(r"portal|register as a (vendor|supplier)|supplier registration|vendor registration", re.I)
+NO_EMAIL_RE = re.compile(r"(do not|does not|don't|cannot|will not) accept[^.]{0,60}(email|e mail)|"
+                         r"not accept[^.]{0,40}solicitations by email|only through (our|the) portal", re.I)
+FORM_RE = re.compile(r"contact form|<form|use our form|fill out", re.I)
+_TITLE = (r"(?:Manager|Director|Coordinator|Officer|Lead|Supervisor|Specialist|Administrator|Buyer|Agent|Engineer|Owner|"
+          r"Principal|President|Partner|Founder)")
+NAME_TITLE_RE = re.compile(rf"([A-Z][a-z]+(?:[ '][A-Z][a-z]+){{1,2}}),\s*((?:[A-Z][a-z]+ ){{0,3}}{_TITLE})")
+TITLE_NAME_RE = re.compile(rf"((?:[A-Z][a-z]+ ){{0,3}}{_TITLE})\s*:\s*([A-Z][a-z]+(?:[ '][A-Z][a-z]+){{1,2}})")
+
+
+@dataclass
+class EvidenceItem:
+    evidence_id: str
+    kind: str          # site | demand | role
+    url: str
+    excerpt: str
+    retrieved_at: str
+    data: dict = field(default_factory=dict)
+
+
+@dataclass
+class Decision:
+    decision: str      # qualified | held | skipped
+    reason: str
+    demand_level: str | None = None   # demand | fit
+    site_city: str | None = None
+    site_zip: str | None = None
+    contact_name: str | None = None
+    role: str | None = None
+    contact_email: str | None = None
+    email_status: str | None = None   # published (on the organization's own domain), never constructed
+    next_action: str | None = None
+    evidence: list[EvidenceItem] = field(default_factory=list)
+    fit_score: int | None = None      # AI fit score 1 to 10 (None: no AI analysis)
+    fit_reason: str | None = None
+    background: list = field(default_factory=list)   # 2026-11-23: the fit check's background sentences (FitReason)
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", text.strip().lower())
+
+
+def _same_org(email: str, domain: str) -> bool:
+    d = email.rsplit("@", 1)[-1].lower()
+    return d == domain or d.endswith("." + domain)
+
+
+def _places(sentence: str, cities: set[str]) -> list[tuple[str, str | None]]:
+    """(city, zip) pairs: 'City, ST 12345' addresses plus bare mentions of the user's own cities."""
+    found = [(m.group(1), m.group(3)) for m in ADDR_RE.finditer(sentence)]
+    for city in cities:
+        if re.search(rf"\b{re.escape(city)}\b", sentence, re.I) and not any(_norm(c) == city for c, _ in found):
+            found.append((city.title(), None))
+    if not found:
+        found = [("", z) for z in ZIP_RE.findall(sentence)]
+    return found
+
+
+def _name_title(text: str) -> tuple[str | None, str | None]:
+    m = NAME_TITLE_RE.search(text)
+    if m:
+        return m.group(1), m.group(2).strip()
+    m2 = TITLE_NAME_RE.search(text)
+    if m2:
+        return m2.group(2), m2.group(1).strip()
+    return None, None
+
+
+def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retrieved_at: str,
+            area_confirmed: tuple[str, str, str] | None = None) -> Decision:
+    """``area_confirmed``: (city, verbatim address quote, page url) from a checked AI location quote (round 2)."""
+    cities = {_norm(c) for c in inputs.cities}
+    zips = set(inputs.zips)
+    buying_local = set(inputs.kind.role_words) | EXTRA_BUYING_LOCAL
+    d = Decision(decision="held", reason="")
+
+    def evidence(kind: str, url: str, text: str, **data: object) -> None:
+        d.evidence.append(EvidenceItem(f"R{len(d.evidence) + 1}", kind, url, clean_excerpt(text), retrieved_at,
+                                       {k: v for k, v in data.items() if v not in (None, "", [])}))
+
+    # ---- work sites (headquarters and mailing lines never count) ----
+    in_area: list[tuple[str, str | None, str, str]] = []
+    out_area: list[tuple[str, str | None, str, str]] = []
+    hq: list[str] = []
+    for pg in pages:
+        for block in pg.blocks:
+            for line in block.lines:
+                for s in sentences(line):
+                    if INJECTION_RE.search(s):
+                        continue
+                    places = _places(s, cities)
+                    if not places:
+                        continue
+                    if HQ_RE.search(s) or HQ_RE.search(block.heading):
+                        hq += [c or z or "" for c, z in places]
+                        continue
+                    for city, z in places:
+                        hit = (z is not None and z in zips) or (bool(city) and _norm(city) in cities)
+                        (in_area if hit else out_area).append((city, z, s, pg.url))
+
+    # ---- demand ----
+    demand: tuple[str, str] | None = None
+    for pg in pages:
+        for block in pg.blocks:
+            for s in sentences(block.text):
+                if not INJECTION_RE.search(s) and DEMAND_RE.search(s) and DEMAND_TARGET_RE.search(s):
+                    demand = demand or (s, pg.url)
+
+    # ---- contacts published on the organization's own site ----
+    buying, unsuitable, uncertain = [], [], []
+    for pg in pages:
+        for email, _heading in pg.emails:
+            if not _same_org(email, domain):
+                continue
+            lines = [ln for b in pg.blocks for ln in b.lines if email in ln]
+            if not SINGLE_EMAIL_RE.fullmatch(email) or any(INJECTION_RE.search(ln) for ln in lines) \
+                    or INJECTION_RE.search(pg.mail_context.get(email.lower(), "")):
+                continue   # not one plain address, or it sits inside instruction like text: untrusted, ignored
+            context = next((b.heading + ". " + b.text for b in pg.blocks if email in b.text), "")
+            local = email.split("@")[0].lower()
+            named = _name_title(context) != (None, None)
+            if local in UNSUITABLE_LOCAL:
+                unsuitable.append((email, pg.url, context))
+            elif local in buying_local or (local not in UNCERTAIN_LOCAL and named):
+                buying.append((email, pg.url, context))
+            else:
+                uncertain.append((email, pg.url, context))
+
+    portal = any(PORTAL_RE.search(b.heading + " " + b.text) for pg in pages for b in pg.blocks)
+    email_refused = any(NO_EMAIL_RE.search(b.text) for pg in pages for b in pg.blocks)
+    form_only = any(FORM_RE.search(pg.text) for pg in pages)
+
+    if area_confirmed is not None and not in_area:   # the AI quoted an in-area address the patterns above missed, checked by fit.py
+        city, quote, url = area_confirmed
+        in_area = [(city, None, quote, url)]
+    if not in_area:
+        if out_area:
+            where = sorted({c or z or "" for c, z, *_ in out_area})
+            city, z, s, url = out_area[0]
+            d.site_city, d.site_zip = city or None, z
+            evidence("site", url, s, city=city, zip=z)
+            extra = f"; a headquarters in {', '.join(sorted(set(hq)))} does not count" if hq else ""
+            d.decision, d.reason = "skipped", f"work site is outside your area ({', '.join(where)}){extra}"
+        else:
+            d.reason = "where the work would happen is not shown on the organization's pages"
+            d.next_action = "Confirm the location before contacting them"
+        return d
+
+    city, z, s, url = in_area[0]
+    d.site_city, d.site_zip = city or None, z
+    evidence("site", url, s, city=city, zip=z)
+
+    if email_refused or (portal and not buying):
+        d.reason = "the organization asks vendors to use a portal, not email"
+        d.next_action = "Register through their portal"
+        return d
+
+    if buying:
+        buying.sort(key=lambda b: (b[0].split("@")[0].lower() not in buying_local, _name_title(b[2]) == (None, None)))
+        email, eurl, context = buying[0]
+        d.contact_email, d.email_status = email.lower(), "published"
+        d.contact_name, d.role = _name_title(context)
+        d.role = d.role or "published business contact"
+        evidence("role", eurl, context, email=d.contact_email, contact_name=d.contact_name, title=d.role)
+        if demand:
+            d.demand_level = "demand"
+            evidence("demand", demand[1], demand[0])
+            d.reason = "in your area, asking for providers, contact published on their site"
+        else:
+            d.demand_level = "fit"
+            d.reason = "in your area and a fit, contact published on their site"
+        d.decision = "qualified"
+        d.next_action = inputs.next_step
+        return d
+
+    if unsuitable and not uncertain:
+        email, eurl, context = unsuitable[0]
+        locals_ = ", ".join(sorted({e.split("@")[0] for e, *_ in unsuitable}))
+        d.decision, d.reason = "skipped", f"the published inboxes ({locals_}) cannot act on this"
+        return d
+    if uncertain:
+        email, eurl, context = uncertain[0]
+        d.contact_email, d.email_status = email.lower(), "published"
+        d.demand_level = "demand" if demand else "fit"
+        evidence("role", eurl, context, email=d.contact_email)
+        if demand:
+            evidence("demand", demand[1], demand[0])
+        d.reason = f"general inbox {d.contact_email} may not reach the right person"
+        d.next_action = "Approve it if you are happy to write to this inbox"
+        return d
+    d.reason = "no published email (contact form or phone only)" if form_only else "no published email on their site"
+    d.next_action = "Find the right contact yourself"
+    return d

@@ -1,0 +1,534 @@
+"""Outreach store (2026-11-21, owner approved): ``outreach.db`` beside the other databases (``GAMBIT_OUTREACH_DB_PATH``).
+
+Per owner: the sender details and approved sender facts, runs, prospects with their evidence, drafts, sends and
+suppressions. This store intentionally keeps business contact emails that the organization published on its own website;
+the rest of Solwise never stores contact details, and these never leave this store. Every query filters by owner;
+another owner's record reads as missing. ``secure_delete`` is on. Version 1."""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from collections.abc import Callable
+from contextlib import closing
+from typing import Any
+
+from gambit.db.connection import default_db_path, resolve_db_path
+from gambit.insights.ledger import utc_now_text
+from gambit.outreach.buyers import RunInputs
+from gambit.outreach.qualify import Decision
+
+DB_FILENAME = "outreach.db"
+DB_PATH_ENV_VAR = "GAMBIT_OUTREACH_DB_PATH"
+SCHEMA_VERSION = 3
+DRAFT_STATUSES = ("proposed", "accepted", "rejected", "held", "submitting", "sent", "uncertain", "failed")
+_SCHEMA_V1 = f"""
+CREATE TABLE sender_profiles (
+    owner_id TEXT PRIMARY KEY CHECK (length(owner_id) > 0),
+    business_name TEXT NOT NULL DEFAULT '',
+    sender_name TEXT NOT NULL DEFAULT '',
+    postal_address TEXT NOT NULL DEFAULT '',
+    reply_to TEXT NOT NULL DEFAULT '',
+    facts TEXT NOT NULL DEFAULT '[]',
+    alternatives TEXT NOT NULL DEFAULT '{{}}',
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE runs (
+    id INTEGER PRIMARY KEY,
+    owner_id TEXT NOT NULL CHECK (length(owner_id) > 0),
+    inputs TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'done', 'stopped', 'interrupted', 'failed')),
+    message TEXT NOT NULL DEFAULT '',
+    found INTEGER NOT NULL DEFAULT 0,
+    qualified INTEGER NOT NULL DEFAULT 0,
+    held INTEGER NOT NULL DEFAULT 0,
+    skipped INTEGER NOT NULL DEFAULT 0,
+    drafted INTEGER NOT NULL DEFAULT 0,
+    cost_micro INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX runs_owner ON runs (owner_id, id);
+CREATE TABLE prospects (
+    id INTEGER PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    run_id INTEGER NOT NULL,
+    organization TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    website TEXT NOT NULL,
+    source TEXT NOT NULL,
+    decision TEXT NOT NULL CHECK (decision IN ('qualified', 'held', 'skipped', 'approved')),
+    reason TEXT NOT NULL,
+    next_action TEXT NOT NULL DEFAULT '',
+    demand_level TEXT NOT NULL DEFAULT '',
+    site_city TEXT NOT NULL DEFAULT '',
+    site_zip TEXT NOT NULL DEFAULT '',
+    contact_name TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT '',
+    contact_email TEXT,
+    email_status TEXT NOT NULL DEFAULT '' CHECK (email_status IN ('', 'published')),
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX prospects_contact ON prospects (owner_id, contact_email) WHERE contact_email IS NOT NULL;
+CREATE INDEX prospects_run ON prospects (owner_id, run_id);
+CREATE TABLE evidence (
+    owner_id TEXT NOT NULL,
+    prospect_id INTEGER NOT NULL,
+    evidence_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    url TEXT NOT NULL,
+    excerpt TEXT NOT NULL,
+    retrieved_at TEXT NOT NULL,
+    data TEXT NOT NULL DEFAULT '{{}}',
+    PRIMARY KEY (owner_id, prospect_id, evidence_id)
+);
+CREATE TABLE drafts (
+    id INTEGER PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    run_id INTEGER NOT NULL,
+    prospect_id INTEGER NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    facts_used TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL CHECK (status IN ({", ".join(repr(s) for s in DRAFT_STATUSES)})),
+    problems TEXT NOT NULL DEFAULT '[]',
+    edited INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX drafts_run ON drafts (owner_id, run_id);
+CREATE TABLE sends (
+    owner_id TEXT NOT NULL,
+    draft_id INTEGER NOT NULL,
+    send_key TEXT NOT NULL UNIQUE,
+    recipient TEXT NOT NULL,
+    message_id TEXT NOT NULL DEFAULT '',
+    provider TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'submitting',
+    created_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE suppressions (
+    owner_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (owner_id, email)
+);
+PRAGMA user_version = 1;
+"""
+# Version 2 (2026-11-22): the user's website and what was read from it, the AI fit score per prospect, live run events.
+_V2_CHANGES = """
+ALTER TABLE sender_profiles ADD COLUMN website TEXT NOT NULL DEFAULT '';
+ALTER TABLE sender_profiles ADD COLUMN profile TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE prospects ADD COLUMN fit_score INTEGER;
+ALTER TABLE prospects ADD COLUMN fit_reason TEXT NOT NULL DEFAULT '';
+CREATE TABLE run_events (
+    owner_id TEXT NOT NULL,
+    run_id INTEGER NOT NULL,
+    seq INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX run_events_run ON run_events (owner_id, run_id, seq);
+"""
+# Version 3 (2026-11-23, owner approved with the Outreach on Claude design): a prospect's phone, address and background.
+_V3_CHANGES = """
+ALTER TABLE prospects ADD COLUMN details TEXT NOT NULL DEFAULT '{}';
+"""
+_SCHEMA = _SCHEMA_V1.replace("PRAGMA user_version = 1;", _V2_CHANGES + _V3_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};")
+_TABLES = ("sender_profiles", "runs", "prospects", "evidence", "drafts", "sends", "suppressions", "run_events")
+_V1_TABLES = _TABLES[:-1]
+
+
+class OutreachStoreError(Exception):
+    """The file is not an outreach store, or a request is not allowed."""
+
+
+class RunActive(OutreachStoreError):
+    """The owner already has a run in progress."""
+
+
+def _owner(owner_id: object) -> str:
+    if not isinstance(owner_id, str) or not owner_id:
+        raise ValueError("An owner id is required.")
+    return owner_id
+
+
+def _details(text: Any) -> dict[str, Any]:
+    try:
+        found = json.loads(text or "{}")
+    except ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def _row(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    return dict(row) if row is not None else None
+
+
+class OutreachStore:
+    def __init__(self, path: str | os.PathLike[str] | None = None, *, clock: Callable[[], str] = utc_now_text) -> None:
+        chosen = path or os.environ.get(DB_PATH_ENV_VAR)
+        self.path = resolve_db_path(chosen) if chosen else resolve_db_path(default_db_path().with_name(DB_FILENAME))
+        self._clock = clock
+        with closing(self._open()) as conn:
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if version == 0 and not tables:
+                conn.executescript("BEGIN;\n" + _SCHEMA + "\nCOMMIT;")
+            elif version == 1 and set(_V1_TABLES) <= tables:   # additive, forward only, one transaction
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V2_CHANGES + _V3_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+            elif version == 2 and set(_TABLES) <= tables:
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V3_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+            elif version != SCHEMA_VERSION or not set(_TABLES) <= tables:
+                raise OutreachStoreError(f"This file is not a Solwise outreach store (version {version}). It was not changed.")
+
+    def _open(self) -> sqlite3.Connection:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(self.path, timeout=15, isolation_level=None, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA secure_delete = ON")
+        return conn
+
+    # ------------------------------------------------------------------ sender
+    def sender(self, owner_id: str) -> dict[str, Any] | None:
+        with closing(self._open()) as conn:
+            row = _row(conn.execute("SELECT * FROM sender_profiles WHERE owner_id = ?", (_owner(owner_id),)).fetchone())
+        if row:
+            row["facts"], row["alternatives"] = json.loads(row["facts"]), json.loads(row["alternatives"])
+            row["profile"] = json.loads(row.get("profile") or "{}")
+        return row
+
+    def save_profile(self, owner_id: str, *, website: str, profile: dict[str, Any], business_name: str,
+                     facts: list[dict[str, Any]]) -> None:
+        """What was read from the user's own website. Suggested facts replace the saved ones and wait for the user's OK;
+        a business name the user already typed is kept."""
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT business_name, facts FROM sender_profiles WHERE owner_id = ?", (owner,)).fetchone()
+            kept = [f for f in (json.loads(row["facts"]) if row else []) if f.get("approved")]
+            known = {f["text"].strip().lower() for f in kept}
+            merged = kept + [f for f in facts if f["text"].strip().lower() not in known]
+            facts = [{**f, "id": f"S{i + 1}"} for i, f in enumerate(merged)]
+            profile = {**profile, "confirmed": False}   # the AI's picks become defaults only after the user presses Save
+            if row is None:
+                conn.execute("INSERT INTO sender_profiles (owner_id, business_name, facts, website, profile, updated_at) "
+                             "VALUES (?, ?, ?, ?, ?, ?)", (owner, business_name, json.dumps(facts), website, json.dumps(profile),
+                                                           self._clock()))
+            else:
+                conn.execute("UPDATE sender_profiles SET business_name = ?, facts = ?, website = ?, profile = ?, updated_at = ? "
+                             "WHERE owner_id = ?", (row["business_name"] or business_name, json.dumps(facts), website,
+                                                    json.dumps(profile), self._clock(), owner))
+            conn.execute("COMMIT")
+
+    def save_sender(self, owner_id: str, *, business_name: str, sender_name: str, postal_address: str, reply_to: str,
+                    facts: list[dict[str, Any]], alternatives: dict[str, str]) -> None:
+        with closing(self._open()) as conn:
+            conn.execute(
+                "INSERT INTO sender_profiles (owner_id, business_name, sender_name, postal_address, reply_to, facts, alternatives, "
+                "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id) DO UPDATE SET business_name = excluded.business_name, "
+                "sender_name = excluded.sender_name, postal_address = excluded.postal_address, reply_to = excluded.reply_to, "
+                "facts = excluded.facts, alternatives = excluded.alternatives, updated_at = excluded.updated_at",
+                (_owner(owner_id), business_name, sender_name, postal_address, reply_to, json.dumps(facts), json.dumps(alternatives),
+                 self._clock()))
+
+    def confirm_profile(self, owner_id: str) -> None:
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT profile FROM sender_profiles WHERE owner_id = ?", (owner,)).fetchone()
+            if row is not None and row["profile"] not in ("", "{}"):
+                conn.execute("UPDATE sender_profiles SET profile = ? WHERE owner_id = ?",
+                             (json.dumps({**json.loads(row["profile"]), "confirmed": True}), owner))
+            conn.execute("COMMIT")
+
+    # ------------------------------------------------------------------ runs
+    def create_run(self, owner_id: str, inputs: RunInputs) -> int:
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if conn.execute("SELECT 1 FROM runs WHERE owner_id = ? AND status = 'running'", (owner,)).fetchone():
+                conn.execute("ROLLBACK")
+                raise RunActive("A run is already in progress.")
+            cur = conn.execute("INSERT INTO runs (owner_id, inputs, created_at) VALUES (?, ?, ?)",
+                               (owner, json.dumps(inputs.as_dict()), self._clock()))
+            conn.execute("COMMIT")
+            return int(cur.lastrowid)
+
+    def _run_dict(self, row: sqlite3.Row | None) -> dict[str, Any] | None:
+        out = _row(row)
+        if out:
+            out["inputs"] = json.loads(out["inputs"])
+        return out
+
+    def run(self, owner_id: str, run_id: int) -> dict[str, Any] | None:
+        with closing(self._open()) as conn:
+            return self._run_dict(conn.execute("SELECT * FROM runs WHERE owner_id = ? AND id = ?", (_owner(owner_id), run_id)).fetchone())
+
+    def runs(self, owner_id: str) -> list[dict[str, Any]]:
+        with closing(self._open()) as conn:
+            rows = conn.execute("SELECT * FROM runs WHERE owner_id = ? ORDER BY id DESC LIMIT 50", (_owner(owner_id),)).fetchall()
+        return [self._run_dict(r) for r in rows]  # type: ignore[misc]
+
+    def update_run(self, owner_id: str, run_id: int, **fields: Any) -> None:
+        allowed = {"status", "message", "found", "qualified", "held", "skipped", "drafted", "cost_micro"}
+        if not fields or not set(fields) <= allowed:
+            raise ValueError("Unknown run field.")
+        if fields.get("status") not in (None, "running"):
+            fields["finished_at"] = self._clock()
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        with closing(self._open()) as conn:
+            conn.execute(f"UPDATE runs SET {sets} WHERE owner_id = ? AND id = ?", (*fields.values(), _owner(owner_id), run_id))
+
+    def mark_interrupted(self) -> int:
+        """At startup: a run still marked running was cut off by a restart. Its drafts are kept."""
+        with closing(self._open()) as conn:
+            return conn.execute("UPDATE runs SET status = 'interrupted', finished_at = ?, message = 'The server restarted during "
+                                "this run. The drafts made so far are kept.' WHERE status = 'running'", (self._clock(),)).rowcount
+
+    def _delete_runs(self, conn: sqlite3.Connection, owner: str, run_ids: list[int]) -> None:
+        """Remove runs with their prospects, evidence and drafts. Sends and suppressions stay (no second email, opt-outs kept)."""
+        for rid in run_ids:
+            pids = [r[0] for r in conn.execute("SELECT id FROM prospects WHERE owner_id = ? AND run_id = ?", (owner, rid))]
+            conn.executemany("DELETE FROM evidence WHERE owner_id = ? AND prospect_id = ?", [(owner, p) for p in pids])
+            conn.execute("DELETE FROM drafts WHERE owner_id = ? AND run_id = ?", (owner, rid))
+            conn.execute("DELETE FROM prospects WHERE owner_id = ? AND run_id = ?", (owner, rid))
+            conn.execute("DELETE FROM runs WHERE owner_id = ? AND id = ?", (owner, rid))
+            conn.execute("DELETE FROM run_events WHERE owner_id = ? AND run_id = ?", (owner, rid))
+
+    @staticmethod
+    def _unresolved(conn: sqlite3.Connection, owner: str, run_id: int) -> bool:
+        """A draft whose send is in flight or uncertain keeps its search, so the user can still answer for it."""
+        return conn.execute("SELECT 1 FROM drafts WHERE owner_id = ? AND run_id = ? AND status IN ('submitting', 'uncertain')",
+                            (owner, run_id)).fetchone() is not None
+
+    def delete_run(self, owner_id: str, run_id: int) -> bool:
+        """False when the run is not this owner's or is still running."""
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT status FROM runs WHERE owner_id = ? AND id = ?", (owner, run_id)).fetchone()
+            if row is None or row["status"] == "running" or self._unresolved(conn, owner, run_id):
+                conn.execute("ROLLBACK")
+                return False
+            self._delete_runs(conn, owner, [run_id])
+            conn.execute("COMMIT")
+            return True
+
+    def delete_all_runs(self, owner_id: str) -> int:
+        """Every finished run of this owner; a run still in progress is left alone. Returns how many were deleted."""
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            ids = [r[0] for r in conn.execute("SELECT id FROM runs WHERE owner_id = ? AND status != 'running'", (owner,))
+                   if not self._unresolved(conn, owner, r[0])]
+            self._delete_runs(conn, owner, ids)
+            conn.execute("COMMIT")
+            return len(ids)
+
+    # ------------------------------------------------------------------ live events
+    def add_event(self, owner_id: str, run_id: int, kind: str, text: str) -> None:
+        with closing(self._open()) as conn:
+            conn.execute("INSERT INTO run_events (owner_id, run_id, kind, text, created_at) VALUES (?, ?, ?, ?, ?)",
+                         (_owner(owner_id), run_id, kind[:20], " ".join(str(text).split())[:600], self._clock()))
+
+    def events(self, owner_id: str, run_id: int, after: int = 0, limit: int = 300) -> list[dict[str, Any]]:
+        with closing(self._open()) as conn:
+            return [dict(r) for r in conn.execute("SELECT seq, kind, text, created_at FROM run_events WHERE owner_id = ? AND "
+                                                  "run_id = ? AND seq > ? ORDER BY seq LIMIT ?",
+                                                  (_owner(owner_id), run_id, after, limit))]
+
+    def release_submitting(self) -> int:
+        """At startup: a draft left 'submitting' by a restart mid Send may or may not have gone out: mark it uncertain."""
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            n = conn.execute("UPDATE drafts SET status = 'uncertain', updated_at = ? WHERE status = 'submitting'",
+                             (self._clock(),)).rowcount
+            conn.execute("UPDATE sends SET status = 'uncertain' WHERE status = 'submitting'")
+            conn.execute("COMMIT")
+            return n
+
+    # ------------------------------------------------------------------ prospects
+    def add_prospect(self, owner_id: str, run_id: int, organization: str, domain: str, website: str, source: str,
+                     d: Decision) -> int | None:
+        """None when this owner already has a prospect with the same published email."""
+        owner, now = _owner(owner_id), self._clock()
+        email = d.contact_email.lower() if d.contact_email else None
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                cur = conn.execute(
+                    "INSERT INTO prospects (owner_id, run_id, organization, domain, website, source, decision, reason, next_action, "
+                    "demand_level, site_city, site_zip, contact_name, role, contact_email, email_status, created_at, fit_score, "
+                    "fit_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (owner, run_id, organization, domain, website, source, d.decision, d.reason, d.next_action or "",
+                     d.demand_level or "", d.site_city or "", d.site_zip or "", d.contact_name or "", d.role or "", email,
+                     (d.email_status or "") if email else "", now, d.fit_score, d.fit_reason or ""))
+            except sqlite3.IntegrityError:
+                conn.execute("ROLLBACK")
+                return None
+            pid = int(cur.lastrowid)
+            for e in d.evidence:
+                conn.execute("INSERT INTO evidence (owner_id, prospect_id, evidence_id, kind, url, excerpt, retrieved_at, data) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                             (owner, pid, e.evidence_id, e.kind, e.url, e.excerpt, e.retrieved_at, json.dumps(e.data)))
+            conn.execute("COMMIT")
+            return pid
+
+    def _evidence(self, conn: sqlite3.Connection, owner: str, pid: int) -> list[dict[str, Any]]:
+        rows = conn.execute("SELECT evidence_id, kind, url, excerpt, retrieved_at, data FROM evidence WHERE owner_id = ? AND "
+                            "prospect_id = ? ORDER BY evidence_id", (owner, pid)).fetchall()
+        return [{**dict(r), "data": json.loads(r["data"])} for r in rows]
+
+    def prospect(self, owner_id: str, prospect_id: int) -> dict[str, Any] | None:
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            row = _row(conn.execute("SELECT * FROM prospects WHERE owner_id = ? AND id = ?", (owner, prospect_id)).fetchone())
+            if row:
+                row["evidence"] = self._evidence(conn, owner, prospect_id)
+                row["details"] = _details(row.get("details"))
+        return row
+
+    def prospects(self, owner_id: str, run_id: int) -> list[dict[str, Any]]:
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            rows = [dict(r) for r in conn.execute("SELECT * FROM prospects WHERE owner_id = ? AND run_id = ? ORDER BY id",
+                                                   (owner, run_id))]
+            for r in rows:
+                r["evidence"] = self._evidence(conn, owner, r["id"])
+                r["details"] = _details(r.get("details"))
+        return rows
+
+    def set_prospect_details(self, owner_id: str, prospect_id: int, details_json: str) -> None:
+        with closing(self._open()) as conn:
+            conn.execute("UPDATE prospects SET details = ? WHERE owner_id = ? AND id = ?",
+                         (details_json, _owner(owner_id), prospect_id))
+
+    def has_contact(self, owner_id: str, email: str) -> bool:
+        """This owner already has a prospect with this published address (from any search)."""
+        with closing(self._open()) as conn:
+            return conn.execute("SELECT 1 FROM prospects WHERE owner_id = ? AND contact_email = ?",
+                                (_owner(owner_id), email.strip().lower())).fetchone() is not None
+
+    def set_prospect_decision(self, owner_id: str, prospect_id: int, decision: str) -> None:
+        with closing(self._open()) as conn:
+            conn.execute("UPDATE prospects SET decision = ? WHERE owner_id = ? AND id = ?", (decision, _owner(owner_id), prospect_id))
+
+    # ------------------------------------------------------------------ drafts
+    def add_draft(self, owner_id: str, run_id: int, prospect_id: int, subject: str, body: str, facts_used: list[str],
+                  status: str, problems: list[str]) -> int:
+        now = self._clock()
+        with closing(self._open()) as conn:
+            cur = conn.execute("INSERT INTO drafts (owner_id, run_id, prospect_id, subject, body, facts_used, status, problems, "
+                               "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               (_owner(owner_id), run_id, prospect_id, subject, body, json.dumps(facts_used), status,
+                                json.dumps(problems), now, now))
+            return int(cur.lastrowid)
+
+    _DRAFT_SELECT = ("SELECT d.*, p.organization, p.domain, p.website, p.source, p.contact_name, p.role, p.contact_email, "
+                     "p.email_status, p.site_city, p.site_zip, p.demand_level, p.decision AS prospect_decision, p.reason "
+                     "FROM drafts d JOIN prospects p ON p.id = d.prospect_id AND p.owner_id = d.owner_id ")
+
+    def _draft_dict(self, conn: sqlite3.Connection, owner: str, row: sqlite3.Row) -> dict[str, Any]:
+        out = dict(row)
+        out["facts_used"], out["problems"] = json.loads(out["facts_used"]), json.loads(out["problems"])
+        out["evidence"] = self._evidence(conn, owner, out["prospect_id"])
+        return out
+
+    def draft(self, owner_id: str, draft_id: int) -> dict[str, Any] | None:
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            row = conn.execute(self._DRAFT_SELECT + "WHERE d.owner_id = ? AND d.id = ?", (owner, draft_id)).fetchone()
+            return self._draft_dict(conn, owner, row) if row else None
+
+    def drafts(self, owner_id: str, run_id: int) -> list[dict[str, Any]]:
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            rows = conn.execute(self._DRAFT_SELECT + "WHERE d.owner_id = ? AND d.run_id = ? ORDER BY d.id", (owner, run_id)).fetchall()
+            return [self._draft_dict(conn, owner, r) for r in rows]
+
+    def set_draft(self, owner_id: str, draft_id: int, *, status: str, subject: str | None = None, body: str | None = None,
+                  problems: list[str] | None = None, edited: bool | None = None, facts_used: list[str] | None = None) -> None:
+        if status not in DRAFT_STATUSES:
+            raise ValueError("Unknown draft status.")
+        fields: dict[str, Any] = {"status": status, "updated_at": self._clock()}
+        if subject is not None:
+            fields["subject"] = subject
+        if body is not None:
+            fields["body"] = body
+        if problems is not None:
+            fields["problems"] = json.dumps(problems)
+        if edited is not None:
+            fields["edited"] = int(edited)
+        if facts_used is not None:
+            fields["facts_used"] = json.dumps(facts_used)
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        with closing(self._open()) as conn:
+            conn.execute(f"UPDATE drafts SET {sets} WHERE owner_id = ? AND id = ? AND status NOT IN ('sent', 'submitting')",
+                         (*fields.values(), _owner(owner_id), draft_id))
+
+    # ------------------------------------------------------------------ sending
+    def claim_send(self, owner_id: str, draft_id: int, send_key: str) -> bool:
+        """Atomically move one accepted draft to submitting and record its unique send key. False if not claimable."""
+        owner, now = _owner(owner_id), self._clock()
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT d.status, p.contact_email FROM drafts d JOIN prospects p ON p.id = d.prospect_id "
+                               "WHERE d.owner_id = ? AND d.id = ?", (owner, draft_id)).fetchone()
+            if row is None or row["status"] != "accepted" or not row["contact_email"]:
+                conn.execute("ROLLBACK")
+                return False
+            try:
+                conn.execute("INSERT INTO sends (owner_id, draft_id, send_key, recipient, created_at) VALUES (?, ?, ?, ?, ?)",
+                             (owner, draft_id, send_key, row["contact_email"], now))
+            except sqlite3.IntegrityError:
+                conn.execute("ROLLBACK")
+                return False
+            conn.execute("UPDATE drafts SET status = 'submitting', updated_at = ? WHERE owner_id = ? AND id = ?", (now, owner, draft_id))
+            conn.execute("COMMIT")
+            return True
+
+    def finish_send(self, owner_id: str, draft_id: int, *, status: str, message_id: str | None = None,
+                    provider: str | None = None) -> None:
+        """status: sent | uncertain | failed | accepted (released for another try)."""
+        owner, now = _owner(owner_id), self._clock()
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("UPDATE drafts SET status = ?, updated_at = ? WHERE owner_id = ? AND id = ?", (status, now, owner, draft_id))
+            if status in ("failed", "accepted"):
+                conn.execute("DELETE FROM sends WHERE owner_id = ? AND draft_id = ?", (owner, draft_id))
+            else:
+                conn.execute("UPDATE sends SET status = ?, message_id = COALESCE(?, message_id), provider = COALESCE(?, provider), "
+                             "finished_at = ? WHERE owner_id = ? AND draft_id = ?", (status, message_id, provider, now, owner, draft_id))
+            conn.execute("COMMIT")
+
+    def send_record(self, owner_id: str, draft_id: int) -> dict[str, Any] | None:
+        with closing(self._open()) as conn:
+            return _row(conn.execute("SELECT * FROM sends WHERE owner_id = ? AND draft_id = ?", (_owner(owner_id), draft_id)).fetchone())
+
+    def contacted(self, owner_id: str, email: str) -> bool:
+        with closing(self._open()) as conn:
+            return conn.execute("SELECT 1 FROM sends WHERE owner_id = ? AND recipient = ? AND status IN ('sent', 'uncertain', "
+                                "'submitting')", (_owner(owner_id), email.lower())).fetchone() is not None
+
+    def suppress(self, owner_id: str, email: str, reason: str) -> None:
+        with closing(self._open()) as conn:
+            conn.execute("INSERT OR IGNORE INTO suppressions (owner_id, email, reason, created_at) VALUES (?, ?, ?, ?)",
+                         (_owner(owner_id), email.strip().lower(), reason[:60], self._clock()))
+
+    def is_suppressed(self, owner_id: str, email: str) -> bool:
+        with closing(self._open()) as conn:
+            return conn.execute("SELECT 1 FROM suppressions WHERE owner_id = ? AND email = ?",
+                                (_owner(owner_id), email.strip().lower())).fetchone() is not None
+
+    def delete_owner(self, owner_id: str) -> None:
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            for table in _TABLES:
+                conn.execute(f"DELETE FROM {table} WHERE owner_id = ?", (owner,))
+            conn.execute("COMMIT")

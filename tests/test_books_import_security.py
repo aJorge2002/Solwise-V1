@@ -37,7 +37,7 @@ def rejected(data: bytes, limits: ImportLimits = ImportLimits(), code: str | Non
     result = import_statement(data, USD, limits=limits)
     assert result.status is ImportStatus.REJECTED and result.canonical_csv is None
     if code:
-        assert codes(result) == [code]
+        assert [i.code for i in result.issues if i.blocking] == [code]   # LAYOUT_FINDING notes are informational
     return result
 
 
@@ -62,7 +62,9 @@ def test_spreadsheets_documents_and_archives_disguised_as_csv_are_refused(data):
 
 def test_encodings():
     text = ",Jan - Dec 2024\nSales,1\n"
-    rejected(text.encode("utf-16"), code="UNSUPPORTED_ENCODING")
+    result = import_statement(text.encode("utf-16"))   # a byte-order-marked UTF-16 file is read (2026-10-18)
+    assert result.status.value != "rejected" and result.encoding == "utf-16"
+    rejected(text.encode("utf-16-le"), code="INVALID_ENCODING")   # no mark: never guessed, and the NUL bytes say it is not UTF-8
     rejected(text.encode("utf-32"), code="UNSUPPORTED_ENCODING")
     rejected(text.encode() + b"\x00", code="INVALID_ENCODING")
     windows = ",Jan - Dec 2024\nIncome,\nCaf\xe9 sales,100\n".encode("latin-1")
@@ -98,7 +100,8 @@ def test_cell_text_is_never_evaluated():
             "\"=cmd|' /C calc'!A0\",100\n"
             "Rent,=SUM(B1:B2)\n").encode()
     result = import_statement(data, USD)
-    assert result.status is ImportStatus.REJECTED and "INVALID_AMOUNT" in codes(result)
+    assert result.status is not ImportStatus.READY and "CELL_SET_ASIDE" in codes(result)   # the formula cell is set aside
+    assert not any("=SUM" in issue.message or "=cmd" in issue.message for issue in result.issues)   # and never repeated
     assert any(q.subject == "=cmd|' /C calc'!A0" for q in result.clarifications)  # kept as plain text
 
 
@@ -110,7 +113,7 @@ def test_control_characters_in_labels_are_refused():
 def test_issue_messages_do_not_quote_rows():
     data = f",Jan - Dec 2024\nIncome,\nConsulting,100\n{CANARY} sales,not-a-number\n".encode()
     result = import_statement(data, USD)
-    assert "INVALID_AMOUNT" in codes(result)
+    assert "CELL_SET_ASIDE" in codes(result)
     assert all(CANARY not in issue.message for issue in result.issues)
 
 

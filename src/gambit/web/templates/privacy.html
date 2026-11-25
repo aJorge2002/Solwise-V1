@@ -6,61 +6,75 @@
 {% block content %}
 <section class="pub-section">
   <div class="wrap-pub prose">
-    {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Home</a></p>{% endif %}
+    {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Overview</a></p>{% endif %}
     <h1>Privacy</h1>
-    <p class="lead">What Solwise keeps, for how long, what it sends to others, and how to remove it. Written for the private beta, October 2026.</p>
+    <p class="lead">What Solwise keeps, for how long, what it sends to others, and how to remove it. Last updated 9 November 2026.</p>
 
     <h2>The waitlist</h2>
-    <p>If you join the waitlist, Solwise keeps only your email address and the date you joined, to invite you. It is never shared or shown to anyone else. Ask us to remove it at any time.</p>
+    <p>If you join the waitlist, Solwise keeps only your email address, the date you joined, where you joined (the home page or after signing up) and, if you made an account, its id, to invite you. The list is stored with Supabase, our sign-in provider, with a copy on Solwise's own server. It is never shared or shown to anyone else. Ask us to remove it at any time.</p>
 
     <h2>Your account</h2>
     <p>Sign-in is handled by Supabase: your email address and password are held by them. Solwise keeps your account id and email with your sign-in sessions.</p>
 
     <h2>The file you upload</h2>
-    <p>Your file is held in the server's memory for up to 15 minutes while you check how it was read, then deleted. It is never written to disk.</p>
+    <p>{% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report. Unsaved uploads are held in memory for up to 15 minutes. When a report is saved automatically, Solwise keeps its cells with contact details removed until you delete the report.{% else %}Your file is held in the server's memory for up to 15 minutes while you check how it was read, then deleted. It is never written to disk.{% endif %}</p>
     <p>In sales files, emails, phone numbers, addresses and card digits are dropped when you upload; they are never saved.</p>
 
     <h2>What is saved, until you delete it</h2>
     <ul>
       <li>From a profit and loss: each line's name, category, amount and period, the cell it came from, and the results Solwise calculated.</li>
-      <li>From a balance sheet: the as-at dates, each figure Solwise calculated with the file rows it came from, its findings, and the text of the rows it left out. Your file itself is deleted within 15 minutes. No AI is used on balance sheets.</li>
+      <li>From a balance sheet: the as-at dates, each figure Solwise calculated with the file rows it came from, its findings, and the text of the rows it left out. {% if auto_save_on %}The original upload is held in memory for up to 15 minutes; saved report cells are kept until you delete the report.{% else %}Your file itself is deleted within 15 minutes.{% endif %} The AI sees a balance sheet only for the second check (below).</li>
       <li>From a sales file: each sale's date, item, quantity, amount, discount and, if your file has one, the customer's name. Customer names are visible only to you, and you can delete them at any time.</li>
+      <li>The cells of each file you saved a report from (contact details removed), so you can change how it was read. Deleted when you delete the report.</li>
       <li>Any AI explanation you asked for, saved with its report.</li>
       <li>If you use Ask about this report, Solwise keeps your last 20 questions and answers for that report, visible only to you, until you delete the report or clear the conversation. Nothing else about the conversation is kept.</li>
     </ul>
 
     <h2>The AI provider</h2>
-    <p>Solwise uses Groq, an AI provider, only when you press a button that says so. What is sent:</p>
+    <p>{% if auto_save_on %}Solwise uses Groq, an AI provider, for an automatic column suggestion when a sales file is hard to read. Other AI features run only when you press a button that says so. What is sent:{% else %}Solwise uses Groq, an AI provider, only when you press a button that says so. What is sent:{% endif %}</p>
     <ul>
       <li>For a written explanation of a report: the calculated totals and ratios, the names of your expense categories, and a list of what is missing.</li>
       <li>For a question about a report: your question and the calculated figures it needs (totals, ratios, the names of your expense categories, a list of what is missing and, from a linked sales upload, only totals, counts and shares), with your earlier questions in that conversation. Groq receives your question and the calculated figures it needs, never your file.</li>
       <li>For help on a check page (“Ask for help”): what kind of file Solwise thinks it is, the list of steps still to do, the column headings you can already see, row counts, and your question. Never a cell value, a customer name, an amount or your file.</li>
-      <li>For the second check on any file (profit and loss, sales, balance sheet), only after you tick the box: the figures Python calculated with an id each, the file rows behind them with emails, phone numbers, street addresses and card numbers replaced by [email], [phone], [address] and [card], the checks and counts. In a sales file customer names become [name] and columns Solwise did not match to a field are left out. Large sales files send a sample of rows and say so. Your file itself is never sent. The AI can only raise a concern; it cannot change a figure.</li>
+      <li>For the second check on any file (profit and loss, sales, balance sheet), which runs on its own when Solwise saves the file for you, or when you press its button: the figures Python calculated with an id each, the file rows behind them with emails, phone numbers, street addresses and card numbers replaced by [email], [phone], [address] and [card], the checks and counts. In a sales file customer names become [name] and columns Solwise did not match to a field are left out. Large sales files send a sample of rows and say so. Your file itself is never sent. The AI can only raise a concern; it cannot change a figure.</li>
       <li>From a sales pipeline export: each deal's stage, amount, close and create dates, probability, lead source, and the deal name, company and owner (visible only to you, deleted with the report). Contact emails, next steps and last activity are not read. From a targets and commission sheet: each rep's name, territory, annual target, quarterly actuals, rates, commission and adjustment amounts. The Notes and Start date columns are never read, so text such as performance notes is left out of your report and is not sent to anyone.</li>
       <li>From a cash flow statement: each month's opening cash, movements and closing cash, the account names and the flags Solwise raised (visible only to you, deleted with the report). The company name is never sent to the AI check.</li>
+      <li>From a stock report: each line's SKU, description, bin location, quantity on hand, quantity allocated, unit cost, reorder point and last count date, the totals Solwise calculated from them and the flags it raised (visible only to you, deleted with the report). The Notes column, any title or note rows above the headings, and any column Solwise did not read are dropped when the report is saved and are not shown or sent. A stock report is never added to your sales or profit.</li>
       <li>The second check on a pipeline or targets file sees figures and masked source rows only: rep names become [Rep 1], [Rep 2]; deal names, companies and owners become [deal], [company] and [owner]; unread columns are [not sent].</li>
-      <li>For a PDF (profit and loss or balance sheet), only after you tick the box on the check page: the text of the PDF with page and line numbers, with emails, phone numbers, street addresses and card numbers replaced by [email], [phone], [address] and [card]. You see that text first. Your PDF file itself is not sent and is not saved.</li>
-      <li>For a suggestion on how to read a sales file: its column headings, the shape of each row, and sample numbers and dates.</li>
+      <li>Most PDFs are read on our server with no AI. For a PDF Solwise cannot read that way (profit and loss or balance sheet), only after you tick the box on the check page: the text of the PDF with page and line numbers, with emails, phone numbers, street addresses and card numbers replaced by [email], [phone], [address] and [card]. You see that text first. Your PDF file itself is not sent and is not saved.</li>
+      <li>{% if auto_save_on %}For an automatic suggestion on how to read a sales file: its column headings, the shape of each row, and sample numbers and dates. No text cell is sent. Solwise checks the suggestion against the file before using it.{% else %}For a suggestion on how to read a sales file: its column headings, the shape of each row, and sample numbers and dates.{% endif %}</li>
+      <li>For the Workspace assistant, when you have agreed once: your message, the recent conversation, your saved plan, task and calendar titles, and (unless you leave them out) the calculated figures from your latest reports. From calendars you connect, only busy times and your Calendly booking link names, never the titles of those events.</li>
+      <li>For Sol, the helper, when you ask the AI and have agreed once: your question, guide entries and, from your saved reports, the calculated figures, findings and sales totals for the page you are on (your latest report when the page names none). Never your file or a customer name.</li>
     </ul>
-    <p>Never your file, a text cell, a customer name or your email. Groq handles what it receives under its own terms. A record of each AI request (its size and cost, not its content) is kept to enforce spending limits, also after you delete the report.</p>
+    <p>Your file itself is never sent. Text from it is sent only as each line above says (for example your expense category names, masked rows for the second check, or masked PDF text). Masking catches common email, phone, address and card formats, not every name. Your question is sent as you type it, so leave personal details out of it. Groq handles what it receives under its own terms. A record of each AI request (its size and cost, not its content) is kept to enforce spending limits, also after you delete the report.</p>
+
+    <h2>Connected calendars (Google Calendar, Calendly)</h2>
+    <p>Only if you connect one in the Workspace. Solwise keeps the access it was granted, encrypted, and a copy of your events for the two months it last read (title and time; never invitees). It contacts Google or Calendly only when you press Connect, Refresh, Also add to Google, Update on Google, Delete from Google or Disconnect. It writes to Google Calendar only when you press one of those buttons, and never to Calendly. Disconnect deletes the access and the copies, and asks the provider to withdraw the access; events you added to Google stay there. Delete all my data does the same.</p>
+
+    <h2 id="outreach">Outreach</h2>
+    <p>Only if you use the Outreach tab. When you press Find and draft, Solwise looks up businesses of the kind you chose in your cities in an open public map database (only the kind of business and the area are sent) and reads up to three public pages of each business's own website, obeying its robots.txt. It keeps, with your account, each business's name and website, the business email address it published on its own site (never a guessed one), short excerpts from those pages as evidence, and the drafts. Your sender details and the facts you list are kept too. If AI writing is switched on, the facts you listed, the service and the short excerpts are sent to OpenAI to write each draft, and your search (the kind of buyer, places and service) to find businesses; never your reports. Emails go out only when you accept them and press Send, from the Gmail you connect (Solwise asks Google only for permission to send). A person who unsubscribes is never emailed by you through Solwise again. Delete all my data removes all of it.</p>
+
+    <h2 id="brief">The free business brief</h2>
+    <p>Your answers to the setup questions are kept on Solwise's server, found by a cookie (<code>solwise_brief</code>) that holds only a random key. Unless you create an account, they are deleted after 24 hours, or straight away with Start over. To make the brief, your answers (not any file) are sent to Groq, the AI provider above, at most twice for the brief; nothing is sent while you answer the questions. If you give your website address, Solwise reads its public homepage and up to two more pages once, the way a visitor would, and keeps only the address, which pages were read and a short excerpt (email addresses and long numbers blanked); that excerpt goes to Groq with your answers when the brief is made. Leave out private customer details. If you create an account, the brief is kept with it until you delete your data.</p>
+
+    <h2>Paying for Solwise</h2>
+    <p>Payments are taken by Stripe on its own secure pages; Solwise never sees or stores your card. Solwise keeps your Stripe customer and subscription ids, your plan, its status and billing dates, how many analyses and AI replies you used each period (counts only), any test access you were given, and any answers you gave to setup questions. It also counts, without any content, which steps of signing up and choosing a plan each account reached. Stripe handles payment details under its own terms. Records of what was bought are kept after you delete your data, as billing records.</p>
 
     <h2>Cookies and your browser</h2>
-    <p>One cookie, <code>gambit_session</code>, keeps you signed in. It ends when you sign out, after 12 hours without use, or 7 days after you signed in. Your light or dark theme and sidebar choice are remembered in your own browser and never sent to Solwise. No advertising or tracking cookies are used.</p>
+    <p>One cookie, <code>gambit_session</code>, keeps you signed in (before you sign in, it also holds your setup answers and a random id). It ends when you sign out, after 12 hours without use, or 7 days after you signed in. Your light or dark theme and sidebar choice are remembered in your own browser and never sent to Solwise. No advertising or tracking cookies are used.</p>
 
     <h2>Where it runs</h2>
-    <p>During the beta Solwise runs on one computer. Traffic to solwise.org is encrypted and carried by Cloudflare. The server shows each request (address and page) on its screen while it runs; this is not saved to a file. Solwise does not sell your data or use it for advertising.</p>
+    <p>Solwise runs on one server rented from Amazon Web Services in Oregon, USA. Traffic to solwise.org is encrypted and carried by Cloudflare. The server keeps a short log of requests (address and page) to fix problems; older lines are overwritten, usually within days. Saved data is backed up every night and each backup is kept for 14 days, so something you delete is gone from backups within 14 days. Solwise does not sell your data or use it for advertising.</p>
 
     <h2>Deleting your data</h2>
     <ul>
       <li>Delete a report from its page (&ldquo;Delete report and analysis&rdquo;). Its questions and answers are deleted with it.</li>
       <li>Delete a report's questions and answers only, from its page (&ldquo;Clear conversation&rdquo;).</li>
-      <li>Delete a balance sheet, pipeline or targets report from its page.</li>
+      <li>Delete a balance sheet, pipeline, targets, cash flow or stock report from its page.</li>
       <li>Delete a sales upload, or only its customer names, from its sales overview.</li>
+      <li>Delete everything at once from your account page (&ldquo;Delete all my data&rdquo;). Your sign-in stays.</li>
       <li>To delete your account and everything with it, ask us: {% if contact %}<a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}use the contact address given to you with your beta invitation{% endif %}. We delete it and confirm.</li>
     </ul>
-
-    <h2>Business listings</h2>
-    <p>Business listings come from OpenStreetMap and are public. Your uploaded figures stay private to your account.</p>
   </div>
 </section>
 {% endblock %}

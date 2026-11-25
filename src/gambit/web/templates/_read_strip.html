@@ -1,0 +1,39 @@
+{% if read_strip %}
+{% if read_strip.confirm %}
+{% set question = read_strip.confirm[0] %}
+<section class="card read-confirm" aria-labelledby="read-confirm-title">
+  <h2 id="read-confirm-title" class="block-title">1 thing to confirm</h2>
+  <p>{{ question.label }}</p>
+  <p class="hint">{{ question.evidence }}</p>
+  {% for value, text in question.choices %}
+  <form method="post" action="{{ url_for('source_change', kind=read_strip.kind, report_id=read_strip.report_id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="assumption" value="{{ question.id }}">
+    <button class="btn btn-secondary" type="submit" name="value" value="{{ value }}">{{ text }}</button>
+  </form>
+  {% endfor %}
+</section>
+{% endif %}
+<details class="read-strip card" id="how-read"{% if read_strip.confirm %} open{% endif %}>
+  <summary><strong>How we read your file</strong> <span class="quiet">{{ read_strip.summary }}</span></summary>
+  {% if read_strip.checks %}<p class="hint">{{ read_strip.checks }}</p>{% endif %}
+  <ul class="plain-list">
+    {% for a in read_strip.assumptions if a.choices %}
+    <li><form method="post" action="{{ url_for('source_change', kind=read_strip.kind, report_id=read_strip.report_id) }}" class="read-strip-row">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="assumption" value="{{ a.id }}">
+      <label for="as-{{ a.id }}">{{ a.label }}</label>
+      <select id="as-{{ a.id }}" name="value">{% for value, text in a.choices %}<option value="{{ value }}"{% if value == a.value %} selected{% endif %}>{{ text }}</option>{% endfor %}</select>
+      <button class="btn btn-secondary btn-small" type="submit">Change</button>
+      <span class="hint">Why: {{ a.evidence }}</span>
+    </form></li>
+    {% endfor %}
+    {% for a in read_strip.assumptions if not a.choices and a.id.startswith("note:") %}
+    <li><strong>{{ a.label }}</strong> <span class="hint">{{ a.evidence }}</span></li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="{{ url_for('source_check', kind=read_strip.kind, report_id=read_strip.report_id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <button class="btn btn-link btn-small" type="submit">Change how the columns are read, or run the AI check</button>
+  </form>
+</details>
+{% endif %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{# 2026-10-20: Plan Builder, stage 1 (Start). Each kit is a ready-made plan for one common decision, filled from the owner's figures. #}
+{% block title %}Build a plan &middot; Assistant &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='plan_builder.css') }}">{% endblock %}
+{% block content %}
+{% set section = 'plans' %}
+<div class="wk pb">
+  {% include "_work_head.html" %}
+  <div class="wk-page">
+    <p class="back-to-overview"><a href="{{ url_for('work_plans') }}">&larr; All plans</a></p>
+    <header class="pb-intro">
+      <p class="kicker">Plan Builder</p>
+      <h2 class="pb-intro-title">What are you deciding?</h2>
+      <p class="pb-intro-lede">Pick the closest one. It starts filled in, so you only change what you know better. Snap on more blocks any time; the payback and ROI update as you type.</p>
+      <p class="pb-figures {{ 'has-figures' if figures.summary else '' }}">
+        {% if figures.summary %}<svg class="icon" aria-hidden="true"><use href="#i-ok"/></svg> Starting from your figures: {{ figures.summary }}{% if figures.margin is not none %} &middot; gross margin {{ figures.margin }}%{% endif %}{% if figures.sale is not none %} &middot; average sale {{ money(figures.sale, figures.currency) }}{% endif %}
+        {% else %}<svg class="icon" aria-hidden="true"><use href="#i-question"/></svg> No reports saved yet, so plans start from typical figures (each one labelled). <a href="{{ url_for('workspace') }}">Add your reports</a> for your own numbers.{% endif %}
+      </p>
+      {% if idea %}<p class="pb-idea">Building on your idea <strong>{{ idea.title }}</strong>.</p>{% endif %}
+    </header>
+    <ul class="pb-kits" role="list">
+      {% for kit in kits %}
+      <li>
+        <form method="post" action="{{ url_for('work_build_create') }}" class="pb-kit-form">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="request_key" value="{{ form_key() }}">
+          <input type="hidden" name="kit" value="{{ kit.id }}">{% if idea %}<input type="hidden" name="idea_id" value="{{ idea.id }}">{% endif %}
+          <button type="submit" class="pb-kit pb-kit-{{ kit.id }}">
+            <span class="pb-studs" aria-hidden="true"></span>
+            <span class="pb-kit-q">{{ kit.question }}</span>
+            <span class="pb-kit-title">{{ kit.title }}</span>
+            <span class="pb-kit-blurb">{{ kit.blurb }}</span>
+            <span class="pb-kit-go">{{ 'Start empty' if kit.id == 'blank' else 'Build this plan' }} <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span>
+          </button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    <section class="pb-how" aria-labelledby="pb-how-h">
+      <h3 id="pb-how-h">How a plan comes together</h3>
+      <ol class="pb-stages-list">
+        <li><strong>Start.</strong> Pick a decision; your goal and figures go in.</li>
+        <li><strong>Plan.</strong> Snap money blocks together and see payback, ROI and the cash you need, in three cases.</li>
+        <li><strong>Do.</strong> Milestones become tasks; monthly check-ins go on your calendar.</li>
+        <li><strong>Track.</strong> Start the plan to freeze a baseline, then enter each month's actual results.</li>
+        <li><strong>Close.</strong> Wrap up with the real ROI and what you learned.</li>
+      </ol>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,78 @@
+{% extends "agency/_layout.html" %}
+{% set who = (contact.first_name ~ ' ' ~ contact.last_name).strip() or contact.company or contact.email or contact.phone|phone %}
+{% block title %}{{ who }} &middot; Inbox &middot; Solwise{% endblock %}
+{% block heading %}{{ who }}{% endblock %}
+{% block body %}
+<section class="card wk-card" aria-labelledby="cv">
+  <div class="wk-sec-head"><h2 id="cv">Conversation</h2><a href="{{ url_for('agency_contact', client_id=client.id, contact_id=contact.id) }}">Contact details</a></div>
+  <ol class="ms-thread">
+    {% for i in items %}
+    {% if i.kind == 'call' %}
+    <li class="ms-call"><span class="ag-muted">{{ i.at|when(client.timezone) }}</span> Call: {{ outcome_labels.get(i.outcome, i.outcome) }}{% if i.duration %}, {{ i.duration }} seconds{% endif %}
+      {% if i.recording_sid %} <a href="{{ url_for('agency_call_recording', client_id=client.id, call_id=i.id) }}">Recording</a>{% endif %}</li>
+    {% elif i.kind == 'form' %}
+    <li class="ms-call"><span class="ag-muted">{{ i.at|when(client.timezone) }}</span> Sent the {{ i.form_name }} form
+      {% for key, value in i.answers.items() %}{% if key not in ('name', 'email', 'phone') %}<p>{{ value }}</p>{% endif %}{% endfor %}</li>
+    {% elif i.kind == 'appointment' %}
+    <li class="ms-call"><span class="ag-muted">{{ i.at|when(client.timezone) }}</span> Booked {{ i.title }} for {{ i.start_utc|when(client.timezone) }}
+      <a href="{{ url_for('agency_appointment', client_id=client.id, appointment_id=i.id) }}">Open</a></li>
+    {% elif i.kind == 'ai_call' %}
+    <li class="ms-call"><span class="ag-muted">{{ i.at|when(client.timezone) }}</span> AI receptionist call{% if i.duration %}, {{ i.duration // 60 }} min {{ i.duration % 60 }} s{% endif %}
+      {% if i.summary %}<p>{{ i.summary }}</p>{% endif %}
+      {% if i.transcript %}<details><summary>Transcript</summary><p>{{ i.transcript }}</p></details>{% endif %}</li>
+    {% elif i.kind == 'chat' %}
+    <li class="ms-msg ms-{{ i.direction }}"><span class="ag-muted">{{ i.at|when(client.timezone) }} &middot; Website chat{% if i.actor == sol_actor %} &middot; Sent by Sol{% endif %}</span><p>{{ i.body }}</p></li>
+    {% else %}
+    <li class="ms-msg ms-{{ i.direction }}">
+      <span class="ag-muted">{{ i.at|when(client.timezone) }} &middot; {{ 'Text' if i.channel == 'sms' else 'Email' }}{% if i.direction == 'out' %} &middot; {{ send_labels.get(i.status, i.status) }}{% if i.error %} ({{ i.error }}){% endif %}{% if i.actor == sol_actor %} &middot; Sent by Sol{% endif %}{% endif %}</span>
+      {% if i.subject %}<strong>{{ i.subject }}</strong>{% endif %}
+      <p>{{ i.body }}</p>
+      {% for n in range(i.pictures or 0) %}<a href="{{ url_for('agency_message_media', client_id=client.id, conversation_id=conv.id, message_id=i.id, index=n) }}">Picture {{ n + 1 }}</a> {% endfor %}
+    </li>
+    {% endif %}
+    {% else %}<li class="ag-muted">Nothing yet.</li>{% endfor %}
+  </ol>
+</section>
+
+{% for d in sol_drafts %}
+<section class="card wk-card"{% if loop.first %} id="draft"{% endif %} aria-labelledby="sol{{ d.id }}">
+  <h2 id="sol{{ d.id }}">Sol suggests</h2>
+  {% if d.reason %}<p class="ag-muted">{{ d.reason }}</p>{% endif %}
+  <form method="post" action="{{ url_for('agency_sol_suggestion', client_id=client.id, conversation_id=conv.id, job_id=d.id) }}" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>{{ 'Text' if d.channel == 'sms' else 'Chat' }} <textarea name="body" rows="3" maxlength="{{ 1600 if d.channel == 'sms' else 2000 }}" required>{{ d.draft }}</textarea></label>
+    <div><button class="btn btn-small" type="submit" name="op" value="send">Send</button>
+      <button class="btn btn-small btn-secondary" type="submit" name="op" value="dismiss" formnovalidate>Dismiss</button></div>
+  </form>
+</section>
+{% endfor %}
+
+{% for d in agent_drafts %}
+<section class="card wk-card"{% if loop.first and not sol_drafts %} id="draft"{% endif %} aria-labelledby="ad{{ d.id }}">
+  <h2 id="ad{{ d.id }}">Agent draft: {{ d.workflow_name }}</h2>
+  <form method="post" action="{{ url_for('agency_ai_agents', client_id=client.id) }}" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="job" value="{{ d.id }}"><input type="hidden" name="conversation" value="{{ conv.id }}">
+    {% if d.channel == 'email' %}<label>Subject <input type="text" name="subject" maxlength="200" value="{{ d.subject }}" required></label>{% endif %}
+    <label>{{ 'Text' if d.channel == 'sms' else 'Email' }} <textarea name="body" rows="3" maxlength="{{ 1600 if d.channel == 'sms' else 2000 }}" required>{{ d.body }}</textarea></label>
+    <div><button class="btn btn-small" type="submit" name="op" value="send">Send</button>
+      <button class="btn btn-small btn-secondary" type="submit" name="op" value="skip" formnovalidate>Skip</button></div>
+  </form>
+</section>
+{% endfor %}
+
+<section class="card wk-card" id="reply" aria-labelledby="rp">
+  <h2 id="rp">Reply</h2>
+  {% for channel, label in ([('chat', 'Chat')] if 'chat' in options else []) + [('sms', 'Text'), ('email', 'Email')] %}
+  {% if options[channel] is none %}
+  <form method="post" class="ag-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="channel" value="{{ channel }}">
+    {% if channel == 'email' %}<label>Subject <input type="text" name="subject" maxlength="200" required></label>{% endif %}
+    <label>{{ label }} <textarea name="body" rows="3" maxlength="{{ 1600 if channel == 'sms' else (2000 if channel == 'chat' else 20000) }}" required></textarea></label>
+    <div><button class="btn btn-small" type="submit">Send {{ label|lower }}</button></div>
+  </form>
+  {% else %}
+  <p class="ag-muted">{{ label }}: not available ({{ options[channel] }}).</p>
+  {% endif %}
+  {% endfor %}
+</section>
+{% endblock %}

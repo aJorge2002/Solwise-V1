@@ -1,0 +1,13 @@
+{% extends "capture/_page.html" %}
+{% block title %}{{ ret.name }} from {{ ret.agency_name }}{% endblock %}
+{% block body %}
+{% if paid_now and ret.status == 'pending' %}<p class="cp-ok" role="status">Thank you. Your first payment is being confirmed.</p>{% endif %}
+<h1>{{ ret.name }}</h1>
+<p class="cp-muted">From {{ ret.agency_name }} to {{ ret.client_name }}</p>
+<p><strong>${{ '{:,.2f}'.format(ret.monthly_cents / 100) }} a month</strong></p>
+{% if problem %}<p class="cp-problem" role="alert">{{ problem }}</p>{% endif %}
+{% if ret.status == 'pending' %}<form method="post"><button type="submit" class="cp-button">Start monthly payments</button></form>
+<p class="cp-muted">You pay on Stripe's secure page and can cancel any time. Your card details never reach us.</p>
+{% elif ret.status == 'active' %}<p class="cp-ok">Active. Thank you!</p>
+{% else %}<p class="cp-muted">This retainer has ended.</p>{% endif %}
+{% endblock %}

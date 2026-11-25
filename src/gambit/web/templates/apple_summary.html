@@ -54,7 +54,7 @@
       <a class="btn btn-hero" href="{{ url_for('apple_dashboard') }}">Open the dashboard</a>
       <a class="btn btn-secondary" href="{{ url_for('apple_demo') }}">Walk through again</a>
       {% if auth_on and not nav_user %}<a class="btn btn-secondary" href="{{ url_for('login') }}">Sign in</a>
-      {% else %}<a class="btn btn-secondary" href="{{ url_for('welcome') }}">Find your starting point</a>{% endif %}
+      {% else %}<a class="btn btn-secondary" href="{{ url_for('onboarding_quiz') }}">Get my free brief</a>{% endif %}
     </div>
   </div>
 </section>

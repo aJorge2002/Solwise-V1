@@ -4,8 +4,14 @@
 {% block content %}
 <section class="auth" aria-labelledby="signup-title">
   <div class="auth-card">
+    {% if saved_brief %}
+    <h1 id="signup-title" class="auth-title">Keep your brief. Build from here.</h1>
+    <p class="auth-lead">Save your answers and choose a plan when you are ready.</p>
+    <p class="auth-brief"><span class="auth-brief-label">Your brief</span>{{ saved_brief.headline }}</p>
+    {% else %}
     <h1 id="signup-title" class="auth-title">Create an account</h1>
-    <p class="auth-lead">You'll confirm your email before you sign in.</p>
+    {% endif %}
+    <p class="auth-lead">You'll confirm your email before you sign in.{% if paywall_on %} Creating an account is free. The full workspace requires a paid plan.{% elif access_gate %} Solwise is in a private beta: the first time you sign in, enter the access code from your invite email. No code? You'll join the waitlist.{% endif %}</p>
 
     {% if error %}
     <div class="alert alert-error" role="alert" id="signup-error">
@@ -28,6 +34,7 @@
         <p class="hint" id="signup-help">At least 8 characters.</p>
       </div>
       <button class="btn btn-hero btn-wide" type="submit">Create account</button>
+      <p class="hint" style="margin-top:12px">By creating an account you agree to the <a href="{{ url_for('terms') }}">Terms</a> and the <a href="{{ url_for('privacy') }}">Privacy</a> notice.</p>
     </form>
     <p class="auth-alt">Already registered? <a href="{{ url_for('login') }}">Sign in</a></p>
   </div>

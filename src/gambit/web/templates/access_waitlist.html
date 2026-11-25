@@ -1,0 +1,17 @@
+{% extends "_public_base.html" %}
+{% block title %}You're on the waitlist &middot; Solwise{% endblock %}
+
+{% block content %}
+<section class="auth" aria-labelledby="waitlist-title">
+  <div class="auth-card">
+    <h1 id="waitlist-title" class="auth-title">You're on the waitlist</h1>
+    <p class="auth-lead">We'll email <strong>{{ user.email }}</strong> when a spot opens. Your account is kept, so you won't need to sign up again.</p>
+    <p class="hint" style="margin-bottom:12px">Got a code since? Enter it and you're in.</p>
+    <a class="btn btn-hero btn-wide" href="{{ url_for('access_page') }}">I have a code</a>
+    <form class="auth-alt" method="post" action="{{ url_for('logout') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button class="btn btn-link" type="submit">Sign out</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

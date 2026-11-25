@@ -2,14 +2,16 @@
 {% block title %}Check your files &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='guided.css') }}">{% endblock %}
 
+{# 2026-10-20: no Add reports dialog on a check page: the held file is the one being checked, never attached again here #}
+{% block add_reports %}{% endblock %}
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <p class="eyebrow">Step 2 of 3 &middot; several files</p>
-    <h1>Check your files</h1>
-    {% set step = 2 %}{% include "_stepper.html" %}
-    <p class="lead">Each file is checked twice: first by Python, then by an AI second check. You open each file to answer its questions and save it as its own report.</p>
-    <p class="hint">Files are held for up to 15 minutes, then deleted. Nothing is saved until you save each file.</p>
+    <p class="back-to-overview"><a href="{{ url_for('workspace') }}">&larr; Overview</a></p>
+    <p class="kicker">Several files</p>
+    <h1>{% if auto_save_on %}Your files{% else %}Check your files{% endif %}</h1>
+    <p class="lead">{% if auto_save_on %}Each file has its own report. Open a saved report, or take a look at a file that still needs an answer.{% else %}Each file is checked by Python, then by an AI second check when you run it. You open each file to answer its questions and save it as its own report.{% endif %}</p>
+    <p class="hint">{% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Files are held for up to 15 minutes, then deleted. Nothing is saved until you save each file.{% endif %}</p>
   </div>
 </section>
 
@@ -18,14 +20,16 @@
   {% for r in refused %}<div class="alert alert-error" role="alert"><div><strong>{{ r.name }} was not accepted.</strong> {{ r.message }}</div></div>{% endfor %}
 
   <section class="card signals" aria-labelledby="batch-files-title">
-    <h2 id="batch-files-title" class="block-title">{{ rows|length }} file{{ "s" if rows|length != 1 }}</h2>
+    <h2 id="batch-files-title" class="block-title">{{ rows|length + saved_reports|default([])|length }} files</h2>
     <div class="fin-table check-scroll" role="region" aria-labelledby="batch-files-title" tabindex="0">
       <table>
         <thead><tr><th scope="col">File</th><th scope="col">Kind</th><th scope="col">Check 1: Python</th><th scope="col">Check 2: AI</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
         <tbody>
+          {% for saved in saved_reports|default([]) %}<tr><th scope="row">{{ saved.name }}</th><td colspan="3">Saved</td>
+            <td><a class="btn btn-secondary btn-small" href="{{ saved.report_url }}">Open report</a></td></tr>{% endfor %}
           {% for r in rows %}<tr>
             <th scope="row">{{ r.record.filename or "your file" }}</th><td>{{ r.kind }}</td><td>{{ r.status }}</td><td>{{ r.ai }}</td>
-            <td><a class="btn btn-secondary btn-small" href="{{ url_for('financial_check', upload_id=r.record.upload_id) }}">Open</a></td></tr>{% endfor %}
+            <td><a class="btn btn-secondary btn-small" href="{{ url_for('financial_check', upload_id=r.record.upload_id) }}">{% if auto_save_on %}Needs a look{% else %}Open{% endif %}</a></td></tr>{% endfor %}
         </tbody>
       </table>
     </div>
@@ -43,7 +47,7 @@
     {% else %}
     <p class="hint">The AI check is switched off on this server. Each file can still be saved with the Python check only, and its report will say so.</p>
     {% endif %}
-    <p><a class="btn btn-secondary btn-small" href="{{ url_for('workspace') }}">Back to Home</a></p>
+    <p><a class="btn btn-secondary btn-small" href="{{ url_for('workspace') }}">Back to overview</a></p>
   </section>
 </div>
 {% endblock %}

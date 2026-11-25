@@ -219,8 +219,11 @@ def test_a_python_cross_check_concern_blocks_even_before_the_ai_runs():
     assert open_concerns(ReviewState(), (concern("python"),))[0].source == "python"
 
 
-def test_without_the_ai_check_a_file_waits_unless_ai_is_off_or_failed_then_it_is_python_only():
-    assert "Run the second check" in save_blocker(ReviewState(), (), True)
+def test_without_the_ai_check_a_file_with_no_open_concern_saves_as_python_only():
+    # 2026-10-16: the AI check is a button, never a gate. The old rule left owners with a "Python is correct" page and
+    # no way to save, because nothing offered "save with the Python check only".
+    assert save_blocker(ReviewState(), (), True) is None
+    assert label(ReviewState(), True).startswith("Python check only")
     assert save_blocker(ReviewState(), (), False) is None                      # server has no AI: Python check only
     assert save_blocker(ReviewState("unavailable"), (), True) is None and save_blocker(ReviewState("failed"), (), True) is None
     assert label(ReviewState("failed"), True).startswith("Python check only")
@@ -263,3 +266,37 @@ def test_the_second_check_switch_works_when_the_server_uses_its_real_environment
     monkeypatch.setenv("GAMBIT_SECOND_CHECK", "off")
     assert second_check_required(None) is False
     assert second_check_required({}) is True and second_check_required({"GAMBIT_SECOND_CHECK": "off"}) is False
+
+
+# ---------------------------------------------------------------- accuracy milestone (2026-10-13): a rejected concern is never agreement
+
+BAD = {"ref": "F99999", "kind": "misread_amount", "explanation": "Not a figure that was sent."}
+
+
+def test_a_reply_whose_every_concern_was_rejected_is_incomplete_not_agreement(ledger):
+    outcome = run(ledger, Fake(reply(BAD)))
+    assert outcome.state == "incomplete" and outcome.concerns == ()
+    assert "not agreement" in outcome.message and "1 concern" in outcome.message
+    assert ledger_rows(ledger) == [("ai_second_check", "settled", 1)]  # the request was made and is still charged
+
+
+def test_a_mixed_reply_keeps_its_checkable_concern_and_is_marked_incomplete(ledger):
+    facts = pl_facts(*pl())
+    good = {"ref": facts.figures[0]["id"], "kind": "misread_amount", "explanation": "This amount looks too large."}
+    outcome = run(ledger, Fake(reply(good, BAD)), facts)
+    assert outcome.state == "incomplete" and [c.ref for c in outcome.concerns] == [facts.figures[0]["id"]]
+
+
+def test_concerns_beyond_the_reading_limit_make_the_review_incomplete(ledger):
+    facts = pl_facts(*pl())
+    good = [{"ref": facts.figures[0]["id"], "kind": "other", "explanation": f"Odd figure {i}."} for i in range(1, 14)]
+    outcome = run(ledger, Fake(reply(*good[:ai_review.MAX_CONCERNS + 1])), facts)
+    assert outcome.state == "incomplete"
+
+
+def test_an_incomplete_review_is_never_labelled_as_checked_by_ai_and_its_concerns_still_block():
+    incomplete = ReviewState("incomplete", (), message="x")
+    assert save_blocker(incomplete, (), True) is None              # may be saved, like a failed AI check (D-A) ...
+    assert not label(incomplete, True).startswith("Checked by Python and by AI")  # ... but never as an agreement
+    assert "incomplete" in label(incomplete, True)
+    assert "1 concern" in save_blocker(ReviewState("incomplete", (concern(),)), (), True)

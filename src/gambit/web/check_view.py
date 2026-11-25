@@ -158,27 +158,73 @@ def _lines(result: ImportResult) -> dict[str, Any]:
     }
 
 
+_CELL_PREFIX = re.compile(r"^(?:Cell|Cells|Row) [A-Z]*\d+(?:[-:][A-Z]*\d+)?: ")
+
+
 def _problems(result: ImportResult, engine_issues: Iterable[Mapping[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    must_fix: list[dict[str, Any]] = []
-    worth: list[dict[str, Any]] = []
-    notes: list[dict[str, Any]] = []
+    """Problems in three tiers (Must fix blocks the analysis; Worth knowing and Notes do not), one entry per cause:
+    the same message for twelve months or thirteen cells is shown once, with the cells and periods it covers."""
+    period_names = {p.period_id: p.label for p in result.periods}
+    tiers: dict[str, dict[str, dict[str, Any]]] = {"must_fix": {}, "worth_knowing": {}, "notes": {}}
+
+    def add(tier: str, message: str, ref: str | None, period_id: str | None) -> None:
+        message = _CELL_PREFIX.sub("", message)
+        message = message[:1].upper() + message[1:]
+        entry = tiers[tier].setdefault(message, {"message": message, "ref": ref, "count": 0, "where": [], "periods": []})
+        entry["count"] += 1
+        if ref and ref not in entry["where"]:
+            entry["where"].append(ref)
+        name = period_names.get(period_id or "", period_id)
+        if name and name not in entry["periods"]:
+            entry["periods"].append(name)
+
     for issue in result.issues:
-        entry = {"message": issue.message, "ref": issue.to_dict()["ref"]}
-        if issue.blocking:
-            must_fix.append(entry)
-        elif issue.severity is Severity.WARNING:
-            worth.append(entry)
-        else:
-            notes.append(entry)
+        tier = "must_fix" if issue.blocking else "worth_knowing" if issue.severity is Severity.WARNING else "notes"
+        add(tier, issue.message, issue.to_dict()["ref"], None)
     for issue in engine_issues:
-        must_fix.append({"message": issue.get("explanation", ""), "ref": issue.get("source_ref")})
-    return {"must_fix": must_fix[:50], "worth_knowing": worth[:50], "notes": notes[:50]}
+        add("must_fix", issue.get("explanation", ""), issue.get("source_ref"), issue.get("period_id"))
+    return {tier: list(entries.values())[:50] for tier, entries in tiers.items()}
+
+
+def problem_summary(problems: Mapping[str, list[dict[str, Any]]]) -> str:
+    """One line over the problem list: how many causes in each tier, never one count per cell."""
+    parts = [f"{len(problems[tier])} {word}" for tier, word in
+             (("must_fix", "to fix"), ("worth_knowing", "worth a look"), ("notes", "for information"))
+             if problems.get(tier)]
+    return " · ".join(parts)
 
 
 CURRENCY_CHOICES = {"USD": "US dollars (USD)", "GBP": "Pounds (GBP)", "EUR": "Euros (EUR)"}  # never converted
 _MISMATCH = re.compile(r"The stated (?P<what>.+?) is (?P<stated>\S+) but the detail lines give (?P<lines>\S+?) ")
 # A recommended answer only where the file itself supports it; shown as a hint, never applied for the owner.
 _RECOMMENDED = {"periods:calendar": ("yes", "Most statements headed 2024 cover January to December.")}
+
+
+# Why a required question matters and the subject it is grouped under (tester feedback 2026-10-15: owners did not know
+# why so many questions were asked). Keyed by the start of the importer's question id; plain business words only.
+_WHY: dict[str, tuple[str, str]] = {
+    "category": ("lines", "Decides whether this line counts as sales, a cost of sales or an expense, so it changes your profit."),
+    "row_role": ("lines", "Decides whether this row is a line to add up or a total that is only checked."),
+    "duplicate": ("lines", "Decides whether this line is counted once or twice."),
+    "missing": ("lines", "A figure the file leaves blank is never treated as zero, so Solwise needs to know what it is."),
+    "netprofit": ("lines", "Decides which line is your bottom line, so profit is not counted twice."),
+    "declared": ("lines", "Decides whether a line that says 0 really is zero."),
+    "complete": ("lines", "Decides whether costs your file does not list can be treated as zero."),
+    "period": ("dates", "Decides which months or year these figures belong to, so periods are compared correctly."),
+    "periods": ("dates", "Decides which months or year these figures belong to, so periods are compared correctly."),
+    "dates": ("dates", "Dates such as 03/04 can be read two ways; the wrong way puts figures in the wrong month."),
+    "currency": ("money", "Decides the currency every figure is shown in. Solwise never converts."),
+    "values": ("money", "Decides how the amounts are written, so no figure is off by a factor of 1,000."),
+    "signs": ("money", "Decides whether costs written as negative numbers are taken away once, not twice."),
+}
+GROUP_TITLES = {"lines": "Which line is which", "dates": "Dates and periods", "money": "Amounts and currency",
+                "other": "Other details"}
+_WHY_DEFAULT = ("other", "Solwise cannot calculate your results correctly until this is settled.")
+
+
+def why(question_id: str) -> tuple[str, str]:
+    """(group, reason) for a question id such as "category:rent" or "periods:calendar"."""
+    return _WHY.get(question_id.split(":", 1)[0], _WHY_DEFAULT)
 
 
 def plain_problems(result: ImportResult, engine_issues: Iterable[Mapping[str, Any]]) -> list[str]:
@@ -230,7 +276,7 @@ def blockers(held: HeldUpload, result: ImportResult, engine_issues: Iterable[Map
 def build_check_view(*, held: HeldUpload, result: ImportResult, grid: Grid | None, remaining_seconds: int,
                      now_wall: datetime, error: str | None = None,
                      engine_issues: Iterable[Mapping[str, Any]] = (),
-                     asked: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                     asked: Mapping[str, Any] | None = None, looks_like_kind: str | None = None) -> dict[str, Any]:
     """``asked``: every question asked while settling the owner's answers (answered ones included), so an answer can
     be seen and changed. Without it, only the questions still open are shown."""
     engine_issues = list(engine_issues)
@@ -247,6 +293,10 @@ def build_check_view(*, held: HeldUpload, result: ImportResult, grid: Grid | Non
         "upload_id": held.upload_id,
         "error": error,
         "summary": {
+            "quarter_totals": any(c.role == "total" and re.search(r'\bQ[1-4]\b', c.header, re.I)
+                                  for c in result.columns),
+            "contra_revenue": any(m.target == "revenue_adjustment" for m in result.mapping),
+            "metrics_excluded": any("percent" in e.reason or "result" in e.reason for e in result.excluded),
             "filename": held.filename or "your file",
             "layout": LAYOUT_WORDS.get(str(result.layout), "not recognised") if result.layout else "not recognised",
             "periods": [{"label": p.label, "start": p.start.isoformat(), "end": p.end.isoformat()} for p in result.periods],
@@ -262,7 +312,14 @@ def build_check_view(*, held: HeldUpload, result: ImportResult, grid: Grid | Non
         "questions": [{"id": q.id, "question": q.question, "options": q.options, "free_text": q.free_text,
                        "blocking": q.blocking, "locations": list(q.locations[:5]), "suggestion": q.suggestion,
                        "chosen": held.answers.get(q.id), "answered": q.id not in open_now,
-                       "recommended": _RECOMMENDED.get(q.id)} for q in questions],
+                       "recommended": _RECOMMENDED.get(q.id), "group": why(q.id)[0], "why": why(q.id)[1]}
+                      for q in questions],
+        "group_titles": GROUP_TITLES,
+        # progress counts only what is required: optional questions never make the owner look further behind
+        "required_total": sum(1 for q in questions if q.blocking) + 1,   # + how the amounts are written
+        "required_done": sum(1 for q in questions if q.blocking and q.id not in open_now) + (held.unit_scale is not None),
+        # a sales file or balance sheet read as a profit and loss turns every column or account into a question
+        "looks_like_kind": looks_like_kind,
         "current": current,
         "currency": {"chosen": held.currency, "choices": CURRENCY_CHOICES,
                      "symbol": {"USD": "$", "GBP": "£", "EUR": "€"}.get(held.currency, "$")},
@@ -270,7 +327,8 @@ def build_check_view(*, held: HeldUpload, result: ImportResult, grid: Grid | Non
         "plain_problems": plain_problems(result, engine_issues),
         "preview": _preview(result, grid),
         "lines": _lines(result),
-        "problems": _problems(result, engine_issues),
+        "problems": (problems := _problems(result, engine_issues)),
+        "problem_summary": problem_summary(problems),
         "open_required": sum(1 for q in questions if q.blocking and q.id in open_now) + (held.unit_scale is None),
         "blockers": reasons,
         "can_analyse": not reasons,

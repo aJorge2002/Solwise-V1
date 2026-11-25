@@ -79,7 +79,7 @@ def test_an_upload_is_held_and_goes_to_the_check_page_with_nothing_saved(env, al
     assert saved_reports(env, alice) == []
     page = alice.get(path)
     assert page.status_code == 200 and "no-store" in page.headers.get("Cache-Control", "")
-    assert "<h1>Check your data</h1>" in text(page)
+    assert "<title>Check your data" in text(page)
 
 
 def test_a_file_the_importer_cannot_read_is_explained_and_nothing_is_held(env, alice):
@@ -145,7 +145,7 @@ def test_answering_units_then_analysing_saves_the_report_and_deletes_the_held_fi
     assert len(held_store(env)) == 0
     assert alice.get(path).status_code == 404
     report = text(alice.get(done.headers["Location"]))
-    assert "Upload a newer statement" in report
+    assert "Add reports" in report
 
 
 def test_units_given_with_the_upload_are_kept(env, alice):

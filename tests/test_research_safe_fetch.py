@@ -54,6 +54,11 @@ def test_unsafe_urls_are_refused_before_any_network_use(url):
         ("fe80::1", False),
         ("fc00::1", False),
         ("::ffff:127.0.0.1", False),  # IPv4 hidden inside IPv6
+        ("64:ff9b::a00:1", False),  # NAT64 wrapping 10.0.0.1
+        ("64:ff9b::7f00:1", False),  # NAT64 wrapping 127.0.0.1
+        ("64:ff9b::5db8:d822", True),  # NAT64 wrapping a public address
+        ("64:ff9b:1::5", False),  # local use NAT64
+        ("2002:a00:1::1", False),  # 6to4 wrapping 10.0.0.1
         ("224.0.0.1", False),
         ("not-an-ip", False),
     ],

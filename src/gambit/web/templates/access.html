@@ -1,0 +1,39 @@
+{% extends "_public_base.html" %}
+{% block title %}Access code &middot; Solwise{% endblock %}
+
+{% block content %}
+<section class="auth" aria-labelledby="access-title">
+  <div class="auth-card">
+    <h1 id="access-title" class="auth-title">Enter your access code</h1>
+    <p class="auth-lead">Solwise is in a private beta. Testers get an access code by email.</p>
+
+    {% if error %}
+    <div class="alert alert-error" role="alert" id="access-error">
+      <span class="alert-icon" aria-hidden="true">!</span>
+      <div>{{ error }}</div>
+    </div>
+    {% endif %}
+
+    <form class="auth-form" method="post" action="{{ url_for('access_submit') }}" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="field">
+        <label for="code">Access code</label>
+        <input type="text" id="code" name="code" maxlength="200" autocapitalize="none" autocorrect="off" spellcheck="false"
+               required autofocus aria-describedby="{% if error %}access-error {% endif %}access-help">
+        <p class="hint" id="access-help">You only need to enter it once for {{ user.email }}.</p>
+      </div>
+      <button class="btn btn-hero btn-wide" type="submit">Continue</button>
+    </form>
+
+    <form class="auth-form" method="post" action="{{ url_for('access_waitlist_join') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button class="btn btn-secondary btn-wide" type="submit">I don't have a code &middot; join the waitlist</button>
+    </form>
+    <form class="auth-alt" method="post" action="{{ url_for('logout') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      Not you? <button class="btn btn-link" type="submit">Sign out</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

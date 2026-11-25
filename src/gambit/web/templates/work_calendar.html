@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Calendar &middot; Assistant &middot; Solwise{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">{% endblock %}
+{% macro item(e) %}{% set s = e.shown %}
+{% if e.appointment %}
+<li class="wk-ev is-appointment">
+  <a href="{{ e.link }}"><span class="wk-ev-time">{{ time_words(s.start) }}</span>
+    <span class="wk-ev-title"><span class="sr-only">Client appointment: </span>{{ e.title }} <span class="wk-ev-tz">{{ e.client_name }}</span></span></a>
+</li>
+{% elif e.external %}
+<li class="wk-ev is-{{ e.provider }}{% if e.all_day %} is-allday{% endif %}">
+  {% if e.link %}<a href="{{ e.link }}" target="_blank" rel="noopener noreferrer">{% else %}<span class="wk-ev-ext">{% endif %}<span class="wk-ev-time">{% if e.all_day %}All day{% elif s.start %}{{ time_words(s.start) }}{% endif %}</span>
+    <span class="wk-ev-title"><span class="sr-only">{{ 'Google Calendar' if e.provider == 'google' else 'Calendly' }}: </span>{{ e.title }}</span>{% if e.link %}</a>{% else %}</span>{% endif %}
+</li>
+{% else %}
+<li class="wk-ev {{ 'is-session' if e.kind == 'session' else 'is-event' }}{% if e.all_day %} is-allday{% endif %}">
+  <a href="{{ url_for('work_event', eid=e.id) }}"><span class="wk-ev-time">{% if e.all_day %}All day{% elif s.start %}{{ time_words(s.start) }}{% endif %}</span>
+    <span class="wk-ev-title">{% if e.kind == 'session' %}<span class="sr-only">Work session: </span>{% endif %}{{ e.title }}</span>
+    {% if s.converted %}<span class="wk-ev-tz" title="Made in another timezone">({{ s.original }})</span>{% endif %}</a>
+</li>{% endif %}{% endmacro %}
+{% macro due(t) %}
+<li class="wk-ev is-due"><a href="{{ url_for('work_plans', tab='tasks', filter='all') }}#task-{{ t.id }}"><span class="wk-ev-time">Due</span> <span class="wk-ev-title"><span class="sr-only">Task deadline, not booked: </span>{{ t.title }}</span></a></li>
+{% endmacro %}
+{% block content %}
+{% set section = 'calendar' %}
+<div class="wk">
+  {% include "_work_head.html" %}
+  <div class="wk-page wk-cal">
+    <div class="wk-cal-bar">
+      <div class="wk-cal-nav">
+        <a class="btn btn-secondary btn-small" href="{{ url_for('work_calendar', view=view, date=prev.isoformat()) }}" aria-label="Previous {{ 'month' if view == 'month' else 'week' if view == 'week' else 'period' }}">&larr;</a>
+        <a class="btn btn-secondary btn-small" href="{{ url_for('work_calendar', view=view) }}">Today</a>
+        <a class="btn btn-secondary btn-small" href="{{ url_for('work_calendar', view=view, date=nxt.isoformat()) }}" aria-label="Next {{ 'month' if view == 'month' else 'week' if view == 'week' else 'period' }}">&rarr;</a>
+        <h2 class="wk-cal-title">{% if view == 'month' %}{{ anchor.strftime('%B %Y') }}{% elif view == 'week' %}{{ short_date(first) }} to {{ short_date(last) }} {{ last.year }}{% else %}{{ short_date(first) }} to {{ short_date(last) }}{% endif %}</h2>
+      </div>
+      <div class="wk-cal-tools">
+        {% if calendar_clients %}
+        <form method="get" class="wk-cal-client"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="date" value="{{ anchor.isoformat() }}">
+          <label><span class="sr-only">Show appointments for</span><select name="client">
+            <option value="">All clients</option>
+            {% for c in calendar_clients %}<option value="{{ c.id }}"{% if c.id == calendar_client %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+          </select></label> <button class="btn btn-secondary btn-small" type="submit">Show</button></form>
+        {% endif %}
+        <nav class="wk-filters" aria-label="Calendar view">
+          {% for key, label in (('month', 'Month'), ('week', 'Week'), ('agenda', 'Agenda')) %}<a href="{{ url_for('work_calendar', view=key, date=anchor.isoformat()) }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+        </nav>
+        <details class="wk-pop wk-pop-right"{% if new_date %} open{% endif %}><summary class="btn btn-small"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> New event</summary>
+          <form method="post" action="{{ url_for('work_event_new') }}" class="wk-pop-body">
+            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="request_key" value="{{ form_key() }}">
+            <input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="timezone" value="{{ tz }}">
+            <label>Title <input type="text" name="title" maxlength="160" required></label>
+            <label>Date <input type="date" name="date" value="{{ new_date or today.isoformat() }}" required></label>
+            <div class="wk-row2"><label>Start <input type="time" name="start_time"></label><label>End (optional) <input type="time" name="end_time"></label></div>
+            <label class="check"><input type="checkbox" name="all_day" value="1"> All day</label>
+            <label>Work on a task (optional) <select name="task_id"><option value="">None: a plain event</option>{% for t in open_tasks %}<option value="{{ t.id }}">{{ t.title }}</option>{% endfor %}</select></label>
+            <label>Plan (optional) <select name="plan_id"><option value="">None</option>{% for p in plans %}<option value="{{ p.id }}">{{ p.title }}</option>{% endfor %}</select></label>
+            <label>Notes <textarea name="notes" rows="2"></textarea></label>
+            <p class="hint">Times are in {{ tz }}. Choose a start time, or tick All day.</p>
+            <button class="btn btn-small" type="submit">Add event</button>
+          </form>
+        </details>
+      </div>
+    </div>
+
+    <ul class="wk-legend" aria-label="Key">
+      <li><span class="wk-key is-event" aria-hidden="true"></span>Event</li>
+      <li><span class="wk-key is-session" aria-hidden="true"></span>Work session on a task</li>
+      <li><span class="wk-key is-due" aria-hidden="true"></span>Task deadline (not booked time)</li>
+      {% for c in connected if c.connection %}<li><span class="wk-key is-{{ c.provider }}" aria-hidden="true"></span>{{ c.name }} (read only here)</li>{% endfor %}
+    </ul>
+    {% if connected %}
+    <div class="wk-conn-strip" aria-label="Connected calendars">
+      {% for c in connected %}{% set k = c.connection %}
+      {% if k %}
+      <form method="post" action="{{ url_for('work_connection_refresh', provider=c.provider) }}" class="wk-conn-item" data-busy-form>
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+        <span><strong>{{ c.name }}</strong> {% if k.status == 'reconnect' %}<span class="pill pill-attention">Needs reconnecting</span>{% elif k.refreshed_at %}<span class="quiet">read {{ k.refreshed_at[:16].replace('T', ' ') }} UTC</span>{% endif %}</span>
+        {% if k.status != 'reconnect' %}<button class="btn btn-link btn-small" type="submit"><span class="btn-label">Refresh</span><span class="spinner" aria-hidden="true"></span></button>{% endif %}
+      </form>
+      {% endif %}{% endfor %}
+      <a class="btn btn-link btn-small" href="{{ url_for('work_connections') }}">{{ 'Manage connections' if connected|selectattr('connection')|list else 'Connect Google Calendar or Calendly' }}</a>
+    </div>
+    {% endif %}
+
+    {% if view == 'month' %}
+    <div class="wk-month" role="table" aria-label="{{ anchor.strftime('%B %Y') }}">
+      <div class="wk-month-head" role="row">{% for d in grid[0] %}<span role="columnheader">{{ d.strftime('%a') }}</span>{% endfor %}</div>
+      {% for week in grid %}
+      <div class="wk-month-row" role="row">
+        {% for d in week %}{% set key = d.isoformat() %}
+        <div class="wk-day{% if d.month != anchor.month %} is-other{% endif %}{% if d == today %} is-today{% endif %}" role="cell">
+          <a class="wk-day-num" href="{{ url_for('work_calendar', view='week', date=key) }}" aria-label="{{ long_date(d) }}">{{ d.day }}</a>
+          <ul class="wk-day-items">{% for e in by_day.get(key, [])[:4] %}{{ item(e) }}{% endfor %}{% for t in deadlines.get(key, [])[:2] %}{{ due(t) }}{% endfor %}</ul>
+          {% set more = by_day.get(key, [])|length - 4 %}{% if more > 0 %}<a class="wk-more" href="{{ url_for('work_calendar', view='week', date=key) }}">{{ more }} more</a>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+
+    {% elif view == 'week' %}
+    <div class="wk-week">
+      {% for d in grid[0] %}{% set key = d.isoformat() %}
+      <section class="wk-week-day{% if d == today %} is-today{% endif %}" aria-label="{{ long_date(d) }}">
+        <h3><span>{{ d.strftime('%a') }}</span> {{ d.day }} {{ d.strftime('%b') }}</h3>
+        <ul class="wk-day-items">{% for e in by_day.get(key, []) %}{{ item(e) }}{% endfor %}{% for t in deadlines.get(key, []) %}{{ due(t) }}{% endfor %}</ul>
+        {% if not by_day.get(key) and not deadlines.get(key) %}<p class="wk-day-empty">Nothing booked</p>{% endif %}
+        <a class="wk-day-add" href="{{ url_for('work_calendar', view='week', date=anchor.isoformat(), new=key) }}">Add</a>
+      </section>
+      {% endfor %}
+    </div>
+
+    {% else %}
+    <div class="wk-agenda">
+      {% set ns = namespace(any=false) %}
+      {% for d in agenda_days %}{% set key = d.isoformat() %}
+      {% if by_day.get(key) or deadlines.get(key) %}{% set ns.any = true %}
+      <section class="wk-agenda-day" aria-label="{{ long_date(d) }}">
+        <h3>{{ long_date(d) }}{% if d == today %} <span class="pill pill-ready">Today</span>{% endif %}</h3>
+        <ul class="wk-day-items">{% for e in by_day.get(key, []) %}{{ item(e) }}{% endfor %}{% for t in deadlines.get(key, []) %}{{ due(t) }}{% endfor %}</ul>
+      </section>
+      {% endif %}{% endfor %}
+      {% if not ns.any %}<div class="wk-empty"><p>Nothing in the next 30 days. Add an event, schedule time for a task, or ask the assistant to plan your week.</p></div>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if booking_links %}
+    <section class="wk-booking" aria-labelledby="bl-h">
+      <h3 id="bl-h">Calendly booking links</h3>
+      <ul class="wk-links">{% for l in booking_links %}<li><span><strong>{{ l.name }}</strong>{% if l.minutes %} <span class="quiet">&middot; {{ l.minutes }} min</span>{% endif %}</span>
+        <input type="text" readonly value="{{ l.url }}" aria-label="Booking link for {{ l.name }}"><button class="btn btn-secondary btn-small" type="button" data-copy="{{ l.url }}">Copy</button></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    <section class="wk-tz" id="tz" aria-labelledby="tz-h">
+      <h3 id="tz-h" class="sr-only">Timezone</h3>
+      <form method="post" action="{{ url_for('work_settings') }}" class="wk-tz-form">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+        <label for="tz-select">Your timezone</label>
+        <select id="tz-select" name="timezone">{% for z in zones %}<option value="{{ z }}"{% if z == tz %} selected{% endif %}>{{ z }}</option>{% endfor %}{% if tz not in zones %}<option value="{{ tz }}" selected>{{ tz }}</option>{% endif %}</select>
+        <button class="btn btn-secondary btn-small" type="submit">Save</button>
+      </form>
+      <p class="hint">{% if connected|selectattr('connection')|list %}Events from connected calendars are copies from your last refresh; change them in their own app. Solwise adds an event to Google only when you press &ldquo;Also add to Google Calendar&rdquo; on it.{% else %}This is your Solwise calendar.{% if connected %} You can <a href="{{ url_for('work_connections') }}">connect Google Calendar or Calendly</a>.{% endif %}{% endif %} It is not connected to Outlook, and Solwise does not send reminders.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='workspace.js') }}" defer></script>{% endblock %}

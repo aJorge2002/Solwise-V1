@@ -34,11 +34,24 @@ def metrics(result):
     ("Operating Expenses - Paid Advertising", "opex"), ("Operating Expenses - Depreciation", "opex"),
     ("Expenses: Rent", "opex"), ("Cost of Sales / Freight", "cogs"), ("Other Income - Interest", "other_income"),
     ("Sales - Returns", "revenue_adjustment"), ("Returns", "revenue_adjustment"), ("Returns and discounts", "revenue_adjustment"),
-    ("Sales returns", "revenue_adjustment"),
+    ("Sales returns", "revenue_adjustment"), ("Sales Refunds", "revenue_adjustment"),
 ])
 def test_a_category_prefix_names_the_category(label, target):
     info = classify_label(label)
     assert info.kind == "category" and info.target.value == target, (label, info)
+
+
+def test_sales_refunds_are_a_deduction_without_asking_the_owner_to_classify_them():
+    data = (b"account,2026-01,currency\nGross Sales,3156.00,USD\nSales Discounts,51.00,USD\n"
+            b"Sales Refunds,111.60,USD\nNet Revenue,2993.40,USD\nCost of Goods Sold,1106.00,USD\n"
+            b"Gross Profit,1887.40,USD\nOperating Expenses,3574.80,USD\nOperating Profit,-1687.40,USD\n")
+    result = import_statement(data, ImportOptions(currency="USD", unit_scale=1, statement_complete=True))
+    assert not any(q.id == "category:sales refunds" for q in result.clarifications)
+    refund = next(record for record in result.records if record.account == "Sales Refunds")
+    assert (refund.category, refund.amount) == ("revenue_adjustment", "111.60")
+    out, values = metrics(result)
+    assert values[("net_revenue", "2026")] == Decimal("2993.40")
+    assert not [issue for issue in out.issues if issue.error_code == "RECONCILIATION_MISMATCH"]
 
 
 @pytest.mark.parametrize("label", ["Ads spend", "Software / Apps", "Smith - Johnson Ltd"])

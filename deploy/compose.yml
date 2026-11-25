@@ -1,0 +1,37 @@
+# Solwise on the always-on server: the app and its Cloudflare tunnel. See docs/deploy-lightsail.md.
+# Run from /opt/solwise/deploy:  sudo docker compose up -d --build
+# Secrets live in /opt/solwise/deploy/.env on the server only (copy env.example; never commit it).
+services:
+  app:
+    build: ..
+    image: solwise:latest
+    restart: unless-stopped
+    network_mode: host            # binds 127.0.0.1:5000 on the server itself: not reachable from the internet
+    env_file: .env
+    environment:
+      GAMBIT_ENV: production
+      GAMBIT_TRUST_PROXY: "1"     # trust X-Forwarded-* from 127.0.0.1 only (the tunnel beside it)
+      GAMBIT_PUBLIC_URL: https://solwise.org
+    volumes:
+      - /srv/solwise/data:/data   # /data/Gambit = every database and report folder; /data/backups = nightly backups
+    stop_grace_period: 30s
+    logging:
+      driver: local               # kept short: about 3 x 10 MB, oldest overwritten (privacy page says so)
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    network_mode: host
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run ${TUNNEL_ID:?set TUNNEL_ID in .env}
+    volumes:
+      - /srv/solwise/cloudflared:/etc/cloudflared:ro
+    depends_on:
+      - app
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"

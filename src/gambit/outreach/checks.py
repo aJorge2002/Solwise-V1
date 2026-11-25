@@ -1,0 +1,113 @@
+"""Copy checks and send checks (2026-11-21). Deterministic; ported from the Outreach Agent engine's ``pipeline.py``
+(commit 97e0b77). Copy checks run on every draft and every edit; send checks run again immediately before each send."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from typing import Any
+
+from gambit.outreach.htmlparse import SINGLE_EMAIL_RE, sentences
+from gambit.outreach.render import Rendered
+from gambit.outreach.textrules import BANNED_PHRASES, NEED_IMPLYING, content_tokens, find_dashes, word_count
+
+NUMBER_WORDS = {"two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "dozen", "hundred", "thousand"}
+SENDABLE_DECISIONS = ("qualified", "approved")
+
+
+def send_key(owner_id: str, recipient: str) -> str:
+    """One first email per owner per recipient, across all runs."""
+    return hashlib.sha256(f"first_contact|{owner_id}|{recipient.lower()}".encode()).hexdigest()[:32]
+
+
+def protected_spans(sender: dict[str, Any], prospect: dict[str, Any]) -> list[str]:
+    spans = [sender.get("business_name", ""), sender.get("sender_name", ""), sender.get("postal_address", ""),
+             prospect.get("contact_name") or "", prospect.get("organization") or ""]
+    return [s for s in spans if s]
+
+
+def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: dict[str, Any]) -> list[str]:
+    """Problems a rewrite could fix. Empty list means the copy passes."""
+    p: list[str] = []
+    subject, body = str(draft.get("subject", "")), str(draft.get("body", ""))
+    prose = body
+    for s in protected_spans(sender, prospect):
+        prose = prose.replace(s, "")
+    if find_dashes(subject) or find_dashes(prose):
+        p.append("Remove the dash characters.")
+    low = (subject + " " + body).lower()
+    for phrase in BANNED_PHRASES:
+        if phrase in low:
+            p.append(f"Remove the phrase {phrase!r}.")
+    if packet.get("demand_level") == "fit":
+        for phrase in NEED_IMPLYING:
+            if phrase in low:
+                p.append(f"They have not asked for this, so do not imply a problem ({phrase!r}).")
+    wc = word_count(body)
+    if not 55 <= wc <= 100:
+        p.append(f"Keep the email between 55 and 100 words (it has {wc}).")
+    if body.count("?") != 1 or not body.strip().endswith("?"):
+        p.append("End with exactly one question: one ask.")
+    if not subject.strip() or len(subject) > 60 or "\r" in subject or "\n" in subject:
+        p.append("The subject must be one line of 1 to 60 characters.")
+    if "!" in subject + body:
+        p.append("Remove the exclamation marks.")
+    allowed_caps = set(re.findall(r"\b[A-Z]{5,}\b", json.dumps(packet)))
+    if set(re.findall(r"\b[A-Z]{5,}\b", subject + " " + body)) - allowed_caps:
+        p.append("Avoid all capital words.")
+    if re.search(r"\b[RS]\d+\b|evidence|excerpt|https?://|fixture://", body):
+        p.append("Research notes or ids leaked into the email.")
+    ids = {f["evidence_id"] for f in packet["recipient_facts"]} | {f["id"] for f in packet["sender"]["facts"]}
+    used = [str(u) for u in draft.get("facts_used", [])]
+    unknown = [u for u in used if u not in ids]
+    if unknown:
+        p.append(f"Unknown fact ids {unknown}.")
+    if not any(u.startswith("R") for u in used if u in ids) or not any(u.startswith("S") for u in used if u in ids):
+        p.append("Use one verified detail about them and one approved fact about you.")
+    support = json.dumps({k: v for k, v in packet.items() if k != "angle"}).lower()   # the AI's angle is not a checked fact
+    packet_numbers = {n.strip(".,") for n in re.findall(r"\d[\d,.]*", support)}
+    for n in re.findall(r"\d[\d,.]*", subject + " " + body):   # also inside tokens such as 5k or 3x
+        if n.strip(".,") not in packet_numbers:
+            p.append(f"The number {n.strip('.,')} is not backed by a fact.")
+    packet_words = set(re.findall(r"[a-z]+", support))
+    for w in re.findall(r"[a-z]+", body.lower()):
+        if w in NUMBER_WORDS and w not in packet_words:
+            p.append(f"The quantity {w!r} is not backed by a fact.")
+    sents = sentences(body.split("\n\n")[0])
+    opening = sents[0] if sents else body
+    recipient = set()
+    for f in packet["recipient_facts"]:
+        recipient |= content_tokens(" ".join(str(v) for k, v in f.items() if k not in ("evidence_id", "kind")))
+    recipient |= content_tokens(str(packet["recipient"].get("organization") or ""))
+    sender_tokens = content_tokens(json.dumps(packet["sender"]))
+    if len((content_tokens(opening) & recipient) - (sender_tokens - recipient)) < 2:
+        p.append("Open with something specific to them; this opening could go to anyone.")
+    return p
+
+
+def send_problems(store: Any, owner_id: str, prospect: dict[str, Any], sender: dict[str, Any] | None,
+                  rendered: Rendered) -> list[str]:
+    """Problems that hold or block a send, rechecked right before sending."""
+    p: list[str] = []
+    sender = sender or {}
+    for field in rendered.identity_dash_fields:
+        p.append(f"Your {field} contains a dash. Add a version without dashes in your sender details.")
+    if not rendered.identity_dash_fields and find_dashes(rendered.subject + "\n" + rendered.text):
+        p.append("The final email contains a dash character.")
+    for key, label in (("business_name", "business name"), ("sender_name", "your name"), ("postal_address", "postal address")):
+        if not str(sender.get(key) or "").strip():
+            p.append(f"Add your {label} in your sender details (required in every email).")
+    email = (prospect.get("contact_email") or "").lower()
+    decision = prospect.get("decision") or prospect.get("prospect_decision")
+    if decision not in SENDABLE_DECISIONS:
+        p.append("This prospect is held and not approved.")
+    domain = str(prospect.get("domain") or "").lower()
+    if prospect.get("email_status") != "published" or not email or not SINGLE_EMAIL_RE.fullmatch(email) \
+            or (domain and not (email.rsplit("@", 1)[-1] == domain or email.rsplit("@", 1)[-1].endswith("." + domain))):
+        p.append("The address was not published by the organization on its own site.")
+    if email and store.is_suppressed(owner_id, email):
+        p.append("This address has unsubscribed.")
+    if email and store.contacted(owner_id, email):
+        p.append("You have already emailed this address.")
+    return p
