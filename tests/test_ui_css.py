@@ -255,3 +255,14 @@ def test_page_heading_sits_in_the_page_column():
     assert wide[HEAD_OF_UI_PAGE + ".ui-h1"]["padding-inline"] == wide[".ui-page"]["padding"]
     assert wide[HEAD_OF_UI_PAGE + ".ui-notice"]["width"] == "calc(100% - 2 * var(--ui-space-5))"
     assert wide[HEAD_OF_UI_PAGE + ".ui-alert"]["max-width"] == "calc(960px - 2 * var(--ui-space-5))"
+
+
+
+def test_answer_thread_and_filters_have_rules():
+    """Review I3 and the screens: thread rows tell customer from member and keep line breaks; filter links keep
+    their ink over product.css's "body.app a"; the channel choice has a rule."""
+    assert _rule_with(".ui-msg p")["white-space"] == "pre-wrap"
+    assert _rule_with(".ui-msg--out")["background"] != _rule_with(".ui-msg--in")["background"]
+    assert "border" in _rule_with(".ui-choice")
+    assert _rule_with(".ui-agency .ui-filters a")["color"] == "var(--ui-ink)"
+    assert _specificity(".ui-agency .ui-filters a") > _specificity("body.app a")

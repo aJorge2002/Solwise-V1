@@ -204,6 +204,27 @@ class MessagingService:
                       summary=f"{label} queued" + (" for the morning" if send_after > now else ""))
         return row
 
+    def stop_waiting(self, actor: Actor, agency_id: int, client_id: int, message_id: int) -> None:
+        """Stop a message still waiting in the queue (UI revamp 3a, spec 10 "Stop it scope"): any queued outbox row of
+        this client with this message, whoever queued it. Exactly one of the worker's claim and this update wins, as
+        both change only rows that are still queued inside a write transaction."""
+        def apply(conn: sqlite3.Connection, batch: str, p: Principal) -> None:
+            row = conn.execute("SELECT id, channel, contact_id FROM outbox WHERE message_id = ? AND kind = 'message' "
+                               "AND client_id = ? AND agency_id = ?", (message_id, client_id, p.agency_id)).fetchone()
+            if row is None:
+                raise NotFound()
+            changed = conn.execute("UPDATE outbox SET status = 'cancelled', error = 'stopped by a member' "
+                                   "WHERE id = ? AND status = 'queued'", (row["id"],)).rowcount
+            if not changed:   # review I1: a second Stop it must not claim the message went out
+                status = conn.execute("SELECT status FROM outbox WHERE id = ?", (row["id"],)).fetchone()[0]
+                raise Invalid("Already stopped. It will not go." if status == "cancelled" else
+                              "Too late. It already went out.")
+            conn.execute("UPDATE messages SET status = 'cancelled' WHERE id = ? AND status = 'queued'", (message_id,))
+            self.crm._log(conn, agency_id=p.agency_id, client_id=client_id, batch_id=batch, actor=str(p.actor),
+                          action="message.send", target_type="contact", target_id=row["contact_id"],
+                          summary=("Text" if row["channel"] == "sms" else "Email") + " stopped")
+        self.crm._run(actor, agency_id, "message.send", client_id=client_id, apply=apply)
+
     # ------------------------------------------------------------------ status
     def update_status(self, conn: sqlite3.Connection, provider_id: str, status: str, *, price_micro: int | None = None,
                       error: str = "") -> None:

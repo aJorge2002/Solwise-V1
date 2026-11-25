@@ -488,6 +488,21 @@
 .ui-label { font-weight: 600; margin-top: var(--ui-space-2); }
 .ui-note { margin: 0; color: var(--ui-muted); font-size: 14px; }
 
+/* Filter links (UI revamp 3a): a row of plain links, the chosen one marked */
+.ui-filters { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); margin: 0; padding: 0; list-style: none; }
+.ui-agency .ui-filters a { color: var(--ui-ink); }   /* beats product.css "body.app a" (3a review) */
+.ui-filters a { display: inline-flex; align-items: center; min-height: var(--ui-touch); padding: 0 var(--ui-space-3); border: 1px solid var(--ui-edge); border-radius: 999px; color: var(--ui-ink); text-decoration: none; font-weight: 600; }
+/* A conversation (3a): the customer's words on the card colour, ours on the soft colour; line breaks kept */
+.ui-thread { gap: var(--ui-space-2); }
+.ui-msg { padding: var(--ui-space-3); border: 1px solid var(--ui-edge); border-radius: var(--ui-radius-button); }
+.ui-msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ui-msg--in { background: var(--ui-card); }
+.ui-msg--out { background: var(--ui-soft); }
+.ui-choice { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--ui-space-4); }
+.ui-choice > * { display: inline-flex; align-items: center; gap: var(--ui-space-2); min-height: var(--ui-touch); }
+.ui-agency .ui-filters [aria-current="page"] { color: var(--ui-card); }
+.ui-filters [aria-current="page"] { background: var(--ui-ink); border-color: var(--ui-ink); color: var(--ui-card); }
+
 /* More pages: closed groups of plain links ------------------------------------ */
 
 .ui-more-group {

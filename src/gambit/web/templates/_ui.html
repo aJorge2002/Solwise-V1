@@ -33,14 +33,16 @@
 
 {# picture: initials, or an icon id such as i-chat. action: {"word", "icon", "href"} or {"word", "icon", "form", "fields"};
    one action only, and the icon is required. row_id (optional) ids the title, and the button's aria-describedby names it. #}
-{% macro row(title, sub, picture, action, row_id=None) -%}
+{% macro row(title, sub, picture, action, row_id=None, pills=()) -%}
 <li class="ui-row">
   <span class="ui-row-picture">{% if picture and picture.startswith("i-") %}{{ icon(picture) }}{% else %}<span aria-hidden="true">{{ picture }}</span>{% endif %}</span>
-  <div class="ui-row-text"><p class="ui-row-title"{% if row_id %} id="{{ row_id }}"{% endif %}>{{ title }}</p><p class="ui-row-sub">{{ sub }}</p></div>
+  <div class="ui-row-text"><p class="ui-row-title"{% if row_id %} id="{{ row_id }}"{% endif %}>{{ title }}{% for p in pills %} <span class="ui-pill">{{ p }}</span>{% endfor %}</p><p class="ui-row-sub">{{ sub }}</p></div>
   {% if action.href -%}
   {{ button(action.word, action.icon, href=action.href, kind="soft", extra="ui-row-action", described_by=row_id) }}
   {%- elif action.form -%}
   {{ button(action.word, action.icon, form={"action": action.form, "fields": action.fields}, kind="soft", extra="ui-row-action", described_by=row_id) }}
+  {%- elif action is none -%}
+  {#- 3a: a row with nothing to press (a call with no recording and no customer) -#}
   {%- else -%}
   {{ row_action_needs_an_href_or_a_form.x }}
   {%- endif %}

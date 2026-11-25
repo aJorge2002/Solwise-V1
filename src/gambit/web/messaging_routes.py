@@ -9,9 +9,10 @@ and pictures are fetched from Twilio for signed-in members only and are never st
 from __future__ import annotations
 
 import json
+from collections import OrderedDict
 import logging
 from collections.abc import Callable
-from datetime import UTC
+from datetime import UTC, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -30,7 +31,8 @@ from gambit.web.agency_routes import AgencyPages
 log = logging.getLogger(__name__)
 ENDPOINTS = ("agency_messaging", "agency_inbox", "agency_conversation", "agency_message_media", "agency_calls",
              "agency_call_recording", "agency_client_usage", "agency_usage", "agency_health", "agency_unmatched_email",
-             "agency_sol_replies", "agency_sol_suggestion", "agency_ai_agents")
+             "agency_sol_replies", "agency_sol_suggestion", "agency_ai_agents",
+             "agency_message_stop")
 A2P_FIELDS = ("kind", "legal_name", "ein", "business_type", "industry", "street", "city", "region", "postal_code",
               "website", "contact_name", "contact_email", "contact_phone", "rep_first_name", "rep_last_name", "rep_email",
               "rep_phone", "rep_title", "rep_position", "first_name", "last_name", "mobile", "email", "sample_1",
@@ -65,6 +67,29 @@ def when_text(value: str, tz: str | None = None) -> str:
     return f"{moment.day} {moment:%b %Y}, {hour}:{moment:%M} {'am' if moment.hour < 12 else 'pm'}"
 
 
+# A refused reply's words, kept on the server for the next page only (3a review I4; the session cookie is too small
+# for an email). Same pattern as agency_routes._SEARCHES: in this process, newest 2,000.
+_TYPED: "OrderedDict[tuple[str, int], dict[str, str]]" = OrderedDict()
+
+
+def _remember_typed(key: tuple[str, int], typed: dict[str, str]) -> None:
+    _TYPED.pop(key, None)
+    _TYPED[key] = typed
+    while len(_TYPED) > 2000:
+        _TYPED.popitem(last=False)
+
+
+def until_text(value: str, now: Any, tz: str | None = None) -> str:
+    """When a waiting message will go (UI revamp 3a, spec 8.6): "8:00 am" within a day, else the full date and time."""
+    try:
+        moment = utc_naive(str(value))
+    except ValueError:
+        return str(value or "")
+    if moment - now >= timedelta(hours=24):
+        return when_text(value, tz)
+    return when_text(value, tz).split(", ", 1)[-1]
+
+
 def money_text(micro: int | None) -> str:
     return f"${(micro or 0) / 1_000_000:,.2f}"
 
@@ -77,6 +102,7 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
     app.jinja_env.filters["phone"] = phone_text
     app.jinja_env.filters["money"] = money_text
     app.jinja_env.filters["when"] = when_text
+    app.jinja_env.filters["until"] = until_text
 
     def rt() -> Any:
         found = runtime()
@@ -213,8 +239,29 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         unread = request.args.get("unread") == "1"
         page_no = request.args.get("page", 1, type=int)
         rows = r.msg.list_conversations(actor, agency_id, client_id, unread_only=unread, channel=channel, page=page_no)
+        # UI revamp 3a (spec 8.6): "Waiting for you" on the plain first page; a filter shows Everyone only
+        waiting = today.waiting(r.crm, actor, agency_id, client_id) if not (channel or unread) and page_no <= 1 else None
         return pages.client_page("inbox.html", client_id, conversations=rows, channel=channel or "", unread=unread,
-                                 page_no=page_no)
+                                 page_no=page_no, waiting=waiting)
+
+    @app.post("/agency/c/<int:client_id>/inbox/<int:conversation_id>/messages/<int:message_id>/stop",
+              endpoint="agency_message_stop")   # UI revamp 3a, spec 10: Stop it on a message still waiting
+    @pages.guarded
+    def agency_message_stop(client_id: int, conversation_id: int, message_id: int) -> Any:
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        r.msg.get_conversation(actor, agency_id, client_id, conversation_id, mark_read=False)   # 404 when not theirs
+        with r.crm._reading() as conn:
+            if conn.execute("SELECT 1 FROM messages WHERE id = ? AND conversation_id = ? AND client_id = ?",
+                            (message_id, conversation_id, client_id)).fetchone() is None:
+                abort(404)
+        try:
+            r.msg.stop_waiting(actor, agency_id, client_id, message_id)
+            pages.notice("Stopped. It will not go.")
+        except Invalid as refused:
+            log.info("Stop refused for message %s", message_id)
+            pages.notice(str(refused))
+        return redirect(url_for("agency_conversation", client_id=client_id, conversation_id=conversation_id))
 
     @app.route("/agency/c/<int:client_id>/inbox/<int:conversation_id>", methods=["GET", "POST"],
                endpoint="agency_conversation")
@@ -222,6 +269,7 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
     def agency_conversation(client_id: int, conversation_id: int) -> Any:
         r = rt()
         actor, agency_id, _row, _rows = pages.context()
+        typed_key = (str(session.get("sid") or getattr(actor, "id", "")), int(conversation_id))
         if request.method == "POST":
             got = r.msg.get_conversation(actor, agency_id, client_id, conversation_id, mark_read=False)
             f = request.form
@@ -230,9 +278,15 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
                 chat.reply(cap, actor, agency_id, client_id, conversation_id, f.get("body", ""))
                 pages.notice("Sent to the chat window.")
                 return redirect(url_for("agency_conversation", client_id=client_id, conversation_id=conversation_id))
-            r.msg.queue(actor, agency_id, client_id, got["contact"]["id"], channel=f.get("channel", ""),
-                        body=f.get("body", ""), subject=f.get("subject", ""))
-            pages.notice("Added to the send queue. It goes out within the allowed hours.")
+            try:
+                r.msg.queue(actor, agency_id, client_id, got["contact"]["id"], channel=f.get("channel", ""),
+                            body=f.get("body", ""), subject=f.get("subject", ""))
+            except Invalid as problem:   # review I4: the refusal shows and what was typed comes back, kept on the server
+                pages.notice(str(problem))
+                _remember_typed(typed_key, {"channel": f.get("channel", ""), "subject": f.get("subject", "")[:200],
+                                            "body": f.get("body", "")[:20000]})
+            else:
+                pages.notice("Added to the send queue. It goes out within the allowed hours.")
             return redirect(url_for("agency_conversation", client_id=client_id, conversation_id=conversation_id))
         got = r.msg.get_conversation(actor, agency_id, client_id, conversation_id)
         for item in got["items"]:
@@ -242,11 +296,25 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         cap = app.config.get("CAPTURE")
         if cap is not None and any(i["kind"] == "chat" for i in got["items"]):
             options["chat"] = None if chat.is_open(cap, conversation_id) else "their chat window is closed"
+        # UI revamp 3a (spec 8.6, R25): one draft card, Sol's first, else the oldest agent draft
+        sol_drafts = ai_replies.suggestions(r.crm, actor, agency_id, client_id, conversation_id)
+        agent_drafts = agent_drafts_for(r, actor, agency_id, client_id, conversation_id)
+        draft = ({"kind": "sol", **sol_drafts[0]} if sol_drafts else
+                 {"kind": "agent", **agent_drafts[-1]} if agent_drafts else None)
+        # a message still waiting 60 seconds or more shows "Waiting to send until ..." and Stop it (spec 10)
+        now = utc_naive(r.msg.now())
+        with r.crm._reading() as conn:
+            held = conn.execute(
+                "SELECT o.message_id, o.send_after FROM outbox o JOIN messages m ON m.id = o.message_id WHERE "
+                "o.kind = 'message' AND o.status = 'queued' AND o.client_id = ? AND m.conversation_id = ?",
+                (client_id, conversation_id)).fetchall()
+        waiting = {row["message_id"]: row["send_after"] for row in held
+                   if utc_naive(row["send_after"]) - now >= timedelta(seconds=60)}
         return pages.client_page("conversation.html", client_id, conv=got["conversation"], contact=got["contact"],
                                  items=got["items"], options=options, outcome_labels=OUTCOME_LABELS,
-                                 send_labels=SEND_LABELS, sol_actor=str(ai_replies.SOL),
-                                 sol_drafts=ai_replies.suggestions(r.crm, actor, agency_id, client_id, conversation_id),
-                                 agent_drafts=agent_drafts_for(r, actor, agency_id, client_id, conversation_id))
+                                 send_labels=SEND_LABELS, sol_actor=str(ai_replies.SOL), draft=draft,
+                                 more_drafts=len(sol_drafts) + len(agent_drafts) - (1 if draft else 0),
+                                 waiting=waiting, now=now, typed=_TYPED.pop(typed_key, None) or {})
 
     # ------------------------------------------------------------------ agents (2026-11-24)
     def agent_drafts_for(r: Any, actor: Actor, agency_id: int, client_id: int, conversation_id: int) -> list[Any]:

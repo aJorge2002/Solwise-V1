@@ -341,3 +341,47 @@ def test_app_css_is_linked_exactly_while_agency_templates_use_it(menv, world):
     linked = any(s.split("?")[0].endswith("/static/app.css") for s in sheets)
     assert app_css_classes_in_agency_templates()   # the brief's choice: the link stays unconditional while this holds
     assert linked == bool(app_css_classes_in_agency_templates())
+
+
+# ---------------------------------------------------------------- phase 3: legacy classes may only shrink (spec 6.5)
+
+
+LEGACY_SHEETS = ("app.css", "product.css", "workspace.css", "agency.css")
+
+
+def legacy_classes() -> set[str]:
+    """Every class the agency layout's older sheets define (not ui-)."""
+    out: set[str] = set()
+    for name in LEGACY_SHEETS:
+        css = re.sub(r"/\*.*?\*/", "", (STATIC / name).read_text(encoding="utf-8"), flags=re.DOTALL)
+        out |= {m for sel in re.findall(r"([^{}]+)\{", css) for m in re.findall(r"\.([A-Za-z_][\w-]*)", sel)}
+    return {c for c in out if not c.startswith("ui-")}
+
+
+def legacy_used(path: Path) -> set[str]:
+    defined, used = legacy_classes(), set()
+    for attr in re.findall(r"class=\"([^\"]*)\"", path.read_text(encoding="utf-8")):
+        words = re.sub(r"\{\{.*?\}\}|\{%.*?%\}", " ", attr).split()
+        quoted = re.findall(r"'([\w -]+)'", attr)
+        used |= {w for w in words + [q for item in quoted for q in item.split()] if w in defined}
+    return used
+
+
+# After 3a: may only shrink, phase by phase, until 3f leaves only what _layout.html needs before it drops the sheets.
+LEGACY_AFTER_3A = {
+    "af-steps", "ag-batch", "ag-check", "ag-danger", "ag-form", "ag-hide-sm", "ag-inline", "ag-items", "ag-muted",
+    "ag-pager", "ag-row", "ag-table", "ag-table-wrap", "ag-tags", "app", "btn", "btn-danger", "btn-danger-link",
+    "btn-secondary", "btn-small", "card", "done", "hint", "ms-checks", "pill", "pill-attention", "pill-failed",
+    "pill-muted", "pill-ready", "pl-board", "pl-card", "pl-cards", "pl-col", "pl-move", "rp-grid", "rp-label",
+    "rp-noprint", "rp-num", "rp-sheet", "rp-tile", "sr-only", "t", "tool", "wk", "wk-card", "wk-head",
+    "wk-head-title", "wk-narrow", "wk-notice", "wk-page", "wk-sec-head"}
+
+
+def test_legacy_classes_in_agency_templates_only_shrink():
+    used = set().union(*(legacy_used(p) for p in (TEMPLATES / "agency").glob("*.html")))
+    assert used <= LEGACY_AFTER_3A, sorted(used - LEGACY_AFTER_3A)
+
+
+@pytest.mark.parametrize("name", ["inbox.html", "conversation.html", "calls.html"])
+def test_answer_templates_use_no_legacy_class(name):
+    assert legacy_used(TEMPLATES / "agency" / name) == set()

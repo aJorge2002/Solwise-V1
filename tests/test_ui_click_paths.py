@@ -54,6 +54,20 @@ def second_client(menv, world) -> int:
     return menv.svc.create_client(actor, agency, name="Westside Dental")
 
 
+def send_word(html: str, where: str = "reply") -> str:
+    """3a: the draft card and the reply form say "Send to <their name>"; the one button in that card."""
+    from ui_helpers import forms, parse
+    card = next(n for n in parse(html).descendants() if n.attrs.get("id") == where)
+    words = [b.words for f in card.descendants() if f.tag == "form" for b in _buttons(f) if b.words.startswith("Send to ")]
+    assert len(words) == 1, words
+    return words[0]
+
+
+def _buttons(node):
+    from ui_helpers import form_of
+    return form_of(node).buttons
+
+
 def rows(rt, sql, *args):
     with closing(rt.crm.store.connect()) as conn:
         return [tuple(r) for r in conn.execute(sql, args).fetchall()]
@@ -77,7 +91,7 @@ def test_task1_plain_message_sol_and_agents_off(menv, world, monkeypatch, start)
     assert "Need a plumber today" in plain_text(first)
     walk.link("Answer")
     assert walk.url == f"/agency/c/{c}/inbox/{conv}"
-    walk.submit("Send text", body="On our way")
+    walk.submit(send_word(walk.html), within="#reply", body="On our way")
     assert walk.presses == 2 and walk.presses <= 3
     assert rows(rt, "SELECT m.body FROM outbox o JOIN messages m ON m.id = o.message_id WHERE o.kind = 'message'")         == [("On our way",)]
 
@@ -94,7 +108,7 @@ def test_task1_draft_from_home(menv, world, monkeypatch):
     walk.link("Check and send")
     assert walk.url == f"/agency/c/{c}/inbox/{conv}"
     assert 'id="draft"' in walk.html and 'id="reply"' in walk.html
-    walk.submit("Send")
+    walk.submit(send_word(walk.html, "draft"), within="#draft")
     assert walk.presses == 2 and walk.presses <= 3
     assert rows(rt, "SELECT status FROM ai_reply_jobs") == [("sent",)]
 
@@ -202,7 +216,7 @@ def test_task1_draft_from_today(menv, world, monkeypatch):
     ai_replies.run_due(rt.msg)
     walk = today_of(client).link("Check and send")
     assert walk.url == f"/agency/c/{c}/inbox/{conv}" and 'id="draft"' in walk.html
-    walk.submit("Send")
+    walk.submit(send_word(walk.html, "draft"), within="#draft")
     assert walk.presses == 2 and walk.presses <= 3
     assert rows(rt, "SELECT status FROM ai_reply_jobs") == [("sent",)]
 

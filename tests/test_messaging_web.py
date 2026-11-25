@@ -118,11 +118,11 @@ def test_inbox_lists_and_marks_read(env, world):
     approved_number(world)
     conv = texted_in(world)
     page = text(client.get(f"/agency/c/{c}/inbox"))
-    assert "Need a plumber" in page and "1 unread" in page
+    assert "Need a plumber" in page and '<span class="ui-pill">New</span>' in page   # R20 (3a): the "1 unread" pill is now "New"
     assert "Need a plumber" not in text(client.get(f"/agency/c/{c}/inbox?unread=1&channel=email"))
     page = text(client.get(f"/agency/c/{c}/inbox/{conv}"))
     assert "Need a plumber" in page
-    assert "1 unread" not in text(client.get(f"/agency/c/{c}/inbox"))
+    assert '<span class="ui-pill">New</span>' not in text(client.get(f"/agency/c/{c}/inbox"))
 
 
 def test_reply_sends_through_the_queue(env, world):

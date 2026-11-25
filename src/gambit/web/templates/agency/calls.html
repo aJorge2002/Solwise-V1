@@ -1,29 +1,30 @@
 {% extends "agency/_layout.html" %}
+{% from "_ui.html" import row, empty %}
+{# Calls (UI revamp 3a, spec 8.6): filter links on the existing "show" argument, then one row per call. #}
 {% block title %}Calls &middot; {{ client.name }} &middot; Solwise{% endblock %}
-{% block heading %}{{ client.name }}{% endblock %}
+{% block heading %}Calls{% endblock %}
 {% block body %}
-<section class="card wk-card" aria-labelledby="cl">
-  <div class="wk-sec-head"><h2 id="cl">Calls</h2></div>
-  <form method="get" class="ag-row">
-    <label>Show <select name="show">
-      <option value="">All calls</option>
-      {% for value, label in [('missed', 'Missed'), ('answered', 'Answered'), ('recorded', 'Recorded')] %}<option value="{{ value }}"{% if show == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select></label>
-    <button class="btn btn-secondary btn-small" type="submit">Show</button>
-  </form>
-  <div class="ag-table-wrap"><table class="ag-table">
-    <thead><tr><th>When</th><th>From</th><th>What happened</th><th>Length</th><th></th></tr></thead>
-    <tbody>
-    {% for c in calls %}
-    <tr>
-      <td>{{ c.at|when(client.timezone) }}</td>
-      <td>{% if c.contact_id %}<a href="{{ url_for('agency_contact', client_id=client.id, contact_id=c.contact_id) }}">{{ c.from_number|phone or 'Hidden number' }}</a>{% else %}{{ c.from_number|phone or 'Hidden number' }}{% endif %}</td>
-      <td>{{ outcome_labels.get(c.outcome, c.outcome) }}</td>
-      <td>{% if c.duration %}{{ c.duration }} s{% endif %}</td>
-      <td>{% if c.recording_sid %}<a href="{{ url_for('agency_call_recording', client_id=client.id, call_id=c.id) }}">Recording</a>{% endif %}</td>
-    </tr>
-    {% else %}<tr><td colspan="5" class="ag-muted">No calls yet.</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
-</section>
+<div class="ui-page">
+  <ul class="ui-filters" aria-label="Show">
+    {% for key, word in [('', 'All'), ('missed', 'Missed'), ('answered', 'Answered'), ('recorded', 'Recorded')] %}
+    <li><a href="{{ url_for('agency_calls', client_id=client.id, show=key or None) }}"{% if show == key %} aria-current="page"{% endif %}>{{ word }}</a></li>
+    {% endfor %}
+  </ul>
+  <section class="ui-card" aria-labelledby="calls-list">
+    <h2 id="calls-list">Calls</h2>
+    {% if calls %}
+    <ul class="ui-list">
+      {% for c in calls %}
+      {% set sub = outcome_labels.get(c.outcome, c.outcome) ~ (', ' ~ c.duration ~ ' seconds' if c.duration else '') ~ ', ' ~ c.at|when(client.timezone) %}
+      {% if c.recording_sid %}{% set action = {"word": "Recording", "icon": "i-arrow", "href": url_for('agency_call_recording', client_id=client.id, call_id=c.id)} %}
+      {% elif c.contact_id %}{% set action = {"word": "Open", "icon": "i-arrow", "href": url_for('agency_contact', client_id=client.id, contact_id=c.contact_id)} %}
+      {% else %}{% set action = none %}{% endif %}
+      {{ row(c.from_number|phone or 'Hidden number', sub, "i-phone", action, row_id="call-" ~ loop.index) }}
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ empty("i-phone", "No calls yet.") }}
+    {% endif %}
+  </section>
+</div>
 {% endblock %}
