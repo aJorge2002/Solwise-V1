@@ -330,7 +330,7 @@ def app_css_classes_in_agency_templates() -> set[str]:
 
 
 def test_agency_templates_using_app_css_classes():
-    assert app_css_classes_in_agency_templates() == {"btn", "btn-danger", "btn-secondary",
+    assert app_css_classes_in_agency_templates() == {"btn", "btn-secondary",
                                                      "btn-small", "card", "hint"}   # may only shrink (3a to 3f)
 
 
@@ -385,6 +385,8 @@ def test_legacy_classes_in_agency_templates_only_shrink():
 @pytest.mark.parametrize("name", ["inbox.html", "conversation.html", "calls.html", "appointments.html",
                                   "appointment.html", "book.html",
                                   "email_list.html", "contacts.html", "contact.html", "import.html",
-                                  "settings.html", "pipeline.html", "billing.html", "invoice.html", "money.html"])   # 3b adds the Calendar, 3c Customers
+                                  "settings.html", "pipeline.html", "billing.html", "invoice.html", "money.html",
+                                  "ai_agents.html", "chat.html", "sol_replies.html", "brand.html",
+                                  "booking.html", "_booking_type_fields.html", "forms.html", "messaging.html"])   # 3b adds the Calendar, 3c Customers
 def test_answer_templates_use_no_legacy_class(name):
     assert legacy_used(TEMPLATES / "agency" / name) == set()

@@ -211,6 +211,39 @@ def test_task5a_send_an_invoice_from_home(menv, world):
     assert rows(rt, "SELECT status, to_email FROM invoices") == [("sent", "ann@x.example")]
 
 
+def _ai_agents_step(walk, c):
+    """The Set up page's AI agents step: "Set up" when no agent yet, else "Open" (3e: steps carry an id)."""
+    words = "Open" if "Open" in plain_text(next(n for n in parse(walk.html).descendants()
+                                                 if n.attrs.get("id") == "stepagents")) else "Set up"
+    walk.link(words, within="#stepagents")
+    assert walk.url == f"/agency/c/{c}/ai-agents"
+    return walk
+
+
+def test_task4a_make_an_agent_from_a_job_card(menv, world, monkeypatch):
+    """3e (spec 15): Home > Set up > AI agents step > Start: 3 presses."""
+    monkeypatch.setenv("GAMBIT_AI_AGENTS", "on")
+    client, agency, actor, c, rt = world
+    walk = home_of(menv, client, c).link("Set up", within="frame")
+    _ai_agents_step(walk, c)
+    walk.submit("Start", within="#jobnew_leads")
+    assert walk.presses == 3 and walk.presses <= 3
+    assert rows(rt, "SELECT name, active FROM workflows WHERE client_id = ?", c) == [("Answer new leads", 1)]
+
+
+def test_task4b_turn_an_agent_off(menv, world, monkeypatch):
+    """3e (spec 15): Home > Set up > AI agents step > Turn off: 3 presses."""
+    monkeypatch.setenv("GAMBIT_AI_AGENTS", "on")
+    client, agency, actor, c, rt = world
+    from gambit.automations import agents
+    agents.start_agent(menv.svc, actor, agency, c, "new_leads")
+    walk = home_of(menv, client, c).link("Set up", within="frame")
+    _ai_agents_step(walk, c)
+    walk.submit("Turn off")
+    assert walk.presses == 3 and walk.presses <= 3
+    assert rows(rt, "SELECT active FROM workflows WHERE client_id = ?", c) == [(0,)]
+
+
 def test_task6b_what_is_left_from_home(menv, world):
     client, _agency, _actor, c, _rt = world
     walk = home_of(menv, client, c)

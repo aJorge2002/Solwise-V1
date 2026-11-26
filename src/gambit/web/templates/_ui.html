@@ -57,8 +57,8 @@
 </div>
 {%- endmacro %}
 
-{% macro step(done, word, detail, href) -%}
-<div class="ui-step {% if done %}ui-step--done{% else %}ui-step--left{% endif %}">
+{% macro step(done, word, detail, href, step_id=None) -%}
+<div class="ui-step {% if done %}ui-step--done{% else %}ui-step--left{% endif %}"{% if step_id %} id="{{ step_id }}"{% endif %}>
   <div class="ui-step-text">
     <p class="ui-step-word">{{ word }}</p>
     <p class="ui-step-detail">{{ detail }}</p>

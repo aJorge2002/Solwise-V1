@@ -336,6 +336,28 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
             conv = f.get("conversation", 0, type=int)
             if conv:
                 back = url_for("agency_conversation", client_id=client_id, conversation_id=conv)
+            if op == "start":   # 3e (spec 8.11, R12)
+                card = f.get("card", "")
+                wf = agents.start_agent(r.crm, actor, agency_id, client_id, card)
+                is_list = agents.CARDS[card]["trigger"] == "list"
+                pages.notice("Your agent is ready. Run it for a list on its page." if is_list else
+                             "Your agent is on. It asks you before each message.")
+                session["agency_notice_link"] = {"href": url_for("agency_automation", client_id=client_id, workflow_id=wf),
+                                                 "text": "Open it" if is_list else "Change it"}
+                return redirect(back)
+            if op in ("on", "off"):   # 3e (spec 8.11, R19)
+                wf = f.get("workflow", 0, type=int)
+                if wf not in {a["id"] for a in agents.agents(r.crm, actor, agency_id, client_id)}:
+                    abort(404)
+                if op == "on":
+                    workflows.update_workflow(r.crm, actor, agency_id, client_id, wf, active=True)
+                    pages.notice("Turned on. New people start again.")
+                    return redirect(back)
+                got = agents.turn_off(r.crm, actor, agency_id, client_id, wf)
+                pages.notice(turned_off_words(got["stopped"], got["held"]))
+                session["agency_notice_undo"] = {"endpoint": "agency_ai_agents", "values": {"client_id": client_id},
+                                                 "fields": {"op": "on", "workflow": wf}, "word": "Turn back on"}
+                return redirect(back)
             if op == "make":
                 agents.make_agent(r.crm, actor, agency_id, client_id, f.get("card", ""), f.get("name", ""),
                                   f.get("prompt", ""), f.get("channel", ""), f.get("approve") == "1")
@@ -362,6 +384,19 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         return pages.client_page("ai_agents.html", client_id, cards=agents.CARDS, card=agents.CARDS.get(card),
                                  made=agents.agents(r.crm, actor, agency_id, client_id), drafts=waiting,
                                  server_on=workflows.ai_agents_on(), max_prompt=workflows.MAX_PROMPT)
+
+    def turned_off_words(stopped: int, held: int) -> str:
+        """Spec 8.11: counts of zero drop their clause; the line on Turn back on follows when people were stopped."""
+        people = f"{stopped} {'person' if stopped == 1 else 'people'} it was working on {'was' if stopped == 1 else 'were'} stopped"
+        waiting = f"{held} waiting {'message' if held == 1 else 'messages'} did not go"
+        said = " and ".join(part for part, n in ((people, stopped), (waiting, held)) if n)
+        if not said:
+            return "Turned off. Nobody was waiting."
+        words = f"Turned off. {said[0].upper()}{said[1:]}."
+        if stopped:
+            words += (f" New people start again. The {stopped} stopped {'person does' if stopped == 1 else 'people do'}"
+                      " not.")
+        return words
 
     # ------------------------------------------------------------------ Sol answers texts and chats (2026-11-24)
     @app.post("/agency/c/<int:client_id>/inbox/<int:conversation_id>/sol/<int:job_id>", endpoint="agency_sol_suggestion")
