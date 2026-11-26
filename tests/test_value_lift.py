@@ -85,3 +85,41 @@ def test_gohighlevel_export_maps_tags_and_do_not_disturb():
     assert not problems and records[0]["tags"] == ["roofing", "vip"]
     assert records[0]["consent"] == {"email": "opted_out", "sms": "opted_out", "call": "opted_out"}
     assert "Contact Id" not in records[0]["fields"]
+
+
+# ---- review fixes (2026-11-26)
+def test_review_i1_a_dashed_business_name_never_enters_the_footer():
+    inputs = RunInputs("AI receptionist", (), ("33418",), "trades", (), "a call", 5)
+    text_ = render({"business_name": "B", "sender_name": "S", "postal_address": "A"}, inputs, {"organization": "A-1 Roofing"},
+                   "Hi", "Body.", unsubscribe_url="u", audit_url="https://x/a/1.2").text
+    assert "What we found about your business: https://x/a/1.2" in text_ and "A-1" not in text_
+
+
+def test_review_i2_a_lone_contact_id_column_is_not_gohighlevel():
+    mapping = csvio.guess_mapping(["Contact ID", "First Name", "Created", "Tags"])
+    assert mapping[2] == "field:Created" and mapping[3] == "tags"
+
+
+def _import(rows):
+    from gambit.crm.service import CrmService
+    data = ("Contact Id,First Name,Email,Email Opt In,Last Activity,DND\n" + rows).encode()
+    return CrmService.parse_import(data, None)[2]
+
+
+def test_review_i3_i4_dnd_always_wins():
+    rec = _import("a1,Ann,ann@x.example,yes,2026-01-01,true\n")[0]
+    assert rec["consent"] == {"email": "opted_out", "sms": "opted_out", "call": "opted_out"}
+    assert _import("a2,Bo,bo@x.example,,2026-01-01,enabled\n")[0]["consent"]["sms"] == "opted_out"
+    merged = _import("a3,Cy,cy@x.example,,2026-01-01,true\na4,Cy,cy@x.example,yes,2026-01-01,false\n")
+    assert len(merged) == 1 and merged[0]["consent"]["email"] == "opted_out"
+
+
+def test_review_m6_waiting_for_approval_is_not_answered():
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE ai_reply_jobs (client_id, status, reason, updated_at)")
+    conn.executemany("INSERT INTO ai_reply_jobs VALUES (1, 'sent', ?, '2026-11-10T00:00:00')",
+                     [("sent by a member",), ("waiting for a member's approval",)])
+    assert report._count(conn, report.AI_REPLIES_SQL.format(between="substr(updated_at, 1, 19) >= ? AND "
+                                                                      "substr(updated_at, 1, 19) < ?"),
+                         1, "2026-11-01", "2026-12-01") == 1

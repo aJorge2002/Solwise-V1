@@ -1539,9 +1539,8 @@ class CrmService:
                     elif target in ("tags", "tags_comma"):   # tags_comma: GoHighLevel writes "a, b, c" (2026-11-26)
                         rec["tags"] = [t.strip() for t in re.split(r"[;|,]" if target == "tags_comma" else r"[;|]", value)
                                        if t.strip()]
-                    elif target == "dnd":   # GoHighLevel "do not disturb": opted out of everything
-                        if csvio.consent_value(value) == "opted_in":
-                            rec["consent"].update({"email": "opted_out", "sms": "opted_out", "call": "opted_out"})
+                    elif target == "dnd":   # GoHighLevel "do not disturb": anything but a clear no opts out of all
+                        rec["dnd"] = csvio.consent_value(value) != "opted_out"
                     elif target.startswith("consent_"):
                         status = csvio.consent_value(value)
                         if status:
@@ -1551,6 +1550,8 @@ class CrmService:
             except Invalid as problem:
                 problems.append({"row": number, "message": str(problem)})
                 continue
+            if rec.pop("dnd", False):   # review I3: applied after every column, so no opt in column can undo it
+                rec["consent"].update({"email": "opted_out", "sms": "opted_out", "call": "opted_out"})
             if not any(rec[k] for k in _CONTACT_FIELDS):
                 problems.append({"row": number, "message": "No name, company, email or phone."})
                 continue
@@ -1566,7 +1567,9 @@ class CrmService:
                         if k == "phone":
                             earlier["phone_ok"] = rec["phone_ok"]
                 earlier["tags"] += [t for t in rec["tags"] if t.lower() not in {x.lower() for x in earlier["tags"]}]
-                earlier["consent"].update(rec["consent"])
+                for channel, status in rec["consent"].items():   # review I3: an opt out is never undone by a merge
+                    if earlier["consent"].get(channel) != "opted_out":
+                        earlier["consent"][channel] = status
                 earlier["fields"] = rec["fields"] | earlier["fields"]
                 merged += 1
                 rec = earlier

@@ -15,3 +15,12 @@ From the follow up list after `docs/evaluations/2026-11-26-product-value.md`; no
 4. **Import from GoHighLevel.** A file with GoHighLevel's "Contact Id" column is read as a GoHighLevel export: its
    bookkeeping columns are skipped, tags split on commas, "DND" true opts the contact out of email, texts and calls.
    Ruling: contacts only (pipelines and opportunities stay manual); DND never opts anyone in.
+
+## Review (one, Opus) and fix pass
+
+0 Critical, 4 Important, 4 Minor, all fixed with failing tests first (`tests/test_value_lift.py` review block):
+I1 a business name with a dash never enters the email footer ("your business"); I2 a file is read as GoHighLevel
+only with "Contact Id" plus DND, Last Activity or Date Added; I3 DND is applied after every column and an opt out is
+never undone by a merge; I4 any DND value but a clear no opts out; M5 audit page needs show their source (no source,
+not shown); M6 an AI reply waiting for approval is not counted as answered; M7 audit links only for http and https;
+M8 Won says when a price was not used, and a refusal is in plain words.

@@ -40,7 +40,9 @@ def render(sender: dict[str, Any], inputs: RunInputs, prospect: dict[str, Any], 
     service = _alt(sender, inputs.service)
     dash_fields = [label for label, value in (("business name", business), ("sender name", name), ("postal address", address),
                                                ("service", service)) if has_dash(value)]
-    found = [f"What we found about {prospect.get('organization')}: {audit_url}", ""] if audit_url else []   # value lift
+    org = str(prospect.get("organization") or "")
+    who = org if org and not has_dash(org) else "your business"   # review I1: a dashed name never reaches the footer
+    found = [f"What we found about {who}: {audit_url}", ""] if audit_url else []   # value lift
     parts = [greeting(prospect.get("contact_name")), "", body.strip(), "", *found, name, business, address, "",
              f"This email is an advertisement from {business} about {service}.",
              f"To stop receiving email from {business}, reply unsubscribe or use this link: {unsubscribe_url}"]

@@ -11,7 +11,7 @@ from gambit.crm.errors import Invalid
 MAX_ROWS = 10_000
 TARGETS = ("first_name", "last_name", "full_name", "company", "email", "phone", "tags", "consent_email", "consent_sms",
            "consent_call", "tags_comma", "dnd")   # 2026-11-26: GoHighLevel exports (comma tags, do not disturb)
-GHL_MARKERS = ("contactid", "contact id")
+GHL_SECOND = {"dnd", "lastactivity", "dateadded"}   # review I2: "Contact Id" plus one of these is GoHighLevel
 GHL_SKIP = {"contactid", "created", "datecreated", "dateadded", "lastactivity", "updated", "dateupdated",
             "lastupdated", "assignedto", "source"}
 _HEADERS = {
@@ -75,7 +75,8 @@ def guess_mapping(headers: list[str]) -> dict[int, str]:
     """Column index to target: a contact detail, ``tags``, a consent column, or ``field:<header>`` for anything else."""
     mapping: dict[int, str] = {}
     used: set[str] = set()
-    ghl = any(_key(h) == "contactid" for h in headers)   # a GoHighLevel contacts export
+    keys = {_key(h) for h in headers}
+    ghl = "contactid" in keys and bool(keys & GHL_SECOND)   # a GoHighLevel contacts export
     for i, header in enumerate(headers):
         if ghl:
             key = _key(header)

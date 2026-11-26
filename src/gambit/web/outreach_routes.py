@@ -460,6 +460,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if email.split("@")[0].lower() in UNSUITABLE_LOCAL | UNCERTAIN_LOCAL | {"office", "hello", "admin", "service", "help"}:   # review M7: a shared inbox is no person's
             person = []
         first, last = (person[0], " ".join(person[1:])) if person else ("", "")
+        price_note = ""
         try:
             with svc.transaction() as conn:
                 same = conn.execute("SELECT id FROM client_accounts WHERE agency_id = ? AND lower(name) = lower(?) AND "
@@ -479,12 +480,18 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                     billing.create_retainer(svc, actor, agency_id, client_id, name=f"{service} for {org}"[:120], monthly=price)
                     session["agency_notice_link"] = {"href": url_for("agency_billing", client_id=client_id),
                                                      "text": "Copy their pay link"}
-        except (Invalid, Forbidden, NotFound) as problem:
+                elif price:   # review M8: say why the price was not used
+                    price_note = (" They were already a client, so no new price was set." if same is not None else
+                                  " Prices need money set up and permission to bill.")
+        except Forbidden:
+            flash("You cannot do that for this agency.")
+            return redirect(back)
+        except (Invalid, NotFound) as problem:
             flash(str(problem) or "That could not be done.")
             return redirect(back)
         det["client_id"], det["client_agency_id"] = client_id, agency_id
         store().set_prospect_details(owner, prospect_id, json.dumps(det))
-        session["agency_notice"] = f"{org} is now a client. Set them up next."
+        session["agency_notice"] = f"{org} is now a client. Set them up next." + price_note
         return redirect(url_for("agency_client", client_id=client_id))
 
     @app.post("/work/outreach/prospects/<int:prospect_id>/approve", endpoint="work_outreach_approve")

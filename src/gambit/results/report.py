@@ -49,6 +49,11 @@ def _count(conn: sqlite3.Connection, sql: str, *args: Any) -> int:
     return int(conn.execute(sql, args).fetchone()[0] or 0)
 
 
+# review M6: a reply still waiting for a member's approval has not answered anyone yet
+AI_REPLIES_SQL = ("SELECT COUNT(*) FROM ai_reply_jobs WHERE client_id = ? AND status = 'sent' AND "
+                  "reason != 'waiting for a member''s approval' AND {between}")
+
+
 def _numbers(conn: sqlite3.Connection, client_id: int, lo: str, hi: str) -> dict[str, int]:
     between = "substr({col}, 1, 19) >= ? AND substr({col}, 1, 19) < ?"
     w = lambda col: between.format(col=col)   # noqa: E731
@@ -79,8 +84,7 @@ def _numbers(conn: sqlite3.Connection, client_id: int, lo: str, hi: str) -> dict
     n["won_cents"] = _count(conn, f"SELECT COALESCE(SUM(value_cents), 0) FROM opportunities WHERE client_id = ? AND status = "
                                   f"'won' AND {w('closed_at')}", client_id, lo, hi)
     # value lift (2026-11-26): what the AI did, from its own records
-    n["ai_replies"] = _count(conn, f"SELECT COUNT(*) FROM ai_reply_jobs WHERE client_id = ? AND status = 'sent' AND "
-                                   f"{w('updated_at')}", client_id, lo, hi)
+    n["ai_replies"] = _count(conn, AI_REPLIES_SQL.format(between=w("updated_at")), client_id, lo, hi)
     n["agent_sent"] = _count(conn, f"SELECT COUNT(*) FROM agent_jobs WHERE client_id = ? AND status = 'sent' AND "
                                    f"{w('updated_at')}", client_id, lo, hi)
     link = conn.execute("SELECT review_link FROM review_settings WHERE client_id = ?", (client_id,)).fetchone()
