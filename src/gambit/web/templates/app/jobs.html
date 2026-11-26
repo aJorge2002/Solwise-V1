@@ -1,19 +1,25 @@
 {% extends "app/_layout.html" %}
+{# Phone app Jobs (UI revamp 4, spec 4.7): each row one big Done; More holds No show, Confirm and Call. Same form fields. #}
 {% block title %}Jobs &middot; {{ client.name }}{% endblock %}
 {% block bar %}<strong>Jobs</strong>{% endblock %}
+{% macro status_form(a, status, label, kind) %}<form method="post" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="appointment_id" value="{{ a.id }}"><input type="hidden" name="status" value="{{ status }}"><button type="submit" class="ui-button ui-button--{{ kind }}"><span>{{ label }}</span></button></form>{% endmacro %}
 {% block body %}
-<ul class="cp-list">
-  {% for a in jobs %}{% set who = (a.first_name ~ ' ' ~ a.last_name).strip() or a.phone|phone or a.email %}
-  <li class="cp-card"><strong>{{ a.title }}: {{ who }}</strong>
-    <span class="cp-muted">{{ a.start_utc|when(client.timezone) }}{% if a.status == 'requested' %} &middot; waiting for you to confirm{% endif %}</span>
-    {% if a.note %}<span>{{ a.note }}</span>{% endif %}
-    {% if a.phone %}<a href="tel:{{ a.phone }}">Call {{ a.phone|phone }}</a>{% endif %}
-    <span class="ap-actions">
-      {% for status, label in ([('booked', 'Confirm')] if a.status == 'requested' else []) + [('completed', 'Done'), ('no_show', 'No show')] %}
-      <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="appointment_id" value="{{ a.id }}"><input type="hidden" name="status" value="{{ status }}">
-        <button type="submit" class="cp-button cp-small{% if status != 'completed' and status != 'booked' %} cp-secondary{% endif %}">{{ label }}</button></form>
-      {% endfor %}
-    </span></li>
-  {% else %}<li class="cp-muted">No jobs coming up.</li>{% endfor %}
-</ul>
+<section class="ui-card" aria-labelledby="jobs">
+  <h2 id="jobs">Today and coming up</h2>
+  <ul class="ui-list">
+    {% for a in jobs %}{% set who = (a.first_name ~ ' ' ~ a.last_name).strip() or a.phone|phone or a.email %}
+    <li class="ui-row"><div class="ui-row-text">
+      <p class="ui-row-title">{{ a.title }}: {{ who }}</p>
+      <p class="ui-row-sub">{{ a.start_utc|when(client.timezone) }}{% if a.status == 'requested' %} &middot; waiting for you to confirm{% endif %}</p>
+      {% if a.note %}<p class="ui-row-sub">{{ a.note }}</p>{% endif %}
+      {{ status_form(a, 'completed', 'Done', 'primary') }}
+      <details class="ui-more"><summary>More</summary>
+        {{ status_form(a, 'no_show', 'No show', 'soft') }}
+        {% if a.status == 'requested' %}{{ status_form(a, 'booked', 'Confirm', 'soft') }}{% endif %}
+        {% if a.phone %}<a class="ui-button ui-button--soft" href="tel:{{ a.phone }}">Call {{ a.phone|phone }}</a>{% endif %}
+      </details>
+    </div></li>
+    {% else %}<li class="ui-note">No jobs coming up.</li>{% endfor %}
+  </ul>
+</section>
 {% endblock %}

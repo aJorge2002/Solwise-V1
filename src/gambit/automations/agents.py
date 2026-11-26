@@ -451,12 +451,13 @@ def close_open(conn: sqlite3.Connection, run_id: int, reason: str, now: str) -> 
 
 
 # ------------------------------------------------------------------ drafts for members (message.send)
-def _may_send(crm: CrmService, actor: Actor, agency_id: int, client_id: int) -> None:
+def _may_send(crm: CrmService, actor: Actor, agency_id: int, client_id: int) -> Principal:
     """Members who may send messages (an outside agent may not: its sends wait for a member anyway)."""
-    def go(conn: sqlite3.Connection, p: Principal) -> None:
+    def go(conn: sqlite3.Connection, p: Principal) -> Principal:
         if p.is_agent or "message.send" not in p.allowed:
             raise Forbidden("message.send")
-    crm._read(actor, agency_id, go, client_id=client_id)
+        return p
+    return crm._read(actor, agency_id, go, client_id=client_id)
 
 
 def _draft_row(conn: sqlite3.Connection, agency_id: int, client_id: int, job_id: int) -> sqlite3.Row:
@@ -490,18 +491,22 @@ def drafts(crm: CrmService, actor: Actor, agency_id: int, client_id: int,
 
 
 def send_draft(msg: Any, actor: Actor, agency_id: int, client_id: int, job_id: int, body: str,
-               subject: str = "") -> None:
+               subject: str = "") -> str | None:
     """A member sends the agent's draft (as written or edited) through the engine's send path (consent, STOP, quiet
-    hours), and the run goes on. Invalid when it may not go: the draft is then skipped and the run goes on."""
+    hours), and the run goes on. Invalid when it may not go: the draft is then skipped and the run goes on. Returns the
+    queued message's send_after (UI revamp 4, R24), or None when nothing was queued."""
     from gambit.automations import engine
     crm = msg.crm
     text, subject = (body or "").strip(), one_line(subject or "").strip()
     if not text:
         raise Invalid("Write a message first.")
     refused = ""
+    send_after: str | None = None
     with crm.transaction() as conn:
-        _may_send(crm, actor, agency_id, client_id)
+        p = _may_send(crm, actor, agency_id, client_id)
         job = _draft_row(conn, agency_id, client_id, job_id)
+        from gambit.messaging import drafts
+        drafts.require_client_rule(conn, p, "agent", job)   # UI revamp 4 (spec 9.2)
         now = msg.now()
         subject = (subject or job["subject"]) if job["channel"] == "email" else ""
         if job["channel"] == "email" and not subject:
@@ -516,6 +521,10 @@ def send_draft(msg: Any, actor: Actor, agency_id: int, client_id: int, job_id: i
             refused = "This automation stopped, so its draft can no longer be sent."
         else:
             note = engine._send(msg, conn, run, job["step_index"], job["channel"], text, subject)
+            if not note:
+                row = conn.execute("SELECT send_after FROM outbox WHERE idempotency_key = ?",
+                                   (f"wf:{run['id']}:{job['step_index']}:{job['channel']}",)).fetchone()
+                send_after = row[0] if row is not None else None
             _close(conn, job, "skipped" if note else "sent", now, reason=note, body=text[:MAX_EMAIL], subject=subject,
                    decided_by=str(actor))
             refused = f"Not sent: {note.split(': ', 1)[-1]}." if note else ""
@@ -524,14 +533,17 @@ def send_draft(msg: Any, actor: Actor, agency_id: int, client_id: int, job_id: i
                      summary="Agent draft not sent" if note else "Agent draft sent")
     if refused:
         raise Invalid(refused)
+    return send_after
 
 
 def skip_draft(msg: Any, actor: Actor, agency_id: int, client_id: int, job_id: int) -> None:
     """A member skips the agent's draft; nothing is sent and the run goes on."""
     crm = msg.crm
     with crm.transaction() as conn:
-        _may_send(crm, actor, agency_id, client_id)
+        p = _may_send(crm, actor, agency_id, client_id)
         job = _draft_row(conn, agency_id, client_id, job_id)
+        from gambit.messaging import drafts
+        drafts.require_client_rule(conn, p, "agent", job)   # UI revamp 4 (spec 9.2)
         _close(conn, job, "skipped", msg.now(), reason="skipped by a member", decided_by=str(actor))
         crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=uuid.uuid4().hex, actor=str(actor),
                  action="message.send", target_type="contact", target_id=job["contact_id"], summary="Agent draft skipped")

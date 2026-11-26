@@ -20,6 +20,7 @@ ACTIONS = frozenset({
     "pipeline.update", "workflow.manage", "workflow.enroll",   # project 5 (2026-11-23): deals and automations
     "billing.manage",                                          # project 7 (2026-11-23): invoices, retainers
     "brand.manage",                                            # 2026-11-24: white label brand and custom domain
+    "draft.decide",                                            # 2026-11-26 (UI revamp 4): a client login decides its drafts
 })
 
 _STAFF = frozenset({
@@ -36,12 +37,12 @@ ROLE_ACTIONS: dict[str, frozenset[str]] = {
     "staff": _STAFF,
     # project 8 (2026-11-23): the business owner's phone app: their own inbox, jobs and contacts, nothing of the agency's
     "client": frozenset({"message.read", "message.send", "appointment.update", "note.create", "contact.create",
-                         "contact.update"}),
+                         "contact.update", "draft.decide"}),   # draft.decide: spec 9 (approve each drafts, own business)
 }
 
 AGENT_NEVER = frozenset({"client.delete", "contact.delete", "contact.export", "member.manage", "agent.manage",
                          "approval.decide", "messaging.setup", "capture.setup",
-                         "workflow.manage", "billing.manage", "brand.manage"})
+                         "workflow.manage", "billing.manage", "brand.manage", "draft.decide"})
 _ALWAYS_QUEUE = frozenset({"contact.import", "client.archive"})
 
 Decision = Literal["allow", "queue", "deny"]

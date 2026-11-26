@@ -1,8 +1,9 @@
 {% extends "app/_layout.html" %}
+{# Pick a business (UI revamp 4): a login with more than one business. #}
 {% block body %}
-<h1>Pick a business</h1>
-<ul class="cp-list">
-  {% for c in clients %}<li><a class="cp-card" href="{{ url_for('client_app_home', client_id=c.id) }}"><strong>{{ c.name }}</strong></a></li>
-  {% else %}<li class="cp-muted">Nothing here yet. Ask your agency to give you access.</li>{% endfor %}
+<h1 class="ui-h1">Pick a business</h1>
+<ul class="ui-list">
+  {% for c in clients %}<li class="ui-row"><div class="ui-row-text"><p class="ui-row-title"><a href="{{ url_for('client_app_home', client_id=c.id) }}">{{ c.name }}</a></p></div></li>
+  {% else %}<li class="ui-note">Nothing here yet. Ask your agency to give you access.</li>{% endfor %}
 </ul>
 {% endblock %}

@@ -614,11 +614,12 @@ def suggestions(crm: CrmService, actor: Actor, agency_id: int, client_id: int, c
     return crm._read(actor, agency_id, go, client_id=client_id)
 
 
-def _may_send(crm: CrmService, actor: Actor, agency_id: int, client_id: int) -> None:
-    def go(conn: sqlite3.Connection, p: Principal) -> None:
+def _may_send(crm: CrmService, actor: Actor, agency_id: int, client_id: int) -> Principal:
+    def go(conn: sqlite3.Connection, p: Principal) -> Principal:
         if "message.send" not in p.allowed:
             raise Forbidden("message.send")
-    crm._read(actor, agency_id, go, client_id=client_id)
+        return p
+    return crm._read(actor, agency_id, go, client_id=client_id)
 
 
 def send_suggestion(msg: Any, actor: Actor, agency_id: int, client_id: int, job_id: int, body: str, *,
@@ -629,11 +630,13 @@ def send_suggestion(msg: Any, actor: Actor, agency_id: int, client_id: int, job_
     crm = msg.crm
     waiting: Queued | None = None
     with crm.transaction() as conn:
-        _may_send(crm, actor, agency_id, client_id)
+        p = _may_send(crm, actor, agency_id, client_id)
         job = conn.execute("SELECT j.*, v.contact_id FROM ai_reply_jobs j JOIN conversations v ON v.id = j.conversation_id "
                            "WHERE j.id = ? AND j.client_id = ? AND j.agency_id = ?", (job_id, client_id, agency_id)).fetchone()
         if job is None:
             raise NotFound()
+        from gambit.messaging import drafts
+        drafts.require_client_rule(conn, p, "sol", job)   # UI revamp 4 (spec 9.2): a client login, approve each only
         if job["status"] != "suggested":
             raise Invalid("This suggestion was already sent or dismissed.")
         ref: int | None = None
@@ -655,10 +658,12 @@ def send_suggestion(msg: Any, actor: Actor, agency_id: int, client_id: int, job_
 
 def dismiss(crm: CrmService, actor: Actor, agency_id: int, client_id: int, job_id: int) -> None:
     def go(conn: sqlite3.Connection, batch: str, p: Principal) -> None:
-        job = conn.execute("SELECT j.status, v.contact_id FROM ai_reply_jobs j JOIN conversations v ON "
+        job = conn.execute("SELECT j.status, j.client_id, v.contact_id FROM ai_reply_jobs j JOIN conversations v ON "
                            "v.id = j.conversation_id WHERE j.id = ? AND j.client_id = ?", (job_id, client_id)).fetchone()
         if job is None:
             raise NotFound()
+        from gambit.messaging import drafts
+        drafts.require_client_rule(conn, p, "sol", job)   # UI revamp 4 (spec 9.2)
         if job["status"] != "suggested":
             raise Invalid("This suggestion was already sent or dismissed.")
         conn.execute("UPDATE ai_reply_jobs SET status = 'dismissed', reason = 'dismissed by a member', updated_at = ? "

@@ -571,6 +571,16 @@
 .ui-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-2); }
 .ui-card-head h2 { margin: 0; }
 
+/* Phone app (UI revamp 4, spec 4.7): the business owner's app at /app; phone_app.css is gone */
+.ui-app { margin: 0; background: var(--ui-bg); color: var(--ui-ink); font-family: var(--ui-font); padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+.ui-app a { color: inherit; text-underline-offset: 3px; }   /* review I3: never the accent on the page colour */
+.ui-app-bar { position: sticky; top: 0; z-index: 5; display: flex; gap: var(--ui-space-3); align-items: center; padding: var(--ui-space-3) var(--ui-space-4); padding-top: calc(var(--ui-space-3) + env(safe-area-inset-top)); background: var(--ui-brand); color: var(--ui-brand-ink); }
+.ui-app-bar a { color: var(--ui-brand-ink); text-decoration: none; min-height: var(--ui-touch); display: inline-flex; align-items: center; }
+.ui-app-bar .ui-app-call { margin-left: auto; color: var(--ui-ink); }
+.ui-app-brand { display: flex; gap: var(--ui-space-2); align-items: center; font-weight: 700; }
+.ui-app-tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; justify-content: space-around; background: var(--ui-card); border-top: 1px solid var(--ui-line); padding-bottom: env(safe-area-inset-bottom); }
+.ui-app-tabs .ui-tab { flex: 1 1 0; }
+.ui-app-draft .ui-field { width: 100%; box-sizing: border-box; }
 /* 3f: the frame without the old sheets (workspace.css gave .wk and .wk-page their room) */
 .ui-main { padding: var(--ui-space-5) 0 0; width: min(1360px, 100% - 2 * clamp(16px, 2.5vw, 32px)); margin-inline: auto; }
 .ui-main-body { padding-bottom: var(--ui-space-6); display: grid; gap: var(--ui-space-5); }

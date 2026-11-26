@@ -433,13 +433,14 @@ def test_another_agencys_pages_do_not_get_this_brand(env, world):
     assert "Bright Growth" not in text(boss_client.get("/agency/brand"))
 
 
+# R20 (UI revamp 4): old words "--cp-primary: #1d4ed8", new "--ui-brand: #1d4ed8" (the app moved to ui.css; same brand colour)
 def test_the_phone_app_shows_the_brand(env, world):
     client, agency, actor, c = world
     set_brand(env, agency, actor, logo=(PNG, "image/png"))
     post(env, client, f"/agency/c/{c}", op="invite_app", email="pat@valley.example")
     pat = env.signed_in("pat@valley.example")
     page = text(pat.get("/app", follow_redirects=True))
-    assert "Bright Growth" in page and f"/brand/{agency}/logo" in page and "--cp-primary: #1d4ed8" in page
+    assert "Bright Growth" in page and f"/brand/{agency}/logo" in page and "--ui-brand: #1d4ed8" in page
 
 
 # ---------------------------------------------------------------- custom domains on the web

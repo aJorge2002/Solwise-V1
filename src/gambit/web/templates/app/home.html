@@ -1,21 +1,31 @@
 {% extends "app/_layout.html" %}
+{# Phone app Home (UI revamp 4, spec 4.7 and 8.13): Okay to send?, New messages, Today. #}
 {% block title %}{{ client.name }}{% endblock %}
 {% block bar %}<strong>{{ client.name }}</strong>{% endblock %}
 {% block body %}
-{% if jobs %}
-<h2>Next jobs</h2>
-<ul class="cp-list">
-  {% for a in jobs[:3] %}{% set who = (a.first_name ~ ' ' ~ a.last_name).strip() or a.phone|phone or a.email %}
-  <li class="cp-card"><strong>{{ a.title }}: {{ who }}</strong><span class="cp-muted">{{ a.start_utc|when(client.timezone) }}</span></li>
-  {% endfor %}
-</ul>
-{% endif %}
-<h2>Inbox</h2>
-<ul class="cp-list">
-  {% for c in conversations %}{% set who = (c.first_name ~ ' ' ~ c.last_name).strip() or c.company or c.email or c.phone|phone %}
-  <li><a class="cp-card{% if c.unread %} ap-unread{% endif %}" href="{{ url_for('client_app_conversation', client_id=client.id, conversation_id=c.id) }}">
-    <strong>{{ who }}{% if c.unread %} <span class="ap-dot" aria-label="new"></span>{% endif %}</strong>
-    <span class="cp-muted">{{ (c.preview or 'Call')|truncate(80) }}</span></a></li>
-  {% else %}<li class="cp-muted">No messages yet. Texts, emails, calls and website chats show here.</li>{% endfor %}
-</ul>
+<section class="ui-card" aria-labelledby="ok">
+  <h2 id="ok">Okay to send?</h2>
+  {% if waiting %}
+  <ul class="ui-list">{% for d in waiting %}{% set back = url_for('client_app_home', client_id=client.id) %}{% include "app/_draft.html" %}{% endfor %}</ul>
+  {% else %}<p class="ui-note">Nothing to send.</p>{% endif %}
+</section>
+<section class="ui-card" aria-labelledby="new">
+  <h2 id="new">New messages</h2>
+  <ul class="ui-list">
+    {% for c in conversations %}{% set who = (c.first_name ~ ' ' ~ c.last_name).strip() or c.company or c.email or c.phone|phone %}
+    <li class="ui-row"><div class="ui-row-text"><p class="ui-row-title"><a href="{{ url_for('client_app_conversation', client_id=client.id, conversation_id=c.id) }}">{{ who }}</a></p>
+      <p class="ui-row-sub">{{ (c.preview or 'Call')|truncate(80) }}</p></div></li>
+    {% else %}<li class="ui-note">No new messages.</li>{% endfor %}
+  </ul>
+</section>
+<section class="ui-card" aria-labelledby="today">
+  <h2 id="today">Today</h2>
+  <ul class="ui-list">
+    {% for a in jobs %}{% set who = (a.first_name ~ ' ' ~ a.last_name).strip() or a.phone|phone or a.email %}
+    <li class="ui-row"><div class="ui-row-text"><p class="ui-row-title">{{ a.title }}: {{ who }}</p><p class="ui-row-sub">{{ a.start_utc|when(client.timezone) }}</p></div>
+      <form method="post" action="{{ url_for('client_app_jobs', client_id=client.id) }}" class="ui-form ui-row-action"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="appointment_id" value="{{ a.id }}"><input type="hidden" name="status" value="completed"><input type="hidden" name="back" value="{{ url_for('client_app_home', client_id=client.id) }}">
+        <button class="ui-button ui-button--soft" type="submit"><span>Done</span></button></form></li>
+    {% else %}<li class="ui-note">No jobs today.</li>{% endfor %}
+  </ul>
+</section>
 {% endblock %}

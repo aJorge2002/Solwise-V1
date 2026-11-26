@@ -1,0 +1,15 @@
+{% extends "app/_layout.html" %}
+{# Phone app Messages (UI revamp 4, spec 4.7): every conversation, newest first. #}
+{% block title %}Messages &middot; {{ client.name }}{% endblock %}
+{% block bar %}<strong>Messages</strong>{% endblock %}
+{% block body %}
+<section class="ui-card" aria-labelledby="msgs">
+  <h2 id="msgs">Messages</h2>
+  <ul class="ui-list">
+    {% for c in conversations %}{% set who = (c.first_name ~ ' ' ~ c.last_name).strip() or c.company or c.email or c.phone|phone %}
+    <li class="ui-row"><div class="ui-row-text"><p class="ui-row-title"><a href="{{ url_for('client_app_conversation', client_id=client.id, conversation_id=c.id) }}">{{ who }}</a>{% if c.unread %} <span class="ui-pill">New</span>{% endif %}</p>
+      <p class="ui-row-sub">{{ (c.preview or 'Call')|truncate(80) }}</p></div></li>
+    {% else %}<li class="ui-note">No messages yet. Texts, emails, calls and website chats show here.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

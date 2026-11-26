@@ -1,0 +1,17 @@
+{# One waiting draft (spec 8.13): who it goes to, the full text in an editable box, Send and Skip. d from drafts.for_app. #}
+{% set to = (d.first_name ~ ' ' ~ d.last_name).strip() or 'your customer' %}
+<li class="ui-row ui-app-draft"><div class="ui-row-text">
+  <p class="ui-row-title">To {{ to }}</p>
+  <form method="post" action="{{ url_for('client_app_draft', client_id=client.id, kind=d.kind, job_id=d.id) }}" class="ui-form ui-fields">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ back }}">
+    <button class="ui-sr" type="submit" name="op" value="send" disabled tabindex="-1" aria-hidden="true">Send</button>{# Enter never picks Skip #}
+    {% if d.channel == 'email' %}<label class="ui-label" for="ds{{ d.kind }}{{ d.id }}">Subject</label>
+    <input class="ui-field" id="ds{{ d.kind }}{{ d.id }}" type="text" name="subject" maxlength="200" value="{{ d.subject }}">{% endif %}
+    <label class="ui-label" for="db{{ d.kind }}{{ d.id }}">Message</label>
+    <textarea class="ui-field" id="db{{ d.kind }}{{ d.id }}" name="body" rows="4" maxlength="2000">{{ d.text }}</textarea>
+    <div class="ui-choice">
+      <button class="ui-button ui-button--primary" type="submit" name="op" value="send"><span>Send</span></button>
+      <button class="ui-button ui-button--soft" type="submit" name="op" value="skip"><span>Skip</span></button>
+    </div>
+  </form>
+</div></li>
