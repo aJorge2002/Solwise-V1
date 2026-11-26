@@ -107,11 +107,12 @@ def test_top_bar_per_role_and_client():
     c = {"id": 7}
     assert keys(ui_nav.top_bar(ROLE_ACTIONS["owner"], ON, c)) == [
         ("home", "agency_client", {"client_id": 7}), ("setup", "agency_setup", {"client_id": 7}),
-        ("more", "agency_client_more", {"client_id": 7})]
-    assert keys(ui_nav.top_bar(ROLE_ACTIONS["owner"], ON, None)) == [("home", "agency", {}), ("more", "agency_more", {})]
-    assert [i.key for i in ui_nav.top_bar(ROLE_ACTIONS["staff"], ON, c)] == ["home", "more"]
+        ("leads", "work_outreach", {}), ("more", "agency_client_more", {"client_id": 7})]   # one product: Leads
+    assert keys(ui_nav.top_bar(ROLE_ACTIONS["owner"], ON, None)) == [("home", "agency", {}), ("leads", "work_outreach", {}),
+                                                                       ("more", "agency_more", {})]
+    assert [i.key for i in ui_nav.top_bar(ROLE_ACTIONS["staff"], ON, c)] == ["home", "leads", "more"]
     assert [(i.key, i.word, i.icon) for i in ui_nav.top_bar(ROLE_ACTIONS["owner"], ON, c)] == [
-        ("home", "Home", "i-home"), ("setup", "Set up", "i-tasks"), ("more", "More", "i-more")]
+        ("home", "Home", "i-home"), ("setup", "Set up", "i-tasks"), ("leads", "Leads", "i-find"), ("more", "More", "i-more")]
 
 
 def test_row_shortcuts():
@@ -269,7 +270,7 @@ def test_nav_items_do_not_share_values():
     c = {"id": 7}
     bar = ui_nav.top_bar(ROLE_ACTIONS["owner"], ON, c)
     bar[0].values["client_id"] = 99
-    assert bar[1].values == {"client_id": 7} and bar[2].values == {"client_id": 7}
+    assert bar[1].values == {"client_id": 7} and bar[3].values == {"client_id": 7}
     items = [i for g in ui_nav.more_groups(ROLE_ACTIONS["owner"], ON, c, False) for i in g.items if i.values]
     items[0].values["client_id"] = 99
     assert all(i.values == {"client_id": 7} for i in items[1:])
