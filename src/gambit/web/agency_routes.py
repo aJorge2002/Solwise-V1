@@ -799,7 +799,18 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         return client_page("contact.html", client_id, contact=contact, values=values,
                            tags=svc.list_tags(actor, agency_id, client_id), fields=svc.list_fields(actor, agency_id, client_id),
                            history=svc.activity(actor, agency_id, client_id=client_id, target=("contact", contact_id), limit=50),
-                           channels=CHANNELS, **contact_extras(actor, agency_id, client_id, contact_id))
+                           channels=CHANNELS, book_ready=book_ready(actor, agency_id, client_id),   # 3c: Book a time
+                           **contact_extras(actor, agency_id, client_id, contact_id))
+
+    def book_ready(actor: Actor, agency_id: int, client_id: int) -> bool:
+        """3c review I3: the contact page links to Book a time only when it would open (capture on, an active type)."""
+        cap = app.config.get("CAPTURE")
+        if cap is None:
+            return False
+        try:
+            return any(k.get("active", 1) for k in cap.types(actor, agency_id, client_id))
+        except (NotFound, Forbidden):
+            return False
 
     def link_existing(svc: CrmService, actor: Actor, agency_id: int, client_id: int, existing_id: int | None) -> None:
         """A duplicate email or phone (2026-11-23, phase 2): link the contact that has it, if this member may open it."""
@@ -842,6 +853,10 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         actor, agency_id, _row, _rows = context()
         archived = request.form.get("archived", "1") == "1"
         service().archive_contact(actor, agency_id, client_id, contact_id, archived=archived)
+        notice("Archived." if archived else "Restored.")   # 3c (spec 10): archive, then Undo
+        if archived:
+            session["agency_notice_undo"] = {"endpoint": "agency_contact_archive", "fields": {"archived": "0"},
+                                             "values": {"client_id": client_id, "contact_id": contact_id}, "word": "Undo"}
         return redirect(url_for("agency_contact", client_id=client_id, contact_id=contact_id))
 
     @app.post("/agency/c/<int:client_id>/contacts/<int:contact_id>/delete", endpoint="agency_contact_delete")

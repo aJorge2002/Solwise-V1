@@ -1,26 +1,50 @@
 {% extends "agency/_layout.html" %}
+{% from "_ui.html" import confirm, empty %}
+{# Tags and fields (UI revamp 3c): same ops; deletes ask first in plain words (spec 10). #}
 {% block title %}Tags and fields &middot; {{ client.name }} &middot; Solwise{% endblock %}
-{% block heading %}{{ client.name }}{% endblock %}
+{% block heading %}Tags and fields{% endblock %}
 {% block body %}
-<section class="card wk-card">
-  <h2>Tags</h2>
-  <ul class="ag-items">{% for t in tags %}
-    <li><span class="t">{{ t.name }}</span> <span class="tool">{{ t.uses }} contacts</span>
-      <form method="post" class="ag-inline"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="tag_delete"><input type="hidden" name="tag_id" value="{{ t.id }}"><button class="btn btn-danger-link btn-small" type="submit" aria-label="Delete tag {{ t.name }}">Delete</button></form></li>
-  {% else %}<li class="ag-muted">No tags yet.</li>{% endfor %}</ul>
-  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="tag_create">
-    <label>New tag <input type="text" name="name" maxlength="60" required></label><button class="btn btn-secondary btn-small" type="submit">Add</button></form>
-</section>
-<section class="card wk-card">
-  <h2>Custom fields</h2>
-  <ul class="ag-items">{% for f in fields %}
-    <li><span class="t">{{ f.label }}</span> <span class="tool">{{ f.type|replace('_', '/') }}{% if f.choices %}: {{ f.choices|join(', ') }}{% endif %}</span>
-      <form method="post" class="ag-inline"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="field_delete"><input type="hidden" name="field_id" value="{{ f.id }}"><button class="btn btn-danger-link btn-small" type="submit" aria-label="Delete field {{ f.label }}">Delete</button></form></li>
-  {% else %}<li class="ag-muted">No custom fields yet.</li>{% endfor %}</ul>
-  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="field_create">
-    <label>Name <input type="text" name="label" maxlength="60" required></label>
-    <label>Kind <select name="type"><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option><option value="choice">Pick from a list</option><option value="yes_no">Yes or no</option></select></label>
-    <label>List choices <input type="text" name="choices" maxlength="300" placeholder="Small, Medium, Large"></label>
-    <button class="btn btn-secondary btn-small" type="submit">Add</button></form>
-</section>
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="tags">
+    <h2 id="tags">Tags</h2>
+    {% if tags %}
+    <ul class="ui-list">{% for t in tags %}
+      <li class="ui-row">
+        <span class="ui-row-picture" aria-hidden="true">#</span>
+        <div class="ui-row-text"><p class="ui-row-title">{{ t.name }}</p><p class="ui-row-sub">{{ t.uses }} {{ 'customer' if t.uses == 1 else 'customers' }}</p></div>
+        {{ confirm("Delete " ~ t.name, "Delete the tag " ~ t.name ~ "? It comes off " ~ t.uses ~ " " ~ ('customer' if t.uses == 1 else 'customers') ~ ".", url_for('agency_settings', client_id=client.id), {"csrf": csrf_token, "op": "tag_delete", "tag_id": t.id}, "Delete tag") }}
+      </li>
+    {% endfor %}</ul>
+    {% else %}{{ empty("i-tasks", "No tags yet.") }}{% endif %}
+    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_settings', client_id=client.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="tag_create">
+      <label class="ui-label" for="tag-name">New tag</label>
+      <input class="ui-field" id="tag-name" type="text" name="name" maxlength="60" required>
+      <button class="ui-button ui-button--soft" type="submit"><span>Add tag</span></button>
+    </form>
+  </section>
+
+  <section class="ui-card" aria-labelledby="fields">
+    <h2 id="fields">Custom fields</h2>
+    {% if fields %}
+    <ul class="ui-list">{% for f in fields %}
+      <li class="ui-row">
+        <span class="ui-row-picture" aria-hidden="true">A</span>
+        <div class="ui-row-text"><p class="ui-row-title">{{ f.label }}</p><p class="ui-row-sub">{{ f.type|replace('_', ' or ') }}{% if f.choices %}: {{ f.choices|join(', ') }}{% endif %}</p></div>
+        {{ confirm("Delete " ~ f.label, "Delete the field " ~ f.label ~ "? Its values come off every customer.", url_for('agency_settings', client_id=client.id), {"csrf": csrf_token, "op": "field_delete", "field_id": f.id}, "Delete field") }}
+      </li>
+    {% endfor %}</ul>
+    {% else %}{{ empty("i-tasks", "No custom fields yet.") }}{% endif %}
+    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_settings', client_id=client.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="field_create">
+      <label class="ui-label" for="field-label">Name</label>
+      <input class="ui-field" id="field-label" type="text" name="label" maxlength="60" required>
+      <label class="ui-label" for="field-type">Kind</label>
+      <select class="ui-field" id="field-type" name="type"><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option><option value="choice">Pick from a list</option><option value="yes_no">Yes or no</option></select>
+      <label class="ui-label" for="field-choices">List choices</label>
+      <input class="ui-field" id="field-choices" type="text" name="choices" maxlength="300" placeholder="Small, Medium, Large">
+      <button class="ui-button ui-button--soft" type="submit"><span>Add field</span></button>
+    </form>
+  </section>
+</div>
 {% endblock %}

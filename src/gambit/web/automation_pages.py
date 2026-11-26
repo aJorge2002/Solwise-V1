@@ -244,13 +244,22 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any, led
         crm = service()
         actor, agency_id, _row, _rows = pages.context()
         require_manage(actor, agency_id, client_id)
+        if request.method == "POST" and request.form.get("op") == "stop":   # 3c (spec 8.12, 10): Stop sending
+            got = campaigns.stop(crm, actor, agency_id, client_id, request.form.get("workflow", type=int) or 0)
+            n, m = got["stopped"], got["gone"]
+            pages.notice("Nothing was waiting. All of it had gone." if not n else
+                         f"Stopped. {n} email{'' if n == 1 else 's'} did not go."
+                         + (f" {m} had already gone." if m else ""))
+            return redirect(url_for("agency_email_list", client_id=client_id))
         if request.method == "POST":
             f = request.form
             got = campaigns.send(crm, actor, agency_id, client_id, subject=f.get("subject", ""), body=f.get("body", ""),
                                  tag_id=f.get("tag_id", type=int))
             pages.notice(f"Sending to {got['can_email']} contacts. Emails go out over the next few minutes.")
             return redirect(url_for("agency_email_list", client_id=client_id))
-        return pages.client_page("email_list.html", client_id, audiences=campaigns.audiences(crm, actor, agency_id, client_id),
+        audiences = campaigns.audiences(crm, actor, agency_id, client_id)
+        picked = next((a for a in audiences if a["id"] == request.args.get("tag", type=int)), None)
+        return pages.client_page("email_list.html", client_id, audiences=audiences, picked=picked,
                                  sends=campaigns.past_sends(crm, actor, agency_id, client_id),
                                  placeholders=campaigns.PLACEHOLDERS,
                                  running=app.config.get("MESSAGING_RUNTIME") is not None)

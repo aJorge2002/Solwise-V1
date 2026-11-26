@@ -120,7 +120,7 @@ def test_ui_css_selectors_are_ui_prefixed_or_root():
             assert selector.startswith((".ui-", ":root")), f"selector not ui prefixed or :root: {selector}"
             compounds = re.split(r"\s*[>+~]\s*|\s+", selector)
             for compound in compounds[1:]:
-                assert not re.match(r"[a-z]", compound) or compound in {"summary", "meter", "svg", "p", "span", "h2", "h3", "strong", "a", "li", "ul", "form", "button"}, compound
+                assert not re.match(r"[a-z]", compound) or compound in {"summary", "summary::after", "meter", "svg", "p", "span", "h2", "h3", "strong", "a", "li", "ul", "form", "button"}, compound
     assert seen > 40
 
 
@@ -287,3 +287,17 @@ def test_fields_beat_the_product_input_rule():
     assert _specificity(selector) > _specificity('body.app input[type="text"]')
     assert rule["min-height"] == "var(--ui-touch)" and rule["border"] == "1px solid var(--ui-edge)"
     assert rule["border-radius"] == "var(--ui-radius)" and rule["padding"] == "var(--ui-space-2) var(--ui-space-3)"
+
+
+def test_disclosures_show_they_open():
+    """3c screens: ".ui-more summary { display: flex }" hides the browser's marker, so "More ways to find" and "More"
+    looked like plain words. A chevron after the words turns when open."""
+    closed = _rule_with(".ui-more summary::after")
+    assert closed["content"] == '""' and "rotate(45deg)" in closed["transform"]
+    assert "rotate(-135deg)" in _rule_with(".ui-more[open] > summary::after")["transform"]
+    assert _rule_with(".ui-confirm summary::after")["content"] == '""'
+
+
+def test_a_confirm_that_sends_is_not_red():
+    """3c screens: Email a list's "Send" disclosure used the danger red of .ui-confirm; sending is not a delete."""
+    assert _rule_with(".ui-confirm--go summary")["color"] == "var(--ui-brand)"

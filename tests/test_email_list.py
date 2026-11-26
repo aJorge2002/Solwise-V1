@@ -128,7 +128,8 @@ def test_page_shows_counts_and_is_linked(env, site):
     client, _agency, _actor, c, tag = site
     page = text(client.get(f"/agency/c/{c}/email-list"))
     assert "Email a list" in page and "Send to everyone tagged" in page
-    assert f'<option value="{tag}">Past customers (2 tagged, 1 can get email)</option>' in page
+    # R20 (UI revamp 3c, spec 8.12): the tag choice is links now; old words "<option ...>Past customers (2 tagged, 1 can get email)"
+    assert f'<a href="/agency/c/{c}/email-list?tag={tag}">Past customers (1)</a>' in page
     assert "{first_name}" in page and "{booking_link}" in page
     automations = text(client.get(f"/agency/c/{c}/automations"))
     assert f'<a href="/agency/c/{c}/email-list">Send one email to everyone with a tag</a>' in automations

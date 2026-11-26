@@ -282,13 +282,21 @@ def _on_booked(cap: Any, appointment_id: int) -> None:
         workflows.trigger(cap.crm, row["client_id"], "booked", contact_id=row["contact_id"], appointment_id=appointment_id)
 
 
+# UI revamp 3c review I4: a key range ("wf:7:" up to "wf:7;", the next character after ":") finds the same rows as a
+# prefix test but uses the outbox_key index, so a large Stop does not scan the outbox once per run.
+QUEUED_FOR_RUN_SQL = ("SELECT id, message_id, idempotency_key FROM outbox WHERE idempotency_key >= ? AND idempotency_key < ? "
+                      "AND +status = 'queued' AND kind = 'message'")   # + keeps the planner off outbox_due
+
+
+def run_key_range(run_id: int) -> tuple[str, str]:
+    return f"wf:{run_id}:", f"wf:{run_id};"
+
+
 def _drop_queued(conn: sqlite3.Connection, run_id: int, why: str, *, reminders_only: bool = False) -> list[int]:
     """Cancel this run's messages still waiting in the outbox (a reminder held for the morning); returns their step
     numbers. Rows already being sent are left alone. ``reminders_only`` (a moved appointment, review R4) keeps every
     other step queued: only reminders carry the appointment start in their key."""
-    prefix = f"wf:{run_id}:"
-    rows = conn.execute("SELECT id, message_id, idempotency_key FROM outbox WHERE status = 'queued' AND kind = 'message' AND "
-                        "substr(idempotency_key, 1, ?) = ?", (len(prefix), prefix)).fetchall()
+    rows = conn.execute(QUEUED_FOR_RUN_SQL, run_key_range(run_id)).fetchall()
     steps = []
     for row in rows:
         if reminders_only and len(row["idempotency_key"].split(":", 4)) < 5:

@@ -1,61 +1,69 @@
 {% extends "agency/_layout.html" %}
-{% block title %}Pipeline &middot; {{ client.name }} &middot; Solwise{% endblock %}
-{% block heading %}{{ client.name }}{% endblock %}
-{% block body %}
+{# Deals (UI revamp 3c): one card per stage with its deals and a Move form; Add a deal; Change the stages. Same ops. #}
 {% set stages = board.stages %}
-<section class="card wk-card" aria-labelledby="pl">
-  <div class="wk-sec-head"><h2 id="pl">{{ board.pipeline.name }}</h2>
-    <span class="ag-muted">{{ (stages|selectattr('kind', 'equalto', 'open')|map(attribute='total_cents')|sum)|money_cents }} open</span></div>
-  <div class="pl-board">
-    {% for s in stages %}
-    <div class="pl-col pl-{{ s.kind }}">
-      <h3>{{ s.name }} <span class="ag-muted">{{ s.deals|length }} &middot; {{ s.total_cents|money_cents }}</span></h3>
-      <ul class="pl-cards">
-        {% for d in s.deals %}{% set who = (d.first_name ~ ' ' ~ d.last_name).strip() or d.company or d.email or d.phone|phone %}
-        <li class="pl-card">
-          <strong>{{ d.title }}</strong> <span>{{ d.value_cents|money_cents }}</span>
-          <a href="{{ url_for('agency_contact', client_id=client.id, contact_id=d.contact_id) }}">{{ who }}</a>
-          <form method="post" class="pl-move"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="move"><input type="hidden" name="deal_id" value="{{ d.id }}">
-            <label><span class="sr-only">Move {{ d.title }} to</span><select name="stage_id">{% for t in stages %}<option value="{{ t.id }}"{% if t.id == s.id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
-            <button class="btn btn-secondary btn-small" type="submit">Move</button></form>
-        </li>
-        {% else %}<li class="ag-muted">None</li>{% endfor %}
-      </ul>
-    </div>
-    {% endfor %}
-  </div>
-</section>
+{% block title %}Deals &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}Deals{% endblock %}
+{% block body %}
+<div class="ui-page">
+  <p class="ui-note">{{ board.pipeline.name }}: {{ (stages|selectattr('kind', 'equalto', 'open')|map(attribute='total_cents')|sum)|money_cents }} open</p>
+  {% for s in stages %}
+  <section class="ui-card" aria-labelledby="stage{{ s.id }}">
+    <h2 id="stage{{ s.id }}">{{ s.name }}</h2>
+    <p class="ui-note">{{ s.deals|length }} {{ 'deal' if s.deals|length == 1 else 'deals' }}, {{ s.total_cents|money_cents }}</p>
+    {% if s.deals %}
+    <ul class="ui-list">
+      {% for d in s.deals %}{% set who = (d.first_name ~ ' ' ~ d.last_name).strip() or d.company or d.email or d.phone|phone %}
+      <li class="ui-row">
+        <span class="ui-row-picture">{{ (d.title or '?')[:1] }}</span>
+        <div class="ui-row-text">
+          <p class="ui-row-title" id="deal{{ d.id }}">{{ d.title }}, {{ d.value_cents|money_cents }}</p>
+          <p class="ui-row-sub"><a href="{{ url_for('agency_contact', client_id=client.id, contact_id=d.contact_id) }}">{{ who }}</a></p>
+        </div>
+        <form class="ui-form ui-fields ui-row-action" method="post" action="{{ url_for('agency_pipeline', client_id=client.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="move"><input type="hidden" name="deal_id" value="{{ d.id }}">
+          <label class="ui-label" for="move{{ d.id }}">Move {{ d.title }} to</label>
+          <select class="ui-field" id="move{{ d.id }}" name="stage_id">{% for t in stages %}<option value="{{ t.id }}"{% if t.id == s.id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select>
+          <button class="ui-button ui-button--soft" type="submit" aria-describedby="deal{{ d.id }}"><span>Move</span></button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="ui-note">None</p>{% endif %}
+  </section>
+  {% endfor %}
 
-<section class="card wk-card" aria-labelledby="pl-add">
-  <h2 id="pl-add">Add a deal</h2>
-  {% if contacts %}
-  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="add">
-    <div class="ag-row">
-      <label>Contact <select name="contact_id" required>{% for k in contacts %}<option value="{{ k.id }}">{{ (k.first_name ~ ' ' ~ k.last_name).strip() or k.company or k.email or k.phone|phone }}</option>{% endfor %}</select></label>
-      <label>What <input type="text" name="title" maxlength="120" placeholder="Water heater install" required></label>
-      <label>Value in dollars <input type="text" name="value" inputmode="decimal" maxlength="14" placeholder="1,250"></label>
-    </div>
-    <div><button class="btn btn-small" type="submit">Add deal</button></div>
-  </form>
-  {% else %}<p class="ag-muted">Add a contact first.</p>{% endif %}
-</section>
+  <section class="ui-card" aria-labelledby="pl-add">
+    <h2 id="pl-add">Add a deal</h2>
+    {% if contacts %}
+    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_pipeline', client_id=client.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="add">
+      <label class="ui-label" for="add-contact">Customer</label>
+      <select class="ui-field" id="add-contact" name="contact_id" required>{% for k in contacts %}<option value="{{ k.id }}">{{ (k.first_name ~ ' ' ~ k.last_name).strip() or k.company or k.email or k.phone|phone }}</option>{% endfor %}</select>
+      <label class="ui-label" for="add-title">What</label>
+      <input class="ui-field" id="add-title" type="text" name="title" maxlength="120" placeholder="Water heater install" required>
+      <label class="ui-label" for="add-value">Value in dollars</label>
+      <input class="ui-field" id="add-value" type="text" name="value" inputmode="decimal" maxlength="14" placeholder="1,250">
+      <button class="ui-button ui-button--primary" type="submit"><span>Add deal</span></button>
+    </form>
+    {% else %}<p class="ui-note">Add a customer first.</p>{% endif %}
+  </section>
 
-{% if list_flows %}
-<section class="card wk-card" aria-labelledby="pl-run">
-  <h2 id="pl-run">Run an automation for a list</h2>
-  <ul class="ag-items">{% for f in list_flows %}<li><a href="{{ url_for('agency_automation', client_id=client.id, workflow_id=f.id) }}">{{ f.name }}</a></li>{% endfor %}</ul>
-</section>
-{% endif %}
+  {% if list_flows %}
+  <section class="ui-card" aria-labelledby="pl-run">
+    <h2 id="pl-run">Run an automation for a list</h2>
+    <ul class="ui-thread">{% for f in list_flows %}<li><a href="{{ url_for('agency_automation', client_id=client.id, workflow_id=f.id) }}">{{ f.name }}</a></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
 
-{% if can_manage %}
-<section class="card wk-card" aria-labelledby="pl-st">
-  <details><summary id="pl-st">Change the stages</summary>
-    <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="stages"><input type="hidden" name="pipeline_id" value="{{ board.pipeline.id }}">
-      <label>One stage per line (Won and Lost stay at the end) <textarea name="names" rows="6">{% for s in stages if s.kind == 'open' %}{{ s.name }}
-{% endfor %}</textarea></label>
-      <div><button class="btn btn-small" type="submit">Save stages</button></div>
+  {% if can_manage %}
+  <details class="ui-more">
+    <summary>Change the stages</summary>
+    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_pipeline', client_id=client.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="stages"><input type="hidden" name="pipeline_id" value="{{ board.pipeline.id }}">
+      <label class="ui-label" for="stage-names">One stage per line (Won and Lost stay at the end)</label>
+      <textarea class="ui-field" id="stage-names" name="names" rows="6">{% for s in stages if s.kind == 'open' %}{{ s.name }}
+{% endfor %}</textarea>
+      <button class="ui-button ui-button--soft" type="submit"><span>Save stages</span></button>
     </form>
   </details>
-</section>
-{% endif %}
+  {% endif %}
+</div>
 {% endblock %}
