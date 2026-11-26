@@ -18,6 +18,23 @@ def make_token(owner_id: str, email: str, secret: str) -> str:
     return f"{payload}.{_mac(payload, secret)}"
 
 
+def make_audit_token(owner_id: str, prospect_id: int, secret: str) -> str:
+    """2026-11-26 (value lift): the lead audit page's link; hex only, so it never adds a dash to an email."""
+    payload = f"audit\n{owner_id}\n{int(prospect_id)}".encode().hex()
+    return f"{payload}.{_mac(payload, secret)}"
+
+
+def read_audit_token(token: str, secret: str) -> tuple[str, int] | None:
+    try:
+        payload, mac = token.split(".", 1)
+        if not hmac.compare_digest(mac, _mac(payload, secret)):
+            return None
+        kind, owner, pid = bytes.fromhex(payload).decode().split("\n", 2)
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return (owner, int(pid)) if kind == "audit" and owner and pid.isdigit() else None
+
+
 def read_token(token: str, secret: str) -> tuple[str, str] | None:
     try:
         payload, mac = token.split(".", 1)

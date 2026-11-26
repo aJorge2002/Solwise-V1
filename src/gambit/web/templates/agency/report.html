@@ -17,6 +17,8 @@
       <input class="ui-field" id="rp-until" type="date" name="end" value="{{ found.end }}">
       <button class="ui-button ui-button--soft" type="submit"><span>Show</span></button>
     </form>
+    {% set did = wins(n) %}
+    {% if did %}<div class="ui-notice"><p><strong>What Solwise did for {{ client.name }}:</strong> {% for v, w in did %}{{ v }} {{ w }}{% if not loop.last %}, {% endif %}{% endfor %}.</p></div>{% endif %}
     <ul class="ui-stats">
       {% for key, label in labels %}
       {{ stat(n[key], label ~ (' (' ~ (n.won_cents|money_cents) ~ ')' if key == 'deals_won' and n.won_cents else '')) }}

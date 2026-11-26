@@ -1536,8 +1536,12 @@ class CrmService:
                     elif target == "phone":
                         number_text, ok = normalize.phone(value)
                         rec["phone"], rec["phone_ok"] = number_text, int(ok)
-                    elif target == "tags":
-                        rec["tags"] = [t.strip() for t in re.split(r"[;|]", value) if t.strip()]
+                    elif target in ("tags", "tags_comma"):   # tags_comma: GoHighLevel writes "a, b, c" (2026-11-26)
+                        rec["tags"] = [t.strip() for t in re.split(r"[;|,]" if target == "tags_comma" else r"[;|]", value)
+                                       if t.strip()]
+                    elif target == "dnd":   # GoHighLevel "do not disturb": opted out of everything
+                        if csvio.consent_value(value) == "opted_in":
+                            rec["consent"].update({"email": "opted_out", "sms": "opted_out", "call": "opted_out"})
                     elif target.startswith("consent_"):
                         status = csvio.consent_value(value)
                         if status:

@@ -42,7 +42,7 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_website", "work_outreach_events",
              "work_outreach_recipient", "work_outreach_rewrite",   # 2026-11-26: Outreach Pro
              "work_outreach_won")   # 2026-11-26: one product, a won lead becomes a client
-PUBLIC_ENDPOINTS = ("outreach_unsubscribe",)
+PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 
 
 def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf: Callable[[], str],
@@ -64,9 +64,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     def framed(template: str, **values: Any) -> Any:
         ctx = agency_frame()
         if ctx is None:
-            return page_response(render_template(template, layout="", won_ok=False, **values))
+            return page_response(render_template(template, layout="", won_ok=False, money_ok=False, **values))
         shown = {k: v for k, v in ctx.items() if k not in ("actor", "service", "agency_id")}
         return page_response(render_template(template, layout="agency/_layout.html", won_ok="client.create" in ctx["can"],
+                                             money_ok="billing.manage" in ctx["can"] and app.config.get("MONEY") is not None,
                                              **shown, **values))
 
     def guard() -> str:
@@ -89,6 +90,13 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     def unsubscribe_url(owner: str) -> Callable[[str], str]:
         root = base_url()
         return lambda address: f"{root}{url_for('outreach_unsubscribe', token=make_token(owner, address, secret()))}"
+
+    def audit_link(owner: str) -> Callable[[dict[str, Any]], str]:
+        """The audit page link for a researched lead, "" for any other prospect (value lift, 2026-11-26)."""
+        from gambit.outreach.optout import make_audit_token
+        root = base_url()
+        return lambda p: (f"{root}{url_for('outreach_audit', token=make_audit_token(owner, int(p['id']), secret()))}"
+                          if ((p.get("details") or {}).get("brief") and p.get("id")) else "")
 
     def gmail_state(owner: str) -> dict[str, Any]:
         if config.demo:
@@ -254,8 +262,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         sender = store().sender(owner) or {}
         link = unsubscribe_url(owner)
         drafts = store().drafts(owner, run_id)
+        audit = audit_link(owner)
+        details_of = {p["id"]: p for p in store().prospects(owner, run_id)}
         for d in drafts:
-            d["rendered"] = render(sender, inputs, d, d["subject"], d["body"], unsubscribe_url=link(d["contact_email"] or ""))
+            d["audit_url"] = audit({**details_of.get(d["prospect_id"], {}), "id": d["prospect_id"]})
+            d["rendered"] = render(sender, inputs, d, d["subject"], d["body"], unsubscribe_url=link(d["contact_email"] or ""),
+                                   audit_url=d["audit_url"])
         drafted = {d["prospect_id"] for d in drafts}
         prospects = store().prospects(owner, run_id)
         by_id = {p["id"]: p for p in prospects}
@@ -460,6 +472,13 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                     contact_id = svc.create_contact(actor, agency_id, client_id, first_name=first, last_name=last,
                                                     company=org, email=email, phone=phone, source="outreach")
                     svc.add_note(actor, agency_id, client_id, contact_id, _brief_note(prospect, det)[:4000])
+                price = " ".join(str(request.form.get("monthly") or "").split())[:14]
+                if price and same is None and "billing.manage" in ctx["can"] and app.config.get("MONEY") is not None:
+                    from gambit.money import billing   # value lift: their first month, paid on the agency's Stripe
+                    service = str((store().run(owner, prospect["run_id"]) or {}).get("inputs", {}).get("service") or "Monthly")
+                    billing.create_retainer(svc, actor, agency_id, client_id, name=f"{service} for {org}"[:120], monthly=price)
+                    session["agency_notice_link"] = {"href": url_for("agency_billing", client_id=client_id),
+                                                     "text": "Copy their pay link"}
         except (Invalid, Forbidden, NotFound) as problem:
             flash(str(problem) or "That could not be done.")
             return redirect(back)
@@ -509,6 +528,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             flash("Connect your Gmail first. Nothing was sent.")
             return redirect(url_for("work_outreach_run", run_id=run_id))
         summary = send_accepted(owner, run_id, store=store(), adapter=adapter, sender=store().sender(owner),
+                                audit_url=audit_link(owner),
                                 inputs=RunInputs.from_dict(run["inputs"]), unsubscribe_url=unsubscribe_url(owner))
         verb = "Saved {n} to the test outbox" if config.demo else "Sent {n} from {account}"
         parts = [verb.format(n=summary.sent, account=getattr(adapter, "from_addr", "your Gmail")) + "."]
@@ -576,6 +596,28 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             cal.disconnect(owner, "gmail")
         flash("Gmail disconnected. Solwise can no longer send from it.")
         return redirect(url_for("work_outreach"))
+
+    # ------------------------------------------------------------------ public lead audit page (value lift)
+    @app.get("/a/<token>", endpoint="outreach_audit")
+    def outreach_audit(token: str) -> Any:
+        """What the research found about one business, for that business: its own public, cited details only (never
+        another business's, never the sender's other leads). The signed token is the authority; a deleted search or a
+        changed token is a 404. Read only: no fetch and no AI call."""
+        from gambit.outreach.optout import read_audit_token
+        found = read_audit_token(token[:400], secret())
+        if found is None:
+            abort(404)
+        owner, pid = found
+        prospect = store().prospect(owner, pid)
+        if prospect is None or not (prospect.get("details") or {}).get("brief"):
+            abort(404)
+        run = store().run(owner, prospect["run_id"]) or {}
+        sender = store().sender(owner) or {}
+        response = page_response(render_template("outreach_audit.html", page="", prospect=prospect,
+                                                 det=prospect.get("details") or {}, sender=sender,
+                                                 service=(run.get("inputs") or {}).get("service", "")))
+        response.headers["X-Robots-Tag"] = "noindex"
+        return response
 
     # ------------------------------------------------------------------ public unsubscribe
     @app.route("/u/<token>", methods=["GET", "POST"], endpoint="outreach_unsubscribe")

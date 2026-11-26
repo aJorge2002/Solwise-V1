@@ -33,14 +33,15 @@ def greeting(contact_name: str | None) -> str:
 
 
 def render(sender: dict[str, Any], inputs: RunInputs, prospect: dict[str, Any], subject: str, body: str, *,
-           unsubscribe_url: str) -> Rendered:
+           unsubscribe_url: str, audit_url: str = "") -> Rendered:
     business = _alt(sender, sender.get("business_name", ""))
     name = _alt(sender, sender.get("sender_name", ""))
     address = _alt(sender, sender.get("postal_address", ""))
     service = _alt(sender, inputs.service)
     dash_fields = [label for label, value in (("business name", business), ("sender name", name), ("postal address", address),
                                                ("service", service)) if has_dash(value)]
-    parts = [greeting(prospect.get("contact_name")), "", body.strip(), "", name, business, address, "",
+    found = [f"What we found about {prospect.get('organization')}: {audit_url}", ""] if audit_url else []   # value lift
+    parts = [greeting(prospect.get("contact_name")), "", body.strip(), "", *found, name, business, address, "",
              f"This email is an advertisement from {business} about {service}.",
              f"To stop receiving email from {business}, reply unsubscribe or use this link: {unsubscribe_url}"]
     return Rendered(subject=subject.strip(), text="\n".join(p for p in parts if p is not None).strip() + "\n", from_name=name,

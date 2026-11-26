@@ -49,7 +49,8 @@ AGENT_CHOICES = tuple(sorted(a for a in ACTIONS if a not in AGENT_NEVER))
 STATUS_LABELS = {"opted_in": "Opted in", "opted_out": "Opted out", "unknown": "Unknown"}
 TARGET_LABELS = {"first_name": "First name", "last_name": "Last name", "full_name": "Full name", "company": "Company",
                  "email": "Email", "phone": "Phone", "tags": "Tags", "consent_email": "Email consent",
-                 "consent_sms": "Text consent", "consent_call": "Call consent"}
+                 "consent_sms": "Text consent", "consent_call": "Call consent",
+                 "tags_comma": "Tags (comma separated)", "dnd": "Do not disturb (opts out of everything)"}
 
 
 AGENCY_WIDE = ("agency_brand", "agency_approvals")   # endpoints with no client in their address

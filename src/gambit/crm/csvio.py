@@ -10,7 +10,10 @@ from gambit.crm.errors import Invalid
 
 MAX_ROWS = 10_000
 TARGETS = ("first_name", "last_name", "full_name", "company", "email", "phone", "tags", "consent_email", "consent_sms",
-           "consent_call")
+           "consent_call", "tags_comma", "dnd")   # 2026-11-26: GoHighLevel exports (comma tags, do not disturb)
+GHL_MARKERS = ("contactid", "contact id")
+GHL_SKIP = {"contactid", "created", "datecreated", "dateadded", "lastactivity", "updated", "dateupdated",
+            "lastupdated", "assignedto", "source"}
 _HEADERS = {
     "first_name": ("firstname", "first", "givenname", "forename"),
     "last_name": ("lastname", "last", "surname", "familyname"),
@@ -72,7 +75,19 @@ def guess_mapping(headers: list[str]) -> dict[int, str]:
     """Column index to target: a contact detail, ``tags``, a consent column, or ``field:<header>`` for anything else."""
     mapping: dict[int, str] = {}
     used: set[str] = set()
+    ghl = any(_key(h) == "contactid" for h in headers)   # a GoHighLevel contacts export
     for i, header in enumerate(headers):
+        if ghl:
+            key = _key(header)
+            if key in GHL_SKIP:
+                continue   # GoHighLevel's own bookkeeping columns are not the business's data
+            if key in ("dnd", "donotdisturb"):
+                mapping[i] = "dnd"
+                continue
+            if key in ("tags", "tag") and "tags_comma" not in used:
+                mapping[i] = "tags_comma"
+                used.add("tags_comma")
+                continue
         target = _LOOKUP.get(_key(header))
         if target and target not in used:
             mapping[i] = target
