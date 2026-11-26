@@ -40,7 +40,7 @@
         </details>
         <form method="post" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="download"><input type="hidden" name="ref" value="saved:{{ t.id }}">
           <button class="ui-button ui-button--soft" type="submit"><span>Download</span></button></form>
-        {{ confirm("Delete", "Delete this template? Clients set up from it keep what they have.", "", {"csrf": csrf_token, "op": "delete", "template_id": t.id}, "Yes, delete") }}
+        {{ confirm("Delete", "Delete this template? Clients set up from it keep what they have.", url_for('agency_account_templates'), {"csrf": csrf_token, "op": "delete", "template_id": t.id}, "Yes, delete") }}
       </div></li>
       {% else %}<li class="ui-note">None yet. Open a client and save its setup as a template.</li>{% endfor %}
     </ul>

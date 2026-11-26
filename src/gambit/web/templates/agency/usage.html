@@ -6,7 +6,7 @@
 <div class="ui-page">
   <section class="ui-card" aria-labelledby="us">
     <h2 id="us">Usage and cost{% if not client %} for all clients{% endif %}</h2>
-    <p class="ui-note">What Twilio and Amazon charge, in US dollars. Rebilling clients is on the Rebilling page.</p>
+    <p class="ui-note">What Twilio and Amazon charge, in US dollars.</p>
     {% for m in months %}
     <h3>{{ 'This month' if loop.first else 'Last month' }} ({{ m.month }})</h3>
     <ul class="ui-list">

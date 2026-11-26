@@ -397,3 +397,48 @@ def test_phase3f_pages_have_at_most_5_main_choices(menv, world, path):   # 3f (s
     assert response.status_code == 200, path
     html = response.get_data(as_text=True)
     assert main_choices(html) <= 5, f"{path}: {main_choices(html)} main choices"
+
+
+# ---- 3f review fixes (2026-11-26)
+def seeded_3f(world):
+    from gambit.automations import workflows
+    from test_ui_home import _approval
+    owner, agency, actor, c, rt = world
+    crm = rt.crm
+    for i in range(3):
+        _approval(crm, agency, c)
+        crm.register_agent(actor, agency, name=f"Bot {i}", purpose="", allowed_actions=["note.create"])
+        crm.create_template_from_client(actor, agency, c, f"Setup {i}")
+    hook = workflows.add_workflow(crm, actor, agency, c, name="From Zapier", trigger="webhook",
+                                  steps=[{"type": "email", "subject": "Hi", "body": "Hello"}], active=True)
+    return hook
+
+
+def test_review_3f_i3_repeated_items_stay_within_5_choices(menv, world):
+    owner, agency, actor, c, rt = world
+    hook = seeded_3f(world)
+    for path in ("/agency/approvals", "/agency/agents", "/agency/templates", f"/agency/c/{c}/automations/{hook}"):
+        html = owner.get(path).get_data(as_text=True)
+        assert main_choices(html) <= 5, f"{path}: {main_choices(html)} main choices"
+
+
+def test_review_3f_i1_rows_without_a_picture_get_a_one_text_column():
+    css = (STATIC / "ui.css").read_text(encoding="utf-8")
+    assert ".ui-row:not(:has(> .ui-row-picture))" in css
+
+
+def test_review_3f_i2_m4_m7_labels_confirm_action_and_step_numbers(menv, world):
+    owner, agency, actor, c, rt = world
+    hook = seeded_3f(world)
+    plans = (TEMPLATES / "agency" / "plans.html").read_text(encoding="utf-8")
+    assert "template_select('', \"pln-t\")" in plans
+    html = owner.get("/agency/account-templates").get_data(as_text=True)
+    assert 'action=""' not in html
+    assert "Step 1:" in owner.get(f"/agency/c/{c}/automations/{hook}").get_data(as_text=True)
+
+
+def test_review_3f_m5_m6_link_colour_and_start_sheet_order():
+    css = (STATIC / "ui.css").read_text(encoding="utf-8")
+    assert "\n.ui-agency a {" not in css   # review M5: plain links take gambit.css colours; ui- link classes keep theirs
+    start = (TEMPLATES / "agency" / "start.html").read_text(encoding="utf-8")
+    assert "{% block head_last %}" in start and "{% block head_extra %}" not in start

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {# Start your agency (UI revamp 3f): signed in, no agency yet. Same form: POST agency_start with name. #}
 {% block title %}Start your agency &middot; Solwise{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endblock %}
+{% block head_last %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endblock %}
 {% block content %}
 <div class="ui-page">
   <h1 class="ui-h1">Start your agency</h1>

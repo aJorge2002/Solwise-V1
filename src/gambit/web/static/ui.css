@@ -575,13 +575,15 @@
 .ui-main { padding: var(--ui-space-5) 0 0; width: min(1360px, 100% - 2 * clamp(16px, 2.5vw, 32px)); margin-inline: auto; }
 .ui-main-body { padding-bottom: var(--ui-space-6); display: grid; gap: var(--ui-space-5); }
 .ui-agency { margin: 0; background: var(--ui-bg); color: var(--ui-ink); font-family: var(--ui-font); }
-.ui-agency a { color: var(--ui-brand); }
 .ui-done { color: var(--ui-muted); }
 .ui-narrow { max-width: 36rem; }
 .ui-message { white-space: pre-wrap; font: inherit; margin: 0; padding: var(--ui-space-3); background: var(--ui-bg); border-radius: var(--ui-radius-button); overflow-wrap: anywhere; }
-.ui-steps { counter-reset: none; }
 .ui-sheet { break-inside: avoid; }
 @media print {
   .ui-noprint, .ui-topbar, .ui-tabbar, .ui-foot { display: none !important; }
   .ui-sheet { box-shadow: none; border: 0; }
 }
+
+/* 3f review I1: a row with no picture is text then its action, not text in the picture's column */
+.ui-row:not(:has(> .ui-row-picture)) { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .ui-row:not(:has(> .ui-row-picture)) { grid-template-columns: minmax(0, 1fr) auto; } }

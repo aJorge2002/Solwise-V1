@@ -16,9 +16,11 @@
     {% if not stripe_ready %}<div class="ui-notice" role="status"><p>Sign up pages stay closed until Solwise connects your Stripe account (your key and your webhook signing secret).</p></div>{% endif %}
   </section>
 
+  <section class="ui-card" aria-labelledby="pl-list"><h2 id="pl-list">Your plans</h2>
+  <ul class="ui-list">
   {% for p in plans %}
-  <section class="ui-card" aria-labelledby="pl{{ p.id }}">
-    <div class="ui-card-head"><h2 id="pl{{ p.id }}">{{ p.name }} <span class="ui-note">{{ p.monthly_cents|money_cents }} a month</span></h2>
+  <li class="ui-row"><div class="ui-row-text">
+    <div class="ui-card-head"><h3 id="pl{{ p.id }}">{{ p.name }} <span class="ui-note">{{ p.monthly_cents|money_cents }} a month</span></h3>
       <span class="ui-pill {{ 'ui-pill--good' if p.active else 'ui-pill--quiet' }}">{{ 'On' if p.active else 'Off' }}</span></div>
     <label class="ui-label" for="pl{{ p.id }}link">Sign up link</label>
     <input class="ui-field" id="pl{{ p.id }}link" type="text" value="{{ p.link }}" readonly aria-label="Sign up link for {{ p.name }}">
@@ -38,10 +40,12 @@
         <button class="ui-button ui-button--primary" type="submit"><span>Save</span></button>
       </form>
     </details>
-  </section>
+  </div></li>
   {% else %}
-  <section class="ui-card"><p class="ui-note">No plans yet.</p></section>
+  <li class="ui-note">No plans yet.</li>
   {% endfor %}
+  </ul>
+  </section>
 
   <section class="ui-card" aria-labelledby="pl-new">
     <h2 id="pl-new">New plan</h2>
@@ -51,7 +55,7 @@
       <label class="ui-label" for="pln-m">Each month ($)</label>
       <input class="ui-field" id="pln-m" type="text" name="monthly" inputmode="decimal" maxlength="14" placeholder="49" required>
       <label class="ui-label" for="pln-t">Template</label>
-      {{ template_select('', "plnt") }}
+      {{ template_select('', "pln-t") }}
       <label class="ui-label" for="pln-d">Short description</label>
       <input class="ui-field" id="pln-d" type="text" name="description" maxlength="300" placeholder="Booking, texts and reviews">
       <button class="ui-button ui-button--primary" type="submit"><span>Make plan</span></button>
