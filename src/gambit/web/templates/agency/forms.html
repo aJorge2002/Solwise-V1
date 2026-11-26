@@ -1,53 +1,68 @@
 {% extends "agency/_layout.html" %}
+{% from "_ui.html" import empty %}
+{# Forms (UI revamp 3e): each form with its link, what people sent, and Make a form. Same ops: form_add, form_update. #}
 {% block title %}Forms &middot; {{ client.name }} &middot; Solwise{% endblock %}
-{% block heading %}{{ client.name }}{% endblock %}
-{% macro field_rows(keys) %}
-<fieldset class="ag-form"><legend>Fields</legend>
+{% block heading %}Forms{% endblock %}
+{% macro field_rows(keys, fid) %}
+<fieldset class="ui-fields"><legend class="ui-label">Fields</legend>
   {% for key, label in choices %}{% set now = keys.get(key, '') %}
-  <label class="ag-row fm-field"><span>{{ label }}</span>
-    <select name="field_{{ key }}"><option value=""{% if not now %} selected{% endif %}>Not asked</option><option value="optional"{% if now == 'optional' %} selected{% endif %}>Optional</option><option value="required"{% if now == 'required' %} selected{% endif %}>Required</option></select></label>
+  <label class="ui-label" for="f{{ fid }}{{ key }}">{{ label }}</label>
+  <select class="ui-field" id="f{{ fid }}{{ key }}" name="field_{{ key }}"><option value=""{% if not now %} selected{% endif %}>Not asked</option><option value="optional"{% if now == 'optional' %} selected{% endif %}>Optional</option><option value="required"{% if now == 'required' %} selected{% endif %}>Required</option></select>
   {% endfor %}
   {% for x in custom %}{% set key = 'field:' ~ x.id %}{% set now = keys.get(key, '') %}
-  <label class="ag-row fm-field"><span>{{ x.label }}</span>
-    <select name="field_{{ key }}"><option value=""{% if not now %} selected{% endif %}>Not asked</option><option value="optional"{% if now == 'optional' %} selected{% endif %}>Optional</option><option value="required"{% if now == 'required' %} selected{% endif %}>Required</option></select></label>
+  <label class="ui-label" for="f{{ fid }}c{{ x.id }}">{{ x.label }}</label>
+  <select class="ui-field" id="f{{ fid }}c{{ x.id }}" name="field_{{ key }}"><option value=""{% if not now %} selected{% endif %}>Not asked</option><option value="optional"{% if now == 'optional' %} selected{% endif %}>Optional</option><option value="required"{% if now == 'required' %} selected{% endif %}>Required</option></select>
   {% endfor %}
 </fieldset>
 {% endmacro %}
 {% block body %}
-{% for x in forms_list %}
-<section class="card wk-card" aria-labelledby="fm-{{ x.id }}">
-  <div class="wk-sec-head"><h2 id="fm-{{ x.id }}">{{ x.name }}</h2><span class="ag-muted">{{ x.submissions }} sent{% if not x.active %} &middot; off{% endif %}</span></div>
-  <p><a href="{{ x.link }}" target="_blank" rel="noopener">{{ x.link }}</a></p>
-  <p class="ag-muted">To put it inside the website: <code>&lt;iframe src="{{ x.link }}" style="width:100%;height:760px;border:0"&gt;&lt;/iframe&gt;</code></p>
-  <p><a href="?form={{ x.id }}#subs">See what people sent</a></p>
-  <details><summary>Change this form</summary>
-    <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="form_update"><input type="hidden" name="form_id" value="{{ x.id }}">
-      <label>Name <input type="text" name="name" maxlength="80" value="{{ x.name }}" required></label>
-      {{ field_rows(x['keys']) }}
-      <label>Text opt in box (shown when the form asks for a phone) <input type="text" name="sms_text" maxlength="300" value="{{ x.sms_text }}"></label>
-      <label>Thank you message <input type="text" name="thank_you" maxlength="500" value="{{ x.thank_you }}"></label>
-      <label class="ag-inline"><input type="checkbox" name="active" value="1"{% if x.active %} checked{% endif %}> On</label>
-      <div><button class="btn btn-small" type="submit">Save</button></div>
+<div class="ui-page">
+  {% for x in forms_list %}
+  <section class="ui-card" aria-labelledby="fm{{ x.id }}">
+    <h2 id="fm{{ x.id }}">{{ x.name }}</h2>
+    <p class="ui-note">{{ x.submissions }} sent{% if not x.active %}, off{% endif %}</p>
+    <p><a href="{{ x.link }}" target="_blank" rel="noopener">{{ x.link }}</a></p>
+    <p class="ui-note">To put it inside the website: <code>&lt;iframe src="{{ x.link }}" style=&quot;width:100%;height:760px;border:0&quot;&gt;&lt;/iframe&gt;</code></p>
+    <p class="ui-more"><a href="?form={{ x.id }}#subs">See what people sent</a></p>
+    <details class="ui-more"><summary>Change this form</summary>
+      <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_forms', client_id=client.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="form_update"><input type="hidden" name="form_id" value="{{ x.id }}">
+        <label class="ui-label" for="fm{{ x.id }}name">Name</label>
+        <input class="ui-field" id="fm{{ x.id }}name" type="text" name="name" maxlength="80" value="{{ x.name }}" required>
+        {{ field_rows(x['keys'], x.id) }}
+        <label class="ui-label" for="fm{{ x.id }}sms">Text opt in box (shown when the form asks for a phone)</label>
+        <input class="ui-field" id="fm{{ x.id }}sms" type="text" name="sms_text" maxlength="300" value="{{ x.sms_text }}">
+        <label class="ui-label" for="fm{{ x.id }}thanks">Thank you message</label>
+        <input class="ui-field" id="fm{{ x.id }}thanks" type="text" name="thank_you" maxlength="500" value="{{ x.thank_you }}">
+        <label class="ui-label"><input type="checkbox" name="active" value="1"{% if x.active %} checked{% endif %}> On</label>
+        <button class="ui-button ui-button--primary" type="submit"><span>Save</span></button>
+      </form>
+    </details>
+  </section>
+  {% endfor %}
+
+  {% if chosen %}
+  <section class="ui-card" id="subs" aria-labelledby="fm-subs">
+    <h2 id="fm-subs">What people sent</h2>
+    {% if subs %}
+    <ul class="ui-thread">{% for s in subs %}{% set who = (s.first_name ~ ' ' ~ s.last_name).strip() or s.email or s.phone|phone %}
+      <li><span class="ui-note">{{ s.at|when(client.timezone) }}</span> <a href="{{ url_for('agency_contact', client_id=client.id, contact_id=s.contact_id) }}">{{ who }}</a>: {{ s.answers.get('message', '')|truncate(140) }}</li>
+    {% endfor %}</ul>
+    {% else %}{{ empty("i-file", "Nothing yet.") }}{% endif %}
+  </section>
+  {% endif %}
+
+  <section class="ui-card" aria-labelledby="fm-new">
+    <h2 id="fm-new">Make a form</h2>
+    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_forms', client_id=client.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="form_add">
+      <label class="ui-label" for="fm-new-name">Name</label>
+      <input class="ui-field" id="fm-new-name" type="text" name="name" maxlength="80" placeholder="Quote request" required>
+      {{ field_rows({'name': 'required', 'phone': 'optional', 'email': 'required', 'message': 'optional'}, 'new') }}
+      <label class="ui-label" for="fm-new-sms">Text opt in box</label>
+      <input class="ui-field" id="fm-new-sms" type="text" name="sms_text" maxlength="300" value="Text me about my request. Reply STOP to opt out.">
+      <label class="ui-label" for="fm-new-thanks">Thank you message</label>
+      <input class="ui-field" id="fm-new-thanks" type="text" name="thank_you" maxlength="500" placeholder="Thanks! We will be in touch soon.">
+      <button class="ui-button ui-button--primary" type="submit"><span>Make form</span></button>
     </form>
-  </details>
-</section>
-{% endfor %}
-{% if chosen %}
-<section class="card wk-card" id="subs" aria-labelledby="fm-subs">
-  <h2 id="fm-subs">What people sent</h2>
-  <ul class="ag-items">{% for s in subs %}{% set who = (s.first_name ~ ' ' ~ s.last_name).strip() or s.email or s.phone|phone %}
-    <li><span class="ag-muted">{{ s.at|when(client.timezone) }}</span> <a href="{{ url_for('agency_contact', client_id=client.id, contact_id=s.contact_id) }}">{{ who }}</a>: {{ s.answers.get('message', '')|truncate(140) }}</li>
-  {% else %}<li class="ag-muted">Nothing yet.</li>{% endfor %}</ul>
-</section>
-{% endif %}
-<section class="card wk-card" aria-labelledby="fm-new">
-  <h2 id="fm-new">Make a form</h2>
-  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="form_add">
-    <label>Name <input type="text" name="name" maxlength="80" placeholder="Quote request" required></label>
-    {{ field_rows({'name': 'required', 'phone': 'optional', 'email': 'required', 'message': 'optional'}) }}
-    <label>Text opt in box <input type="text" name="sms_text" maxlength="300" value="Text me about my request. Reply STOP to opt out."></label>
-    <label>Thank you message <input type="text" name="thank_you" maxlength="500" placeholder="Thanks! We will be in touch soon."></label>
-    <div><button class="btn btn-small" type="submit">Make form</button></div>
-  </form>
-</section>
+  </section>
+</div>
 {% endblock %}

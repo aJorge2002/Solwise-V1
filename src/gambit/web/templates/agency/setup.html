@@ -9,7 +9,7 @@
     <h2 id="setup-progress">Your progress</h2>
     {{ meter(done, steps|length) }}
     <ul class="ui-list">
-      {% for s in steps %}<li>{{ step(s.done, s.word, s.detail, s.href) }}</li>
+      {% for s in steps %}<li>{{ step(s.done, s.word, s.detail, s.href, step_id="step" ~ s.key) }}</li>
       {% endfor %}
     </ul>
   </section>

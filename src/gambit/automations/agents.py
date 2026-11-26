@@ -28,7 +28,7 @@ import sqlite3
 import time
 import uuid
 from collections.abc import Callable, Mapping
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from gambit.automations import workflows
@@ -654,3 +654,53 @@ def make_agent(crm: CrmService, actor: Actor, agency_id: int, client_id: int, ca
         ref = _quote_stage(conn, agency_id, client_id, crm._now()) if chosen["trigger"] == "stage" else None
         return workflows.add_workflow(crm, actor, agency_id, client_id, name=title, trigger=chosen["trigger"], steps=steps,
                                       trigger_ref=ref, active=bool(approve))
+
+
+# ------------------------------------------------------------------ UI revamp 3e (spec 8.11, R12, R19)
+def start_agent(crm: CrmService, actor: Actor, agency_id: int, client_id: int, card: str) -> int:
+    """Start: the card's agent, on, approving each message. R12: when an automation with the card's title and trigger
+    was made for this client in the last 60 seconds (a double click), that one is returned instead."""
+    chosen = CARDS.get(card)
+    if chosen is None:
+        raise Invalid("Pick one of the agent jobs.")
+
+    def recent(conn: sqlite3.Connection, p: Principal) -> int | None:
+        workflows._require_manage(p)
+        since = (datetime.fromisoformat(crm._now().replace("Z", "+00:00")) - timedelta(seconds=60)).isoformat()
+        rows = conn.execute("SELECT id, steps FROM workflows WHERE client_id = ? AND name = ? AND trigger = ? AND "
+                            "created_at >= ? AND active = 1 ORDER BY id DESC", (client_id, chosen["title"], chosen["trigger"],
+                                                                                since)).fetchall()
+        for row in rows:   # 3e review I1: only an agent that is on and asks before each message counts as the same press
+            first = _first_ai(json.loads(row["steps"]))
+            if first is not None and first.get("approve"):
+                return int(row["id"])
+        return None
+    found = crm._read(actor, agency_id, recent, client_id=client_id)
+    if found is not None:
+        return found
+    return make_agent(crm, actor, agency_id, client_id, card, "", "", CARDS[card]["channel"], True)
+
+
+def turn_off(crm: CrmService, actor: Actor, agency_id: int, client_id: int, workflow_id: int) -> dict[str, int]:
+    """Turn an agent off (R19): off, its active runs stopped, their waiting messages cancelled. Returns
+    {"stopped": runs stopped, "held": waiting messages that did not go}."""
+    from gambit.automations import engine
+
+    def go(conn: sqlite3.Connection, batch: str, p: Principal) -> dict[str, int]:
+        wf = conn.execute("SELECT steps FROM workflows WHERE id = ? AND client_id = ?", (workflow_id, client_id)).fetchone()
+        if wf is None or _first_ai(json.loads(wf["steps"])) is None:
+            raise NotFound()
+        runs = [r["id"] for r in conn.execute("SELECT id FROM workflow_runs WHERE workflow_id = ? AND status = 'active'",
+                                              (workflow_id,)).fetchall()]
+        now = crm._now()
+        conn.execute("UPDATE workflows SET active = 0, updated_at = ? WHERE id = ?", (now, workflow_id))
+        conn.execute("UPDATE workflow_runs SET status = 'stopped', note = 'automation turned off', finished_at = ? "
+                     "WHERE workflow_id = ? AND status = 'active'", (now, workflow_id))
+        # 3e review C1: a run ends once its last message is queued, so every run of the agent is checked for
+        # messages still waiting (held for the morning), not only the active ones
+        every = [r["id"] for r in conn.execute("SELECT id FROM workflow_runs WHERE workflow_id = ?", (workflow_id,)).fetchall()]
+        held = sum(len(engine._drop_queued(conn, run, "agent turned off")) for run in every)
+        crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor), action="workflow.manage",
+                 target_type="workflow", target_id=workflow_id, summary=f"Turned off ({len(runs)} stopped, {held} held)")
+        return {"stopped": len(runs), "held": held}
+    return crm._run(actor, agency_id, "workflow.manage", client_id=client_id, apply=go)
