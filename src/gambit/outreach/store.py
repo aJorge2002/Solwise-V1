@@ -21,7 +21,7 @@ from gambit.outreach.qualify import Decision
 
 DB_FILENAME = "outreach.db"
 DB_PATH_ENV_VAR = "GAMBIT_OUTREACH_DB_PATH"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 DRAFT_STATUSES = ("proposed", "accepted", "rejected", "held", "submitting", "sent", "uncertain", "failed")
 _SCHEMA_V1 = f"""
 CREATE TABLE sender_profiles (
@@ -138,9 +138,24 @@ CREATE INDEX run_events_run ON run_events (owner_id, run_id, seq);
 _V3_CHANGES = """
 ALTER TABLE prospects ADD COLUMN details TEXT NOT NULL DEFAULT '{}';
 """
-_SCHEMA = _SCHEMA_V1.replace("PRAGMA user_version = 1;", _V2_CHANGES + _V3_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};")
-_TABLES = ("sender_profiles", "runs", "prospects", "evidence", "drafts", "sends", "suppressions", "run_events")
-_V1_TABLES = _TABLES[:-1]
+# Version 4 (2026-11-26, Outreach Pro, owner approved): a call opener and a text beside each email, the user's last
+# "Write it again" instruction, and the in app daily count of Google listing requests.
+_V4_CHANGES = """
+ALTER TABLE drafts ADD COLUMN call_opener TEXT NOT NULL DEFAULT '';
+ALTER TABLE drafts ADD COLUMN text_message TEXT NOT NULL DEFAULT '';
+ALTER TABLE drafts ADD COLUMN instruction TEXT NOT NULL DEFAULT '';
+CREATE TABLE places_usage (
+    owner_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (owner_id, day)
+);
+"""
+_SCHEMA = _SCHEMA_V1.replace("PRAGMA user_version = 1;", _V2_CHANGES + _V3_CHANGES + _V4_CHANGES
+                             + f"PRAGMA user_version = {SCHEMA_VERSION};")
+_TABLES = ("sender_profiles", "runs", "prospects", "evidence", "drafts", "sends", "suppressions", "run_events", "places_usage")
+_V3_TABLES = _TABLES[:-1]
+_V1_TABLES = _TABLES[:-2]
 
 
 class OutreachStoreError(Exception):
@@ -180,9 +195,12 @@ class OutreachStore:
             if version == 0 and not tables:
                 conn.executescript("BEGIN;\n" + _SCHEMA + "\nCOMMIT;")
             elif version == 1 and set(_V1_TABLES) <= tables:   # additive, forward only, one transaction
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V2_CHANGES + _V3_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
-            elif version == 2 and set(_TABLES) <= tables:
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V3_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V2_CHANGES + _V3_CHANGES + _V4_CHANGES
+                                   + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+            elif version == 2 and set(_V3_TABLES) <= tables:
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V3_CHANGES + _V4_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+            elif version == 3 and set(_V3_TABLES) <= tables:
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V4_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version != SCHEMA_VERSION or not set(_TABLES) <= tables:
                 raise OutreachStoreError(f"This file is not a Solwise outreach store (version {version}). It was not changed.")
 
@@ -417,6 +435,26 @@ class OutreachStore:
             conn.execute("UPDATE prospects SET details = ? WHERE owner_id = ? AND id = ?",
                          (details_json, _owner(owner_id), prospect_id))
 
+    def set_recipient(self, owner_id: str, prospect_id: int, email: str) -> bool:
+        """2026-11-26: the address the user typed for a lead with none (checked by the caller). False when this owner
+        already has a prospect with that address."""
+        try:
+            with closing(self._open()) as conn:
+                return conn.execute("UPDATE prospects SET contact_email = ?, email_status = 'published' WHERE owner_id = ? "
+                                    "AND id = ?", (email.strip().lower(), _owner(owner_id), prospect_id)).rowcount == 1
+        except sqlite3.IntegrityError:
+            return False
+
+    def places_used(self, owner_id: str, day: str) -> int:
+        with closing(self._open()) as conn:
+            row = conn.execute("SELECT count FROM places_usage WHERE owner_id = ? AND day = ?", (_owner(owner_id), day)).fetchone()
+        return int(row[0]) if row else 0
+
+    def count_places(self, owner_id: str, day: str) -> None:
+        with closing(self._open()) as conn:
+            conn.execute("INSERT INTO places_usage (owner_id, day, count) VALUES (?, ?, 1) ON CONFLICT(owner_id, day) "
+                         "DO UPDATE SET count = count + 1", (_owner(owner_id), day))
+
     def has_contact(self, owner_id: str, email: str) -> bool:
         """This owner already has a prospect with this published address (from any search)."""
         with closing(self._open()) as conn:
@@ -429,13 +467,13 @@ class OutreachStore:
 
     # ------------------------------------------------------------------ drafts
     def add_draft(self, owner_id: str, run_id: int, prospect_id: int, subject: str, body: str, facts_used: list[str],
-                  status: str, problems: list[str]) -> int:
+                  status: str, problems: list[str], call_opener: str = "", text_message: str = "") -> int:
         now = self._clock()
         with closing(self._open()) as conn:
             cur = conn.execute("INSERT INTO drafts (owner_id, run_id, prospect_id, subject, body, facts_used, status, problems, "
-                               "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               "created_at, updated_at, call_opener, text_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                (_owner(owner_id), run_id, prospect_id, subject, body, json.dumps(facts_used), status,
-                                json.dumps(problems), now, now))
+                                json.dumps(problems), now, now, call_opener, text_message))
             return int(cur.lastrowid)
 
     _DRAFT_SELECT = ("SELECT d.*, p.organization, p.domain, p.website, p.source, p.contact_name, p.role, p.contact_email, "
@@ -461,10 +499,14 @@ class OutreachStore:
             return [self._draft_dict(conn, owner, r) for r in rows]
 
     def set_draft(self, owner_id: str, draft_id: int, *, status: str, subject: str | None = None, body: str | None = None,
-                  problems: list[str] | None = None, edited: bool | None = None, facts_used: list[str] | None = None) -> None:
+                  problems: list[str] | None = None, edited: bool | None = None, facts_used: list[str] | None = None,
+                  call_opener: str | None = None, text_message: str | None = None, instruction: str | None = None) -> None:
         if status not in DRAFT_STATUSES:
             raise ValueError("Unknown draft status.")
         fields: dict[str, Any] = {"status": status, "updated_at": self._clock()}
+        for key, value in (("call_opener", call_opener), ("text_message", text_message), ("instruction", instruction)):
+            if value is not None:
+                fields[key] = value
         if subject is not None:
             fields["subject"] = subject
         if body is not None:

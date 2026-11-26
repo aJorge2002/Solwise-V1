@@ -30,8 +30,11 @@ from gambit.outreach.details import Details, apply_gap_fill, details_from_json, 
 from gambit.outreach.openai_client import MAX_ANALYSIS_TOKENS, MAX_SEARCH_TOKENS, MAX_WRITE_TOKENS
 from gambit.outreach.profile import page_text
 from gambit.outreach import needs as lead_needs
-from gambit.outreach.qualify import Decision, EvidenceItem, qualify
-from gambit.outreach.sources import Candidate, collect_pages, dedupe, domain_of, has_site, name_key, search_query
+from gambit.outreach.brief import Brief, parse_brief
+from gambit.outreach.details import Contact, format_phone, normalize_phone
+from gambit.outreach.qualify import ADDR_RE, Decision, EvidenceItem, qualify
+from gambit.outreach.sources import (Candidate, collect_pages, dedupe, domain_of, has_site, name_key, search_query,
+                                     trade_words)
 from gambit.outreach.store import OutreachStore
 from gambit.research.safe_fetch import FetchBlocked
 
@@ -43,6 +46,11 @@ PURPOSE_SEARCH = "outreach_search"
 PURPOSE_FIT = "outreach_fit"
 PURPOSE_PROFILE = "outreach_profile"
 PURPOSE_DETAILS = "outreach_details"
+PURPOSE_BRIEF = "outreach_brief"
+MAX_BRIEF_INPUT, MAX_BRIEF_OUTPUT = 60_000, claude_client.MAX_BRIEF_TOKENS
+MAX_BRIEF_SEARCHES = claude_client.BRIEF_SEARCH_TOOL["max_uses"]
+PRO_MAX_SECONDS = 1800      # 2026-11-26 (Outreach Pro): a brief and three messages per lead need more time than drafts did
+PRO_MAX_ROUNDS = 8          # the broad search, one per trade word, then the widening rounds
 MAX_WRITE_OUTPUT = MAX_WRITE_TOKENS     # worst case reserved = the most the client lets the model produce
 MAX_SEARCH_INPUT, MAX_SEARCH_OUTPUT = 120_000, MAX_SEARCH_TOKENS   # several searches bring in many result pages
 MAX_DETAILS_INPUT, MAX_DETAILS_OUTPUT = 60_000, claude_client.MAX_DETAILS_TOKENS
@@ -71,6 +79,9 @@ class RunDeps:
     searcher: Any = None                 # an OpenAIClient with .search, or None
     assessor: Any = None                 # an OpenAIClient with .assess, or None (no AI fit judgement)
     detailer: Any = None                 # a ClaudeClient with .find_details, or None (free details only)
+    researcher: Any = None               # 2026-11-26: a ClaudeClient with .research: the Outreach Pro path (brief per lead)
+    area_factory: Callable[[RunInputs], Any] | None = None   # RunInputs -> area.RunArea (25 miles), or None
+    places: Any = None                   # 2026-11-26: Google listings add on (places.PlacesClient), off without a key
     empty_message: str | None = None     # shown when no candidate was found at all (for example: no search set up)
     fit_min: int = DEFAULT_FIT_MIN       # AI fit score needed to draft; lower scores are held for the user
     source_label: str = "the map"        # how the candidate source is named in the live feed
@@ -160,7 +171,8 @@ def make_draft(owner: str, run_id: int, prospect: dict[str, Any], sender: dict[s
     if problems:
         note("result", f"Draft for {prospect.get('organization')} needs your edit: {problems[0]}")
     return store.add_draft(owner, run_id, prospect["id"], draft["subject"], draft["body"], draft.get("facts_used", []),
-                           "held" if problems else "proposed", problems)
+                           "held" if problems else "proposed", problems, call_opener=str(draft.get("call_opener") or ""),
+                           text_message=str(draft.get("text_message") or ""))
 
 
 def _judge(cand: Candidate, domain: str, pages: list, inputs: RunInputs, sender: dict[str, Any], deps: RunDeps, meter: _Meter,
@@ -310,6 +322,13 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
     searches_done = 0
     seen_names: set[str] = set()
     seen_domains: set[str] = set()
+    pro = deps.researcher is not None and ai is not None and ai.provider == "claude"
+    area = deps.area_factory(inputs) if deps.area_factory is not None else None
+    near = area.near if area is not None else None
+    radius = getattr(area, "radius", 0)
+    if pro:
+        deps.max_seconds = max(deps.max_seconds, PRO_MAX_SECONDS)
+    search_plan: list[str] = ["", *trade_words(inputs)] if pro else []
 
     def fresh(cands: list[Candidate]) -> list[Candidate]:
         out = []
@@ -327,9 +346,11 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
         """One Claude web search for businesses not seen yet. Later rounds reach nearby towns and other listing sites."""
         nonlocal searches_done
         searches_done += 1
-        query = search_query(inputs, round_no=n, exclude=sorted(seen_names))
-        note("step", f"Asking {ai_name} to search the web" + (" (nearby towns and more listing sites)" if n else "")
-             + ", including businesses with no website...")
+        trade = search_plan[n] if n < len(search_plan) else ""
+        widen = n - (len(search_plan) - 1) if search_plan and n >= len(search_plan) else (n if not search_plan else 0)
+        query = search_query(inputs, round_no=widen, exclude=sorted(seen_names), trade=trade, radius=radius)
+        note("step", f"Asking {ai_name} to search the web" + (f" for {trade} businesses" if trade else "")
+             + (" (nearby towns and more listing sites)" if widen else "") + ", including businesses with no website...")
         try:
             found = meter.call(PURPOSE_SEARCH, MAX_SEARCH_INPUT, _limit(deps, MAX_SEARCH_OUTPUT, claude_client.MAX_SEARCH_TOKENS),
                                lambda: deps.searcher.search(query), client=deps.searcher, max_searches=MAX_CANDIDATE_SEARCHES)
@@ -456,9 +477,190 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
             count_lead(pid, True, False)
             store.update_run(owner, run_id, **counts)
 
+    def place_of(address: str) -> tuple[str, str, str]:
+        m = ADDR_RE.search(address or "")
+        return (m.group(1), m.group(2), m.group(3) or "") if m else ("", "", "")
+
+    def work_pro(batch: list[Candidate]) -> None:
+        """2026-11-26 (Outreach Pro): every candidate that passes the free first screen gets one cited research brief;
+        a lead is a business in the area that needs what is sold and can be reached; every lead gets an email draft, a
+        call opener and a text, with or without an address to send to."""
+        nonlocal status, message, leads
+        ordered = [c for c in batch if has_site(c)] + [c for c in batch if not has_site(c)]
+        for cand in ordered:
+            if leads >= inputs.count:
+                return
+            if out_of_time():
+                status, message = "stopped", "This run reached its time limit. The leads so far are kept."
+                return
+            domain = domain_of(cand.website)
+            pages: list = []
+            found_needs: list = []
+            if domain:
+                note("step", f"Reading {domain}...")
+                try:
+                    pages = collect_pages(deps.fetcher_factory(cand.website), cand.website)
+                except FetchBlocked as blocked:
+                    found_needs = lead_needs.broken_site_needs(cand.website, blocked.code, str(blocked), inputs.service)
+                    if not found_needs:
+                        counts["found"] += 1
+                        counts["skipped"] += 1
+                        note("result", f"{cand.name}: skipped, the site could not be read ({blocked.code.replace('_', ' ')}).")
+                        store.update_run(owner, run_id, **counts)
+                        continue
+            elif store.known_call_lead(owner, cand.name):
+                counts["found"] += 1
+                counts["skipped"] += 1
+                note("result", f"{cand.name}: skipped, already in an earlier search.")
+                continue
+            counts["found"] += 1
+            when = deps.now_text()
+            if pages:
+                d = qualify(cand.name, domain, pages, inputs, when, near=near)
+                found_needs = lead_needs.site_needs(pages, inputs.service, published_email=bool(d.contact_email))
+            else:
+                d = Decision(decision="held", reason="where the work would happen is not shown on the organization's pages")
+                found_needs = found_needs or lead_needs.no_website_needs(cand.listing_url or "https://www.openstreetmap.org",
+                                                                         inputs.service)
+            email = (d.contact_email or "").lower()
+            if d.decision == "skipped" or (email and (store.is_suppressed(owner, email) or store.contacted(owner, email)
+                                                       or store.has_contact(owner, email))):
+                why = d.reason if d.decision == "skipped" else "already contacted or in an earlier search"
+                counts["skipped"] += 1
+                note("result", f"{cand.name}: skipped, {why}.")
+                if d.decision == "skipped":
+                    store.add_prospect(owner, run_id, cand.name, domain, cand.website, cand.source, d)
+                store.update_run(owner, run_id, **counts)
+                continue
+            note("step", f"Researching {cand.name}...")
+            free_gaps = [n.gap for n in found_needs if n.fits]
+            try:
+                raw = meter.call(PURPOSE_BRIEF, MAX_BRIEF_INPUT, MAX_BRIEF_OUTPUT,
+                                 lambda: deps.researcher.research(cand.name, cand.website if domain else "",
+                                                                  f"within {radius or 25} miles of {places}",
+                                                                  inputs.service, free_gaps),
+                                 client=deps.researcher, max_searches=MAX_BRIEF_SEARCHES)
+                _thought(note, deps.researcher)
+            except BudgetStop:
+                raise
+            except Exception as error:   # a failed brief never stops the run: the free checks still stand
+                log.info("Outreach brief failed (%s)", getattr(error, "code", type(error).__name__))
+                raw = {"text": "", "citations": []}
+            b: Brief = parse_brief(raw, cand.name, domain)
+            # ---- area: the site's own address first, then the brief's and the listing's cited addresses
+            distance = d.distance
+            in_area = d.site_city is not None or d.site_zip is not None
+            if not in_area:
+                for addr in [a["value"] for a in b.addresses] + ([cand.address] if cand.address else []):
+                    city, state, zip_code = place_of(addr)
+                    if zip_code in inputs.zips or city.lower() in {c.lower() for c in inputs.cities}:
+                        in_area, distance = True, None
+                        break
+                    if near is not None and (city or zip_code):
+                        found = near(city, state, zip_code)
+                        if found is not None:
+                            in_area, distance = True, found
+                            break
+                        miles = area.miles(city, state, zip_code) if area is not None else None
+                        if miles is not None:
+                            d.decision, d.reason = "skipped", f"{miles[0]:.0f} miles from {miles[1]}, outside your 25 miles"
+                            break
+                if in_area:
+                    d.site_city = d.site_city or (place_of(addr)[0] or None)
+                    d.site_zip = d.site_zip or (place_of(addr)[2] or None)
+            if d.decision == "skipped":
+                counts["skipped"] += 1
+                note("result", f"{cand.name}: skipped, {d.reason}.")
+                store.add_prospect(owner, run_id, cand.name, domain, cand.website, cand.source, d)
+                store.update_run(owner, run_id, **counts)
+                continue
+            # ---- reach: the site's email, else the brief's cited one (own site or a listing)
+            email_from: dict[str, str] = {}
+            if d.contact_email:
+                email_from = {"how": "their website", "source_url": next((e.url for e in d.evidence if e.kind == "role"), "")}
+            elif b.email and not (store.is_suppressed(owner, b.email["value"]) or store.contacted(owner, b.email["value"])
+                                  or store.has_contact(owner, b.email["value"])):
+                d.contact_email, d.email_status = b.email["value"], "published"
+                d.role = d.role or "published business contact"
+                email_from = {"how": b.email["how"], "source_url": b.email["source_url"]}
+            fits = any(n.fits for n in found_needs) or bool(b.signals)
+            d.fit_score = b.fit
+            d.fit_reason = b.signals[0]["text"] if b.signals else (free_gaps[0] if free_gaps else "")
+            for s in b.signals:
+                d.evidence.append(EvidenceItem(f"R{len(d.evidence) + 1}", "signal", s["source_url"], s["quote"], when,
+                                               {"reason": s["text"]}))
+            low_fit = b.fit is not None and b.fit < deps.fit_min
+            details = _first_details(pages, cand, d, found_needs, inputs.service)
+            keys = {normalize_phone(c.value) for c in details.phones}
+            for ph in b.phones:
+                if normalize_phone(ph["value"]) not in keys and len(details.phones) < 2:
+                    keys.add(normalize_phone(ph["value"]))
+                    details.phones.append(Contact(ph["value"], "Main" if not details.phones else "Second location",
+                                                  ph["source_url"], "web search"))
+            for ad in b.addresses:
+                if len(details.addresses) < 2 and all(ad["value"] != c.value for c in details.addresses):
+                    details.addresses.append(Contact(ad["value"], "Main" if not details.addresses else "Second location",
+                                                     ad["source_url"], "web search"))
+            brief = b.to_dict()
+            if cand.rating and cand.listing_url and not any(r["on"] == "Google" for r in brief["ratings"]):
+                brief["ratings"].insert(0, {"stars": cand.rating, "reviews": cand.reviews or None, "on": "Google",
+                                            "source_url": cand.listing_url})
+            details.brief = brief
+            details.distance = {"miles": distance[0], "from": distance[1]} if distance else {}
+            details.email_from = email_from
+            details.checked = [] if not details.missing() else ["their website", "listings", "web search"]
+            reachable = bool(d.contact_email) or bool(details.phones)
+            if not in_area:
+                d.decision, d.reason = "held", "where they work could not be confirmed within 25 miles"
+                d.next_action = "Check where they work before contacting them"
+            elif low_fit:
+                d.decision, d.reason = "held", f"fit only {b.fit}/10" + (f": {d.fit_reason}" if d.fit_reason else "")
+                d.next_action = "Approve it if you still want to write to them"
+            elif not fits:
+                d.decision, d.reason = "held", "nothing found that says they need what you sell"
+                d.next_action = "Look at the brief before contacting them"
+            elif not reachable:
+                d.decision, d.reason = "held", "no email or phone could be traced to a source"
+                d.next_action = "Find the right contact yourself"
+            elif d.contact_email:
+                d.decision = "qualified"
+                d.reason = (f"fit {b.fit}/10: " if b.fit else "") + (d.fit_reason or "in your area and a fit")
+                d.next_action = inputs.next_step
+            else:
+                d.decision = "held"
+                d.reason = (f"fit {b.fit}/10: " if b.fit else "") + (d.fit_reason or "needs what you sell") + "; no email found"
+                d.next_action = "Call them"
+            is_lead = in_area and not low_fit and fits and reachable
+            pid = store.add_prospect(owner, run_id, cand.name, domain, cand.website if domain else "", cand.source, d)
+            if pid is None:
+                counts["skipped"] += 1
+                note("result", f"{cand.name}: skipped, already in an earlier search.")
+                store.update_run(owner, run_id, **counts)
+                continue
+            details.lead = is_lead
+            store.set_prospect_details(owner, pid, details.to_json())
+            key = "qualified" if d.decision == "qualified" else "held"
+            counts[key] += 1
+            note("result", f"{cand.name}: " + ("lead" if is_lead else "held for you") + f". {d.reason[:1].upper() + d.reason[1:]}")
+            if is_lead:
+                leads += 1
+                note("result", f"Lead {leads} of {inputs.count}: {cand.name}.")
+                note("step", f"Writing the email, call opener and text for {cand.name}...")
+                make_draft(owner, run_id, store.prospect(owner, pid), sender, inputs, store=store, deps=deps, meter=meter, note=note)
+                counts["drafted"] += 1
+            store.update_run(owner, run_id, **counts)
+
     try:
         note("step", f"Searching {deps.source_label} in {places}...")
         listed = deps.candidates(inputs)
+        if deps.places is not None:   # 2026-11-26: Google listings first when the owner's key is set
+            try:
+                google = deps.places.find(inputs, owner)
+                note("result", f"{len(google)} found on Google listings.")
+                listed = type(listed)(list(google) + list(listed)) if isinstance(listed, list) else list(google) + list(listed)
+            except Exception as error:   # the add on never stops a run
+                log.info("Outreach Google listings failed (%s)", getattr(error, "code", type(error).__name__))
+                note("result", "Google listings did not answer this time; carrying on with the map and web search.")
         for problem in getattr(listed, "problems", None) or []:
             note("result", problem)
         batch = fresh(list(listed))
@@ -469,14 +671,15 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
             batch += search_round(0)
             rounds = 1
         while True:
-            work(batch)
-            if leads >= inputs.count or status != "done" or deps.searcher is None or rounds >= MAX_SEARCH_ROUNDS:
+            (work_pro if pro else work)(batch)
+            if leads >= inputs.count or status != "done" or deps.searcher is None \
+                    or rounds >= (PRO_MAX_ROUNDS if pro else MAX_SEARCH_ROUNDS):
                 break
             note("step", f"{leads} of {inputs.count} leads so far. Asking {ai_name} to look further...")
             batch = search_round(rounds)
             rounds += 1
             empty_rounds = 0 if batch else empty_rounds + 1
-            if empty_rounds >= 2:
+            if empty_rounds >= 2 and rounds >= len(search_plan):
                 note("result", f"{ai_name} found no new businesses twice in a row, so the search stops here.")
                 break
     except BudgetStop as stop:
@@ -487,6 +690,8 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
     if status == "done":
         if counts["found"] == 0:
             message = deps.empty_message or "No businesses were found for these places. Try other cities, ZIP codes or kinds of buyer."
+        elif leads >= inputs.count and pro:
+            message = f"{leads} of {inputs.count} leads found, each with an email, a call opener and a text."
         elif leads >= inputs.count:
             message = f"{leads} of {inputs.count} leads found ({counts['drafted']} emails drafted, {leads - counts['drafted']} to call)."
         else:

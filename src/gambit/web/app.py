@@ -1566,8 +1566,20 @@ def create_app(
         else:
             candidates = lambda inputs: outreach_sources.osm_candidates(inputs, geocoder=state.geocoder)  # noqa: E731
             fetcher = outreach_sources.live_fetcher()
+        # 2026-11-26 (Outreach Pro): live Claude runs research each lead, measure 25 miles, and (with the owner's key)
+        # read Google listings first
+        researcher = detailer if (detailer is not None and not cfg.demo) else None
+        area_factory = None
+        if not cfg.demo and state.geocoder.enabled:
+            from gambit.outreach.area import RunArea
+            area_factory = lambda inputs: RunArea(inputs, state.geocoder)  # noqa: E731
+        places = None
+        if not cfg.demo:
+            from gambit.outreach.places import PlacesClient
+            places = PlacesClient.from_env(state.environ if state.environ is not None else os.environ, outreach_store())
         return outreach_runs.RunDeps(config=cfg, ledger=ai_ledger(), limits=ai_limits, candidates=candidates,
                                      fetcher_factory=fetcher, writer=openai, searcher=openai if not cfg.demo else None,
+                                     researcher=researcher, area_factory=area_factory, places=places,
                                      assessor=openai, detailer=detailer, fit_min=outreach_fit_min(),
                                      source_label="demo businesses" if cfg.demo else "OpenStreetMap",
                                      empty_message=None if cfg.demo or openai is not None or state.geocoder.enabled else

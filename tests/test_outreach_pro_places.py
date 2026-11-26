@@ -1,0 +1,55 @@
+"""Outreach Pro (2026-11-26): the Google listings add on. Off without a key; a fake opener; no network."""
+
+from __future__ import annotations
+
+import io
+import json
+
+from gambit.outreach.buyers import RunInputs
+from gambit.outreach.details import free_details
+from gambit.outreach.places import FIELDS, URL, PlacesClient
+from gambit.outreach.store import OutreachStore
+
+REPLY = {"places": [{"displayName": {"text": "Altec Roofing"}, "nationalPhoneNumber": "(561) 747-1990",
+                     "websiteUri": "https://altec.example/", "formattedAddress": "1200 Main St, West Palm Beach, FL 33401, USA",
+                     "rating": 4.6, "userRatingCount": 212, "googleMapsUri": "https://maps.google.com/?cid=1"},
+                    {"displayName": {"text": "No Link"}}]}
+
+
+class Opener:
+    def __init__(self):
+        self.requests = []
+
+    def __call__(self, request, timeout):
+        self.requests.append(request)
+        return io.BytesIO(json.dumps(REPLY).encode())
+
+
+def test_off_without_a_key(tmp_path):
+    assert PlacesClient.from_env({}, OutreachStore(tmp_path / "o.db")) is None
+    assert PlacesClient.from_env({"GAMBIT_GOOGLE_PLACES_KEY": "k", "GAMBIT_GOOGLE_PLACES_DAILY": "5"},
+                                 OutreachStore(tmp_path / "o.db")).daily == 5
+
+
+def test_find_makes_one_request_per_trade_and_place_with_the_field_mask(tmp_path):
+    store, opener = OutreachStore(tmp_path / "o.db"), Opener()
+    client = PlacesClient("secret", store, opener=opener, today=lambda: "2026-11-26")
+    found = client.find(RunInputs("AI receptionist", (), ("33418",), "trades", (), "a call", 5), "alice")
+    assert len(opener.requests) == 4 and opener.requests[0].full_url == URL
+    headers = {k.lower(): v for k, v in opener.requests[0].header_items()}
+    assert headers["x-goog-fieldmask"] == FIELDS and headers["x-goog-api-key"] == "secret"
+    assert json.loads(opener.requests[0].data)["textQuery"] == "HVAC near 33418"
+    altec = found[0]
+    assert (altec.name, altec.rating, altec.reviews, altec.source) == ("Altec Roofing", "4.6", 212, "google")
+    assert all(c.name != "No Link" for c in found)
+    d = free_details([], altec)
+    assert d.phones[0].value == "(561) 747-1990" and d.phones[0].how == "Google listing"
+
+
+def test_daily_limit(tmp_path):
+    store, opener = OutreachStore(tmp_path / "o.db"), Opener()
+    client = PlacesClient("k", store, daily=2, opener=opener, today=lambda: "2026-11-26")
+    client.find(RunInputs("AI receptionist", (), ("33418",), "trades", (), "a call", 5), "alice")
+    assert len(opener.requests) == 2 and store.places_used("alice", "2026-11-26") == 2
+    client.find(RunInputs("AI receptionist", (), ("33418",), "trades", (), "a call", 5), "alice")
+    assert len(opener.requests) == 2
