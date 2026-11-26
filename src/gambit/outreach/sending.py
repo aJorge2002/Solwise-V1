@@ -113,6 +113,7 @@ class SendSummary:
 
 
 def send_accepted(owner: str, run_id: int, *, store: OutreachStore, adapter: Any, sender: dict[str, Any] | None,
+                  audit_url: Callable[[dict[str, Any]], str] | None = None,
                   inputs: RunInputs, unsubscribe_url: Callable[[str], str]) -> SendSummary:
     summary = SendSummary()
     for draft in store.drafts(owner, run_id):
@@ -122,7 +123,8 @@ def send_accepted(owner: str, run_id: int, *, store: OutreachStore, adapter: Any
         if prospect is None:
             continue
         url = unsubscribe_url(prospect["contact_email"] or "")
-        rendered = render(sender or {}, inputs, prospect, draft["subject"], draft["body"], unsubscribe_url=url)
+        rendered = render(sender or {}, inputs, prospect, draft["subject"], draft["body"], unsubscribe_url=url,
+                          audit_url=audit_url(prospect) if audit_url else "")
         problems = send_problems(store, owner, prospect, sender, rendered)
         if problems:
             store.set_draft(owner, draft["id"], status="held", problems=problems)

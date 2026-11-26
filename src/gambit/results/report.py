@@ -49,6 +49,11 @@ def _count(conn: sqlite3.Connection, sql: str, *args: Any) -> int:
     return int(conn.execute(sql, args).fetchone()[0] or 0)
 
 
+# review M6: a reply still waiting for a member's approval has not answered anyone yet
+AI_REPLIES_SQL = ("SELECT COUNT(*) FROM ai_reply_jobs WHERE client_id = ? AND status = 'sent' AND "
+                  "reason != 'waiting for a member''s approval' AND {between}")
+
+
 def _numbers(conn: sqlite3.Connection, client_id: int, lo: str, hi: str) -> dict[str, int]:
     between = "substr({col}, 1, 19) >= ? AND substr({col}, 1, 19) < ?"
     w = lambda col: between.format(col=col)   # noqa: E731
@@ -78,6 +83,10 @@ def _numbers(conn: sqlite3.Connection, client_id: int, lo: str, hi: str) -> dict
                                   f"{w('closed_at')}", client_id, lo, hi)
     n["won_cents"] = _count(conn, f"SELECT COALESCE(SUM(value_cents), 0) FROM opportunities WHERE client_id = ? AND status = "
                                   f"'won' AND {w('closed_at')}", client_id, lo, hi)
+    # value lift (2026-11-26): what the AI did, from its own records
+    n["ai_replies"] = _count(conn, AI_REPLIES_SQL.format(between=w("updated_at")), client_id, lo, hi)
+    n["agent_sent"] = _count(conn, f"SELECT COUNT(*) FROM agent_jobs WHERE client_id = ? AND status = 'sent' AND "
+                                   f"{w('updated_at')}", client_id, lo, hi)
     link = conn.execute("SELECT review_link FROM review_settings WHERE client_id = ?", (client_id,)).fetchone()
     n["reviews_asked"] = _count(conn, f"SELECT COUNT(*) FROM messages WHERE client_id = ? AND direction = 'out' AND "
                                       f"instr(body, ?) > 0 AND {w('at')}", client_id, link[0], lo, hi) \
@@ -100,10 +109,24 @@ def build(crm: CrmService, actor: Actor, agency_id: int, client_id: int, *, star
     return crm._read(actor, agency_id, go, client_id=client_id)
 
 
+WINS = (("ai_calls", "calls answered by the AI receptionist"), ("ai_replies", "customer messages answered by AI"), ("agent_sent", "follow ups sent by AI agents"),
+        ("bookings", "jobs booked online"), ("completed", "jobs done"), ("reviews_asked", "customers asked for a review"),
+        ("deals_won", "deals won"))
+
+
+def wins(n: dict[str, int]) -> list[tuple[int, str]]:
+    """Value lift (2026-11-26): what Solwise did for the business, recorded numbers only, the ones above zero."""
+    out = [(int(n.get(k) or 0), word) for k, word in WINS]
+    return [(v, w) for v, w in out if v > 0]
+
+
 def as_text(found: dict[str, Any], url: str = "") -> str:
     n = found["numbers"]
     end = (date.fromisoformat(found["end"]) - timedelta(days=1)).isoformat()
     lines = [f"Results for {found['client']['name']}, {found['start']} to {end}", ""]
+    did = wins(n)
+    if did:
+        lines += ["What we did for you:"] + [f"  {v} {w}" for v, w in did] + [""]
     for key, label in LABELS:
         if key == "deals_won":
             lines.append(f"{label}: {n[key]} (${n['won_cents'] / 100:,.0f})")

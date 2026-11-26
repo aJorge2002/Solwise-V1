@@ -72,6 +72,7 @@
         <details class="ui-lead-msg" open><summary>Email</summary>
           <p class="ui-lead-subject"><strong>{{ d.rendered.subject }}</strong></p>
           <pre class="ui-lead-text" id="email-{{ d.id }}">{{ d.body }}</pre>
+          {% if d.audit_url %}<p class="ui-note">The email ends with a link to <a href="{{ d.audit_url }}" target="_blank" rel="noopener">what we found about {{ p.organization }}</a>, a private page with the cited research.</p>{% endif %}
           <button class="ui-button ui-button--soft" type="button" data-copy="email-{{ d.id }}">Copy</button>
         </details>
         {% if d.call_opener %}<details class="ui-lead-msg"><summary>Call opener</summary>
@@ -119,7 +120,10 @@
         {% if won_ok %}{% if det.client_id and agency and det.client_agency_id == agency.agency_id %}<p class="ui-note">Client: <a href="{{ url_for('agency_client', client_id=det.client_id) }}">open {{ p.organization }}</a></p>
         {% else %}<details class="ui-lead-more"><summary>Won, make them a client</summary>
           <p class="ui-note">Makes {{ p.organization }} a client with its website, phone and address, adds the person with the email and phone above, and keeps this research as a note.</p>
-          <form method="post" action="{{ url_for('work_outreach_won', prospect_id=p.id) }}" class="ui-form" data-busy-form>{{ csrf() }}<button class="ui-button ui-button--primary" type="submit"><span>Yes, make the client</span></button></form>
+          <form method="post" action="{{ url_for('work_outreach_won', prospect_id=p.id) }}" class="ui-form ui-fields" data-busy-form>{{ csrf() }}
+            {% if money_ok %}<label class="ui-label" for="mo{{ p.id }}">Monthly price in USD (optional: makes their pay link)</label>
+            <input class="ui-field" id="mo{{ p.id }}" name="monthly" inputmode="decimal" maxlength="14" placeholder="300">{% endif %}
+            <button class="ui-button ui-button--primary" type="submit"><span>Yes, make the client</span></button></form>
         </details>{% endif %}{% endif %}
       </article>
     {% else %}

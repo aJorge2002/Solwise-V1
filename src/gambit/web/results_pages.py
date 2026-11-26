@@ -65,7 +65,7 @@ def register_results_pages(app: Any, *, pages: AgencyPages, service: Callable[[]
             retell_calls = retell.calls_to_delete(crm, actor, agency_id, client_id)
         except Forbidden:
             retell_calls = []
-        return pages.client_page("report.html", client_id, found=found, labels=report.LABELS, period=period,
+        return pages.client_page("report.html", client_id, found=found, labels=report.LABELS, period=period, wins=report.wins,
                                  retell_calls=retell_calls,
                                  settings=report.reporting(crm, actor, agency_id, client_id),
                                  last_day=date.fromisoformat(end).toordinal() - 1, date_from_ordinal=date.fromordinal)

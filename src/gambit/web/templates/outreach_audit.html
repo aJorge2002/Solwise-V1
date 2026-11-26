@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>What we found about {{ prospect.organization }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
+</head>
+{# The lead audit page (2026-11-26, value lift): one business's own public details, each with where it was found.
+   Linked from the first email. Nothing here is private: only what that business's own pages and listings say. #}
+{% set b = det.brief or {} %}
+{% macro src(url) %}{% if url and (url.startswith('https://') or url.startswith('http://')) %} <a href="{{ url }}" rel="noopener noreferrer nofollow" target="_blank">source</a>{% endif %}{% endmacro %}
+<body class="ui-app">
+<main class="ui-page" id="main">
+  <h1 class="ui-h1">What we found about {{ prospect.organization }}</h1>
+  <p class="ui-note">Prepared by {{ sender.business_name or 'us' }}{% if service %} ({{ service }}){% endif %}, from public pages. Each line shows where it came from.</p>
+  <section class="ui-card" aria-labelledby="au-who">
+    <h2 id="au-who">How you look online</h2>
+    <ul>
+      {% if b.what %}<li>{{ b.what.text }}{{ src(b.what.source_url) }}</li>{% endif %}
+      {% for r in b.ratings or [] %}<li>{{ r.stars }} stars{% if r.reviews %} from {{ r.reviews }} reviews{% endif %} on {{ r.on }}{{ src(r.source_url) }}</li>{% endfor %}
+      {% if b.hours %}<li>Hours: {{ b.hours.text }}{{ src(b.hours.source_url) }}</li>{% endif %}
+
+    </ul>
+  </section>
+  {% set fitting = (det.needs or [])|selectattr('fits')|list %}
+  {% if b.signals or fitting %}
+  <section class="ui-card" aria-labelledby="au-gap">
+    <h2 id="au-gap">Where customers may slip away</h2>
+    <ul>
+      {% for s in b.signals or [] %}<li>&ldquo;{{ s.quote }}&rdquo;{{ src(s.source_url) }}</li>{% endfor %}
+      {% for n in fitting if n.source_url %}<li>{{ n.gap }}{{ src(n.source_url) }}</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  <section class="ui-card" aria-labelledby="au-next">
+    <h2 id="au-next">What next</h2>
+    <p>Reply to the email this came with, and {{ sender.sender_name or 'we' }} will show you how {{ service or 'this' }} would work for {{ prospect.organization }}.</p>
+  </section>
+</main>
+</body>
+</html>
