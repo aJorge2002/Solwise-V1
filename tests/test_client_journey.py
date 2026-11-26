@@ -16,7 +16,7 @@ def test_a_client_from_first_message_to_paid_and_reported(menv, world):
 
     # Today shows this month's results band, with the new client counted
     today = text(owner.get("/agency"))
-    assert "This month" in today and "New clients" in today and "Leads found" in today
+    assert "This month" in today and "New clients" in today and "Your leads found" in today
 
     # a customer writes in; the conversation is unread on the client's Home and Answer
     ann = crm.create_contact(actor, agency, c, first_name="Ann", last_name="Lee", phone="+15595550101", email="ann@x.example")
@@ -59,3 +59,33 @@ def test_staff_see_no_money_in_the_band(menv, world):
     staff = staff_client(menv, agency)
     page = text(staff.get("/agency"))
     assert "This month" in page and "Paid to you" not in page
+
+
+# ---- review fixes (2026-11-26)
+def test_review_the_band_counts_correctly(menv, world):
+    import json
+    from gambit.web.results_band import month_results
+    owner, agency, actor, c, rt = world
+    svc = rt.crm
+    svc.create_client(actor, agency, name="Prospect Co")              # a prospect is not a new client
+    svc.set_phase(actor, agency, c, "free_week") if hasattr(svc, "set_phase") else None
+    store = menv.app.config["OUTREACH_STORE"]()
+    from gambit.outreach.qualify import Decision
+    run = store.create_run("u1", __import__("gambit.outreach.buyers", fromlist=["RunInputs"]).RunInputs("x", (), ("33418",), "trades", (), "a call", 2))
+    for i, lead in enumerate((True, False)):
+        pid = store.add_prospect("u1", run, f"Biz {i}", f"b{i}.example", "", "s", Decision(decision="held", reason="r"))
+        store.set_prospect_details("u1", pid, json.dumps({"lead": lead}))
+    every = svc.visible_clients(actor, agency, include_archived=True)
+    got = month_results(svc, agency, frozenset({"billing.manage"}), menv.app.config["OUTREACH_STORE"], "u1", every, False)
+    assert got["leads"] == 1 and got["emails"] == 0 and "paid_cents" not in got
+    working = sum(1 for x in every if x.get("phase") not in ("prospect", "paused", "ended") and not x.get("archived_at"))
+    assert got["new_clients"] == working
+
+
+def test_review_a_broken_outreach_store_hides_only_the_band(menv, world):
+    from gambit.web.results_band import month_results
+    owner, agency, actor, c, rt = world
+
+    def boom():
+        raise RuntimeError("store")
+    assert month_results(rt.crm, agency, frozenset(), boom, "u1", [], True) is None

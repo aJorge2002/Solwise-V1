@@ -501,7 +501,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         svc = service()
         rows = svc.visible_clients(actor, agency_id, include_archived=archived)
         active = [c["id"] for c in rows if not c["archived_at"]]   # an archived client never needs you or counts
-        has_archived = archived or any(c["archived_at"] for c in svc.visible_clients(actor, agency_id, include_archived=True))
+        every = svc.visible_clients(actor, agency_id, include_archived=True)   # read once: archived link and the band
+        has_archived = archived or any(c["archived_at"] for c in every)
         features = features_now()
         needs_all = request.args.get("needs") == "all"
         found = today.needs_you(svc, actor, agency_id, active, features, svc._now(), limit=100 if needs_all else 5)
@@ -514,8 +515,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                     "shortcuts": [] if c["archived_at"] else [(word, url_for(endpoint, client_id=c["id"]))
                                                               for word, endpoint in short]} for c in rows]
         from gambit.web.results_band import month_results   # 2026-11-26: this month's results, first screen
-        getter = app.config.get("OUTREACH_STORE")
-        results = month_results(svc, actor, agency_id, can, getter() if getter else None, str(actor.id))
+        results = month_results(svc, agency_id, can, app.config.get("OUTREACH_STORE"), str(actor.id), every, features.money)
         return render("index.html", rows=found["rows"], more=found["more"], needs_all=needs_all, archived=archived,
                       client_list=client_list, has_archived=has_archived, results=results)
 

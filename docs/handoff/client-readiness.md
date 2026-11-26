@@ -9,7 +9,7 @@ What must be true before a paying business uses Solwise through your agency. Eac
       sound off (Leads, About you).
 - [ ] Connect Gmail on Leads (Send from) and send one real first email to yourself; open its audit link.
 - [ ] Stripe: connect your Stripe account (Money) and pay a $1 invoice to yourself to prove card payments and the
-      webhook. Then refund it in Stripe.
+      webhook. Then refund it in Stripe (Today's "Paid to you" keeps the $1: refunds happen in Stripe).
 - [ ] Brand: logo, colour, name (Set up, Brand); optional custom domain.
 - [ ] Twilio (paid account and A2P registration) if the client needs texting, missed call text back or the AI
       receptionist. Registration takes 2 to 3 weeks; until then email, booking, forms and the phone app still work.
@@ -17,19 +17,19 @@ What must be true before a paying business uses Solwise through your agency. Eac
 ## For each new client (you, about 30 minutes, guided by the client's Set up page)
 
 - [ ] Won, make them a client from their lead card (with their monthly price, so the pay link is ready), or Add a client.
-- [ ] Send them the pay link from their Money page and wait for the first payment (Today shows "Paid to you").
+- [ ] Send them the pay link from their Money page and wait for the first payment (it shows as Paid on their Money page).
 - [ ] Set up: email domain (so emails come from their business), a bookable person and one booking type, one form,
       website chat if they want it.
 - [ ] Sol answers: start in Suggest mode (every reply waits for approval).
 - [ ] AI agents: start one from a template with "A person approves each message" ticked (the default).
-- [ ] Give the owner the phone app (Details and phone app, Invite): they approve drafts, see messages and jobs there.
+- [ ] Give the owner the phone app (Details and phone app, Give access; owners and admins): they approve drafts, see messages and jobs there.
 - [ ] Results: set where the monthly report goes (Results, Where it goes) and tick "Send last month's report on the 1st".
 - [ ] Moving from GoHighLevel: Bring in a list with their GoHighLevel contacts export, as it is.
 
 ## What the client sees, and what they do not
 
 - They see: the phone app (Home: Okay to send?, New messages, Today; Messages; Jobs), their booking, form, chat and pay
-  pages, and the monthly results email that opens with "What we did for you".
+  pages, and the monthly results email, which lists "What we did for you" whenever there was something to count.
 - They do not see: the agency pages, other clients, Leads, costs or rebilling markup.
 
 ## Known limits to tell the client
