@@ -200,7 +200,7 @@ RULES = {
     ("agency_agents", ""): ("agent.manage", ()), ("agency_activity", ""): ("activity.read", ()),
     ("agency_health", ""): ("messaging.setup", ("messaging",)), ("workspace", ""): (None, ()),
     ("dashboard", ""): (None, ()), ("financials", ""): (None, ()), ("work_chat", ""): (None, ()),
-    ("work_plans", ""): (None, ()), ("work_calendar", ""): (None, ()), ("work_outreach", ""): (None, ()), ("agency_agents_hub", ""): ("message.read", ("ai_agents",)),
+    ("work_plans", ""): (None, ()), ("work_calendar", ""): (None, ()), ("work_outreach", ""): (None, ()), ("agency_agents_hub", ""): ("message.read", ("ai_agents", "messaging")),
     ("help_page", ""): (None, ()), ("account", ""): (None, ()), ("billing_home", ""): (None, ()),
     ("agency_client", ""): (None, ()), ("agency_client_more", ""): (None, ()), ("agency_setup", ""): ("SETUP", ()),
     ("agency_billing", ""): ("billing.manage", ("money",)),
