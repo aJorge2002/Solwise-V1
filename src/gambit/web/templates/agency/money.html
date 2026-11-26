@@ -1,18 +1,32 @@
 {% extends "agency/_layout.html" %}
+{% from "_ui.html" import stat, empty, icon %}
+{# The agency's money (UI revamp 3d, spec 8.9): three numbers and the clients as rows. #}
 {% block title %}Money &middot; Solwise{% endblock %}
 {% block heading %}Money{% endblock %}
 {% block body %}
-<section class="card wk-card" aria-labelledby="mn">
-  <h2 id="mn">Money</h2>
-  <div class="rp-grid">
-    <div class="rp-tile"><span class="rp-num">{{ over.owed_cents|money_cents }}</span><span class="rp-label">Owed to you</span></div>
-    <div class="rp-tile"><span class="rp-num">{{ over.paid_month_cents|money_cents }}</span><span class="rp-label">Paid this month</span></div>
-    <div class="rp-tile"><span class="rp-num">{{ over.mrr_cents|money_cents }}</span><span class="rp-label">Monthly recurring</span></div>
-  </div>
-  <div class="ag-table-wrap"><table class="ag-table">
-    <thead><tr><th>Client</th><th>Owed</th><th>Monthly</th></tr></thead>
-    <tbody>{% for c in over.clients %}<tr><td><a href="{{ url_for('agency_billing', client_id=c.id) }}">{{ c.name }}</a></td><td>{{ c.owed_cents|money_cents }}</td><td>{{ c.mrr_cents|money_cents }}</td></tr>
-    {% else %}<tr><td colspan="3" class="ag-muted">Nothing owed and no retainers yet.</td></tr>{% endfor %}</tbody>
-  </table></div>
-</section>
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="mn">
+    <h2 id="mn">This month</h2>
+    <ul class="ui-stats">
+      {{ stat(over.owed_cents|money_cents, "Owed to you") }}
+      {{ stat(over.paid_month_cents|money_cents, "Paid this month") }}
+      {{ stat(over.mrr_cents|money_cents, "Monthly recurring") }}
+    </ul>
+  </section>
+
+  <section class="ui-card" aria-labelledby="mn-clients">
+    <h2 id="mn-clients">By client</h2>
+    {% if over.clients %}
+    <ul class="ui-list">
+      {% for c in over.clients %}
+      <li class="ui-row">
+        <span class="ui-row-picture">{{ icon("i-money") }}</span>
+        <div class="ui-row-text"><p class="ui-row-title" id="mc{{ c.id }}">{{ c.name }}</p><p class="ui-row-sub">{{ c.owed_cents|money_cents }} owed, {{ c.mrr_cents|money_cents }} a month</p></div>
+        <a class="ui-button ui-button--soft ui-row-action" href="{{ url_for('agency_billing', client_id=c.id) }}" aria-describedby="mc{{ c.id }}">{{ icon("i-arrow") }}<span>Open</span></a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ empty("i-money", "Nothing owed and no retainers yet.") }}{% endif %}
+  </section>
+</div>
 {% endblock %}

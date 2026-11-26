@@ -1,45 +1,80 @@
 {% extends "agency/_layout.html" %}
+{% from "_ui.html" import confirm %}
+{# One invoice (UI revamp 3d, spec 8.9, 10): the confirm panel after Send now, Send, Mark as paid, Change it, Void.
+   Same ops as before: send, paid, save, usage, void. #}
+{% set status_word = {'draft': 'Draft', 'sent': 'Sent', 'paid': 'Paid', 'void': 'Void'}[inv.status] %}
+{% set total = '$%s'|format('{:,.2f}'.format(inv.total_cents / 100)) %}
+{% set here = url_for('agency_invoice', client_id=client.id, invoice_id=inv.id) %}
 {% block title %}Invoice {{ inv.number }} &middot; {{ client.name }} &middot; Solwise{% endblock %}
-{% block heading %}{{ client.name }}{% endblock %}
+{% block heading %}Invoice {{ inv.number }}{% endblock %}
 {% block body %}
-<section class="card wk-card" aria-labelledby="iv">
-  <div class="wk-sec-head"><h2 id="iv">Invoice {{ inv.number }}{% if inv.title %}: {{ inv.title }}{% endif %}</h2>
-    <span class="pill {{ 'pill-ready' if inv.status == 'paid' else 'pill-muted' }}">{{ {'draft': 'Draft', 'sent': 'Sent', 'paid': 'Paid', 'void': 'Void'}[inv.status] }}</span></div>
-  {% if inv.status == 'draft' %}
-  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="save">
-    <div class="ag-row"><label>For <input type="text" name="title" maxlength="120" value="{{ inv.title }}"></label>
-      <label>Send to <input type="email" name="to_email" maxlength="254" value="{{ inv.to_email }}"></label>
-      <label>Due <input type="date" name="due_date" value="{{ inv.due_date }}"></label></div>
-    <div class="ag-table-wrap"><table class="ag-table">
-      <thead><tr><th>What</th><th>How many</th><th>Price each ($)</th></tr></thead>
-      <tbody>{% for i in range(1, inv.lines|length + 4) %}{% set l = inv.lines[i - 1] if inv.lines|length >= i else {} %}
-      <tr><td><input type="text" name="desc_{{ i }}" maxlength="200" value="{{ l.description or '' }}" aria-label="Line {{ i }}"></td>
-        <td><input type="number" name="qty_{{ i }}" min="1" max="100000" value="{{ l.quantity or 1 }}" aria-label="How many, line {{ i }}"></td>
-        <td><input type="text" name="unit_{{ i }}" inputmode="decimal" maxlength="14" value="{{ '%.2f'|format(l.unit_cents / 100) if l.unit_cents is defined else '' }}" aria-label="Price, line {{ i }}"></td></tr>
-      {% endfor %}</tbody></table></div>
-    <div><button class="btn btn-secondary btn-small" type="submit">Save</button></div>
-  </form>
-  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="usage">
-    <label>Add Twilio and Amazon costs for <input type="month" name="month" required></label>
-    <button class="btn btn-secondary btn-small" type="submit">Add usage</button></form>
-  {% else %}
-  <div class="ag-table-wrap"><table class="ag-table">
-    <thead><tr><th>What</th><th>How many</th><th>Price each</th><th>Amount</th></tr></thead>
-    <tbody>{% for l in inv.lines %}<tr><td>{{ l.description }}</td><td>{{ l.quantity }}</td><td>{{ l.unit_cents|money_cents }}</td><td>{{ l.amount_cents|money_cents }}</td></tr>{% endfor %}</tbody>
-  </table></div>
+<div class="ui-page">
+  {% if ask %}
+  <section class="ui-card ui-card--ask" aria-labelledby="iv-ask">
+    <h2 id="iv-ask">{% if inv.status == 'sent' %}Send invoice {{ inv.number }} again to {{ inv.to_email }}?{% else %}Send {{ total }} to {{ inv.to_email }}?{% endif %}</h2>
+    <p class="ui-note">The email goes out within a minute. You can still void it after.</p>
+    <form class="ui-form" method="post" action="{{ here }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="send">
+      <button class="ui-button ui-button--primary" type="submit"><span>Yes, send</span></button>
+    </form>
+    <a class="ui-button ui-button--soft" href="{{ here }}?notice=draft"><span>Not now</span></a>
+  </section>
   {% endif %}
-  <p><strong>Total {{ '$%s'|format('{:,.2f}'.format(inv.total_cents / 100)) }}</strong>{% if inv.due_date %} &middot; due {{ inv.due_date }}{% endif %}{% if inv.paid_at %} &middot; paid {{ inv.paid_how }}{% endif %}</p>
-  {% if inv.status in ('draft', 'sent') %}
-  <div class="ag-row">
-    <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="send"><button class="btn btn-small" type="submit">{{ 'Send again' if inv.status == 'sent' else 'Send' }} to {{ inv.to_email or 'the client' }}</button></form>
-    {% if inv.status == 'sent' %}
-    <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="paid">
-      <label><span class="sr-only">Paid by</span><select name="how"><option value="check">Check</option><option value="cash">Cash</option><option value="bank transfer">Bank transfer</option><option value="other">Other</option></select></label>
-      <button class="btn btn-secondary btn-small" type="submit">Mark as paid</button></form>
+
+  <section class="ui-card" aria-labelledby="iv">
+    <h2 id="iv">{{ inv.title or ('Invoice ' ~ inv.number) }} <span class="ui-pill">{{ status_word }}</span></h2>
+    <ul class="ui-thread">
+      {% for l in inv.lines %}<li>{{ l.description }}: {{ l.quantity }} at {{ l.unit_cents|money_cents }}, {{ l.amount_cents|money_cents }}</li>{% endfor %}
+    </ul>
+    <p><strong>Total {{ total }}</strong>{% if inv.due_date %}, due {{ inv.due_date }}{% endif %}{% if inv.paid_at %}, paid {{ inv.paid_how }}{% endif %}</p>
+    {% if inv.status in ('draft', 'sent') and not ask %}
+    <form class="ui-form" method="post" action="{{ here }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="send">
+      <button class="ui-button ui-button--primary" type="submit"><span>{{ 'Send again' if inv.status == 'sent' else 'Send' }} to {{ inv.to_email or 'the client' }}</span></button>
+    </form>
     {% endif %}
-    <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="void"><button class="btn btn-danger btn-small" type="submit">Void</button></form>
-  </div>
+    {% if inv.status in ('sent', 'paid') %}<p class="ui-note">The client's link: <code>{{ pay_link }}</code></p>{% endif %}
+  </section>
+
+  {% if inv.status == 'sent' %}
+  <section class="ui-card" aria-labelledby="iv-paid">
+    <h2 id="iv-paid">Mark as paid</h2>
+    <form class="ui-form ui-fields" method="post" action="{{ here }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="paid">
+      <label class="ui-label" for="iv-how">Paid by</label>
+      <select class="ui-field" id="iv-how" name="how"><option value="check">Check</option><option value="cash">Cash</option><option value="bank transfer">Bank transfer</option><option value="other">Other</option></select>
+      <button class="ui-button ui-button--soft" type="submit"><span>Mark as paid</span></button>
+    </form>
+  </section>
   {% endif %}
-  {% if inv.status in ('sent', 'paid') %}<p class="ag-muted">The client's link: <code>{{ pay_link }}</code></p>{% endif %}
-</section>
+
+  {% if inv.status == 'draft' %}
+  <details class="ui-more">
+    <summary>Change it</summary>
+    <form class="ui-form ui-fields" method="post" action="{{ here }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="save">
+      <label class="ui-label" for="iv-title">For</label>
+      <input class="ui-field" id="iv-title" type="text" name="title" maxlength="120" value="{{ inv.title }}">
+      <label class="ui-label" for="iv-to">To (email)</label>
+      <input class="ui-field" id="iv-to" type="email" name="to_email" maxlength="254" value="{{ inv.to_email }}">
+      <label class="ui-label" for="iv-due">Due date</label>
+      <input class="ui-field" id="iv-due" type="date" name="due_date" value="{{ inv.due_date }}">
+      {% for i in range(1, inv.lines|length + 4) %}{% set l = inv.lines[i - 1] if inv.lines|length >= i else {} %}
+      <label class="ui-label" for="iv-desc{{ i }}">What, line {{ i }}</label>
+      <input class="ui-field" id="iv-desc{{ i }}" type="text" name="desc_{{ i }}" maxlength="200" value="{{ l.description or '' }}">
+      <label class="ui-label" for="iv-qty{{ i }}">How many</label>
+      <input class="ui-field" id="iv-qty{{ i }}" type="number" name="qty_{{ i }}" min="1" max="100000" value="{{ l.quantity or 1 }}">
+      <label class="ui-label" for="iv-unit{{ i }}">Price each in USD</label>
+      <input class="ui-field" id="iv-unit{{ i }}" type="text" name="unit_{{ i }}" inputmode="decimal" maxlength="14" value="{{ '%.2f'|format(l.unit_cents / 100) if l.unit_cents is defined else '' }}">
+      {% endfor %}
+      <button class="ui-button ui-button--soft" type="submit"><span>Save</span></button>
+    </form>
+    <form class="ui-form ui-fields" method="post" action="{{ here }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="usage">
+      <label class="ui-label" for="iv-month">Add Twilio and Amazon costs for</label>
+      <input class="ui-field" id="iv-month" type="month" name="month" required>
+      <button class="ui-button ui-button--soft" type="submit"><span>Add usage</span></button>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if inv.status in ('draft', 'sent') %}
+  {{ confirm("Void", "Void invoice " ~ inv.number ~ "? It can no longer be paid.", here, {"csrf": csrf_token, "op": "void"}, "Yes, void") }}
+  {% endif %}
+</div>
 {% endblock %}

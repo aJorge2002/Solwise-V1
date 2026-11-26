@@ -35,7 +35,8 @@ def post(env, client, url, **data):
 
 def test_invoice_flow_from_page_to_payment(env, world):
     client, agency, _actor, c, _money = world
-    assert "Invoices" in text(client.get(f"/agency/c/{c}/billing"))
+    # R20 (UI revamp 3d, spec 8.9): old words "Invoices", new "Send an invoice"
+    assert "Send an invoice" in text(client.get(f"/agency/c/{c}/billing"))
     response = post(env, client, f"/agency/c/{c}/billing", op="invoice", title="Setup", to_email="owner@valley.example",
                     due_date="2026-12-15", desc_1="Website setup", qty_1="1", unit_1="1,500", desc_2="", qty_2="", unit_2="")
     assert response.status_code == 302

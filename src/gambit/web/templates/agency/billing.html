@@ -1,53 +1,96 @@
 {% extends "agency/_layout.html" %}
-{% block title %}Billing &middot; {{ client.name }} &middot; Solwise{% endblock %}
-{% block heading %}{{ client.name }}{% endblock %}
-{% macro line_rows(lines) %}
-<div class="ag-table-wrap"><table class="ag-table">
-  <thead><tr><th>What</th><th>How many</th><th>Price each ($)</th></tr></thead>
-  <tbody>{% for i in range(1, 9) %}{% set l = lines[i - 1] if lines|length >= i else {} %}
-  <tr><td><label><span class="sr-only">Line {{ i }}</span><input type="text" name="desc_{{ i }}" maxlength="200" value="{{ l.description or '' }}"></label></td>
-    <td><input type="number" name="qty_{{ i }}" min="1" max="100000" value="{{ l.quantity or 1 }}" aria-label="How many, line {{ i }}"></td>
-    <td><input type="text" name="unit_{{ i }}" inputmode="decimal" maxlength="14" value="{{ '%.2f'|format(l.unit_cents / 100) if l.unit_cents is defined else '' }}" aria-label="Price, line {{ i }}"></td></tr>
-  {% endfor %}</tbody></table></div>
-{% endmacro %}
+{% from "_ui.html" import alert, empty, icon %}
+{# A client's money (UI revamp 3d, spec 8.9): Send an invoice (Send now asks first on the invoice page), Waiting to be
+   paid, Paid with the payments, and Monthly retainers. Same fields and ops as before, plus op=invoice_send. #}
+{% block title %}Money &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}Money{% endblock %}
+{% macro line(i) -%}
+<div class="ui-fields">
+  <label class="ui-label" for="desc{{ i }}">What{% if i > 1 %}, line {{ i }}{% endif %}</label>
+  <input class="ui-field" id="desc{{ i }}" type="text" name="desc_{{ i }}" maxlength="200" value="{{ typed.get('desc_' ~ i, '') }}">
+  <label class="ui-label" for="qty{{ i }}">How many</label>
+  <input class="ui-field" id="qty{{ i }}" type="number" name="qty_{{ i }}" min="1" max="100000" value="{{ typed.get('qty_' ~ i, '') or 1 }}">
+  <label class="ui-label" for="unit{{ i }}">Price each in USD</label>
+  <input class="ui-field" id="unit{{ i }}" type="text" name="unit_{{ i }}" inputmode="decimal" maxlength="14" value="{{ typed.get('unit_' ~ i, '') }}">
+</div>
+{%- endmacro %}
 {% block body %}
-{% set status_words = {'draft': 'Draft', 'sent': 'Sent', 'paid': 'Paid', 'void': 'Void'} %}
-<section class="card wk-card" aria-labelledby="bl-inv">
-  <h2 id="bl-inv">Invoices</h2>
-  <div class="ag-table-wrap"><table class="ag-table">
-    <thead><tr><th>Number</th><th>What</th><th>Total</th><th>Status</th></tr></thead>
-    <tbody>{% for i in found.invoices %}
-    <tr><td><a href="{{ url_for('agency_invoice', client_id=client.id, invoice_id=i.id) }}">{{ i.number }}</a></td><td>{{ i.title }}</td>
-      <td>{{ i.total_cents|money_cents }}</td><td>{{ status_words[i.status] }}</td></tr>
-    {% else %}<tr><td colspan="4" class="ag-muted">No invoices yet.</td></tr>{% endfor %}</tbody>
-  </table></div>
-  <details><summary>New invoice</summary>
-    <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="invoice">
-      <div class="ag-row"><label>For <input type="text" name="title" maxlength="120" placeholder="Website and booking setup"></label>
-        <label>Send to <input type="email" name="to_email" maxlength="254"></label>
-        <label>Due <input type="date" name="due_date"></label></div>
-      {{ line_rows([]) }}
-      <div><button class="btn btn-small" type="submit">Make invoice</button></div>
+{% set waiting = found.invoices|selectattr('status', 'in', ['draft', 'sent'])|list %}
+{% set paid = found.invoices|selectattr('status', 'equalto', 'paid')|list %}
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="bl-send">
+    <h2 id="bl-send">Send an invoice</h2>
+    {% if problem %}{{ alert(problem) }}{% endif %}
+    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_billing', client_id=client.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      {# 3d: the default button is disabled, so Enter in a field sends nothing #}<button type="submit" disabled hidden aria-hidden="true" tabindex="-1"></button>
+      <label class="ui-label" for="bl-title">For</label>
+      <input class="ui-field" id="bl-title" type="text" name="title" maxlength="120" placeholder="Website and booking setup" value="{{ typed.get('title', '') }}">
+      <label class="ui-label" for="bl-to">To (email)</label>
+      <input class="ui-field" id="bl-to" type="email" name="to_email" maxlength="254" value="{{ typed.get('to_email', '') }}">
+      <label class="ui-label" for="bl-due">Due date</label>
+      <input class="ui-field" id="bl-due" type="date" name="due_date" value="{{ typed.get('due_date', '') }}">
+      {{ line(1) }}
+      {% set later = namespace(typed=false) %}{% for i in range(2, 9) %}{% if typed.get('desc_' ~ i) or typed.get('unit_' ~ i) %}{% set later.typed = true %}{% endif %}{% endfor %}
+      <details class="ui-more"{% if later.typed %} open{% endif %}>{# 3d review M3: open when lines 2 to 8 were typed #}
+        <summary>More lines</summary>
+        {% for i in range(2, 9) %}{{ line(i) }}{% endfor %}
+      </details>
+      <button class="ui-button ui-button--primary" type="submit" name="op" value="invoice_send"><span>Send now</span></button>
+      <button class="ui-button ui-button--soft" type="submit" name="op" value="invoice"><span>Save as draft</span></button>
     </form>
+  </section>
+
+  <section class="ui-card" aria-labelledby="bl-wait">
+    <h2 id="bl-wait">Waiting to be paid</h2>
+    {% if waiting %}
+    <ul class="ui-list">
+      {% for i in waiting %}
+      <li class="ui-row">
+        <span class="ui-row-picture">{{ icon("i-money") }}</span>
+        <div class="ui-row-text"><p class="ui-row-title" id="inv{{ i.id }}">Invoice {{ i.number }}{% if i.title %}, {{ i.title }}{% endif %}, {{ i.total_cents|money_cents }}</p><p class="ui-row-sub">{{ 'Sent' if i.status == 'sent' else 'Draft, not sent yet' }}</p></div>
+        <a class="ui-button ui-button--soft ui-row-action" href="{{ url_for('agency_invoice', client_id=client.id, invoice_id=i.id) }}" aria-describedby="inv{{ i.id }}">{{ icon("i-arrow") }}<span>Open</span></a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ empty("i-money", "Nothing waiting.") }}{% endif %}
+  </section>
+
+  <section class="ui-card" aria-labelledby="bl-paid">
+    <h2 id="bl-paid">Paid</h2>
+    {% if paid %}
+    <ul class="ui-list">
+      {% for i in paid %}
+      <li class="ui-row">
+        <span class="ui-row-picture">{{ icon("i-ok") }}</span>
+        <div class="ui-row-text"><p class="ui-row-title" id="inv{{ i.id }}">Invoice {{ i.number }}{% if i.title %}, {{ i.title }}{% endif %}, {{ i.total_cents|money_cents }}</p><p class="ui-row-sub">Paid</p></div>
+        <a class="ui-button ui-button--soft ui-row-action" href="{{ url_for('agency_invoice', client_id=client.id, invoice_id=i.id) }}" aria-describedby="inv{{ i.id }}">{{ icon("i-arrow") }}<span>Open</span></a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ empty("i-money", "Nothing paid yet.") }}{% endif %}
+    {% if found.payments %}
+    <h3>Payments</h3>
+    <ul class="ui-thread">{% for p in found.payments %}<li>{{ p.at|when(client.timezone) }}, {{ p.amount_cents|money_cents }}, {{ 'Paid by card' if p.how == 'card' else 'Paid by ' ~ p.how }}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+
+  <details class="ui-more" id="retainers">
+    <summary>Monthly retainers</summary>
+    <div class="ui-fields">
+      {% for r in found.retainers %}
+      <p><strong>{{ r.name }}</strong>, {{ r.monthly_cents|money_cents }} a month, <span class="ui-pill">{{ {'pending': 'Waiting for the first payment', 'active': 'Active', 'cancelled': 'Cancelled'}[r.status] }}</span></p>
+      {% if r.status == 'pending' %}<p class="ui-note">Send the client this link: <code>{{ r.link }}</code></p>{% endif %}
+      {% else %}<p class="ui-note">No retainers yet.</p>{% endfor %}
+      <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_billing', client_id=client.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="retainer">
+        <label class="ui-label" for="rt-name">Name</label>
+        <input class="ui-field" id="rt-name" type="text" name="name" maxlength="120" placeholder="Monthly care" required>
+        <label class="ui-label" for="rt-monthly">Each month in USD</label>
+        <input class="ui-field" id="rt-monthly" type="text" name="monthly" inputmode="decimal" maxlength="14" required>
+        <button class="ui-button ui-button--soft" type="submit"><span>Add retainer</span></button>
+      </form>
+    </div>
   </details>
-</section>
-
-<section class="card wk-card" aria-labelledby="bl-ret">
-  <h2 id="bl-ret">Retainers</h2>
-  <ul class="ag-items">{% for r in found.retainers %}
-    <li><strong>{{ r.name }}</strong> {{ r.monthly_cents|money_cents }} a month
-      <span class="pill {{ 'pill-ready' if r.status == 'active' else 'pill-muted' }}">{{ {'pending': 'Waiting for the first payment', 'active': 'Active', 'cancelled': 'Cancelled'}[r.status] }}</span>
-      {% if r.status == 'pending' %}<br><span class="ag-muted">Send the client this link: <code>{{ r.link }}</code></span>{% endif %}</li>
-  {% else %}<li class="ag-muted">No retainers yet.</li>{% endfor %}</ul>
-  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="retainer">
-    <label>Name <input type="text" name="name" maxlength="120" placeholder="Monthly care" required></label>
-    <label>Each month ($) <input type="text" name="monthly" inputmode="decimal" maxlength="14" required></label>
-    <button class="btn btn-secondary btn-small" type="submit">Add retainer</button></form>
-</section>
-
-<section class="card wk-card" aria-labelledby="bl-pay">
-  <h2 id="bl-pay">Payments</h2>
-  <ul class="ag-items">{% for p in found.payments %}<li>{{ p.at|when(client.timezone) }} {{ p.amount_cents|money_cents }} <span class="ag-muted">{{ p.how }}</span></li>
-  {% else %}<li class="ag-muted">None yet.</li>{% endfor %}</ul>
-</section>
+</div>
 {% endblock %}

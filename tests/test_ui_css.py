@@ -301,3 +301,8 @@ def test_disclosures_show_they_open():
 def test_a_confirm_that_sends_is_not_red():
     """3c screens: Email a list's "Send" disclosure used the danger red of .ui-confirm; sending is not a delete."""
     assert _rule_with(".ui-confirm--go summary")["color"] == "var(--ui-brand)"
+
+
+def test_the_send_confirm_panel_stands_out():
+    """3d: the invoice's "Send $249.00 to ann@x.example?" panel has a brand border, like the mocks."""
+    assert _rule_with(".ui-card--ask")["border"] == "2px solid var(--ui-brand)"

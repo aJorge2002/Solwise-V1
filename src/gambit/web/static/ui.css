@@ -464,6 +464,7 @@
 }
 
 .ui-confirm--go summary { color: var(--ui-brand); }   /* 3c: a confirm that sends, not deletes */
+.ui-card--ask { border: 2px solid var(--ui-brand); }   /* 3d: the invoice's send question */
 .ui-confirm p { margin: var(--ui-space-2) 0; }
 .ui-confirm .ui-form { display: grid; gap: var(--ui-space-2); }
 

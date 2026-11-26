@@ -17,7 +17,8 @@ MIGRATED = ["_ui.html", "agency/home.html", "agency/setup.html", "agency/client_
             "agency/inbox.html", "agency/conversation.html", "agency/calls.html",
             "agency/appointments.html", "agency/appointment.html", "agency/book.html",
             "agency/email_list.html", "agency/contacts.html", "agency/contact.html",
-            "agency/import.html", "agency/settings.html", "agency/pipeline.html"]
+            "agency/import.html", "agency/settings.html", "agency/pipeline.html",
+            "agency/billing.html", "agency/invoice.html", "agency/money.html"]
 
 _JINJA = re.compile(r"\{#.*?#\}|\{%.*?%\}|\{\{.*?\}\}", re.DOTALL)
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)

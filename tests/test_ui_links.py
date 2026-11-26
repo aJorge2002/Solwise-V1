@@ -385,6 +385,6 @@ def test_legacy_classes_in_agency_templates_only_shrink():
 @pytest.mark.parametrize("name", ["inbox.html", "conversation.html", "calls.html", "appointments.html",
                                   "appointment.html", "book.html",
                                   "email_list.html", "contacts.html", "contact.html", "import.html",
-                                  "settings.html", "pipeline.html"])   # 3b adds the Calendar, 3c Customers
+                                  "settings.html", "pipeline.html", "billing.html", "invoice.html", "money.html"])   # 3b adds the Calendar, 3c Customers
 def test_answer_templates_use_no_legacy_class(name):
     assert legacy_used(TEMPLATES / "agency" / name) == set()
