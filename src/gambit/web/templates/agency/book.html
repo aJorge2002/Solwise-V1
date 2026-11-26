@@ -1,0 +1,37 @@
+{% extends "agency/_layout.html" %}
+{# Book a time (UI revamp 3b, spec 8.7): which kind, a week of days, free times as buttons, and the customer. #}
+{% block title %}Book a time &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}Book a time{% endblock %}
+{% block body %}
+<div class="ui-page">
+  {% if problem %}<p class="ui-alert" role="alert">{{ problem }}</p>{% endif %}
+  <section class="ui-card" aria-labelledby="book-kind">
+    <h2 id="book-kind">Which kind</h2>
+    <ul class="ui-filters" aria-label="Which kind">
+      {% for k in kinds %}<li><a href="{{ url_for('agency_book', client_id=client.id, type=k.id, contact=request.args.get('contact')) }}"{% if k.id == kind.id %} aria-current="page"{% endif %}>{{ k.name }}</a></li>{% endfor %}
+    </ul>
+  </section>
+  <section class="ui-card" aria-labelledby="book-time">
+    <h2 id="book-time">Pick a time</h2>
+    <p class="ui-note">{{ kind.name }}</p>
+    <ul class="ui-filters" aria-label="Day">
+      {% for d in days %}<li><a href="{{ url_for('agency_book', client_id=client.id, type=kind.id, date=d.isoformat(), contact=request.args.get('contact')) }}"{% if d == day %} aria-current="page"{% endif %}>{{ d.strftime('%a') }} {{ d.day }}</a></li>{% endfor %}
+    </ul>
+    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_book', client_id=client.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="type" value="{{ kind.id }}">
+      {# 3b review I1: the default button is disabled, so Enter in a field books nothing #}<button type="submit" disabled hidden aria-hidden="true" tabindex="-1"></button>
+      <label class="ui-label" for="book-name">Name</label>
+      <input class="ui-field" id="book-name" type="text" name="name" maxlength="200" required value="{{ typed.name }}">
+      <label class="ui-label" for="book-phone">Phone</label>
+      <input class="ui-field" id="book-phone" type="tel" name="phone" maxlength="40" value="{{ typed.phone }}">
+      <label class="ui-label" for="book-email">Email</label>
+      <input class="ui-field" id="book-email" type="email" name="email" maxlength="254" value="{{ typed.email }}">
+      {% if times %}
+      <div class="ui-times">
+        {% for t in times %}<button class="ui-button ui-button--soft" type="submit" name="start" value="{{ t.start }}"><span>{{ t.label }}</span></button>{% endfor %}
+      </div>
+      {% else %}<p class="ui-note">No free times this day. Pick another day.</p>{% endif %}
+    </form>
+  </section>
+</div>
+{% endblock %}

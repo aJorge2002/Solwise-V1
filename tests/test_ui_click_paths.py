@@ -154,6 +154,21 @@ def test_task2a_calendar_from_home(menv, world):
     assert walk.presses == 1 and walk.presses <= 3
     text = visible_text(walk.html)
     assert "Tess Today" in text and "Tom Tomorrow" in text
+    assert "Calendar" in text and "Book a time" in text   # 3b: the page's words (spec 8.7)
+
+
+def test_task2b_book_a_time_from_home(menv, world):
+    """3b (spec 8.7, 15): Home > Calendar > a time button, 2 presses, with a booking type and a free person."""
+    from test_ui_calendar import bookable
+    client, _agency, _actor, c, rt = world
+    bookable(menv, world)
+    walk = home_of(menv, client, c).link("Calendar")
+    times = next(n for n in parse(walk.html).descendants() if "ui-times" in (n.attrs.get("class") or "").split())
+    first = next(plain_text(b) for b in times.descendants() if b.tag == "button")
+    walk.submit(first, name="Ann Lee", email="ann@x.example")
+    assert walk.presses == 2 and walk.presses <= 3
+    assert walk.url == f"/agency/c/{c}/appointments" and "Booked Ann Lee for " in walk.html
+    assert rows(rt, "SELECT COUNT(*) FROM appointments WHERE client_id = ?", c) == [(1,)]
 
 
 def test_task3a_add_customer_from_home(menv, world):

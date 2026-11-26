@@ -6,19 +6,20 @@ the member's agency or visible clients. Setup is owner and admin only; staff see
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from flask import abort, redirect, request, session, url_for
 
 from gambit.capture import availability, chat, forms
-from gambit.capture.booking import STATUS_LABELS
+from gambit.capture.booking import STATUS_LABELS, _naive as _naive_utc
 from gambit.crm.access import Actor
-from gambit.crm.errors import Forbidden, Invalid
+from gambit.crm.errors import Forbidden, Invalid, NotFound
 from gambit.web.agency_routes import AgencyPages
 from gambit.web.brand_pages import link_base
 
-ENDPOINTS = ("agency_booking", "agency_appointments", "agency_appointment", "agency_forms", "agency_chat")
+ENDPOINTS = ("agency_booking", "agency_appointments", "agency_appointment", "agency_forms", "agency_chat",
+             "agency_book")
 DAY_NAMES = (("mon", "Monday"), ("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday"), ("fri", "Friday"),
              ("sat", "Saturday"), ("sun", "Sunday"))
 FIELD_CHOICES = (("name", "Name"), ("phone", "Phone"), ("email", "Email"), ("message", "Message"))
@@ -109,8 +110,80 @@ def register_capture_pages(app: Any, *, pages: AgencyPages, capture: Callable[[]
         c = cap()
         actor, agency_id, _row, _rows = pages.context()
         show = request.args.get("show") if request.args.get("show") in ("upcoming", "past") else "upcoming"
-        return pages.client_page("appointments.html", client_id, rows=c.appointments(actor, agency_id, client_id, show=show),
-                                 show=show, status_labels_appt=STATUS_LABELS)
+        rows = c.appointments(actor, agency_id, client_id, show=show)
+        # UI revamp 3b (spec 8.7): upcoming grouped by the client's local day, and the Book a time card
+        zone = pages_client_zone(c, actor, agency_id, client_id)
+        today = availability.to_local(c.now(), zone).date()
+        groups: dict[str, list[Any]] = {"Today": [], "Tomorrow": [], "Later": []}
+        for a in rows:
+            day = availability.to_local(_naive_utc(a["start_utc"]), zone).date()
+            groups["Today" if day <= today else "Tomorrow" if day == today + timedelta(days=1) else "Later"].append(a)
+        kind, times = book_card(c, actor, agency_id, client_id, today, zone)
+        return pages.client_page("appointments.html", client_id, rows=rows, show=show, status_labels_appt=STATUS_LABELS,
+                                 groups=groups, book_kind=kind, book_times=times)
+
+    def pages_client_zone(c: Any, actor: Any, agency_id: int, client_id: int) -> str:
+        return c.crm.get_client(actor, agency_id, client_id)["timezone"] or "America/Los_Angeles"
+
+    def book_card(c: Any, actor: Any, agency_id: int, client_id: int, today: Any, zone: str) -> tuple[Any, list[Any]]:
+        """The first active booking type and its next 6 free times ("Tue 10:45 am"), or (None, [])."""
+        kinds = [k for k in c.types(actor, agency_id, client_id) if k.get("active", 1)]
+        if not kinds:
+            return None, []
+        try:
+            offered = c.member_free_times(actor, agency_id, client_id, kinds[0]["id"], today, 14)
+        except (Forbidden, NotFound):
+            return None, []
+        times = [{"start": t["start"], "label": f"{availability.to_local(_naive_utc(t['start']), zone):%a} {t['label']}"}
+                 for day in sorted(offered) for t in offered[day]][:6]
+        return kinds[0], times
+
+    @app.route("/agency/c/<int:client_id>/book", methods=["GET", "POST"], endpoint="agency_book")   # UI revamp 3b
+    @pages.guarded
+    def agency_book(client_id: int) -> Any:
+        c = cap()
+        actor, agency_id, _row, _rows = pages.context()
+        zone = pages_client_zone(c, actor, agency_id, client_id)
+        kinds = [k for k in c.types(actor, agency_id, client_id) if k.get("active", 1)]
+        source = request.form if request.method == "POST" else request.args
+        wanted = source.get("type", type=int)
+        kind = next((k for k in kinds if k["id"] == wanted), None) if wanted is not None else (kinds[0] if kinds else None)
+        if kind is None:
+            abort(404)
+        typed = {"name": "", "phone": "", "email": "", "note": ""}
+        problem = None
+        if request.method == "POST":
+            typed = {k: (request.form.get(k) or "")[:2000] for k in typed}
+            try:
+                got = c.book_for(actor, agency_id, client_id, kind["id"], request.form.get("start", ""), **typed)
+            except Invalid as refused:   # spec 10: shown on the page with what was typed, not a redirect
+                problem = str(refused)
+            else:
+                moment = availability.to_local(_naive_utc(got["start"]), zone)
+                when = f"{moment:%a %b} {moment.day} at {availability.local_label(_naive_utc(got['start']), zone)}"
+                name = typed["name"].strip()
+                pages.notice(f"Booked {name} for {when}." if got.get("again") else   # 3b review I2: a double click
+                             f"Booked {name} for {when}. " + ("We sent her the details." if got["told"] else
+                                                               "We could not send her the details, so tell her yourself."))
+                return redirect(url_for("agency_appointments", client_id=client_id))
+        elif request.args.get("contact", type=int):
+            try:
+                person = c.crm.get_contact(actor, agency_id, client_id, request.args.get("contact", type=int))
+                typed.update(name=f"{person['first_name']} {person['last_name']}".strip(), phone=person["phone"] or "",
+                             email=person["email"] or "")
+            except NotFound:
+                pass
+        today = availability.to_local(c.now(), zone).date()
+        try:
+            day = date.fromisoformat(source.get("date", "")) if source.get("date") else today
+        except ValueError:
+            day = today
+        day = max(day, today)
+        offered = c.member_free_times(actor, agency_id, client_id, kind["id"], day, 1)
+        page = pages.client_page("book.html", client_id, kinds=kinds, kind=kind, day=day,
+                                 days=[today + timedelta(days=i) for i in range(7)], times=offered.get(day.isoformat(), []),
+                                 typed=typed, problem=problem)
+        return page
 
     @app.route("/agency/c/<int:client_id>/appointments/<int:appointment_id>", methods=["GET", "POST"],
                endpoint="agency_appointment")

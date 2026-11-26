@@ -266,3 +266,24 @@ def test_answer_thread_and_filters_have_rules():
     assert "border" in _rule_with(".ui-choice")
     assert _rule_with(".ui-agency .ui-filters a")["color"] == "var(--ui-ink)"
     assert _specificity(".ui-agency .ui-filters a") > _specificity("body.app a")
+
+
+def test_fields_own_their_look_for_every_input_type():
+    """3b: product.css draws text, email and password inputs only, so a .ui-field of type tel had no border or radius.
+    The field must look the same whatever its type, and keep it once 3f stops loading product.css."""
+    field = _rule_with(".ui-field")
+    assert field["border"] == "1px solid var(--ui-edge)"
+    assert field["border-radius"] == "var(--ui-radius)"
+    assert field["background"] == "var(--ui-card)" and field["color"] == "var(--ui-ink)"
+
+
+def test_fields_beat_the_product_input_rule():
+    """3b: "body.app input[type=text]" (0,2,2) in product.css beat ".ui-field" (0,1,0), so text and email fields were
+    38px with a faint border while tel fields were touch size. A scoped rule wins for every type."""
+    product = (CSS_PATH.parent / "product.css").read_text(encoding="utf-8")
+    assert 'body.app input[type="text"]' in product
+    selector = ".ui-agency .ui-field[class]"
+    rule = _rule_with(selector)
+    assert _specificity(selector) > _specificity('body.app input[type="text"]')
+    assert rule["min-height"] == "var(--ui-touch)" and rule["border"] == "1px solid var(--ui-edge)"
+    assert rule["border-radius"] == "var(--ui-radius)" and rule["padding"] == "var(--ui-space-2) var(--ui-space-3)"

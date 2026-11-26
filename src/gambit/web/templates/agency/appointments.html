@@ -1,18 +1,58 @@
 {% extends "agency/_layout.html" %}
-{% block title %}Appointments &middot; {{ client.name }} &middot; Solwise{% endblock %}
-{% block heading %}{{ client.name }}{% endblock %}
+{% from "_ui.html" import row, empty, button %}
+{# Calendar (UI revamp 3b, spec 8.7): upcoming by local day, and Book a time. ?show=past lists the past. #}
+{% block title %}Calendar &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}Calendar{% endblock %}
 {% block body %}
-<section class="card wk-card" aria-labelledby="ap">
-  <div class="wk-sec-head"><h2 id="ap">Appointments</h2>
-    <span><a href="?show=upcoming"{% if show == 'upcoming' %} aria-current="page"{% endif %}>Coming up</a> &middot; <a href="?show=past"{% if show == 'past' %} aria-current="page"{% endif %}>Past</a></span></div>
-  <div class="ag-table-wrap"><table class="ag-table">
-    <thead><tr><th>When</th><th>What</th><th>Who</th><th>With</th><th>Status</th></tr></thead>
-    <tbody>
-    {% for a in rows %}{% set who = (a.first_name ~ ' ' ~ a.last_name).strip() or a.email or a.phone|phone %}
-    <tr><td><a href="{{ url_for('agency_appointment', client_id=client.id, appointment_id=a.id) }}">{{ a.start_utc|when(client.timezone) }}</a></td>
-      <td>{{ a.title }}</td><td>{{ who }}</td><td>{{ a.person_name or '' }}</td><td>{{ status_labels_appt[a.status] }}</td></tr>
-    {% else %}<tr><td colspan="5" class="ag-muted">{{ 'Nothing booked yet.' if show == 'upcoming' else 'Nothing here yet.' }}</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
-</section>
+{% macro appt_rows(items, prefix) -%}
+<ul class="ui-list">
+  {% for a in items %}{% set who = (a.first_name ~ ' ' ~ a.last_name).strip() or a.email or a.phone|phone %}
+  {{ row(a.start_utc|when(client.timezone) ~ ', ' ~ a.title, who ~ (', with ' ~ a.person_name if a.person_name else '') ~ ', ' ~ status_labels_appt[a.status]|lower, "i-calendar", {"word": "Open", "icon": "i-arrow", "href": url_for('agency_appointment', client_id=client.id, appointment_id=a.id)}, row_id=prefix ~ loop.index) }}
+  {% endfor %}
+</ul>
+{%- endmacro %}
+<div class="ui-page">
+  {% if show == 'past' %}
+  <section class="ui-card" aria-labelledby="cal-past">
+    <h2 id="cal-past">Past appointments</h2>
+    {% if rows %}{{ appt_rows(rows, "past-") }}{% else %}{{ empty("i-calendar", "Nothing here yet.") }}{% endif %}
+    <p class="ui-more"><a href="{{ url_for('agency_appointments', client_id=client.id) }}">Coming up</a></p>
+  </section>
+  {% else %}
+  {% for word in ("Today", "Tomorrow", "Later") %}{% if groups[word] %}
+  <section class="ui-card" aria-labelledby="cal-{{ word|lower }}">
+    <h2 id="cal-{{ word|lower }}">{{ word }}</h2>
+    {{ appt_rows(groups[word], word|lower ~ "-") }}
+  </section>
+  {% endif %}{% endfor %}
+  {% if not rows %}<section class="ui-card" aria-label="Coming up">{{ empty("i-calendar", "Nothing booked yet.") }}</section>{% endif %}
+
+  <section class="ui-card" aria-labelledby="cal-book">
+    <h2 id="cal-book">Book a time</h2>
+    {% if book_kind %}
+    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_book', client_id=client.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="type" value="{{ book_kind.id }}">
+      {# 3b review I1: the default button is disabled, so Enter in a field books nothing #}<button type="submit" disabled hidden aria-hidden="true" tabindex="-1"></button>
+      <p class="ui-note">{{ book_kind.name }}</p>
+      <label class="ui-label" for="cal-name">Name</label>
+      <input class="ui-field" id="cal-name" type="text" name="name" maxlength="200" required>
+      <label class="ui-label" for="cal-phone">Phone</label>
+      <input class="ui-field" id="cal-phone" type="tel" name="phone" maxlength="40">
+      <label class="ui-label" for="cal-email">Email</label>
+      <input class="ui-field" id="cal-email" type="email" name="email" maxlength="254">
+      {% if book_times %}
+      <div class="ui-times">
+        {% for t in book_times %}<button class="ui-button ui-button--soft" type="submit" name="start" value="{{ t.start }}"><span>{{ t.label }}</span></button>{% endfor %}
+      </div>
+      {% else %}<p class="ui-note">No free times in the next two weeks.</p>{% endif %}
+    </form>
+    <p class="ui-more"><a href="{{ url_for('agency_book', client_id=client.id, type=book_kind.id) }}">More times</a></p>
+    {% else %}
+    <p class="ui-note">Set up booking to book times here.</p>
+    {% if is_admin %}{{ button("Set up booking", "i-tasks", href=url_for('agency_booking', client_id=client.id), kind="soft") }}{% endif %}
+    {% endif %}
+  </section>
+  <p class="ui-more"><a href="{{ url_for('agency_appointments', client_id=client.id, show='past') }}">Past appointments</a></p>
+  {% endif %}
+</div>
 {% endblock %}
