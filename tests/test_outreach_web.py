@@ -323,7 +323,8 @@ def test_ai_picked_service_is_only_a_default_after_save(env):
     csrf = env.csrf(alice)
     alice.post("/work/outreach/website", data={"csrf": csrf, "website": "fixture://clearview.example/"})
     page = text(alice.get("/work/outreach"))
-    assert '<details class="or-adjust" open>' in page                      # shown until confirmed
+    # R20 (one product, 2026-11-26): old words '<details class="or-adjust" open>', new '<details class="ui-more or-adjust" open>'
+    assert '<details class="ui-more or-adjust" open>' in page                      # shown until confirmed
     store = env.app.config["OUTREACH_STORE"]()
     assert store.sender("id-alice@test.co")["profile"]["confirmed"] is False
     alice.post("/work/outreach/sender", data={"csrf": csrf, "business_name": "Clear View Analytics", "sender_name": "Sam",

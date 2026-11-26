@@ -1,15 +1,21 @@
-{% extends "base.html" %}
+{% extends layout or "base.html" %}
 {# Outreach Pro run page (2026-11-26): lead cards on ui.css, best first. Every value shown has its source link. #}
 {% macro source(url, label='source') %}{% if url %} <a class="ui-lead-src" href="{{ url }}" rel="noopener noreferrer nofollow" target="_blank">{{ label }}</a>{% endif %}{% endmacro %}
 {% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
 {% block title %}Outreach leads &middot; Solwise{% endblock %}
-{% block head_extra %}{% if run.status == 'running' %}<noscript><meta http-equiv="refresh" content="4"></noscript>{% endif %}<script src="{{ url_for('static', filename='outreach.js') }}" defer></script><link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endblock %}
+{% block heading %}Leads{% endblock %}
+{% block head_extra %}{% if run.status == 'running' %}<noscript><meta http-equiv="refresh" content="4"></noscript>{% endif %}<script src="{{ url_for('static', filename='outreach.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
 {% block content %}
-<div class="wk">
-  <header class="wk-head"><div class="wk-head-title"><h1>Outreach</h1></div></header>
-  {% if notice %}<div class="ui-notice" role="status">{{ notice }}</div>{% endif %}
+<div class="ui-page">
+  <h1 class="ui-h1">Leads</h1>
+  {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  {{ self.body() }}
+</div>
+{% endblock %}
+{% block body %}
   <div class="ui-page ui-leads">
-    <p><a href="{{ url_for('work_outreach') }}">&larr; Outreach</a></p>
+    <p><a href="{{ url_for('work_outreach') }}">&larr; All searches</a></p>
     <h2 class="ui-leads-title">{{ inputs.service }} &middot; {{ kind_label }} near {{ (inputs.cities + inputs.zips)|join(', ') }}</h2>
     <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Working&hellip; {% endif %}<strong>{{ leads }} of {{ inputs.count }} leads</strong> &middot; {{ with_email }} with email &middot; {{ to_call }} to call &middot; cost ${{ '%.2f' % (run.cost_micro / 1000000) }}</p>
     {% if run.message and run.status != 'running' %}<p class="ui-note">{{ run.message }}</p>{% endif %}
@@ -110,6 +116,11 @@
         </div>
         {% endif %}
         {% endif %}
+        {% if won_ok %}{% if det.client_id %}<p class="ui-note">Client: <a href="{{ url_for('agency_client', client_id=det.client_id) }}">open {{ p.organization }}</a></p>
+        {% else %}<details class="ui-lead-more"><summary>Won, make them a client</summary>
+          <p class="ui-note">Makes {{ p.organization }} a client with its website, phone and address, adds the person with the email and phone above, and keeps this research as a note.</p>
+          <form method="post" action="{{ url_for('work_outreach_won', prospect_id=p.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--primary" type="submit"><span>Yes, make the client</span></button></form>
+        </details>{% endif %}{% endif %}
       </article>
     {% else %}
       {% if run.status != 'running' %}<p class="ui-empty">No leads in this search yet.</p>{% endif %}
@@ -143,5 +154,4 @@
       </details>
     </section>
   </div>
-</div>
 {% endblock %}

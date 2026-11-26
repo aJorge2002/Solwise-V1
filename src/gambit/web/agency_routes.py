@@ -320,7 +320,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         from gambit.crm import today
         return today.setup_steps(service(), rt, actor, agency_id, client_id, features_now())
 
-    _CURRENT = {"agency_setup": "setup", "agency_client_more": "more", "agency_more": "more"}
+    _CURRENT = {"agency_setup": "setup", "agency_client_more": "more", "agency_more": "more",
+                "work_outreach": "leads", "work_outreach_run": "leads"}   # 2026-11-26: Leads is in the frame
 
     def frame_values(actor: Actor, agency_id: int, row: dict[str, Any], rows: list[dict[str, Any]],
                      clients: list[dict[str, Any]], client: dict[str, Any] | None,
@@ -381,6 +382,22 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             notice_link=session.pop("agency_notice_link", None), notice_action=notice_action_now(), can=ROLE_ACTIONS.get(row["role"], frozenset()),
             suspended_notice=None if svc.agency_active(agency_id) else SUSPENDED_NOTICE,
             is_admin=row["role"] in ("owner", "admin"), status_labels=STATUS_LABELS, **values))
+
+    def frame_for_other_pages() -> dict[str, Any] | None:
+        """2026-11-26 (one product): the agency frame's values for a page outside this module (Leads), or None when
+        the signed in user has no agency membership (that page keeps its own frame)."""
+        from werkzeug.exceptions import HTTPException
+        try:
+            actor, agency_id, row, rows = context()
+        except HTTPException:
+            return None
+        svc = service()
+        clients = svc.visible_clients(actor, agency_id)
+        return {"frame": frame_values(actor, agency_id, row, rows, clients, None), "agency": row, "agencies": rows,
+                "suspended_notice": None if svc.agency_active(agency_id) else SUSPENDED_NOTICE,
+                "can": ROLE_ACTIONS.get(row["role"], frozenset()), "actor": actor, "agency_id": agency_id, "service": svc}
+
+    app.extensions["agency_frame"] = frame_for_other_pages
 
     def client_page(template: str, client_id: int, **values: Any) -> Any:
         actor, agency_id, _row, _rows = context()
