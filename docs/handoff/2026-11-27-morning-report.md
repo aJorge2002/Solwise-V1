@@ -88,3 +88,12 @@ Old files removed from the server's code folder because tar does not delete: `st
    account and A2P registration (texting, missed call text back, the AI receptionist), the $1 Stripe check.
 3. The deferred Minors above, and the phase 5 public pages restyle.
 4. Calendar OAuth settings are still not added (the `ce44efe` line in `CLAUDE.md`).
+
+## Added in the morning (owner: "1-4 end-to-end")
+
+Value lift released (PR aJorge2002/Solwise-V1#16, merge `01d29f1`, backup `solwise-backup-20261126T185803Z.tar.gz`,
+healthy). Design and rulings: `docs/superpowers/specs/2026-11-26-value-lift-design.md`. Review 4 Important, 4 Minor,
+all fixed. Try: a researched lead's email ends with "What we found about ..." (open the link); Won with a monthly price
+(then Money shows the pay link); a client's Results page leads with "What Solwise did"; Bring in a list with a
+GoHighLevel contacts export.
+
