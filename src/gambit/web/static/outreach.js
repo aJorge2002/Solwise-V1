@@ -36,8 +36,8 @@
           (data.events || []).forEach(function (ev) { add(ev); after = Math.max(after, ev.seq); });
           if (counts && data.counts) {
             var c = data.counts;
-            counts.textContent = (data.status === 'running' ? 'Working… ' : '') + 'Found ' + c.found + ' · drafted ' + c.drafted +
-              ' · held ' + c.held + ' · skipped ' + c.skipped;
+            counts.textContent = (data.status === 'running' ? 'Working… ' : '') + 'Leads ' + c.leads + ' of ' + data.wanted +
+              ' · emails drafted ' + c.drafted + ' · checked ' + c.found + ' · skipped ' + c.skipped;
           }
           if (data.status !== 'running') {
             clearInterval(timer);

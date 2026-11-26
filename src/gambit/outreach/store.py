@@ -379,6 +379,15 @@ class OutreachStore:
             conn.execute("COMMIT")
             return pid
 
+    def known_call_lead(self, owner_id: str, organization: str) -> bool:
+        """A call lead (no email) for the same business name in an earlier run (2026-11-25): not listed twice."""
+        from gambit.outreach.sources import name_key
+        key = name_key(organization)
+        with closing(self._open()) as conn:
+            rows = conn.execute("SELECT organization FROM prospects WHERE owner_id = ? AND contact_email IS NULL "
+                                "AND next_action = 'Call them'", (_owner(owner_id),)).fetchall()
+        return any(name_key(r[0]) == key for r in rows)
+
     def _evidence(self, conn: sqlite3.Connection, owner: str, pid: int) -> list[dict[str, Any]]:
         rows = conn.execute("SELECT evidence_id, kind, url, excerpt, retrieved_at, data FROM evidence WHERE owner_id = ? AND "
                             "prospect_id = ? ORDER BY evidence_id", (owner, pid)).fetchall()

@@ -205,8 +205,9 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             after = max(0, int(request.args.get("after") or 0))
         except ValueError:
             after = 0
-        response = jsonify({"status": run["status"], "message": run["message"],
-                            "counts": {k: run[k] for k in ("found", "qualified", "held", "skipped", "drafted")},
+        leads = sum(1 for p in store().prospects(owner, run_id) if (p.get("details") or {}).get("lead"))
+        response = jsonify({"status": run["status"], "message": run["message"], "wanted": RunInputs.from_dict(run["inputs"]).count,
+                            "counts": {**{k: run[k] for k in ("found", "qualified", "held", "skipped", "drafted")}, "leads": leads},
                             "events": store().events(owner, run_id, after=after)})
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -246,10 +247,13 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             d["details"] = (by_id.get(d["prospect_id"]) or {}).get("details") or {}
             d["decision"] = (by_id.get(d["prospect_id"]) or {}).get("decision") or ""
         others = [p for p in prospects if p["id"] not in drafted]
+        call_leads = [p for p in others if p.get("next_action") == "Call them" and not p.get("contact_email")]   # 2026-11-25
+        others = [p for p in others if p not in call_leads]
         return page_response(render_template(
-            "work_outreach_run.html", page="work", run=run, inputs=inputs, drafts=drafts, others=others,
+            "work_outreach_run.html", page="work", run=run, inputs=inputs, drafts=drafts, others=others, call_leads=call_leads,
             kind_label=inputs.kind.label, gmail=gmail_state(owner), notice=session.pop("outreach_notice", None),
             events=store().events(owner, run_id),
+            leads=sum(1 for p in prospects if (p.get("details") or {}).get("lead")),
             accepted=sum(1 for d in drafts if d["status"] == "accepted")))
 
     # ------------------------------------------------------------------ review

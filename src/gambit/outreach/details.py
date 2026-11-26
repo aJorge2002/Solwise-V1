@@ -47,13 +47,17 @@ class Details:
     addresses: list[Contact] = field(default_factory=list)
     background: dict[str, Any] = field(default_factory=lambda: {"text": "", "sources": []})
     checked: list[str] = field(default_factory=list)
+    needs: list[dict[str, Any]] = field(default_factory=list)   # 2026-11-25: what the lead lacks (needs.py), fits first
+    pitch: str = ""                                               # what to offer them, from the needs that fit
+    lead: bool = False                                            # counted toward the leads the user asked for
 
     def missing(self) -> list[str]:
         return [name for name, values in (("phone", self.phones), ("address", self.addresses)) if not values]
 
     def to_dict(self) -> dict[str, Any]:
         return {"phones": [asdict(c) for c in self.phones], "addresses": [asdict(c) for c in self.addresses],
-                "background": dict(self.background), "checked": list(self.checked)}
+                "background": dict(self.background), "checked": list(self.checked), "needs": list(self.needs),
+                "pitch": self.pitch, "lead": self.lead}
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), ensure_ascii=False)
@@ -138,12 +142,14 @@ def free_details(pages: list[Page], cand: Candidate) -> Details:
         _add(d.phones, format_phone(digits), digits, phone_keys, url, "their website")
     if len(d.phones) > 1 and structured < 2 and len(d.addresses) < 2:
         d.phones[1].label = "Other number"   # a second location needs a second address (or the site's own data saying so)
-    osm = "https://www.openstreetmap.org"
-    if cand.phone and normalize_phone(cand.phone):
+    # the candidate's own listing: the map, or (2026-11-25) a listing page web search cited for a business with no website
+    listing, how = ((cand.listing_url, "web search") if cand.source.endswith("_search")
+                    else ("https://www.openstreetmap.org", "OpenStreetMap"))
+    if cand.phone and normalize_phone(cand.phone) and listing:
         digits = normalize_phone(cand.phone)
-        _add(d.phones, format_phone(digits), digits, phone_keys, osm, "OpenStreetMap")
-    if cand.address and re.match(r"\s*\d", cand.address):
-        _add(d.addresses, " ".join(cand.address.split()), _address_key(cand.address), address_keys, osm, "OpenStreetMap")
+        _add(d.phones, format_phone(digits), digits, phone_keys, listing, how)
+    if cand.address and re.match(r"\s*\d", cand.address) and listing:
+        _add(d.addresses, " ".join(cand.address.split()), _address_key(cand.address), address_keys, listing, how)
     return d
 
 
@@ -226,4 +232,6 @@ def details_from_json(text: str) -> Details:
                 for i in items or [] if isinstance(i, dict)]
     return Details(contacts(data.get("phones")), contacts(data.get("addresses")),
                    data.get("background") if isinstance(data.get("background"), dict) else {"text": "", "sources": []},
-                   [str(x) for x in data.get("checked") or []])
+                   [str(x) for x in data.get("checked") or []],
+                   [n for n in data.get("needs") or [] if isinstance(n, dict)], str(data.get("pitch") or ""),
+                   data.get("lead") is True)
