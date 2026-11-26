@@ -1,5 +1,7 @@
 # Status (update on "wrap up")
 
+> **RELEASED (2026-11-26, ~04:50 Pacific, overnight): Stage 5 Agents section, merge `acf9538` (PR aJorge2002/Solwise-V1#14) on solwise.org.** Backup `solwise-backup-20261126T124740Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302; public /healthz 200; no log errors; no database change. Stage 6 evaluation written; Stage 7 not started (usage limit). Next: `docs/handoff/2026-11-27-overnight-continue.md`.
+
 > **RELEASED (2026-11-26, ~04:35 Pacific, overnight): Stage 4 one product, merge `2d44b49` (PR aJorge2002/Solwise-V1#13) on solwise.org.** Backup `solwise-backup-20261126T122954Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302; public /healthz 200; no log errors. Leads in the agency top bar and frame; Won, make them a client. Not checked: a signed in Won. Rollback = that backup and `63120fd`.
 
 > **RELEASED (2026-11-26, ~04:15 Pacific, overnight): Stage 3 UI revamp phase 4 (phone app), merge `63120fd` (PR aJorge2002/Solwise-V1#12) on solwise.org.** Backup `solwise-backup-20261126T120915Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302; public /healthz 200; no log errors; no database change. draft.decide for client logins; Home (Okay to send?, New messages, Today), Messages, Jobs on ui.css; phone_app.css deleted. Review 3 Important, 5 Minor, fixed. Not checked: a signed in phone. Rollback = that backup and `af297c1`.
