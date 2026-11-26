@@ -26,6 +26,7 @@ FOLLOW_RE = re.compile(r"contact|about|vendor|supplier|propert|portfolio|locatio
 MAX_PAGES = 3
 MAX_OSM_PER_CITY = 40
 ZIP_RADIUS_MILES = 5   # a ZIP code run searches the map within this many miles of the ZIP's centre (one of RADIUS_CHOICES)
+PRO_RADIUS_MILES = 25  # 2026-11-26 (Outreach Pro, owner): a pro run searches 25 miles around each ZIP or city
 log = logging.getLogger(__name__)
 
 
@@ -37,6 +38,8 @@ class Candidate:
     phone: str = ""     # from the map listing, when it has one (2026-11-23, prospect details)
     address: str = ""
     listing_url: str = ""   # 2026-11-25: the listing page a web search found it on (used when it has no website)
+    rating: str = ""        # 2026-11-26: Google listing stars and review count (Places add on), else empty
+    reviews: int = 0
 
 
 def domain_of(url: str) -> str:
@@ -144,7 +147,7 @@ MAP_RETRY_CODES = ("service_busy", "timeout", "rate_limited", "unreachable")
 
 
 def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., Any] | None = None,
-                   pause: Callable[[float], None] = time.sleep) -> Found:
+                   pause: Callable[[float], None] = time.sleep, radius: int = ZIP_RADIUS_MILES) -> Found:
     """OpenStreetMap listings of the buyer kind in each of the user's cities and ZIP codes. Listings with a website come
     first; since 2026-11-25 (owner) listings without one are kept too: a business with no website is a lead, not noise.
     A busy map service is asked once more after a short pause; a place that still fails is named in ``problems``."""
@@ -161,13 +164,14 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
                 # 2026-11-25: a bare ZIP is not a place name to the free-text lookup ("33418" was never found, so the map
                 # was never searched). The ZIP lookup gives its centre; the area is the circle around it.
                 point = geocoder.resolve_zip(place)
-                area = overpass.area_around(point.lat, point.lon, ZIP_RADIUS_MILES, key=f"zip:{place}:r{ZIP_RADIUS_MILES}",
-                                            label=f"ZIP {place}")
+                area = overpass.area_around(point.lat, point.lon, radius, key=f"zip:{place}:r{radius}", label=f"ZIP {place}")
             else:
                 found = geocoder.candidates_for(place)
                 if not found:
                     continue
-                area = found[0].area
+                box = found[0].area
+                area = box if radius < PRO_RADIUS_MILES else overpass.area_around(   # pro: 25 miles around the centre
+                    (box.south + box.north) / 2, (box.west + box.east) / 2, radius, key=f"city:{place}:r{radius}", label=place)
         except Exception:   # a place that cannot be resolved is skipped and named in the feed
             log.info("Outreach could not resolve a place")
             out.problems.append(f"{place} could not be found on the map.")
@@ -219,13 +223,29 @@ ROUND_HINTS = (
 )
 
 
-def search_query(inputs: RunInputs, round_no: int = 0, exclude: list[str] | tuple[str, ...] = ()) -> str:
-    """The web search request. Later rounds (2026-11-25) reach further and skip businesses already found."""
+TRADE_WORDS = ("HVAC", "plumbing", "roofing", "electrical")
+
+
+def trade_words(inputs: RunInputs) -> tuple[str, ...]:
+    """2026-11-26 (Outreach Pro): one broad search returns few trades, so the run also searches trade by trade: the four
+    main home service trades, then the user's own words. Other kinds of buyer have no trade list."""
+    if inputs.buyer_kind != "trades":
+        return ()
+    return tuple(dict.fromkeys((*TRADE_WORDS, *inputs.extra_words)))
+
+
+def search_query(inputs: RunInputs, round_no: int = 0, exclude: list[str] | tuple[str, ...] = (), trade: str = "",
+                 radius: int = 0) -> str:
+    """The web search request. Later rounds (2026-11-25) reach further and skip businesses already found. ``trade``
+    (2026-11-26) narrows one search to one trade; ``radius`` names the run's area in miles."""
     places = ", ".join((*inputs.cities, *inputs.zips))
     words = ", ".join(inputs.extra_words)
     kind = inputs.kind.label.lower() if inputs.buyer_kind != "other" else words
-    extra = f" ({words})" if words and inputs.buyer_kind != "other" else ""
-    query = f"{kind}{extra} in {places} that could buy {inputs.service}"
+    extra = f" ({words})" if words and inputs.buyer_kind != "other" and not trade else ""
+    if trade:
+        kind = f"{trade} contractors"
+    where = f"in or within {radius} miles of {places}" if radius else f"in {places}"
+    query = f"{kind}{extra} {where} that could buy {inputs.service}"
     if round_no:
         query += ROUND_HINTS[min(round_no, len(ROUND_HINTS) - 1)]
     if exclude:

@@ -50,6 +50,9 @@ class Details:
     needs: list[dict[str, Any]] = field(default_factory=list)   # 2026-11-25: what the lead lacks (needs.py), fits first
     pitch: str = ""                                               # what to offer them, from the needs that fit
     lead: bool = False                                            # counted toward the leads the user asked for
+    brief: dict[str, Any] = field(default_factory=dict)           # 2026-11-26: the cited research brief (brief.Brief)
+    distance: dict[str, Any] = field(default_factory=dict)        # {miles, from}: how far from the nearest run place
+    email_from: dict[str, Any] = field(default_factory=dict)      # {how, source_url}: where the recipient address came from
 
     def missing(self) -> list[str]:
         return [name for name, values in (("phone", self.phones), ("address", self.addresses)) if not values]
@@ -57,7 +60,9 @@ class Details:
     def to_dict(self) -> dict[str, Any]:
         return {"phones": [asdict(c) for c in self.phones], "addresses": [asdict(c) for c in self.addresses],
                 "background": dict(self.background), "checked": list(self.checked), "needs": list(self.needs),
-                "pitch": self.pitch, "lead": self.lead}
+                "pitch": self.pitch, "lead": self.lead,
+                **{k: dict(v) for k, v in (("brief", self.brief), ("distance", self.distance), ("email_from", self.email_from))
+                   if v}}   # 2026-11-26: only when filled, so earlier records keep their shape
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), ensure_ascii=False)
@@ -144,6 +149,7 @@ def free_details(pages: list[Page], cand: Candidate) -> Details:
         d.phones[1].label = "Other number"   # a second location needs a second address (or the site's own data saying so)
     # the candidate's own listing: the map, or (2026-11-25) a listing page web search cited for a business with no website
     listing, how = ((cand.listing_url, "web search") if cand.source.endswith("_search")
+                    else (cand.listing_url, "Google listing") if cand.source == "google"   # 2026-11-26: Places add on
                     else ("https://www.openstreetmap.org", "OpenStreetMap"))
     if cand.phone and normalize_phone(cand.phone) and listing:
         digits = normalize_phone(cand.phone)
@@ -185,17 +191,17 @@ def _cited(value: str, kind: str, url: str, org_key: str, citations: list[dict[s
             continue
         text = " ".join(str(c.get("cited_text") or "").split())
         at = text.lower().find(org_key)
-        if at < 0:
-            continue   # the value must sit next to this business's name, not anywhere on a directory page
-        window = text[at + len(org_key): at + len(org_key) + NEAR_NAME]
-        if kind == "phone":
-            first = next((normalize_phone(m.group()) for m in _PHONE_TEXT_RE.finditer(window) if normalize_phone(m.group())), "")
-            if first and first == normalize_phone(value):
-                return format_phone(first)
-        else:
-            found = _ADDRESS_RE.search(window)
-            if found and _address_key(found.group()) == _address_key(value) and not INJECTION_RE.search(found.group()):
-                return found.group().strip()
+        while at >= 0:   # the value must sit next to this business's name (2026-11-26: any mention of the name)
+            window = text[at + len(org_key): at + len(org_key) + NEAR_NAME]
+            if kind == "phone":
+                first = next((normalize_phone(m.group()) for m in _PHONE_TEXT_RE.finditer(window) if normalize_phone(m.group())), "")
+                if first and first == normalize_phone(value):
+                    return format_phone(first)
+            else:
+                found = _ADDRESS_RE.search(window)
+                if found and _address_key(found.group()) == _address_key(value) and not INJECTION_RE.search(found.group()):
+                    return found.group().strip()
+            at = text.lower().find(org_key, at + 1)
     return ""
 
 
@@ -234,4 +240,5 @@ def details_from_json(text: str) -> Details:
                    data.get("background") if isinstance(data.get("background"), dict) else {"text": "", "sources": []},
                    [str(x) for x in data.get("checked") or []],
                    [n for n in data.get("needs") or [] if isinstance(n, dict)], str(data.get("pitch") or ""),
-                   data.get("lead") is True)
+                   data.get("lead") is True,
+                   *(data.get(k) if isinstance(data.get(k), dict) else {} for k in ("brief", "distance", "email_from")))

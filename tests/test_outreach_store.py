@@ -220,7 +220,7 @@ def test_v2_store_gains_details_column(tmp_path):
         conn.execute("INSERT INTO sender_profiles (owner_id, updated_at) VALUES ('alice', 'now')")
     st = OutreachStore(path)
     with sq.connect(path) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4   # 2026-11-26: upgrades straight to v4 (Outreach Pro)
     assert st.sender("alice") is not None
 
 

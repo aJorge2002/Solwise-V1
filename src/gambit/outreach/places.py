@@ -1,0 +1,97 @@
+"""Google business listings add on (2026-11-26, Outreach Pro, owner approved; dormant until the owner sets a key).
+
+Off unless ``GAMBIT_GOOGLE_PLACES_KEY`` is set. Places API (New) Text Search at ``places.googleapis.com`` only, with the
+standard library, one request per trade word (or the buyer kind) per run place, up to 20 results each, the field mask
+for name, phone, website, address, rating, review count and the maps link. An in app daily limit (default 30 requests a
+day per owner, ``GAMBIT_GOOGLE_PLACES_DAILY``) sits on top of the owner's Google quota. Google's own data counts as a
+cited source for phone, website, address and rating (its maps link is the source). Called only during a run the user
+started. The key is never logged or shown."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+import urllib.request
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from gambit.outreach.buyers import RunInputs
+from gambit.outreach.sources import Candidate, trade_words
+
+URL = "https://places.googleapis.com/v1/places:searchText"
+HOST = "places.googleapis.com"
+FIELDS = ("places.displayName,places.nationalPhoneNumber,places.websiteUri,places.formattedAddress,places.rating,"
+          "places.userRatingCount,places.googleMapsUri")
+KEY_VAR, DAILY_VAR = "GAMBIT_GOOGLE_PLACES_KEY", "GAMBIT_GOOGLE_PLACES_DAILY"
+DEFAULT_DAILY = 30
+MAX_RESULTS = 20
+TIMEOUT = 20
+log = logging.getLogger(__name__)
+
+
+class PlacesError(Exception):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def _default_opener(request: urllib.request.Request, timeout: int) -> Any:
+    return urllib.request.urlopen(request, timeout=timeout)   # noqa: S310 (fixed https host)
+
+
+class PlacesClient:
+    def __init__(self, key: str, store: Any, *, daily: int = DEFAULT_DAILY, opener: Callable[..., Any] | None = None,
+                 today: Callable[[], str] | None = None) -> None:
+        self._key, self.store, self.daily = key, store, daily
+        self._open = opener or _default_opener
+        self._today = today or (lambda: time.strftime("%Y-%m-%d", time.gmtime()))
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str], store: Any) -> PlacesClient | None:
+        key = str(environ.get(KEY_VAR) or "").strip()
+        if not key:
+            return None
+        raw = str(environ.get(DAILY_VAR) or "").strip()
+        return cls(key, store, daily=max(1, min(1000, int(raw))) if raw.isdigit() else DEFAULT_DAILY)
+
+    def _search(self, query: str) -> list[dict[str, Any]]:
+        body = json.dumps({"textQuery": query, "pageSize": MAX_RESULTS}).encode()
+        request = urllib.request.Request(URL, data=body, method="POST", headers={
+            "Content-Type": "application/json", "X-Goog-Api-Key": self._key, "X-Goog-FieldMask": FIELDS})
+        try:
+            with self._open(request, timeout=TIMEOUT) as response:
+                data = json.loads(response.read(2_000_000).decode("utf-8"))
+        except Exception:   # the provider's text and the key are never logged
+            raise PlacesError("failed") from None
+        places = data.get("places") if isinstance(data, dict) else None
+        return [p for p in places or [] if isinstance(p, dict)]
+
+    def find(self, inputs: RunInputs, owner: str) -> list[Candidate]:
+        """Listings for a run: one search per trade word (or the buyer kind) per place, within the daily limit."""
+        words = trade_words(inputs) or (", ".join(inputs.extra_words) if inputs.buyer_kind == "other" else inputs.kind.label,)
+        found: list[Candidate] = []
+        for place in (*inputs.zips, *inputs.cities):
+            for word in words:
+                day = self._today()
+                if self.store.places_used(owner, day) >= self.daily:
+                    return found
+                self.store.count_places(owner, day)
+                try:
+                    results = self._search(f"{word} near {place}")
+                except PlacesError:   # review M11: one failed request keeps what the others found
+                    log.info("Google listings request failed")
+                    continue
+                for p in results:
+                    name = str((p.get("displayName") or {}).get("text") or "").strip()[:120]
+                    link = str(p.get("googleMapsUri") or "")
+                    if not name or not link.startswith("https://"):
+                        continue
+                    site = str(p.get("websiteUri") or "")
+                    rating = p.get("rating")
+                    found.append(Candidate(name, site if site.startswith(("http://", "https://")) else "", "google",
+                                           phone=str(p.get("nationalPhoneNumber") or "")[:40],
+                                           address=str(p.get("formattedAddress") or "")[:200], listing_url=link,
+                                           rating=f"{float(rating):.1f}" if isinstance(rating, (int, float)) else "",
+                                           reviews=int(p.get("userRatingCount") or 0)))
+        return found

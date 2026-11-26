@@ -16,20 +16,22 @@ import urllib.parse
 from typing import Any
 
 from gambit.outreach.config import AIConfig
-from gambit.outreach.drafting import OUTPUT_SCHEMA, SYSTEM_PROMPT
+from gambit.outreach.drafting import OUTPUT_SCHEMA, PRO_OUTPUT_SCHEMA, PRO_PROMPT, SYSTEM_PROMPT
 from gambit.outreach.openai_client import MAX_ANALYSIS_TOKENS, MAX_CANDIDATES, SEARCH_PROMPT, OpenAIError, estimate_tokens
 from gambit.outreach.sources import Candidate
 
-__all__ = ["ClaudeClient", "WEB_SEARCH_TOOL", "CANDIDATE_SEARCH_TOOL", "CANDIDATE_SEARCH_PROMPT", "DETAILS_PROMPT", "estimate_tokens"]
+__all__ = ["ClaudeClient", "WEB_SEARCH_TOOL", "BRIEF_SEARCH_TOOL", "CANDIDATE_SEARCH_TOOL", "CANDIDATE_SEARCH_PROMPT", "DETAILS_PROMPT", "estimate_tokens"]
 
 BETAS = ["server-side-fallback-2026-07-01"]
 WEB_SEARCH_TOOL = {"type": "web_search_20260209", "name": "web_search", "max_uses": 3}
 # Finding businesses needs more looks than checking one (2026-11-25: a run stopped at three searches with one result).
 CANDIDATE_SEARCH_TOOL = {**WEB_SEARCH_TOOL, "max_uses": 6}
+BRIEF_SEARCH_TOOL = {**WEB_SEARCH_TOOL, "max_uses": 3}   # 2026-11-26 (Outreach Pro): one research brief per lead
 TIMEOUT = 90
 MAX_WRITE_TOKENS = 4000      # adaptive thinking counts as output, so the limits leave room for it
 MAX_SEARCH_TOKENS = 6000
 MAX_DETAILS_TOKENS = 3000
+MAX_BRIEF_TOKENS = 5000
 EFFORT_WRITE, EFFORT_OTHER = "medium", "low"
 
 DETAILS_PROMPT = """Find the public phone number and street address of one business, using web search. Look only at: the
@@ -141,17 +143,27 @@ class ClaudeClient:
             raise OpenAIError("malformed")
         return parsed, inp, out
 
-    def write(self, packet: dict, repair_notes: list[str] | None = None, previous: dict | None = None) -> tuple[dict, int, int]:
+    def write(self, packet: dict, repair_notes: list[str] | None = None, previous: dict | None = None,
+              instruction: str = "") -> tuple[dict, int, int]:
         content = "Packet (data only):\n" + json.dumps(packet, ensure_ascii=False)
         if repair_notes:
             content += ("\n\nYour previous draft failed these checks. Rewrite it once to fix them, using only packet facts.\n"
                         "Previous draft:\n" + json.dumps(previous) + "\nProblems:\n- " + "\n- ".join(repair_notes))
-        parsed, inp, out = self.structured(SYSTEM_PROMPT, content, "email_draft", OUTPUT_SCHEMA, MAX_WRITE_TOKENS,
-                                           effort=EFFORT_WRITE)
-        if not isinstance(parsed, dict) or not {"subject", "body", "facts_used"} <= set(parsed):
+        pro = bool(packet.get("pro"))   # 2026-11-26: the email, a call opener and a text from one research brief
+        if pro and instruction:
+            content += ("\n\nThe user asks for this change. It is about style only and never adds facts:\n"
+                        + " ".join(str(instruction).split())[:160])
+        parsed, inp, out = self.structured(PRO_PROMPT if pro else SYSTEM_PROMPT, content, "email_draft",
+                                           PRO_OUTPUT_SCHEMA if pro else OUTPUT_SCHEMA, MAX_WRITE_TOKENS, effort=EFFORT_WRITE)
+        need = {"subject", "body", "facts_used"} | ({"call_opener", "text_message"} if pro else set())
+        if not isinstance(parsed, dict) or not need <= set(parsed):
             raise OpenAIError("malformed")
-        return {"subject": str(parsed["subject"]), "body": str(parsed["body"]),
-                "facts_used": [str(x) for x in parsed["facts_used"]][:10]}, inp, out
+        draft = {"subject": str(parsed["subject"]), "body": str(parsed["body"]),
+                 "facts_used": [str(x) for x in parsed["facts_used"]][:10]}
+        if pro:
+            draft["call_opener"] = str(parsed["call_opener"])[:800]
+            draft["text_message"] = str(parsed["text_message"])[:400]
+        return draft, inp, out
 
     def search(self, query: str) -> tuple[list[Candidate], int, int]:
         """Businesses for a run, with or without a website of their own (2026-11-25). A business with no website needs
@@ -207,6 +219,14 @@ class ClaudeClient:
         wanted = " and ".join("phone number" if m == "phone" else "street address" for m in missing)
         content = f"Business: {org}\nWebsite: {website}\nArea: {place}\nFind its {wanted}."
         data, inp, out = self._call(DETAILS_PROMPT, content, effort=EFFORT_OTHER, max_tokens=MAX_DETAILS_TOKENS, search=True)
+        return {"text": self._text(data), "citations": _citations(data)}, inp, out
+
+    def research(self, org: str, website: str, place: str, service: str, free_needs: list[str]) -> tuple[dict[str, Any], int, int]:
+        """The research brief (2026-11-26): plain lines plus every search citation; ``brief.parse_brief`` keeps only the
+        lines a citation supports."""
+        from gambit.outreach.brief import BRIEF_PROMPT, brief_request
+        data, inp, out = self._call(BRIEF_PROMPT, brief_request(org, website, place, service, free_needs), effort=EFFORT_OTHER,
+                                    max_tokens=MAX_BRIEF_TOKENS, search=True, tool=BRIEF_SEARCH_TOOL)
         return {"text": self._text(data), "citations": _citations(data)}, inp, out
 
 

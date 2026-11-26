@@ -22,8 +22,10 @@ def send_key(owner_id: str, recipient: str) -> str:
 
 
 def protected_spans(sender: dict[str, Any], prospect: dict[str, Any]) -> list[str]:
+    brief = ((prospect.get("details") or {}).get("brief") or {}) if isinstance(prospect.get("details"), dict) else {}
     spans = [sender.get("business_name", ""), sender.get("sender_name", ""), sender.get("postal_address", ""),
-             prospect.get("contact_name") or "", prospect.get("organization") or ""]
+             prospect.get("contact_name") or "", prospect.get("organization") or "",
+             str((brief.get("owner") or {}).get("text") or "")]   # review M13: the brief's owner name is a name
     return [s for s in spans if s]
 
 
@@ -36,7 +38,21 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
         prose = prose.replace(s, "")
     if find_dashes(subject) or find_dashes(prose):
         p.append("Remove the dash characters.")
-    low = (subject + " " + body).lower()
+    if packet.get("pro"):   # 2026-11-26: the call opener and the text are held to the same house rules
+        opener, text = str(draft.get("call_opener") or ""), str(draft.get("text_message") or "")
+        if not opener.strip() or not text.strip():
+            p.append("Write the call opener and the text too.")
+        if len(text) > 300:
+            p.append(f"Keep the text under 300 characters (it has {len(text)}).")
+        spoken = opener + " " + text
+        for span in protected_spans(sender, prospect):
+            spoken = spoken.replace(span, "")
+        if find_dashes(spoken):
+            p.append("Remove the dash characters from the call opener and the text.")
+        if "!" in opener + text or re.search(r"https?://|\b[RS]\d+\b", opener + " " + text):
+            p.append("No exclamation marks, links or research ids in the call opener and the text.")
+    spoken_extra = (" " + str(draft.get("call_opener") or "") + " " + str(draft.get("text_message") or "")) if packet.get("pro") else ""
+    low = (subject + " " + body + spoken_extra).lower()
     for phrase in BANNED_PHRASES:
         if phrase in low:
             p.append(f"Remove the phrase {phrase!r}.")
@@ -44,9 +60,10 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
         for phrase in NEED_IMPLYING:
             if phrase in low:
                 p.append(f"They have not asked for this, so do not imply a problem ({phrase!r}).")
+    low_words, high_words = (packet.get("length") or [55, 100])[:2]
     wc = word_count(body)
-    if not 55 <= wc <= 100:
-        p.append(f"Keep the email between 55 and 100 words (it has {wc}).")
+    if not low_words <= wc <= high_words:
+        p.append(f"Keep the email between {low_words} and {high_words} words (it has {wc}).")
     if body.count("?") != 1 or not body.strip().endswith("?"):
         p.append("End with exactly one question: one ask.")
     if not subject.strip() or len(subject) > 60 or "\r" in subject or "\n" in subject:
@@ -67,11 +84,11 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
         p.append("Use one verified detail about them and one approved fact about you.")
     support = json.dumps({k: v for k, v in packet.items() if k != "angle"}).lower()   # the AI's angle is not a checked fact
     packet_numbers = {n.strip(".,") for n in re.findall(r"\d[\d,.]*", support)}
-    for n in re.findall(r"\d[\d,.]*", subject + " " + body):   # also inside tokens such as 5k or 3x
+    for n in re.findall(r"\d[\d,.]*", subject + " " + body + spoken_extra):   # also inside tokens such as 5k or 3x
         if n.strip(".,") not in packet_numbers:
             p.append(f"The number {n.strip('.,')} is not backed by a fact.")
     packet_words = set(re.findall(r"[a-z]+", support))
-    for w in re.findall(r"[a-z]+", body.lower()):
+    for w in re.findall(r"[a-z]+", (body + spoken_extra).lower()):
         if w in NUMBER_WORDS and w not in packet_words:
             p.append(f"The quantity {w!r} is not backed by a fact.")
     sents = sentences(body.split("\n\n")[0])
@@ -103,8 +120,11 @@ def send_problems(store: Any, owner_id: str, prospect: dict[str, Any], sender: d
     if decision not in SENDABLE_DECISIONS:
         p.append("This prospect is held and not approved.")
     domain = str(prospect.get("domain") or "").lower()
+    # 2026-11-26 (Outreach Pro, owner): an address from a cited listing, or one the user typed, need not be on the domain
+    how = str(((prospect.get("details") or {}).get("email_from") or {}).get("how") or "their website")
+    own_rule = how == "their website"
     if prospect.get("email_status") != "published" or not email or not SINGLE_EMAIL_RE.fullmatch(email) \
-            or (domain and not (email.rsplit("@", 1)[-1] == domain or email.rsplit("@", 1)[-1].endswith("." + domain))):
+            or (own_rule and domain and not (email.rsplit("@", 1)[-1] == domain or email.rsplit("@", 1)[-1].endswith("." + domain))):
         p.append("The address was not published by the organization on its own site.")
     if email and store.is_suppressed(owner_id, email):
         p.append("This address has unsubscribed.")

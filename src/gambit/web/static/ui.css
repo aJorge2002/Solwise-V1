@@ -545,5 +545,28 @@
 }
 
 /* Today (phase 2, 2.9): a card heading with its count beside it */
+/* Outreach Pro lead cards (2026-11-26) */
+.ui-leads-title { margin: var(--ui-space-2) 0; }
+.ui-leads-summary { margin: 0 0 var(--ui-space-3); }
+.ui-leads-list { display: grid; gap: var(--ui-space-4); }
+.ui-lead { display: grid; gap: var(--ui-space-3); }
+.ui-lead-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ui-space-2); }
+.ui-lead-name { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.ui-lead-tags { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
+.ui-lead-about, .ui-lead-contact { margin: 0; overflow-wrap: anywhere; }
+.ui-lead-contact { display: flex; flex-wrap: wrap; gap: var(--ui-space-2) var(--ui-space-4); align-items: center; }
+.ui-lead-call { min-height: 36px; padding: 0 var(--ui-space-3); }
+.ui-lead-src { font-size: 14px; color: var(--ui-muted); }
+.ui-lead-why ul { margin: var(--ui-space-1) 0 0; padding-left: var(--ui-space-5); display: grid; gap: var(--ui-space-2); }
+.ui-lead-msg { border-top: 1px solid var(--ui-line); padding-top: var(--ui-space-2); }
+.ui-lead-msg summary, .ui-lead-more summary { cursor: pointer; font-weight: 600; min-height: var(--ui-touch); display: flex; align-items: center; }
+.ui-lead-text { white-space: pre-wrap; font: inherit; margin: var(--ui-space-2) 0; padding: var(--ui-space-3); background: var(--ui-bg); border-radius: var(--ui-radius-button); overflow-wrap: anywhere; }
+.ui-lead-subject { margin: var(--ui-space-2) 0 0; }
+.ui-lead-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
+.ui-lead-add { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); align-items: center; }
+.ui-lead-add .ui-label { flex-basis: 100%; }
+.ui-lead-add .ui-field { flex: 1 1 220px; min-width: 0; }
+.ui-lead-feed { max-height: 320px; overflow: auto; color: var(--ui-muted); }
+
 .ui-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-2); }
 .ui-card-head h2 { margin: 0; }
