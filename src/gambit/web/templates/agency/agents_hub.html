@@ -1,0 +1,79 @@
+{% extends "agency/_layout.html" %}
+{% from "_ui.html" import empty %}
+{# Agents (2026-11-26, design docs/superpowers/specs/2026-11-26-agents-hub-design.md): every agent across the
+   businesses this member may see. Turn off, Turn on, Send and Skip post to each business's own AI agents route. #}
+{% block title %}Agents &middot; Solwise{% endblock %}
+{% block heading %}Agents{% endblock %}
+{% set here = url_for('agency_agents_hub') %}
+{% block body %}
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="hb-ok">
+    <h2 id="hb-ok">Okay to send?</h2>
+    {% if hub.drafts %}
+    <ul class="ui-list">{% for d in hub.drafts %}{% set to = (d.first_name ~ ' ' ~ d.last_name).strip() or 'your customer' %}
+      <li class="ui-row"><div class="ui-row-text">
+        <p class="ui-row-title">{{ d.workflow_name }} for {{ d.client_name }}: to {{ to }}</p>
+        <form method="post" action="{{ url_for('agency_ai_agents', client_id=d.client_id) }}" class="ui-form ui-fields">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="job" value="{{ d.id }}"><input type="hidden" name="back" value="{{ here }}">
+          <button class="ui-sr" type="submit" name="op" value="send" disabled tabindex="-1" aria-hidden="true">Send</button>
+          {% if d.channel == 'email' %}<label class="ui-label" for="hs{{ d.id }}">Subject</label><input class="ui-field" id="hs{{ d.id }}" type="text" name="subject" maxlength="200" value="{{ d.subject }}">{% endif %}
+          <label class="ui-label" for="hb{{ d.id }}">Message</label>
+          <textarea class="ui-field" id="hb{{ d.id }}" name="body" rows="4" maxlength="2000">{{ d.body }}</textarea>
+          <div class="ui-choice">
+            <button class="ui-button ui-button--primary" type="submit" name="op" value="send"><span>Send</span></button>
+            <button class="ui-button ui-button--soft" type="submit" name="op" value="skip"><span>Skip</span></button>
+          </div>
+        </form>
+      </div></li>{% endfor %}</ul>
+    {% if hub.more_drafts %}<p class="ui-note">{{ hub.more_drafts }} more waiting: open each business's AI agents page.</p>{% endif %}
+    {% else %}<p class="ui-note">Nothing to send.</p>{% endif %}
+  </section>
+
+  <section class="ui-card" aria-labelledby="hb-list">
+    <h2 id="hb-list">Your agents</h2>
+    {% if hub.agents %}
+    <ul class="ui-list">{% for a in hub.agents %}
+      <li class="ui-row"><div class="ui-row-text">
+        <p class="ui-row-title"><a href="{{ url_for('agency_agent_page', client_id=a.client_id, workflow_id=a.id) }}">{{ a.name }}</a> for {{ a.client_name }}
+          <span class="ui-pill {{ 'ui-pill--good' if a.active else 'ui-pill--quiet' }}">{{ 'On' if a.active else 'Off' }}</span></p>
+        <p class="ui-row-sub">{{ 'Asks before each message' if a.approve else 'Sends by itself' }} &middot; last 7 days: {{ a.week.get('sent', 0) }} sent, {{ a.week.get('skipped', 0) }} skipped &middot; {{ a.drafts_waiting }} waiting</p>
+        {% if 'workflow.manage' in can %}
+        <form method="post" action="{{ url_for('agency_ai_agents', client_id=a.client_id) }}" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="workflow" value="{{ a.id }}"><input type="hidden" name="back" value="{{ here }}">
+          <button class="ui-button ui-button--soft" type="submit" name="op" value="{{ 'off' if a.active else 'on' }}"><span>{{ 'Turn off' if a.active else 'Turn on' }}</span></button></form>
+        {% endif %}
+      </div></li>{% endfor %}</ul>
+    {% else %}{{ empty("i-spark", "No agents yet. Make one below from a template.") }}{% endif %}
+  </section>
+
+  {% if 'workflow.manage' in can %}
+  <section class="ui-card" aria-labelledby="hb-make">
+    <h2 id="hb-make">Make an agent</h2>
+    <details class="ui-more"><summary>Pick a template and the businesses</summary>
+    <form method="post" class="ui-form ui-fields"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label class="ui-label" for="hb-card">Template</label>
+      <select class="ui-field" id="hb-card" name="card">{% for key, c in cards.items() %}<option value="{{ key }}">{{ c.title }}: {{ c.description }}</option>{% endfor %}</select>
+      <label class="ui-label" for="hb-name">Name (optional)</label>
+      <input class="ui-field" id="hb-name" type="text" name="name" maxlength="80">
+      <label class="ui-label" for="hb-prompt">What it should say (optional; the template's words when empty)</label>
+      <textarea class="ui-field" id="hb-prompt" name="prompt" rows="3" maxlength="{{ max_prompt }}"></textarea>
+      <label class="ui-label" for="hb-channel">Text or email</label>
+      <select class="ui-field" id="hb-channel" name="channel"><option value="text">Text</option><option value="email">Email</option></select>
+      <label class="ui-label"><input type="checkbox" name="approve" value="1" checked> A person approves each message</label>
+      <fieldset class="ui-choice"><legend class="ui-label">For these businesses</legend>
+        {% for c in clients %}<label><input type="checkbox" name="clients" value="{{ c.id }}"> {{ c.name }}</label>{% endfor %}</fieldset>
+      <button class="ui-button ui-button--primary" type="submit"><span>Make it</span></button>
+    </form>
+    </details>
+  </section>
+  {% endif %}
+
+  <section class="ui-card" aria-labelledby="hb-more">
+    <h2 id="hb-more">Templates and cost</h2>
+    <details class="ui-more"><summary>The templates, and this month's cost by business</summary>
+      <ul>{% for key, c in cards.items() %}<li><strong>{{ c.title }}</strong>: {{ c.description }}</li>{% endfor %}
+        <li><strong>Outreach research agent</strong>: researches each lead with sources and writes the first email, call opener and text. It works on your own leads, never on a client's customers. <a href="{{ url_for('work_outreach') }}">Open Leads</a></li></ul>
+      <ul class="ui-list">{% for c in hub.costs %}<li class="ui-row"><div class="ui-row-text"><p class="ui-row-title">{{ c.client_name }}: {{ c.cost_micro|money }}</p><p class="ui-row-sub">AI agent messages this month, as recorded</p></div></li>{% else %}<li class="ui-note">No cost recorded yet.</li>{% endfor %}</ul>
+    </details>
+  </section>
+</div>
+{% endblock %}

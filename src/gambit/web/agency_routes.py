@@ -321,7 +321,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         return today.setup_steps(service(), rt, actor, agency_id, client_id, features_now())
 
     _CURRENT = {"agency_setup": "setup", "agency_client_more": "more", "agency_more": "more",
-                "work_outreach": "leads", "work_outreach_run": "leads"}   # 2026-11-26: Leads is in the frame
+                "work_outreach": "leads", "work_outreach_run": "leads",   # 2026-11-26: Leads is in the frame
+                "agency_agents_hub": "agents", "agency_agent_page": "agents"}
 
     def frame_values(actor: Actor, agency_id: int, row: dict[str, Any], rows: list[dict[str, Any]],
                      clients: list[dict[str, Any]], client: dict[str, Any] | None,

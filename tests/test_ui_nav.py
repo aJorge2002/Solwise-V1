@@ -109,7 +109,7 @@ def test_top_bar_per_role_and_client():
         ("home", "agency_client", {"client_id": 7}), ("setup", "agency_setup", {"client_id": 7}),
         ("leads", "work_outreach", {}), ("more", "agency_client_more", {"client_id": 7})]   # one product: Leads
     assert keys(ui_nav.top_bar(ROLE_ACTIONS["owner"], ON, None)) == [("home", "agency", {}), ("leads", "work_outreach", {}),
-                                                                       ("more", "agency_more", {})]
+                                                                       ("agents", "agency_agents_hub", {}), ("more", "agency_more", {})]
     assert [i.key for i in ui_nav.top_bar(ROLE_ACTIONS["staff"], ON, c)] == ["home", "leads", "more"]
     assert [(i.key, i.word, i.icon) for i in ui_nav.top_bar(ROLE_ACTIONS["owner"], ON, c)] == [
         ("home", "Home", "i-home"), ("setup", "Set up", "i-tasks"), ("leads", "Leads", "i-find"), ("more", "More", "i-more")]
@@ -200,7 +200,7 @@ RULES = {
     ("agency_agents", ""): ("agent.manage", ()), ("agency_activity", ""): ("activity.read", ()),
     ("agency_health", ""): ("messaging.setup", ("messaging",)), ("workspace", ""): (None, ()),
     ("dashboard", ""): (None, ()), ("financials", ""): (None, ()), ("work_chat", ""): (None, ()),
-    ("work_plans", ""): (None, ()), ("work_calendar", ""): (None, ()), ("work_outreach", ""): (None, ()),
+    ("work_plans", ""): (None, ()), ("work_calendar", ""): (None, ()), ("work_outreach", ""): (None, ()), ("agency_agents_hub", ""): ("message.read", ("ai_agents",)),
     ("help_page", ""): (None, ()), ("account", ""): (None, ()), ("billing_home", ""): (None, ()),
     ("agency_client", ""): (None, ()), ("agency_client_more", ""): (None, ()), ("agency_setup", ""): ("SETUP", ()),
     ("agency_billing", ""): ("billing.manage", ("money",)),
