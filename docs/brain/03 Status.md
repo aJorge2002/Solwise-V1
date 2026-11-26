@@ -1,5 +1,7 @@
 # Status (update on "wrap up")
 
+> **RELEASED (2026-11-26, ~13:45 Pacific): client ready, merge `89346cf` (PR aJorge2002/Solwise-V1#21) on solwise.org.** Backup `solwise-backup-20261126T214338Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302; no log errors; no database change. This month on Today, a client journey test, `docs/handoff/client-readiness.md`. Next: the owner works through that checklist signed in (lead search, Gmail send, $1 Stripe, Twilio if needed). Rollback = that backup and `d96114e`.
+
 > **GOOGLE LISTINGS ON (2026-11-26, ~12:00 Pacific, owner):** `GAMBIT_GOOGLE_PLACES_KEY` added to the server `.env` by the owner (old file kept as `.env.before-places`); the app sees it (one line, Google key format, add on on); healthy. Daily cap 30 requests. Not checked: a real search against Google (the first lead run is the test).
 
 > **RELEASED (2026-11-26, ~11:25 Pacific): follow ups for leads, merge `e922e90` (PR aJorge2002/Solwise-V1#18) on solwise.org.** Backup `solwise-backup-20261126T192100Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302; public /healthz 200; no log errors; outreach.db migrated to v5. Not checked: a real send and its follow up in Gmail. Google listings key: owner to add (steps given). Rollback = that backup and `0026055`.
