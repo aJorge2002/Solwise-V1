@@ -172,7 +172,8 @@ def make_draft(owner: str, run_id: int, prospect: dict[str, Any], sender: dict[s
         note("result", f"Draft for {prospect.get('organization')} needs your edit: {problems[0]}")
     return store.add_draft(owner, run_id, prospect["id"], draft["subject"], draft["body"], draft.get("facts_used", []),
                            "held" if problems else "proposed", problems, call_opener=str(draft.get("call_opener") or ""),
-                           text_message=str(draft.get("text_message") or ""))
+                           text_message=str(draft.get("text_message") or ""),
+                           followup_1=str(draft.get("follow_up_1") or ""), followup_2=str(draft.get("follow_up_2") or ""))
 
 
 def _judge(cand: Candidate, domain: str, pages: list, inputs: RunInputs, sender: dict[str, Any], deps: RunDeps, meter: _Meter,

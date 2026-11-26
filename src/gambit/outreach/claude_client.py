@@ -155,7 +155,7 @@ class ClaudeClient:
                         + " ".join(str(instruction).split())[:160])
         parsed, inp, out = self.structured(PRO_PROMPT if pro else SYSTEM_PROMPT, content, "email_draft",
                                            PRO_OUTPUT_SCHEMA if pro else OUTPUT_SCHEMA, MAX_WRITE_TOKENS, effort=EFFORT_WRITE)
-        need = {"subject", "body", "facts_used"} | ({"call_opener", "text_message"} if pro else set())
+        need = {"subject", "body", "facts_used"} | ({"call_opener", "text_message", "follow_up_1", "follow_up_2"} if pro else set())
         if not isinstance(parsed, dict) or not need <= set(parsed):
             raise OpenAIError("malformed")
         draft = {"subject": str(parsed["subject"]), "body": str(parsed["body"]),
@@ -163,6 +163,8 @@ class ClaudeClient:
         if pro:
             draft["call_opener"] = str(parsed["call_opener"])[:800]
             draft["text_message"] = str(parsed["text_message"])[:400]
+            draft["follow_up_1"] = str(parsed["follow_up_1"])[:800]
+            draft["follow_up_2"] = str(parsed["follow_up_2"])[:600]
         return draft, inp, out
 
     def search(self, query: str) -> tuple[list[Candidate], int, int]:

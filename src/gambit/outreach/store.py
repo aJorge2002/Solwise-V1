@@ -21,7 +21,7 @@ from gambit.outreach.qualify import Decision
 
 DB_FILENAME = "outreach.db"
 DB_PATH_ENV_VAR = "GAMBIT_OUTREACH_DB_PATH"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 DRAFT_STATUSES = ("proposed", "accepted", "rejected", "held", "submitting", "sent", "uncertain", "failed")
 _SCHEMA_V1 = f"""
 CREATE TABLE sender_profiles (
@@ -151,11 +151,32 @@ CREATE TABLE places_usage (
     PRIMARY KEY (owner_id, day)
 );
 """
-_SCHEMA = _SCHEMA_V1.replace("PRAGMA user_version = 1;", _V2_CHANGES + _V3_CHANGES + _V4_CHANGES
+# Version 5 (2026-11-26, follow ups, owner: "2"): two follow ups written with each first email, and their schedule.
+_V5_CHANGES = """
+ALTER TABLE drafts ADD COLUMN followup_1 TEXT NOT NULL DEFAULT '';
+ALTER TABLE drafts ADD COLUMN followup_2 TEXT NOT NULL DEFAULT '';
+CREATE TABLE followups (
+    id INTEGER PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    draft_id INTEGER NOT NULL,
+    step INTEGER NOT NULL CHECK (step IN (1, 2)),
+    due_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'submitting', 'sent', 'uncertain', 'failed',
+                                                             'skipped', 'stopped')),
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL DEFAULT '',
+    UNIQUE (owner_id, draft_id, step)
+);
+CREATE INDEX followups_due ON followups (owner_id, status, due_at);
+"""
+_SCHEMA = _SCHEMA_V1.replace("PRAGMA user_version = 1;", _V2_CHANGES + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES
                              + f"PRAGMA user_version = {SCHEMA_VERSION};")
-_TABLES = ("sender_profiles", "runs", "prospects", "evidence", "drafts", "sends", "suppressions", "run_events", "places_usage")
-_V3_TABLES = _TABLES[:-1]
-_V1_TABLES = _TABLES[:-2]
+_TABLES = ("sender_profiles", "runs", "prospects", "evidence", "drafts", "sends", "suppressions", "run_events", "places_usage",
+           "followups")
+_V4_TABLES = _TABLES[:-1]
+_V3_TABLES = _TABLES[:-2]
+_V1_TABLES = _TABLES[:-3]
 
 
 class OutreachStoreError(Exception):
@@ -195,12 +216,15 @@ class OutreachStore:
             if version == 0 and not tables:
                 conn.executescript("BEGIN;\n" + _SCHEMA + "\nCOMMIT;")
             elif version == 1 and set(_V1_TABLES) <= tables:   # additive, forward only, one transaction
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V2_CHANGES + _V3_CHANGES + _V4_CHANGES
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V2_CHANGES + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES
                                    + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version == 2 and set(_V3_TABLES) <= tables:
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V3_CHANGES + _V4_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES
+                                   + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version == 3 and set(_V3_TABLES) <= tables:
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V4_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V4_CHANGES + _V5_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+            elif version == 4 and set(_V4_TABLES) <= tables:
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V5_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version != SCHEMA_VERSION or not set(_TABLES) <= tables:
                 raise OutreachStoreError(f"This file is not a Solwise outreach store (version {version}). It was not changed.")
 
@@ -467,13 +491,15 @@ class OutreachStore:
 
     # ------------------------------------------------------------------ drafts
     def add_draft(self, owner_id: str, run_id: int, prospect_id: int, subject: str, body: str, facts_used: list[str],
-                  status: str, problems: list[str], call_opener: str = "", text_message: str = "") -> int:
+                  status: str, problems: list[str], call_opener: str = "", text_message: str = "",
+                  followup_1: str = "", followup_2: str = "") -> int:
         now = self._clock()
         with closing(self._open()) as conn:
             cur = conn.execute("INSERT INTO drafts (owner_id, run_id, prospect_id, subject, body, facts_used, status, problems, "
-                               "created_at, updated_at, call_opener, text_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               "created_at, updated_at, call_opener, text_message, followup_1, followup_2) "
+                               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                (_owner(owner_id), run_id, prospect_id, subject, body, json.dumps(facts_used), status,
-                                json.dumps(problems), now, now, call_opener, text_message))
+                                json.dumps(problems), now, now, call_opener, text_message, followup_1, followup_2))
             return int(cur.lastrowid)
 
     _DRAFT_SELECT = ("SELECT d.*, p.organization, p.domain, p.website, p.source, p.contact_name, p.role, p.contact_email, "
@@ -500,11 +526,13 @@ class OutreachStore:
 
     def set_draft(self, owner_id: str, draft_id: int, *, status: str, subject: str | None = None, body: str | None = None,
                   problems: list[str] | None = None, edited: bool | None = None, facts_used: list[str] | None = None,
-                  call_opener: str | None = None, text_message: str | None = None, instruction: str | None = None) -> None:
+                  call_opener: str | None = None, text_message: str | None = None, instruction: str | None = None,
+                  followup_1: str | None = None, followup_2: str | None = None) -> None:
         if status not in DRAFT_STATUSES:
             raise ValueError("Unknown draft status.")
         fields: dict[str, Any] = {"status": status, "updated_at": self._clock()}
-        for key, value in (("call_opener", call_opener), ("text_message", text_message), ("instruction", instruction)):
+        for key, value in (("call_opener", call_opener), ("text_message", text_message), ("instruction", instruction),
+                           ("followup_1", followup_1), ("followup_2", followup_2)):
             if value is not None:
                 fields[key] = value
         if subject is not None:
@@ -555,7 +583,65 @@ class OutreachStore:
             else:
                 conn.execute("UPDATE sends SET status = ?, message_id = COALESCE(?, message_id), provider = COALESCE(?, provider), "
                              "finished_at = ? WHERE owner_id = ? AND draft_id = ?", (status, message_id, provider, now, owner, draft_id))
+            if status == "sent":   # 2026-11-26: the follow ups written with it are due on day 3 and day 7
+                self._schedule(conn, owner, draft_id, now)
             conn.execute("COMMIT")
+
+    FOLLOW_DAYS = (3, 7)
+
+    def _schedule(self, conn: sqlite3.Connection, owner: str, draft_id: int, now: str) -> None:
+        from datetime import datetime, timedelta
+        row = conn.execute("SELECT followup_1, followup_2 FROM drafts WHERE owner_id = ? AND id = ?", (owner, draft_id)).fetchone()
+        if row is None:
+            return
+        start = datetime.fromisoformat(now.replace("Z", "+00:00"))
+        for step, (text, days) in enumerate(zip((row[0], row[1]), self.FOLLOW_DAYS), 1):
+            if text.strip():
+                due = (start + timedelta(days=days)).isoformat()[:19]
+                conn.execute("INSERT OR IGNORE INTO followups (owner_id, draft_id, step, due_at, created_at) VALUES (?, ?, ?, ?, ?)",
+                             (owner, draft_id, step, due, now))
+
+    def due_followups(self, owner_id: str, now: str) -> list[dict[str, Any]]:
+        """Follow ups due now (first one per draft only: step 2 waits until step 1 is decided), with what Send needs."""
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            rows = conn.execute(
+                "SELECT f.*, d.subject, d.followup_1, d.followup_2, d.run_id, d.prospect_id, p.organization, p.contact_email, "
+                "p.contact_name FROM followups f JOIN drafts d ON d.id = f.draft_id AND d.owner_id = f.owner_id JOIN prospects p "
+                "ON p.id = d.prospect_id AND p.owner_id = d.owner_id WHERE f.owner_id = ? AND f.status = 'waiting' AND "
+                "f.due_at <= ? AND NOT EXISTS (SELECT 1 FROM followups e WHERE e.owner_id = f.owner_id AND e.draft_id = "
+                "f.draft_id AND e.step < f.step AND e.status IN ('waiting', 'submitting', 'uncertain')) ORDER BY f.due_at, f.id",
+                (owner, now[:19])).fetchall()
+        return [{**dict(r), "text": r["followup_1"] if r["step"] == 1 else r["followup_2"]} for r in rows]
+
+    def followup(self, owner_id: str, followup_id: int) -> dict[str, Any] | None:
+        with closing(self._open()) as conn:
+            return _row(conn.execute("SELECT * FROM followups WHERE owner_id = ? AND id = ?",
+                                     (_owner(owner_id), followup_id)).fetchone())
+
+    def claim_followup(self, owner_id: str, followup_id: int) -> bool:
+        with closing(self._open()) as conn:
+            return conn.execute("UPDATE followups SET status = 'submitting' WHERE owner_id = ? AND id = ? AND status = 'waiting'",
+                                (_owner(owner_id), followup_id)).rowcount == 1
+
+    def finish_followup(self, owner_id: str, followup_id: int, status: str, note: str = "") -> None:
+        if status not in ("waiting", "sent", "uncertain", "failed", "skipped"):
+            raise ValueError("Unknown follow up status.")
+        with closing(self._open()) as conn:
+            conn.execute("UPDATE followups SET status = ?, note = ?, finished_at = ? WHERE owner_id = ? AND id = ?",
+                         (status, note[:200], self._clock(), _owner(owner_id), followup_id))
+
+    def stop_followups(self, owner_id: str, *, draft_id: int | None = None, email: str | None = None, reason: str) -> int:
+        """They replied, or unsubscribed: every waiting follow up for that draft (or that address) stops."""
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            if draft_id is not None:
+                return conn.execute("UPDATE followups SET status = 'stopped', note = ? WHERE owner_id = ? AND draft_id = ? AND "
+                                    "status = 'waiting'", (reason[:200], owner, draft_id)).rowcount
+            return conn.execute("UPDATE followups SET status = 'stopped', note = ? WHERE owner_id = ? AND status = 'waiting' AND "
+                                "draft_id IN (SELECT d.id FROM drafts d JOIN prospects p ON p.id = d.prospect_id AND p.owner_id = "
+                                "d.owner_id WHERE d.owner_id = ? AND lower(p.contact_email) = ?)",
+                                (reason[:200], owner, owner, (email or "").strip().lower())).rowcount
 
     def send_record(self, owner_id: str, draft_id: int) -> dict[str, Any] | None:
         with closing(self._open()) as conn:
@@ -570,6 +656,7 @@ class OutreachStore:
         with closing(self._open()) as conn:
             conn.execute("INSERT OR IGNORE INTO suppressions (owner_id, email, reason, created_at) VALUES (?, ?, ?, ?)",
                          (_owner(owner_id), email.strip().lower(), reason[:60], self._clock()))
+        self.stop_followups(owner_id, email=email, reason="unsubscribed")   # 2026-11-26: no follow up after an opt out
 
     def is_suppressed(self, owner_id: str, email: str) -> bool:
         with closing(self._open()) as conn:

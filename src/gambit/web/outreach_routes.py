@@ -41,7 +41,8 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_run_delete", "work_outreach_run_delete_all",
              "work_outreach_website", "work_outreach_events",
              "work_outreach_recipient", "work_outreach_rewrite",   # 2026-11-26: Outreach Pro
-             "work_outreach_won")   # 2026-11-26: one product, a won lead becomes a client
+             "work_outreach_won",   # 2026-11-26: one product, a won lead becomes a client
+             "work_outreach_followup")   # 2026-11-26: follow ups due, sent on the user's press
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 
 
@@ -128,8 +129,9 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         suggested = str(answers.get("business_description") or "").strip()
         facts_text = "\n".join(f["text"] for f in sender["facts"]) if sender else suggested
         pending = bool(sender and sender.get("facts") and not all(f.get("approved") for f in sender["facts"]))
+        due = store().due_followups(owner, store()._clock())   # 2026-11-26: follow ups due now
         return framed(
-            "work_outreach.html", page="work", sender=sender, facts_text=facts_text, suggested=bool(suggested and not sender),
+            "work_outreach.html", page="work", sender=sender, due=due, facts_text=facts_text, suggested=bool(suggested and not sender),
             pending=pending, profile=(sender or {}).get("profile") or {}, demo=config.demo, demo_site=DEMO_SITE,
             gmail=gmail_state(owner), runs=store().runs(owner), kinds=BUYER_KINDS.values(), max_count=MAX_COUNT,
             notice=session.pop("outreach_notice", None), form=session.pop("outreach_form", None) or {})
@@ -547,6 +549,44 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             parts.append(f"{summary.failed} refused by Gmail; nothing was sent for those.")
         flash(" ".join(parts))
         return redirect(url_for("work_outreach_run", run_id=run_id))
+
+    @app.post("/work/outreach/followups", endpoint="work_outreach_followup")
+    def work_outreach_followup() -> Any:
+        """Send, Skip or They replied for a follow up (2026-11-26). Nothing goes out without this press."""
+        from gambit.outreach.sending import send_followup
+        owner = post_guard()
+        op = request.form.get("op", "")
+        fid = request.form.get("followup", 0, type=int)
+        found = store().followup(owner, fid)
+        if found is None:
+            abort(404)
+        back = url_for("work_outreach") + "#or-due"
+        if op == "replied":
+            store().stop_followups(owner, draft_id=int(found["draft_id"]), reason="they replied")
+            flash("Good. No more follow ups to them.")
+            return redirect(back)
+        if op == "skip":
+            if found["status"] == "waiting":
+                store().finish_followup(owner, fid, "skipped")
+            flash("Skipped.")
+            return redirect(back)
+        if op != "send":
+            abort(400)
+        adapter = adapter_for(config, calendars(), owner)
+        if adapter is None:
+            flash("Connect your Gmail first. Nothing was sent.")
+            return redirect(back)
+        if not config.demo and not (public_url() or ""):
+            flash("Set GAMBIT_PUBLIC_URL first, so unsubscribe links work. Nothing was sent.")
+            return redirect(back)
+        draft = store().draft(owner, int(found["draft_id"])) or {}
+        run = own_run(owner, int(draft.get("run_id") or 0))
+        result = send_followup(owner, fid, store=store(), adapter=adapter, sender=store().sender(owner),
+                               inputs=RunInputs.from_dict(run["inputs"]), unsubscribe_url=unsubscribe_url(owner))
+        flash({"sent": "Sent." if not config.demo else "Saved to the test outbox.",
+               "uncertain": "Gmail did not answer in time. Check your Sent folder before sending again.",
+               "failed": "Gmail refused it. Nothing was sent."}.get(result, "Not sent: " + result.removeprefix("held: ") + "."))
+        return redirect(back)
 
     @app.post("/work/outreach/drafts/<int:draft_id>/resolve", endpoint="work_outreach_resolve")
     def work_outreach_resolve(draft_id: int) -> Any:

@@ -51,7 +51,22 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
             p.append("Remove the dash characters from the call opener and the text.")
         if "!" in opener + text or re.search(r"https?://|\b[RS]\d+\b", opener + " " + text):
             p.append("No exclamation marks, links or research ids in the call opener and the text.")
-    spoken_extra = (" " + str(draft.get("call_opener") or "") + " " + str(draft.get("text_message") or "")) if packet.get("pro") else ""
+        for label, key, low_w, high_w in (("first follow up", "follow_up_1", 20, 80), ("second follow up", "follow_up_2", 15, 60)):
+            if key not in draft:   # a draft written before follow ups existed keeps passing
+                continue
+            fu = str(draft.get(key) or "")
+            fu_prose = fu
+            for span in protected_spans(sender, prospect):
+                fu_prose = fu_prose.replace(span, "")
+            fwc = word_count(fu)
+            if not low_w <= fwc <= high_w:
+                p.append(f"Keep the {label} between {low_w} and {high_w} words (it has {fwc}).")
+            if find_dashes(fu_prose) or "!" in fu or re.search(r"https?://|\b[RS]\d+\b", fu):
+                p.append(f"No dashes, exclamation marks, links or research ids in the {label}.")
+            if fu.count("?") != 1 or not fu.strip().endswith("?"):
+                p.append(f"End the {label} with exactly one question.")
+    spoken_extra = (" " + " ".join(str(draft.get(k) or "") for k in ("call_opener", "text_message", "follow_up_1", "follow_up_2"))
+                    if packet.get("pro") else "")
     low = (subject + " " + body + spoken_extra).lower()
     for phrase in BANNED_PHRASES:
         if phrase in low:
