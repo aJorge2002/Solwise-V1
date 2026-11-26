@@ -41,7 +41,8 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_run_delete", "work_outreach_run_delete_all",
              "work_outreach_website", "work_outreach_events",
              "work_outreach_recipient", "work_outreach_rewrite",   # 2026-11-26: Outreach Pro
-             "work_outreach_won")   # 2026-11-26: one product, a won lead becomes a client
+             "work_outreach_won",   # 2026-11-26: one product, a won lead becomes a client
+             "work_outreach_followup")   # 2026-11-26: follow ups due, sent on the user's press
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 
 
@@ -98,6 +99,20 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         return lambda p: (f"{root}{url_for('outreach_audit', token=make_audit_token(owner, int(p['id']), secret()))}"
                           if ((p.get("details") or {}).get("brief") and p.get("id")) else "")
 
+    def live_url_problem() -> str:
+        """Every live email carries an unsubscribe link: it must work and contain no dash (shared by first emails and
+        follow ups, follow ups review 4)."""
+        if config.demo:
+            return ""
+        base = public_url() or ""
+        host = urllib.parse.urlsplit(base).hostname or ""
+        if not base or host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost"):
+            return "Set GAMBIT_PUBLIC_URL to this server's public address first, so unsubscribe links work. Nothing was sent."
+        if has_dash(base):
+            return ("This server's public address contains a dash, and emails cannot contain dashes. Use an address "
+                    "without one in GAMBIT_PUBLIC_URL. Nothing was sent.")
+        return ""
+
     def gmail_state(owner: str) -> dict[str, Any]:
         if config.demo:
             return {"mode": "demo"}
@@ -128,8 +143,9 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         suggested = str(answers.get("business_description") or "").strip()
         facts_text = "\n".join(f["text"] for f in sender["facts"]) if sender else suggested
         pending = bool(sender and sender.get("facts") and not all(f.get("approved") for f in sender["facts"]))
+        due = store().due_followups(owner, store()._clock())   # 2026-11-26: follow ups due now
         return framed(
-            "work_outreach.html", page="work", sender=sender, facts_text=facts_text, suggested=bool(suggested and not sender),
+            "work_outreach.html", page="work", sender=sender, due=due, open_followups=store().open_followups(owner), facts_text=facts_text, suggested=bool(suggested and not sender),
             pending=pending, profile=(sender or {}).get("profile") or {}, demo=config.demo, demo_site=DEMO_SITE,
             gmail=gmail_state(owner), runs=store().runs(owner), kinds=BUYER_KINDS.values(), max_count=MAX_COUNT,
             notice=session.pop("outreach_notice", None), form=session.pop("outreach_form", None) or {})
@@ -340,6 +356,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         prospect = store().prospect(owner, draft["prospect_id"]) or {}
         edited = {"subject": subject, "body": body, "facts_used": draft["facts_used"],   # review I2: keep the other two
                   "call_opener": draft.get("call_opener") or "", "text_message": draft.get("text_message") or ""}
+        if draft.get("followup_1") or draft.get("followup_2"):   # follow ups review 2: they are checked on Edit too
+            edited.update({"follow_up_1": draft.get("followup_1") or "", "follow_up_2": draft.get("followup_2") or ""})
         problems = copy_problems(build_packet(sender, inputs, prospect), edited, sender, prospect)
         store().set_draft(owner, draft_id, status="held" if problems else "accepted", subject=subject, body=body,
                           problems=problems, edited=True)
@@ -422,6 +440,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             problems = copy_problems(packet, new, sender, prospect)
         store().set_draft(owner, draft_id, status="held" if problems else "proposed", subject=new["subject"], body=new["body"],
                           call_opener=str(new.get("call_opener") or ""), text_message=str(new.get("text_message") or ""),
+                          followup_1=str(new.get("follow_up_1") or ""), followup_2=str(new.get("follow_up_2") or ""),
                           facts_used=list(new.get("facts_used") or []), problems=problems, instruction=instruction)
         flash("Written again." + (" It needs a fix before you accept it." if problems else ""))
         return redirect(back)
@@ -520,16 +539,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     def work_outreach_send(run_id: int) -> Any:
         owner = post_guard()
         run = own_run(owner, run_id)
-        if not config.demo:   # every live email carries an unsubscribe link: it must work and contain no dash
-            base = public_url() or ""
-            host = urllib.parse.urlsplit(base).hostname or ""
-            if not base or host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost"):
-                flash("Set GAMBIT_PUBLIC_URL to this server's public address first, so unsubscribe links work. Nothing was sent.")
-                return redirect(url_for("work_outreach_run", run_id=run_id))
-            if has_dash(base):
-                flash("This server's public address contains a dash, and emails cannot contain dashes. Use an address "
-                      "without one in GAMBIT_PUBLIC_URL. Nothing was sent.")
-                return redirect(url_for("work_outreach_run", run_id=run_id))
+        problem = live_url_problem()
+        if problem:
+            flash(problem)
+            return redirect(url_for("work_outreach_run", run_id=run_id))
         adapter = adapter_for(config, calendars(), owner)
         if adapter is None:
             flash("Connect your Gmail first. Nothing was sent.")
@@ -547,6 +560,48 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             parts.append(f"{summary.failed} refused by Gmail; nothing was sent for those.")
         flash(" ".join(parts))
         return redirect(url_for("work_outreach_run", run_id=run_id))
+
+    @app.post("/work/outreach/followups", endpoint="work_outreach_followup")
+    def work_outreach_followup() -> Any:
+        """Send, Skip or They replied for a follow up (2026-11-26). Nothing goes out without this press."""
+        from gambit.outreach.sending import send_followup
+        owner = post_guard()
+        op = request.form.get("op", "")
+        fid = request.form.get("followup", 0, type=int)
+        found = store().followup(owner, fid)
+        if found is None:
+            abort(404)
+        back = url_for("work_outreach") + "#or-due"
+        if op == "replied":
+            store().stop_followups(owner, draft_id=int(found["draft_id"]), reason="they replied")
+            flash("Good. No more follow ups to them.")
+            return redirect(back)
+        if op == "skip":
+            if found["status"] == "waiting":
+                store().finish_followup(owner, fid, "skipped")
+            flash("Skipped.")
+            return redirect(back)
+        if op in ("went", "notwent") and found["status"] == "uncertain":   # review 5: the user answers for it
+            store().finish_followup(owner, fid, "sent" if op == "went" else "waiting")
+            flash("Thanks. Marked as sent." if op == "went" else "Thanks. It is waiting again.")
+            return redirect(back)
+        if op != "send":
+            abort(400)
+        if live_url_problem():   # first, as for first emails (review 4)
+            flash(live_url_problem())
+            return redirect(back)
+        adapter = adapter_for(config, calendars(), owner)
+        if adapter is None:
+            flash("Connect your Gmail first. Nothing was sent.")
+            return redirect(back)
+        draft = store().draft(owner, int(found["draft_id"])) or {}
+        run = own_run(owner, int(draft.get("run_id") or 0))
+        result = send_followup(owner, fid, store=store(), adapter=adapter, sender=store().sender(owner),
+                               inputs=RunInputs.from_dict(run["inputs"]), unsubscribe_url=unsubscribe_url(owner))
+        flash({"sent": "Sent." if not config.demo else "Saved to the test outbox.",
+               "uncertain": "Gmail did not answer in time. Check your Sent folder before sending again.",
+               "failed": "Gmail refused it. Nothing was sent."}.get(result, "Not sent: " + result.removeprefix("held: ") + "."))
+        return redirect(back)
 
     @app.post("/work/outreach/drafts/<int:draft_id>/resolve", endpoint="work_outreach_resolve")
     def work_outreach_resolve(draft_id: int) -> Any:

@@ -37,7 +37,8 @@ class ProviderRejected(Exception):
         self.code = code
 
 
-def build_message(rendered: Rendered, from_addr: str, message_id: str, unsubscribe_url: str) -> EmailMessage:
+def build_message(rendered: Rendered, from_addr: str, message_id: str, unsubscribe_url: str,
+                  in_reply_to: str = "") -> EmailMessage:
     msg = EmailMessage()
     msg["From"] = formataddr((rendered.from_name, from_addr))
     msg["To"] = rendered.to
@@ -46,6 +47,9 @@ def build_message(rendered: Rendered, from_addr: str, message_id: str, unsubscri
     msg["Subject"] = rendered.subject
     msg["Date"] = formatdate(localtime=False)
     msg["Message-ID"] = message_id
+    if in_reply_to:   # 2026-11-26: a follow up joins the first email's thread
+        msg["In-Reply-To"] = in_reply_to
+        msg["References"] = in_reply_to
     msg["List-Unsubscribe"] = f"<{unsubscribe_url}>"
     msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     msg.set_content(rendered.text, cte="7bit" if rendered.text.isascii() else "quoted-printable")
@@ -61,7 +65,9 @@ class LocalOutbox:
     def __init__(self, outbox_dir: Path, owner_id: str) -> None:
         self.dir = Path(outbox_dir) / hashlib.sha256(owner_id.encode()).hexdigest()[:16]
 
-    def send(self, msg: EmailMessage, key: str) -> str:
+    last_thread_id = ""
+
+    def send(self, msg: EmailMessage, key: str, thread_id: str = "") -> str:
         path = self.dir / f"{key}.eml"
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -79,10 +85,15 @@ class GmailAdapter:
     def __init__(self, calendars: Any, owner_id: str, account: str) -> None:
         self._calendars, self._owner, self.from_addr = calendars, owner_id, account
 
-    def send(self, msg: EmailMessage, key: str) -> str:
+    last_thread_id = ""
+
+    def send(self, msg: EmailMessage, key: str, thread_id: str = "") -> str:
         from gambit.integrations.http import ProviderError
         raw = base64.urlsafe_b64encode(bytes(msg)).decode("ascii").rstrip("=")
         try:
+            if hasattr(self._calendars, "send_gmail_thread"):   # 2026-11-26: keep the thread for follow ups
+                message_id, self.last_thread_id = self._calendars.send_gmail_thread(self._owner, raw, thread_id)
+                return message_id
             return self._calendars.send_gmail(self._owner, raw)
         except ProviderError as error:
             # Only a clear refusal means "not sent". A timeout, a network drop, an unreadable success or a server error
@@ -151,6 +162,8 @@ def send_accepted(owner: str, run_id: int, *, store: OutreachStore, adapter: Any
             summary.uncertain += 1
             continue
         store.finish_send(owner, draft["id"], status="sent", message_id=message_id, provider=getattr(adapter, "name", ""))
+        store.record_thread(owner, draft["id"], thread_id=str(getattr(adapter, "last_thread_id", "") or ""),
+                            rfc_message_id=str(msg["Message-ID"]), from_addr=adapter.from_addr)
         summary.sent += 1
     return summary
 
@@ -162,3 +175,39 @@ def resolve_uncertain(owner: str, draft_id: int, outcome: str, *, store: Outreac
         return False
     store.finish_send(owner, draft_id, status="sent" if outcome == "sent" else "accepted")
     return True
+
+
+def send_followup(owner: str, followup_id: int, *, store: OutreachStore, adapter: Any, sender: dict[str, Any] | None,
+                  inputs: RunInputs, unsubscribe_url: Callable[[str], str]) -> str:
+    """Send one due follow up as a reply in the first email's thread (2026-11-26). Only on the user's press; rechecked
+    right before sending (unsubscribed, sender details, dashes). Returns sent | uncertain | failed | held: <why>."""
+    from gambit.outreach.checks import send_problems as _problems
+    due = {f["id"]: f for f in store.due_followups(owner, store._clock())}.get(followup_id)   # review 7: due now only
+    if due is None:
+        return "held: this follow up is not waiting any more"
+    prospect = store.prospect(owner, due["prospect_id"]) or {}
+    email = prospect.get("contact_email") or ""
+    url = unsubscribe_url(email)
+    subject = due["subject"] if due["subject"].lower().startswith("re:") else f"Re: {due['subject']}"
+    rendered = render(sender or {}, inputs, prospect, subject[:120], due["text"], unsubscribe_url=url)
+    problems = [p for p in _problems(store, owner, prospect, sender, rendered) if "already emailed" not in p]
+    if problems:
+        return "held: " + problems[0]
+    if due.get("first_from") and due["first_from"].lower() != str(adapter.from_addr).lower():   # review 6
+        return f"held: the first email went from {due['first_from']}; connect that Gmail to follow up"
+    if not store.claim_followup(owner, followup_id):
+        return "held: this follow up is not waiting any more"
+    domain = adapter.from_addr.rsplit("@", 1)[-1] if "@" in adapter.from_addr else "solwise.invalid"
+    first = due.get("rfc_message_id") or f"<{send_key(owner, email)}@{domain}>"
+    key = hashlib.sha256(f"followup|{owner}|{due['draft_id']}|{due['step']}".encode()).hexdigest()[:32]
+    msg = build_message(rendered, adapter.from_addr, f"<{key}@{domain}>", url, in_reply_to=first)
+    try:
+        adapter.send(msg, key, thread_id=str(due.get("thread_id") or ""))
+    except ProviderRejected:
+        store.finish_followup(owner, followup_id, "failed", "Gmail refused it")
+        return "failed"
+    except Exception:   # it may have gone out: never retried silently
+        store.finish_followup(owner, followup_id, "uncertain", "Gmail did not answer in time")
+        return "uncertain"
+    store.finish_followup(owner, followup_id, "sent")
+    return "sent"

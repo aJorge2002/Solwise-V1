@@ -55,11 +55,15 @@ proof point. End with exactly one question: one small, specific ask matching the
 most 60 characters and specific to them. Plain, warm, professional. If the recipient has a name, start the body with it.
 CALL OPENER. What to say when they pick up: 3 or 4 short sentences, who is calling, the one specific thing, one question.
 TEXT. One short text message under 300 characters with the specific thing and one question.
+FOLLOW UP 1. Sent three days later if they have not answered: 30 to 70 words, a different specific fact from the
+recipient facts than the email used, no "just following up", one question. No greeting line and no signature.
+FOLLOW UP 2. Sent a week later: 25 to 50 words, a polite last note that leaves the door open, one question.
 
 Never: "I hope this finds you well", "just reaching out", generic praise, made up problems, pressure, savings claims,
 exclamation marks, any number not in the packet, any dash character (hyphens, en or em dashes, minus signs), a greeting
 line or a signature in the email body, links, research ids in the text.
-Return the subject, the body, the call opener, the text, and the ids of the facts used (at least one R id and one S id)."""
+Return the subject, the body, the call opener, the text, the two follow ups, and the ids of the facts used (at least
+one R id and one S id)."""
 
 PRO_OUTPUT_SCHEMA = {
     "type": "object",
@@ -68,9 +72,11 @@ PRO_OUTPUT_SCHEMA = {
         "body": {"type": "string"},
         "call_opener": {"type": "string"},
         "text_message": {"type": "string"},
+        "follow_up_1": {"type": "string"},
+        "follow_up_2": {"type": "string"},
         "facts_used": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["subject", "body", "call_opener", "text_message", "facts_used"],
+    "required": ["subject", "body", "call_opener", "text_message", "follow_up_1", "follow_up_2", "facts_used"],
     "additionalProperties": False,
 }
 PRO_LENGTH = [60, 110]
@@ -197,6 +203,10 @@ def offline_write(packet: dict) -> dict:
         out["call_opener"] = (f"Hi, this is {sender}. {hook}We do {service} for businesses like yours. "
                               f"Would {step} work for you?")
         out["text_message"] = (f"Hi, {sender} here. We do {service} for businesses like {org}. Open to {step}?")[:299]
+        out["follow_up_1"] = (f"I wanted to make sure my note about {service} for {org} reached you. If it would help, "
+                              f"I can show you how it would work for your team in a few minutes. Would {step} suit you?")
+        out["follow_up_2"] = (f"I will not keep writing about {service}. If the timing is better later, my door is open. "
+                              f"Should I check back with {org} in a few months?")
     return out
 
 

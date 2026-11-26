@@ -79,6 +79,10 @@
           <pre class="ui-lead-text" id="call-{{ d.id }}">{{ d.call_opener }}</pre>
           <button class="ui-button ui-button--soft" type="button" data-copy="call-{{ d.id }}">Copy</button>
         </details>{% endif %}
+        {% if d.followup_1 %}<details class="ui-lead-msg"><summary>Follow ups (day 3 and day 7)</summary>
+          <pre class="ui-lead-text">{{ d.followup_1 }}</pre>{% if d.followup_2 %}<pre class="ui-lead-text">{{ d.followup_2 }}</pre>{% endif %}
+          <p class="ui-note">After you send the email, these wait on Leads under Follow ups due. Each needs your Send.</p>
+        </details>{% endif %}
         {% if d.text_message %}<details class="ui-lead-msg"><summary>Text</summary>
           <pre class="ui-lead-text" id="text-{{ d.id }}">{{ d.text_message }}</pre>
           <button class="ui-button ui-button--soft" type="button" data-copy="text-{{ d.id }}">Copy</button>
