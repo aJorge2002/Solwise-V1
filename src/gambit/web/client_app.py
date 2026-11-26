@@ -18,7 +18,8 @@ from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound, Queued
 from gambit.web.brand_pages import pick_membership
 
-ENDPOINTS = ("client_app", "client_app_home", "client_app_conversation", "client_app_jobs")
+ENDPOINTS = ("client_app", "client_app_home", "client_app_conversation", "client_app_jobs",
+             "client_app_inbox", "client_app_draft")   # UI revamp 4 (spec 4.7, 9.3)
 OPEN_ENDPOINTS = ("client_app_manifest",)
 
 
@@ -72,12 +73,70 @@ def register_client_app(app: Any, *, auth_on: Callable[[], bool], memberships: C
             crm = service()
             client = crm.get_client(actor, agency_id, client_id)
             rt = runtime()
-            conversations = rt.msg.list_conversations(actor, agency_id, client_id) if rt is not None else []
+            # UI revamp 4 (spec 8.13): Okay to send?, New messages (5 unread), Today (today's jobs)
+            from gambit.messaging import drafts
+            waiting = drafts.for_app(crm, actor, agency_id, client_id)
+            conversations = rt.msg.list_conversations(actor, agency_id, client_id, unread_only=True)[:5] if rt is not None else []
             cap = app.config.get("CAPTURE")
-            jobs = cap.appointments(actor, agency_id, client_id, show="upcoming")[:10] if cap is not None else []
-            return page("home.html", client=client, conversations=conversations, jobs=jobs,
+            upcoming = cap.appointments(actor, agency_id, client_id, show="upcoming") if cap is not None else []
+            today = _local_day(client.get("timezone") or "UTC", None)
+            jobs = [a for a in upcoming if _local_day(client.get("timezone") or "UTC", a["start_utc"]) == today]
+            return page("home.html", client=client, waiting=waiting, conversations=conversations, jobs=jobs,
                         notice=session.pop("app_notice", None))
         return safely(go, url_for("client_app"))
+
+    @app.get("/app/c/<int:client_id>/inbox", endpoint="client_app_inbox")
+    def client_app_inbox(client_id: int) -> Any:
+        def go() -> Any:
+            actor, agency_id = who()
+            rt = runtime()
+            client = service().get_client(actor, agency_id, client_id)
+            conversations = rt.msg.list_conversations(actor, agency_id, client_id) if rt is not None else []
+            return page("inbox.html", client=client, conversations=conversations, notice=session.pop("app_notice", None))
+        return safely(go, url_for("client_app"))
+
+    @app.post("/app/c/<int:client_id>/drafts/<kind>/<int:job_id>", endpoint="client_app_draft")
+    def client_app_draft(client_id: int, kind: str, job_id: int) -> Any:
+        """Send or skip a waiting draft (spec 9.3). A client login may decide only its own approve each drafts."""
+        from gambit.automations import agents
+        from gambit.messaging import ai_replies, drafts
+        from gambit.web.agency_routes import safe_back
+        home = url_for("client_app_home", client_id=client_id)
+        if kind not in ("sol", "agent"):
+            abort(404)
+
+        def go() -> Any:
+            actor, agency_id = who()
+            rt = runtime()
+            if rt is None:
+                abort(404)
+            f = request.form
+            op = f.get("op", "")
+            if op not in ("send", "skip"):
+                session["app_notice"] = "Pick Send or Skip."
+                return redirect(safe_back(f.get("back"), home))
+            if op == "skip":
+                if kind == "sol":
+                    ai_replies.dismiss(rt.crm, actor, agency_id, client_id, job_id)
+                else:
+                    agents.skip_draft(rt.msg, actor, agency_id, client_id, job_id)
+                session["app_notice"] = "Skipped."
+                return redirect(safe_back(f.get("back"), home))
+            stored_body, stored_subject = drafts.stored_text(rt.crm, actor, agency_id, client_id, kind, job_id)
+            body = f.get("body") if "body" in f else stored_body
+            subject = f.get("subject") if "subject" in f else stored_subject
+            if not (body or "").strip():
+                session["app_notice"] = "Write a message first."
+                return redirect(safe_back(f.get("back"), home))
+            if kind == "sol":
+                ai_replies.send_suggestion(rt.msg, actor, agency_id, client_id, job_id, body, cap=app.config.get("CAPTURE"))
+                session["app_notice"] = "Sent."
+            else:
+                after = agents.send_draft(rt.msg, actor, agency_id, client_id, job_id, body, subject)
+                session["app_notice"] = _sent_words(after, rt.msg.now(), service().get_client(actor, agency_id, client_id))
+            return redirect(safe_back(f.get("back"), home))
+
+        return safely(go, safe_back(request.form.get("back"), home))
 
     @app.route("/app/c/<int:client_id>/inbox/<int:conversation_id>", methods=["GET", "POST"],
                endpoint="client_app_conversation")
@@ -98,8 +157,11 @@ def register_client_app(app: Any, *, auth_on: Callable[[], bool], memberships: C
                 return redirect(here)
             client = service().get_client(actor, agency_id, client_id)
             options = rt.msg.reply_options(actor, agency_id, client_id, got["contact"]["id"])
+            from gambit.messaging import drafts
+            waiting = [d for d in drafts.for_app(service(), actor, agency_id, client_id) if d["conversation_id"] == conversation_id]
             return page("conversation.html", client=client, conv=got["conversation"], contact=got["contact"],
-                        items=got["items"], options=options, notice=session.pop("app_notice", None))
+                        items=got["items"], options=options, draft=waiting[0] if waiting else None, here=here,
+                        notice=session.pop("app_notice", None))
         return safely(go, here)
 
     @app.route("/app/c/<int:client_id>/jobs", methods=["GET", "POST"], endpoint="client_app_jobs")
@@ -121,7 +183,7 @@ def register_client_app(app: Any, *, auth_on: Callable[[], bool], memberships: C
                         notice=session.pop("app_notice", None))
         return safely(go, here)
 
-    # ------------------------------------------------------------------ installing
+    # ------------------------------------------------------------------ installing (unchanged)
     @app.get("/app/manifest.webmanifest", endpoint="client_app_manifest")
     def client_app_manifest() -> Any:
         shown = app.config["CURRENT_BRAND"]() if "CURRENT_BRAND" in app.config else None
@@ -133,3 +195,36 @@ def register_client_app(app: Any, *, auth_on: Callable[[], bool], memberships: C
         response = make_response(json.dumps(body))
         response.mimetype = "application/manifest+json"
         return response
+
+
+def _local_day(timezone: str, utc_text: str | None) -> str:
+    """The calendar day (YYYY-MM-DD) in the business's time zone, of a UTC time or of now."""
+    from datetime import datetime, timezone as tz
+    from zoneinfo import ZoneInfo
+    try:
+        zone = ZoneInfo(timezone)
+    except Exception:
+        zone = ZoneInfo("UTC")
+    when = datetime.now(tz.utc) if utc_text is None else datetime.fromisoformat(str(utc_text)[:19]).replace(tzinfo=tz.utc)
+    return when.astimezone(zone).date().isoformat()
+
+
+def _sent_words(send_after: str | None, now: str, client: dict) -> str:
+    """R24: "Sent." unless the message waits 60 seconds or more for the customer's hours, then when it goes out."""
+    from datetime import datetime, timezone as tz
+    from zoneinfo import ZoneInfo
+    if not send_after:
+        return "Sent."
+    try:
+        after = datetime.fromisoformat(str(send_after)[:19]).replace(tzinfo=tz.utc)
+        current = datetime.fromisoformat(str(now)[:19]).replace(tzinfo=tz.utc)
+    except ValueError:
+        return "Sent."
+    if (after - current).total_seconds() < 60:
+        return "Sent."
+    try:
+        zone = ZoneInfo(client.get("timezone") or "UTC")
+    except Exception:
+        zone = ZoneInfo("UTC")
+    local = after.astimezone(zone)
+    return f"Okay. It goes out at {local.strftime('%I:%M').lstrip('0')} {'am' if local.hour < 12 else 'pm'}."

@@ -9,20 +9,21 @@
   <link rel="manifest" href="{{ url_for('client_app_manifest') }}">
   <link rel="icon" href="{{ url_for('static', filename='app-icon.svg') }}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='app-icon.svg') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='capture.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='phone_app.css') }}">
+  {# UI revamp 4 (spec 4.7, 16): the phone app is on ui.css; phone_app.css is deleted. #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
 </head>
-<body class="cp ap"{% if brand and brand.accent %} style="--cp-primary: {{ brand.accent }}"{% endif %}>
-<header class="ap-bar">{% block bar %}<strong>{{ brand.name if brand and brand.name else 'Solwise' }}</strong>{% endblock %}</header>
-<main class="cp-main">
-  {% if brand and (brand.name or brand.logo_url) %}<div class="cp-brand">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="{{ brand.name or 'Logo' }}" height="32">{% endif %}{% if brand.name %}<span>{{ brand.name }}</span>{% endif %}</div>{% endif %}
-  {% if notice %}<p class="cp-ok" role="status">{{ notice }}</p>{% endif %}
+<body class="ui-app"{% if brand and brand.accent %} style="--ui-brand: {{ brand.accent }}"{% endif %}>
+<header class="ui-app-bar">{% block bar %}<strong>{{ brand.name if brand and brand.name else 'Solwise' }}</strong>{% endblock %}</header>
+<main class="ui-page" id="main">
+  {% if brand and (brand.name or brand.logo_url) %}<div class="ui-app-brand">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="{{ brand.name or 'Logo' }}" height="32">{% endif %}{% if brand.name %}<span>{{ brand.name }}</span>{% endif %}</div>{% endif %}
+  {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   {% block body %}{% endblock %}
 </main>
 {% if client %}
-<nav class="ap-tabs" aria-label="App">
-  <a href="{{ url_for('client_app_home', client_id=client.id) }}"{% if request.endpoint in ('client_app_home', 'client_app_conversation') %} aria-current="page"{% endif %}>Inbox</a>
-  <a href="{{ url_for('client_app_jobs', client_id=client.id) }}"{% if request.endpoint == 'client_app_jobs' %} aria-current="page"{% endif %}>Jobs</a>
+<nav class="ui-tabbar ui-app-tabs" aria-label="App">
+  <a class="ui-tab" href="{{ url_for('client_app_home', client_id=client.id) }}"{% if request.endpoint == 'client_app_home' %} aria-current="page"{% endif %}>Home</a>
+  <a class="ui-tab" href="{{ url_for('client_app_inbox', client_id=client.id) }}"{% if request.endpoint in ('client_app_inbox', 'client_app_conversation') %} aria-current="page"{% endif %}>Messages</a>
+  <a class="ui-tab" href="{{ url_for('client_app_jobs', client_id=client.id) }}"{% if request.endpoint == 'client_app_jobs' %} aria-current="page"{% endif %}>Jobs</a>
 </nav>
 {% endif %}
 </body>

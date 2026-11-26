@@ -15,7 +15,9 @@ STAFF_ALLOWED = {
     "pipeline.update", "workflow.enroll",   # project 5
 }
 
-CLIENT_ALLOWED = {"message.read", "message.send", "appointment.update", "note.create", "contact.create", "contact.update"}
+# R20 (UI revamp 4, spec 9.4 item 10): the one named change. Old set: the six actions; new set: the six plus draft.decide.
+CLIENT_ALLOWED = {"message.read", "message.send", "appointment.update", "note.create", "contact.create", "contact.update",
+                  "draft.decide"}
 
 
 def test_catalog_is_complete():
@@ -34,7 +36,7 @@ def test_role_matrix(action):
 
 def test_agent_never_even_if_listed():
     assert decide(frozenset({"contact.delete"}), "contact.delete", is_agent=True) == "deny"
-    assert {"client.delete", "contact.delete", "contact.export"} <= AGENT_NEVER
+    assert {"client.delete", "contact.delete", "contact.export", "draft.decide"} <= AGENT_NEVER   # spec 9.4 item 11
 
 
 def test_agent_not_listed_denied():

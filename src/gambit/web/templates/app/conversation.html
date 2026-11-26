@@ -1,26 +1,33 @@
 {% extends "app/_layout.html" %}
+{# Phone app conversation (UI revamp 4, spec 4.7): the thread, one draft card at a time, the reply form, Call. #}
 {% set who = (contact.first_name ~ ' ' ~ contact.last_name).strip() or contact.company or contact.email or contact.phone|phone %}
 {% block title %}{{ who }}{% endblock %}
-{% block bar %}<a href="{{ url_for('client_app_home', client_id=client.id) }}" class="ap-back" aria-label="Back">&larr;</a> <strong>{{ who }}</strong>
-  {% if contact.phone %}<a class="ap-call" href="tel:{{ contact.phone }}">Call</a>{% endif %}{% endblock %}
+{% block bar %}<a href="{{ url_for('client_app_inbox', client_id=client.id) }}" aria-label="Back">&larr;</a> <strong>{{ who }}</strong>
+  {% if contact.phone %}<a class="ui-button ui-button--soft ui-app-call" href="tel:{{ contact.phone }}">Call</a>{% endif %}{% endblock %}
 {% block body %}
-<ol class="cp-chat-log ap-thread">
+<ol class="ui-thread ui-list">
   {% for i in items %}
   {% if i.kind in ('message', 'chat') %}
-  <li class="cp-msg {{ 'cp-in' if i.direction == 'out' else 'cp-out' }}">{% if i.subject %}<strong>{{ i.subject }}</strong><br>{% endif %}{{ i.body }}
-    <br><span class="ap-time">{{ i.at|when(client.timezone) }}</span></li>
-  {% elif i.kind == 'call' %}<li class="ap-event">Call {{ i.at|when(client.timezone) }}</li>
-  {% elif i.kind == 'ai_call' %}<li class="ap-event">AI receptionist: {{ i.summary or 'call' }}</li>
-  {% elif i.kind == 'form' %}<li class="ap-event">Sent the {{ i.form_name }} form{% if i.answers.get('message') %}: {{ i.answers.get('message') }}{% endif %}</li>
-  {% elif i.kind == 'appointment' %}<li class="ap-event">Booked {{ i.title }} for {{ i.start_utc|when(client.timezone) }}</li>{% endif %}
+  <li class="ui-msg {{ 'ui-msg--out' if i.direction == 'out' else 'ui-msg--in' }}">{% if i.subject %}<strong>{{ i.subject }}</strong><br>{% endif %}{{ i.body }}
+    <br><span class="ui-note">{{ i.at|when(client.timezone) }}</span></li>
+  {% elif i.kind == 'call' %}<li class="ui-note">Call {{ i.at|when(client.timezone) }}</li>
+  {% elif i.kind == 'ai_call' %}<li class="ui-note">AI receptionist: {{ i.summary or 'call' }}</li>
+  {% elif i.kind == 'form' %}<li class="ui-note">Sent the {{ i.form_name }} form{% if i.answers.get('message') %}: {{ i.answers.get('message') }}{% endif %}</li>
+  {% elif i.kind == 'appointment' %}<li class="ui-note">Booked {{ i.title }} for {{ i.start_utc|when(client.timezone) }}</li>{% endif %}
   {% endfor %}
 </ol>
+{% if draft %}
+<section class="ui-card" aria-labelledby="ok">
+  <h2 id="ok">Okay to send?</h2>
+  <ul class="ui-list">{% set d = draft %}{% set back = here %}{% include "app/_draft.html" %}</ul>
+</section>
+{% endif %}
 {% for channel, label in [('sms', 'Text'), ('email', 'Email')] %}{% if options[channel] is none %}
-<form method="post" class="cp-form ap-reply"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="channel" value="{{ channel }}">
-  {% if channel == 'email' %}<label class="cp-sr" for="sub-{{ channel }}">Subject</label><input id="sub-{{ channel }}" type="text" name="subject" maxlength="200" placeholder="Subject" required>{% endif %}
-  <label class="cp-sr" for="body-{{ channel }}">{{ label }}</label>
-  <textarea id="body-{{ channel }}" name="body" rows="2" maxlength="{{ 1600 if channel == 'sms' else 20000 }}" placeholder="{{ label }} {{ who }}" required></textarea>
-  <button type="submit" class="cp-button cp-small">Send {{ label|lower }}</button>
+<form method="post" class="ui-form ui-fields ui-card"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="channel" value="{{ channel }}">
+  {% if channel == 'email' %}<label class="ui-label" for="sub{{ channel }}">Subject</label><input class="ui-field" id="sub{{ channel }}" type="text" name="subject" maxlength="200" required>{% endif %}
+  <label class="ui-label" for="body{{ channel }}">{{ label }} {{ who }}</label>
+  <textarea class="ui-field" id="body{{ channel }}" name="body" rows="2" maxlength="{{ 1600 if channel == 'sms' else 20000 }}" required></textarea>
+  <button type="submit" class="ui-button ui-button--primary"><span>Send {{ label|lower }}</span></button>
 </form>
 {% endif %}{% endfor %}
 {% endblock %}
