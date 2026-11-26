@@ -51,7 +51,7 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
             p.append("Remove the dash characters from the call opener and the text.")
         if "!" in opener + text or re.search(r"https?://|\b[RS]\d+\b", opener + " " + text):
             p.append("No exclamation marks, links or research ids in the call opener and the text.")
-        for label, key, low_w, high_w in (("first follow up", "follow_up_1", 20, 80), ("second follow up", "follow_up_2", 15, 60)):
+        for label, key, low_w, high_w in (("first follow up", "follow_up_1", 30, 70), ("second follow up", "follow_up_2", 25, 50)):
             if key not in draft:   # a draft written before follow ups existed keeps passing
                 continue
             fu = str(draft.get(key) or "")

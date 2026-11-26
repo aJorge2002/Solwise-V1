@@ -15,6 +15,18 @@
 {% endblock %}
 {% block body %}
 <div class="ui-page">
+  {% if open_followups %}
+  <section class="ui-card" aria-labelledby="or-open">
+    <h2 id="or-open">Did these follow ups go out?</h2>
+    <p class="ui-note">Gmail did not answer in time. Check your Sent folder, then answer for each.</p>
+    <ul class="ui-list">{% for f in open_followups %}
+      <li class="ui-row"><div class="ui-row-text"><p class="ui-row-title">{{ f.organization }}: {{ 'first' if f.step == 1 else 'last' }} follow up</p>
+        <form method="post" action="{{ url_for('work_outreach_followup') }}" class="ui-form ui-choice"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="followup" value="{{ f.id }}">
+          <button class="ui-button ui-button--soft" type="submit" name="op" value="went"><span>It went out</span></button>
+          <button class="ui-button ui-button--soft" type="submit" name="op" value="notwent"><span>It did not</span></button></form></div></li>
+    {% endfor %}</ul>
+  </section>
+  {% endif %}
   {% if due %}
   <section class="ui-card" id="or-due" aria-labelledby="or-due-title">
     <h2 id="or-due-title">Follow ups due ({{ due|length }})</h2>

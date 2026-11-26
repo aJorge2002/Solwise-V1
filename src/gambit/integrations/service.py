@@ -158,6 +158,11 @@ class Calendars:
 
     # ---------------------------------------------------------------- Gmail (outreach tab, 2026-11-21)
 
+    def send_gmail_thread(self, owner: str, raw_b64url: str, thread_id: str = "") -> tuple[str, str]:
+        """As send_gmail, returning (message id, thread id); a follow up passes the first email's thread (2026-11-26)."""
+        return self._with_token(owner, "gmail", lambda tokens: p.gmail_send_thread(self._opener(), tokens.access, raw_b64url,
+                                                                                   thread_id))
+
     def send_gmail(self, owner: str, raw_b64url: str) -> str:
         """Send one RFC 822 message from the owner's own Gmail. Only called from the outreach tab's Send press."""
         return self._with_token(owner, "gmail", lambda tokens: p.gmail_send(self._opener(), tokens.access, raw_b64url))

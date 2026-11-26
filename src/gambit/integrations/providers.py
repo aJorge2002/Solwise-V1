@@ -209,10 +209,16 @@ def gmail_exchange(opener: Opener, client_id: str, secret: str, code: str, redir
 
 
 def gmail_send(opener: Opener, token: str, raw_b64url: str) -> str:
-    reply = call(opener, "POST", GMAIL_SEND, token=token, body={"raw": raw_b64url})
+    return gmail_send_thread(opener, token, raw_b64url)[0]
+
+
+def gmail_send_thread(opener: Opener, token: str, raw_b64url: str, thread_id: str = "") -> tuple[str, str]:
+    """(message id, thread id). With thread_id, the message joins that thread in the sender's Gmail (2026-11-26)."""
+    body = {"raw": raw_b64url, **({"threadId": thread_id} if thread_id else {})}
+    reply = call(opener, "POST", GMAIL_SEND, token=token, body=body)
     if not isinstance(reply, dict) or not isinstance(reply.get("id"), str):
         raise ProviderError("malformed")
-    return reply["id"]
+    return reply["id"], str(reply.get("threadId") or "")
 
 
 # ---------------------------------------------------------------- Calendly

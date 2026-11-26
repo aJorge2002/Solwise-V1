@@ -153,10 +153,13 @@ CREATE TABLE places_usage (
 """
 # Version 5 (2026-11-26, follow ups, owner: "2"): two follow ups written with each first email, and their schedule.
 _V5_CHANGES = """
+ALTER TABLE sends ADD COLUMN thread_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE sends ADD COLUMN rfc_message_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE sends ADD COLUMN from_addr TEXT NOT NULL DEFAULT '';
 ALTER TABLE drafts ADD COLUMN followup_1 TEXT NOT NULL DEFAULT '';
 ALTER TABLE drafts ADD COLUMN followup_2 TEXT NOT NULL DEFAULT '';
 CREATE TABLE followups (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     owner_id TEXT NOT NULL,
     draft_id INTEGER NOT NULL,
     step INTEGER NOT NULL CHECK (step IN (1, 2)),
@@ -337,6 +340,8 @@ class OutreachStore:
         for rid in run_ids:
             pids = [r[0] for r in conn.execute("SELECT id FROM prospects WHERE owner_id = ? AND run_id = ?", (owner, rid))]
             conn.executemany("DELETE FROM evidence WHERE owner_id = ? AND prospect_id = ?", [(owner, p) for p in pids])
+            conn.execute("DELETE FROM followups WHERE owner_id = ? AND draft_id IN (SELECT id FROM drafts WHERE owner_id = ? AND "
+                         "run_id = ?)", (owner, owner, rid))   # review 1: never left behind for a reused draft id
             conn.execute("DELETE FROM drafts WHERE owner_id = ? AND run_id = ?", (owner, rid))
             conn.execute("DELETE FROM prospects WHERE owner_id = ? AND run_id = ?", (owner, rid))
             conn.execute("DELETE FROM runs WHERE owner_id = ? AND id = ?", (owner, rid))
@@ -346,7 +351,9 @@ class OutreachStore:
     def _unresolved(conn: sqlite3.Connection, owner: str, run_id: int) -> bool:
         """A draft whose send is in flight or uncertain keeps its search, so the user can still answer for it."""
         return conn.execute("SELECT 1 FROM drafts WHERE owner_id = ? AND run_id = ? AND status IN ('submitting', 'uncertain')",
-                            (owner, run_id)).fetchone() is not None
+                            (owner, run_id)).fetchone() is not None or conn.execute(
+            "SELECT 1 FROM followups f JOIN drafts d ON d.id = f.draft_id AND d.owner_id = f.owner_id WHERE f.owner_id = ? AND "
+            "d.run_id = ? AND f.status IN ('submitting', 'uncertain')", (owner, run_id)).fetchone() is not None
 
     def delete_run(self, owner_id: str, run_id: int) -> bool:
         """False when the run is not this owner's or is still running."""
@@ -391,6 +398,8 @@ class OutreachStore:
             n = conn.execute("UPDATE drafts SET status = 'uncertain', updated_at = ? WHERE status = 'submitting'",
                              (self._clock(),)).rowcount
             conn.execute("UPDATE sends SET status = 'uncertain' WHERE status = 'submitting'")
+            conn.execute("UPDATE followups SET status = 'uncertain', note = 'The server restarted while it was sending' "
+                         "WHERE status = 'submitting'")   # review 5
             conn.execute("COMMIT")
             return n
 
@@ -584,7 +593,8 @@ class OutreachStore:
                 conn.execute("UPDATE sends SET status = ?, message_id = COALESCE(?, message_id), provider = COALESCE(?, provider), "
                              "finished_at = ? WHERE owner_id = ? AND draft_id = ?", (status, message_id, provider, now, owner, draft_id))
             if status == "sent":   # 2026-11-26: the follow ups written with it are due on day 3 and day 7
-                self._schedule(conn, owner, draft_id, now)
+                started = conn.execute("SELECT created_at FROM sends WHERE owner_id = ? AND draft_id = ?", (owner, draft_id)).fetchone()
+                self._schedule(conn, owner, draft_id, started[0] if started and started[0] else now)   # review 8
             conn.execute("COMMIT")
 
     FOLLOW_DAYS = (3, 7)
@@ -601,14 +611,30 @@ class OutreachStore:
                 conn.execute("INSERT OR IGNORE INTO followups (owner_id, draft_id, step, due_at, created_at) VALUES (?, ?, ?, ?, ?)",
                              (owner, draft_id, step, due, now))
 
+    def record_thread(self, owner_id: str, draft_id: int, *, thread_id: str, rfc_message_id: str, from_addr: str) -> None:
+        """What was really sent for a first email, so its follow ups join that thread (review 6)."""
+        with closing(self._open()) as conn:
+            conn.execute("UPDATE sends SET thread_id = ?, rfc_message_id = ?, from_addr = ? WHERE owner_id = ? AND draft_id = ?",
+                         (thread_id[:200], rfc_message_id[:300], from_addr[:254], _owner(owner_id), draft_id))
+
+    def open_followups(self, owner_id: str) -> list[dict[str, Any]]:
+        """Follow ups that may or may not have gone out (review 5): the user answers for each."""
+        with closing(self._open()) as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT f.id, f.step, f.note, p.organization FROM followups f JOIN drafts d ON d.id = f.draft_id AND "
+                "d.owner_id = f.owner_id JOIN prospects p ON p.id = d.prospect_id AND p.owner_id = d.owner_id WHERE "
+                "f.owner_id = ? AND f.status = 'uncertain' ORDER BY f.id", (_owner(owner_id),))]
+
     def due_followups(self, owner_id: str, now: str) -> list[dict[str, Any]]:
         """Follow ups due now (first one per draft only: step 2 waits until step 1 is decided), with what Send needs."""
         owner = _owner(owner_id)
         with closing(self._open()) as conn:
             rows = conn.execute(
                 "SELECT f.*, d.subject, d.followup_1, d.followup_2, d.run_id, d.prospect_id, p.organization, p.contact_email, "
-                "p.contact_name FROM followups f JOIN drafts d ON d.id = f.draft_id AND d.owner_id = f.owner_id JOIN prospects p "
-                "ON p.id = d.prospect_id AND p.owner_id = d.owner_id WHERE f.owner_id = ? AND f.status = 'waiting' AND "
+                "p.contact_name, s.thread_id, s.rfc_message_id, s.from_addr AS first_from FROM followups f JOIN drafts d ON "
+                "d.id = f.draft_id AND d.owner_id = f.owner_id JOIN prospects p ON p.id = d.prospect_id AND p.owner_id = d.owner_id "
+                "JOIN sends s ON s.owner_id = d.owner_id AND s.draft_id = d.id AND s.status = 'sent' "   # review 1: a first email went
+                "WHERE f.owner_id = ? AND f.status = 'waiting' AND d.status = 'sent' AND "
                 "f.due_at <= ? AND NOT EXISTS (SELECT 1 FROM followups e WHERE e.owner_id = f.owner_id AND e.draft_id = "
                 "f.draft_id AND e.step < f.step AND e.status IN ('waiting', 'submitting', 'uncertain')) ORDER BY f.due_at, f.id",
                 (owner, now[:19])).fetchall()
