@@ -112,6 +112,7 @@ def build_packet(sender: dict[str, Any], inputs: RunInputs, prospect: dict[str, 
     pro: dict[str, Any] = {}
     level = prospect.get("demand_level") or "fit"
     if isinstance(brief, dict) and brief:
+        facts = [f for f in facts if f["kind"] != "signal"]   # review M12: the brief adds its signals once below
         used = [f["evidence_id"] for f in facts]
         start = 1 + max((int(i[1:]) for i in used if i[1:].isdigit()), default=0)
         facts += _brief_facts(brief, start)

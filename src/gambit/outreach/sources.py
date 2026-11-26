@@ -25,7 +25,8 @@ FOLLOW_RE = re.compile(r"contact|about|vendor|supplier|propert|portfolio|locatio
                        re.I)
 MAX_PAGES = 3
 MAX_OSM_PER_CITY = 40
-ZIP_RADIUS_MILES = 25   # 2026-11-26 (Outreach Pro, owner): a run searches 25 miles around each ZIP or city (RADIUS_CHOICES)
+ZIP_RADIUS_MILES = 5   # a ZIP code run searches the map within this many miles of the ZIP's centre (one of RADIUS_CHOICES)
+PRO_RADIUS_MILES = 25  # 2026-11-26 (Outreach Pro, owner): a pro run searches 25 miles around each ZIP or city
 log = logging.getLogger(__name__)
 
 
@@ -146,7 +147,7 @@ MAP_RETRY_CODES = ("service_busy", "timeout", "rate_limited", "unreachable")
 
 
 def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., Any] | None = None,
-                   pause: Callable[[float], None] = time.sleep) -> Found:
+                   pause: Callable[[float], None] = time.sleep, radius: int = ZIP_RADIUS_MILES) -> Found:
     """OpenStreetMap listings of the buyer kind in each of the user's cities and ZIP codes. Listings with a website come
     first; since 2026-11-25 (owner) listings without one are kept too: a business with no website is a lead, not noise.
     A busy map service is asked once more after a short pause; a place that still fails is named in ``problems``."""
@@ -163,15 +164,14 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
                 # 2026-11-25: a bare ZIP is not a place name to the free-text lookup ("33418" was never found, so the map
                 # was never searched). The ZIP lookup gives its centre; the area is the circle around it.
                 point = geocoder.resolve_zip(place)
-                area = overpass.area_around(point.lat, point.lon, ZIP_RADIUS_MILES, key=f"zip:{place}:r{ZIP_RADIUS_MILES}",
-                                            label=f"ZIP {place}")
+                area = overpass.area_around(point.lat, point.lon, radius, key=f"zip:{place}:r{radius}", label=f"ZIP {place}")
             else:
                 found = geocoder.candidates_for(place)
                 if not found:
                     continue
-                box = found[0].area   # 2026-11-26: the 25 mile circle around the city's centre, like a ZIP
-                area = overpass.area_around((box.south + box.north) / 2, (box.west + box.east) / 2, ZIP_RADIUS_MILES,
-                                            key=f"city:{place}:r{ZIP_RADIUS_MILES}", label=place)
+                box = found[0].area
+                area = box if radius < PRO_RADIUS_MILES else overpass.area_around(   # pro: 25 miles around the centre
+                    (box.south + box.north) / 2, (box.west + box.east) / 2, radius, key=f"city:{place}:r{radius}", label=place)
         except Exception:   # a place that cannot be resolved is skipped and named in the feed
             log.info("Outreach could not resolve a place")
             out.problems.append(f"{place} could not be found on the map.")

@@ -1564,7 +1564,9 @@ def create_app(
             candidates = lambda inputs: outreach_sources.fixture_candidates(cfg.fixtures_dir, inputs)  # noqa: E731
             fetcher = outreach_sources.fixture_fetcher(cfg.fixtures_dir)
         else:
-            candidates = lambda inputs: outreach_sources.osm_candidates(inputs, geocoder=state.geocoder)  # noqa: E731
+            radius = (outreach_sources.PRO_RADIUS_MILES if cfg.openai is not None and cfg.openai.provider == "claude"
+                      else outreach_sources.ZIP_RADIUS_MILES)   # review I6: classic runs keep 5 miles
+            candidates = lambda inputs: outreach_sources.osm_candidates(inputs, geocoder=state.geocoder, radius=radius)  # noqa: E731
             fetcher = outreach_sources.live_fetcher()
         # 2026-11-26 (Outreach Pro): live Claude runs research each lead, measure 25 miles, and (with the owner's key)
         # read Google listings first

@@ -91,3 +91,20 @@ call for 14 roofing companies in Palm Beach County"):
 - Ruling: Google Places is called once per trade word per run place, up to 20 results, with the field mask for phone,
   website, rating, review count, hours and the maps link; reviews are not requested (their text is the brief's job).
   Why: fewer billable fields; the brief already cites reviews.
+- Ruling: the lead card page shows only for runs whose leads were researched (have a brief); earlier runs keep their
+  page (review I6). A pro run still shows the classic page until its first brief lands; the live feed reloads at the end.
+- Ruling: classic (non Claude) runs keep the 5 mile ZIP circle and the city box; only Claude runs search 25 miles (I6).
+
+## Review (one independent review, Opus) and fix pass
+
+1 Critical, 6 Important, 7 Minor, all fixed with a failing test first (`tests/test_outreach_pro_review.py`, the
+review block at the end of `tests/test_outreach_pro_web.py`):
+C1 a business that refuses email or wants its portal never gets a listing email (`Decision.no_email`); I2 Edit keeps
+the call opener and text so a pro draft can be accepted; I3 number, quantity and phrase checks cover the opener and the
+text; I4 WHAT must mostly match its cited text and the reason shown is the cited quote; I5 numbers match whole numbers
+only, SINCE needs a since or founded word; I6 template and radius as above; I7 every brief address is tried before a
+far one skips the lead (and a citation may name the business more than once); M8 an address can be added only to a
+lead; M9 Write it again needs the Claude writer; M10 Google keeps the map's problem lines; M11 one failed Google request
+keeps the rest; M12 signals reach the writer once; M13 the owner's name is protected from dash repair; M14 since and
+hours show their sources. Deferred: the Places daily counter is not atomic across two runs at once (one owner has at
+most one run at a time, so it cannot happen today); Copy copies the body without the footer (the footer is added at Send).

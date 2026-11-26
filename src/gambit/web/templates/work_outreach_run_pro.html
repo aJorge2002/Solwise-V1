@@ -42,9 +42,9 @@
         </div>
         <p class="ui-lead-about">
           {% if b.what %}{{ b.what.text }}{{ source(b.what.source_url) }}{% elif p.website %}{{ p.website }}{% endif %}
-          {% if b.since %} &middot; since {{ b.since.text }}{% endif %}
+          {% if b.since %} &middot; since {{ b.since.text }}{{ source(b.since.source_url) }}{% endif %}
           {% if b.owner %} &middot; Owner: {{ b.owner.text }}{{ source(b.owner.source_url) }}{% endif %}
-          {% if b.hours %} &middot; Hours: {{ b.hours.text }}{% endif %}
+          {% if b.hours %} &middot; Hours: {{ b.hours.text }}{{ source(b.hours.source_url) }}{% endif %}
         </p>
         <p class="ui-lead-contact">
           {% for ph in det.phones or [] %}<span>{{ ph.value }} <a class="ui-button ui-button--soft ui-lead-call" href="tel:{{ ph.value|replace('(', '')|replace(')', '')|replace(' ', '')|replace('-', '') }}">Call</a>{{ source(ph.source_url) }}</span>{% else %}<span class="ui-note">No phone traced to a source</span>{% endfor %}

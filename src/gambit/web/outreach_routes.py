@@ -250,9 +250,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         others = [p for p in prospects if p["id"] not in drafted]
         call_leads = [p for p in others if p.get("next_action") == "Call them" and not p.get("contact_email")]   # 2026-11-25
         others = [p for p in others if p not in call_leads]
-        ai = config.openai
-        if any((p.get("details") or {}).get("brief") for p in prospects) or (not config.demo and ai is not None
-                                                                             and ai.provider == "claude"):
+        # review I6: the lead card page only for runs that researched their leads; earlier runs keep their page
+        if any((p.get("details") or {}).get("brief") for p in prospects):
             # 2026-11-26 (Outreach Pro): lead cards, best first (fit, then an address to send to, then a phone)
             by_prospect = {d["prospect_id"]: d for d in drafts}
             leads_list = [p for p in prospects if p["id"] in by_prospect or (p.get("details") or {}).get("lead")]
@@ -310,7 +309,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         subject = " ".join(str(request.form.get("subject") or "").split())[:120]
         body = str(request.form.get("body") or "").replace("\r\n", "\n").strip()[:2000]
         prospect = store().prospect(owner, draft["prospect_id"]) or {}
-        edited = {"subject": subject, "body": body, "facts_used": draft["facts_used"]}
+        edited = {"subject": subject, "body": body, "facts_used": draft["facts_used"],   # review I2: keep the other two
+                  "call_opener": draft.get("call_opener") or "", "text_message": draft.get("text_message") or ""}
         problems = copy_problems(build_packet(sender, inputs, prospect), edited, sender, prospect)
         store().set_draft(owner, draft_id, status="held" if problems else "accepted", subject=subject, body=body,
                           problems=problems, edited=True)
@@ -332,6 +332,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         email = "".join(str(request.form.get("email") or "").split()).lower()[:254]
         if prospect["contact_email"]:
             flash("This lead already has an address.")
+        elif not (prospect.get("details") or {}).get("lead") or prospect["decision"] == "skipped":   # review M8
+            flash("Only a lead can be given an address here.")
         elif not SINGLE_EMAIL_RE.fullmatch(email):
             flash("That does not look like one email address.")
         elif email.split("@")[0] in UNSUITABLE_LOCAL:
@@ -363,7 +365,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             abort(409)
         instruction = " ".join(str(request.form.get("instruction") or "").split())[:160]
         deps = deps_for(owner)
-        if deps.writer is None:
+        if deps.writer is None or config.openai is None or config.openai.provider != "claude":   # review M9
             flash("Writing again needs the AI writer, which is not set up on this server.")
             return redirect(back)
         run = own_run(owner, draft["run_id"])

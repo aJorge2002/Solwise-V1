@@ -147,3 +147,51 @@ def test_live_claude_runs_take_the_pro_path_and_google_waits_for_a_key(tmp_path)
     assert keyed.app.config["OUTREACH_DEPS_FOR"]("owner-1").places is not None
     demo = OutEnv(tmp_path / "d", extra_env=dict(ENV))
     assert demo.app.config["OUTREACH_DEPS_FOR"]("owner-1").researcher is None
+
+
+# ---- review fixes (2026-11-26)
+def test_review_i2_edit_can_accept_a_pro_draft(env):
+    client = env.signed_in("a@example.com")
+    csrf, run_id = setup_run(env, client)
+    owner, store = owner_of(env, run_id)
+    pid, did = add_lead(store, owner, run_id, email="office@altec.example")
+    body = ("Mike, one of your Yelp reviewers wrote that they called three times and never got a call back. "
+            "We clean windows for 40 office buildings in the Central Valley, and we answer calls the same way "
+            "for our own customers, so nobody waits on hold or reaches voicemail during the busy season again. "
+            "It would take very little of your time to see how it could work for Altec Roofing and your crew. "
+            "Would a short call next week work for you?")
+    client.post(f"/work/outreach/drafts/{did}/edit", data={"csrf": csrf, "subject": "Calls for Altec Roofing", "body": body})
+    d = store.draft(owner, did)
+    assert d["status"] == "accepted", d["problems"]
+
+
+def test_review_i6_old_runs_without_briefs_keep_their_page(tmp_path):
+    live = OutEnv(tmp_path, extra_env={**ENV, "GAMBIT_OUTREACH_MODE": "demo"})
+    client = live.signed_in("a@example.com")
+    csrf, run_id = setup_run(live, client)
+    html = text(client.get(f"/work/outreach/runs/{run_id}"))
+    assert "ui-leads-summary" not in html
+
+
+def test_review_m8_recipient_only_for_leads(env):
+    client = env.signed_in("a@example.com")
+    csrf, run_id = setup_run(env, client)
+    owner, store = owner_of(env, run_id)
+    pid, did = add_lead(store, owner, run_id)
+    det = store.prospect(owner, pid)["details"]
+    store.set_prospect_details(owner, pid, json.dumps({**det, "lead": False}))
+    client.post(f"/work/outreach/prospects/{pid}/recipient", data={"csrf": csrf, "email": "mike@altecroofing.com"})
+    assert store.prospect(owner, pid)["contact_email"] is None
+
+
+def test_review_m14_since_and_hours_have_sources(env):
+    client = env.signed_in("a@example.com")
+    csrf, run_id = setup_run(env, client)
+    owner, store = owner_of(env, run_id)
+    pid, did = add_lead(store, owner, run_id)
+    det = store.prospect(owner, pid)["details"]
+    det["brief"] = {**det["brief"], "since": {"text": "1997", "source_url": "https://since.example/"},
+                    "hours": {"text": "8 to 5", "source_url": "https://hours.example/"}}
+    store.set_prospect_details(owner, pid, json.dumps(det))
+    html = text(client.get(f"/work/outreach/runs/{run_id}"))
+    assert "https://since.example/" in html and "https://hours.example/" in html

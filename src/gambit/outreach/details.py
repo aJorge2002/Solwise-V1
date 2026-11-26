@@ -191,17 +191,17 @@ def _cited(value: str, kind: str, url: str, org_key: str, citations: list[dict[s
             continue
         text = " ".join(str(c.get("cited_text") or "").split())
         at = text.lower().find(org_key)
-        if at < 0:
-            continue   # the value must sit next to this business's name, not anywhere on a directory page
-        window = text[at + len(org_key): at + len(org_key) + NEAR_NAME]
-        if kind == "phone":
-            first = next((normalize_phone(m.group()) for m in _PHONE_TEXT_RE.finditer(window) if normalize_phone(m.group())), "")
-            if first and first == normalize_phone(value):
-                return format_phone(first)
-        else:
-            found = _ADDRESS_RE.search(window)
-            if found and _address_key(found.group()) == _address_key(value) and not INJECTION_RE.search(found.group()):
-                return found.group().strip()
+        while at >= 0:   # the value must sit next to this business's name (2026-11-26: any mention of the name)
+            window = text[at + len(org_key): at + len(org_key) + NEAR_NAME]
+            if kind == "phone":
+                first = next((normalize_phone(m.group()) for m in _PHONE_TEXT_RE.finditer(window) if normalize_phone(m.group())), "")
+                if first and first == normalize_phone(value):
+                    return format_phone(first)
+            else:
+                found = _ADDRESS_RE.search(window)
+                if found and _address_key(found.group()) == _address_key(value) and not INJECTION_RE.search(found.group()):
+                    return found.group().strip()
+            at = text.lower().find(org_key, at + 1)
     return ""
 
 

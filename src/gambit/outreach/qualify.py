@@ -63,6 +63,7 @@ class Decision:
     fit_reason: str | None = None
     background: list = field(default_factory=list)   # 2026-11-23: the fit check's background sentences (FitReason)
     distance: tuple[float, str] | None = None         # 2026-11-26: (miles, run place) when placed by the 25 mile area
+    no_email: bool = False                            # 2026-11-26 review C1: they refuse email or want their portal
 
 
 def _norm(text: str) -> str:
@@ -189,6 +190,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
     evidence("site", url, s, city=city, zip=z)
 
     if email_refused or (portal and not buying):
+        d.no_email = True
         d.reason = "the organization asks vendors to use a portal, not email"
         d.next_action = "Register through their portal"
         return d

@@ -550,24 +550,24 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
             # ---- area: the site's own address first, then the brief's and the listing's cited addresses
             distance = d.distance
             in_area = d.site_city is not None or d.site_zip is not None
-            if not in_area:
+            if not in_area:   # review I7: every address is tried before one far address skips the business
+                far = None
                 for addr in [a["value"] for a in b.addresses] + ([cand.address] if cand.address else []):
                     city, state, zip_code = place_of(addr)
                     if zip_code in inputs.zips or city.lower() in {c.lower() for c in inputs.cities}:
                         in_area, distance = True, None
-                        break
-                    if near is not None and (city or zip_code):
+                    elif near is not None and (city or zip_code):
                         found = near(city, state, zip_code)
                         if found is not None:
                             in_area, distance = True, found
-                            break
-                        miles = area.miles(city, state, zip_code) if area is not None else None
-                        if miles is not None:
-                            d.decision, d.reason = "skipped", f"{miles[0]:.0f} miles from {miles[1]}, outside your 25 miles"
-                            break
-                if in_area:
-                    d.site_city = d.site_city or (place_of(addr)[0] or None)
-                    d.site_zip = d.site_zip or (place_of(addr)[2] or None)
+                        elif far is None and area is not None:
+                            far = area.miles(city, state, zip_code)
+                    if in_area:
+                        d.site_city = d.site_city or (city or None)
+                        d.site_zip = d.site_zip or (zip_code or None)
+                        break
+                if not in_area and far is not None:
+                    d.decision, d.reason = "skipped", f"{far[0]:.0f} miles from {far[1]}, outside your 25 miles"
             if d.decision == "skipped":
                 counts["skipped"] += 1
                 note("result", f"{cand.name}: skipped, {d.reason}.")
@@ -578,14 +578,15 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
             email_from: dict[str, str] = {}
             if d.contact_email:
                 email_from = {"how": "their website", "source_url": next((e.url for e in d.evidence if e.kind == "role"), "")}
-            elif b.email and not (store.is_suppressed(owner, b.email["value"]) or store.contacted(owner, b.email["value"])
+            elif b.email and not d.no_email and not (store.is_suppressed(owner, b.email["value"]) or store.contacted(owner, b.email["value"])
                                   or store.has_contact(owner, b.email["value"])):
                 d.contact_email, d.email_status = b.email["value"], "published"
                 d.role = d.role or "published business contact"
                 email_from = {"how": b.email["how"], "source_url": b.email["source_url"]}
             fits = any(n.fits for n in found_needs) or bool(b.signals)
             d.fit_score = b.fit
-            d.fit_reason = b.signals[0]["text"] if b.signals else (free_gaps[0] if free_gaps else "")
+            # review I4: the reason shown is the cited quote, never the AI's own words
+            d.fit_reason = f'"{b.signals[0]["quote"]}"' if b.signals else (free_gaps[0] if free_gaps else "")
             for s in b.signals:
                 d.evidence.append(EvidenceItem(f"R{len(d.evidence) + 1}", "signal", s["source_url"], s["quote"], when,
                                                {"reason": s["text"]}))
@@ -610,7 +611,10 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
             details.email_from = email_from
             details.checked = [] if not details.missing() else ["their website", "listings", "web search"]
             reachable = bool(d.contact_email) or bool(details.phones)
-            if not in_area:
+            if d.no_email:   # review C1: they asked not to be emailed; the portal or a call is the way in
+                d.decision = "held"
+                d.next_action = d.next_action or "Register through their portal"
+            elif not in_area:
                 d.decision, d.reason = "held", "where they work could not be confirmed within 25 miles"
                 d.next_action = "Check where they work before contacting them"
             elif low_fit:
@@ -630,7 +634,7 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
                 d.decision = "held"
                 d.reason = (f"fit {b.fit}/10: " if b.fit else "") + (d.fit_reason or "needs what you sell") + "; no email found"
                 d.next_action = "Call them"
-            is_lead = in_area and not low_fit and fits and reachable
+            is_lead = in_area and not low_fit and fits and reachable and not d.no_email
             pid = store.add_prospect(owner, run_id, cand.name, domain, cand.website if domain else "", cand.source, d)
             if pid is None:
                 counts["skipped"] += 1
@@ -657,7 +661,8 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
             try:
                 google = deps.places.find(inputs, owner)
                 note("result", f"{len(google)} found on Google listings.")
-                listed = type(listed)(list(google) + list(listed)) if isinstance(listed, list) else list(google) + list(listed)
+                from gambit.outreach.sources import Found
+                listed = Found(list(google) + list(listed), problems=list(getattr(listed, "problems", None) or []))
             except Exception as error:   # the add on never stops a run
                 log.info("Outreach Google listings failed (%s)", getattr(error, "code", type(error).__name__))
                 note("result", "Google listings did not answer this time; carrying on with the map and web search.")

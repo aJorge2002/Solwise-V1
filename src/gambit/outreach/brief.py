@@ -148,6 +148,17 @@ def _fields(line: str) -> tuple[str, dict[str, str]]:
     return kind, out
 
 
+def _has(number: str, cited: str) -> bool:
+    """Review I5: a number counts only as a whole number in the cited text, never inside another one."""
+    return re.search(rf"(?<![\d.,]){re.escape(number)}(?![\d]|[.,]\d)", cited.replace(",", "")) is not None
+
+
+def _mostly_in(text: str, cited: str) -> bool:
+    """Review I4: most of a summary's content words must be on the cited page."""
+    words = [w for w in re.findall(r"[a-z]{4,}", text.lower()) if w not in ("their", "they", "with", "from", "that", "this")]
+    return bool(words) and sum(1 for w in words if w in cited) / len(words) >= 0.6
+
+
 def _strip_quotes(text: str) -> str:
     return str(text or "").strip().strip('"“”\'').strip()
 
@@ -185,11 +196,13 @@ def parse_brief(raw: dict[str, Any], org: str, own_domain: str = "") -> Brief:
 def _keep(b: Brief, kind: str, value: str, f: dict[str, str], url: str, cited: str, org: str, org_key: str,
           own_domain: str, citations: list[dict[str, Any]]) -> bool:
     if kind == "WHAT" and not b.what:
+        if not _mostly_in(value, cited):
+            return False
         b.what = {"text": value[:300], "source_url": url}
         return True
     if kind == "SINCE" and not b.since:
         year = re.search(r"\b(1[89]\d\d|20\d\d)\b", value)
-        if year and year.group(1) in cited:
+        if year and re.search(rf"(?:since|founded|established|est\.?|serving|in business)\D{{0,20}}{year.group(1)}", cited):
             b.since = {"text": year.group(1), "source_url": url}
             return True
         return False
@@ -202,7 +215,7 @@ def _keep(b: Brief, kind: str, value: str, f: dict[str, str], url: str, cited: s
         stars = re.match(r"\s*([0-5](?:\.\d)?)\b", value)
         reviews = re.sub(r"[^\d]", "", f.get("REVIEWS", ""))
         on = next((s for s in RATING_SITES if s.lower() == f.get("ON", "").strip().lower()), "")
-        if stars and stars.group(1) in cited and (not reviews or reviews in cited.replace(",", "")) and on \
+        if stars and _has(stars.group(1), cited) and (not reviews or _has(reviews, cited)) and on \
                 and not any(r["on"] == on for r in b.ratings):
             b.ratings.append({"stars": stars.group(1), "reviews": int(reviews) if reviews else None, "on": on,
                               "source_url": url})
@@ -210,7 +223,7 @@ def _keep(b: Brief, kind: str, value: str, f: dict[str, str], url: str, cited: s
         return False
     if kind == "HOURS" and not b.hours:
         numbers = re.findall(r"\d{1,2}", value)
-        if numbers and all(n in cited for n in numbers[:2]):
+        if numbers and all(_has(n, cited) for n in numbers):
             b.hours = {"text": value[:160], "source_url": url}
             return True
         return False

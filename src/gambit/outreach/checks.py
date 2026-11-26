@@ -22,8 +22,10 @@ def send_key(owner_id: str, recipient: str) -> str:
 
 
 def protected_spans(sender: dict[str, Any], prospect: dict[str, Any]) -> list[str]:
+    brief = ((prospect.get("details") or {}).get("brief") or {}) if isinstance(prospect.get("details"), dict) else {}
     spans = [sender.get("business_name", ""), sender.get("sender_name", ""), sender.get("postal_address", ""),
-             prospect.get("contact_name") or "", prospect.get("organization") or ""]
+             prospect.get("contact_name") or "", prospect.get("organization") or "",
+             str((brief.get("owner") or {}).get("text") or "")]   # review M13: the brief's owner name is a name
     return [s for s in spans if s]
 
 
@@ -49,7 +51,8 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
             p.append("Remove the dash characters from the call opener and the text.")
         if "!" in opener + text or re.search(r"https?://|\b[RS]\d+\b", opener + " " + text):
             p.append("No exclamation marks, links or research ids in the call opener and the text.")
-    low = (subject + " " + body).lower()
+    spoken_extra = (" " + str(draft.get("call_opener") or "") + " " + str(draft.get("text_message") or "")) if packet.get("pro") else ""
+    low = (subject + " " + body + spoken_extra).lower()
     for phrase in BANNED_PHRASES:
         if phrase in low:
             p.append(f"Remove the phrase {phrase!r}.")
@@ -81,11 +84,11 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
         p.append("Use one verified detail about them and one approved fact about you.")
     support = json.dumps({k: v for k, v in packet.items() if k != "angle"}).lower()   # the AI's angle is not a checked fact
     packet_numbers = {n.strip(".,") for n in re.findall(r"\d[\d,.]*", support)}
-    for n in re.findall(r"\d[\d,.]*", subject + " " + body):   # also inside tokens such as 5k or 3x
+    for n in re.findall(r"\d[\d,.]*", subject + " " + body + spoken_extra):   # also inside tokens such as 5k or 3x
         if n.strip(".,") not in packet_numbers:
             p.append(f"The number {n.strip('.,')} is not backed by a fact.")
     packet_words = set(re.findall(r"[a-z]+", support))
-    for w in re.findall(r"[a-z]+", body.lower()):
+    for w in re.findall(r"[a-z]+", (body + spoken_extra).lower()):
         if w in NUMBER_WORDS and w not in packet_words:
             p.append(f"The quantity {w!r} is not backed by a fact.")
     sents = sentences(body.split("\n\n")[0])

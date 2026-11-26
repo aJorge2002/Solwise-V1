@@ -93,7 +93,7 @@ def test_osm_search_uses_25_miles_for_zip_and_city(monkeypatch):
     from gambit.discovery import overpass
     seen = []
     monkeypatch.setattr(overpass, "fetch_elements", lambda cat, area, **k: seen.append(area) or [])
-    sources.osm_candidates(inputs(zips=("33418",), cities=("Jupiter",)), geocoder=FakeGeocoder())
+    sources.osm_candidates(inputs(zips=("33418",), cities=("Jupiter",)), geocoder=FakeGeocoder(), radius=25)
     assert len(seen) == 2 and all(a.radius_m and abs(a.radius_m - 25 * 1609.344) < 2 for a in seen)
 
 

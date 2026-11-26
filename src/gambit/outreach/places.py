@@ -77,7 +77,12 @@ class PlacesClient:
                 if self.store.places_used(owner, day) >= self.daily:
                     return found
                 self.store.count_places(owner, day)
-                for p in self._search(f"{word} near {place}"):
+                try:
+                    results = self._search(f"{word} near {place}")
+                except PlacesError:   # review M11: one failed request keeps what the others found
+                    log.info("Google listings request failed")
+                    continue
+                for p in results:
                     name = str((p.get("displayName") or {}).get("text") or "").strip()[:120]
                     link = str(p.get("googleMapsUri") or "")
                     if not name or not link.startswith("https://"):
