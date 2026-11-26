@@ -1,25 +1,36 @@
 {% extends "agency/_layout.html" %}
+{# Activity (UI revamp 3f): filters in one form, then the changes as rows. Same query fields: client, actor, action. #}
 {% block title %}Activity &middot; Solwise{% endblock %}
 {% block heading %}Activity{% endblock %}
 {% block body %}
-<section class="card wk-card">
-  <form method="get" class="ag-row">
-    <label>Client <select name="client"><option value="">All</option>{% for c in clients %}<option value="{{ c.id }}"{% if filter_client == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
-    <label>Who <select name="actor"><option value="">Everyone</option>{% for key, label in people|dictsort(by='value') %}<option value="{{ key }}"{% if filter_actor == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-    <label>What <select name="action"><option value="">Everything</option>{% for a in actions %}<option value="{{ a }}"{% if filter_action == a %} selected{% endif %}>{{ a }}</option>{% endfor %}</select></label>
-    <button class="btn btn-secondary btn-small" type="submit">Show</button>
-  </form>
-  <ul class="ag-items">
-  {% for batch in batches %}{% set first = batch[0] %}{% set by = people.get(first.actor) or ('A former member' if first.actor.startswith('user:') else first.actor) %}
-    <li class="ag-batch">
-      {% if batch|length > 1 %}
-      <details><summary><span class="ag-muted">{{ first.created_at|day }}</span> {{ first.action }}: {{ batch|length }} changes <span class="ag-muted">by {{ by }}</span></summary>
-        <ul>{% for r in batch %}<li>{{ r.action }} {{ r.target_type }} #{{ r.target_id }}: {{ r.summary }}</li>{% endfor %}</ul></details>
-      {% else %}
-      <span><span class="ag-muted">{{ first.created_at|day }}</span> {{ first.action }}: {{ first.summary }} <span class="ag-muted">by {{ by }}</span></span>
-      {% endif %}
-    </li>
-  {% else %}<li class="ag-muted">Nothing yet.</li>{% endfor %}
-  </ul>
-</section>
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="act-filter">
+    <h2 id="act-filter">Show</h2>
+    <form method="get" class="ui-form ui-fields">
+      <label class="ui-label" for="act-client">Client</label>
+      <select class="ui-field" id="act-client" name="client"><option value="">All</option>{% for c in clients %}<option value="{{ c.id }}"{% if filter_client == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+      <label class="ui-label" for="act-actor">Who</label>
+      <select class="ui-field" id="act-actor" name="actor"><option value="">Everyone</option>{% for key, label in people|dictsort(by='value') %}<option value="{{ key }}"{% if filter_actor == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <label class="ui-label" for="act-action">What</label>
+      <select class="ui-field" id="act-action" name="action"><option value="">Everything</option>{% for a in actions %}<option value="{{ a }}"{% if filter_action == a %} selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+      <button class="ui-button ui-button--soft" type="submit"><span>Show</span></button>
+    </form>
+  </section>
+  <section class="ui-card" aria-labelledby="act-list">
+    <h2 id="act-list">Changes</h2>
+    <ul class="ui-list">
+    {% for batch in batches %}{% set first = batch[0] %}{% set by = people.get(first.actor) or ('A former member' if first.actor.startswith('user:') else first.actor) %}
+      <li class="ui-row"><div class="ui-row-text">
+        {% if batch|length > 1 %}
+        <details><summary>{{ first.action }}: {{ batch|length }} changes</summary>
+          <ul>{% for r in batch %}<li>{{ r.action }} {{ r.target_type }} #{{ r.target_id }}: {{ r.summary }}</li>{% endfor %}</ul></details>
+        {% else %}
+        <p class="ui-row-title">{{ first.action }}: {{ first.summary }}</p>
+        {% endif %}
+        <p class="ui-row-sub">{{ first.created_at|day }} by {{ by }}</p>
+      </div></li>
+    {% else %}<li class="ui-note">Nothing yet.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
 {% endblock %}

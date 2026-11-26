@@ -79,18 +79,18 @@
   .ui-page { font-size: 16px; padding: var(--ui-space-5); }
 }
 
-/* The frame's heading, alert and notice sit in .wk above the page (2.14). On a migrated page they take the
+/* The frame's heading, alert and notice sit in .ui-main above the page (2.14). On a migrated page they take the
    .ui-page column, and .ui-page fills its grid cell instead of shrinking to its content. */
 .ui-agency .ui-h1 { font-family: var(--ui-font); }
-.ui-agency .wk-page > .ui-page { width: 100%; box-sizing: border-box; }
-.ui-agency .wk:has(> .wk-page > .ui-page) > .ui-h1 { max-width: 960px; box-sizing: border-box; margin-inline: auto; padding-inline: var(--ui-space-4); }
-.ui-agency .wk:has(> .wk-page > .ui-page) > .ui-notice,
-.ui-agency .wk:has(> .wk-page > .ui-page) > .ui-alert { width: calc(100% - 2 * var(--ui-space-4)); max-width: calc(960px - 2 * var(--ui-space-4)); box-sizing: border-box; margin-inline: auto; }
+.ui-agency .ui-main-body > .ui-page { width: 100%; box-sizing: border-box; }
+.ui-agency .ui-main:has(> .ui-main-body > .ui-page) > .ui-h1 { max-width: 960px; box-sizing: border-box; margin-inline: auto; padding-inline: var(--ui-space-4); }
+.ui-agency .ui-main:has(> .ui-main-body > .ui-page) > .ui-notice,
+.ui-agency .ui-main:has(> .ui-main-body > .ui-page) > .ui-alert { width: calc(100% - 2 * var(--ui-space-4)); max-width: calc(960px - 2 * var(--ui-space-4)); box-sizing: border-box; margin-inline: auto; }
 
 @media (min-width: 640px) {
-  .ui-agency .wk:has(> .wk-page > .ui-page) > .ui-h1 { padding-inline: var(--ui-space-5); }
-  .ui-agency .wk:has(> .wk-page > .ui-page) > .ui-notice,
-  .ui-agency .wk:has(> .wk-page > .ui-page) > .ui-alert { width: calc(100% - 2 * var(--ui-space-5)); max-width: calc(960px - 2 * var(--ui-space-5)); }
+  .ui-agency .ui-main:has(> .ui-main-body > .ui-page) > .ui-h1 { padding-inline: var(--ui-space-5); }
+  .ui-agency .ui-main:has(> .ui-main-body > .ui-page) > .ui-notice,
+  .ui-agency .ui-main:has(> .ui-main-body > .ui-page) > .ui-alert { width: calc(100% - 2 * var(--ui-space-5)); max-width: calc(960px - 2 * var(--ui-space-5)); }
 }
 
 .ui-page :focus-visible,
@@ -570,3 +570,20 @@
 
 .ui-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-2); }
 .ui-card-head h2 { margin: 0; }
+
+/* 3f: the frame without the old sheets (workspace.css gave .wk and .wk-page their room) */
+.ui-main { padding: var(--ui-space-5) 0 0; width: min(1360px, 100% - 2 * clamp(16px, 2.5vw, 32px)); margin-inline: auto; }
+.ui-main-body { padding-bottom: var(--ui-space-6); display: grid; gap: var(--ui-space-5); }
+.ui-agency { margin: 0; background: var(--ui-bg); color: var(--ui-ink); font-family: var(--ui-font); }
+.ui-done { color: var(--ui-muted); }
+.ui-narrow { max-width: 36rem; }
+.ui-message { white-space: pre-wrap; font: inherit; margin: 0; padding: var(--ui-space-3); background: var(--ui-bg); border-radius: var(--ui-radius-button); overflow-wrap: anywhere; }
+.ui-sheet { break-inside: avoid; }
+@media print {
+  .ui-noprint, .ui-topbar, .ui-tabbar, .ui-foot { display: none !important; }
+  .ui-sheet { box-shadow: none; border: 0; }
+}
+
+/* 3f review I1: a row with no picture is text then its action, not text in the picture's column */
+.ui-row:not(:has(> .ui-row-picture)) { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .ui-row:not(:has(> .ui-row-picture)) { grid-template-columns: minmax(0, 1fr) auto; } }

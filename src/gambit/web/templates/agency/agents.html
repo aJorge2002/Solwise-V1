@@ -1,26 +1,39 @@
 {% extends "agency/_layout.html" %}
+{# Agents (UI revamp 3f): each registered agent with Pause or Resume, then Register an agent. Same ops. #}
 {% block title %}Agents &middot; Solwise{% endblock %}
 {% block heading %}Agents{% endblock %}
 {% block body %}
+<div class="ui-page">
+{% if agents %}
+  <section class="ui-card" aria-labelledby="ag-list"><h2 id="ag-list">Registered agents</h2>
+  <ul class="ui-list">
 {% for a in agents %}
-<section class="card wk-card">
-  <div class="wk-sec-head"><h2><a href="{{ url_for('agency_agent_edit', agent_id=a.id) }}">{{ a.name }}</a></h2><span class="pill {{ 'pill-ready' if a.status == 'active' else 'pill-muted' }}">{{ a.status|capitalize }}</span></div>
-  {% if a.purpose %}<p>{{ a.purpose }}</p>{% endif %}
-  <p class="hint">May: {{ a.allowed_actions|join(', ') or 'nothing yet' }}. Clients: {% if a.clients %}{{ a.clients|length }}{% else %}all{% endif %}.</p>
-  <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="agent_id" value="{{ a.id }}">
-    <button class="btn btn-secondary btn-small" type="submit" name="op" value="{{ 'pause' if a.status == 'active' else 'resume' }}">{{ 'Pause' if a.status == 'active' else 'Resume' }}</button>
-    <a href="{{ url_for('agency_agent_edit', agent_id=a.id) }}">Change what it may do</a></form>
-</section>
+  <li class="ui-row"><div class="ui-row-text">
+    <div class="ui-card-head"><h3 id="ag{{ a.id }}"><a href="{{ url_for('agency_agent_edit', agent_id=a.id) }}">{{ a.name }}</a></h3><span class="ui-pill {{ 'ui-pill--good' if a.status == 'active' else 'ui-pill--quiet' }}">{{ a.status|capitalize }}</span></div>
+    {% if a.purpose %}<p>{{ a.purpose }}</p>{% endif %}
+    <p class="ui-note">May: {{ a.allowed_actions|join(', ') or 'nothing yet' }}. Clients: {% if a.clients %}{{ a.clients|length }}{% else %}all{% endif %}.</p>
+    <form method="post" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="agent_id" value="{{ a.id }}">
+      <button class="ui-button ui-button--soft" type="submit" name="op" value="{{ 'pause' if a.status == 'active' else 'resume' }}"><span>{{ 'Pause' if a.status == 'active' else 'Resume' }}</span></button></form>
+    <p><a href="{{ url_for('agency_agent_edit', agent_id=a.id) }}">Change what it may do</a></p>
+  </div></li>
 {% endfor %}
-<section class="card wk-card">
-  <h2>Register an agent</h2>
-  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="register">
-    <label>Name <input type="text" name="name" maxlength="80" required></label>
-    <label>What it does <input type="text" name="purpose" maxlength="200"></label>
-    <fieldset class="ag-tags"><legend>It may</legend>{% for c in choices %}<label class="ag-inline"><input type="checkbox" name="actions" value="{{ c }}"> {{ c }}</label>{% endfor %}</fieldset>
-    {% if clients %}<fieldset class="ag-tags"><legend>Only these clients (none ticked = all)</legend>{% for c in clients %}<label class="ag-inline"><input type="checkbox" name="clients" value="{{ c.id }}"> {{ c.name }}</label>{% endfor %}</fieldset>{% endif %}
-    <p class="hint">Agents never delete or export. Imports, archiving, opt-ins and changes to more than 25 contacts wait on the Approvals page.</p>
-    <div><button class="btn btn-small" type="submit">Register</button></div>
-  </form>
-</section>
+  </ul>
+  </section>
+{% endif %}
+  <section class="ui-card" aria-labelledby="ag-new">
+    <h2 id="ag-new">Register an agent</h2>
+    <details class="ui-more"><summary>Register one</summary>
+    <form method="post" class="ui-form ui-fields"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="register">
+      <label class="ui-label" for="ag-name">Name</label>
+      <input class="ui-field" id="ag-name" type="text" name="name" maxlength="80" required>
+      <label class="ui-label" for="ag-purpose">What it does</label>
+      <input class="ui-field" id="ag-purpose" type="text" name="purpose" maxlength="200">
+      <fieldset class="ui-choice"><legend class="ui-label">It may</legend>{% for c in choices %}<label><input type="checkbox" name="actions" value="{{ c }}"> {{ c }}</label>{% endfor %}</fieldset>
+      {% if clients %}<fieldset class="ui-choice"><legend class="ui-label">Only these clients (none ticked means all)</legend>{% for c in clients %}<label><input type="checkbox" name="clients" value="{{ c.id }}"> {{ c.name }}</label>{% endfor %}</fieldset>{% endif %}
+      <p class="ui-note">Agents never delete or export. Imports, archiving, opt ins and changes to more than 25 contacts wait on the Approvals page.</p>
+      <button class="ui-button ui-button--primary" type="submit"><span>Register</span></button>
+    </form>
+    </details>
+  </section>
+</div>
 {% endblock %}

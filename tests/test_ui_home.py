@@ -40,7 +40,7 @@ def test_agency_pages_load_ui_css_last(owner):
     client, _agency, _actor = owner
     head = head_of(client.get("/agency").get_data(as_text=True))
     assert "/static/ui.css" in head
-    assert head.index("/static/product.css") < head.index("/static/ui.css")
+    assert "/static/product.css" not in head   # 3f: the old sheets left the agency frame
     assert head.count("/static/ui.css") == 1
     sheets = [n.attrs["href"] for n in parse(head).descendants() if n.tag == "link" and n.attrs.get("rel") == "stylesheet"]
     assert sheets[-1].split("?")[0].endswith("/static/ui.css")
