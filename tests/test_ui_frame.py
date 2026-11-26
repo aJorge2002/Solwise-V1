@@ -110,11 +110,11 @@ def test_agency_pages_use_the_new_frame_not_base(menv, world, path):
     assert html.lstrip().lower().startswith("<!doctype html>") and '<html lang="en">' in html
     assert html.index('class="ui-topbar ui-frame"') < html.index('<main id="main"')
     head = head_of(html)
-    assert sheets(head) == ["gambit.css", "app.css", "product.css", "workspace.css", "agency.css", "ui.css"]
+    assert sheets(head) == ["gambit.css", "ui.css"]   # 3f: the old sheets are gone from the agency frame
     assert html.count('id="i-home"') == 1 and html.count('id="i-money"') == 1
     assert count_h1(html) == 1 and 'href="#main"' in html
     [body] = [n for n in parse(html).descendants() if n.tag == "body"]
-    assert {"app", "ui-agency"} <= body.classes
+    assert "ui-agency" in body.classes and "app" not in body.classes   # 3f: body.app was product.css
     assert html.count('class="ui-topbar ui-frame"') == 1
     # no script but the head's own (the theme line with this response's nonce and gambit.js)
     scripts = [n for n in parse(html).descendants() if n.tag == "script"]
@@ -130,10 +130,10 @@ def test_heading_and_body_sit_in_main(menv, world):
     [main] = [n for n in parse(html).descendants() if n.tag == "main"]
     [h1] = [n for n in main.descendants() if n.tag == "h1"]
     assert "ui-h1" in h1.classes and plain_text(h1) == "Valley Plumbing"
-    assert any("wk-page" in n.classes for n in main.descendants())
-    assert get(client, "/agency/templates").count('class="wk"') == 1
+    assert any("ui-main-body" in n.classes for n in main.descendants())   # 3f: was wk-page
+    assert get(client, "/agency/templates").count('class="ui-main"') == 1   # 3f: was wk
     # 2.14: the h1 sits in .wk, the column every agency page's body uses, not at the window's edge
-    [wk] = [n for n in main.elements() if "wk" in n.classes]
+    [wk] = [n for n in main.elements() if "ui-main" in n.classes]   # 3f: was wk
     assert [n.tag for n in wk.elements()][:1] == ["h1"] and h1.parent is wk
 
 

@@ -1,28 +1,30 @@
 {% extends "agency/_layout.html" %}
+{% from "_ui.html" import stat %}
+{# Messaging health (UI revamp 3f): the worker, the queue as numbers, then emails with no conversation. #}
 {% block title %}Messaging health &middot; Solwise{% endblock %}
 {% block heading %}Messaging health{% endblock %}
 {% block body %}
-<section class="card wk-card" aria-labelledby="hw">
-  <div class="wk-sec-head"><h2 id="hw">Worker</h2><span class="pill {{ 'pill-failed' if health.stale else 'pill-ready' }}">{{ 'Stopped' if health.stale else 'Running' }}</span></div>
-  <p>{% if health.heartbeat_at %}Last heartbeat {{ health.heartbeat_age }} seconds ago.{% else %}The worker has not run yet.{% endif %}
-    {% if health.mode == 'demo' %}Demo mode: nothing reaches Twilio or Amazon.{% endif %}</p>
-  {% if health.stale %}<p>Texts and emails wait in the queue until the worker runs again. Restarting Solwise starts it.</p>{% endif %}
-  <div class="ag-table-wrap"><table class="ag-table">
-    <tbody>
-      <tr><th>Waiting to send</th><td>{{ health.queued }}</td></tr>
-      <tr><th>Being sent</th><td>{{ health.sending }}</td></tr>
-      <tr><th>Could not be sent</th><td>{{ health.failed }}</td></tr>
-      <tr><th>Incoming events that failed</th><td>{{ health.failed_hooks }}</td></tr>
-      <tr><th>Last incoming event</th><td>{{ health.last_webhook|when if health.last_webhook else 'None yet' }}</td></tr>
-    </tbody>
-  </table></div>
-</section>
-<section class="card wk-card" aria-labelledby="hu">
-  <h2 id="hu">Emails with no conversation</h2>
-  <p class="ag-muted">Replies Solwise could not match to a customer. They stay in the mail bucket for 30 days.</p>
-  <ul class="ag-items">
-    {% for u in health.unmatched %}<li><span class="ag-muted">{{ u.received_at|when }}</span> <a href="{{ url_for('agency_unmatched_email', unmatched_id=u.id) }}">{{ u.sender }}: {{ u.subject or "(no subject)" }}</a></li>
-    {% else %}<li class="ag-muted">None.</li>{% endfor %}
-  </ul>
-</section>
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="hw">
+    <div class="ui-card-head"><h2 id="hw">Worker</h2><span class="ui-pill {{ 'ui-pill--bad' if health.stale else 'ui-pill--good' }}">{{ 'Stopped' if health.stale else 'Running' }}</span></div>
+    <p>{% if health.heartbeat_at %}Last heartbeat {{ health.heartbeat_age }} seconds ago.{% else %}The worker has not run yet.{% endif %}
+      {% if health.mode == 'demo' %}Demo mode: nothing reaches Twilio or Amazon.{% endif %}</p>
+    {% if health.stale %}<p>Texts and emails wait in the queue until the worker runs again. Restarting Solwise starts it.</p>{% endif %}
+    <ul class="ui-stats">
+      {{ stat(health.queued, "Waiting to send") }}
+      {{ stat(health.sending, "Being sent") }}
+      {{ stat(health.failed, "Could not be sent") }}
+      {{ stat(health.failed_hooks, "Incoming events that failed") }}
+    </ul>
+    <p class="ui-note">Last incoming event: {{ health.last_webhook|when if health.last_webhook else 'None yet' }}</p>
+  </section>
+  <section class="ui-card" aria-labelledby="hu">
+    <h2 id="hu">Emails with no conversation</h2>
+    <p class="ui-note">Replies Solwise could not match to a customer. They stay in the mail bucket for 30 days.</p>
+    <ul class="ui-list">
+      {% for u in health.unmatched %}<li class="ui-row"><div class="ui-row-text"><p class="ui-row-title"><a href="{{ url_for('agency_unmatched_email', unmatched_id=u.id) }}">{{ u.sender }}: {{ u.subject or "(no subject)" }}</a></p><p class="ui-row-sub">{{ u.received_at|when }}</p></div></li>
+      {% else %}<li class="ui-note">None.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
 {% endblock %}

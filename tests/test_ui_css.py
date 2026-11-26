@@ -228,7 +228,7 @@ def test_link_buttons_keep_their_ink_over_the_product_link_colour():
         assert _specificity(selector) > beat, kind
 
 
-HEAD_OF_UI_PAGE = ".ui-agency .wk:has(> .wk-page > .ui-page) > "
+HEAD_OF_UI_PAGE = ".ui-agency .ui-main:has(> .ui-main-body > .ui-page) > "   # 3f: the frame classes are ui- now
 
 
 def test_page_heading_sits_in_the_page_column():
@@ -237,7 +237,7 @@ def test_page_heading_sits_in_the_page_column():
     .ui-page fills its grid cell instead of shrinking to its content."""
     assert _specificity(".ui-agency .ui-h1") > _specificity("body.app h1")   # product.css sets the h1 font
     assert tokens(".ui-agency .ui-h1")["font-family"] == tokens(".ui-page")["font-family"]
-    page = tokens(".ui-agency .wk-page > .ui-page")
+    page = tokens(".ui-agency .ui-main-body > .ui-page")
     assert page["width"] == "100%" and page["box-sizing"] == "border-box"
     assert tokens(".ui-page")["max-width"] == "960px"
     h1 = tokens(HEAD_OF_UI_PAGE + ".ui-h1")

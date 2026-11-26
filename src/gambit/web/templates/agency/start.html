@@ -1,20 +1,20 @@
 {% extends "base.html" %}
+{# Start your agency (UI revamp 3f): signed in, no agency yet. Same form: POST agency_start with name. #}
 {% block title %}Start your agency &middot; Solwise{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='agency.css') }}">{% endblock %}
+{% block head_last %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endblock %}
 {% block content %}
-<div class="wk">
-  <header class="wk-head"><div class="wk-head-title"><h1>Start your agency</h1></div></header>
-  {% if notice %}<div class="wk-notice" role="status">{{ notice }}</div>{% endif %}
-  <div class="wk-page">
-    <section class="card wk-card" aria-labelledby="st">
-      <h2 id="st">Run your clients from one place</h2>
-      <p>Clients and their contacts, a pipeline, booking pages, forms, automations and results reports. You are the owner; you can invite your team later.</p>
-      <form method="post" action="{{ url_for('agency_start') }}" class="ag-row">
-        <input type="hidden" name="csrf" value="{{ csrf_token }}">
-        <label>Agency name <input type="text" name="name" maxlength="120" placeholder="Valley Marketing" required></label>
-        <button class="btn" type="submit">Start</button>
-      </form>
-    </section>
-  </div>
+<div class="ui-page">
+  <h1 class="ui-h1">Start your agency</h1>
+  {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  <section class="ui-card" aria-labelledby="st">
+    <h2 id="st">Run your clients from one place</h2>
+    <p>Clients and their contacts, a pipeline, booking pages, forms, automations and results reports. You are the owner; you can invite your team later.</p>
+    <form method="post" action="{{ url_for('agency_start') }}" class="ui-form ui-fields">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label class="ui-label" for="st-name">Agency name</label>
+      <input class="ui-field" id="st-name" type="text" name="name" maxlength="120" placeholder="Valley Marketing" required>
+      <button class="ui-button ui-button--primary" type="submit"><span>Start</span></button>
+    </form>
+  </section>
 </div>
 {% endblock %}

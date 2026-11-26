@@ -1,49 +1,58 @@
 {% extends "agency/_layout.html" %}
+{% from "_ui.html" import stat %}
+{# Results report (UI revamp 3f): numbers as ui-stats; ui-noprint hides the controls when printed (rules in ui.css).
+   Same ops: retell_done, send, settings; same query: period, start, end. #}
 {% block title %}Results &middot; {{ client.name }} &middot; Solwise{% endblock %}
 {% block heading %}{{ client.name }}{% endblock %}
 {% block body %}
 {% set n = found.numbers %}
-<section class="card wk-card rp-sheet" aria-labelledby="rp-h">
-  <div class="wk-sec-head"><h2 id="rp-h">Results, {{ found.start }} to {{ date_from_ordinal(last_day).isoformat() }}</h2>
-    <span class="rp-noprint"><a href="?period=week">Last 7 days</a> &middot; <a href="?period=month">This month</a> &middot; <a href="?period=last_month">Last month</a></span></div>
-  <form method="get" class="ag-row rp-noprint">
-    <label>From <input type="date" name="start" value="{{ found.start }}"></label>
-    <label>Until <input type="date" name="end" value="{{ found.end }}"></label>
-    <button class="btn btn-secondary btn-small" type="submit">Show</button>
-  </form>
-  <div class="rp-grid">
-    {% for key, label in labels %}
-    <div class="rp-tile"><span class="rp-num">{{ n[key] }}</span><span class="rp-label">{{ label }}</span>
-      {% if key == 'deals_won' and n.won_cents %}<span class="ag-muted">{{ n.won_cents|money_cents }}</span>{% endif %}</div>
-    {% endfor %}
-  </div>
-  {% if found.cost_micro is defined %}<p class="rp-cost">What it cost ({{ found.cost_months|join(' to ') }}): {{ found.cost_micro|money }}</p>{% endif %}
-</section>
+<div class="ui-page">
+  <section class="ui-card ui-sheet" aria-labelledby="rph">
+    <h2 id="rph">Results, {{ found.start }} to {{ date_from_ordinal(last_day).isoformat() }}</h2>
+    <p class="ui-noprint"><a href="?period=week">Last 7 days</a> &middot; <a href="?period=month">This month</a> &middot; <a href="?period=last_month">Last month</a></p>
+    <form method="get" class="ui-form ui-fields ui-noprint">
+      <label class="ui-label" for="rp-from">From</label>
+      <input class="ui-field" id="rp-from" type="date" name="start" value="{{ found.start }}">
+      <label class="ui-label" for="rp-until">Until</label>
+      <input class="ui-field" id="rp-until" type="date" name="end" value="{{ found.end }}">
+      <button class="ui-button ui-button--soft" type="submit"><span>Show</span></button>
+    </form>
+    <ul class="ui-stats">
+      {% for key, label in labels %}
+      {{ stat(n[key], label ~ (' (' ~ (n.won_cents|money_cents) ~ ')' if key == 'deals_won' and n.won_cents else '')) }}
+      {% endfor %}
+    </ul>
+    {% if found.cost_micro is defined %}<p class="ui-note">What it cost ({{ found.cost_months|join(' to ') }}): {{ found.cost_micro|money }}</p>{% endif %}
+  </section>
 
-{% if retell_calls %}
-<section class="card wk-card rp-noprint" aria-labelledby="rp-retell">
-  <h2 id="rp-retell">Delete these calls in Retell too</h2>
-  <p>You deleted contacts who had calls with the AI receptionist. Solwise removed those calls, but Retell keeps its own copy of each one (the recording and what was said). Open your Retell dashboard, delete the calls below, then press Done.</p>
-  <ul class="ag-items">{% for call_id in retell_calls %}<li><code>{{ call_id }}</code></li>{% endfor %}</ul>
-  <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="retell_done">
-    <button class="btn btn-secondary btn-small" type="submit">Done, I deleted them in Retell</button></form>
-</section>
-{% endif %}
+  {% if retell_calls %}
+  <section class="ui-card ui-noprint" aria-labelledby="rp-retell">
+    <h2 id="rp-retell">Delete these calls in Retell too</h2>
+    <p>You deleted contacts who had calls with the AI receptionist. Solwise removed those calls, but Retell keeps its own copy of each one (the recording and what was said). Open your Retell dashboard, delete the calls below, then press Done.</p>
+    <ul>{% for call_id in retell_calls %}<li><code>{{ call_id }}</code></li>{% endfor %}</ul>
+    <form method="post" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="retell_done">
+      <button class="ui-button ui-button--soft" type="submit"><span>Done, I deleted them in Retell</span></button></form>
+  </section>
+  {% endif %}
 
-{% if is_admin %}
-<section class="card wk-card rp-noprint" aria-labelledby="rp-send">
-  <h2 id="rp-send">Send it</h2>
-  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="send">
-    <input type="hidden" name="start" value="{{ found.start }}"><input type="hidden" name="end" value="{{ found.end }}">
-    <button class="btn btn-small" type="submit"{% if not settings.report_email %} disabled{% endif %}>Email this report to {{ settings.report_email or 'the business' }}</button></form>
-  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="settings">
-    <div class="ag-row">
-      <label>Report goes to <input type="email" name="report_email" maxlength="254" value="{{ settings.report_email }}"></label>
-      <label>Call summaries go to <input type="email" name="summary_email" maxlength="254" value="{{ settings.summary_email }}"><span class="hint">An email after each call the AI receptionist answers.</span></label>
-    </div>
-    <label class="ag-inline"><input type="checkbox" name="monthly" value="1"{% if settings.monthly %} checked{% endif %}> Send last month's report on the 1st</label>
-    <div><button class="btn btn-secondary btn-small" type="submit">Save</button></div>
-  </form>
-</section>
-{% endif %}
+  {% if is_admin %}
+  <section class="ui-card ui-noprint" aria-labelledby="rp-send">
+    <h2 id="rp-send">Send it</h2>
+    <form method="post" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="send">
+      <input type="hidden" name="start" value="{{ found.start }}"><input type="hidden" name="end" value="{{ found.end }}">
+      <button class="ui-button ui-button--primary" type="submit"{% if not settings.report_email %} disabled{% endif %}><span>Email this report to {{ settings.report_email or 'the business' }}</span></button></form>
+    <details class="ui-more"><summary>Where it goes</summary>
+      <form method="post" class="ui-form ui-fields"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="settings">
+        <label class="ui-label" for="rp-to">Report goes to</label>
+        <input class="ui-field" id="rp-to" type="email" name="report_email" maxlength="254" value="{{ settings.report_email }}">
+        <label class="ui-label" for="rp-sum">Call summaries go to</label>
+        <input class="ui-field" id="rp-sum" type="email" name="summary_email" maxlength="254" value="{{ settings.summary_email }}">
+        <p class="ui-note">An email after each call the AI receptionist answers.</p>
+        <label class="ui-label"><input type="checkbox" name="monthly" value="1"{% if settings.monthly %} checked{% endif %}> Send last month's report on the 1st</label>
+        <button class="ui-button ui-button--soft" type="submit"><span>Save</span></button>
+      </form>
+    </details>
+  </section>
+  {% endif %}
+</div>
 {% endblock %}

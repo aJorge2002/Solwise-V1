@@ -330,8 +330,7 @@ def app_css_classes_in_agency_templates() -> set[str]:
 
 
 def test_agency_templates_using_app_css_classes():
-    assert app_css_classes_in_agency_templates() == {"btn", "btn-secondary",
-                                                     "btn-small", "card", "hint"}   # may only shrink (3a to 3f)
+    assert app_css_classes_in_agency_templates() == set()   # 3f: empty, so app.css leaves the agency frame
 
 
 def test_app_css_is_linked_exactly_while_agency_templates_use_it(menv, world):
@@ -339,14 +338,13 @@ def test_app_css_is_linked_exactly_while_agency_templates_use_it(menv, world):
     head = head_of(owner.get("/agency").get_data(as_text=True))
     sheets = [n.attrs["href"] for n in parse(head).descendants() if n.tag == "link" and n.attrs.get("rel") == "stylesheet"]
     linked = any(s.split("?")[0].endswith("/static/app.css") for s in sheets)
-    assert app_css_classes_in_agency_templates()   # the brief's choice: the link stays unconditional while this holds
-    assert linked == bool(app_css_classes_in_agency_templates())
+    assert linked == bool(app_css_classes_in_agency_templates()) is False   # 3f: no class left, no link
 
 
 # ---------------------------------------------------------------- phase 3: legacy classes may only shrink (spec 6.5)
 
 
-LEGACY_SHEETS = ("app.css", "product.css", "workspace.css", "agency.css")
+LEGACY_SHEETS = ("app.css", "product.css", "workspace.css")   # 3f: agency.css deleted (only agency templates used it)
 
 
 def legacy_classes() -> set[str]:
@@ -368,13 +366,7 @@ def legacy_used(path: Path) -> set[str]:
 
 
 # After 3a: may only shrink, phase by phase, until 3f leaves only what _layout.html needs before it drops the sheets.
-LEGACY_AFTER_3A = {
-    "af-steps", "ag-batch", "ag-check", "ag-danger", "ag-form", "ag-hide-sm", "ag-inline", "ag-items", "ag-muted",
-    "ag-pager", "ag-row", "ag-table", "ag-table-wrap", "ag-tags", "app", "btn", "btn-danger", "btn-danger-link",
-    "btn-secondary", "btn-small", "card", "done", "hint", "ms-checks", "pill", "pill-attention", "pill-failed",
-    "pill-muted", "pill-ready", "pl-board", "pl-card", "pl-cards", "pl-col", "pl-move", "rp-grid", "rp-label",
-    "rp-noprint", "rp-num", "rp-sheet", "rp-tile", "sr-only", "t", "tool", "wk", "wk-card", "wk-head",
-    "wk-head-title", "wk-narrow", "wk-notice", "wk-page", "wk-sec-head"}
+LEGACY_AFTER_3A: set[str] = set()   # 3f: empty (spec 16)
 
 
 def test_legacy_classes_in_agency_templates_only_shrink():
@@ -387,6 +379,66 @@ def test_legacy_classes_in_agency_templates_only_shrink():
                                   "email_list.html", "contacts.html", "contact.html", "import.html",
                                   "settings.html", "pipeline.html", "billing.html", "invoice.html", "money.html",
                                   "ai_agents.html", "chat.html", "sol_replies.html", "brand.html",
-                                  "booking.html", "_booking_type_fields.html", "forms.html", "messaging.html"])   # 3b adds the Calendar, 3c Customers
+                                  "booking.html", "_booking_type_fields.html", "forms.html", "messaging.html",
+                                  "activity.html", "approvals.html", "health.html", "usage.html", "unmatched_email.html", "templates.html", "template_edit.html", "agents.html", "agent_edit.html", "account_templates.html", "account_template.html", "plans.html", "rebilling.html", "report.html", "automations.html", "automation.html", "start.html", "report_abuse.html"])   # 3b adds the Calendar, 3c Customers, 3f the rest
 def test_answer_templates_use_no_legacy_class(name):
     assert legacy_used(TEMPLATES / "agency" / name) == set()
+
+
+@pytest.mark.parametrize("path", ["/agency/c/{c}/automations", "/agency/c/{c}/account-template", "/agency/account-templates",
+                                  "/agency/templates", "/agency/activity", "/agency/approvals", "/agency/agents",
+                                  "/agency/usage", "/agency/c/{c}/usage", "/agency/health", "/agency/plans",
+                                  "/agency/rebilling", "/agency/c/{c}/report"])
+def test_phase3f_pages_have_at_most_5_main_choices(menv, world, path):   # 3f (spec 13, 16)
+    owner, _agency, _actor, c, _rt = world
+    response = owner.get(path.format(c=c))
+    if response.status_code == 404:   # a page switched off in this test world (plans and rebilling need money on)
+        pytest.skip("not offered here")
+    assert response.status_code == 200, path
+    html = response.get_data(as_text=True)
+    assert main_choices(html) <= 5, f"{path}: {main_choices(html)} main choices"
+
+
+# ---- 3f review fixes (2026-11-26)
+def seeded_3f(world):
+    from gambit.automations import workflows
+    from test_ui_home import _approval
+    owner, agency, actor, c, rt = world
+    crm = rt.crm
+    for i in range(3):
+        _approval(crm, agency, c)
+        crm.register_agent(actor, agency, name=f"Bot {i}", purpose="", allowed_actions=["note.create"])
+        crm.create_template_from_client(actor, agency, c, f"Setup {i}")
+    hook = workflows.add_workflow(crm, actor, agency, c, name="From Zapier", trigger="webhook",
+                                  steps=[{"type": "email", "subject": "Hi", "body": "Hello"}], active=True)
+    return hook
+
+
+def test_review_3f_i3_repeated_items_stay_within_5_choices(menv, world):
+    owner, agency, actor, c, rt = world
+    hook = seeded_3f(world)
+    for path in ("/agency/approvals", "/agency/agents", "/agency/templates", f"/agency/c/{c}/automations/{hook}"):
+        html = owner.get(path).get_data(as_text=True)
+        assert main_choices(html) <= 5, f"{path}: {main_choices(html)} main choices"
+
+
+def test_review_3f_i1_rows_without_a_picture_get_a_one_text_column():
+    css = (STATIC / "ui.css").read_text(encoding="utf-8")
+    assert ".ui-row:not(:has(> .ui-row-picture))" in css
+
+
+def test_review_3f_i2_m4_m7_labels_confirm_action_and_step_numbers(menv, world):
+    owner, agency, actor, c, rt = world
+    hook = seeded_3f(world)
+    plans = (TEMPLATES / "agency" / "plans.html").read_text(encoding="utf-8")
+    assert "template_select('', \"pln-t\")" in plans
+    html = owner.get("/agency/account-templates").get_data(as_text=True)
+    assert 'action=""' not in html
+    assert "Step 1:" in owner.get(f"/agency/c/{c}/automations/{hook}").get_data(as_text=True)
+
+
+def test_review_3f_m5_m6_link_colour_and_start_sheet_order():
+    css = (STATIC / "ui.css").read_text(encoding="utf-8")
+    assert "\n.ui-agency a {" not in css   # review M5: plain links take gambit.css colours; ui- link classes keep theirs
+    start = (TEMPLATES / "agency" / "start.html").read_text(encoding="utf-8")
+    assert "{% block head_last %}" in start and "{% block head_extra %}" not in start
