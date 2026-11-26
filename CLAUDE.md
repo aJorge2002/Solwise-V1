@@ -3,7 +3,7 @@
 Local Flask app for evidence-based business opportunity discovery. Run: `python run.py`. Test: `python -m pytest -q`.
 
 ## Handoff
-**Latest work: the overnight build of 2026-11-26 (Outreach Pro, UI 3f, phone app, one product, Agents; all live). Read `docs/handoff/2026-11-27-morning-report.md` first; the next session starts from `docs/handoff/2026-11-27-overnight-continue.md` (Stage 7). Calendar OAuth settings are still not added (see the `ce44efe` line).**
+**Latest work (2026-11-26): everything is live through PR #21 (Outreach Pro, UI phases 3f and 4, one product, Agents, value lift, follow ups, Google listings on, client ready). Before a client: `docs/handoff/client-readiness.md`. History: `docs/handoff/2026-11-27-morning-report.md`. Calendar OAuth settings are still not added (see the `ce44efe` line).**
 This is **Solwise V4**, a copy of Solwise V3 made 2026-11-17 (V3 was copied from V2 on 2026-10-19) (the code and notes still say Gambit). Read `HANDOFF.md` for the working rules and history; the current state is the CURRENT line at the top of `docs/brain/03 Status.md`.
 
 ## Project brain
