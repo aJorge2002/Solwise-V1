@@ -52,3 +52,18 @@ it. The two frames look like two products.
 - Top bar items with and without a client include Leads; Outreach pages render in the agency frame for members.
 - Won: creates the client, contact and note with the card's cited values; the second press redirects to the same
   client; a member without `client.create` gets 404; another owner's prospect is 404; CSRF and same origin.
+
+## Built (2026-11-26) and review
+
+- Ruling: the "Explore results" half of the Won step is left for later: Explore today is the financial Explore tab and
+  the business research pages, neither holds a lead with cited contact details; named in the morning report.
+- Ruling: Won reuses the agency's client of the same name instead of making a second one, and a shared inbox (office@,
+  info@ and the like) gets no person's name; the owner's name stays in the note with its source.
+- Ruling: a run still running on Claude shows the lead page (in the agency frame) before its first brief lands.
+- Review (one, Opus): 5 Important, 6 Minor. Fixed with failing tests first (`tests/test_one_product.py` review block):
+  I1 Won is one transaction and refusals are notices; I2 double press and name reuse, busy form; I3 the client is kept
+  in `Details` (`client_id`, `client_agency_id`) so later rewrites keep it; I4 the stored agency must match and a deleted
+  client lets Won run again; I5 running Claude runs use the framed lead page; M6 the note cites phone, address, owner and
+  where the email came from; M7 role inboxes get no owner name; M8 any frame trouble falls back to the page's own frame;
+  M10 Won only for leads; M11 no nested page column. Deferred: M9 a user who is a client login in the selected agency
+  and staff in another sees Leads without the agency frame (rare; the agency switcher fixes it).

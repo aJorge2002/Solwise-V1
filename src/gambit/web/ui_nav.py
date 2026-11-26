@@ -62,6 +62,7 @@ def top_bar(can: Collection[str], features: Features, client: Mapping | None) ->
     items = [NavItem("home", "Home", "i-home", "agency_client" if client else "agency", values())]
     if client and can_set_up(can):
         items.append(NavItem("setup", "Set up", "i-tasks", "agency_setup", values()))
+    items.append(NavItem("leads", "Leads", "i-find", "work_outreach", {}))   # 2026-11-26 (one product): find, then win
     items.append(NavItem("more", "More", "i-more", "agency_client_more" if client else "agency_more", values()))
     return items
 

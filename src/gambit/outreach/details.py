@@ -53,6 +53,8 @@ class Details:
     brief: dict[str, Any] = field(default_factory=dict)           # 2026-11-26: the cited research brief (brief.Brief)
     distance: dict[str, Any] = field(default_factory=dict)        # {miles, from}: how far from the nearest run place
     email_from: dict[str, Any] = field(default_factory=dict)      # {how, source_url}: where the recipient address came from
+    client_id: int = 0                                            # 2026-11-26 (one product): the client a Won made
+    client_agency_id: int = 0
 
     def missing(self) -> list[str]:
         return [name for name, values in (("phone", self.phones), ("address", self.addresses)) if not values]
@@ -62,7 +64,8 @@ class Details:
                 "background": dict(self.background), "checked": list(self.checked), "needs": list(self.needs),
                 "pitch": self.pitch, "lead": self.lead,
                 **{k: dict(v) for k, v in (("brief", self.brief), ("distance", self.distance), ("email_from", self.email_from))
-                   if v}}   # 2026-11-26: only when filled, so earlier records keep their shape
+                   if v},   # 2026-11-26: only when filled, so earlier records keep their shape
+                **({"client_id": self.client_id, "client_agency_id": self.client_agency_id} if self.client_id else {})}
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), ensure_ascii=False)
@@ -241,4 +244,5 @@ def details_from_json(text: str) -> Details:
                    [str(x) for x in data.get("checked") or []],
                    [n for n in data.get("needs") or [] if isinstance(n, dict)], str(data.get("pitch") or ""),
                    data.get("lead") is True,
-                   *(data.get(k) if isinstance(data.get(k), dict) else {} for k in ("brief", "distance", "email_from")))
+                   *(data.get(k) if isinstance(data.get(k), dict) else {} for k in ("brief", "distance", "email_from")),
+                   *(int(data.get(k) or 0) if str(data.get(k) or "0").isdigit() else 0 for k in ("client_id", "client_agency_id")))

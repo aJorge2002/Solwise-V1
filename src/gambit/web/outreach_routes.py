@@ -8,6 +8,7 @@ needs no CSRF because mail providers send the one click ``List-Unsubscribe-Post`
 
 from __future__ import annotations
 
+import json
 import logging
 import secrets
 import time
@@ -39,7 +40,8 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_gmail_connect", "work_outreach_gmail_callback", "work_outreach_gmail_disconnect",
              "work_outreach_run_delete", "work_outreach_run_delete_all",
              "work_outreach_website", "work_outreach_events",
-             "work_outreach_recipient", "work_outreach_rewrite")   # 2026-11-26: Outreach Pro
+             "work_outreach_recipient", "work_outreach_rewrite",   # 2026-11-26: Outreach Pro
+             "work_outreach_won")   # 2026-11-26: one product, a won lead becomes a client
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe",)
 
 
@@ -53,6 +55,19 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         response = make_response(html)
         response.headers["Cache-Control"] = "no-store"
         return response
+
+    def agency_frame() -> dict[str, Any] | None:
+        """2026-11-26 (one product): members see Leads inside the agency frame; others keep the workspace frame."""
+        get = app.extensions.get("agency_frame")
+        return get() if get is not None else None
+
+    def framed(template: str, **values: Any) -> Any:
+        ctx = agency_frame()
+        if ctx is None:
+            return page_response(render_template(template, layout="", won_ok=False, **values))
+        shown = {k: v for k, v in ctx.items() if k not in ("actor", "service", "agency_id")}
+        return page_response(render_template(template, layout="agency/_layout.html", won_ok="client.create" in ctx["can"],
+                                             **shown, **values))
 
     def guard() -> str:
         if not auth_on():
@@ -105,11 +120,11 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         suggested = str(answers.get("business_description") or "").strip()
         facts_text = "\n".join(f["text"] for f in sender["facts"]) if sender else suggested
         pending = bool(sender and sender.get("facts") and not all(f.get("approved") for f in sender["facts"]))
-        return page_response(render_template(
+        return framed(
             "work_outreach.html", page="work", sender=sender, facts_text=facts_text, suggested=bool(suggested and not sender),
             pending=pending, profile=(sender or {}).get("profile") or {}, demo=config.demo, demo_site=DEMO_SITE,
             gmail=gmail_state(owner), runs=store().runs(owner), kinds=BUYER_KINDS.values(), max_count=MAX_COUNT,
-            notice=session.pop("outreach_notice", None), form=session.pop("outreach_form", None) or {}))
+            notice=session.pop("outreach_notice", None), form=session.pop("outreach_form", None) or {})
 
     @app.post("/work/outreach/sender", endpoint="work_outreach_sender")
     def work_outreach_sender() -> Any:
@@ -251,7 +266,9 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         call_leads = [p for p in others if p.get("next_action") == "Call them" and not p.get("contact_email")]   # 2026-11-25
         others = [p for p in others if p not in call_leads]
         # review I6: the lead card page only for runs that researched their leads; earlier runs keep their page
-        if any((p.get("details") or {}).get("brief") for p in prospects):
+        ai = config.openai   # review I5: a researched run, or one still running on Claude, gets the lead page
+        if any((p.get("details") or {}).get("brief") for p in prospects) or (
+                run["status"] == "running" and not config.demo and ai is not None and ai.provider == "claude"):
             # 2026-11-26 (Outreach Pro): lead cards, best first (fit, then an address to send to, then a phone)
             by_prospect = {d["prospect_id"]: d for d in drafts}
             leads_list = [p for p in prospects if p["id"] in by_prospect or (p.get("details") or {}).get("lead")]
@@ -259,7 +276,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                                            not (p.get("details") or {}).get("phones"), p["id"]))
             cards = [{"prospect": p, "draft": by_prospect.get(p["id"])} for p in leads_list]
             in_cards = {p["id"] for p in leads_list}
-            return page_response(render_template(
+            return framed(
                 "work_outreach_run_pro.html", page="work", run=run, inputs=inputs, cards=cards, kind_label=inputs.kind.label,
                 gmail=gmail_state(owner), notice=session.pop("outreach_notice", None), events=store().events(owner, run_id),
                 leads=sum(1 for p in prospects if (p.get("details") or {}).get("lead")),
@@ -267,7 +284,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                 to_call=sum(1 for p in leads_list if not p.get("contact_email")),
                 held=[p for p in prospects if p["id"] not in in_cards and p["decision"] != "skipped"],
                 skipped=[p for p in prospects if p["id"] not in in_cards and p["decision"] == "skipped"],
-                accepted=sum(1 for d in drafts if d["status"] == "accepted")))
+                accepted=sum(1 for d in drafts if d["status"] == "accepted"))
         return page_response(render_template(
             "work_outreach_run.html", page="work", run=run, inputs=inputs, drafts=drafts, others=others, call_leads=call_leads,
             kind_label=inputs.kind.label, gmail=gmail_state(owner), notice=session.pop("outreach_notice", None),
@@ -397,6 +414,60 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         flash("Written again." + (" It needs a fix before you accept it." if problems else ""))
         return redirect(back)
 
+    @app.post("/work/outreach/prospects/<int:prospect_id>/won", endpoint="work_outreach_won")
+    def work_outreach_won(prospect_id: int) -> Any:
+        """2026-11-26 (one product): Won, make them a client. One press after the confirm: the client (name, website,
+        phone, address), a contact with the lead's email and phone, and a note with the cited research brief, all in one
+        transaction (review I1). A second press, or the agency's client of the same name, opens that client (I2)."""
+        from gambit.crm.errors import Forbidden, Invalid, NotFound
+        from gambit.outreach.qualify import UNSUITABLE_LOCAL, UNCERTAIN_LOCAL
+        owner = post_guard()
+        prospect = store().prospect(owner, prospect_id)
+        if prospect is None:
+            abort(404)
+        det = dict(prospect.get("details") or {})
+        if not det.get("lead") or prospect["decision"] == "skipped":   # review M10: leads only
+            abort(404)
+        ctx = agency_frame()
+        if ctx is None or "client.create" not in ctx["can"]:
+            abort(404)
+        svc, actor, agency_id = ctx["service"], ctx["actor"], ctx["agency_id"]
+        back = url_for("work_outreach_run", run_id=prospect["run_id"]) + f"#prospect-{prospect_id}"
+        if det.get("client_id") and int(det.get("client_agency_id") or 0) == agency_id:   # review I4: same agency only
+            try:
+                svc.get_client(actor, agency_id, int(det["client_id"]))
+                return redirect(url_for("agency_client", client_id=int(det["client_id"])))
+            except (NotFound, Forbidden):
+                pass   # deleted or hidden: Won may run again
+        org = str(prospect.get("organization") or "").strip()[:120]
+        phone = next((str(c.get("value") or "") for c in det.get("phones") or []), "")
+        address = next((str(c.get("value") or "") for c in det.get("addresses") or []), "")
+        brief = det.get("brief") or {}
+        email = str(prospect.get("contact_email") or "")
+        person = str((brief.get("owner") or {}).get("text") or "").split()
+        if email.split("@")[0].lower() in UNSUITABLE_LOCAL | UNCERTAIN_LOCAL | {"office", "hello", "admin", "service", "help"}:   # review M7: a shared inbox is no person's
+            person = []
+        first, last = (person[0], " ".join(person[1:])) if person else ("", "")
+        try:
+            with svc.transaction() as conn:
+                same = conn.execute("SELECT id FROM client_accounts WHERE agency_id = ? AND lower(name) = lower(?) AND "
+                                    "archived_at = '' ORDER BY id LIMIT 1", (agency_id, org)).fetchone()
+                if same is not None:
+                    client_id = int(same[0])
+                else:
+                    client_id = svc.create_client(actor, agency_id, name=org, website=str(prospect.get("website") or "")[:300],
+                                                  phone=phone[:40], address=address[:200], phase="free_week")
+                    contact_id = svc.create_contact(actor, agency_id, client_id, first_name=first, last_name=last,
+                                                    company=org, email=email, phone=phone, source="outreach")
+                    svc.add_note(actor, agency_id, client_id, contact_id, _brief_note(prospect, det)[:4000])
+        except (Invalid, Forbidden, NotFound) as problem:
+            flash(str(problem) or "That could not be done.")
+            return redirect(back)
+        det["client_id"], det["client_agency_id"] = client_id, agency_id
+        store().set_prospect_details(owner, prospect_id, json.dumps(det))
+        session["agency_notice"] = f"{org} is now a client. Set them up next."
+        return redirect(url_for("agency_client", client_id=client_id))
+
     @app.post("/work/outreach/prospects/<int:prospect_id>/approve", endpoint="work_outreach_approve")
     def work_outreach_approve(prospect_id: int) -> Any:
         """A held prospect with a published address (for example info@): the user approves writing to it, then it is drafted."""
@@ -517,3 +588,35 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             store().suppress(owner, address, "unsubscribe")
             return page_response(render_template("outreach_unsubscribe.html", page="", done=True))
         return page_response(render_template("outreach_unsubscribe.html", page="", done=False, token=token))
+
+
+def _brief_note(prospect: dict[str, Any], det: dict[str, Any]) -> str:
+    """The research brief as a plain note, every line with its source (one product, 2026-11-26; review M6)."""
+    b = det.get("brief") or {}
+    lines = [f"From Outreach: {prospect.get('organization') or ''}"]
+
+    def cite(url: Any) -> str:
+        return f" ({url})" if url else ""
+    if b.get("what"):
+        lines.append(f"What they do: {b['what'].get('text', '')}{cite(b['what'].get('source_url'))}")
+    if b.get("owner"):
+        lines.append(f"Owner: {b['owner'].get('text', '')}{cite(b['owner'].get('source_url'))}")
+    for c in (det.get("phones") or [])[:1]:
+        lines.append(f"Phone: {c.get('value', '')}{cite(c.get('source_url'))}")
+    for c in (det.get("addresses") or [])[:1]:
+        lines.append(f"Address: {c.get('value', '')}{cite(c.get('source_url'))}")
+    for r in b.get("ratings") or []:
+        lines.append(f"Rating: {r.get('stars')} on {r.get('on')}" + (f", {r.get('reviews')} reviews" if r.get("reviews") else "")
+                     + cite(r.get("source_url")))
+    for s in b.get("signals") or []:
+        lines.append(f"Why they need you: \"{s.get('quote', '')}\"{cite(s.get('source_url'))}")
+    for n in det.get("needs") or []:
+        if n.get("fits"):
+            lines.append(f"Seen: {n.get('gap', '')}{cite(n.get('source_url'))}")
+    email_from = det.get("email_from") or {}
+    if prospect.get("contact_email"):
+        how = email_from.get("how")
+        where = " (you added it)" if how == "typed" else (f" (from {how}{', ' + email_from['source_url'] if email_from.get('source_url') else ''})"
+                                                          if how else "")
+        lines.append(f"Email: {prospect['contact_email']}{where}")
+    return "\n".join(lines)

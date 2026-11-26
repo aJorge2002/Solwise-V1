@@ -142,13 +142,14 @@ def test_top_bar_items_with_and_without_a_client(menv, world):
     home = get(client, f"/agency/c/{c}")
     assert frame_tabs(home) == [("Home", u(menv, "agency_client", client_id=c)),
                                 ("Set up", u(menv, "agency_setup", client_id=c)),
+                                ("Leads", "/work/outreach"),   # 2026-11-26 (one product): Leads joins the frame
                                 ("More", u(menv, "agency_client_more", client_id=c))]
     assert re.fullmatch(r"Set up, \d+ left", tab_name(home, "Set up"))
     today_page = get(client, "/agency")
-    assert frame_tabs(today_page) == [("Home", "/agency"), ("More", "/agency/more")]
+    assert frame_tabs(today_page) == [("Home", "/agency"), ("Leads", "/work/outreach"), ("More", "/agency/more")]
     staff = staff_client(menv, agency)
     staff_home = get(staff, f"/agency/c/{c}")
-    assert [w for w, _ in frame_tabs(staff_home)] == ["Home", "More"]
+    assert [w for w, _ in frame_tabs(staff_home)] == ["Home", "Leads", "More"]
     # aria-current="page": Home on agency_client and agency, Set up on agency_setup, More on both More pages
     assert current_tabs(home) == ["Home"] and current_tabs(today_page) == ["Home"]
     assert current_tabs(get(client, f"/agency/c/{c}/setup")) == ["Set up"]
@@ -369,7 +370,7 @@ def test_old_menu_is_gone(menv, world):
     client, agency, actor, c, _rt = world
     menv.svc.create_client(actor, agency, name="Hill Dental")
     client_names = {"Hill Dental"}
-    allowed = {"Home", "Set up", "More", "All clients", "Valley Plumbing", "Add a client", "Privacy", "Terms"} | client_names
+    allowed = {"Home", "Set up", "Leads", "More", "All clients", "Valley Plumbing", "Add a client", "Privacy", "Terms"} | client_names
     for path in ("/agency", f"/agency/c/{c}", f"/agency/c/{c}/about", f"/agency/c/{c}/contacts", "/agency/templates"):
         html = get(client, path)
         words = {re.sub(r" (\d+ left|Done|New)$", "", w) for w, _ in frame_links(html)}   # F9b: the count and New marks
@@ -383,9 +384,9 @@ def test_topbar_order_is_the_same_on_every_width(menv, world):
     html = get(client, f"/agency/c/{c}")
     navs = [n for n in parse(html).descendants() if n.tag == "nav"]
     assert [n.attrs.get("aria-label") for n in navs] == ["Main"]
-    assert [tab_word(t) for t in tabs(html)] == ["Home", "Set up", "More"]
+    assert [tab_word(t) for t in tabs(html)] == ["Home", "Set up", "Leads", "More"]
     assert html.index('class="ui-picker"') < html.index('class="ui-tabbar"')
-    assert html.count('class="ui-tab"') == 3   # no second copy of the items for phones
+    assert html.count('class="ui-tab"') == 4   # Leads joins (one product); no second copy of the items for phones
 
 
 def test_agency_switch_still_opens_a_client_and_switches_agency(menv, world):
