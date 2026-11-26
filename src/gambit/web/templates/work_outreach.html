@@ -7,7 +7,7 @@
 {% block head_extra %}{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
 {% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
 {% block content %}
-<div class="ui-page">
+<div class="ui-main-body">
   <h1 class="ui-h1">Leads</h1>
   {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   {{ self.body() }}

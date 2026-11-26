@@ -7,7 +7,7 @@
 {% block head_extra %}{% if run.status == 'running' %}<noscript><meta http-equiv="refresh" content="4"></noscript>{% endif %}<script src="{{ url_for('static', filename='outreach.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
 {% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
 {% block content %}
-<div class="ui-page">
+<div class="ui-main-body">
   <h1 class="ui-h1">Leads</h1>
   {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   {{ self.body() }}
@@ -116,10 +116,10 @@
         </div>
         {% endif %}
         {% endif %}
-        {% if won_ok %}{% if det.client_id %}<p class="ui-note">Client: <a href="{{ url_for('agency_client', client_id=det.client_id) }}">open {{ p.organization }}</a></p>
+        {% if won_ok %}{% if det.client_id and agency and det.client_agency_id == agency.agency_id %}<p class="ui-note">Client: <a href="{{ url_for('agency_client', client_id=det.client_id) }}">open {{ p.organization }}</a></p>
         {% else %}<details class="ui-lead-more"><summary>Won, make them a client</summary>
           <p class="ui-note">Makes {{ p.organization }} a client with its website, phone and address, adds the person with the email and phone above, and keeps this research as a note.</p>
-          <form method="post" action="{{ url_for('work_outreach_won', prospect_id=p.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--primary" type="submit"><span>Yes, make the client</span></button></form>
+          <form method="post" action="{{ url_for('work_outreach_won', prospect_id=p.id) }}" class="ui-form" data-busy-form>{{ csrf() }}<button class="ui-button ui-button--primary" type="submit"><span>Yes, make the client</span></button></form>
         </details>{% endif %}{% endif %}
       </article>
     {% else %}

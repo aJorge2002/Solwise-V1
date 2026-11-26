@@ -386,16 +386,16 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
     def frame_for_other_pages() -> dict[str, Any] | None:
         """2026-11-26 (one product): the agency frame's values for a page outside this module (Leads), or None when
         the signed in user has no agency membership (that page keeps its own frame)."""
-        from werkzeug.exceptions import HTTPException
         try:
             actor, agency_id, row, rows = context()
-        except HTTPException:
+            svc = service()
+            clients = svc.visible_clients(actor, agency_id)
+            return {"frame": frame_values(actor, agency_id, row, rows, clients, None), "agency": row, "agencies": rows,
+                    "suspended_notice": None if svc.agency_active(agency_id) else SUSPENDED_NOTICE,
+                    "can": ROLE_ACTIONS.get(row["role"], frozenset()), "actor": actor, "agency_id": agency_id, "service": svc}
+        except Exception:   # noqa: BLE001 - review M8: any trouble falls back to the page's own frame
+            log.info("Agency frame not available for this page")
             return None
-        svc = service()
-        clients = svc.visible_clients(actor, agency_id)
-        return {"frame": frame_values(actor, agency_id, row, rows, clients, None), "agency": row, "agencies": rows,
-                "suspended_notice": None if svc.agency_active(agency_id) else SUSPENDED_NOTICE,
-                "can": ROLE_ACTIONS.get(row["role"], frozenset()), "actor": actor, "agency_id": agency_id, "service": svc}
 
     app.extensions["agency_frame"] = frame_for_other_pages
 
