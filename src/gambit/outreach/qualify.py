@@ -8,6 +8,7 @@ ignored; generic inboxes are held; form only or portal only contacts are held an
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from gambit.outreach.buyers import RunInputs
@@ -61,6 +62,8 @@ class Decision:
     fit_score: int | None = None      # AI fit score 1 to 10 (None: no AI analysis)
     fit_reason: str | None = None
     background: list = field(default_factory=list)   # 2026-11-23: the fit check's background sentences (FitReason)
+    distance: tuple[float, str] | None = None         # 2026-11-26: (miles, run place) when placed by the 25 mile area
+    no_email: bool = False                            # 2026-11-26 review C1: they refuse email or want their portal
 
 
 def _norm(text: str) -> str:
@@ -72,14 +75,14 @@ def _same_org(email: str, domain: str) -> bool:
     return d == domain or d.endswith("." + domain)
 
 
-def _places(sentence: str, cities: set[str]) -> list[tuple[str, str | None]]:
-    """(city, zip) pairs: 'City, ST 12345' addresses plus bare mentions of the user's own cities."""
-    found = [(m.group(1), m.group(3)) for m in ADDR_RE.finditer(sentence)]
+def _places(sentence: str, cities: set[str]) -> list[tuple[str, str | None, str]]:
+    """(city, zip, state) triples: 'City, ST 12345' addresses plus bare mentions of the user's own cities."""
+    found = [(m.group(1), m.group(3), m.group(2)) for m in ADDR_RE.finditer(sentence)]
     for city in cities:
-        if re.search(rf"\b{re.escape(city)}\b", sentence, re.I) and not any(_norm(c) == city for c, _ in found):
-            found.append((city.title(), None))
+        if re.search(rf"\b{re.escape(city)}\b", sentence, re.I) and not any(_norm(c) == city for c, _, _ in found):
+            found.append((city.title(), None, ""))
     if not found:
-        found = [("", z) for z in ZIP_RE.findall(sentence)]
+        found = [("", z, "") for z in ZIP_RE.findall(sentence)]
     return found
 
 
@@ -94,8 +97,10 @@ def _name_title(text: str) -> tuple[str | None, str | None]:
 
 
 def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retrieved_at: str,
-            area_confirmed: tuple[str, str, str] | None = None) -> Decision:
-    """``area_confirmed``: (city, verbatim address quote, page url) from a checked AI location quote (round 2)."""
+            area_confirmed: tuple[str, str, str] | None = None,
+            near: Callable[[str, str, str], tuple[float, str] | None] | None = None) -> Decision:
+    """``area_confirmed``: (city, verbatim address quote, page url) from a checked AI location quote (round 2).
+    ``near`` (2026-11-26, Outreach Pro): (city, state, zip) -> (miles, run place) when within the run's 25 miles."""
     cities = {_norm(c) for c in inputs.cities}
     zips = set(inputs.zips)
     buying_local = set(inputs.kind.role_words) | EXTRA_BUYING_LOCAL
@@ -106,6 +111,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
                                        {k: v for k, v in data.items() if v not in (None, "", [])}))
 
     # ---- work sites (headquarters and mailing lines never count) ----
+    distances: dict[tuple[str, str | None], tuple[float, str]] = {}
     in_area: list[tuple[str, str | None, str, str]] = []
     out_area: list[tuple[str, str | None, str, str]] = []
     hq: list[str] = []
@@ -119,10 +125,15 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
                     if not places:
                         continue
                     if HQ_RE.search(s) or HQ_RE.search(block.heading):
-                        hq += [c or z or "" for c, z in places]
+                        hq += [c or z or "" for c, z, _ in places]
                         continue
-                    for city, z in places:
+                    for city, z, state in places:
                         hit = (z is not None and z in zips) or (bool(city) and _norm(city) in cities)
+                        if not hit and near is not None:
+                            far = near(city, state, z or "")
+                            if far is not None:
+                                distances[(city, z)] = far
+                                hit = True
                         (in_area if hit else out_area).append((city, z, s, pg.url))
 
     # ---- demand ----
@@ -175,9 +186,11 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
 
     city, z, s, url = in_area[0]
     d.site_city, d.site_zip = city or None, z
+    d.distance = distances.get((city, z))
     evidence("site", url, s, city=city, zip=z)
 
     if email_refused or (portal and not buying):
+        d.no_email = True
         d.reason = "the organization asks vendors to use a portal, not email"
         d.next_action = "Register through their portal"
         return d

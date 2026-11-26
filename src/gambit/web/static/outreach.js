@@ -36,8 +36,8 @@
           (data.events || []).forEach(function (ev) { add(ev); after = Math.max(after, ev.seq); });
           if (counts && data.counts) {
             var c = data.counts;
-            counts.textContent = (data.status === 'running' ? 'Working… ' : '') + 'Found ' + c.found + ' · drafted ' + c.drafted +
-              ' · held ' + c.held + ' · skipped ' + c.skipped;
+            counts.textContent = (data.status === 'running' ? 'Working… ' : '') + 'Leads ' + c.leads + ' of ' + data.wanted +
+              ' · emails drafted ' + c.drafted + ' · checked ' + c.found + ' · skipped ' + c.skipped;
           }
           if (data.status !== 'running') {
             clearInterval(timer);
@@ -50,6 +50,19 @@
     var timer = setInterval(tick, 1500);
     tick();
   }
+
+  // 2026-11-26 (Outreach Pro): Copy buttons on the email, call opener and text.
+  document.addEventListener('click', function (event) {
+    var button = event.target.closest ? event.target.closest('[data-copy]') : null;
+    if (!button) { return; }
+    var source = document.getElementById(button.getAttribute('data-copy'));
+    if (!source || !navigator.clipboard) { return; }
+    navigator.clipboard.writeText(source.textContent).then(function () {
+      var label = button.textContent;
+      button.textContent = 'Copied';
+      setTimeout(function () { button.textContent = label; }, 1500);
+    });
+  });
 
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', start); } else { start(); }
 })();

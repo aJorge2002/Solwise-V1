@@ -121,7 +121,7 @@ def test_unreadable_site_is_skipped_not_fatal(env):
     assert r["status"] == "done" and r["found"] == 1 and r["skipped"] == 1
 
 
-def test_osm_candidates_keep_only_listings_with_websites():
+def test_osm_candidates_keep_listings_without_websites_too():
     import io
     import json as _json
 
@@ -145,7 +145,9 @@ def test_osm_candidates_keep_only_listings_with_websites():
         {"type": "node", "id": 2, "lat": 36.7, "lon": -119.8, "tags": {"name": "No Site PM", "office": "property_management"}}]}
     found = osm_candidates(make_inputs(cities=("Fresno",)), geocoder=Geo(),
                            opener=lambda req, timeout=None: Resp(_json.dumps(elements).encode()))
-    assert [(c.name, c.website, c.source) for c in found] == [("Valley Oak", "https://valleyoak.example", "openstreetmap")]
+    # 2026-11-25 (owner): a business with no website is a lead, not noise; listings with a website come first
+    assert [(c.name, c.website, c.source) for c in found] == [("Valley Oak", "https://valleyoak.example", "openstreetmap"),
+                                                              ("No Site PM", "", "openstreetmap")]
 
 
 def test_empty_run_explains_why(env):

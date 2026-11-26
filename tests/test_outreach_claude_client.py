@@ -7,7 +7,7 @@ import json
 import anthropic
 import pytest
 
-from gambit.outreach.claude_client import WEB_SEARCH_TOOL, ClaudeClient
+from gambit.outreach.claude_client import CANDIDATE_SEARCH_TOOL, WEB_SEARCH_TOOL, ClaudeClient
 from gambit.outreach.config import OutreachConfig
 from gambit.outreach.openai_client import OpenAIError
 
@@ -83,7 +83,8 @@ def test_search_uses_web_search_and_counts_searches():
     c, sdk = client(reply("Here you go:\n```json\n" + json.dumps(found) + "\n```", searches=2))
     cands, _, _ = c.search("property managers in Fresno")
     assert [x.name for x in cands] == ["Valley Oak"] and cands[0].source == "claude_search"
-    assert sdk.calls[0]["tools"] == [WEB_SEARCH_TOOL] and "format" not in sdk.calls[0]["output_config"]
+    assert sdk.calls[0]["tools"] == [CANDIDATE_SEARCH_TOOL] and "format" not in sdk.calls[0]["output_config"]
+    assert CANDIDATE_SEARCH_TOOL["max_uses"] == 6
     assert WEB_SEARCH_TOOL == {"type": "web_search_20260209", "name": "web_search", "max_uses": 3}
     assert c.last_searches == 2
 
@@ -130,3 +131,26 @@ def test_find_details_returns_text_and_citations():
                                  "cited_text": "Valley Oak Property Group (559) 555-0199"}]
     assert sdk.calls[0]["tools"] == [WEB_SEARCH_TOOL] and sdk.calls[0]["output_config"]["effort"] == "low"
     assert "Valley Oak Property Group" in sdk.calls[0]["messages"][0]["content"]
+
+
+def test_search_keeps_businesses_without_a_website_with_cited_phone_only():
+    """2026-11-25 (owner): a business with no website is a lead. Its listing page is required; a phone is kept only when a
+    citation names the business and shows that number next to the name."""
+    found = {"candidates": [
+        {"name": "Blackwell Air Conditioning Repair", "website": "", "listing_url": "https://www.yelp.com/biz/blackwell",
+         "phone": "(561) 555-0142", "address": "5380 Donald Ross Rd, Palm Beach Gardens, FL 33418"},
+        {"name": "Made Up Plumbing", "website": "", "listing_url": "", "phone": "(561) 555-0100", "address": ""},
+        {"name": "Guessed Number Roofing", "website": "", "listing_url": "https://www.yelp.com/biz/gnr",
+         "phone": "(561) 555-0199", "address": ""}]}
+    cites = [{"type": "web_search_result_location", "url": "https://www.yelp.com/biz/blackwell", "title": "Blackwell",
+              "cited_text": "Blackwell Air Conditioning Repair (561) 555-0142 5380 Donald Ross Rd, Palm Beach Gardens, FL 33418"},
+             {"type": "web_search_result_location", "url": "https://www.yelp.com/biz/gnr", "title": "GNR",
+              "cited_text": "Guessed Number Roofing. Call (561) 555-0111 today."}]
+    c, sdk = client(reply(json.dumps(found), searches=3, citations=cites))
+    cands, _, _ = c.search("contractors and trades in 33418")
+    assert [x.name for x in cands] == ["Blackwell Air Conditioning Repair", "Guessed Number Roofing"]
+    first, second = cands
+    assert first.website == "" and first.listing_url == "https://www.yelp.com/biz/blackwell"
+    assert first.phone == "(561) 555-0142" and first.address.startswith("5380 Donald Ross Rd")
+    assert second.phone == ""   # the claimed number is not the one the source shows next to the name
+    assert "NO website" in sdk.calls[0]["system"]

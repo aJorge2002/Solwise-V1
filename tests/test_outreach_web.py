@@ -368,3 +368,21 @@ def test_card_shows_details_and_not_published(env):
     for block in html.split('class="or-details"')[1:]:
         block = block.split("</dl>", 1)[0]
         assert "–" not in block and " - " not in block   # no dashes in page copy
+
+
+def test_run_page_shows_call_leads_with_what_they_need_and_what_to_offer(env, monkeypatch):
+    """2026-11-25 (owner): a business with no website is shown, with what it lacks and what to offer it."""
+    from gambit.outreach import sources
+    real = sources.fixture_candidates
+    monkeypatch.setattr(sources, "fixture_candidates", lambda d, inputs: real(d, inputs) + [
+        sources.Candidate("Blackwell Air Conditioning Repair", "", "openstreetmap", phone="(561) 555-0142",
+                          address="5380 Donald Ross Rd, Palm Beach Gardens, FL 33418")])
+    client = env.signed_in("alice@example.com")
+    _, run_id = setup_run(env, client, service="AI receptionist that answers calls and books jobs", count="12")
+    page = text(client.get(f"/work/outreach/runs/{run_id}"))
+    assert re.search(r"To call: \d+ that need what you sell", page) and re.search(r"Leads \d+ of 12", page)
+    calls = page[page.index('id="or-calls"'):]
+    assert "Blackwell Air Conditioning Repair" in calls and "(561) 555-0142" in calls
+    assert "No website of their own" in calls and "matches what you sell" in calls
+    assert "Offer AI receptionist that answers calls and books jobs: they have no website." in calls
+    assert "What they need" in page[:page.index('id="or-calls"')]   # the read websites show their gaps too

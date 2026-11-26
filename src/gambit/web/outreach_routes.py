@@ -38,7 +38,8 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_edit", "work_outreach_reject", "work_outreach_approve", "work_outreach_send", "work_outreach_resolve",
              "work_outreach_gmail_connect", "work_outreach_gmail_callback", "work_outreach_gmail_disconnect",
              "work_outreach_run_delete", "work_outreach_run_delete_all",
-             "work_outreach_website", "work_outreach_events")
+             "work_outreach_website", "work_outreach_events",
+             "work_outreach_recipient", "work_outreach_rewrite")   # 2026-11-26: Outreach Pro
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe",)
 
 
@@ -205,8 +206,9 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             after = max(0, int(request.args.get("after") or 0))
         except ValueError:
             after = 0
-        response = jsonify({"status": run["status"], "message": run["message"],
-                            "counts": {k: run[k] for k in ("found", "qualified", "held", "skipped", "drafted")},
+        leads = sum(1 for p in store().prospects(owner, run_id) if (p.get("details") or {}).get("lead"))
+        response = jsonify({"status": run["status"], "message": run["message"], "wanted": RunInputs.from_dict(run["inputs"]).count,
+                            "counts": {**{k: run[k] for k in ("found", "qualified", "held", "skipped", "drafted")}, "leads": leads},
                             "events": store().events(owner, run_id, after=after)})
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -246,10 +248,31 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             d["details"] = (by_id.get(d["prospect_id"]) or {}).get("details") or {}
             d["decision"] = (by_id.get(d["prospect_id"]) or {}).get("decision") or ""
         others = [p for p in prospects if p["id"] not in drafted]
+        call_leads = [p for p in others if p.get("next_action") == "Call them" and not p.get("contact_email")]   # 2026-11-25
+        others = [p for p in others if p not in call_leads]
+        # review I6: the lead card page only for runs that researched their leads; earlier runs keep their page
+        if any((p.get("details") or {}).get("brief") for p in prospects):
+            # 2026-11-26 (Outreach Pro): lead cards, best first (fit, then an address to send to, then a phone)
+            by_prospect = {d["prospect_id"]: d for d in drafts}
+            leads_list = [p for p in prospects if p["id"] in by_prospect or (p.get("details") or {}).get("lead")]
+            leads_list.sort(key=lambda p: (-(p.get("fit_score") or 0), not p.get("contact_email"),
+                                           not (p.get("details") or {}).get("phones"), p["id"]))
+            cards = [{"prospect": p, "draft": by_prospect.get(p["id"])} for p in leads_list]
+            in_cards = {p["id"] for p in leads_list}
+            return page_response(render_template(
+                "work_outreach_run_pro.html", page="work", run=run, inputs=inputs, cards=cards, kind_label=inputs.kind.label,
+                gmail=gmail_state(owner), notice=session.pop("outreach_notice", None), events=store().events(owner, run_id),
+                leads=sum(1 for p in prospects if (p.get("details") or {}).get("lead")),
+                with_email=sum(1 for p in leads_list if p.get("contact_email")),
+                to_call=sum(1 for p in leads_list if not p.get("contact_email")),
+                held=[p for p in prospects if p["id"] not in in_cards and p["decision"] != "skipped"],
+                skipped=[p for p in prospects if p["id"] not in in_cards and p["decision"] == "skipped"],
+                accepted=sum(1 for d in drafts if d["status"] == "accepted")))
         return page_response(render_template(
-            "work_outreach_run.html", page="work", run=run, inputs=inputs, drafts=drafts, others=others,
+            "work_outreach_run.html", page="work", run=run, inputs=inputs, drafts=drafts, others=others, call_leads=call_leads,
             kind_label=inputs.kind.label, gmail=gmail_state(owner), notice=session.pop("outreach_notice", None),
             events=store().events(owner, run_id),
+            leads=sum(1 for p in prospects if (p.get("details") or {}).get("lead")),
             accepted=sum(1 for d in drafts if d["status"] == "accepted")))
 
     # ------------------------------------------------------------------ review
@@ -257,7 +280,9 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     def work_outreach_accept(draft_id: int) -> Any:
         owner = post_guard()
         draft = own_draft(owner, draft_id)
-        if draft["status"] in ("proposed", "rejected") and not draft["problems"]:
+        if not draft["contact_email"]:   # 2026-11-26: a lead with no address yet
+            flash("Add their email first, then accept.")
+        elif draft["status"] in ("proposed", "rejected") and not draft["problems"]:
             store().set_draft(owner, draft_id, status="accepted")
         elif draft["problems"]:
             flash("Fix the problems listed on this email (Edit), then it is accepted.")
@@ -284,13 +309,93 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         subject = " ".join(str(request.form.get("subject") or "").split())[:120]
         body = str(request.form.get("body") or "").replace("\r\n", "\n").strip()[:2000]
         prospect = store().prospect(owner, draft["prospect_id"]) or {}
-        edited = {"subject": subject, "body": body, "facts_used": draft["facts_used"]}
+        edited = {"subject": subject, "body": body, "facts_used": draft["facts_used"],   # review I2: keep the other two
+                  "call_opener": draft.get("call_opener") or "", "text_message": draft.get("text_message") or ""}
         problems = copy_problems(build_packet(sender, inputs, prospect), edited, sender, prospect)
         store().set_draft(owner, draft_id, status="held" if problems else "accepted", subject=subject, body=body,
                           problems=problems, edited=True)
         if problems:
             flash("Your edit was saved but not accepted. Fix the problems listed on the email.")
         return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
+
+    @app.post("/work/outreach/prospects/<int:prospect_id>/recipient", endpoint="work_outreach_recipient")
+    def work_outreach_recipient(prospect_id: int) -> Any:
+        """2026-11-26 (Outreach Pro): the address the user found for a lead with none. Checked like any other address."""
+        from gambit.outreach.details import details_from_json
+        from gambit.outreach.htmlparse import SINGLE_EMAIL_RE
+        from gambit.outreach.qualify import UNSUITABLE_LOCAL
+        owner = post_guard()
+        prospect = store().prospect(owner, prospect_id)
+        if prospect is None:
+            abort(404)
+        back = url_for("work_outreach_run", run_id=prospect["run_id"]) + f"#prospect-{prospect_id}"
+        email = "".join(str(request.form.get("email") or "").split()).lower()[:254]
+        if prospect["contact_email"]:
+            flash("This lead already has an address.")
+        elif not (prospect.get("details") or {}).get("lead") or prospect["decision"] == "skipped":   # review M8
+            flash("Only a lead can be given an address here.")
+        elif not SINGLE_EMAIL_RE.fullmatch(email):
+            flash("That does not look like one email address.")
+        elif email.split("@")[0] in UNSUITABLE_LOCAL:
+            flash("That inbox cannot act on this (for example careers or billing). Use the owner's or the office's address.")
+        elif store().is_suppressed(owner, email):
+            flash("That address unsubscribed from your emails.")
+        elif store().contacted(owner, email) or store().has_contact(owner, email):
+            flash("You already have that address in another search.")
+        elif store().set_recipient(owner, prospect_id, email):
+            det = details_from_json(__import__("json").dumps(prospect.get("details") or {}))
+            det.email_from = {"how": "typed", "source_url": ""}
+            store().set_prospect_details(owner, prospect_id, det.to_json())
+            store().set_prospect_decision(owner, prospect_id, "approved")
+            flash(f"Added {email}. Check the email, then Accept.")
+        else:
+            flash("You already have that address in another search.")
+        return redirect(back)
+
+    @app.post("/work/outreach/drafts/<int:draft_id>/rewrite", endpoint="work_outreach_rewrite")
+    def work_outreach_rewrite(draft_id: int) -> Any:
+        """2026-11-26 (Outreach Pro): Write it again with a one line instruction (one paid call on the press)."""
+        from gambit.outreach import claude_client
+        from gambit.outreach.checks import protected_spans
+        from gambit.outreach.drafting import offline_repair
+        owner = post_guard()
+        draft = own_draft(owner, draft_id)
+        back = url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}"
+        if draft["status"] in ("sent", "submitting", "uncertain"):
+            abort(409)
+        instruction = " ".join(str(request.form.get("instruction") or "").split())[:160]
+        deps = deps_for(owner)
+        if deps.writer is None or config.openai is None or config.openai.provider != "claude":   # review M9
+            flash("Writing again needs the AI writer, which is not set up on this server.")
+            return redirect(back)
+        run = own_run(owner, draft["run_id"])
+        inputs = RunInputs.from_dict(run["inputs"])
+        sender = store().sender(owner) or {}
+        prospect = store().prospect(owner, draft["prospect_id"]) or {}
+        packet = build_packet(sender, inputs, prospect)
+        if not packet.get("pro"):
+            flash("Write it again works on leads with a research brief.")
+            return redirect(back)
+        est = len(str(packet)) // 3 + 1200
+        try:
+            new = runs._Meter(owner, deps).call(runs.PURPOSE_WRITE, est, claude_client.MAX_WRITE_TOKENS,
+                                                lambda: deps.writer.write(packet, instruction=instruction))
+        except runs.BudgetStop as stop:
+            flash(str(stop))
+            return redirect(back)
+        except Exception as error:   # the provider's own text is never shown
+            log.info("Outreach rewrite failed (%s)", getattr(error, "code", type(error).__name__))
+            flash("The email could not be written again just now. Nothing was changed.")
+            return redirect(back)
+        problems = copy_problems(packet, new, sender, prospect)
+        if problems:
+            new = offline_repair(new, protected_spans(sender, prospect))
+            problems = copy_problems(packet, new, sender, prospect)
+        store().set_draft(owner, draft_id, status="held" if problems else "proposed", subject=new["subject"], body=new["body"],
+                          call_opener=str(new.get("call_opener") or ""), text_message=str(new.get("text_message") or ""),
+                          facts_used=list(new.get("facts_used") or []), problems=problems, instruction=instruction)
+        flash("Written again." + (" It needs a fix before you accept it." if problems else ""))
+        return redirect(back)
 
     @app.post("/work/outreach/prospects/<int:prospect_id>/approve", endpoint="work_outreach_approve")
     def work_outreach_approve(prospect_id: int) -> Any:

@@ -3,6 +3,11 @@
 {%- set checked = (det.checked or []) | join(', ') -%}
 {%- if 'web search' in (det.checked or []) or decision != 'held' -%}{%- set none_text = 'Not published (checked: ' ~ checked ~ ')' -%}
 {%- else -%}{%- set none_text = 'Not found yet (checked: ' ~ checked ~ '). Approve it to search the web.' -%}{%- endif %}
+{%- if det.pitch %}<p class="or-pitch"><strong>{{ det.pitch }}</strong></p>{% endif %}
+{%- if det.needs %}
+<div class="or-needs"><p class="or-needs-title">What they need</p>
+<ul>{% for n in det.needs %}<li{% if n.fits %} class="or-need-fit"{% endif %}>{{ n.gap }}{% if n.source_url %} <a class="hint" href="{{ n.source_url }}" rel="noopener noreferrer nofollow" target="_blank">seen here</a>{% endif %}<br><span class="hint">Offer: {{ n.offer }}{% if n.fits %} &middot; matches what you sell{% endif %}</span></li>{% endfor %}</ul></div>
+{%- endif %}
 <dl class="or-details">
   <dt>Phone</dt><dd>{% for c in det.phones or [] %}{{ c.value }}{% if (det.phones | length) > 1 %} ({{ c.label }}){% endif %} <a class="hint" href="{{ c.source_url }}" rel="noopener noreferrer nofollow" target="_blank">source</a>{% if not loop.last %}<br>{% endif %}{% else %}<span class="hint">{{ none_text if checked else 'Not checked' }}</span>{% endfor %}</dd>
   <dt>Address</dt><dd>{% for c in det.addresses or [] %}{{ c.value }}{% if (det.addresses | length) > 1 %} ({{ c.label }}){% endif %} <a class="hint" href="{{ c.source_url }}" rel="noopener noreferrer nofollow" target="_blank">source</a>{% if not loop.last %}<br>{% endif %}{% else %}<span class="hint">{{ none_text if checked else 'Not checked' }}</span>{% endfor %}</dd>
@@ -20,8 +25,8 @@
     <header class="wk-detail-head"><div>
       <h2 class="wk-detail-title">{{ inputs.service }} &middot; {{ kind_label }} in {{ (inputs.cities + inputs.zips)|join(', ') }}</h2>
       <p class="wk-detail-meta" id="or-counts">
-        {% if run.status == 'running' %}Working&hellip; {% endif %}Found {{ run.found }} &middot; drafted {{ run.drafted }} of {{ inputs.count }} &middot; held {{ run.held }} &middot; skipped {{ run.skipped }}
-        {% if run.message and (run.status != 'done' or run.found == 0) %}<br>{{ run.message }}{% endif %}
+        {% if run.status == 'running' %}Working&hellip; {% endif %}Leads {{ leads }} of {{ inputs.count }} &middot; emails drafted {{ run.drafted }} &middot; checked {{ run.found }} &middot; skipped {{ run.skipped }}
+        {% if run.message and run.status != 'running' and (run.status != 'done' or run.found == 0 or leads < inputs.count) %}<br>{{ run.message }}{% endif %}
       </p>
     </div></header>
 
@@ -91,6 +96,18 @@
       {% if run.status != 'running' %}<p class="hint">No drafts in this run.</p>{% endif %}
     {% endfor %}
     </section>
+
+    {% if call_leads %}
+    <section class="card wk-card" aria-labelledby="or-calls">
+      <h3 id="or-calls">To call: {{ call_leads|length }} that need what you sell</h3>
+      <p class="hint">No email to write to: no website of their own, a website that would not open, or no published email. Each card says what they lack and what to offer.</p>
+      <ul class="or-others">{% for p in call_leads %}
+        <li id="prospect-{{ p.id }}"><strong>{{ p.organization }}</strong>{% if p.website %} &middot; <span class="hint">{{ p.website }}</span>{% endif %}
+          {{ lead_details(p.details or {}, p.decision) }}
+        </li>
+      {% endfor %}</ul>
+    </section>
+    {% endif %}
 
     {% if others %}
     <section class="card wk-card" aria-labelledby="or-others">
