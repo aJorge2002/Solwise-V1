@@ -55,7 +55,20 @@ def register_money_pages(app: Any, *, pages: AgencyPages, money: Callable[[], di
         crm = m()["crm"]
         actor, agency_id, _row, _rows = pages.context()
         found = billing.client_billing(crm, actor, agency_id, client_id)
-        if request.method == "POST":
+        problem = None
+        if request.method == "POST" and request.form.get("op") == "invoice_send":   # 3d (spec 8.9): Send now
+            f = request.form
+            problem = send_now_problem(f)
+            if problem is None:
+                try:
+                    inv = billing.create_invoice(crm, actor, agency_id, client_id, title=f.get("title", ""),
+                                                 to_email=f.get("to_email", ""), due_date=f.get("due_date", ""),
+                                                 lines=lines_from_form(f))
+                except Invalid as refused:
+                    problem = str(refused)
+                else:
+                    return redirect(url_for("agency_invoice", client_id=client_id, invoice_id=inv, confirm="send"))
+        elif request.method == "POST":
             f, op = request.form, request.form.get("op", "")
             if op == "invoice":
                 inv = billing.create_invoice(crm, actor, agency_id, client_id, title=f.get("title", ""),
@@ -70,7 +83,20 @@ def register_money_pages(app: Any, *, pages: AgencyPages, money: Callable[[], di
             return redirect(url_for("agency_billing", client_id=client_id))
         for r in found["retainers"]:
             r["link"] = base(agency_id) + url_for("pay_retainer", token=r["pay_token"])
-        return pages.client_page("billing.html", client_id, found=found)
+        typed = request.form if problem else {}   # spec 10: a refusal keeps what was typed
+        return pages.client_page("billing.html", client_id, found=found, problem=problem, typed=typed)
+
+    def send_now_problem(f: Any) -> str | None:
+        """3d: Send now needs an address and a total above $0 before anything is made."""
+        if not (f.get("to_email") or "").strip():
+            return "Add the email to send it to."
+        if any((f.get(f"unit_{i}") or "").strip() and not (f.get(f"desc_{i}") or "").strip() for i in range(1, 21)):
+            return "Add what each line is for."   # 3d review M4: a price with no words was dropped silently
+        try:
+            total = sum(quantity * unit for _text, quantity, unit in billing._clean_lines(lines_from_form(f)))
+        except Invalid as refused:
+            return str(refused)
+        return None if total > 0 else "Add an amount."
 
     @app.route("/agency/c/<int:client_id>/billing/invoices/<int:invoice_id>", methods=["GET", "POST"],
                endpoint="agency_invoice")
@@ -99,8 +125,14 @@ def register_money_pages(app: Any, *, pages: AgencyPages, money: Callable[[], di
             else:
                 raise Invalid("Pick a step on the page.")
             return redirect(url_for("agency_invoice", client_id=client_id, invoice_id=invoice_id))
-        inv = billing.get_invoice(crm, actor, agency_id, client_id, invoice_id)
-        return pages.client_page("invoice.html", client_id, inv=inv, pay_link=base(agency_id) + url_for("pay_invoice",
+        inv = billing.get_invoice(crm, actor, agency_id, client_id, invoice_id)   # 404 first (3d review I1)
+        if request.args.get("notice") == "draft":   # 3d: "Not now" sets the notice once, and only for a draft
+            if inv["status"] == "draft":
+                pages.notice("Saved as a draft. Send it when you are ready.")
+            return redirect(url_for("agency_invoice", client_id=client_id, invoice_id=invoice_id))
+        ask = (request.args.get("confirm") == "send" and inv["status"] in ("draft", "sent") and bool(inv["to_email"])
+               and inv["total_cents"] > 0)
+        return pages.client_page("invoice.html", client_id, inv=inv, ask=ask, pay_link=base(agency_id) + url_for("pay_invoice",
                                                                                                token=inv["pay_token"]))
 
     @app.get("/agency/money", endpoint="agency_money")

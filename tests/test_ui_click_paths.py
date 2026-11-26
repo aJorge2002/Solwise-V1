@@ -200,6 +200,17 @@ def test_task5b_who_paid_from_home(menv, world):
     assert "Paid" in visible_text(walk.html)
 
 
+def test_task5a_send_an_invoice_from_home(menv, world):
+    """3d (spec 15): Money tile > Send now > Yes, send: 3 presses."""
+    client, agency, _actor, c, rt = world
+    walk = home_of(menv, client, c).link("Money")
+    walk.submit("Send now", title="Repair", to_email="ann@x.example", desc_1="Leak repair", qty_1="1", unit_1="249")
+    assert "?confirm=send" in walk.url or "Yes, send" in walk.html
+    walk.submit("Yes, send")
+    assert walk.presses == 3 and walk.presses <= 3
+    assert rows(rt, "SELECT status, to_email FROM invoices") == [("sent", "ann@x.example")]
+
+
 def test_task6b_what_is_left_from_home(menv, world):
     client, _agency, _actor, c, _rt = world
     walk = home_of(menv, client, c)
@@ -286,7 +297,8 @@ def test_task5b_who_paid_from_today(menv, world):
     ui.invoice(menv.svc, agency, c, 1001, 24900, "paid", "2026-01-02")
     walk = today_of(client).link("Money")
     assert walk.presses == 1 and walk.url == f"/agency/c/{c}/billing"
-    paid = [r for r in parse(walk.html).descendants() if r.tag == "tr" and "$249" in plain_text(r)]
+    paid = [r for r in parse(walk.html).descendants() if r.tag == "li" and "ui-row" in (r.attrs.get("class") or "")
+            and "$249" in plain_text(r)]   # 3d: invoices are rows now
     assert len(paid) == 1 and "Paid" in plain_text(paid[0])
 
 
