@@ -1,5 +1,7 @@
 # Status (update on "wrap up")
 
+> **GOOGLE LISTINGS ON (2026-11-26, ~12:00 Pacific, owner):** `GAMBIT_GOOGLE_PLACES_KEY` added to the server `.env` by the owner (old file kept as `.env.before-places`); the app sees it (one line, Google key format, add on on); healthy. Daily cap 30 requests. Not checked: a real search against Google (the first lead run is the test).
+
 > **RELEASED (2026-11-26, ~11:25 Pacific): follow ups for leads, merge `e922e90` (PR aJorge2002/Solwise-V1#18) on solwise.org.** Backup `solwise-backup-20261126T192100Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302; public /healthz 200; no log errors; outreach.db migrated to v5. Not checked: a real send and its follow up in Gmail. Google listings key: owner to add (steps given). Rollback = that backup and `0026055`.
 
 > **RELEASED (2026-11-26, ~11:00 Pacific): value lift, merge `01d29f1` (PR aJorge2002/Solwise-V1#16) on solwise.org.** Backup `solwise-backup-20261126T185803Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302; public /healthz 200; a forged audit link 404; no log errors; no database change. Lead audit page, Won to paid, what Solwise did, GoHighLevel import. Not checked: signed in. Rollback = that backup and `26030ba`.
