@@ -1,15 +1,19 @@
 {% extends "agency/_layout.html" %}
+{# Change what an agent may do (UI revamp 3f). Same fields: actions, clients. #}
 {% block title %}{{ agent_row.name }} &middot; Agents &middot; Solwise{% endblock %}
 {% block heading %}{{ agent_row.name }}{% endblock %}
 {% block body %}
-<section class="card wk-card">
-  <h2>What {{ agent_row.name }} may do</h2>
-  {% if agent_row.purpose %}<p>{{ agent_row.purpose }}</p>{% endif %}
-  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}">
-    <fieldset class="ag-tags"><legend>It may</legend>{% for c in choices %}<label class="ag-inline"><input type="checkbox" name="actions" value="{{ c }}"{% if c in agent_row.allowed_actions %} checked{% endif %}> {{ c }}</label>{% endfor %}</fieldset>
-    {% if clients %}<fieldset class="ag-tags"><legend>Only these clients (none ticked means all)</legend>{% for c in clients %}<label class="ag-inline"><input type="checkbox" name="clients" value="{{ c.id }}"{% if c.id in agent_row.clients %} checked{% endif %}> {{ c.name }}</label>{% endfor %}</fieldset>{% endif %}
-    <p class="hint">Agents never delete or export. Imports, archiving, opt ins and changes to more than 25 contacts wait on the Approvals page.</p>
-    <div><button class="btn btn-small" type="submit">Save</button> <a href="{{ url_for('agency_agents') }}">Back to agents</a></div>
-  </form>
-</section>
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="ae">
+    <h2 id="ae">What {{ agent_row.name }} may do</h2>
+    {% if agent_row.purpose %}<p>{{ agent_row.purpose }}</p>{% endif %}
+    <form method="post" class="ui-form ui-fields"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <fieldset class="ui-choice"><legend class="ui-label">It may</legend>{% for c in choices %}<label><input type="checkbox" name="actions" value="{{ c }}"{% if c in agent_row.allowed_actions %} checked{% endif %}> {{ c }}</label>{% endfor %}</fieldset>
+      {% if clients %}<fieldset class="ui-choice"><legend class="ui-label">Only these clients (none ticked means all)</legend>{% for c in clients %}<label><input type="checkbox" name="clients" value="{{ c.id }}"{% if c.id in agent_row.clients %} checked{% endif %}> {{ c.name }}</label>{% endfor %}</fieldset>{% endif %}
+      <p class="ui-note">Agents never delete or export. Imports, archiving, opt ins and changes to more than 25 contacts wait on the Approvals page.</p>
+      <button class="ui-button ui-button--primary" type="submit"><span>Save</span></button>
+    </form>
+    <p><a href="{{ url_for('agency_agents') }}">Back to agents</a></p>
+  </section>
+</div>
 {% endblock %}

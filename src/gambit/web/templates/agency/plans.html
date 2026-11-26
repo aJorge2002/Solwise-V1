@@ -1,50 +1,61 @@
 {% extends "agency/_layout.html" %}
+{# Plans (UI revamp 3f): what plans do, each plan as a card with its link and Change it, then New plan. Same ops: save, create. #}
 {% block title %}Plans &middot; Solwise{% endblock %}
 {% block heading %}Plans{% endblock %}
-{% macro template_select(chosen) %}
-<select name="template_ref">
+{% macro template_select(chosen, fid) %}
+<select class="ui-field" id="{{ fid }}" name="template_ref">
   <option value="">No template</option>
   {% for t in choices %}<option value="{{ t.ref }}"{% if t.ref == chosen %} selected{% endif %}>{{ t.name }}</option>{% endfor %}
 </select>
 {% endmacro %}
 {% block body %}
-<section class="card wk-card" aria-labelledby="pl-what">
-  <h2 id="pl-what">Sell your plans</h2>
-  <p class="ag-muted">Each plan has its own sign up page with your brand. A business picks it, pays the first month on your Stripe, and only then becomes your client: the plan's template is set up for it (automations off), its monthly payments show under Money, and its owner gets a sign in link for the phone app.</p>
-  {% if not stripe_ready %}<p class="wk-notice" role="status">Sign up pages stay closed until Solwise connects your Stripe account (your key and your webhook signing secret).</p>{% endif %}
-</section>
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="pl-what">
+    <h2 id="pl-what">Sell your plans</h2>
+    <p class="ui-note">Each plan has its own sign up page with your brand. A business picks it, pays the first month on your Stripe, and only then becomes your client: the plan's template is set up for it (automations off), its monthly payments show under Money, and its owner gets a sign in link for the phone app.</p>
+    {% if not stripe_ready %}<div class="ui-notice" role="status"><p>Sign up pages stay closed until Solwise connects your Stripe account (your key and your webhook signing secret).</p></div>{% endif %}
+  </section>
 
-<section class="card wk-card" aria-labelledby="pl-list">
-  <h2 id="pl-list">Your plans</h2>
   {% for p in plans %}
-  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="save"><input type="hidden" name="plan_id" value="{{ p.id }}">
-    <h3>{{ p.name }} <span class="ag-muted">{{ p.monthly_cents|money_cents }} a month</span>
-      <span class="pill {{ 'pill-ready' if p.active else 'pill-muted' }}">{{ 'On' if p.active else 'Off' }}</span></h3>
-    <label>Sign up link <input type="text" value="{{ p.link }}" readonly aria-label="Sign up link for {{ p.name }}"></label>
-    <p class="ag-muted">{{ p.paid_signups }} paid sign ups{% if p.template_ref and not p.template_name %}. Its template was removed, so new clients get none.{% endif %}</p>
-    <div class="ag-row">
-      <label>Name <input type="text" name="name" value="{{ p.name }}" maxlength="80" required></label>
-      <label>Each month ($) <input type="text" name="monthly" value="{{ '%.2f'|format(p.monthly_cents / 100) }}" inputmode="decimal" maxlength="14" required></label>
-      <label>Template {{ template_select(p.template_ref) }}</label>
-    </div>
-    <label>Short description <input type="text" name="description" value="{{ p.description }}" maxlength="300"></label>
-    <label class="ag-check"><input type="checkbox" name="active" value="1"{% if p.active %} checked{% endif %}> Open for sign ups</label>
-    <p class="ag-muted">A new price applies to new sign ups only.</p>
-    <div><button class="btn btn-secondary btn-small" type="submit">Save</button></div>
-  </form>
-  {% else %}<p class="ag-muted">No plans yet.</p>{% endfor %}
-</section>
+  <section class="ui-card" aria-labelledby="pl{{ p.id }}">
+    <div class="ui-card-head"><h2 id="pl{{ p.id }}">{{ p.name }} <span class="ui-note">{{ p.monthly_cents|money_cents }} a month</span></h2>
+      <span class="ui-pill {{ 'ui-pill--good' if p.active else 'ui-pill--quiet' }}">{{ 'On' if p.active else 'Off' }}</span></div>
+    <label class="ui-label" for="pl{{ p.id }}link">Sign up link</label>
+    <input class="ui-field" id="pl{{ p.id }}link" type="text" value="{{ p.link }}" readonly aria-label="Sign up link for {{ p.name }}">
+    <p class="ui-note">{{ p.paid_signups }} paid sign ups{% if p.template_ref and not p.template_name %}. Its template was removed, so new clients get none.{% endif %}</p>
+    <details class="ui-more"><summary>Change it</summary>
+      <form method="post" class="ui-form ui-fields"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="save"><input type="hidden" name="plan_id" value="{{ p.id }}">
+        <label class="ui-label" for="pl{{ p.id }}n">Name</label>
+        <input class="ui-field" id="pl{{ p.id }}n" type="text" name="name" value="{{ p.name }}" maxlength="80" required>
+        <label class="ui-label" for="pl{{ p.id }}m">Each month ($)</label>
+        <input class="ui-field" id="pl{{ p.id }}m" type="text" name="monthly" value="{{ '%.2f'|format(p.monthly_cents / 100) }}" inputmode="decimal" maxlength="14" required>
+        <label class="ui-label" for="pl{{ p.id }}t">Template</label>
+        {{ template_select(p.template_ref, "pl" ~ p.id ~ "t") }}
+        <label class="ui-label" for="pl{{ p.id }}d">Short description</label>
+        <input class="ui-field" id="pl{{ p.id }}d" type="text" name="description" value="{{ p.description }}" maxlength="300">
+        <label class="ui-label"><input type="checkbox" name="active" value="1"{% if p.active %} checked{% endif %}> Open for sign ups</label>
+        <p class="ui-note">A new price applies to new sign ups only.</p>
+        <button class="ui-button ui-button--primary" type="submit"><span>Save</span></button>
+      </form>
+    </details>
+  </section>
+  {% else %}
+  <section class="ui-card"><p class="ui-note">No plans yet.</p></section>
+  {% endfor %}
 
-<section class="card wk-card" aria-labelledby="pl-new">
-  <h2 id="pl-new">New plan</h2>
-  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="create">
-    <div class="ag-row">
-      <label>Name <input type="text" name="name" maxlength="80" placeholder="Starter" required></label>
-      <label>Each month ($) <input type="text" name="monthly" inputmode="decimal" maxlength="14" placeholder="49" required></label>
-      <label>Template {{ template_select('') }}</label>
-    </div>
-    <label>Short description <input type="text" name="description" maxlength="300" placeholder="Booking, texts and reviews"></label>
-    <div><button class="btn btn-small" type="submit">Make plan</button></div>
-  </form>
-</section>
+  <section class="ui-card" aria-labelledby="pl-new">
+    <h2 id="pl-new">New plan</h2>
+    <form method="post" class="ui-form ui-fields"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="create">
+      <label class="ui-label" for="pln-n">Name</label>
+      <input class="ui-field" id="pln-n" type="text" name="name" maxlength="80" placeholder="Starter" required>
+      <label class="ui-label" for="pln-m">Each month ($)</label>
+      <input class="ui-field" id="pln-m" type="text" name="monthly" inputmode="decimal" maxlength="14" placeholder="49" required>
+      <label class="ui-label" for="pln-t">Template</label>
+      {{ template_select('', "plnt") }}
+      <label class="ui-label" for="pln-d">Short description</label>
+      <input class="ui-field" id="pln-d" type="text" name="description" maxlength="300" placeholder="Booking, texts and reviews">
+      <button class="ui-button ui-button--primary" type="submit"><span>Make plan</span></button>
+    </form>
+  </section>
+</div>
 {% endblock %}

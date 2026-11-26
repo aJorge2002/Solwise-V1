@@ -1,22 +1,26 @@
 {% extends "agency/_layout.html" %}
+{# Templates (UI revamp 3f): one card per checklist template with Apply. Same ops: apply. #}
 {% block title %}Templates &middot; Solwise{% endblock %}
 {% block heading %}Templates{% endblock %}
 {% block body %}
+<div class="ui-page">
 {% for t in templates %}
-<section class="card wk-card">
-  <div class="wk-sec-head"><h2>{% if 'template.create' in can %}<a href="{{ url_for('agency_template_edit', template_id=t.id) }}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</h2>
-    <span class="pill pill-muted">{{ t.body.checklist|length }} checklist items, {{ t.body.tags|length }} tags, {{ t.body.fields|length }} fields</span></div>
-  {% if clients and 'template.apply' in can %}
-  <form method="post" class="ag-row"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="apply"><input type="hidden" name="template_id" value="{{ t.id }}">
-    <label>Copy onto <select name="client_id">{% for c in clients %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
-    <button class="btn btn-secondary btn-small" type="submit">Apply</button></form>
-  {% endif %}
-  <details><summary>What is in it</summary>
-    {% for p in working %}{% set items = t.body.checklist|selectattr('phase', 'equalto', p)|list %}{% if items %}
-    <h3>{{ phase_labels[p] }}</h3><ul>{% for i in items %}<li>{{ i.title }}{% if i.tool %} <span class="ag-muted">{{ i.tool }}</span>{% endif %}</li>{% endfor %}</ul>
-    {% endif %}{% endfor %}
-  </details>
-</section>
+  <section class="ui-card" aria-labelledby="tp{{ t.id }}">
+    <div class="ui-card-head"><h2 id="tp{{ t.id }}">{% if 'template.create' in can %}<a href="{{ url_for('agency_template_edit', template_id=t.id) }}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</h2>
+      <span class="ui-pill ui-pill--quiet">{{ t.body.checklist|length }} checklist items, {{ t.body.tags|length }} tags, {{ t.body.fields|length }} fields</span></div>
+    {% if clients and 'template.apply' in can %}
+    <form method="post" class="ui-form ui-fields"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="apply"><input type="hidden" name="template_id" value="{{ t.id }}">
+      <label class="ui-label" for="tp{{ t.id }}c">Copy onto</label>
+      <select class="ui-field" id="tp{{ t.id }}c" name="client_id">{% for c in clients %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+      <button class="ui-button ui-button--soft" type="submit"><span>Apply</span></button></form>
+    {% endif %}
+    <details class="ui-more"><summary>What is in it</summary>
+      {% for p in working %}{% set items = t.body.checklist|selectattr('phase', 'equalto', p)|list %}{% if items %}
+      <h3>{{ phase_labels[p] }}</h3><ul>{% for i in items %}<li>{{ i.title }}{% if i.tool %} <span class="ui-note">{{ i.tool }}</span>{% endif %}</li>{% endfor %}</ul>
+      {% endif %}{% endfor %}
+    </details>
+  </section>
 {% endfor %}
-<p class="hint">To make a new template, set up one client the way you like and use "Save this setup as a template" on its page.</p>
+  <p class="ui-note">To make a new template, set up one client the way you like and use "Save this setup as a template" on its page.</p>
+</div>
 {% endblock %}

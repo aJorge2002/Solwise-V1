@@ -1,30 +1,27 @@
 {% extends "agency/_layout.html" %}
+{# Usage (UI revamp 3f): each month as rows with a total, then clients as rows. Tables became lists (no table style). #}
 {% block title %}Usage &middot; Solwise{% endblock %}
 {% block heading %}{{ client.name if client else 'Usage' }}{% endblock %}
 {% block body %}
-<section class="card wk-card" aria-labelledby="us">
-  <div class="wk-sec-head"><h2 id="us">Usage and cost{% if not client %} for all clients{% endif %}</h2></div>
-  <p class="ag-muted">What Twilio and Amazon charge, in US dollars. Re-billing clients comes later.</p>
-  {% for m in months %}
-  <h3>{{ 'This month' if loop.first else 'Last month' }} ({{ m.month }})</h3>
-  <div class="ag-table-wrap"><table class="ag-table">
-    <thead><tr><th>What</th><th>How many</th><th>Cost</th></tr></thead>
-    <tbody>
-      {% for r in m.rows %}<tr><td>{{ r.label }}</td><td>{{ r.quantity }}</td><td>{{ r.cost_micro|money }}</td></tr>
-      {% else %}<tr><td colspan="3" class="ag-muted">Nothing used.</td></tr>{% endfor %}
-      <tr><th>Total</th><th></th><th>{{ m.total_micro|money }}</th></tr>
-    </tbody>
-  </table></div>
-  {% endfor %}
-</section>
-{% if per_client %}
-<section class="card wk-card" aria-labelledby="us-c">
-  <h2 id="us-c">By client</h2>
-  <div class="ag-table-wrap"><table class="ag-table">
-    <thead><tr><th>Client</th><th>This month</th><th>Last month</th></tr></thead>
-    <tbody>{% for c in per_client.clients %}<tr><td><a href="{{ url_for('agency_client_usage', client_id=c.id) }}">{{ c.name }}</a></td><td>{{ c.totals[0]|money }}</td><td>{{ c.totals[1]|money }}</td></tr>
-    {% else %}<tr><td colspan="3" class="ag-muted">No client has used messaging yet.</td></tr>{% endfor %}</tbody>
-  </table></div>
-</section>
-{% endif %}
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="us">
+    <h2 id="us">Usage and cost{% if not client %} for all clients{% endif %}</h2>
+    <p class="ui-note">What Twilio and Amazon charge, in US dollars. Rebilling clients is on the Rebilling page.</p>
+    {% for m in months %}
+    <h3>{{ 'This month' if loop.first else 'Last month' }} ({{ m.month }})</h3>
+    <ul class="ui-list">
+      {% for r in m.rows %}<li class="ui-row"><div class="ui-row-text"><p class="ui-row-title">{{ r.label }}: {{ r.cost_micro|money }}</p><p class="ui-row-sub">How many: {{ r.quantity }}</p></div></li>
+      {% else %}<li class="ui-note">Nothing used.</li>{% endfor %}
+    </ul>
+    <p><strong>Total: {{ m.total_micro|money }}</strong></p>
+    {% endfor %}
+  </section>
+  {% if per_client %}
+  <section class="ui-card" aria-labelledby="usc">
+    <h2 id="usc">By client</h2>
+    <ul class="ui-list">{% for c in per_client.clients %}<li class="ui-row"><div class="ui-row-text"><p class="ui-row-title"><a href="{{ url_for('agency_client_usage', client_id=c.id) }}">{{ c.name }}</a></p><p class="ui-row-sub">This month {{ c.totals[0]|money }} &middot; Last month {{ c.totals[1]|money }}</p></div></li>
+    {% else %}<li class="ui-note">No client has used messaging yet.</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+</div>
 {% endblock %}
