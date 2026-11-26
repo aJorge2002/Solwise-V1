@@ -1,23 +1,26 @@
 {% extends "agency/_layout.html" %}
+{# One appointment (UI revamp 3b): restyled; the same status forms (status, csrf) as before. #}
 {% set who = (appt.first_name ~ ' ' ~ appt.last_name).strip() or appt.email or appt.phone|phone %}
 {% block title %}{{ appt.title }} &middot; {{ client.name }} &middot; Solwise{% endblock %}
-{% block heading %}{{ client.name }}{% endblock %}
+{% block heading %}{{ appt.title }}: {{ who }}{% endblock %}
 {% block body %}
-<section class="card wk-card" aria-labelledby="ap1">
-  <div class="wk-sec-head"><h2 id="ap1">{{ appt.title }}: {{ who }}</h2><span class="pill pill-muted">{{ status_labels_appt[appt.status] }}</span></div>
-  <p><strong>{{ appt.start_utc|when(client.timezone) }}</strong>{% if appt.person_name %} with {{ appt.person_name }}{% endif %}</p>
-  {% if appt.note %}<p>{{ appt.note }}</p>{% endif %}
-  <p>{% if appt.phone %}{{ appt.phone|phone }} {% endif %}{% if appt.email %}{{ appt.email }}{% endif %}
-    &middot; <a href="{{ url_for('agency_contact', client_id=client.id, contact_id=appt.contact_id) }}">Contact</a></p>
-  {% if appt.status in ('requested', 'booked') or appt.status == 'completed' or appt.status == 'no_show' %}
-  <div class="ag-row">
-    {% for status, label in [('booked', 'Confirm'), ('completed', 'Mark done'), ('no_show', 'No show'), ('cancelled', 'Cancel')] %}
-    {% if status != appt.status and not (status == 'booked' and appt.status != 'requested') %}
-    <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="status" value="{{ status }}">
-      <button class="btn {{ 'btn-danger' if status == 'cancelled' else 'btn-secondary' }} btn-small" type="submit">{{ label }}</button></form>
-    {% endif %}{% endfor %}
-  </div>
-  {% endif %}
-  <p><a href="{{ url_for('agency_appointments', client_id=client.id) }}">All appointments</a></p>
-</section>
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="ap1">
+    <div class="ui-card-head"><h2 id="ap1">{{ appt.start_utc|when(client.timezone) }}</h2><span class="ui-pill">{{ status_labels_appt[appt.status] }}</span></div>
+    {% if appt.person_name %}<p>With {{ appt.person_name }}</p>{% endif %}
+    {% if appt.note %}<p>{{ appt.note }}</p>{% endif %}
+    <p>{% if appt.phone %}{{ appt.phone|phone }} {% endif %}{% if appt.email %}{{ appt.email }}{% endif %}</p>
+    <p><a href="{{ url_for('agency_contact', client_id=client.id, contact_id=appt.contact_id) }}">Contact</a></p>
+    {% if appt.status in ('requested', 'booked', 'completed', 'no_show') %}
+    <div class="ui-times">
+      {% for status, label in [('booked', 'Confirm'), ('completed', 'Mark done'), ('no_show', 'No show'), ('cancelled', 'Cancel')] %}
+      {% if status != appt.status and not (status == 'booked' and appt.status != 'requested') %}
+      <form class="ui-form" method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="status" value="{{ status }}">
+        <button class="ui-button {{ 'ui-button--danger' if status == 'cancelled' else 'ui-button--soft' }}" type="submit"><span>{{ label }}</span></button></form>
+      {% endif %}{% endfor %}
+    </div>
+    {% endif %}
+  </section>
+  <p class="ui-more"><a href="{{ url_for('agency_appointments', client_id=client.id) }}">All appointments</a></p>
+</div>
 {% endblock %}

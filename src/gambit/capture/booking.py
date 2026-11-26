@@ -448,22 +448,15 @@ class Capture:
             person = self._free_person(conn, client, kind, moment)
             if person is None:
                 raise Invalid("That time was just taken or is not offered. Pick another time.")
-            now = self.crm._now()
             contact, textable = match_or_create_contact(self.crm, conn, client["agency_id"], client["id"], name=name,
                                                         email=email, phone=phone, source="online booking")
             conv = conversation_for(conn, client["agency_id"], client["id"], contact, _stamp(self.now()))
             reached_out(conn, conv, _stamp(self.now()), email=bool(normalize.email(email or "")), sms=textable)
-            token = secrets.token_urlsafe(24)
             status = "requested" if kind["confirm_first"] else "booked"
-            appt = int(conn.execute(
-                "INSERT INTO appointments (agency_id, client_id, contact_id, person_id, booking_type_id, title, start_utc, "
-                "end_utc, status, note, manage_token, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                "?, 'booking', ?, ?)", (client["agency_id"], client["id"], contact, person, kind["id"], kind["name"],
-                                        _stamp(moment), _stamp(moment + timedelta(minutes=kind["minutes"])), status, note,
-                                        token, now, now)).lastrowid)
-            self.crm._log(conn, agency_id=client["agency_id"], client_id=client["id"], batch_id=uuid.uuid4().hex,
-                          actor=str(SYSTEM), action="appointment.update", target_type="appointment", target_id=appt,
-                          summary=f"{kind['name']} booked online" + (" (waiting for confirmation)" if status == "requested" else ""))
+            appt, token = self._insert_booking(conn, client, kind, moment, contact, note, person=person, status=status,
+                                               source="booking", actor=str(SYSTEM),
+                                               summary=f"{kind['name']} booked online" +
+                                               (" (waiting for confirmation)" if status == "requested" else ""))
         self._to_google(appt)
         self._confirm(appt, "new")
         for hook in BOOKED_HOOKS:   # project 5: reminders and other automations that start on a booking
@@ -642,15 +635,121 @@ class Capture:
             conn.execute("UPDATE appointments SET google_event_id = '' WHERE id = ?", (appointment_id,))
             conn.execute("UPDATE calendar_people SET google_tokens = ? WHERE id = ?", (self._seal(tokens), row["person_id"]))
 
-    def _confirm(self, appointment_id: int, what: str) -> None:
+    def _insert_booking(self, conn: sqlite3.Connection, client: sqlite3.Row, kind: sqlite3.Row, moment: datetime,
+                        contact: int, note: str, *, person: int, status: str, source: str, actor: str,
+                        summary: str) -> tuple[int, str]:
+        """The appointment row and its activity line, shared by a customer's booking and a member's (UI revamp 3b)."""
+        now = self.crm._now()
+        token = secrets.token_urlsafe(24)
+        appt = int(conn.execute(
+            "INSERT INTO appointments (agency_id, client_id, contact_id, person_id, booking_type_id, title, start_utc, "
+            "end_utc, status, note, manage_token, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+            "?, ?, ?, ?)", (client["agency_id"], client["id"], contact, person, kind["id"], kind["name"], _stamp(moment),
+                            _stamp(moment + timedelta(minutes=kind["minutes"])), status, note, token, source, now,
+                            now)).lastrowid)
+        self.crm._log(conn, agency_id=client["agency_id"], client_id=client["id"], batch_id=uuid.uuid4().hex,
+                      actor=actor, action="appointment.update", target_type="appointment", target_id=appt,
+                      summary=summary)
+        return appt, token
+
+    # ------------------------------------------------------------------ a member books for a customer (UI revamp 3b)
+    def _member_type(self, conn: sqlite3.Connection, p: Principal, client_id: int,
+                     type_id: int) -> tuple[sqlite3.Row, sqlite3.Row]:
+        if p.is_agent or p.role == "client" or "appointment.update" not in p.allowed:
+            raise Forbidden("appointment.update")
+        client = conn.execute("SELECT id, agency_id, name, slug, timezone, address, phone FROM client_accounts WHERE "
+                              "id = ? AND agency_id = ?", (client_id, p.agency_id)).fetchone()
+        kind = conn.execute("SELECT * FROM booking_types WHERE id = ? AND client_id = ? AND active = 1",
+                            (type_id, client_id)).fetchone()
+        if client is None or kind is None:
+            raise NotFound()
+        return client, kind
+
+    def member_free_times(self, actor: Actor, agency_id: int, client_id: int, type_id: int, start: date,
+                          days: int = 7) -> dict[str, list[dict[str, Any]]]:
+        """Free times for a member booking (spec 8.7): as ``free_times``, by ids, with no public page needed."""
+        def kind_and_people(conn: sqlite3.Connection, p: Principal) -> tuple[Any, Any, Any]:
+            client, kind = self._member_type(conn, p, client_id, type_id)
+            return client, kind, self._people_rows(conn, kind)
+        _client, kind, people = self.crm._read(actor, agency_id, kind_and_people, client_id=client_id)
+        earliest, latest = self._window(kind)
+        for person in people:
+            self._refresh_busy(person, latest)
+
+        def offer(conn: sqlite3.Connection, p: Principal) -> dict[str, list[dict[str, Any]]]:
+            client, kind = self._member_type(conn, p, client_id, type_id)
+            return self._offer(conn, client, kind, self._people_rows(conn, kind), start, days, earliest, latest)
+        return self.crm._read(actor, agency_id, offer, client_id=client_id)
+
+    def book_for(self, actor: Actor, agency_id: int, client_id: int, type_id: int, start: str, *, name: str,
+                 phone: str, email: str, note: str = "") -> dict[str, Any]:
+        """A member books a time for a customer (spec 8.7, R6): the same record as a customer's booking, source
+        ``manual``, the member as the actor, and the customer's reply window left as it was."""
+        name, note = (name or "").strip()[:200], (note or "").strip()[:2000]
+        if not name or not ((phone or "").strip() or (email or "").strip()):
+            raise Invalid("Add their name and a phone number or email.")
+        if email and not normalize.email(email):
+            raise Invalid("That email does not look right.")
+        try:
+            moment = _naive(start)
+        except ValueError:
+            raise Invalid("Pick one of the times shown.") from None
+        def zone(conn: sqlite3.Connection, p: Principal) -> str:
+            client, _kind = self._member_type(conn, p, client_id, type_id)
+            return client["timezone"]
+        local_day = availability.to_local(moment, self.crm._read(actor, agency_id, zone, client_id=client_id)).date()
+        self.member_free_times(actor, agency_id, client_id, type_id, local_day, 1)   # refresh busy times first
+
+        def apply(conn: sqlite3.Connection, batch: str, p: Principal) -> tuple[int, int | None, bool]:
+            client, kind = self._member_type(conn, p, client_id, type_id)
+            person = self._free_person(conn, client, kind, moment)
+            if person is None:
+                same = self._same_booking(conn, client, kind, moment, email=email, phone=phone)
+                if same is not None:   # 3b review I2: a double click; the first post booked it
+                    return same, None, True
+                raise Invalid("That time was just taken. Pick another time.")
+            contact, _textable = match_or_create_contact(self.crm, conn, client["agency_id"], client["id"], name=name,
+                                                         email=email, phone=phone, source="booked by a member")
+            conversation_for(conn, client["agency_id"], client["id"], contact, _stamp(self.now()))   # no reached_out (R6)
+            appt, _token = self._insert_booking(conn, client, kind, moment, contact, note, person=person,
+                                                status="booked", source="manual", actor=str(p.actor),
+                                                summary=f"{kind['name']} booked by a member")
+            return appt, person, False
+        appt, person, again = self.crm._run(actor, agency_id, "appointment.update", client_id=client_id, apply=apply)
+        if again:
+            return {"id": appt, "status": "booked", "start": _stamp(moment), "person": person, "told": None,
+                    "again": True}
+        self._to_google(appt)
+        told = self._confirm(appt, "new")
+        for hook in BOOKED_HOOKS:
+            try:
+                hook(self, appt)
+            except Exception:   # noqa: BLE001 - the booking itself stands
+                log.exception("Booking hook failed for %s", appt)
+        return {"id": appt, "status": "booked", "start": _stamp(moment), "person": person, "told": told, "again": False}
+
+    def _same_booking(self, conn: sqlite3.Connection, client: sqlite3.Row, kind: sqlite3.Row, moment: datetime, *,
+                      email: str, phone: str) -> int | None:
+        """3b review I2: this customer's member booking of this type at this time, made in the last 5 minutes."""
+        mail = normalize.email(email or "")
+        number, number_ok = normalize.phone(phone or "") if phone else ("", False)
+        since = _stamp(self.now() - timedelta(minutes=5))
+        row = conn.execute(
+            "SELECT a.id FROM appointments a JOIN contacts k ON k.id = a.contact_id WHERE a.client_id = ? AND "
+            "a.booking_type_id = ? AND a.start_utc = ? AND a.source = 'manual' AND a.status IN ('booked', 'confirmed') "
+            "AND a.created_at >= ? AND ((? != '' AND k.email = ?) OR (? != '' AND k.phone = ?)) ORDER BY a.id DESC LIMIT 1",
+            (client["id"], kind["id"], _stamp(moment), since, mail, mail, number if number_ok else "", number)).fetchone()
+        return int(row["id"]) if row else None
+
+    def _confirm(self, appointment_id: int, what: str) -> str | None:
         """Tell the customer (email when the client can send email, else a text), at once, through the messaging queue."""
         if self.msg is None:
-            return
+            return None
         with self.crm._reading() as conn:
             row = conn.execute("SELECT a.*, c.name AS business, c.timezone FROM appointments a JOIN client_accounts c ON "
                                "c.id = a.client_id WHERE a.id = ?", (appointment_id,)).fetchone()
         if row is None:
-            return
+            return None
         when = availability.to_local(_naive(row["start_utc"]), row["timezone"])
         label = f"{when:%a %b} {when.day} at {availability.local_label(_naive(row['start_utc']), row['timezone'])}"
         link = self.url(f"/b/m/{row['manage_token']}", agency_id=row["agency_id"])
@@ -660,7 +759,8 @@ class Capture:
                 "moved": f"{row['business']}: your {row['title'].lower()} is now {label}. To change or cancel: {link}",
                 "confirmed": f"{row['business']} confirmed your {row['title'].lower()} for {label}. To change: {link}",
                 "cancelled": f"{row['business']}: your {row['title'].lower()} on {label} is cancelled."}[what]
-        send_confirmation(self, row["agency_id"], row["client_id"], row["contact_id"], text,
+        return send_confirmation(self, row["agency_id"], row["client_id"], row["contact_id"], text,
+                          customer_acted=row["source"] == "booking",   # 3b: a member's booking follows consent rules
                           subject=f"{row['business']}: your {row['title'].lower()}",
                           # each move is its own news: the key names the new time and when it was moved
                           key=f"booking:{appointment_id}:{what}" + (f":{row['start_utc']}:{row['updated_at']}"
@@ -697,26 +797,30 @@ MOVED_HOOKS: list[Any] = []    # hook(capture, appointment_id), after the custom
 
 
 def send_confirmation(cap: Any, agency_id: int, client_id: int, contact_id: int, text: str, *, subject: str,
-                      key: str) -> None:
+                      key: str, customer_acted: bool = True) -> str | None:
     """A reply to the customer's own action (booking, form): email when the client can send email, else a text; at once;
     never to an opted out or undeliverable address. Nothing happens when messaging is off or no channel is ready."""
+    # UI revamp 3b (R6): when a member booked, the customer did nothing, so the normal reply and consent rules apply;
+    # returns the channel queued ("email" or "sms"), or None
     msg = cap.msg
     if msg is None:
-        return
+        return None
     principal = Principal(SYSTEM, agency_id, frozenset(), "system", None)
     with cap.crm.transaction() as conn:
         contact = conn.execute("SELECT * FROM contacts WHERE id = ? AND client_id = ?", (contact_id, client_id)).fetchone()
         if contact is None:
-            return
+            return None
         for channel in ("email", "sms"):
-            if msg.send_problem(conn, agency_id, client_id, contact, channel, is_reply=True):
+            is_reply = True if customer_acted else msg._reply_state(conn, client_id, contact_id, channel)[0]
+            if msg.send_problem(conn, agency_id, client_id, contact, channel, is_reply=is_reply):
                 continue
             try:
                 msg._queue(conn, uuid.uuid4().hex, principal, client_id, contact_id, channel, text,
-                           subject if channel == "email" else "", False, True, key + ":" + channel)
+                           subject if channel == "email" else "", False, is_reply, key + ":" + channel)
             except Invalid:
                 continue
-            return
+            return channel
+    return None
 
 
 def _contact_deleted(conn: sqlite3.Connection, agency_id: int, client_id: int, contact: sqlite3.Row, now: str) -> None:

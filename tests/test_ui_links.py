@@ -382,6 +382,7 @@ def test_legacy_classes_in_agency_templates_only_shrink():
     assert used <= LEGACY_AFTER_3A, sorted(used - LEGACY_AFTER_3A)
 
 
-@pytest.mark.parametrize("name", ["inbox.html", "conversation.html", "calls.html"])
+@pytest.mark.parametrize("name", ["inbox.html", "conversation.html", "calls.html", "appointments.html",
+                                  "appointment.html", "book.html"])   # 3b adds the Calendar
 def test_answer_templates_use_no_legacy_class(name):
     assert legacy_used(TEMPLATES / "agency" / name) == set()

@@ -136,11 +136,12 @@ class MessagingService:
         if channel == "sms" and not wrote:   # a call or a booking (they gave their number for it) opens texts for 30 days
             wrote = conn.execute("SELECT 1 FROM calls WHERE conversation_id = ? AND at >= ?", (row["id"], window)).fetchone() \
                 is not None or conn.execute("SELECT 1 FROM appointments WHERE contact_id = ? AND client_id = ? AND "
-                                            "created_at >= ?", (contact_id, client_id, window)).fetchone() is not None
+                                            "source = 'booking' AND created_at >= ?",   # R23: a member booking opens nothing
+                                            (contact_id, client_id, window)).fetchone() is not None
         if channel == "email" and not wrote:   # a form, a booking or a website chat is the customer writing first
             wrote = any(conn.execute(sql, (contact_id, client_id)).fetchone() is not None for sql in (
                 "SELECT 1 FROM form_submissions WHERE contact_id = ? AND client_id = ?",
-                "SELECT 1 FROM appointments WHERE contact_id = ? AND client_id = ?",
+                "SELECT 1 FROM appointments WHERE contact_id = ? AND client_id = ? AND source = 'booking'",
                 "SELECT 1 FROM chat_messages c JOIN conversations v ON v.id = c.conversation_id WHERE v.contact_id = ? AND "
                 "v.client_id = ? AND c.direction = 'in'"))
         return wrote, recent

@@ -477,7 +477,9 @@
 
 .ui-notice p, .ui-alert p { margin: 0; }
 .ui-notice a, .ui-alert a { color: var(--ui-brand); }
-.ui-field { min-height: var(--ui-touch); padding: 0 var(--ui-space-3); font: inherit; }
+.ui-field { min-height: var(--ui-touch); padding: var(--ui-space-2) var(--ui-space-3); font: inherit; border: 1px solid var(--ui-edge); border-radius: var(--ui-radius); background: var(--ui-card); color: var(--ui-ink); }
+/* beats product.css "body.app input[type=text]" (0,2,2) so every field type looks the same (3b) */
+.ui-agency .ui-field[class] { min-height: var(--ui-touch); padding: var(--ui-space-2) var(--ui-space-3); font: inherit; border: 1px solid var(--ui-edge); border-radius: var(--ui-radius); background: var(--ui-card); color: var(--ui-ink); }
 .ui-tab-count { padding: 0 var(--ui-space-2); border: 1px solid var(--ui-edge); border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--ui-muted); }
 .ui-alert { border: 2px solid var(--ui-bad); }
 
