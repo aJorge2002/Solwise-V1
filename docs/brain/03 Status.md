@@ -1,5 +1,7 @@
 # Status (update on "wrap up")
 
+> **RELEASED (2026-11-26, ~11:00 Pacific): value lift, merge `01d29f1` (PR aJorge2002/Solwise-V1#16) on solwise.org.** Backup `solwise-backup-20261126T185803Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302; public /healthz 200; a forged audit link 404; no log errors; no database change. Lead audit page, Won to paid, what Solwise did, GoHighLevel import. Not checked: signed in. Rollback = that backup and `26030ba`.
+
 > **RELEASED (2026-11-26, ~04:50 Pacific, overnight): Stage 5 Agents section, merge `acf9538` (PR aJorge2002/Solwise-V1#14) on solwise.org.** Backup `solwise-backup-20261126T124740Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302; public /healthz 200; no log errors; no database change. Stage 6 evaluation written; Stage 7 not started (usage limit). Next: `docs/handoff/2026-11-27-overnight-continue.md`.
 
 > **RELEASED (2026-11-26, ~04:35 Pacific, overnight): Stage 4 one product, merge `2d44b49` (PR aJorge2002/Solwise-V1#13) on solwise.org.** Backup `solwise-backup-20261126T122954Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302; public /healthz 200; no log errors. Leads in the agency top bar and frame; Won, make them a client. Not checked: a signed in Won. Rollback = that backup and `63120fd`.
