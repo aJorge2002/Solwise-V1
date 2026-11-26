@@ -1,24 +1,29 @@
 {% extends "_public_base.html" %}
+{# Report a page (UI revamp 3f): public, outside the agency frame; inline styles moved to ui.css classes. Same fields. #}
 {% block title %}Report a page &middot; Solwise{% endblock %}
 {% block description %}Tell Solwise about a booking page, form, chat or pay page that looks wrong.{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endblock %}
 {% block content %}
-<div class="wrap-pub" style="max-width:36rem;padding:32px 16px">
-  <h1>Report a page</h1>
+<div class="ui-page ui-narrow">
+  <h1 class="ui-h1">Report a page</h1>
   {% if done %}
   <p role="status">Thank you. We read every report and act on pages that break our rules.</p>
   {% else %}
   <p>Businesses publish booking pages, forms, chat and pay pages with Solwise. If one looks like a scam, spam or something harmful, tell us here.</p>
   {% if problem %}<p role="alert"><strong>{{ problem }}</strong></p>{% endif %}
-  <form method="post" action="{{ url_for('report_abuse') }}">
+  <form method="post" action="{{ url_for('report_abuse') }}" class="ui-form ui-fields">
     <input type="hidden" name="csrf" value="{{ token }}">
-    <p><label>Address of the page<br><input type="url" name="page" value="{{ page_url }}" maxlength="500" required style="width:100%"></label></p>
-    <fieldset><legend>What is wrong</legend>
-      {% for key, label in reasons.items() %}<label style="display:block"><input type="radio" name="reason" value="{{ key }}"{% if chosen == key %} checked{% endif %} required> {{ label }}</label>{% endfor %}
+    <label class="ui-label" for="ra-page">Address of the page</label>
+    <input class="ui-field" id="ra-page" type="url" name="page" value="{{ page_url }}" maxlength="500" required>
+    <fieldset class="ui-fields"><legend class="ui-label">What is wrong</legend>
+      {% for key, label in reasons.items() %}<label><input type="radio" name="reason" value="{{ key }}"{% if chosen == key %} checked{% endif %} required> {{ label }}</label>{% endfor %}
     </fieldset>
-    <p><label>Anything else we should know (optional)<br><textarea name="details" rows="4" maxlength="1000" style="width:100%">{{ details }}</textarea></label></p>
-    <p><label>Your email, only if you want an answer (optional)<br><input type="email" name="email" value="{{ email }}" maxlength="254" style="width:100%"></label></p>
-    <div style="position:absolute;left:-9999px" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
-    <p><button class="btn" type="submit">Send the report</button></p>
+    <label class="ui-label" for="ra-details">Anything else we should know (optional)</label>
+    <textarea class="ui-field" id="ra-details" name="details" rows="4" maxlength="1000">{{ details }}</textarea>
+    <label class="ui-label" for="ra-email">Your email, only if you want an answer (optional)</label>
+    <input class="ui-field" id="ra-email" type="email" name="email" value="{{ email }}" maxlength="254">
+    <div class="ui-sr" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+    <button class="ui-button ui-button--primary" type="submit"><span>Send the report</span></button>
   </form>
   {% endif %}
 </div>

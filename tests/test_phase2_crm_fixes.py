@@ -212,11 +212,12 @@ def test_phase2_activity_names_members_and_filters(env, owner):
     env.svc.create_client(Actor.agent(bot), agency, name="Bot Co")
     page = text(client.get("/agency/activity"))
     assert "owner@agency.com" in page and f"by {actor}" not in page and "Lead bot" in page
+    # R20 (UI revamp 3f): old words '<ul class="ag-items">' and '<select name="actor"'; the same list and filters, restyled
     page = text(client.get(f"/agency/activity?actor=agent:{bot}"))
-    assert "Bot Co" in page and "Acme" not in page.split("<ul class=\"ag-items\">")[1]
+    assert "Bot Co" in page and "Acme" not in page.split('aria-labelledby="act-list"')[1]
     page = text(client.get("/agency/activity?action=agent.manage"))
-    assert "Registered Lead bot" in page and "Bot Co" not in page.split("<ul class=\"ag-items\">")[1]
-    assert '<select name="actor"' in page and '<select name="action"' in page
+    assert "Registered Lead bot" in page and "Bot Co" not in page.split('aria-labelledby="act-list"')[1]
+    assert 'name="actor"' in page and 'name="action"' in page
 
 
 # ---------------------------------------------------------------- 9. contact search stays out of the address

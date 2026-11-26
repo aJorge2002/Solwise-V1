@@ -3,16 +3,12 @@
 <head>
 {% include "_head.html" %}
   <title>{% block title %}Solwise{% endblock %}</title>
-  {# UI revamp 2.7 (spec 4.1, 6.5): the agency frame no longer extends base.html. app.css stays while agency templates
-     still use its classes (Task 2.12 pins the set); ui.css loads last. #}
-  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='product.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='agency.css') }}">
+  {# UI revamp 3f (spec 6.5, 16): the agency frame loads only ui.css after the shared head; app.css, product.css,
+     workspace.css and agency.css are gone from it (no agency template uses their classes). #}
   <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
 </head>
 {% from "_ui.html" import topbar, alert, notice as notice_line %}
-<body class="app ui-agency{% if mode == 'demo' %} is-demo{% endif %}">
+<body class="ui-agency{% if mode == 'demo' %} is-demo{% endif %}">
   <a class="skip" href="#main">Skip to content</a>
 {% include "_icons.html" %}
 {% include "_icons_app.html" %}
@@ -28,11 +24,11 @@
   </div>
   {% endif %}
   <main id="main">
-    <div class="wk">
+    <div class="ui-main">
       <h1 class="ui-h1">{% block heading %}Today{% endblock %}</h1>
       {% if suspended_notice %}{{ alert(suspended_notice) }}{% endif %}
       {% if notice %}{{ notice_line(notice, notice_link, notice_action) }}{% endif %}
-      <div class="wk-page">{% block body %}{% endblock %}</div>
+      <div class="ui-main-body">{% block body %}{% endblock %}</div>
     </div>
   </main>
   <footer class="ui-foot ui-frame">

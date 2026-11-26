@@ -20,7 +20,8 @@ MIGRATED = ["_ui.html", "agency/home.html", "agency/setup.html", "agency/client_
             "agency/import.html", "agency/settings.html", "agency/pipeline.html",
             "agency/billing.html", "agency/invoice.html", "agency/money.html",
             "agency/ai_agents.html", "agency/chat.html", "agency/sol_replies.html", "agency/brand.html",
-            "agency/booking.html", "agency/_booking_type_fields.html", "agency/forms.html", "agency/messaging.html"]
+            "agency/booking.html", "agency/_booking_type_fields.html", "agency/forms.html", "agency/messaging.html",
+            "agency/activity.html", "agency/approvals.html", "agency/health.html", "agency/usage.html", "agency/unmatched_email.html", "agency/templates.html", "agency/template_edit.html", "agency/agents.html", "agency/agent_edit.html", "agency/account_templates.html", "agency/account_template.html", "agency/plans.html", "agency/rebilling.html", "agency/report.html", "agency/automations.html", "agency/automation.html", "agency/start.html", "agency/report_abuse.html", "agency/not_available.html"]   # 3f: every agency template
 
 _JINJA = re.compile(r"\{#.*?#\}|\{%.*?%\}|\{\{.*?\}\}", re.DOTALL)
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -75,3 +76,8 @@ def test_every_icon_a_migrated_template_uses_exists(name):
     used = set(re.findall(r"['\"#](i-[a-z0-9-]+)", source(name)))
     # F14b (2.7): the layout's icons come from ui_nav in Python (checked in test_ui_components), so a template may use none
     assert used <= have, f"{name}: missing symbols {sorted(used - have)}"
+
+
+def test_every_agency_template_is_migrated():   # 3f (spec 16): nothing left on the old classes
+    names = {f"agency/{p.name}" for p in (TEMPLATES / "agency").glob("*.html")}
+    assert names <= set(MIGRATED), sorted(names - set(MIGRATED))
