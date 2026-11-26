@@ -54,3 +54,14 @@ Hub lists agents of two clients and not a hidden client's; Turn off from the hub
 show and Send works through `send_draft`; Make an agent for two ticked clients makes two automations; staff see no
 Make; the page is 404 while `GAMBIT_AI_AGENTS` is off; the top bar shows Agents only when on; the agent page shows its
 prompt and runs; at most 5 main choices.
+
+## Built (2026-11-26) and review
+
+- Ruling: the old outside agents page already reads "Agents for other apps" in More, so no rename was needed.
+- Ruling: cost is this month's (usage is recorded by month), shown only to members who may see usage (`messaging.setup`).
+- Ruling: the Agents item shows only while messaging and AI agents are both on.
+- Review (one, Opus): 0 Critical, 1 Important, 9 Minor. Fixed with tests: I1 staff see no cost and cannot Make;
+  M3 a double press makes one agent; M4 a refusal names the business; M6 Turn off on the agent page returns there;
+  M8 the hub back link only while agents are on. Deferred (named for the owner): M2 the hub reads each business
+  separately (fine for tens of businesses, slow for hundreds); M5 the agent page lists no drafts itself; M7 the
+  template description is matched by name; M9 many primary Send buttons when many drafts wait; M10 more staff tests.

@@ -28,6 +28,11 @@ from gambit.messaging import a2p, calls, email_domains, email_inbound, forwardin
 from gambit.messaging.rules import utc_naive
 from gambit.web.agency_routes import AgencyPages
 
+
+def ROLE_ACTIONS_FOR(row: dict) -> frozenset:   # noqa: N802 - the member's actions by role (review I1)
+    from gambit.crm.access import ROLE_ACTIONS
+    return ROLE_ACTIONS.get(row.get("role", ""), frozenset())
+
 log = logging.getLogger(__name__)
 ENDPOINTS = ("agency_messaging", "agency_inbox", "agency_conversation", "agency_message_media", "agency_calls",
              "agency_call_recording", "agency_client_usage", "agency_usage", "agency_health", "agency_unmatched_email",
@@ -336,7 +341,7 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
             conv = f.get("conversation", 0, type=int)
             if conv:
                 back = url_for("agency_conversation", client_id=client_id, conversation_id=conv)
-            if f.get("back", "").startswith("/agency/agents-hub"):   # 2026-11-26: the Agents section uses these ops
+            if f.get("back", "").startswith("/agency/agents-hub") and workflows.ai_agents_on():   # Agents section (review M8)
                 from gambit.web.agency_routes import safe_back
                 back = safe_back(f.get("back"), back)
             if op == "start":   # 3e (spec 8.11, R12)
@@ -400,6 +405,8 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         actor, agency_id, row, _rows = pages.context()
         if request.method == "POST":
             f = request.form
+            if "workflow.manage" not in pages.context()[2].get("can", ROLE_ACTIONS_FOR(row)):   # review I1: staff cannot make
+                abort(404)
             made = hub.make_for_clients(r.crm, actor, agency_id, f.getlist("clients", type=int), f.get("card", ""),
                                         f.get("name", ""), f.get("prompt", ""), f.get("channel", ""), f.get("approve") == "1")
             pages.notice(f"Made {len(made)} {'agent' if len(made) == 1 else 'agents'}." +

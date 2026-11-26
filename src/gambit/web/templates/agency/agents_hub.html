@@ -72,7 +72,7 @@
     <details class="ui-more"><summary>The templates, and this month's cost by business</summary>
       <ul>{% for key, c in cards.items() %}<li><strong>{{ c.title }}</strong>: {{ c.description }}</li>{% endfor %}
         <li><strong>Outreach research agent</strong>: researches each lead with sources and writes the first email, call opener and text. It works on your own leads, never on a client's customers. <a href="{{ url_for('work_outreach') }}">Open Leads</a></li></ul>
-      <ul class="ui-list">{% for c in hub.costs %}<li class="ui-row"><div class="ui-row-text"><p class="ui-row-title">{{ c.client_name }}: {{ c.cost_micro|money }}</p><p class="ui-row-sub">AI agent messages this month, as recorded</p></div></li>{% else %}<li class="ui-note">No cost recorded yet.</li>{% endfor %}</ul>
+      {% if 'messaging.setup' in can %}<ul class="ui-list">{% for c in hub.costs %}<li class="ui-row"><div class="ui-row-text"><p class="ui-row-title">{{ c.client_name }}: {{ c.cost_micro|money }}</p><p class="ui-row-sub">AI agent messages this month, as recorded</p></div></li>{% else %}<li class="ui-note">No cost recorded yet.</li>{% endfor %}</ul>{% endif %}
     </details>
   </section>
 </div>

@@ -11,9 +11,9 @@
     <p class="ui-note">Starts when: {{ triggers.get(agent.trigger, agent.trigger) }}. Writes a {{ 'text' if agent.channel == 'text' else 'email' }}. {{ 'A person approves each message.' if agent.step.get('approve') else 'It sends by itself.' }} Nothing automatic goes out before 8 am or after 9 pm in the customer's time.</p>
     <p class="ui-label">What it is told to say</p>
     <pre class="ui-message">{{ agent.step.get('prompt', '') }}</pre>
-    <p class="ui-note">Last 7 days: {{ agent.week.get('sent', 0) }} sent, {{ agent.week.get('skipped', 0) }} skipped. This month's AI agent cost for {{ agent_client.name }}: {{ agent.cost_micro|money }} (as recorded for the business).</p>
+    <p class="ui-note">Last 7 days: {{ agent.week.get('sent', 0) }} sent, {{ agent.week.get('skipped', 0) }} skipped.{% if agent.cost_micro is not none %} This month's AI agent cost for {{ agent_client.name }}: {{ agent.cost_micro|money }} (as recorded for the business).{% endif %}</p>
     {% if 'workflow.manage' in can %}
-    <form method="post" action="{{ url_for('agency_ai_agents', client_id=agent_client.id) }}" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="workflow" value="{{ agent.id }}"><input type="hidden" name="back" value="/agency/agents-hub">
+    <form method="post" action="{{ url_for('agency_ai_agents', client_id=agent_client.id) }}" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="workflow" value="{{ agent.id }}"><input type="hidden" name="back" value="{{ here }}">
       <button class="ui-button ui-button--soft" type="submit" name="op" value="{{ 'off' if agent.active else 'on' }}"><span>{{ 'Turn off' if agent.active else 'Turn on' }}</span></button></form>
     <p><a href="{{ url_for('agency_automation', client_id=agent_client.id, workflow_id=agent.id) }}">Change its words or rules</a></p>
     {% endif %}

@@ -76,3 +76,27 @@ def test_staff_see_no_make_and_the_section_is_off_without_agents(env, world, mon
 def test_another_agencys_agent_page_is_404(env, world):
     client, agency, actor, c, rt = world
     assert client.get(f"/agency/agents-hub/{c}/999").status_code == 404
+
+
+# ---- review fixes (2026-11-26)
+def test_review_i1_staff_see_no_cost_and_cannot_make(env, world):
+    client, agency, actor, c, rt = world
+    agents.make_agent(env.svc, actor, agency, c, "missed_call", "", "", "text", True)
+    staff = staff_client(env, agency)
+    page = text(staff.get("/agency/agents-hub"))
+    assert "AI agent messages this month" not in page
+    staff.get("/agency")
+    with staff.session_transaction() as s:
+        token = s["csrf"]
+    assert staff.post("/agency/agents-hub", data={"csrf": token, "card": "review", "channel": "text",
+                                                  "clients": [str(c)]}).status_code in (403, 404)
+
+
+def test_review_m3_m4_a_double_press_makes_one_and_a_refusal_names_the_business(env, world):
+    client, agency, actor, c, rt = world
+    data = {"csrf": csrf_of(client), "card": "missed_call", "channel": "text", "approve": "1", "clients": [str(c)]}
+    client.post("/agency/agents-hub", data=data)
+    client.post("/agency/agents-hub", data=data)
+    assert len(agents.agents(env.svc, actor, agency, c)) == 1
+    client.post("/agency/agents-hub", data={**data, "card": "quote_follow_up"})
+    assert "Valley Plumbing:" in text(client.get("/agency/agents-hub"))

@@ -46,6 +46,8 @@ def month_cost_micro(crm: CrmService, actor: Actor, agency_id: int, client_id: i
     month = crm._now()[:7]
 
     def go(conn: sqlite3.Connection, p: Principal) -> int:
+        if "messaging.setup" not in p.allowed:   # review I1: the same rule as the usage pages
+            raise Forbidden("messaging.setup")
         row = conn.execute("SELECT COALESCE(SUM(cost_micro), 0) FROM usage WHERE client_id = ? AND month = ? AND kind = ?",
                            (client_id, month, agents.PURPOSE)).fetchone()
         return int(row[0] or 0)
@@ -92,9 +94,18 @@ def make_for_clients(crm: CrmService, actor: Actor, agency_id: int, client_ids: 
     if not set(chosen) <= visible:
         raise NotFound()
     made = []
-    with crm.transaction():
+    title = (name or "").strip()[:80] or (agents.CARDS.get(card) or {}).get("title", "")
+    since = _since(crm, timedelta(seconds=60))
+    names = {int(c["id"]): c["name"] for c in crm.visible_clients(actor, agency_id)}
+    with crm.transaction() as conn:
         for cid in chosen:
-            made.append(agents.make_agent(crm, actor, agency_id, cid, card, name, prompt, channel, approve))
+            if conn.execute("SELECT 1 FROM workflows WHERE client_id = ? AND name = ? AND created_at >= ?",
+                            (cid, title, since)).fetchone():   # review M3: a double press makes one
+                continue
+            try:
+                made.append(agents.make_agent(crm, actor, agency_id, cid, card, name, prompt, channel, approve))
+            except Invalid as problem:   # review M4: say which business; the whole batch rolls back
+                raise Invalid(f"{names.get(cid, 'One business')}: {problem}") from None
     return made
 
 
@@ -121,4 +132,11 @@ def agent_detail(crm: CrmService, actor: Actor, agency_id: int, client_id: int, 
     step = next((s for s in more["steps"] if s.get("type") in workflows.AI_STEPS), {})
     return {**found, "step": step, "steps": more["steps"], "jobs": more["jobs"], "drafts": waiting,
             "week": _week_counts(crm, actor, agency_id, client_id, [workflow_id]).get(workflow_id, {}),
-            "cost_micro": month_cost_micro(crm, actor, agency_id, client_id)}
+            "cost_micro": _cost_or_none(crm, actor, agency_id, client_id)}
+
+
+def _cost_or_none(crm: CrmService, actor: Actor, agency_id: int, client_id: int) -> int | None:
+    try:
+        return month_cost_micro(crm, actor, agency_id, client_id)
+    except Forbidden:
+        return None
