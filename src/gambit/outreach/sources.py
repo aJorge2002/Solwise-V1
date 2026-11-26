@@ -8,7 +8,9 @@ public addresses only) before anything is decided."""
 from __future__ import annotations
 
 import json
+import logging
 import re
+import time
 import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -23,6 +25,8 @@ FOLLOW_RE = re.compile(r"contact|about|vendor|supplier|propert|portfolio|locatio
                        re.I)
 MAX_PAGES = 3
 MAX_OSM_PER_CITY = 40
+ZIP_RADIUS_MILES = 5   # a ZIP code run searches the map within this many miles of the ZIP's centre (one of RADIUS_CHOICES)
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -32,6 +36,7 @@ class Candidate:
     source: str   # openstreetmap | openai_search | claude_search | fixture
     phone: str = ""     # from the map listing, when it has one (2026-11-23, prospect details)
     address: str = ""
+    listing_url: str = ""   # 2026-11-25: the listing page a web search found it on (used when it has no website)
 
 
 def domain_of(url: str) -> str:
@@ -39,14 +44,32 @@ def domain_of(url: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
+def name_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (name or "").lower()).strip()
+
+
 def dedupe(candidates: list[Candidate]) -> list[Candidate]:
+    """One candidate per website, and (2026-11-25) one per business name, so a business with no website is kept once.
+    A listing with a website wins over the same name without one."""
+    by_name: dict[str, int] = {}
     seen: set[str] = set()
-    out = []
+    out: list[Candidate] = []
     for c in candidates:
-        d = domain_of(c.website)
-        if d and d not in seen:
+        d, n = domain_of(c.website), name_key(c.name)
+        if not n or (d and d in seen):
+            continue
+        if n in by_name:
+            i = by_name[n]
+            if d and not out[i].website:   # the same business, now with its website
+                # phone and address keep the source they came from (details.free_details names it on the card)
+                keep = out[i] if (out[i].phone or out[i].address) else c
+                out[i] = Candidate(out[i].name, c.website, keep.source, keep.phone, keep.address, keep.listing_url)
+                seen.add(d)
+            continue
+        by_name[n] = len(out)
+        if d:
             seen.add(d)
-            out.append(c)
+        out.append(c)
     return out
 
 
@@ -109,32 +132,68 @@ def collect_pages(fetcher: Any, start_url: str, max_pages: int = MAX_PAGES, foll
 
 
 # ---------------------------------------------------------------- live OpenStreetMap
-def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., Any] | None = None) -> list[Candidate]:
-    """OpenStreetMap listings of the buyer kind with a website, in each of the user's cities and ZIP codes."""
+class Found(list):
+    """Candidates plus what went wrong finding them (2026-11-25): the run's feed says so instead of a silent 0."""
+
+    def __init__(self, items: list[Candidate] | None = None, problems: list[str] | None = None) -> None:
+        super().__init__(items or [])
+        self.problems: list[str] = list(problems or [])
+
+
+MAP_RETRY_CODES = ("service_busy", "timeout", "rate_limited", "unreachable")
+
+
+def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., Any] | None = None,
+                   pause: Callable[[float], None] = time.sleep) -> Found:
+    """OpenStreetMap listings of the buyer kind in each of the user's cities and ZIP codes. Listings with a website come
+    first; since 2026-11-25 (owner) listings without one are kept too: a business with no website is a lead, not noise.
+    A busy map service is asked once more after a short pause; a place that still fails is named in ``problems``."""
     from gambit.discovery import overpass
 
     kind: BuyerKind = inputs.kind
+    out = Found()
     if not kind.osm_filters:
-        return []
+        return out
     category = overpass.Category(key=f"outreach_{kind.key}", label=kind.label, industry=kind.label, filters=kind.osm_filters)
-    out: list[Candidate] = []
     for place in (*inputs.cities, *inputs.zips):
         try:
-            found = geocoder.candidates_for(place)
-        except Exception:   # a place that cannot be resolved is skipped; the run reports what it found
-            continue
-        if not found:
+            if place in inputs.zips:
+                # 2026-11-25: a bare ZIP is not a place name to the free-text lookup ("33418" was never found, so the map
+                # was never searched). The ZIP lookup gives its centre; the area is the circle around it.
+                point = geocoder.resolve_zip(place)
+                area = overpass.area_around(point.lat, point.lon, ZIP_RADIUS_MILES, key=f"zip:{place}:r{ZIP_RADIUS_MILES}",
+                                            label=f"ZIP {place}")
+            else:
+                found = geocoder.candidates_for(place)
+                if not found:
+                    continue
+                area = found[0].area
+        except Exception:   # a place that cannot be resolved is skipped and named in the feed
+            log.info("Outreach could not resolve a place")
+            out.problems.append(f"{place} could not be found on the map.")
             continue
         kwargs = {"opener": opener} if opener else {}
-        try:
-            elements = overpass.fetch_elements(category, found[0].area, **kwargs)
-        except overpass.DiscoveryError:
+        elements = None
+        for attempt in (1, 2):
+            try:
+                elements = overpass.fetch_elements(category, area, **kwargs)
+                break
+            except overpass.DiscoveryError as error:
+                log.info("Outreach map search failed for a place (%s)", error.code)
+                if attempt == 1 and error.code in MAP_RETRY_CODES:
+                    pause(5)
+                    continue
+                out.problems.append(f"The map service did not answer for {place} ({error.code.replace('_', ' ')}).")
+        if elements is None:
             continue
+        if area.radius_m:
+            elements, _ = overpass.nearest_within(elements, area, limit=500)
         records, _ = overpass.elements_to_records(elements, category)
         phones = osm_phones(elements)
-        out += [Candidate(r["name"], r["website"], "openstreetmap", phone=phones.get(r["external_id"], ""),
+        records = sorted(records, key=lambda r: not r.get("website"))
+        out += [Candidate(r["name"], r.get("website") or "", "openstreetmap", phone=phones.get(r["external_id"], ""),
                           address=r.get("location") or "")
-                for r in records if r.get("website")][:MAX_OSM_PER_CITY]
+                for r in records][:MAX_OSM_PER_CITY]
     return out
 
 
@@ -151,9 +210,28 @@ def osm_phones(elements: list[dict[str, Any]]) -> dict[str, str]:
     return found
 
 
-def search_query(inputs: RunInputs) -> str:
+ROUND_HINTS = (
+    "",
+    " Also look in the towns next to these places (within about 10 miles).",
+    " Look in the towns next to these places (within about 10 miles), and use listing sites you have not tried yet "
+    "(Angi, Nextdoor, Thumbtack, HomeAdvisor, the chamber of commerce, local directories).",
+    " Try other names for this kind of business and its specialties, in these places and the towns next to them.",
+)
+
+
+def search_query(inputs: RunInputs, round_no: int = 0, exclude: list[str] | tuple[str, ...] = ()) -> str:
+    """The web search request. Later rounds (2026-11-25) reach further and skip businesses already found."""
     places = ", ".join((*inputs.cities, *inputs.zips))
     words = ", ".join(inputs.extra_words)
     kind = inputs.kind.label.lower() if inputs.buyer_kind != "other" else words
     extra = f" ({words})" if words and inputs.buyer_kind != "other" else ""
-    return f"{kind}{extra} in {places} that could buy {inputs.service}"
+    query = f"{kind}{extra} in {places} that could buy {inputs.service}"
+    if round_no:
+        query += ROUND_HINTS[min(round_no, len(ROUND_HINTS) - 1)]
+    if exclude:
+        query += " Already found, do not list again: " + "; ".join(list(exclude)[:120]) + "."
+    return query
+
+
+def has_site(c: Candidate) -> bool:
+    return bool(domain_of(c.website))

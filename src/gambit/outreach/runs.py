@@ -29,13 +29,14 @@ from gambit.outreach import claude_client
 from gambit.outreach.details import Details, apply_gap_fill, details_from_json, free_details
 from gambit.outreach.openai_client import MAX_ANALYSIS_TOKENS, MAX_SEARCH_TOKENS, MAX_WRITE_TOKENS
 from gambit.outreach.profile import page_text
-from gambit.outreach.qualify import EvidenceItem, qualify
-from gambit.outreach.sources import Candidate, collect_pages, dedupe, domain_of
+from gambit.outreach import needs as lead_needs
+from gambit.outreach.qualify import Decision, EvidenceItem, qualify
+from gambit.outreach.sources import Candidate, collect_pages, dedupe, domain_of, has_site, name_key, search_query
 from gambit.outreach.store import OutreachStore
 from gambit.research.safe_fetch import FetchBlocked
 
 log = logging.getLogger(__name__)
-MAX_SECONDS = 600
+MAX_SECONDS = 1200   # 2026-11-25 (owner: "push limits a bit"): room for several search rounds and lookups
 PROVIDER = "openai"
 PURPOSE_WRITE = "outreach_draft"
 PURPOSE_SEARCH = "outreach_search"
@@ -43,9 +44,13 @@ PURPOSE_FIT = "outreach_fit"
 PURPOSE_PROFILE = "outreach_profile"
 PURPOSE_DETAILS = "outreach_details"
 MAX_WRITE_OUTPUT = MAX_WRITE_TOKENS     # worst case reserved = the most the client lets the model produce
-MAX_SEARCH_INPUT, MAX_SEARCH_OUTPUT = 60_000, MAX_SEARCH_TOKENS   # three searches bring in many result pages
+MAX_SEARCH_INPUT, MAX_SEARCH_OUTPUT = 120_000, MAX_SEARCH_TOKENS   # several searches bring in many result pages
 MAX_DETAILS_INPUT, MAX_DETAILS_OUTPUT = 60_000, claude_client.MAX_DETAILS_TOKENS
 MAX_SEARCHES = claude_client.WEB_SEARCH_TOOL["max_uses"]
+MAX_CANDIDATE_SEARCHES = claude_client.CANDIDATE_SEARCH_TOOL["max_uses"]
+MAX_SEARCH_ROUNDS = 4   # 2026-11-25 (owner: "if I want 10 leads, I expect 10"): Claude searches again until the count is met
+PER_LEAD_BUDGET_MICRO = 300_000      # the run cap grows with the leads asked for: $0.30 a lead...
+RAISED_RUN_CAP_MICRO = 6_000_000     # ...up to $6 a run (the configured cap still applies when it is higher)
 SEARCH_WHEN_FEWER_THAN = 3   # times the requested drafts: below that, the web search tops up the map's list
 FIT_PAGE_CHARS = 6000
 DEFAULT_FIT_MIN = 6
@@ -77,8 +82,10 @@ class RunDeps:
 class _Meter:
     """Per run spending: the run cap here, the user's and the app's limits in the ledger."""
 
-    def __init__(self, owner: str, deps: RunDeps) -> None:
+    def __init__(self, owner: str, deps: RunDeps, leads: int = 0) -> None:
         self.owner, self.deps, self.spent = owner, deps, 0
+        configured = deps.config.run_max_micro
+        self.cap = max(configured, min(leads * PER_LEAD_BUDGET_MICRO, max(configured, RAISED_RUN_CAP_MICRO)))
 
     def call(self, purpose: str, est_input: int, max_output: int, fn: Callable[[], tuple[Any, int, int]], *,
              client: Any = None, max_searches: int = 0) -> Any:
@@ -88,7 +95,7 @@ class _Meter:
             raise BudgetStop("Paid writing is not set up.")
         search_fee = cfg.search_micro_per_call
         worst = cfg.pricing.cost_micro(est_input, max_output) + max_searches * search_fee
-        if self.spent + worst > self.deps.config.run_max_micro:
+        if self.spent + worst > self.cap:
             raise BudgetStop("This run used its spending budget. The drafts so far are kept.")
         try:
             reservation = self.deps.ledger.reserve(self.owner, provider=cfg.provider or PROVIDER, model=cfg.model, purpose=purpose,
@@ -247,14 +254,30 @@ def fill_details_later(owner: str, prospect_id: int, inputs: RunInputs, *, store
     return thread
 
 
-def _first_details(pages: list, cand: Candidate, d: Any) -> Details:
+def _first_details(pages: list, cand: Candidate, d: Any, needs: list | None = None, service: str = "") -> Details:
     details = free_details(pages, cand)
+    found = list(needs or [])
+    details.needs = lead_needs.to_dicts(found)
+    details.pitch = lead_needs.pitch(found, service)
     background = list(getattr(d, "background", None) or [])
     details.background = {"text": " ".join(b.text for b in background),
                           "sources": list(dict.fromkeys(b.url for b in background))}
     if details.missing():
-        details.checked = ["their website", "OpenStreetMap"]
+        details.checked = (["their website", "OpenStreetMap"] if has_site(cand) else
+                           ["OpenStreetMap", "web search"] if cand.source.endswith("_search") else ["OpenStreetMap"])
     return details
+
+
+def _call_lead(cand: Candidate, needs: list, inputs: RunInputs, when: str, why: str) -> Decision:
+    """A business to phone, not email (2026-11-25): no website of its own, or one that would not open. Held, never drafted;
+    the card shows what it lacks, what to offer and how to reach it."""
+    pitch = lead_needs.pitch(needs, inputs.service)
+    d = Decision(decision="held", reason=why + (f". {pitch}" if pitch else ""), next_action="Call them")
+    url = cand.listing_url or (cand.website if has_site(cand) else "") or "https://www.openstreetmap.org"
+    for n in needs:
+        d.evidence.append(EvidenceItem(f"R{len(d.evidence) + 1}", "need", n.source_url or url, n.gap, when,
+                                       {"offer": n.offer, "fits": n.fits}))
+    return d
 
 
 def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> None:
@@ -275,72 +298,187 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
         note("result", "Stopped: add your sender details and one approved fact first.")
         return
     started = deps.clock()
-    meter = _Meter(owner, deps)
+    meter = _Meter(owner, deps, inputs.count)
     counts = {"found": 0, "qualified": 0, "held": 0, "skipped": 0, "drafted": 0}
     status, message = "done", ""
+    leads = 0   # 2026-11-25: businesses you can reach (an email draft or a phone) that need what you sell
     places = ", ".join((*inputs.cities, *inputs.zips))
     who = inputs.kind.label.lower() if inputs.buyer_kind != "other" else ", ".join(inputs.extra_words)
-    note("step", f"Looking for {who} in {places} who could buy {inputs.service}.")
+    note("step", f"Looking for {inputs.count} {who} in {places} who need {inputs.service}.")
     ai = deps.config.openai
     ai_name = "Claude" if ai is not None and ai.provider == "claude" else "OpenAI"
-    try:
-        note("step", f"Searching {deps.source_label} in {places}...")
-        candidates = list(deps.candidates(inputs))
-        note("result", f"{len(candidates)} with a website found on {deps.source_label}.")
-        if deps.searcher is not None and len(candidates) < SEARCH_WHEN_FEWER_THAN * inputs.count:
-            from gambit.outreach.sources import search_query
-            query = search_query(inputs)
-            note("step", f"Asking {ai_name} to search the web for more...")
-            try:
-                found = meter.call(PURPOSE_SEARCH, MAX_SEARCH_INPUT, _limit(deps, MAX_SEARCH_OUTPUT, claude_client.MAX_SEARCH_TOKENS), lambda: deps.searcher.search(query),
-                                   client=deps.searcher, max_searches=MAX_SEARCHES)
-                _thought(note, deps.searcher)
-                note("result", f"{ai_name} suggested {len(found)} more. Each site is still read and checked here.")
-                candidates += found
-            except BudgetStop:
-                raise
-            except Exception as error:
-                note("result", f"{ai_name} search did not work this time; carrying on with what was found.")
-                log.info("Outreach search failed (code=%s)", getattr(error, "code", type(error).__name__))
-        unique = dedupe(candidates)
-        for n, cand in enumerate(unique, 1):
-            if counts["drafted"] >= inputs.count:
-                break
-            if deps.clock() - started > deps.max_seconds:
-                status, message = "stopped", "This run reached its time limit. The drafts so far are kept."
-                break
-            counts["found"] += 1
+    searches_done = 0
+    seen_names: set[str] = set()
+    seen_domains: set[str] = set()
+
+    def fresh(cands: list[Candidate]) -> list[Candidate]:
+        out = []
+        for c in dedupe(cands):
+            key, dom = name_key(c.name), domain_of(c.website)
+            if key in seen_names or (dom and dom in seen_domains):
+                continue
+            seen_names.add(key)
+            if dom:
+                seen_domains.add(dom)
+            out.append(c)
+        return out
+
+    def search_round(n: int) -> list[Candidate]:
+        """One Claude web search for businesses not seen yet. Later rounds reach nearby towns and other listing sites."""
+        nonlocal searches_done
+        searches_done += 1
+        query = search_query(inputs, round_no=n, exclude=sorted(seen_names))
+        note("step", f"Asking {ai_name} to search the web" + (" (nearby towns and more listing sites)" if n else "")
+             + ", including businesses with no website...")
+        try:
+            found = meter.call(PURPOSE_SEARCH, MAX_SEARCH_INPUT, _limit(deps, MAX_SEARCH_OUTPUT, claude_client.MAX_SEARCH_TOKENS),
+                               lambda: deps.searcher.search(query), client=deps.searcher, max_searches=MAX_CANDIDATE_SEARCHES)
+        except BudgetStop:
+            raise
+        except Exception as error:
+            note("result", f"{ai_name} search did not work this time; carrying on with what was found.")
+            log.info("Outreach search failed (code=%s)", getattr(error, "code", type(error).__name__))
+            return []
+        _thought(note, deps.searcher)
+        new = fresh(list(found))
+        note("result", f"{ai_name} found {len(new)} new ({sum(1 for c in new if not has_site(c))} with no website).")
+        return new
+
+    def out_of_time() -> bool:
+        return deps.clock() - started > deps.max_seconds
+
+    def count_lead(pid: int, fits: bool, emailed: bool) -> bool:
+        """A lead counts when it can be reached and needs what is sold. A missing phone is looked up (paid) first."""
+        nonlocal leads
+        if not (fits or emailed):
+            return False
+        prospect = store.prospect(owner, pid)
+        if not emailed and not (prospect.get("details") or {}).get("phones"):
+            fill_details(owner, prospect, inputs, store=store, deps=deps, meter=meter, note=note)
+            prospect = store.prospect(owner, pid)
+        det = details_from_json(json.dumps(prospect.get("details") or {}))
+        if not emailed and not det.phones:
+            note("result", f"{prospect['organization']}: no phone number could be found, so it is not counted as a lead.")
+            return False
+        det.lead = True
+        store.set_prospect_details(owner, pid, det.to_json())
+        leads += 1
+        note("result", f"Lead {leads} of {inputs.count}: {prospect['organization']}.")
+        return True
+
+    def work(batch: list[Candidate]) -> None:
+        nonlocal status, message
+        sited = [c for c in batch if has_site(c)]
+        call_list: list[tuple[Candidate, list, str]] = []
+        for n, cand in enumerate(sited, 1):
+            if leads >= inputs.count:
+                return
+            if out_of_time():
+                status, message = "stopped", "This run reached its time limit. The leads so far are kept."
+                return
             domain = domain_of(cand.website)
-            note("step", f"Reading {domain} ({n} of {len(unique)})...")
+            note("step", f"Reading {domain} ({n} of {len(sited)})...")
             try:
                 pages = collect_pages(deps.fetcher_factory(cand.website), cand.website)
             except FetchBlocked as blocked:
-                counts["skipped"] += 1
-                note("result", f"{cand.name}: skipped, the site could not be read ({blocked.code.replace('_', ' ')}).")
+                broken = lead_needs.broken_site_needs(cand.website, blocked.code, str(blocked), inputs.service)
+                if broken:   # a website that will not open is a need, not a dead end: a call lead below
+                    call_list.append((cand, broken, "their website would not open"))
+                    note("result", f"{cand.name}: their website would not open ({blocked.code.replace('_', ' ')}).")
+                else:
+                    counts["found"] += 1
+                    counts["skipped"] += 1
+                    note("result", f"{cand.name}: skipped, the site could not be read ({blocked.code.replace('_', ' ')}).")
                 log.info("Outreach could not read %s (%s)", domain, blocked.code)
                 store.update_run(owner, run_id, **counts)
                 continue
+            counts["found"] += 1
             d = _judge(cand, domain, pages, inputs, sender, deps, meter, note,
                        skip_email=lambda e: store.is_suppressed(owner, e) or store.contacted(owner, e) or store.has_contact(owner, e))
+            found_needs = lead_needs.site_needs(pages, inputs.service, published_email=bool(d.contact_email))
+            fits = any(x.fits for x in found_needs)
+            pitch = lead_needs.pitch(found_needs, inputs.service)
+            if d.decision == "held" and not d.contact_email and fits and not d.reason.startswith("where the work"):
+                d.next_action = "Call them"   # no email to write to, but it needs what you sell: phone them
+                d.reason = f"{d.reason}. {pitch}"
             pid = store.add_prospect(owner, run_id, cand.name, domain, cand.website, cand.source, d)
             if pid is None:   # this owner already has this contact from an earlier run
                 counts["skipped"] += 1
                 note("result", f"{cand.name}: skipped, already in an earlier search.")
                 store.update_run(owner, run_id, **counts)
                 continue
-            store.set_prospect_details(owner, pid, _first_details(pages, cand, d).to_json())
+            store.set_prospect_details(owner, pid, _first_details(pages, cand, d, found_needs, inputs.service).to_json())
             if d.decision == "qualified":
                 fill_details(owner, store.prospect(owner, pid), inputs, store=store, deps=deps, meter=meter, note=note)
             key = {"qualified": "qualified", "held": "held"}.get(d.decision, "skipped")
             counts[key] += 1
             label = {"qualified": "good fit", "held": "held for you", "skipped": "skipped"}[key]
             note("result", f"{cand.name}: {label}. {d.reason[:1].upper() + d.reason[1:]}")
+            fitting = [x.gap for x in found_needs if x.fits]
+            if fitting and key != "skipped":
+                note("result", f"{cand.name} needs what you sell: {fitting[0]}")
+            emailed = False
             if d.decision == "qualified" and not store.is_suppressed(owner, d.contact_email or "") \
                     and not store.contacted(owner, d.contact_email or ""):
-                note("step", f"Drafting email {counts['drafted'] + 1} of {inputs.count} for {cand.name}...")
+                note("step", f"Drafting email {counts['drafted'] + 1} for {cand.name}...")
                 make_draft(owner, run_id, store.prospect(owner, pid), sender, inputs, store=store, deps=deps, meter=meter, note=note)
                 counts["drafted"] += 1
+                emailed = True
+            if key != "skipped":
+                count_lead(pid, fits, emailed)
             store.update_run(owner, run_id, **counts)
+
+        # Businesses with no website: the clearest need there is, and nothing to read.
+        call_list += [(c, lead_needs.no_website_needs(c.listing_url or "https://www.openstreetmap.org", inputs.service),
+                       "no website of their own") for c in batch if not has_site(c)]
+        for cand, found_needs, why in call_list:
+            if leads >= inputs.count:
+                return
+            if out_of_time():
+                status, message = "stopped", "This run reached its time limit. The leads so far are kept."
+                return
+            if not any(x.fits for x in found_needs):   # what they lack is not what you sell: not a lead for you
+                continue
+            if store.known_call_lead(owner, cand.name):
+                counts["found"] += 1
+                counts["skipped"] += 1
+                note("result", f"{cand.name}: skipped, already in an earlier search.")
+                continue
+            d = _call_lead(cand, found_needs, inputs, deps.now_text(), why)
+            domain = domain_of(cand.website)
+            pid = store.add_prospect(owner, run_id, cand.name, domain, cand.website if domain else "", cand.source, d)
+            if pid is None:
+                continue
+            store.set_prospect_details(owner, pid, _first_details([], cand, d, found_needs, inputs.service).to_json())
+            counts["found"] += 1
+            counts["held"] += 1
+            note("result", f"{cand.name}: call lead. {d.reason[:1].upper() + d.reason[1:]}")
+            count_lead(pid, True, False)
+            store.update_run(owner, run_id, **counts)
+
+    try:
+        note("step", f"Searching {deps.source_label} in {places}...")
+        listed = deps.candidates(inputs)
+        for problem in getattr(listed, "problems", None) or []:
+            note("result", problem)
+        batch = fresh(list(listed))
+        with_site = sum(1 for c in batch if has_site(c))
+        note("result", f"{len(batch)} found on {deps.source_label}: {with_site} with a website, {len(batch) - with_site} without one.")
+        rounds, empty_rounds = 0, 0
+        if deps.searcher is not None and len(batch) < SEARCH_WHEN_FEWER_THAN * inputs.count:
+            batch += search_round(0)
+            rounds = 1
+        while True:
+            work(batch)
+            if leads >= inputs.count or status != "done" or deps.searcher is None or rounds >= MAX_SEARCH_ROUNDS:
+                break
+            note("step", f"{leads} of {inputs.count} leads so far. Asking {ai_name} to look further...")
+            batch = search_round(rounds)
+            rounds += 1
+            empty_rounds = 0 if batch else empty_rounds + 1
+            if empty_rounds >= 2:
+                note("result", f"{ai_name} found no new businesses twice in a row, so the search stops here.")
+                break
     except BudgetStop as stop:
         status, message = "stopped", str(stop)
     except Exception as error:   # never show internals; the drafts so far are kept
@@ -349,8 +487,15 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
     if status == "done":
         if counts["found"] == 0:
             message = deps.empty_message or "No businesses were found for these places. Try other cities, ZIP codes or kinds of buyer."
+        elif leads >= inputs.count:
+            message = f"{leads} of {inputs.count} leads found ({counts['drafted']} emails drafted, {leads - counts['drafted']} to call)."
         else:
-            message = f"Found {counts['found']}, drafted {counts['drafted']}."
+            searched = (f"the map and {searches_done} web search{'es' if searches_done != 1 else ''}" if searches_done
+                        else deps.source_label)
+            message = (f"Only {leads} of {inputs.count} leads found in {searched}: no more businesses here were found "
+                       f"that need {inputs.service} and can be reached. Add nearby cities or ZIP codes to find the rest.")
+    elif leads:
+        message += f" {leads} of {inputs.count} leads found so far."
     store.update_run(owner, run_id, status=status, message=message, cost_micro=meter.spent, **counts)
     note("result", ("Done. " if status == "done" else "Stopped. ") + message)
 

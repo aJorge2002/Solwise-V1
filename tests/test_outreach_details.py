@@ -73,7 +73,8 @@ def test_normalize_phone():
 def test_details_round_trip_and_missing():
     d = Details()
     assert d.missing() == ["phone", "address"]
-    assert json.loads(d.to_json()) == {"phones": [], "addresses": [], "background": {"text": "", "sources": []}, "checked": []}
+    assert json.loads(d.to_json()) == {"phones": [], "addresses": [], "background": {"text": "", "sources": []}, "checked": [],
+                                     "needs": [], "pitch": "", "lead": False}
 
 
 # ---------------------------------------------------------------- Task 5: verified gap fill

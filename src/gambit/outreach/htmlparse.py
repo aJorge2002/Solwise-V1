@@ -58,6 +58,10 @@ class Page:
     mail_context: dict[str, str] = field(default_factory=dict)  # address -> the text around its mailto link
     phones: list[str] = field(default_factory=list)  # tel: link targets (2026-11-23, prospect details)
     jsonld: list[Any] = field(default_factory=list)  # parsed JSON-LD blocks, read before scripts are skipped
+    # 2026-11-25, lead needs: what the page's own markup shows about it (phone ready, widgets, forms)
+    viewport: bool = False                                   # a <meta name="viewport"> (built for phones)
+    embeds: list[str] = field(default_factory=list)         # script and iframe src addresses (chat, booking widgets)
+    has_form: bool = False
 
     @property
     def text(self) -> str:
@@ -85,6 +89,9 @@ class _Parser(HTMLParser):
         self.tels: list[str] = []
         self.jsonld_raw: list[str] = []
         self.in_jsonld = False
+        self.viewport = False
+        self.embeds: list[str] = []
+        self.has_form = False
 
     def _flush_line(self):
         t = re.sub(r"\s+", " ", self.line).strip()
@@ -100,6 +107,12 @@ class _Parser(HTMLParser):
         if tag == "script" and (a.get("type") or "").strip().lower() == "application/ld+json":
             self.in_jsonld = True   # structured business details (telephone, address) that sites publish for search engines
             self.jsonld_raw.append("")
+        if tag == "meta" and (a.get("name") or "").strip().lower() == "viewport":
+            self.viewport = True
+        if tag in ("script", "iframe") and a.get("src") and len(self.embeds) < 60:
+            self.embeds.append(str(a["src"]).strip()[:300])
+        if tag == "form":
+            self.has_form = True
         if tag not in VOID:
             self.stack.append((tag, hidden))
             if hidden:
@@ -206,7 +219,7 @@ def parse(url: str, html: str) -> Page:
         except ValueError:   # a broken block is ignored
             continue
     return Page(url=url, title=p.title.strip(), blocks=blocks, links=p.links, emails=emails, mail_context=p.mail_context,
-                phones=p.tels[:10], jsonld=jsonld)
+                phones=p.tels[:10], jsonld=jsonld, viewport=p.viewport, embeds=p.embeds, has_form=p.has_form)
 
 
 def sentences(text: str) -> list[str]:

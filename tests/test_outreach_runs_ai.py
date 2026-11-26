@@ -275,17 +275,20 @@ def test_every_prospect_card_has_no_blank_field(env):
     run = run_once(store, deps)
     for p in store.prospects("alice", run):
         d = p["details"]
-        assert set(d) == {"phones", "addresses", "background", "checked"}, p["organization"]
+        assert set(d) == {"phones", "addresses", "background", "checked", "needs", "pitch", "lead"}, p["organization"]
         assert (d["phones"] and d["addresses"]) or d["checked"], p["organization"]   # a value or where it was looked for
 
 
-def test_map_short_runs_the_search_map_plenty_does_not(env):
+def test_map_short_runs_the_search_map_plenty_does_not(env, tmp_path):
     store, deps, _ = env
     deps.searcher = FakeSearcher()
     run_once(store, deps, make_inputs(count=10))   # 8 found on the map, fewer than 3 x 10
-    assert deps.searcher.calls == 1
+    # 2026-11-25: then again while leads are short, until two searches in a row bring nothing new
+    assert deps.searcher.calls == 3
     deps.searcher = FakeSearcher()
-    run_once(store, deps, make_inputs(count=2))    # 8 found, at least 3 x 2
+    store = OutreachStore(tmp_path / "fresh.db")   # a fresh owner: the first run's businesses would be skipped as known
+    store.save_sender("alice", **SENDER)
+    run_once(store, deps, make_inputs(count=2))    # 8 found, at least 3 x 2, and 2 leads among them
     assert deps.searcher.calls == 0
 
 
