@@ -14,7 +14,7 @@ from typing import Any
 
 from gambit.automations import workflows
 from gambit.crm.access import Actor
-from gambit.crm.errors import Invalid
+from gambit.crm.errors import Invalid, NotFound
 from gambit.crm.service import CrmService, Principal
 
 PREFIX = "Email: "
@@ -110,6 +110,7 @@ def _date(stamp: str) -> str:
 def past_sends(crm: CrmService, actor: Actor, agency_id: int, client_id: int) -> list[dict[str, Any]]:
     """The page's sends, newest first, with how many entered, are done, and had their email skipped."""
     def go(conn: sqlite3.Connection, p: Principal) -> list[dict[str, Any]]:
+        now = _moment(crm._now())
         rows = conn.execute(
             "SELECT w.id, w.name, w.steps, w.created_at, COUNT(r.id) AS entered, COALESCE(SUM(r.status = 'done'), 0) AS done, "
             "COALESCE(SUM(r.note LIKE '%skipped%'), 0) AS skipped FROM workflows w LEFT JOIN workflow_runs r ON "
@@ -120,7 +121,74 @@ def past_sends(crm: CrmService, actor: Actor, agency_id: int, client_id: int) ->
             steps = json.loads(r["steps"])
             if len(steps) != 1 or steps[0].get("type") != "email":
                 continue
+            state, waiting = _state(conn, r["id"], now)
             out.append({"id": r["id"], "subject": steps[0].get("subject", ""), "date": _date(r["created_at"]),
-                        "entered": r["entered"], "done": r["done"], "skipped": r["skipped"]})
+                        "entered": r["entered"], "done": r["done"], "skipped": r["skipped"], "state": state,
+                        "waiting": waiting})
         return out
     return crm._read(actor, agency_id, go, client_id=client_id)
+
+
+# 3c review I4: by key range, so the outbox_key index is used (see engine.run_key_range)
+RUN_ROWS_SQL = "SELECT status, send_after FROM outbox WHERE idempotency_key >= ? AND idempotency_key < ? AND kind = 'message'"
+
+
+def _run_rows(conn: sqlite3.Connection, run_id: int) -> list[sqlite3.Row]:
+    from gambit.automations import engine
+    return conn.execute(RUN_ROWS_SQL, engine.run_key_range(run_id)).fetchall()
+
+
+def _queued(conn: sqlite3.Connection, workflow_id: int) -> list[sqlite3.Row]:
+    """The send's email rows still waiting in the outbox (keys ``wf:<run>:...``)."""
+    runs = conn.execute("SELECT id FROM workflow_runs WHERE workflow_id = ?", (workflow_id,)).fetchall()
+    return [row for run in runs for row in _run_rows(conn, run["id"]) if row["status"] == "queued"]
+
+
+def _state(conn: sqlite3.Connection, workflow_id: int, now: datetime | None) -> tuple[str, bool]:
+    """3c (spec 8.12): "Waiting for the morning" when a waiting email is held 60 seconds or more; "Sending" while a
+    run is active or an email waits; else "Done". The second value is true while any part waits (Stop sending)."""
+    queued = _queued(conn, workflow_id)
+    active = conn.execute("SELECT 1 FROM workflow_runs WHERE workflow_id = ? AND status = 'active' LIMIT 1",
+                          (workflow_id,)).fetchone()
+    held = now is not None and any((_moment(q["send_after"]) or now) - now >= timedelta(seconds=60) for q in queued)
+    if held:
+        return "Waiting for the morning", True
+    if queued or active:
+        return "Sending", True
+    return "Done", False
+
+
+def _page_send(conn: sqlite3.Connection, client_id: int, workflow_id: int) -> sqlite3.Row:
+    row = conn.execute("SELECT id, name, steps FROM workflows WHERE id = ? AND client_id = ? AND trigger = 'list'",
+                       (workflow_id, client_id)).fetchone()
+    steps = json.loads(row["steps"]) if row else []
+    if row is None or not row["name"].startswith(PREFIX) or len(steps) != 1 or steps[0].get("type") != "email":
+        raise NotFound()
+    return row
+
+
+def stop(crm: CrmService, actor: Actor, agency_id: int, client_id: int, workflow_id: int) -> dict[str, int]:
+    """3c (spec 10): "Stop sending". Turns the page send off, stops its active runs and cancels its emails still
+    waiting. ``stopped`` = emails cancelled plus runs stopped before their email was queued; ``gone`` = runs whose email
+    is being sent or was sent."""
+    from gambit.automations import engine
+
+    def go(conn: sqlite3.Connection, batch: str, p: Principal) -> dict[str, int]:
+        _page_send(conn, client_id, workflow_id)
+        now = crm._now()
+        stopped = gone = 0
+        for run in conn.execute("SELECT id, status FROM workflow_runs WHERE workflow_id = ?", (workflow_id,)).fetchall():
+            statuses = {r["status"] for r in _run_rows(conn, run["id"])}
+            if statuses & {"sending", "sent"}:
+                gone += 1
+            dropped = len(engine._drop_queued(conn, run["id"], "stopped by a member"))
+            stopped += dropped
+            if not statuses and run["status"] == "active":
+                stopped += 1
+        conn.execute("UPDATE workflow_runs SET status = 'stopped', note = 'automation turned off', finished_at = ? "
+                     "WHERE workflow_id = ? AND status = 'active'", (now, workflow_id))
+        conn.execute("UPDATE workflows SET active = 0, updated_at = ? WHERE id = ?", (now, workflow_id))
+        crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor), action="workflow.manage",
+                 target_type="workflow", target_id=workflow_id, summary="Stopped sending")
+        return {"stopped": stopped, "gone": gone}
+    return crm._run(actor, agency_id, "workflow.manage", client_id=client_id, apply=go)

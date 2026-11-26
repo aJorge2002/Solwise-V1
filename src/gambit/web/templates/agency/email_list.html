@@ -1,31 +1,61 @@
 {% extends "agency/_layout.html" %}
+{% from "_ui.html" import icon, empty, alert %}
+{# Email a list (UI revamp 3c, spec 8.12, 10): tags as links so the count shows before Send; Stop sending while waiting. #}
 {% block title %}Email a list &middot; {{ client.name }} &middot; Solwise{% endblock %}
-{% block heading %}{{ client.name }}{% endblock %}
+{% block heading %}Email a list{% endblock %}
 {% block body %}
-{% if not running %}<div class="wk-notice" role="status">Emails go out only when messaging is on for this server.</div>{% endif %}
-<section class="card wk-card" aria-labelledby="el">
-  <h2 id="el">Email a list</h2>
-  <p class="ag-muted">One email to everyone with a tag. People who opted out or whose email bounced are left out.</p>
-  {% if audiences %}
-  <form method="post" class="ag-form"><input type="hidden" name="csrf" value="{{ csrf_token }}">
-    <label>Subject <input type="text" name="subject" maxlength="200" required></label>
-    <label>Message <textarea name="body" rows="6" maxlength="20000" required placeholder="Hi {first_name},"></textarea></label>
-    <p class="ag-muted">You can use {% for p in placeholders %}{{ p }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
-    <label>Send to everyone tagged <select name="tag_id">{% for a in audiences %}<option value="{{ a.id }}">{{ a.name }} ({{ a.tagged }} tagged, {{ a.can_email }} can get email)</option>{% endfor %}</select></label>
-    <div><button class="btn btn-small" type="submit">Send</button></div>
-  </form>
-  {% else %}
-  <p class="ag-muted">Make a tag and tag some contacts first, in <a href="{{ url_for('agency_settings', client_id=client.id) }}">Tags and fields</a>.</p>
-  {% endif %}
-</section>
+<div class="ui-page">
+  {% if not running %}{{ alert("Emails go out only when messaging is on for this server.") }}{% endif %}
+  <section class="ui-card" aria-labelledby="el">
+    <h2 id="el">Email a list</h2>
+    <p class="ui-note">One email to everyone with a tag. People who opted out or whose email bounced are left out.</p>
+    {% if audiences %}
+    <p class="ui-note">You can use {% for p in placeholders %}{{ p }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+    <ul class="ui-filters" aria-label="Send to everyone tagged">
+      {% for a in audiences %}<li><a href="{{ url_for('agency_email_list', client_id=client.id, tag=a.id) }}"{% if picked and picked.id == a.id %} aria-current="page"{% endif %}>{{ a.name }} ({{ a.can_email }})</a></li>{% endfor %}
+    </ul>
+    {% if picked %}
+    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_email_list', client_id=client.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="tag_id" value="{{ picked.id }}">
+      {# 3c review I1: the default button is disabled, so Enter in a field sends nothing; only the confirm sends #}<button type="submit" disabled hidden aria-hidden="true" tabindex="-1"></button>
+      <p class="ui-note">{{ picked.tagged }} tagged, {{ picked.can_email }} can get email.</p>
+      <label class="ui-label" for="el-subject">Subject</label>
+      <input class="ui-field" id="el-subject" type="text" name="subject" maxlength="200" required>
+      <label class="ui-label" for="el-body">Message</label>
+      <textarea class="ui-field" id="el-body" name="body" rows="6" maxlength="20000" required placeholder="Hi {first_name},"></textarea>
+      {% if picked.can_email %}
+      <details class="ui-confirm ui-confirm--go">
+        <summary>Send</summary>
+        <p>Email {{ picked.can_email }} {{ 'person' if picked.can_email == 1 else 'people' }} with the tag {{ picked.name }} now?</p>
+        <button class="ui-button ui-button--primary" type="submit"><span>Yes, send to {{ picked.can_email }}</span></button>
+      </details>
+      {% else %}<p class="ui-note">No one with that tag can get email.</p>{% endif %}
+    </form>
+    {% else %}<p class="ui-note">Pick a tag to see who gets it.</p>{% endif %}
+    {% else %}
+    {{ empty("i-clients", "Make a tag and tag some customers first.", {"word": "Tags and fields", "icon": "i-tasks", "href": url_for('agency_settings', client_id=client.id)}) }}
+    {% endif %}
+  </section>
 
-<section class="card wk-card" aria-labelledby="el-past">
-  <h2 id="el-past">Past sends</h2>
-  <ul class="ag-items">
-    {% for s in sends %}
-    <li><a href="{{ url_for('agency_automation', client_id=client.id, workflow_id=s.id) }}"><strong>{{ s.subject }}</strong></a>
-      <span class="ag-muted">{{ s.date }} &middot; {{ s.entered }} entered &middot; {{ s.done }} done &middot; {{ s.skipped }} skipped</span></li>
-    {% else %}<li class="ag-muted">None yet.</li>{% endfor %}
-  </ul>
-</section>
+  <section class="ui-card" aria-labelledby="el-past">
+    <h2 id="el-past">Past sends</h2>
+    {% if sends %}
+    <ul class="ui-list">
+      {% for s in sends %}
+      {# 3c review I2: Stop sending sits in its own row, beside the send it stops; the subject links to the automation #}
+      <li class="ui-row">
+        <span class="ui-row-picture">{{ icon("i-mail") }}</span>
+        <div class="ui-row-text"><p class="ui-row-title" id="send{{ s.id }}"><a href="{{ url_for('agency_automation', client_id=client.id, workflow_id=s.id) }}">{{ s.subject }}</a></p><p class="ui-row-sub">{{ s.date }}, {{ s.entered }} entered, {{ s.state }}</p></div>
+        {% if s.waiting %}
+        <form class="ui-form ui-row-action" method="post" action="{{ url_for('agency_email_list', client_id=client.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="stop"><input type="hidden" name="workflow" value="{{ s.id }}">
+          <button class="ui-button ui-button--soft" type="submit" aria-describedby="send{{ s.id }}">{{ icon("i-close") }}<span>Stop sending</span></button>
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ empty("i-mail", "None yet.") }}{% endif %}
+  </section>
+</div>
 {% endblock %}

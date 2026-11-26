@@ -226,7 +226,8 @@ def test_phase2_contact_search_is_a_post_and_not_in_the_url(env, owner):
     env.svc.create_contact(actor, agency, c, first_name="Ann", email="ann@x.com")
     env.svc.create_contact(actor, agency, c, first_name="Bo", email="bo@x.com")
     page = text(client.get(f"/agency/c/{c}/contacts"))
-    assert 'method="post" class="ag-row" role="search"' in page
+    # R20 (UI revamp 3c, spec 8.8): old words 'method="post" class="ag-row" role="search"'; the search is still a posted form
+    assert 'class="ui-form ui-fields" method="post" role="search"' in page
     response = client.post(f"/agency/c/{c}/contacts", data={"csrf": env.csrf(client), "op": "search", "q": "ann@x.com"})
     assert response.status_code == 302 and "ann" not in response.headers["Location"]
     page = text(client.get(response.headers["Location"]))
