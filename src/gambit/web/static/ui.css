@@ -573,7 +573,7 @@
 
 /* Phone app (UI revamp 4, spec 4.7): the business owner's app at /app; phone_app.css is gone */
 .ui-app { margin: 0; background: var(--ui-bg); color: var(--ui-ink); font-family: var(--ui-font); padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
-.ui-app a { color: var(--ui-brand); }
+.ui-app a { color: inherit; text-underline-offset: 3px; }   /* review I3: never the accent on the page colour */
 .ui-app-bar { position: sticky; top: 0; z-index: 5; display: flex; gap: var(--ui-space-3); align-items: center; padding: var(--ui-space-3) var(--ui-space-4); padding-top: calc(var(--ui-space-3) + env(safe-area-inset-top)); background: var(--ui-brand); color: var(--ui-brand-ink); }
 .ui-app-bar a { color: var(--ui-brand-ink); text-decoration: none; min-height: var(--ui-touch); display: inline-flex; align-items: center; }
 .ui-app-bar .ui-app-call { margin-left: auto; color: var(--ui-ink); }

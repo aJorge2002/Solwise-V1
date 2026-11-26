@@ -66,6 +66,8 @@ def register_client_app(app: Any, *, auth_on: Callable[[], bool], memberships: C
     def runtime() -> Any:
         return app.config.get("MESSAGING_RUNTIME")
 
+    app.jinja_env.globals.setdefault("ui_ink_for", _ink_for)   # review I3: readable words on the agency's accent
+
     @app.get("/app/c/<int:client_id>", endpoint="client_app_home")
     def client_app_home(client_id: int) -> Any:
         def go() -> Any:
@@ -79,7 +81,8 @@ def register_client_app(app: Any, *, auth_on: Callable[[], bool], memberships: C
             conversations = rt.msg.list_conversations(actor, agency_id, client_id, unread_only=True)[:5] if rt is not None else []
             cap = app.config.get("CAPTURE")
             upcoming = cap.appointments(actor, agency_id, client_id, show="upcoming") if cap is not None else []
-            today = _local_day(client.get("timezone") or "UTC", None)
+            now = rt.msg.now() if rt is not None else None   # review M4: the store clock, as the list uses
+            today = _local_day(client.get("timezone") or "UTC", None, now=now)
             jobs = [a for a in upcoming if _local_day(client.get("timezone") or "UTC", a["start_utc"]) == today]
             return page("home.html", client=client, waiting=waiting, conversations=conversations, jobs=jobs,
                         notice=session.pop("app_notice", None))
@@ -132,8 +135,9 @@ def register_client_app(app: Any, *, auth_on: Callable[[], bool], memberships: C
                 ai_replies.send_suggestion(rt.msg, actor, agency_id, client_id, job_id, body, cap=app.config.get("CAPTURE"))
                 session["app_notice"] = "Sent."
             else:
+                zone = drafts.customer_zone(rt.crm, actor, agency_id, client_id, kind, job_id)
                 after = agents.send_draft(rt.msg, actor, agency_id, client_id, job_id, body, subject)
-                session["app_notice"] = _sent_words(after, rt.msg.now(), service().get_client(actor, agency_id, client_id))
+                session["app_notice"] = _sent_words(after, rt.msg.now(), zone)
             return redirect(safe_back(f.get("back"), home))
 
         return safely(go, safe_back(request.form.get("back"), home))
@@ -177,7 +181,8 @@ def register_client_app(app: Any, *, auth_on: Callable[[], bool], memberships: C
                 cap.set_status(actor, agency_id, client_id, request.form.get("appointment_id", 0, type=int),
                                request.form.get("status", ""))
                 session["app_notice"] = "Saved."
-                return redirect(here)
+                from gambit.web.agency_routes import safe_back
+                return redirect(safe_back(request.form.get("back"), here))   # review M6: Done on Home stays on Home
             client = service().get_client(actor, agency_id, client_id)
             return page("jobs.html", client=client, jobs=cap.appointments(actor, agency_id, client_id, show="upcoming"),
                         notice=session.pop("app_notice", None))
@@ -197,34 +202,51 @@ def register_client_app(app: Any, *, auth_on: Callable[[], bool], memberships: C
         return response
 
 
-def _local_day(timezone: str, utc_text: str | None) -> str:
-    """The calendar day (YYYY-MM-DD) in the business's time zone, of a UTC time or of now."""
-    from datetime import datetime, timezone as tz
+def _utc(text: str) -> "Any":
+    from gambit.messaging.rules import utc_naive
+    from datetime import timezone as tz
+    return utc_naive(str(text)).replace(tzinfo=tz.utc)
+
+
+def _zone(name: str) -> "Any":
     from zoneinfo import ZoneInfo
     try:
-        zone = ZoneInfo(timezone)
+        return ZoneInfo(name or "UTC")
     except Exception:
-        zone = ZoneInfo("UTC")
-    when = datetime.now(tz.utc) if utc_text is None else datetime.fromisoformat(str(utc_text)[:19]).replace(tzinfo=tz.utc)
-    return when.astimezone(zone).date().isoformat()
+        return ZoneInfo("UTC")
 
 
-def _sent_words(send_after: str | None, now: str, client: dict) -> str:
-    """R24: "Sent." unless the message waits 60 seconds or more for the customer's hours, then when it goes out."""
+def _local_day(timezone: str, utc_text: str | None, now: str | None = None) -> str:
+    """The calendar day (YYYY-MM-DD) in the business's time zone, of a time (offsets honoured) or of now (the store's
+    clock when given). "" for a time that cannot be read (review M5: a bad row never breaks Home)."""
     from datetime import datetime, timezone as tz
-    from zoneinfo import ZoneInfo
+    try:
+        when = _utc(utc_text) if utc_text is not None else (_utc(now) if now else datetime.now(tz.utc))
+    except (ValueError, TypeError):
+        return ""
+    return when.astimezone(_zone(timezone)).date().isoformat()
+
+
+def _sent_words(send_after: str | None, now: str, zone: str) -> str:
+    """R24: "Sent." unless the message waits 60 seconds or more, then when it goes out in the customer's own zone
+    (review I2: the zone the queue held it by)."""
     if not send_after:
         return "Sent."
     try:
-        after = datetime.fromisoformat(str(send_after)[:19]).replace(tzinfo=tz.utc)
-        current = datetime.fromisoformat(str(now)[:19]).replace(tzinfo=tz.utc)
-    except ValueError:
+        after, current = _utc(send_after), _utc(now)
+    except (ValueError, TypeError):
         return "Sent."
     if (after - current).total_seconds() < 60:
         return "Sent."
-    try:
-        zone = ZoneInfo(client.get("timezone") or "UTC")
-    except Exception:
-        zone = ZoneInfo("UTC")
-    local = after.astimezone(zone)
+    local = after.astimezone(_zone(zone))
     return f"Okay. It goes out at {local.strftime('%I:%M').lstrip('0')} {'am' if local.hour < 12 else 'pm'}."
+
+
+def _ink_for(accent: str) -> str:
+    """White or near black words on the accent, whichever reads (review I3)."""
+    text = str(accent or "").lstrip("#")
+    if len(text) != 6 or any(ch not in "0123456789abcdefABCDEF" for ch in text):
+        return "#ffffff"
+    r, g, b = (int(text[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    lum = sum(w * (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4) for w, c in ((0.2126, r), (0.7152, g), (0.0722, b)))
+    return "#111827" if lum > 0.4 else "#ffffff"

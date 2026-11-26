@@ -12,7 +12,7 @@ import sqlite3
 from typing import Any
 
 from gambit.crm.access import Actor
-from gambit.crm.errors import Forbidden
+from gambit.crm.errors import Forbidden, Invalid
 from gambit.crm.service import CrmService, Principal
 
 AI_STEPS = ("ai_text", "ai_email")
@@ -40,6 +40,8 @@ def require_client_rule(conn: sqlite3.Connection, p: Principal, kind: str, job: 
         return
     if "draft.decide" not in p.allowed:
         raise Forbidden("draft.decide")
+    if job["status"] not in ("suggested", "draft"):   # review I1: a double tap gets a notice, not a 404
+        raise Invalid("This one was already sent or skipped.")
     ok = _sol_ok(conn, job) if kind == "sol" else _agent_ok(conn, job) if kind == "agent" else False
     if not ok:
         raise Forbidden("draft.decide")
@@ -83,4 +85,21 @@ def stored_text(crm: CrmService, actor: Actor, agency_id: int, client_id: int, k
             raise NotFound()
         require_client_rule(conn, p, kind, job)
         return (job["draft"], "") if kind == "sol" else (job["body"], job["subject"])
+    return crm._read(actor, agency_id, go, client_id=client_id)
+
+
+def customer_zone(crm: CrmService, actor: Actor, agency_id: int, client_id: int, kind: str, job_id: int) -> str:
+    """Review I2: the zone the queue holds a message by (the customer's area code, else the business's own zone)."""
+    from gambit.messaging.rules import zone_for
+
+    def go(conn: sqlite3.Connection, p: Principal) -> str:
+        if kind == "sol":
+            row = conn.execute("SELECT k.phone, a.timezone FROM ai_reply_jobs j JOIN conversations v ON v.id = j.conversation_id "
+                               "JOIN contacts k ON k.id = v.contact_id JOIN client_accounts a ON a.id = j.client_id "
+                               "WHERE j.id = ? AND j.client_id = ?", (job_id, client_id)).fetchone()
+        else:
+            row = conn.execute("SELECT k.phone, a.timezone FROM agent_jobs j JOIN contacts k ON k.id = j.contact_id "
+                               "JOIN client_accounts a ON a.id = j.client_id WHERE j.id = ? AND j.client_id = ?",
+                               (job_id, client_id)).fetchone()
+        return zone_for(row["phone"], row["timezone"]) if row is not None else "UTC"
     return crm._read(actor, agency_id, go, client_id=client_id)

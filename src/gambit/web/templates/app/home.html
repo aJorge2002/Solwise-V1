@@ -23,7 +23,7 @@
   <ul class="ui-list">
     {% for a in jobs %}{% set who = (a.first_name ~ ' ' ~ a.last_name).strip() or a.phone|phone or a.email %}
     <li class="ui-row"><div class="ui-row-text"><p class="ui-row-title">{{ a.title }}: {{ who }}</p><p class="ui-row-sub">{{ a.start_utc|when(client.timezone) }}</p></div>
-      <form method="post" action="{{ url_for('client_app_jobs', client_id=client.id) }}" class="ui-form ui-row-action"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="appointment_id" value="{{ a.id }}"><input type="hidden" name="status" value="completed">
+      <form method="post" action="{{ url_for('client_app_jobs', client_id=client.id) }}" class="ui-form ui-row-action"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="appointment_id" value="{{ a.id }}"><input type="hidden" name="status" value="completed"><input type="hidden" name="back" value="{{ url_for('client_app_home', client_id=client.id) }}">
         <button class="ui-button ui-button--soft" type="submit"><span>Done</span></button></form></li>
     {% else %}<li class="ui-note">No jobs today.</li>{% endfor %}
   </ul>

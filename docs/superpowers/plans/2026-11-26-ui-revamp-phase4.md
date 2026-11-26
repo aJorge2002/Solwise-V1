@@ -28,6 +28,15 @@ Branch `ui-revamp/phase4` from `main`.
   brand accent is passed as `--ui-brand`, the one style attribute the scans allow.
 - Ruling: Home's Today is today's jobs in the business's own time zone (from the upcoming list); Jobs keeps today and
   coming up. Home's Done posts to the existing Jobs route (same form fields), so no new endpoint.
-- Ruling: the "Okay. It goes out at 8:00 am." notice uses the business's time zone (the agency stores no per customer
-  zone); 60 seconds or more of wait shows the time, else "Sent.".
+- Ruling: the "Okay. It goes out at 8:00 am." notice uses the zone the queue held it by (the customer's area code,
+  else the business's zone, review I2); 60 seconds or more of wait shows the time, else "Sent.".
 - Ruling: the draft card has a disabled hidden Send first so Enter never picks Skip (3b lesson).
+
+## Review (one, Opus) and fix pass
+
+0 Critical, 3 Important, 5 Minor; fixed with failing tests first (`test_review_*` in `tests/test_phone_app_drafts.py`):
+I1 a draft already decided gives the notice "This one was already sent or skipped." (not a 404); I2 the time uses the
+customer's zone; I3 the bar's words pick white or near black from the accent and app links inherit the text colour
+(dark mode); M4 Today uses the store clock; M5 times with offsets are read correctly and a bad time never breaks Home;
+M6 Done on Home stays on Home (`back`); M7 an end to end agent send from the app (stored text, one outbox row).
+M8 needs no change beyond I1.

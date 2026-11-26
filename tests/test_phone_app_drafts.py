@@ -179,10 +179,10 @@ def test_home_shows_okay_to_send_new_messages_and_today(env, world):
 def test_13_a_draft_sent_at_10_pm_says_when_it_goes_out():
     from gambit.web.client_app import _sent_words
     # 10 pm in Los Angeles is 06:00 UTC; the queue holds it until 8:00 am local (16:00 UTC)
-    assert _sent_words("2026-11-27T16:00:00", "2026-11-27T06:00:00", {"timezone": "America/Los_Angeles"}) == \
+    assert _sent_words("2026-11-27T16:00:00", "2026-11-27T06:00:00", "America/Los_Angeles") == \
         "Okay. It goes out at 8:00 am."
-    assert _sent_words("2026-11-27T06:00:30", "2026-11-27T06:00:00", {"timezone": "America/Los_Angeles"}) == "Sent."
-    assert _sent_words(None, "2026-11-27T06:00:00", {}) == "Sent."
+    assert _sent_words("2026-11-27T06:00:30", "2026-11-27T06:00:00", "America/Los_Angeles") == "Sent."
+    assert _sent_words(None, "2026-11-27T06:00:00", "UTC") == "Sent."
 
 
 def test_path_8_from_home_drafts_are_one_press_away(env, world):
@@ -193,3 +193,59 @@ def test_path_8_from_home_drafts_are_one_press_away(env, world):
     html = text(pat.get(f"/app/c/{c}"))
     assert html.index("Okay to send?") < html.index('name="op" value="send"><span>Send</span>')   # 8b: Home, then Send
     assert html.index("New messages") < html.index("Today")   # 8a and 8c: on Home, no press
+
+
+# ---- phase 4 review fixes (2026-11-26)
+def test_review_i1_a_decided_draft_says_so_not_404(env, world):
+    pat, agency, c, other, conv, owner = world
+    rt = env.app.config["MESSAGING_RUNTIME"]
+    set_mode(rt, c, "suggest")
+    job = sol_suggestion(rt.crm, agency, c, conv)
+    pat.get(f"/app/c/{c}")
+    pat.post(f"/app/c/{c}/drafts/sol/{job}", data={"csrf": csrf(env, pat), "op": "skip"})
+    again = pat.post(f"/app/c/{c}/drafts/sol/{job}", data={"csrf": csrf(env, pat), "op": "skip"})
+    assert again.status_code == 302
+    assert "This one was already sent or skipped." in text(pat.get(f"/app/c/{c}"))
+
+
+def test_review_i2_the_time_uses_the_customers_zone():
+    from gambit.web.client_app import _sent_words
+    # a 212 (New York) customer of a Los Angeles business: held to 8:00 am New York = 13:00 UTC
+    assert _sent_words("2026-11-27T13:00:00", "2026-11-27T04:00:00", "America/New_York") == "Okay. It goes out at 8:00 am."
+
+
+def test_review_i3_dark_mode_ink_follows_the_accent():
+    from gambit.web.client_app import _ink_for
+    assert _ink_for("#1d4ed8") == "#ffffff" and _ink_for("#fde68a") == "#111827" and _ink_for("bad") == "#ffffff"
+
+
+def test_review_m4_m5_today_uses_the_store_clock_and_survives_bad_times():
+    from gambit.web.client_app import _local_day
+    assert _local_day("America/Los_Angeles", "2026-11-27T06:00:00Z", now=None) == "2026-11-26"
+    assert _local_day("America/Los_Angeles", "2026-11-26T22:00:00-08:00") == "2026-11-26"
+    assert _local_day("America/Los_Angeles", "not a time") == ""
+    assert _local_day("America/Los_Angeles", None, now="2026-11-27T06:00:00") == "2026-11-26"
+
+
+def test_review_m6_m7_done_on_home_stays_home_and_the_conversation_shows_the_draft(env, world):
+    pat, agency, c, other, conv, owner = world
+    rt = env.app.config["MESSAGING_RUNTIME"]
+    set_mode(rt, c, "suggest")
+    sol_suggestion(rt.crm, agency, c, conv, "Yes, we do drains.")
+    html = text(pat.get(f"/app/c/{c}/inbox/{conv}"))
+    assert "Okay to send?" in html and "Yes, we do drains." in html
+    home = text(pat.get(f"/app/c/{c}"))
+    assert 'name="back"' in home
+
+
+def test_review_m7_an_agent_draft_sent_from_the_app_queues_once_and_says_when(env, world, monkeypatch):
+    pat, agency, c, other, conv, owner = world
+    rt = env.app.config["MESSAGING_RUNTIME"]
+    draft = agent_draft(rt.crm, rt.msg, owner, agency, c, contact_of(rt, conv), monkeypatch)
+    pat.get(f"/app/c/{c}")
+    pat.post(f"/app/c/{c}/drafts/agent/{draft['id']}", data={"csrf": csrf(env, pat), "op": "send"})   # no body: the stored text
+    with closing(rt.crm.store.connect()) as conn:
+        assert conn.execute("SELECT status FROM agent_jobs WHERE id = ?", (draft["id"],)).fetchone()[0] == "sent"
+        assert conn.execute("SELECT COUNT(*) FROM outbox WHERE idempotency_key LIKE 'wf:%'").fetchone()[0] == 1
+    notice = text(pat.get(f"/app/c/{c}"))
+    assert "Sent." in notice or "Okay. It goes out at" in notice
