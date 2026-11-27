@@ -632,3 +632,20 @@
   .ui-side { display: block; position: sticky; top: 0; max-height: 100vh; overflow-y: auto; box-sizing: border-box; padding: var(--ui-space-3) var(--ui-space-2) var(--ui-space-5); }
   .ui-topbar .ui-tabbar { display: none; }
 }
+
+/* Lead cards tidy up (owner 2026-11-26, "clanky"): the messages in one box, one footer of actions, small copy buttons */
+.ui-lead-msgs { border: 1px solid var(--ui-line); border-radius: var(--ui-radius); padding: 0 var(--ui-space-4); }
+.ui-lead-msgs > .ui-lead-msg { border-top: 1px solid var(--ui-line); padding: 0; }
+.ui-lead-msgs > .ui-lead-msg:first-child { border-top: 0; }
+.ui-lead-msgs .ui-lead-msg > summary { min-height: 44px; }
+.ui-lead-msgs .ui-lead-msg[open] { padding-bottom: var(--ui-space-3); }
+.ui-lead-copy { min-height: 40px; padding: 0 var(--ui-space-3); font-size: 14px; }
+.ui-lead-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); padding-top: var(--ui-space-3); border-top: 1px solid var(--ui-line); }
+.ui-lead-foot > .ui-lead-actions { margin-right: var(--ui-space-3); }
+.ui-lead-foot > .ui-note { flex-basis: 100%; margin: 0; }
+.ui-lead-foot .ui-lead-more > summary { min-height: 40px; padding: 0 var(--ui-space-3); border: 1px solid var(--ui-line); border-radius: 999px; font-size: 15px; }
+.ui-lead-foot .ui-lead-more[open] { flex-basis: 100%; order: 2; padding: var(--ui-space-2) 0; }
+.ui-lead-foot .ui-lead-more[open] > summary { width: fit-content; background: var(--ui-soft); }
+.ui-lead-site { color: var(--ui-brand); font-weight: 600; }
+.ui-past-delete { align-self: center; }
+.ui-past-delete-all { margin-top: var(--ui-space-2); display: flex; justify-content: flex-end; }
