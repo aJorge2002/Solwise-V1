@@ -260,8 +260,9 @@
 .ui-empty p { margin: 0; }
 
 .ui-step {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
   gap: var(--ui-space-3);
   padding: var(--ui-space-3) var(--ui-space-4);
@@ -270,6 +271,7 @@
   border-radius: var(--ui-radius);
 }
 
+.ui-step-text { flex: 1 1 14rem; }
 .ui-step-word { margin: 0; font-weight: 600; }
 .ui-step-detail { margin: 0; color: var(--ui-muted); }
 .ui-step-state { font-weight: 700; }

@@ -172,7 +172,7 @@ def test_customers_page_parts_copy_and_ops(menv, world):
 def test_customers_empty_and_show_everyone(menv, world):
     owner, agency, actor, c, _rt = world
     html = owner.get(f"/agency/c/{c}/contacts").get_data(as_text=True)
-    assert "No one yet. Add your first customer." in plain_text(find_main(parse(html)))
+    assert "No one yet. The customers you add or import show here." in plain_text(find_main(parse(html)))
     owner.post(f"/agency/c/{c}/contacts", data={"csrf": menv.csrf(owner), "op": "search", "q": "zed"})
     html = owner.get(f"/agency/c/{c}/contacts").get_data(as_text=True)
     assert "Show everyone" in html and "No one matches." in plain_text(find_main(parse(html)))

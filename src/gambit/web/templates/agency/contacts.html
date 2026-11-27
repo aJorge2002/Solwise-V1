@@ -82,7 +82,7 @@
       {% if page_no * page_size < total %}<a href="{{ url_for('agency_contacts', client_id=client.id, page=page_no + 1) }}">Next</a>{% endif %}
     </p>
     {% elif filtered %}{{ empty("i-find", "No one matches.") }}
-    {% else %}{{ empty("i-clients", "No one yet. Add your first customer.") }}
+    {% else %}{{ empty("i-clients", "No one yet. The customers you add or import show here.", {"word": "Add a customer", "icon": "i-plus", "href": "#add"}) }}
     {% endif %}
   </section>
 

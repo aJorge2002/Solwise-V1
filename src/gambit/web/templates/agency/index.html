@@ -5,6 +5,7 @@
 {% block heading %}Today{% endblock %}
 {% block body %}
 <div class="ui-page">
+  {% if get_started %}{% include "agency/_get_started.html" %}{% endif %}
   {% if results %}
   <section class="ui-card" aria-labelledby="today-month">
     <h2 id="today-month">This month</h2>
@@ -55,6 +56,7 @@
     {% else %}
     {{ empty("i-clients", "No clients yet. Ask an owner to add one.") }}
     {% endif %}
+    {% if sample and can_sample %}{{ button("Remove sample data", "i-close", form={"action": url_for('agency_sample_remove'), "fields": {"csrf": csrf_token}}, kind="soft") }}{% endif %}
     {% if client_list or has_archived %}
     <p class="ui-more">{% if archived %}<a href="{{ url_for('agency') }}">Hide archived clients</a>{% else %}<a href="{{ url_for('agency', archived=1) }}">Show archived clients</a>{% endif %}</p>
     {% endif %}
