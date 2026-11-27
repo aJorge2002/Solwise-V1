@@ -16,21 +16,23 @@ STAGES: tuple[tuple[str, str], ...] = (
     ("not_a_fit", "Not a fit"),
 )
 LABEL: dict[str, str] = dict(STAGES)
-MAX_BULK_REWRITE = 10   # Write them again: each lead is one paid call, so one press writes at most this many
+MAX_BULK_REWRITE = 5   # Write them again: each lead is one paid call in the request (review M10), so at most this many
+_ORDER = [key for key, _ in STAGES]
 
 
 def stage_of(prospect: dict[str, Any], draft: dict[str, Any] | None) -> str:
-    chosen = str(prospect.get("stage") or "")
-    if chosen in LABEL:
-        return chosen
+    """Review M3: what happened later (sent, became a client) moves a chosen stage forward; Not a fit stays put."""
     if (prospect.get("details") or {}).get("client_id"):
-        return "won"
-    status = (draft or {}).get("status")
-    if status == "sent":
-        return "emailed"
-    if status == "rejected":
-        return "not_a_fit"
-    return "new"
+        worked = "won"
+    else:
+        status = (draft or {}).get("status")
+        worked = "emailed" if status == "sent" else "not_a_fit" if status == "rejected" else "new"
+    chosen = str(prospect.get("stage") or "")
+    if chosen not in LABEL:
+        return worked
+    if chosen == "not_a_fit" or worked in ("new", "not_a_fit"):
+        return chosen
+    return max(chosen, worked, key=_ORDER.index)
 
 
 def counts(stages: list[str]) -> list[dict[str, Any]]:

@@ -472,12 +472,19 @@ class OutreachStore:
                                 (stage, _owner(owner_id), prospect_id)).rowcount == 1
 
     def known_businesses(self, owner_id: str, before_run: int) -> tuple[set[str], set[str]]:
-        """Stage 4 Run again: the names (``name_key``) and domains of every business this owner's earlier searches found."""
+        """Stage 4 Run again: the websites (domains) every earlier search of this owner found, and the names (``name_key``)
+        earlier runs of the same search found (review I1, M4: a common name in another city is a different business, and
+        the search's "already found" list stays about this place)."""
         from gambit.outreach.sources import name_key
+        owner = _owner(owner_id)
         with closing(self._open()) as conn:
-            rows = conn.execute("SELECT organization, domain FROM prospects WHERE owner_id = ? AND run_id < ?",
-                                (_owner(owner_id), before_run)).fetchall()
-        return {name_key(r[0]) for r in rows if r[0]}, {r[1] for r in rows if r[1]}
+            domains = {r[0] for r in conn.execute("SELECT domain FROM prospects WHERE owner_id = ? AND run_id < ? AND "
+                                                  "domain != ''", (owner, before_run))}
+            names = {name_key(r[0]) for r in conn.execute(
+                "SELECT p.organization FROM prospects p JOIN runs r ON r.id = p.run_id AND r.owner_id = p.owner_id "
+                "WHERE p.owner_id = ? AND p.run_id < ? AND r.inputs = (SELECT inputs FROM runs WHERE owner_id = ? AND "
+                "id = ?)", (owner, before_run, owner, before_run)) if r[0]}
+        return names, domains
 
     def leads_since(self, owner_ids: list[str], since: str) -> int:
         """Businesses found (saved, not skipped) since ``since`` (ISO date) by these accounts: the plan's monthly leads."""

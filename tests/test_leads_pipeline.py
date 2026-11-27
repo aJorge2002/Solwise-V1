@@ -177,7 +177,7 @@ def test_bulk_write_again_uses_one_instruction_and_a_limit(env, monkeypatch):
                 data={"csrf": csrf, "op": "rewrite", "instruction": " shorter ", "draft": [d for _, d in made]})
     assert calls == ["shorter", "shorter"]
     assert all(store.draft(owner, d)["instruction"] == "shorter" for _, d in made)
-    assert pipeline.MAX_BULK_REWRITE == 10
+    assert pipeline.MAX_BULK_REWRITE == 5
 
 
 def test_the_bulk_form_sits_inside_the_list(env):
@@ -221,7 +221,7 @@ def test_run_again_repeats_the_search_and_skips_known_businesses(env):
     assert store.run(owner, again)["inputs"] == store.run(owner, first)["inputs"]
     assert not before & {p["domain"] or p["organization"] for p in store.prospects(owner, again)}
     page = text(client.get(f"/work/outreach/runs/{again}"))
-    assert "Only businesses new since your last search" in page
+    assert "Run again: businesses your earlier searches found are left out." in page
 
 
 def test_run_again_keeps_the_one_running_search_rule(env):
@@ -252,3 +252,68 @@ def test_new_endpoints_are_registered_and_follow_the_leads_plan():
     for endpoint in ("work_outreach_stage", "work_outreach_bulk", "work_outreach_again"):
         assert endpoint in ENDPOINTS
         assert agency_tiers.FEATURE_OF.get(endpoint, "leads") == "leads"
+
+
+# ---------------------------------------------------------------- review fixes (2026-11-27)
+
+def test_review_i1_run_again_names_come_from_the_same_search_only(tmp_path):
+    """I1 and M4: the "already found" names are this search's own (same inputs); websites stay excluded everywhere, so a
+    common name in another city is not dropped and the search's exclude list is not filled with other places."""
+    from gambit.outreach.buyers import RunInputs
+    from gambit.outreach.qualify import Decision
+    store = OutreachStore(tmp_path / "o.db")
+    here = RunInputs.parse({"service": "window cleaning", "cities": "Fresno", "zips": "", "buyer_kind": "property_managers",
+                            "extra_words": "", "next_step": "a call", "count": "3"})
+    there = RunInputs.parse({"service": "window cleaning", "cities": "Tulare", "zips": "", "buyer_kind": "property_managers",
+                             "extra_words": "", "next_step": "a call", "count": "3"})
+    r1 = store.create_run("o", there)
+    store.update_run("o", r1, status="done")
+    store.add_prospect("o", r1, "Joe's Plumbing", "", "", "fixture", Decision(decision="held", reason="x"))
+    store.add_prospect("o", r1, "Acme Glass", "acme.example", "https://acme.example/", "fixture",
+                       Decision(decision="held", reason="x"))
+    r2 = store.create_run("o", here)
+    store.update_run("o", r2, status="done")
+    store.add_prospect("o", r2, "Fresno Towers", "", "", "fixture", Decision(decision="held", reason="x"))
+    r3 = store.create_run("o", here, again_of=r2)
+    names, domains = store.known_businesses("o", r3)
+    assert names == {"fresno towers"} and domains == {"acme.example"}
+
+
+def test_review_i2_keys_act_on_the_focused_card():
+    js = (STATIC / "outreach.js").read_text(encoding="utf-8")
+    assert "document.activeElement" in js and "closest('.ui-lead')" in js
+    assert "SUMMARY" in js
+
+
+def test_review_m3_events_move_a_chosen_stage_forward():
+    assert pipeline.stage_of({"stage": "new", "details": {}}, {"status": "sent"}) == "emailed"
+    assert pipeline.stage_of({"stage": "call_booked", "details": {"client_id": 3}}, None) == "won"
+    assert pipeline.stage_of({"stage": "not_a_fit", "details": {}}, {"status": "sent"}) == "not_a_fit"
+
+
+def test_review_m5_m6_bulk_message_and_move_anchor(env):
+    client, csrf, run_id, owner, store, made = a_run(env, n=2)
+    (p0, d0), (p1, d1) = made
+    store.set_draft(owner, d1, status="accepted")
+    client.post(f"/work/outreach/runs/{run_id}/bulk", data={"csrf": csrf, "op": "accept", "draft": [d0, d1]})
+    page = text(client.get(f"/work/outreach/runs/{run_id}"))
+    assert "Accepted 1. 1 already accepted or sent." in page
+    response = client.post(f"/work/outreach/prospects/{p0}/stage", data={"csrf": csrf, "stage": "replied"})
+    assert response.headers["Location"].endswith(f"#draft-{d0}")
+
+
+def test_review_m7_run_again_checks_the_sender_first(env):
+    client = env.signed_in("a@example.com")
+    csrf, first = setup_run(env, client)
+    owner, store = owner_of(env, first)
+    with sqlite3.connect(store.path) as conn:
+        conn.execute("UPDATE sender_profiles SET business_name = '' WHERE owner_id = ?", (owner,))
+    response = client.post(f"/work/outreach/runs/{first}/again", data={"csrf": csrf})
+    assert response.headers["Location"].endswith("/work/outreach")
+    assert len(store.runs(owner)) == 1
+
+
+def test_review_m9_m10_pick_names_its_lead_and_a_smaller_cap(env):
+    client, _csrf, run_id, _owner, _store, [(_p, did)] = a_run(env)
+    assert 'aria-label="Pick Biz 0"' in text(client.get(f"/work/outreach/runs/{run_id}"))
+    assert pipeline.MAX_BULK_REWRITE == 5

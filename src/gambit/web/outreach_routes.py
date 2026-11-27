@@ -375,7 +375,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             flash("Choose a stage first.")
         board = request.form.get("view") == "board"
         return redirect(url_for("work_outreach_run", run_id=prospect["run_id"], **({"view": "board"} if board else {}))
-                        + ("" if board else f"#prospect-{prospect_id}"))
+                        + ("" if board else anchor(owner, prospect)))
+
+    def anchor(owner: str, prospect: dict[str, Any]) -> str:
+        """Review M6: a card with an email is ``draft-N``, one without is ``prospect-N``."""
+        draft = next((d for d in store().drafts(owner, prospect["run_id"]) if d["prospect_id"] == prospect["id"]), None)
+        return f"#draft-{draft['id']}" if draft else f"#prospect-{prospect['id']}"
 
     @app.post("/work/outreach/runs/<int:run_id>/bulk", endpoint="work_outreach_bulk")
     def work_outreach_bulk(run_id: int) -> Any:
@@ -398,8 +403,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             done = [d for d in found if d["contact_email"] and d["status"] in ("proposed", "rejected") and not d["problems"]]
             for d in done:
                 store().set_draft(owner, d["id"], status="accepted")
-            rest = len(found) - len(done)
-            flash(f"Accepted {len(done)}." + (f" {rest} need an email address or a fix first." if rest else ""))
+            already = sum(1 for d in found if d["status"] in ("accepted", "submitting", "sent", "uncertain"))   # review M5
+            rest = len(found) - len(done) - already
+            flash(f"Accepted {len(done)}." + (f" {already} already accepted or sent." if already else "")
+                  + (f" {rest} need an email address or a fix first." if rest else ""))
         elif op == "reject":
             done = [d for d in found if d["status"] in ("proposed", "accepted", "held", "failed")]
             for d in done:
@@ -428,6 +435,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         owner = post_guard()
         run = own_run(owner, run_id)
         inputs = RunInputs.from_dict(run["inputs"])
+        sender = store().sender(owner)
+        if not sender or not sender.get("business_name") or not any(f.get("approved") for f in sender.get("facts", [])):
+            flash("Add your sender details and approve at least one fact about your business (press Save) first.")   # review M7
+            return redirect(url_for("work_outreach"))
         lead_check = app.extensions.get("agency_lead_check")   # agency tiers (None without the paywall)
         refusal = lead_check(owner, inputs.count, store()) if lead_check is not None else None
         if refusal:

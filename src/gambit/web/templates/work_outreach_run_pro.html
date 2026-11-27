@@ -19,7 +19,7 @@
     <h2 class="ui-leads-title">{{ inputs.service }} &middot; {{ kind_label }} near {{ (inputs.cities + inputs.zips)|join(', ') }}</h2>
     <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Working&hellip; {% endif %}<strong>{{ leads }} of {{ inputs.count }} leads</strong> &middot; {{ with_email }} with email &middot; {{ to_call }} to call &middot; cost ${{ '%.2f' % (run.cost_micro / 1000000) }}</p>
     {% if run.message and run.status != 'running' %}<p class="ui-note">{{ run.message }}</p>{% endif %}
-    {% if run.again_of %}<p class="ui-note">Only businesses new since your last search are here.</p>{% endif %}
+    {% if run.again_of %}<p class="ui-note">Run again: businesses your earlier searches found are left out.</p>{% endif %}
 
     {% if run.status != 'running' and with_email %}
     <section class="ui-card ui-leads-send">
@@ -76,7 +76,7 @@
         <div class="ui-lead-head">
           <h3 class="ui-lead-name">{{ p.organization }}</h3>
           <div class="ui-lead-tags">
-            {% if d %}<label class="ui-pill ui-pill--quiet"><input type="checkbox" name="draft" value="{{ d.id }}" form="or-bulk"> Pick</label>{% endif %}
+            {% if d %}<label class="ui-pill ui-pill--quiet"><input type="checkbox" name="draft" value="{{ d.id }}" form="or-bulk" aria-label="Pick {{ p.organization }}"> Pick</label>{% endif %}
             <span class="ui-pill ui-pill--quiet">{{ c.label }}</span>
             {% if p.fit_score %}<span class="ui-pill {% if p.fit_score >= 8 %}ui-pill--good{% endif %}">Fit {{ p.fit_score }}/10</span>{% endif %}
             {% if d %}<span class="ui-pill {% if d.status in ('accepted', 'sent') %}ui-pill--good{% elif d.status in ('held', 'uncertain', 'failed') %}ui-pill--warn{% else %}ui-pill--quiet{% endif %}">{{ {'proposed': 'To review', 'accepted': 'Accepted', 'rejected': 'Rejected', 'held': 'Needs a fix', 'sent': ('Saved to test outbox' if gmail.mode == 'demo' else 'Sent'), 'uncertain': 'Not sure it went', 'failed': 'Not sent', 'submitting': 'Sending'}[d.status] }}</span>{% endif %}
