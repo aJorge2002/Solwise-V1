@@ -7,6 +7,44 @@ Paste everything below the line into a new Claude Code session opened in `C:\Use
 You are working overnight on Solwise, alone, end to end. The owner is asleep. There are 11 stages, ordered by value: work through them in order,
 releasing each one through the gate before starting the next. Stop when the usage rule says so.
 
+### The run at a glance
+
+```mermaid
+flowchart TD
+    S([Start: read the files, check usage]) --> T1[Stage 1 Agency tiers<br/>build and PR only]
+    T1 --> T2[Stage 2 First run that wins]
+    T2 --> T3[Stage 3 Find anything]
+    T3 --> T4[Stage 4 Leads pipeline]
+    T4 --> T5[Stage 5 One agency inbox]
+    T5 --> T6[Stage 6 Quality polish]
+    T6 --> T7[Stage 7 Monthly results]
+    T7 --> T8[Stage 8 Content studio]
+    T8 --> T9[Stage 9 Reviews engine]
+    T9 --> T10[Stage 10 Landing pages and source tracking]
+    T10 --> T11[Stage 11 Ad plans]
+    T11 --> R([Morning report])
+    U{{Usage at 90% of 5 hours<br/>or 95% weekly?}} -.->|yes: commit, write the continue prompt, stop| C([2026-11-28-overnight-continue.md])
+```
+
+Every stage from 2 to 11 goes through the gate below; Stage 1 stops at "Open the PR".
+
+```mermaid
+flowchart TD
+    P[Short plan in docs/superpowers/plans] --> B[Build test first]
+    B --> F1[Full suite with the shard runner]
+    F1 --> V[One fresh review]
+    V --> X[Fix Critical and Important, test first]
+    X --> F2[Full suite again]
+    F2 --> PR[Push origin and backup, open the PR]
+    PR --> M[Merge to main]
+    M --> BK[Back up the server]
+    BK --> D[Deploy the merge commit]
+    D --> H{Health check passes?}
+    H -->|yes| N[Status and decision lines, notes PR merged]
+    H -->|no| RB[Restore the backup, redeploy the previous commit,<br/>no more deploys tonight]
+    N --> NX([Next stage])
+```
+
 ### Standing authorization (from the owner, for this run only)
 
 You may: create branches and worktrees, write code and tests, run the test suite, commit, push to `origin` and `backup`,
