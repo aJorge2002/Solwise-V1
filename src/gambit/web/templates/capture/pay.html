@@ -11,7 +11,7 @@
 {% set total = '{:,.2f}'.format(inv.total_cents / 100) %}
 <p><strong>Total ${{ total }}</strong></p>
 {% if problem %}<div class="ui-alert" role="alert"><p>{{ problem }}</p></div>{% endif %}
-{% if inv.status == 'paid' %}<div class="ui-notice"><p>Paid. Thank you!</p></div>
+{% if inv.status == 'paid' %}<div class="ui-notice" role="status"><p>Paid. Thank you!</p></div>
 {% else %}<form method="post" class="ui-form"><button type="submit" class="ui-button ui-button--primary">Pay ${{ total }} by card</button></form>
 <p class="ui-muted">You pay on Stripe's secure page. Your card details never reach us.</p>{% endif %}
 {% endblock %}

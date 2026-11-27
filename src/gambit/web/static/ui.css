@@ -485,7 +485,7 @@
 
 .ui-notice p, .ui-alert p { margin: 0; }
 .ui-notice a, .ui-alert a { color: var(--ui-brand); }
-.ui-field { min-height: var(--ui-touch); padding: var(--ui-space-2) var(--ui-space-3); font: inherit; border: 1px solid var(--ui-edge); border-radius: var(--ui-radius); background: var(--ui-card); color: var(--ui-ink); }
+.ui-field{min-height:var(--ui-touch);padding:var(--ui-space-2) var(--ui-space-3);font:inherit;border:1px solid var(--ui-edge);border-radius:var(--ui-radius);background:var(--ui-card);color:var(--ui-ink);max-width:100%;min-width:0;box-sizing:border-box}
 /* beats product.css "body.app input[type=text]" (0,2,2) so every field type looks the same (3b) */
 .ui-agency .ui-field[class] { min-height: var(--ui-touch); padding: var(--ui-space-2) var(--ui-space-3); font: inherit; border: 1px solid var(--ui-edge); border-radius: var(--ui-radius); background: var(--ui-card); color: var(--ui-ink); }
 .ui-tab-count { padding: 0 var(--ui-space-2); border: 1px solid var(--ui-edge); border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--ui-muted); }
@@ -494,7 +494,7 @@
 .ui-h1 { margin: 0; font-size: 26px; line-height: 1.2; overflow-wrap: anywhere; }
 .ui-foot { margin-top: var(--ui-space-5); padding: var(--ui-space-4); color: var(--ui-muted); font-size: 14px; }
 
-.ui-fields { display: grid; gap: var(--ui-space-2); }
+.ui-fields{display:grid;gap:var(--ui-space-2);min-width:0}
 .ui-label { font-weight: 600; margin-top: var(--ui-space-2); }
 .ui-note { margin: 0; color: var(--ui-muted); font-size: 14px; }
 
@@ -549,27 +549,27 @@
 
 /* Today (phase 2, 2.9): a card heading with its count beside it */
 /* Outreach Pro lead cards (2026-11-26) */
-.ui-leads-title { margin: var(--ui-space-2) 0; }
-.ui-leads-summary { margin: 0 0 var(--ui-space-3); }
-.ui-leads-list { display: grid; gap: var(--ui-space-4); }
-.ui-lead { display: grid; gap: var(--ui-space-3); }
-.ui-lead-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ui-space-2); }
-.ui-lead-name { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
-.ui-lead-tags { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
-.ui-lead-about, .ui-lead-contact { margin: 0; overflow-wrap: anywhere; }
-.ui-lead-contact { display: flex; flex-wrap: wrap; gap: var(--ui-space-2) var(--ui-space-4); align-items: center; }
-.ui-lead-call { min-height: 36px; padding: 0 var(--ui-space-3); }
-.ui-lead-src { font-size: 14px; color: var(--ui-muted); }
-.ui-lead-why ul { margin: var(--ui-space-1) 0 0; padding-left: var(--ui-space-5); display: grid; gap: var(--ui-space-2); }
-.ui-lead-msg { border-top: 1px solid var(--ui-line); padding-top: var(--ui-space-2); }
-.ui-lead-msg summary, .ui-lead-more summary { cursor: pointer; font-weight: 600; min-height: var(--ui-touch); display: flex; align-items: center; }
-.ui-lead-text { white-space: pre-wrap; font: inherit; margin: var(--ui-space-2) 0; padding: var(--ui-space-3); background: var(--ui-bg); border-radius: var(--ui-radius-button); overflow-wrap: anywhere; }
-.ui-lead-subject { margin: var(--ui-space-2) 0 0; }
-.ui-lead-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
-.ui-lead-add { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); align-items: center; }
-.ui-lead-add .ui-label { flex-basis: 100%; }
-.ui-lead-add .ui-field { flex: 1 1 220px; min-width: 0; }
-.ui-lead-feed { max-height: 320px; overflow: auto; color: var(--ui-muted); }
+.ui-leads-title{margin:var(--ui-space-2) 0}
+.ui-leads-summary{margin:0 0 var(--ui-space-3)}
+.ui-leads-list{display:grid;gap:var(--ui-space-4)}
+.ui-lead{display:grid;gap:var(--ui-space-3)}
+.ui-lead-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--ui-space-2)}
+.ui-lead-name{margin:0;font-size:20px;overflow-wrap:anywhere}
+.ui-lead-tags{display:flex;flex-wrap:wrap;gap:var(--ui-space-2)}
+.ui-lead-about, .ui-lead-contact{margin:0;overflow-wrap:anywhere}
+.ui-lead-contact{display:flex;flex-wrap:wrap;gap:var(--ui-space-2) var(--ui-space-4);align-items:center}
+.ui-lead-call{min-height:48px;padding:0 var(--ui-space-3)}
+.ui-lead-src{font-size:14px;color:var(--ui-muted)}
+.ui-lead-why ul{margin:var(--ui-space-1) 0 0;padding-left:var(--ui-space-5);display:grid;gap:var(--ui-space-2)}
+.ui-lead-msg{border-top:1px solid var(--ui-line);padding-top:var(--ui-space-2)}
+.ui-lead-msg summary, .ui-lead-more summary{cursor:pointer;font-weight:600;min-height:var(--ui-touch);display:flex;align-items:center}
+.ui-lead-text{white-space:pre-wrap;font:inherit;margin:var(--ui-space-2) 0;padding:var(--ui-space-3);background:var(--ui-bg);border-radius:var(--ui-radius-button);overflow-wrap:anywhere}
+.ui-lead-subject{margin:var(--ui-space-2) 0 0}
+.ui-lead-actions{display:flex;flex-wrap:wrap;gap:var(--ui-space-2)}
+.ui-lead-add{display:flex;flex-wrap:wrap;gap:var(--ui-space-2);align-items:center}
+.ui-lead-add .ui-label{flex-basis:100%}
+.ui-lead-add .ui-field{flex:1 1 220px;min-width:0}
+.ui-lead-feed{max-height:320px;overflow:auto;color:var(--ui-muted)}
 
 .ui-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-2); }
 .ui-card-head h2 { margin: 0; }
@@ -603,9 +603,9 @@
 
 /* Design principles pass (2026-11-26, docs/design/2026-11-26-deck-principles.md) */
 /* Affordance: every lead card disclosure shows a chevron that turns when open */
-.ui-lead-msg > summary::after, .ui-lead-more > summary::after, .ui-lead-fold > summary::after, .ui-day > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin-left: var(--ui-space-2); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
-.ui-lead-msg[open] > summary::after, .ui-lead-more[open] > summary::after, .ui-lead-fold[open] > summary::after, .ui-day[open] > summary::after { transform: rotate(-135deg); }
-.ui-lead-fold > summary { cursor: pointer; font-weight: 600; min-height: var(--ui-touch); display: flex; align-items: center; }
+.ui-lead-msg > summary::after, .ui-lead-more > summary::after, .ui-lead-fold > summary::after, .ui-day > summary::after{content:"";flex:none;width:7px;height:7px;margin-left:var(--ui-space-2);border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
+.ui-lead-msg[open] > summary::after, .ui-lead-more[open] > summary::after, .ui-lead-fold[open] > summary::after, .ui-day[open] > summary::after{transform:rotate(-135deg)}
+.ui-lead-fold > summary{cursor:pointer;font-weight:600;min-height:var(--ui-touch);display:flex;align-items:center}
 /* Consistency: one link colour in the frame (the old green accent is gone) */
 .ui-agency { --accent: var(--ui-brand); --accent-soft: var(--ui-soft); --accent-ink: var(--ui-ink); }   /* gambit.css "a" reads --accent */
 /* Feedback: a button that cannot be used looks it */
@@ -637,34 +637,34 @@
 }
 
 /* Lead cards tidy up (owner 2026-11-26, "clanky"): the messages in one box, one footer of actions, small copy buttons */
-.ui-lead-msgs { border: 1px solid var(--ui-line); border-radius: var(--ui-radius); padding: 0 var(--ui-space-4); }
-.ui-lead-msgs > .ui-lead-msg { border-top: 1px solid var(--ui-line); padding: 0; }
-.ui-lead-msgs > .ui-lead-msg:first-child { border-top: 0; }
-.ui-lead-msgs .ui-lead-msg > summary { min-height: 44px; }
-.ui-lead-msgs .ui-lead-msg[open] { padding-bottom: var(--ui-space-3); }
-.ui-lead-copy { min-height: 40px; padding: 0 var(--ui-space-3); font-size: 14px; }
-.ui-lead-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); padding-top: var(--ui-space-3); border-top: 1px solid var(--ui-line); }
-.ui-lead-foot > .ui-lead-actions { margin-right: var(--ui-space-3); }
-.ui-lead-foot > .ui-note { flex-basis: 100%; margin: 0; }
-.ui-lead-foot .ui-lead-more > summary { min-height: 40px; padding: 0 var(--ui-space-3); border: 1px solid var(--ui-line); border-radius: 999px; font-size: 15px; }
-.ui-lead-foot .ui-lead-more[open] { flex-basis: 100%; order: 2; padding: var(--ui-space-2) 0; }
-.ui-lead-foot .ui-lead-more[open] > summary { width: fit-content; background: var(--ui-soft); }
-.ui-lead-site { color: var(--ui-brand); font-weight: 600; }
+.ui-lead-msgs{border:1px solid var(--ui-line);border-radius:var(--ui-radius);padding:0 var(--ui-space-4)}
+.ui-lead-msgs > .ui-lead-msg{border-top:1px solid var(--ui-line);padding:0}
+.ui-lead-msgs > .ui-lead-msg:first-child{border-top:0}
+.ui-lead-msgs .ui-lead-msg > summary{min-height:48px}
+.ui-lead-msgs .ui-lead-msg[open]{padding-bottom:var(--ui-space-3)}
+.ui-lead-copy{min-height:40px;padding:0 var(--ui-space-3);font-size:14px}
+.ui-lead-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--ui-space-2);padding-top:var(--ui-space-3);border-top:1px solid var(--ui-line)}
+.ui-lead-foot > .ui-lead-actions{margin-right:var(--ui-space-3)}
+.ui-lead-foot > .ui-note{flex-basis:100%;margin:0}
+.ui-lead-foot .ui-lead-more > summary{min-height:48px;padding:0 var(--ui-space-3);border:1px solid var(--ui-line);border-radius:999px;font-size:15px}
+.ui-lead-foot .ui-lead-more[open]{flex-basis:100%;order:2;padding:var(--ui-space-2) 0}
+.ui-lead-foot .ui-lead-more[open] > summary{width:fit-content;background:var(--ui-soft)}
+.ui-lead-site{color:var(--ui-brand);font-weight:600}
 .ui-past-delete { align-self: center; }
 .ui-past-delete-all { margin-top: var(--ui-space-2); display: flex; justify-content: flex-end; }
 /* Calmer lead card (owner 2026-11-26, "it's just a lot"): one quiet meta line, why as a callout, sources in a fold */
-.ui-lead-meta { margin: 0; display: flex; flex-wrap: wrap; gap: var(--ui-space-1) var(--ui-space-3); color: var(--ui-muted); font-size: 15px; }
-.ui-lead-meta > * + *::before { content: "\00B7"; display: inline-block; margin-right: var(--ui-space-3); color: var(--ui-edge); }
-.ui-lead-why { padding: var(--ui-space-3) var(--ui-space-4); border-radius: var(--ui-radius-button); background: var(--ui-soft); }
-.ui-lead-why .ui-label { margin: 0; font-size: 14px; }
-.ui-lead-why ul { padding-left: var(--ui-space-4); }
-.ui-lead-mail { color: var(--ui-ink); }
-.ui-lead-peek { margin-left: var(--ui-space-3); color: var(--ui-muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.ui-lead-msgs .ui-lead-msg > summary { overflow: hidden; }
-.ui-lead-facts { margin: 0; display: grid; gap: var(--ui-space-1); }
-.ui-lead-fact { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--ui-space-3); }
-.ui-lead-k { color: var(--ui-muted); font-size: 14px; }
-.ui-lead-v { margin: 0; overflow-wrap: anywhere; }
+.ui-lead-meta{margin:0;display:flex;flex-wrap:wrap;gap:var(--ui-space-1) var(--ui-space-3);color:var(--ui-muted);font-size:15px}
+.ui-lead-meta > * + *::before{content:"\00B7";display:inline-block;margin-right:var(--ui-space-3);color:var(--ui-edge)}
+.ui-lead-why{padding:var(--ui-space-3) var(--ui-space-4);border-radius:var(--ui-radius-button);background:var(--ui-soft)}
+.ui-lead-why .ui-label{margin:0;font-size:14px}
+.ui-lead-why ul{padding-left:var(--ui-space-4)}
+.ui-lead-mail{color:var(--ui-ink)}
+.ui-lead-peek{margin-left:var(--ui-space-3);color:var(--ui-muted);font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ui-lead-msgs .ui-lead-msg > summary{overflow:hidden}
+.ui-lead-facts{margin:0;display:grid;gap:var(--ui-space-1)}
+.ui-lead-fact{display:grid;grid-template-columns:120px minmax(0, 1fr);gap:var(--ui-space-3)}
+.ui-lead-k{color:var(--ui-muted);font-size:14px}
+.ui-lead-v{margin:0;overflow-wrap:anywhere}
 
 /* Public pages (UI revamp 5, spec 8.14): booking, manage, forms, chat, pay, join. Always light: framed in clients' sites. */
 .ui-public { margin: 0; background: var(--ui-card); color: var(--ui-ink); font-family: var(--ui-font); color-scheme: light; }
@@ -698,3 +698,4 @@
 .ui-times { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }   /* 3b review M1 */
 .ui-public .ui-foot a { display: inline-flex; align-items: center; min-height: var(--ui-touch); }   /* polish: tap size */
 .ui-board{grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));align-items:start}
+.ui-page p{overflow-wrap:anywhere}

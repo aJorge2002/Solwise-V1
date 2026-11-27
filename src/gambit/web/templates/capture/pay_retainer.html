@@ -8,6 +8,6 @@
 {% if problem %}<div class="ui-alert" role="alert"><p>{{ problem }}</p></div>{% endif %}
 {% if ret.status == 'pending' %}<form method="post" class="ui-form"><button type="submit" class="ui-button ui-button--primary">Start monthly payments</button></form>
 <p class="ui-muted">You pay on Stripe's secure page and can cancel any time. Your card details never reach us.</p>
-{% elif ret.status == 'active' %}<div class="ui-notice"><p>Active. Thank you!</p></div>
+{% elif ret.status == 'active' %}<div class="ui-notice" role="status"><p>Active. Thank you!</p></div>
 {% else %}<p class="ui-muted">This retainer has ended.</p>{% endif %}
 {% endblock %}

@@ -94,5 +94,10 @@
     event.preventDefault();
   });
 
+  // 2026-11-27 (Stage 6): Undo instead of confirm. The Undo beside "Rejected" leaves after 10 seconds.
+  document.querySelectorAll('[data-undo]').forEach(function (form) {
+    setTimeout(function () { form.remove(); }, 10000);
+  });
+
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', start); } else { start(); }
 })();

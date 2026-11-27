@@ -35,6 +35,7 @@ log = logging.getLogger(__name__)
 STATE_SECONDS = 600
 DEMO_SITE = "fixture://clearview.example/"
 MAX_FACTS = 6
+UNDO_SECONDS = 60   # Stage 6: the page shows Undo for 10 seconds; the server allows a little longer
 ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start", "work_outreach_run", "work_outreach_accept",
              "work_outreach_edit", "work_outreach_reject", "work_outreach_approve", "work_outreach_send", "work_outreach_resolve",
              "work_outreach_gmail_connect", "work_outreach_gmail_callback", "work_outreach_gmail_disconnect",
@@ -43,7 +44,8 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_recipient", "work_outreach_rewrite",   # 2026-11-26: Outreach Pro
              "work_outreach_won",   # 2026-11-26: one product, a won lead becomes a client
              "work_outreach_followup",   # 2026-11-26: follow ups due, sent on the user's press
-             "work_outreach_stage", "work_outreach_bulk", "work_outreach_again")   # 2026-11-27: Stage 4 leads pipeline
+             "work_outreach_stage", "work_outreach_bulk", "work_outreach_again",   # 2026-11-27: Stage 4 leads pipeline
+             "work_outreach_undo")   # 2026-11-27: Stage 6 Undo instead of confirm
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 
 
@@ -89,6 +91,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
 
     def flash(message: str) -> None:
         session["outreach_notice"] = message
+        session.pop("outreach_undo_show", None)   # Stage 6 review I1: Undo belongs to the reject's own notice only
 
     def base_url() -> str:
         return (public_url() or request.url_root).rstrip("/")
@@ -322,7 +325,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             board = [{**s, "cards": [c for c in cards if c["stage"] == s["key"]]} for s in stage_counts]
             return framed(
                 "work_outreach_run_pro.html", page="work", run=run, inputs=inputs, cards=cards, kind_label=inputs.kind.label,
-                view="board" if request.args.get("view") == "board" else "list", stage_counts=stage_counts, board=board,
+                view="board" if request.args.get("view") == "board" else "list", undo=undo_now(run_id), stage_counts=stage_counts, board=board,
                 stages=pipeline.STAGES, max_rewrite=pipeline.MAX_BULK_REWRITE,
                 gmail=gmail_state(owner), notice=session.pop("outreach_notice", None), events=store().events(owner, run_id),
                 leads=sum(1 for p in prospects if (p.get("details") or {}).get("lead")),
@@ -357,7 +360,46 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         draft = own_draft(owner, draft_id)
         if draft["status"] in ("proposed", "accepted", "held", "failed"):
             store().set_draft(owner, draft_id, status="rejected")
+            flash(f"Rejected {draft.get('organization') or 'this lead'}.")
+            remember_undo(draft["run_id"], [draft])   # Stage 6: Undo instead of confirm (after its notice)
         return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
+
+    def undo_now(run_id: int) -> bool:
+        """Whether the page right after a Reject shows Undo (only for that run, only while it can still be done)."""
+        if not session.pop("outreach_undo_show", False):   # review I1: only on the page right after the reject
+            return False
+        undo = session.get("outreach_undo") or {}
+        return undo.get("run_id") == run_id and time.time() - float(undo.get("at") or 0) <= 10
+
+    def remember_undo(run_id: int, drafts: list[dict[str, Any]]) -> None:
+        """Stage 6: what a reject can put back, kept in the session for UNDO_SECONDS (the page shows Undo for 10)."""
+        session["outreach_undo"] = {"run_id": int(run_id), "at": time.time(),
+                                    "drafts": [[int(d["id"]), str(d["status"])] for d in drafts][:200]}
+        session["outreach_undo_show"] = True
+
+    @app.post("/work/outreach/runs/<int:run_id>/undo", endpoint="work_outreach_undo")
+    def work_outreach_undo(run_id: int) -> Any:
+        """Put back the leads the last Reject took, if they are still rejected (never another run's, never late)."""
+        owner = post_guard()
+        own_run(owner, run_id)
+        undo = session.pop("outreach_undo", None) or {}
+        back = url_for("work_outreach_run", run_id=run_id) + "#drafts"
+        if undo.get("run_id") != run_id or not undo.get("drafts"):
+            flash("Nothing to put back.")   # review M2: pressed twice, or from an old page
+            return redirect(back)
+        if time.time() - float(undo.get("at") or 0) > UNDO_SECONDS:
+            flash("It is too late to undo. Accept the lead again if you want it.")
+            return redirect(back)
+        put_back = 0
+        for draft_id, was in undo["drafts"]:
+            d = store().draft(owner, int(draft_id))
+            if d is not None and d["run_id"] == run_id and d["status"] == "rejected" and \
+                    was in ("proposed", "accepted", "held", "failed"):
+                store().set_draft(owner, d["id"], status=was)
+                put_back += 1
+        flash("Nothing to put back. That lead changed since." if not put_back else
+              "Put back." if put_back == 1 else f"Put back {put_back}.")
+        return redirect(back)
 
     # ------------------------------------------------------------------ Stage 4: pipeline
     @app.post("/work/outreach/prospects/<int:prospect_id>/stage", endpoint="work_outreach_stage")
@@ -412,6 +454,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             for d in done:
                 store().set_draft(owner, d["id"], status="rejected")
             flash(f"Rejected {len(done)}.")
+            if done:   # review M3: nothing rejected, nothing to undo
+                remember_undo(run_id, done)   # Stage 6: Undo puts them all back (after its notice)
         else:
             instruction = " ".join(str(request.form.get("instruction") or "").split())[:160]
             open_ = [d for d in found if d["status"] not in ("sent", "submitting", "uncertain")][:pipeline.MAX_BULK_REWRITE]
