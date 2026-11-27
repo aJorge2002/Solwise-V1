@@ -8,6 +8,8 @@ Read `CLAUDE.md`, `docs/brain/00 Overview.md`, `01 Architecture Rules.md`, the t
 pricing line in `02 Decisions.md` first. Work in a git worktree on a new branch from `origin/main`. Stop and write a
 continuation prompt like this one if weekly usage reaches 95% (`mcp__ccd_session_mgmt__get_usage`).
 
+**Done 2026-11-26:** the Stripe prices exist (live, monthly USD) and are on the server: `STRIPE_PRICE_LEADS_MONTHLY=price_1UgIRU0TrEsoRZK0hWQpdWYj` ($49), `STRIPE_PRICE_AGENCY_MONTHLY=price_1UgISA0TrEsoRZK0XkKZMKuu` ($97), `STRIPE_PRICE_AGENCY_PRO_MONTHLY=price_1UgISp0TrEsoRZK0Ja2c8fUQ` ($197). Products: Solwise Leads, Solwise Agency, Solwise Agency Pro.
+
 **Goal:** add three agency plans to billing, with feature gates, without breaking anyone who already pays.
 
 **Decided by the owner (2026-11-26):**
