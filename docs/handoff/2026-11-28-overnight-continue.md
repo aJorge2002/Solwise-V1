@@ -11,7 +11,7 @@ Read `CLAUDE.md`, `docs/brain/00 Overview.md`, `docs/brain/01 Architecture Rules
 pytest.
 
 Then read and follow `docs/handoff/2026-11-27-overnight-everything.md` (the gate, the rules, the stages), starting at
-**Stage 5 (one inbox for the whole agency)**, from a new worktree on `main`. Stages 1 to 4 are released (Stage 4 merge `47afe6f`, outreach.db v6) (agency tiers merged as `59b1b75`,
+**Stage 6 (polish that reads as quality)**, from a new worktree on `main`. Stages 1 to 5 are released (Stage 5 merge `d8b1b50`, crm.db v15; Stage 4 `47afe6f`, outreach.db v6) (agency tiers merged as `59b1b75`,
 PR aJorge2002/Solwise-V1#53; the Stripe tier prices are still unset, so nothing is sold yet).
 
 Notes from the last run:
