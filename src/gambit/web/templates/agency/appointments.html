@@ -25,7 +25,7 @@
     {{ appt_rows(groups[word], word|lower ~ "-") }}
   </section>
   {% endif %}{% endfor %}
-  {% if not rows %}<section class="ui-card" aria-label="Coming up">{{ empty("i-calendar", "Nothing booked yet.") }}</section>{% endif %}
+  {% if not rows %}<section class="ui-card" aria-label="Coming up">{{ empty("i-calendar", "Nothing booked yet. Bookings from the booking page and times you book show here.", {"word": "Book a time", "icon": "i-plus", "href": "#cal-book"} if not client.archived_at else None) }}</section>{% endif %}
 
   {% if not client.archived_at %}{# 3b review M9: an archived client takes no bookings #}
   <section class="ui-card" aria-labelledby="cal-book">

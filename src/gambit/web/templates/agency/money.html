@@ -26,7 +26,7 @@
       </li>
       {% endfor %}
     </ul>
-    {% else %}{{ empty("i-money", "Nothing owed and no retainers yet.") }}{% endif %}
+    {% else %}{{ empty("i-money", "Nothing owed yet. Invoices and monthly retainers you bill your clients show here: open a client, then Billing.", {"word": "Your clients", "icon": "i-clients", "href": url_for('agency')}) }}{% endif %}
   </section>
 </div>
 {% endblock %}
