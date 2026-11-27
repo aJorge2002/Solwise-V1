@@ -625,6 +625,17 @@ CARDS: dict[str, dict[str, Any]] = {
 }
 
 
+def card_for(name: str, trigger: str, steps: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+    """The template an agent was made from: the one with its title, else the one with its trigger and the same steps
+    (each template has its own trigger, so a renamed agent keeps its description; review I2: an automation built by
+    hand with other steps gets none). None for an automation no template matches."""
+    titled = next((c for c in CARDS.values() if c["title"] == name), None)
+    if titled is not None or not steps:
+        return titled
+    shape = ["ai" if s.get("type") in workflows.AI_STEPS else s.get("type") for s in steps]
+    return next((c for c in CARDS.values() if c["trigger"] == trigger and [s["type"] for s in c["steps"]] == shape), None)
+
+
 def _quote_stage(conn: sqlite3.Connection, agency_id: int, client_id: int, now: str) -> int:
     """The default pipeline's quote stage: "Quote sent", else a stage with "quote" in its name, else its third open
     stage (where "Quote sent" starts), else its last open one."""

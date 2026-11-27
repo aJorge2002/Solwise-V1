@@ -426,7 +426,7 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         actor, agency_id, _row, _rows = pages.context()
         detail = hub.agent_detail(r.crm, actor, agency_id, client_id, workflow_id)
         client = r.crm.get_client(actor, agency_id, client_id)
-        card = next((c for c in agents.CARDS.values() if c["title"] == detail["name"]), None)
+        card = agents.card_for(detail["name"], detail.get("trigger", ""), detail["steps"])   # small items: a renamed agent keeps it
         return pages.render("agent_page.html", agent=detail, agent_client=client, card=card,
                             triggers=workflows.TRIGGERS)
 
