@@ -17,7 +17,7 @@
 
   function show(text, direction) {
     var li = document.createElement("li");
-    li.className = "cp-msg " + (direction === "in" ? "cp-in" : "cp-out");
+    li.className = "ui-msg " + (direction === "in" ? "ui-msg--in" : "ui-msg--out");   /* UI revamp 5: ui.css classes */
     li.textContent = text;
     log.appendChild(li);
     log.scrollTop = log.scrollHeight;

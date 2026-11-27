@@ -1,17 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>{% block title %}{{ client.name if client else 'Booking' }}{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='capture.css') }}">
+  {# UI revamp 5 (spec 8.14, 6.5): public pages load only ui.css, always light (framed in clients' sites; the accent is
+     checked on white). The old capture sheet is deleted. #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
 </head>
-<body class="cp"{% if brand and brand.accent %} style="--cp-primary: {{ brand.accent }}"{% endif %}>
-<main class="cp-main">
-  {% if brand and (brand.name or brand.logo_url) %}<header class="cp-brand">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="{{ brand.name or 'Logo' }}" height="32">{% endif %}{% if brand.name %}<span>{{ brand.name }}</span>{% endif %}</header>{% endif %}
+<body class="ui-public"{% if brand and brand.accent %} style="--ui-brand: {{ brand.accent }}; --ui-brand-ink: {{ ui_ink_for(brand.accent) }}"{% endif %}>
+<main class="ui-page ui-narrow">
+  {% if brand and (brand.name or brand.logo_url) %}<header class="ui-app-brand">{% if brand.logo_url %}<img class="ui-logo" src="{{ brand.logo_url }}" alt="{{ brand.name or 'Logo' }}" height="32">{% endif %}{% if brand.name %}<span>{{ brand.name }}</span>{% endif %}</header>{% endif %}
   {% block body %}{% endblock %}
-  <p class="cp-foot">{% if not brand or brand.show_powered %}Powered by Solwise · {% endif %}{% if brand and brand.support_email %}Help: <a href="mailto:{{ brand.support_email }}">{{ brand.support_email }}</a> · {% endif %}{% set shown = request.path %}{% if shown.startswith('/b/m/') or shown.startswith('/pay/') %}{% set shown = shown.rsplit('/', 1)[0] ~ '/hidden' %}{% endif %}<a href="{{ url_for('report_abuse', page=request.host_url.rstrip('/') ~ shown) }}" target="_top" rel="noopener">Report abuse</a></p>
+  <p class="ui-foot">{% if not brand or brand.show_powered %}Powered by Solwise · {% endif %}{% if brand and brand.support_email %}Help: <a href="mailto:{{ brand.support_email }}">{{ brand.support_email }}</a> · {% endif %}{% set shown = request.path %}{% if shown.startswith('/b/m/') or shown.startswith('/pay/') %}{% set shown = shown.rsplit('/', 1)[0] ~ '/hidden' %}{% endif %}<a href="{{ url_for('report_abuse', page=request.host_url.rstrip('/') ~ shown) }}" target="_top" rel="noopener">Report abuse</a></p>
 </main>
 {% block scripts %}{% endblock %}
 </body>

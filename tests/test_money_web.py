@@ -46,7 +46,8 @@ def test_invoice_flow_from_page_to_payment(env, world):
     post(env, client, f"/agency/c/{c}/billing/invoices/{inv[0]}", op="send")
     visitor = env.app.test_client()
     pay = text(visitor.get(f"/pay/{inv[1]}"))
-    assert "$1,500.00" in pay and "Pay by card" in pay
+    # R20 (UI revamp 5, spec 8.14): old words "Pay by card", new "Pay $1,500.00 by card"
+    assert "$1,500.00" in pay and "Pay $1,500.00 by card" in pay
     go = visitor.post(f"/pay/{inv[1]}")
     assert go.status_code == 303 and go.headers["Location"].startswith("https://checkout.stripe.example/")
     event = {"type": "checkout.session.completed", "data": {"object": {"id": "cs_test_1", "mode": "payment",

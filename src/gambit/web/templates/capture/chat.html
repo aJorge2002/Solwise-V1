@@ -1,23 +1,23 @@
 {% extends "capture/_page.html" %}
 {% block title %}Chat with {{ name }}{% endblock %}
 {% block body %}
-<div class="cp-chat" id="chat" data-base="{{ url_for('cap_chat', slug=slug) }}" data-t="{{ t }}">
-  <header class="cp-chat-head"><strong>{{ name }}</strong></header>
-  <ol class="cp-chat-log" id="log" aria-live="polite">
-    {% if greeting %}<li class="cp-msg cp-out">{{ greeting }}</li>{% endif %}
+<div class="ui-chat" id="chat" data-base="{{ url_for('cap_chat', slug=slug) }}" data-t="{{ t }}">
+  <header class="ui-chat-head"><strong>{{ name }}</strong></header>
+  <ol class="ui-chat-log" id="log" aria-live="polite">
+    {% if greeting %}<li class="ui-msg ui-msg--out">{{ greeting }}</li>{% endif %}
   </ol>
-  <form class="cp-chat-details" id="details" hidden>
+  <form class="ui-form ui-fields" id="details" hidden>
     <p>So we can reach you if you leave:</p>
-    <label>Name <input type="text" name="name" maxlength="200" autocomplete="name"></label>
-    <label>Email or phone <input type="text" name="contact" maxlength="254" autocomplete="email"></label>
-    <button type="submit" class="cp-button cp-small">Save</button>
+    <label class="ui-label">Name <input class="ui-field" type="text" name="name" maxlength="200" autocomplete="name"></label>
+    <label class="ui-label">Email or phone <input class="ui-field" type="text" name="contact" maxlength="254" autocomplete="email"></label>
+    <button type="submit" class="ui-button ui-button--primary">Save</button>
   </form>
-  <form class="cp-chat-send" id="send">
-    <label class="cp-sr" for="body">Message</label>
-    <textarea id="body" name="body" rows="2" maxlength="2000" placeholder="Type a message" required></textarea>
-    <button type="submit" class="cp-button cp-small">Send</button>
+  <form class="ui-form ui-chat-send" id="send">
+    <label class="ui-sr" for="body">Message</label>
+    <textarea class="ui-field" id="body" name="body" rows="2" maxlength="2000" placeholder="Type a message" required></textarea>
+    <button type="submit" class="ui-button ui-button--primary">Send</button>
   </form>
-  <p class="cp-problem" id="problem" role="alert" hidden></p>
+  <div class="ui-alert" id="problem" role="alert" hidden></div>
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='capture_chat.js') }}" defer></script>{% endblock %}

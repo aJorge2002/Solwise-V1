@@ -1,14 +1,14 @@
 {% extends "capture/_page.html" %}
 {% block title %}Connect your calendar{% endblock %}
 {% block body %}
-<h1>Connect your calendar</h1>
-{% if done %}<p class="cp-ok" role="status">Done. New bookings for {{ person.client_name }} now show in your Google Calendar, and your own appointments block those times.</p>{% endif %}
+<h1 class="ui-h1">Connect your calendar</h1>
+{% if done %}<div class="ui-notice" role="status"><p>Done. New bookings for {{ person.client_name }} now show in your Google Calendar, and your own appointments block those times.</p></div>{% endif %}
 <p>Hi {{ person.name }}. {{ person.client_name }} takes bookings online with {{ brand.name if brand and brand.name else 'Solwise' }}.
   {% if person.google_email %}Your Google Calendar ({{ person.google_email }}) is connected.{% else %}Connect your Google Calendar so bookings appear on your phone and nobody books you when you are busy.{% endif %}</p>
 {% if offered %}
-<form method="post"><button type="submit" class="cp-button">{{ 'Connect again' if person.google_email else 'Connect Google Calendar' }}</button></form>
-<p class="cp-muted">{{ brand.name if brand and brand.name else 'Solwise' }} sees when you are busy and adds bookings. It does not read what your other appointments are about.</p>
+<form method="post" class="ui-form"><button type="submit" class="ui-button ui-button--primary">{{ 'Connect again' if person.google_email else 'Connect Google Calendar' }}</button></form>
+<p class="ui-muted">{{ brand.name if brand and brand.name else 'Solwise' }} sees when you are busy and adds bookings. It does not read what your other appointments are about.</p>
 {% else %}
-<p class="cp-muted">Connecting Google Calendar is not available here yet. You will get an email for each booking instead.</p>
+<p class="ui-muted">Connecting Google Calendar is not available here yet. You will get an email for each booking instead.</p>
 {% endif %}
 {% endblock %}
