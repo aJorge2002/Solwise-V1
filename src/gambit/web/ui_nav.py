@@ -112,7 +112,6 @@ _CLIENT_MORE = (
 _AGENCY_MORE = (
     ("Clients", (
         ("All clients", "agency", "", False, None, ()),
-        ("Answer every business", "agency_answer", "", False, "message.read", ("messaging",)),   # Stage 5 (phones)
         ("Add a client", "agency_client_new", "", False, "client.create", ()),
         ("Client templates", "agency_templates", "", False, "template.apply", ()),
         ("Account templates", "agency_account_templates", "", False, "workflow.manage", ()),
@@ -123,6 +122,7 @@ _AGENCY_MORE = (
         ("Rebilling", "agency_rebilling", "", False, "billing.manage", ("money",)),
         ("Usage", "agency_usage", "", False, "messaging.setup", ("messaging",)))),
     ("Team", (
+        ("Answer every business", "agency_answer", "", False, "message.read", ("messaging",)),   # Stage 5 (phones)
         ("Approvals", "agency_approvals", "", False, "approval.decide", ()),
         ("Agents for other apps", "agency_agents", "", False, "agent.manage", ()),
         ("Activity", "agency_activity", "", False, "activity.read", ()),
