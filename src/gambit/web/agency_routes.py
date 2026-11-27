@@ -324,6 +324,15 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             return redirect(safe_back(request.form.get("back"), request.path))
         return inner
 
+    def nav_link(endpoint: str, values: Any, anchor: str, word: str) -> tuple[str, str]:
+        """(word, href) for a menu item. A page the agency's plan does not open links to the plan page and names the
+        plan that opens it (2026-11-27: agency tiers), never a dead link."""
+        locked = app.extensions.get("agency_locked_tier")
+        tier_name = locked(endpoint) if locked is not None else None
+        if tier_name:
+            return f"{word} ({tier_name} plan)", url_for("agency_tiers")
+        return word, url_for(endpoint, **values) + anchor
+
     def client_room(agency_id: int) -> tuple[int, str] | None:
         found = app.extensions.get("agency_client_room")   # 2026-11-27: agency tiers (None without the paywall)
         return found(agency_id) if found is not None else None
@@ -366,8 +375,9 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                     count = f"{left} left" if left else "Done"
                 except Exception:   # noqa: BLE001 - the frame must never break a page
                     log.exception("Set up count failed")
-            items.append({"key": item.key, "word": item.word, "icon": item.icon, "current": item.key == here,
-                          "href": url_for(item.endpoint, **item.values) + item.anchor, "count": count})
+            word, href = nav_link(item.endpoint, item.values, item.anchor, item.word)
+            items.append({"key": item.key, "word": word, "icon": item.icon, "current": item.key == here,
+                          "href": href, "count": count})
         picker = {
             "word": client["name"] if client else row["agency_name"],
             "clients": [{"id": c["id"], "name": c["name"], "href": url_for("agency_client", client_id=c["id"])}
@@ -387,9 +397,9 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         """One sidebar everywhere (owner, 2026-11-26): ui_nav.sidebar in the shape the ``sidebar`` macro takes."""
         from gambit.web import ui_nav
         here = ui_nav.side_current(request.endpoint or "", request.args, client)
-        return [{"word": g.word, "items": [{"key": i.key, "word": i.word, "icon": i.icon, "current": i.key == here,
-                                            "href": url_for(i.endpoint, **i.values) + i.anchor,
-                                            "count": (counts or {}).get(i.key)} for i in g.items]}
+        return [{"word": g.word, "items": [{"key": i.key, "word": link[0], "icon": i.icon, "current": i.key == here,
+                                            "href": link[1], "count": (counts or {}).get(i.key)}
+                                           for i in g.items for link in (nav_link(i.endpoint, i.values, i.anchor, i.word),)]}
                 for g in ui_nav.sidebar(can, features_now(), client)]
 
     def notice_action_now() -> dict[str, Any] | None:
@@ -710,7 +720,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         features = ui_nav.features_from(app.config, ai_replies=ai_replies.is_on(), ai_agents=workflows.ai_agents_on())
         can = ROLE_ACTIONS.get(row["role"], frozenset())
         paywall_on = app.extensions["gambit"].billing is not None
-        return [{"word": grp.word, "items": [{"word": i.word, "href": url_for(i.endpoint, **i.values) + i.anchor}
+        return [{"word": grp.word, "items": [dict(zip(("word", "href"), nav_link(i.endpoint, i.values, i.anchor, i.word)))
                                              for i in grp.items]}
                 for grp in ui_nav.more_groups(can, features, client, paywall_on=paywall_on)]
 

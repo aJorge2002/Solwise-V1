@@ -329,11 +329,15 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
         interval = plans.YEAR if request.args.get("billing") == plans.YEAR else plans.MONTH
         user = current_user() if auth_on() else None
         yearly_open = billing is not None and billing.config is not None and billing.config.yearly_open
+        tier_prices = billing.config.tier_prices if billing is not None and billing.config is not None else {}
         common = {"page": "plans", "plans": plans.PLANS, "agency_tiers": plans.AGENCY_TIERS, "agency_note": plans.AGENCY_USAGE_NOTE, "chosen": chosen, "suggested": suggested, "badge": badge,
                   "interval": interval, "yearly_open": yearly_open, "saving": plans.YEARLY_SAVING,
                   "goal": (info or {}).get("goal") or "", "has_brief": bool((info or {}).get("brief")),
                   "every": plans.EVERY_PLAN, "rules": plans.USAGE_RULES, "recommended": plans.RECOMMENDED,
-                  "query_for": lambda p: url_for("plans", plan=p.id)}
+                  "query_for": lambda p: url_for("plans", plan=p.id),
+                  "tier_open": {t.id: bool(tier_prices.get(t.id)) for t in plans.AGENCY_TIERS},
+                  "tier_href": url_for("agency_tiers") if user is not None and "agency_tiers" in current_app.view_functions
+                  else url_for("signup", next="/agency")}
         if billing is None:   # the local single-person app (no accounts): the page still states the prices
             return render_template("plans.html", user=None, view=None, sales_open=False, paywall=False, reason="",
                                    notice="", login_url="", signup_url="", **common)

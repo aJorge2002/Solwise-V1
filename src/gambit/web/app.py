@@ -792,7 +792,9 @@ def create_app(
         if state.billing is None:
             return render_template("opening.html", page="home", sales_open=False)
         _funnel("home_viewed", "v:" + hashlib.sha256((request.remote_addr or "").encode()).hexdigest()[:12])
-        return render_template("opening.html", page="home", sales_open=state.billing.sales_open)
+        cfg = state.billing.config
+        return render_template("opening.html", page="home", sales_open=state.billing.sales_open,
+                               tiers_open=cfg is not None and bool(cfg.tier_prices))
 
 
     def send_to_supabase_waitlist(email: str, source: str, user_id: str | None = None) -> None:

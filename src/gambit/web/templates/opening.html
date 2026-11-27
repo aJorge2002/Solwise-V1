@@ -143,7 +143,7 @@
         <a class="st-btn st-btn--go" href="{{ url_for('plans') }}">See pricing</a>
       </div>
     </div>
-    <p class="st-note">Typical published prices, November 2026. Agency plans open soon; until then any Solwise plan opens every feature above. Phone, text and AI usage in Solwise are billed as used.</p>
+    <p class="st-note">Typical published prices, November 2026. {% if tiers_open %}Agency plans start with a 14 day free trial.{% else %}Agency plans open soon.{% endif %} Phone, text and AI usage in Solwise are billed as used.</p>
   </div>
 </section>
 

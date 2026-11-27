@@ -160,6 +160,19 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
         """Lead searches follow the agency's plan: any agency plan opens them for its members."""
         return any(tier_of(r["agency_id"]) is not None for r in staff_rows(user))
 
+    def locked_tier(endpoint: str) -> str | None:
+        """For menus: the plan that opens this page when the agency's plan does not (no plan at all: None, reading
+        stays open)."""
+        feature = agency_tiers.FEATURE_OF.get(endpoint)
+        if billing() is None or feature is None or g.get("user") is None:
+            return None
+        agency_id = current_agency(g.user)
+        tier = tier_of(agency_id) if agency_id is not None else None
+        if tier is None or agency_tiers.opens(tier, feature):
+            return None
+        return agency_tiers.lowest_tier_with(feature).name
+
+    app.extensions["agency_locked_tier"] = locked_tier
     app.extensions["agency_client_room"] = client_room
     app.extensions["agency_lead_check"] = lead_check
     app.extensions["agency_tier_pass"] = tier_pass
@@ -167,6 +180,8 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
     @app.get("/agency/tiers", endpoint="agency_tiers")
     @pages.guarded
     def agency_tiers_page() -> Any:
+        if g.get("user") is not None and not pages.memberships(g.user):
+            return redirect(url_for("agency"))   # not in an agency yet: start one first, then choose its plan
         _actor, _agency_id, row, _rows = pages.context()
         found = billing()
         sub = found.store.subscription(g.user.id) if found is not None else None
