@@ -121,7 +121,7 @@ def test_new_file_is_v12_with_the_reply_tables(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 14   # v14: first run (2026-11-27)
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 15   # v14: first run (2026-11-27)
     assert V12 <= names and V12 <= set(TABLES)
 
 
@@ -136,7 +136,7 @@ def test_v11_file_moves_to_v12_and_keeps_rows(tmp_path):
         conn.commit()
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 14
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 15
         assert conn.execute("SELECT name FROM agencies").fetchone()[0] == "Kept"
         assert V12 <= {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     CrmStore(path)

@@ -71,6 +71,7 @@ _MAP: dict[str, tuple[str, ...]] = {
         "agency_contact_new", "agency_contact", "agency_contact_note", "agency_contact_consent",
         "agency_contact_archive", "agency_contact_delete", "agency_import", "agency_import_confirm", "agency_export",
         "agency_settings", "agency_setup", "agency_messaging", "agency_inbox", "agency_conversation",
+        "agency_answer", "agency_conversation_assign",   # Stage 5 one inbox
         "agency_message_media", "agency_calls", "agency_call_recording", "agency_client_usage", "agency_usage",
         "agency_health", "agency_unmatched_email", "agency_message_stop", "agency_appointments", "agency_appointment",
         "agency_book", "agency_pipeline",

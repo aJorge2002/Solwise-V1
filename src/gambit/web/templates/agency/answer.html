@@ -1,0 +1,48 @@
+{% extends "agency/_layout.html" %}
+{% from "_ui.html" import row, empty %}
+{# Stage 5 (2026-11-27): Answer across every business. Who is waiting, mine or everyone; by business and channel. #}
+{% block title %}Answer &middot; Solwise{% endblock %}
+{% block heading %}Answer{% endblock %}
+{% block body %}
+<div class="ui-page">
+  <ul class="ui-filters" aria-label="Show">
+    {% for key, word in [('waiting', 'Waiting'), ('mine', 'Mine'), ('all', 'Everyone')] %}
+    <li><a href="{{ url_for('agency_answer', show=key if key != 'waiting' else None, client=chosen, channel=channel or None) }}"{% if show == key %} aria-current="page"{% endif %}>{{ word }}</a></li>
+    {% endfor %}
+  </ul>
+
+  <form method="get" action="{{ url_for('agency_answer') }}" class="ui-form ui-lead-foot" aria-label="Filter">
+    {% if show != 'waiting' %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+    <label class="ui-label" for="an-client">Business</label>
+    <select class="ui-field" id="an-client" name="client">
+      <option value="">All businesses</option>
+      {% for b in businesses %}<option value="{{ b.id }}"{% if chosen == b.id %} selected{% endif %}>{{ b.name }}</option>{% endfor %}
+    </select>
+    <label class="ui-label" for="an-channel">Channel</label>
+    <select class="ui-field" id="an-channel" name="channel">
+      {% for key, word in [('', 'Texts, emails and calls'), ('sms', 'Texts'), ('email', 'Emails'), ('call', 'Calls')] %}<option value="{{ key }}"{% if channel == key %} selected{% endif %}>{{ word }}</option>{% endfor %}
+    </select>
+    <button class="ui-button ui-button--soft" type="submit">Show</button>
+  </form>
+
+  <section class="ui-card" aria-labelledby="answer-rows">
+    <h2 id="answer-rows">{{ {'waiting': 'Waiting for an answer', 'mine': 'Assigned to you', 'all': 'Every conversation'}[show] }}</h2>
+    {% if rows %}
+    <ul class="ui-list">
+      {% for r in rows %}
+      {% set line = r.client_name ~ (', ' ~ (r.preview|truncate(100)) if r.preview else '') ~ (', assigned to ' ~ r.assigned if r.assigned else '') %}
+      {{ row(r.name, line, "i-chat", {"word": "Answer" if show == 'waiting' else "Open", "icon": "i-arrow", "href": url_for('agency_conversation', client_id=r.client_id, conversation_id=r.conversation_id)}, row_id="an-" ~ loop.index, pills=(['New'] if r.unread else [])) }}
+      {% endfor %}
+    </ul>
+    {% if more or page_no > 1 %}
+    <nav class="ui-pager" aria-label="Pages">
+      {% if page_no > 1 %}<a href="{{ url_for('agency_answer', show=show if show != 'waiting' else None, client=chosen, channel=channel or None, page=page_no - 1) }}">Newer</a>{% endif %}
+      {% if more %}<a href="{{ url_for('agency_answer', show=show if show != 'waiting' else None, client=chosen, channel=channel or None, page=page_no + 1) }}">Older</a>{% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    {{ empty("i-check", {'waiting': 'Nobody is waiting.', 'mine': 'Nothing is assigned to you. Open a conversation and press Assign to me.', 'all': 'No conversations yet. Texts, emails and calls from customers land here.'}[show]) }}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

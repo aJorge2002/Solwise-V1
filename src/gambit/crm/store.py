@@ -19,7 +19,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "crm.db"
 DB_PATH_ENV_VAR = "GAMBIT_CRM_DB_PATH"
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 _PHASES = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer', 'prospect', 'paused', 'ended'"
 _WORKING = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer'"
@@ -949,6 +949,13 @@ CREATE TABLE agency_onboarding (
 )
 """
 
+# Version 15 (2026-11-27, Stage 5 one inbox): who a conversation is assigned to (a member's user id, '' = nobody), and
+# when each member last opened Today (the "Since you last looked" digest). No new table.
+_V15_CHANGES = """
+ALTER TABLE conversations ADD COLUMN assigned_to TEXT NOT NULL DEFAULT '';
+ALTER TABLE members ADD COLUMN today_seen_at TEXT NOT NULL DEFAULT ''
+"""
+
 TABLES = ("agencies", "members", "member_clients", "agent_clients", "client_accounts", "checklist_items", "contacts",
           "tags", "contact_tags", "custom_fields", "field_values", "notes", "consents", "templates", "agents", "activity",
           "approvals")
@@ -982,6 +989,7 @@ TABLES_V12 = TABLES
 TABLES = TABLES_V12 + ("agent_jobs",)
 TABLES_V13 = TABLES
 TABLES = TABLES_V13 + ("agency_onboarding",)
+TABLES_V14 = TABLES   # v15 adds columns only
 
 
 def _run_script(conn: sqlite3.Connection, script: str) -> None:
@@ -1138,6 +1146,13 @@ class CrmStore:
                     conn.execute("PRAGMA user_version = 14")
                     version = 14
                     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 14 and set(TABLES_V14) <= tables:
+                    for statement in _V15_CHANGES.split(";\n"):   # each column once (a file may already hold one)
+                        table, column = statement.split()[2], statement.split()[5]
+                        if column not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
+                            conn.execute(statement)
+                    conn.execute("PRAGMA user_version = 15")
+                    version = 15
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:
                     raise CrmStoreError(f"This file is not a Solwise CRM store (version {version}). It was not changed.")
                 conn.execute("COMMIT")
