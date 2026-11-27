@@ -77,6 +77,26 @@
     </li>
     {% endfor %}
   </ul>
+
+  <section class="ob-agency" id="agency-plans" aria-labelledby="agency-title">
+    <h2 id="agency-title" class="ob-agency-title">Agency plans</h2>
+    <p class="ob-pricing-goal">For agencies and consultants who find, win and run local clients. Opening soon; until then any plan above opens every agency feature.</p>
+    <ul class="ob-plans" role="list">
+      {% for t in agency_tiers %}
+      <li class="ob-plan{% if t.id == 'agency' %} ob-plan-accent{% endif %}" aria-labelledby="tier-{{ t.id }}">
+        {% if t.id == 'agency' %}<p class="ob-plan-badge">Most agencies</p>{% endif %}
+        <h3 id="tier-{{ t.id }}" class="ob-plan-name">{{ t.name }}</h3>
+        <p class="ob-plan-price"><span>{{ t.price_label }}</span> / month</p>
+        <p class="ob-plan-for">{{ t.clients }}. {{ t.for_whom }}</p>
+        <ul class="ob-plan-rows">
+          {% for row in t.rows %}<li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{ row }}</li>{% endfor %}
+        </ul>
+        <div class="ob-plan-action"><button class="ob-btn ob-btn-outline ob-btn-wide" type="button" disabled>Opening soon</button></div>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="ob-small">{{ agency_note }}</p>
+  </section>
   <p class="ob-pricing-fine">Prices in USD. Renews until canceled. No overage charges.</p>
   <p class="ob-pricing-fine">Allowances are monthly on every plan. Cancel any time; access lasts to the end of the period you paid for.</p>
   {% if paywall and not user %}<p class="ob-pricing-fine">Already have an account? <a href="{{ login_url }}">Log in</a> and your choice comes with you.</p>{% endif %}
