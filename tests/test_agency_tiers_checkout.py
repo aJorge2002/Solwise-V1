@@ -33,13 +33,16 @@ class TierGateway(FakeGateway):
 
 
 def tier_env(tmp_path, extra=None):
+    from cryptography.fernet import Fernet
     holder: dict = {}
 
     def factory(cfg):
         holder.setdefault("gateway", TierGateway(cfg))
         return holder["gateway"]
 
-    env = AgencyEnv(tmp_path, extra_env={"GAMBIT_PAYWALL": "1", **STRIPE_ENV, **TIER_ENV, **(extra or {})})
+    env = AgencyEnv(tmp_path, extra_env={"GAMBIT_PAYWALL": "1", "GAMBIT_MESSAGING_MODE": "demo",
+                                         "GAMBIT_INTEGRATIONS_KEY": Fernet.generate_key().decode(),
+                                         **STRIPE_ENV, **TIER_ENV, **(extra or {})})
     env.billing = env.app.extensions["gambit"].billing
     env.billing._gateway_factory = factory
     env.gateway = lambda: env.billing.gateway()

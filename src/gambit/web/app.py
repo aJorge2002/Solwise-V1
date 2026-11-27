@@ -1696,7 +1696,8 @@ def create_app(
     register_resale_pages(app, pages=agency_pages, money=lambda: money, ensure_csrf=_ensure_csrf,
                           check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin)
     # 2026-11-27: agency tiers (bought by the agency's owner; the gate asks the same billing store)
-    register_agency_tier_pages(app, pages=agency_pages, billing=lambda: state.billing, environ=deploy_env)
+    register_agency_tier_pages(app, pages=agency_pages, billing=lambda: state.billing, environ=deploy_env,
+                               service=crm_service)
     register_client_app(app, auth_on=lambda: state.auth_on, memberships=agency_pages.memberships, service=crm_service,
                         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin)
 

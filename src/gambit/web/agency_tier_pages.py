@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import time
+from contextlib import closing
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -27,8 +28,66 @@ def tier_cards(billing: Any, environ: Mapping[str, str]) -> list[dict[str, Any]]
             for t in agency_tiers.TIERS]
 
 
+def account_tier(store: Any, user_id: str, now: float | None = None) -> agency_tiers.Tier | None:
+    """The tier one account holds: its subscription when that is a tier and grants access now, else its active grant."""
+    moment = time.time() if now is None else now
+    sub = store.subscription(user_id)
+    if sub is not None and agency_tiers.get(sub.plan_id) and entitlement.subscription_grants_access(sub, moment):
+        return agency_tiers.get(sub.plan_id)
+    grant = store.active_grant(user_id, moment)
+    return agency_tiers.get(grant.plan_id) if grant is not None else None
+
+
+def tier_for(store: Any, crm: Any, agency_id: int) -> agency_tiers.Tier | None:
+    """The tier an agency has: the best tier held by one of its owners, counted only for the first agency that owner
+    owns (one subscription covers one agency). A staff, admin or client seat never brings a tier with it."""
+    with closing(crm.store.connect()) as conn:
+        owners = [r[0] for r in conn.execute(
+            "SELECT user_id FROM members WHERE agency_id = ? AND role = 'owner' AND user_id <> ''", (agency_id,))]
+        best: agency_tiers.Tier | None = None
+        for uid in owners:
+            first = conn.execute("SELECT MIN(agency_id) FROM members WHERE user_id = ? AND role = 'owner'", (uid,)).fetchone()[0]
+            if first != agency_id:
+                continue
+            found = account_tier(store, uid)
+            if found is not None and (best is None or found.price_cents > best.price_cents):
+                best = found
+    return best
+
+
 def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callable[[], Any],
-                               environ: Mapping[str, str]) -> None:
+                               environ: Mapping[str, str], service: Callable[[], Any]) -> None:
+
+    def gate(endpoint: str | None, method: str) -> Any:
+        """None lets the page through. No plan: reading stays open, making new work goes to the plan page. A plan
+        without this feature: the page names the plan that opens it."""
+        found = billing()
+        if found is None or endpoint is None or endpoint in agency_tiers.ALWAYS_OPEN:
+            return None
+        feature = agency_tiers.FEATURE_OF.get(endpoint)
+        if feature is None:
+            return None
+        _actor, agency_id, _row, _rows = pages.context()
+        cache = g.setdefault("agency_tier", {})
+        if agency_id not in cache:
+            cache[agency_id] = tier_for(found.store, service(), agency_id)
+        tier = cache[agency_id]
+        if tier is None:
+            if method == "GET":
+                return None
+            pages.notice("Choose a plan for your agency to keep going. Everything saved stays here.")
+            return redirect(url_for("agency_tiers"))
+        if agency_tiers.opens(tier, feature):
+            return None
+        reason = f"{agency_tiers.lowest_tier_with(feature).name} opens {agency_tiers.FEATURES[feature]}."
+        if method != "GET":
+            pages.notice(reason)
+            return redirect(url_for("agency_tiers"))
+        response = pages.render("locked.html", reason=reason, tier=tier)
+        response.status_code = 403
+        return response
+
+    app.extensions["agency_tier_gate"] = gate
 
     @app.get("/agency/tiers", endpoint="agency_tiers")
     @pages.guarded

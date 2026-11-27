@@ -59,6 +59,8 @@ EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(RESULTS_PAGE_ENDPOINTS)   # proj
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(MONEY_PAGE_ENDPOINTS)   # project 7: billing, money
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(CLIENT_APP_ENDPOINTS)   # project 8: the phone app
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(("agency_tiers", "agency_checkout"))   # 2026-11-27: agency tiers
+# 2026-11-27: brand, plans and rebilling follow the agency tier gate (Agency Pro), not the owner report plans
+EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(("agency_brand", "agency_plans", "agency_rebilling"))
 # Private POSTs that only remove, clear or step back: allowed without access, so saved work stays the owner's to manage.
 FREE_POSTS = frozenset({
     "account_delete_data", "financial_delete", "financial_balance_delete", "financial_document_delete", "sales_delete",

@@ -308,6 +308,11 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                 abort(404)   # an id too big for the database is simply not found
             if request.method == "POST":
                 post_guard()
+            tier_gate = app.extensions.get("agency_tier_gate")   # 2026-11-27: agency tiers (None without the paywall)
+            if tier_gate is not None:
+                blocked = tier_gate(request.endpoint, request.method)
+                if blocked is not None:
+                    return blocked
             try:
                 return fn(*args, **kwargs)
             except (NotFound, Forbidden):
