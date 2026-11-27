@@ -91,5 +91,30 @@ def test_lead_card_controls_are_touch_size():
 
 
 def test_long_addresses_and_code_wrap_inside_pages():
-    assert rule(".ui-page a")["overflow-wrap"] == "anywhere" and rule(".ui-page code")["overflow-wrap"] == "anywhere"
+    assert rule(".ui-page p")["overflow-wrap"] == "anywhere"   # review M4: text, not button links
     assert rule(".ui-field")["min-width"] == "0"   # a file picker shrinks with its card
+
+
+
+# ---------------------------------------------------------------- review fixes (2026-11-27)
+
+def test_review_i1_undo_shows_only_beside_its_own_reject(env):
+    client, csrf, run_id, owner, store, made = a_run(env, n=2)
+    (pa, da), (pb, _db) = made
+    client.post(f"/work/outreach/drafts/{da}/reject", data={"csrf": csrf})
+    client.post(f"/work/outreach/prospects/{pb}/stage", data={"csrf": csrf, "stage": "replied"})
+    notice = undo_form(text(client.get(f"/work/outreach/runs/{run_id}")))
+    assert "Moved Biz 1" in notice and ">Undo<" not in notice
+
+
+def test_review_m2_m3_clear_words_when_there_is_nothing_to_put_back(env):
+    client, csrf, run_id, owner, store, [(_p, did)] = a_run(env)
+    client.post(f"/work/outreach/drafts/{did}/reject", data={"csrf": csrf})
+    store.set_draft(owner, did, status="accepted")
+    client.post(f"/work/outreach/runs/{run_id}/undo", data={"csrf": csrf})
+    assert "Nothing to put back. That lead changed since." in text(client.get(f"/work/outreach/runs/{run_id}"))
+    client.post(f"/work/outreach/runs/{run_id}/undo", data={"csrf": csrf})   # pressed again: nothing stored now
+    assert "Nothing to put back." in text(client.get(f"/work/outreach/runs/{run_id}"))
+    client.post(f"/work/outreach/runs/{run_id}/bulk", data={"csrf": csrf, "op": "reject", "draft": [did]})
+    client.post(f"/work/outreach/runs/{run_id}/bulk", data={"csrf": csrf, "op": "reject", "draft": [did]})   # 0 eligible
+    assert ">Undo<" not in undo_form(text(client.get(f"/work/outreach/runs/{run_id}")))

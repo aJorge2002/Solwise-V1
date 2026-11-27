@@ -91,6 +91,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
 
     def flash(message: str) -> None:
         session["outreach_notice"] = message
+        session.pop("outreach_undo_show", None)   # Stage 6 review I1: Undo belongs to the reject's own notice only
 
     def base_url() -> str:
         return (public_url() or request.url_root).rstrip("/")
@@ -359,12 +360,14 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         draft = own_draft(owner, draft_id)
         if draft["status"] in ("proposed", "accepted", "held", "failed"):
             store().set_draft(owner, draft_id, status="rejected")
-            remember_undo(draft["run_id"], [draft])   # Stage 6: Undo instead of confirm
             flash(f"Rejected {draft.get('organization') or 'this lead'}.")
+            remember_undo(draft["run_id"], [draft])   # Stage 6: Undo instead of confirm (after its notice)
         return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
 
     def undo_now(run_id: int) -> bool:
         """Whether the page right after a Reject shows Undo (only for that run, only while it can still be done)."""
+        if not session.pop("outreach_undo_show", False):   # review I1: only on the page right after the reject
+            return False
         undo = session.get("outreach_undo") or {}
         return undo.get("run_id") == run_id and time.time() - float(undo.get("at") or 0) <= 10
 
@@ -372,6 +375,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         """Stage 6: what a reject can put back, kept in the session for UNDO_SECONDS (the page shows Undo for 10)."""
         session["outreach_undo"] = {"run_id": int(run_id), "at": time.time(),
                                     "drafts": [[int(d["id"]), str(d["status"])] for d in drafts][:200]}
+        session["outreach_undo_show"] = True
 
     @app.post("/work/outreach/runs/<int:run_id>/undo", endpoint="work_outreach_undo")
     def work_outreach_undo(run_id: int) -> Any:
@@ -381,6 +385,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         undo = session.pop("outreach_undo", None) or {}
         back = url_for("work_outreach_run", run_id=run_id) + "#drafts"
         if undo.get("run_id") != run_id or not undo.get("drafts"):
+            flash("Nothing to put back.")   # review M2: pressed twice, or from an old page
             return redirect(back)
         if time.time() - float(undo.get("at") or 0) > UNDO_SECONDS:
             flash("It is too late to undo. Accept the lead again if you want it.")
@@ -392,7 +397,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                     was in ("proposed", "accepted", "held", "failed"):
                 store().set_draft(owner, d["id"], status=was)
                 put_back += 1
-        flash(f"Put back {put_back}." if put_back != 1 else "Put back.")
+        flash("Nothing to put back. That lead changed since." if not put_back else
+              "Put back." if put_back == 1 else f"Put back {put_back}.")
         return redirect(back)
 
     # ------------------------------------------------------------------ Stage 4: pipeline
@@ -447,8 +453,9 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             done = [d for d in found if d["status"] in ("proposed", "accepted", "held", "failed")]
             for d in done:
                 store().set_draft(owner, d["id"], status="rejected")
-            remember_undo(run_id, done)   # Stage 6: Undo puts them all back
             flash(f"Rejected {len(done)}.")
+            if done:   # review M3: nothing rejected, nothing to undo
+                remember_undo(run_id, done)   # Stage 6: Undo puts them all back (after its notice)
         else:
             instruction = " ".join(str(request.form.get("instruction") or "").split())[:160]
             open_ = [d for d in found if d["status"] not in ("sent", "submitting", "uncertain")][:pipeline.MAX_BULK_REWRITE]

@@ -13,7 +13,7 @@ import ui_support as ui
 from test_outreach_claude_client import ENV
 from test_outreach_pro_web import add_lead, owner_of
 from test_outreach_web import setup_run
-from ui_helpers import Node, parse, plain_text
+from ui_helpers import Node, parse
 
 CSS = Path(__file__).resolve().parents[1] / "src" / "gambit" / "web" / "static" / "ui.css"
 SKIP = re.compile(r"(media|recording|export|download|\.csv|events|/search|callback|webhook)")
@@ -79,6 +79,20 @@ def nodes(html: str) -> list[Node]:
     return list(parse(html).descendants())
 
 
+def spoken(node: Node) -> str:
+    """The text a screen reader reads: aria-hidden parts are left out (review M6)."""
+    parts: list[str] = []
+
+    def walk(current: Node) -> None:
+        for child in current.children:
+            if isinstance(child, str):
+                parts.append(child)
+            elif child.attrs.get("aria-hidden") != "true" and child.tag not in ("script", "style"):
+                walk(child)
+    walk(node)
+    return " ".join("".join(parts).split())
+
+
 def named(node: Node, labels_for: set[str], inside_label: bool) -> bool:
     a = node.attrs
     return bool(inside_label or (a.get("id") and a["id"] in labels_for) or a.get("aria-label") or a.get("aria-labelledby")
@@ -87,7 +101,8 @@ def named(node: Node, labels_for: set[str], inside_label: bool) -> bool:
 
 def field_problems(html: str) -> list[str]:
     root = parse(html)
-    labels_for = {n.attrs.get("for") for n in root.descendants() if n.tag == "label" and n.attrs.get("for")}
+    labels_for = {n.attrs.get("for") for n in root.descendants()
+                  if n.tag == "label" and n.attrs.get("for") and spoken(n)}   # review M6: an empty label is no label
     bad: list[str] = []
 
     def walk(node: Node, in_label: bool) -> None:
@@ -108,7 +123,7 @@ def name_problems(html: str) -> list[str]:
         if "hidden" in n.attrs or n.attrs.get("aria-hidden") == "true":
             continue   # not shown and not reachable (the disabled default button that stops Enter)
         if n.tag in ("button", "a") and (n.tag == "button" or n.attrs.get("href") is not None):
-            if not plain_text(n).strip() and not n.attrs.get("aria-label") and not n.attrs.get("aria-labelledby") \
+            if not spoken(n) and not n.attrs.get("aria-label") and not n.attrs.get("aria-labelledby") \
                     and not n.attrs.get("title"):
                 bad.append(f"{n.tag} {n.attrs.get('href') or n.attrs.get('class') or ''}")
     return bad
