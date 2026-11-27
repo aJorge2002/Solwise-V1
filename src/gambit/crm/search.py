@@ -27,6 +27,11 @@ PAGES: tuple[tuple[str, str, str | None, str], ...] = (
 )
 
 
+# review I3: a phone kept as typed ("(559) 555-0101") is compared by its digits
+_BARE = ("replace(replace(replace(replace(replace(replace(k.phone, '-', ''), ' ', ''), '(', ''), ')', ''), '+', ''), "
+         "'.', '')")
+
+
 def _like(words: str) -> str:
     return "%" + words.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
@@ -36,11 +41,12 @@ def _person(row: Any) -> str:
             or "A customer")
 
 
-def pages(allowed: frozenset[str], words: str) -> list[dict[str, Any]]:
+def pages(allowed: frozenset[str], words: str, offered: frozenset[str] | None = None) -> list[dict[str, Any]]:
+    """``offered``: the page labels switched on here (review I1: Money, Agents and Leads can be off); None is all."""
     folded = " ".join(words.lower().split())
     out = []
     for label, url, need, extra in PAGES:
-        if need is not None and need not in allowed:
+        if (need is not None and need not in allowed) or (offered is not None and label not in offered):
             continue
         if folded and folded not in f"{label} {extra}".lower():
             continue
@@ -49,12 +55,13 @@ def pages(allowed: frozenset[str], words: str) -> list[dict[str, Any]]:
 
 
 def search(svc: Any, actor: Any, agency_id: int, words: str, *,
-           leads: Callable[[str, int], list[dict[str, Any]]] | None = None) -> list[dict[str, Any]]:
+           leads: Callable[[str, int], list[dict[str, Any]]] | None = None,
+           offered: frozenset[str] | None = None) -> list[dict[str, Any]]:
     text = " ".join(str(words or "").split())[:200]
 
-    def go(conn: Any, p: Any) -> list[dict[str, Any]]:
+    def go(conn: Any, p: Any) -> tuple[list[dict[str, Any]], frozenset[str]]:
         if len(text) < 2:
-            return pages(p.allowed, text)[:LIMIT]
+            return pages(p.allowed, text, offered)[:LIMIT], p.allowed
         ids = [r[0] for r in conn.execute("SELECT id FROM client_accounts WHERE agency_id = ? AND archived_at = ''",
                                           (agency_id,))]
         if p.clients is not None:
@@ -64,12 +71,12 @@ def search(svc: Any, actor: Any, agency_id: int, words: str, *,
             marks = ",".join("?" * len(ids))
             like = _like(text)
             digits = re.sub(r"\D", "", text)
-            phone = f"%{digits}%" if len(digits) >= 4 else "#"   # a short number would match every phone; none has #
+            phone = f"%{digits}%" if len(digits) >= 4 else "#"   # a short number would match every phone; no bare phone has #
             for r in conn.execute(f"SELECT id, name, phase FROM client_accounts WHERE id IN ({marks}) AND name LIKE ? "
                                   f"ESCAPE '\\' ORDER BY lower(name) LIMIT ?", (*ids, like, PER_GROUP)):
                 out.append({"group": "Clients", "label": r["name"], "sub": "Client", "url": f"/agency/c/{r['id']}"})
             who = ("(k.first_name || ' ' || k.last_name LIKE ? ESCAPE '\\' OR k.company LIKE ? ESCAPE '\\' OR "
-                   "k.email LIKE ? ESCAPE '\\' OR k.phone LIKE ?)")
+                   f"k.email LIKE ? ESCAPE '\\' OR {_BARE} LIKE ?)")
             values = (like, like, like, phone)
             for r in conn.execute(f"SELECT k.*, c.name AS client_name FROM contacts k JOIN client_accounts c ON "
                                   f"c.id = k.client_id WHERE k.client_id IN ({marks}) AND k.archived_at = '' AND {who} "
@@ -83,19 +90,19 @@ def search(svc: Any, actor: Any, agency_id: int, words: str, *,
                                   (*ids, *values, PER_GROUP)):
                 out.append({"group": "Conversations", "label": f"Conversation with {_person(r)}", "sub": r["client_name"],
                             "url": f"/agency/c/{r['client_id']}/inbox/{r['id']}"})
-            if "billing.manage" in p.allowed:
+            if "billing.manage" in p.allowed and (offered is None or "Money" in offered):
                 for r in conn.execute(f"SELECT i.id, i.client_id, i.number, i.title, i.status, c.name AS client_name FROM "
                                       f"invoices i JOIN client_accounts c ON c.id = i.client_id WHERE i.client_id IN "
                                       f"({marks}) AND (i.title LIKE ? ESCAPE '\\' OR CAST(i.number AS TEXT) LIKE ?) "
                                       f"ORDER BY i.number DESC LIMIT ?", (*ids, like, like, PER_GROUP)):
                     out.append({"group": "Invoices", "label": f"Invoice {r['number']}" + (f", {r['title']}" if r["title"] else ""),
-                                "sub": f"{r['client_name']}, {r['status']}",
+                                "sub": f"{r['client_name']}, " + {"draft": "not sent yet", "sent": "sent, not paid",
+                                                                   "paid": "paid", "void": "void"}.get(r["status"], ""),
                                 "url": f"/agency/c/{r['client_id']}/billing/invoices/{r['id']}"})
-        return out
-    found = svc._read(actor, agency_id, go)
+        return out, p.allowed
+    found, allowed = svc._read(actor, agency_id, go)
     if len(text) >= 2:
         if leads is not None:
             found += [{"group": "Leads", **lead} for lead in leads(text, PER_GROUP)][:PER_GROUP]
-        allowed = svc._read(actor, agency_id, lambda conn, p: p.allowed)
-        found += pages(allowed, text)
+        found += pages(allowed, text, offered)   # review M1: one read, not two
     return found[:LIMIT]

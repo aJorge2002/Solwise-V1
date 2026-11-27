@@ -692,10 +692,18 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         """At most 20 results the member may see. POST keeps the words out of addresses and logs (as Find does)."""
         from flask import jsonify
         from gambit.crm import search
-        actor, agency_id, _row, _rows = context()
+        actor, agency_id, member, _rows = context()
         words = (request.form.get("q") or "")[:200]
+        features = features_now()   # review I1: offer only pages that are switched on here, as the sidebar does
+        can = ROLE_ACTIONS.get(member["role"], frozenset())
+        offered = {"Today", "Add a client", "Find a customer", "Account"}
+        offered |= {label for label, endpoint, on in (
+            ("Leads", "work_outreach", True), ("Calendar", "work_calendar", True),
+            ("Money", "agency_money", features.money),
+            ("Agents", "agency_agents_hub", features.ai_agents and features.messaging and "message.read" in can))
+            if on and endpoint in app.view_functions}
         response = jsonify({"results": search.search(service(), actor, agency_id, words,
-                                                     leads=lead_reader(str(actor.id)))})
+                                                     leads=lead_reader(str(actor.id)), offered=frozenset(offered))})
         response.headers["Cache-Control"] = "no-store"
         return response
 

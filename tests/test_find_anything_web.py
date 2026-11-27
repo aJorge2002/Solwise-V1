@@ -80,3 +80,16 @@ def test_the_script_knows_every_id_the_markup_uses():
                  "aria-selected", "aria-expanded"):
         assert name in script, name
     assert re.search(r"key\s*===\s*'k'|key\.toLowerCase\(\)\s*===\s*'k'", script)
+
+
+def test_i2_typing_forgets_the_old_results_before_enter():
+    script = (Path(__file__).resolve().parents[1] / "src" / "gambit" / "web" / "static" / "gambit.js").read_text("utf-8")
+    handler = script[script.index("field.addEventListener('input'"):][:300]
+    assert "results = []" in handler and "active = -1" in handler
+
+
+def test_m3_results_are_grouped_and_m4_reset_on_close():
+    script = (Path(__file__).resolve().parents[1] / "src" / "gambit" / "web" / "static" / "gambit.js").read_text("utf-8")
+    block = script[script.index("Stage 3 (2026-11-27): Find anything"):]
+    assert "'role', 'group'" in block and "'presentation'" not in block
+    assert "addEventListener('close'" in block

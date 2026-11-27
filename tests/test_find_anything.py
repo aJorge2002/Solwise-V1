@@ -143,3 +143,25 @@ def test_statement_budget_does_not_grow_with_clients(w, monkeypatch):
     search.search(svc, actor, agency, "valley")
     many = len([s for s in counted if s.lstrip().upper().startswith("SELECT")])
     assert few == many and many <= 12, (few, many)
+
+
+# ---- review fixes (2026-11-27)
+
+def test_i1_pages_and_invoices_follow_what_is_switched_on(w):
+    from gambit.money import billing
+    svc, agency, actor, valley, *_ = w
+    billing.create_invoice(svc, actor, agency, valley, title="Money matters", to_email="a@b.example", due_date="",
+                           lines=[{"description": "Work", "quantity": 1, "unit": "10"}])
+    off = search.search(svc, actor, agency, "money", offered=frozenset({"Today", "Leads"}))
+    assert "Money" not in [r["label"] for r in off] and not [r for r in off if r["group"] == "Invoices"]
+    on = search.search(svc, actor, agency, "money")
+    assert "Money" in [r["label"] for r in on] and [r for r in on if r["group"] == "Invoices"]
+
+
+def test_i3_a_phone_kept_as_typed_is_found_by_its_digits(w):
+    svc, agency, _actor, valley, *_ = w
+    with closing(svc.store.connect()) as conn:
+        conn.execute("INSERT INTO contacts (agency_id, client_id, first_name, phone, phone_ok, created_by, created_at, "
+                     "updated_at) VALUES (?, ?, 'Raw', '(559) 555-0177', 0, 'u1', 'now', 'now')", (agency, valley))
+        conn.commit()
+    assert "Raw" in [r["label"] for r in search.search(svc, w[2], agency, "5550177")]

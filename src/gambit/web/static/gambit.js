@@ -505,14 +505,23 @@ document.addEventListener('submit', function (e) {
     results = found;
     list.textContent = '';
     var group = '';
+    var holder = list;
     found.forEach(function (r, i) {
       if (r.group !== group) {
         group = r.group;
-        var head = document.createElement('li');
-        head.setAttribute('role', 'presentation');
+        var wrap = document.createElement('li');
+        wrap.setAttribute('role', 'none');
+        var head = document.createElement('span');
         head.className = 'ui-side-group';
+        head.id = 'fa-group-' + i;
         head.textContent = group;
-        list.appendChild(head);
+        holder = document.createElement('ul');
+        holder.className = 'ui-list';
+        holder.setAttribute('role', 'group');
+        holder.setAttribute('aria-labelledby', head.id);
+        wrap.appendChild(head);
+        wrap.appendChild(holder);
+        list.appendChild(wrap);
       }
       var item = document.createElement('li');
       item.id = 'fa-option-' + i;
@@ -529,7 +538,7 @@ document.addEventListener('submit', function (e) {
       link.appendChild(sub);
       item.appendChild(link);
       item.addEventListener('mousedown', function (e) { e.preventDefault(); go(i); });
-      list.appendChild(item);
+      holder.appendChild(item);
     });
     field.setAttribute('aria-expanded', found.length ? 'true' : 'false');
     status.textContent = found.length ? (found.length === 1 ? '1 result.' : found.length + ' results.') :
@@ -558,12 +567,14 @@ document.addEventListener('submit', function (e) {
     link.addEventListener('click', function (e) { e.preventDefault(); open(); });
   });
   document.addEventListener('keydown', function (e) {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key && e.key.toLowerCase() === 'k') {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && e.key && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       open();
     }
   });
   field.addEventListener('input', function () {
+    results = []; active = -1;   /* review I2: Enter before the answer never opens an older result */
+    field.removeAttribute('aria-activedescendant');
     clearTimeout(timer);
     timer = setTimeout(ask, 180);
   });
@@ -573,4 +584,8 @@ document.addEventListener('submit', function (e) {
     else if (e.key === 'Enter') { e.preventDefault(); if (active >= 0) { go(active); } else { ask(); } }
   });
   box.addEventListener('click', function (e) { if (e.target === box) { box.close(); } });
+  box.addEventListener('close', function () {
+    field.setAttribute('aria-expanded', 'false');
+    field.removeAttribute('aria-activedescendant');
+  });
 })();
