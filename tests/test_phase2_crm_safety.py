@@ -200,7 +200,7 @@ def test_phase2_v6_file_moves_to_v7_and_keeps_its_rows(tmp_path):
         conn.execute("PRAGMA user_version = 6")
     CrmStore(tmp_path / "crm.db", clock=Clock())
     with closing(svc.store.connect()) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 14
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 15
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert {"agency_controls", "abuse_reports"} <= tables
         assert "primary_profile_sid" in {r[1] for r in conn.execute("PRAGMA table_info(agency_messaging)")}

@@ -581,7 +581,13 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         for c in client_list:
             if c["id"] == sample:
                 c["phase_label"] = "Sample"
-        return render("index.html", rows=found["rows"], more=found["more"], needs_all=needs_all, archived=archived,
+        from gambit.crm import inbox   # Stage 5: what happened since this member last looked (then remember now)
+        hrefs = {"replies": "agency_answer", "bookings": "work_calendar", "payments": "agency_money",
+                 "drafts": "agency_agents_hub"}
+        digest = [{**d, "href": url_for(hrefs[d["what"]])} for d in
+                  inbox.digest(svc, actor, agency_id, features, frozenset({sample}) if sample else frozenset())
+                  if hrefs[d["what"]] in app.view_functions]
+        return render("index.html", digest=digest, rows=found["rows"], more=found["more"], needs_all=needs_all, archived=archived,
                       client_list=client_list, has_archived=has_archived, results=results,
                       get_started=get_started(svc, agency_id, can, str(actor.id)), sample=sample,
                       can_sample={"client.create", "client.delete"} <= can)

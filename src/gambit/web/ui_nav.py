@@ -122,6 +122,7 @@ _AGENCY_MORE = (
         ("Rebilling", "agency_rebilling", "", False, "billing.manage", ("money",)),
         ("Usage", "agency_usage", "", False, "messaging.setup", ("messaging",)))),
     ("Team", (
+        ("Answer every business", "agency_answer", "", False, "message.read", ("messaging",)),   # Stage 5 (phones)
         ("Approvals", "agency_approvals", "", False, "approval.decide", ()),
         ("Agents for other apps", "agency_agents", "", False, "agent.manage", ()),
         ("Activity", "agency_activity", "", False, "activity.read", ()),
@@ -205,6 +206,8 @@ def sidebar(can: Collection[str], features: Features, client: Mapping | None) ->
         groups.append(Group(str(client["name"]), tuple(mine)))
     first = [NavItem("today", "Today", "i-home", "agency", {}), NavItem("leads", "Leads", "i-find", "work_outreach", {}),
              NavItem("clients", "Clients", "i-clients", "agency", {}, "#today-clients")]
+    if features.messaging and "message.read" in can:   # Stage 5: Answer across every business
+        first.append(NavItem("answer", "Answer", "i-chat", "agency_answer", {}))
     if features.ai_agents and features.messaging and "message.read" in can:
         first.append(NavItem("agents", "Agents", "i-spark", "agency_agents_hub", {}))
     if "billing.manage" in can and features.money:
@@ -227,7 +230,7 @@ def sidebar(can: Collection[str], features: Features, client: Mapping | None) ->
 _SIDE_HERE = (("work_outreach", "leads"), ("work_calendar", "calendar"), ("work_event", "calendar"),
               ("work_connect", "calendar"), ("work_disconnect", "calendar"), ("work_task", "tasks"),
               ("work_plan", "plans"), ("work_build", "plans"), ("work_compare", "plans"), ("work_idea", "plans"),
-              ("work_", "assistant"), ("agency_agents_hub", "agents"), ("agency_agent_page", "agents"),
+              ("work_", "assistant"), ("agency_answer", "answer"), ("agency_agents_hub", "agents"), ("agency_agent_page", "agents"),
               ("agency_money", "money"), ("agency_plans", "money"), ("agency_rebilling", "money"),
               ("agency_billing", "money"), ("workspace", "results"), ("financial", "reports"), ("dashboard", "explore"),
               ("areas", "explore"), ("agency_client_more", "client_more"), ("agency_more", "more"),

@@ -37,7 +37,8 @@ log = logging.getLogger(__name__)
 ENDPOINTS = ("agency_messaging", "agency_inbox", "agency_conversation", "agency_message_media", "agency_calls",
              "agency_call_recording", "agency_client_usage", "agency_usage", "agency_health", "agency_unmatched_email",
              "agency_sol_replies", "agency_sol_suggestion", "agency_ai_agents",
-             "agency_message_stop", "agency_agents_hub", "agency_agent_page")   # 2026-11-26: Agents as their own section
+             "agency_message_stop", "agency_agents_hub", "agency_agent_page",   # 2026-11-26: Agents as their own section
+             "agency_answer", "agency_conversation_assign")   # 2026-11-27: Stage 5 one inbox
 A2P_FIELDS = ("kind", "legal_name", "ein", "business_type", "industry", "street", "city", "region", "postal_code",
               "website", "contact_name", "contact_email", "contact_phone", "rep_first_name", "rep_last_name", "rep_email",
               "rep_phone", "rep_title", "rep_position", "first_name", "last_name", "mobile", "email", "sample_1",
@@ -251,6 +252,35 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         return pages.client_page("inbox.html", client_id, conversations=rows, channel=channel or "", unread=unread,
                                  page_no=page_no, waiting=waiting, more_waiting=more_waiting)
 
+    # ------------------------------------------------------------------ Stage 5: one inbox (2026-11-27)
+    @app.get("/agency/answer", endpoint="agency_answer")
+    @pages.guarded
+    def agency_answer() -> Any:
+        from gambit.crm import inbox
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        show = request.args.get("show") if request.args.get("show") in inbox.SHOWS else "waiting"
+        channel = request.args.get("channel") if request.args.get("channel") in inbox.CHANNELS else ""
+        chosen = request.args.get("client", type=int)
+        page_no = max(1, request.args.get("page", 1, type=int) or 1)
+        from gambit.crm import onboarding
+        sample = onboarding.sample_id(r.crm, agency_id)   # review M4: the sample never waits for an answer
+        found = inbox.answer(r.crm, actor, agency_id, show=show, client_id=chosen, channel=channel or None, page=page_no,
+                             skip=frozenset({sample}) if sample else frozenset())
+        if chosen is not None and all(c["id"] != chosen for c in found["clients"]):
+            chosen = None   # not one of the member's businesses: the filter is ignored (and showed nothing)
+        return pages.render("answer.html", rows=found["rows"], more=found["more"], businesses=found["clients"],
+                            show=show, channel=channel, chosen=chosen, page_no=page_no)
+
+    @app.post("/agency/c/<int:client_id>/inbox/<int:conversation_id>/assign", endpoint="agency_conversation_assign")
+    @pages.guarded
+    def agency_conversation_assign(client_id: int, conversation_id: int) -> Any:
+        from gambit.crm import inbox
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        pages.notice(inbox.assign(r.crm, actor, agency_id, client_id, conversation_id, str(request.form.get("to") or "")[:80]))
+        return redirect(url_for("agency_conversation", client_id=client_id, conversation_id=conversation_id))
+
     @app.post("/agency/c/<int:client_id>/inbox/<int:conversation_id>/messages/<int:message_id>/stop",
               endpoint="agency_message_stop")   # UI revamp 3a, spec 10: Stop it on a message still waiting
     @pages.guarded
@@ -317,7 +347,9 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
                 (client_id, conversation_id)).fetchall()
         waiting = {row["message_id"]: row["send_after"] for row in held
                    if utc_naive(row["send_after"]) - now >= timedelta(seconds=60)}
+        from gambit.crm import inbox
         return pages.client_page("conversation.html", client_id, conv=got["conversation"], contact=got["contact"],
+                                 assignment=inbox.assignment(r.crm, actor, agency_id, client_id, conversation_id),
                                  items=got["items"], options=options, outcome_labels=OUTCOME_LABELS,
                                  send_labels=SEND_LABELS, sol_actor=str(ai_replies.SOL), draft=draft,
                                  more_drafts=len(sol_drafts) + len(agent_drafts) - (1 if draft else 0),
