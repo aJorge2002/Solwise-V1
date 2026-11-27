@@ -43,6 +43,7 @@ ENDPOINTS = (
     "agency_approvals", "agency_agents", "agency_start", "agency_agent_edit", "agency_template_edit", "agency_setup",
     "agency_client_more", "agency_more", "agency_find",
     "agency_get_started_dismiss", "agency_sample", "agency_sample_remove",   # Stage 2 (2026-11-27): first run
+    "agency_search",   # Stage 3 (2026-11-27): find anything
 )
 # Public, no sign-in (2026-11-23, phase 2): the "Report abuse" form linked from booking, form, chat and pay pages.
 PUBLIC_ENDPOINTS = ("report_abuse",)
@@ -663,6 +664,40 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                     "href": url_for("agency_contact", client_id=f["client_id"], contact_id=f["contact"]["id"])}
                    for f in found]
         return render("find.html", q=words, results=results, searched=bool(words.strip()), limit=20)
+
+    def lead_reader(owner_id: str) -> Callable[[str, int], list[dict[str, Any]]] | None:
+        """The member's own leads on Leads whose name matches (Stage 3); None when Leads is not here."""
+        found = app.config.get("OUTREACH_STORE")
+        if found is None or not owner_id:
+            return None
+
+        def read(words: str, limit: int) -> list[dict[str, Any]]:
+            from gambit.crm.search import _like
+            try:
+                with closing(found()._open()) as conn:
+                    rows = conn.execute(
+                        "SELECT id, run_id, organization, site_city FROM prospects WHERE owner_id = ? AND "
+                        "json_extract(details, '$.lead') = 1 AND decision <> 'skipped' AND organization LIKE ? ESCAPE '\\' "
+                        "ORDER BY id DESC LIMIT ?", (owner_id, _like(words), limit)).fetchall()
+            except Exception as error:   # noqa: BLE001 - Leads trouble never breaks the search
+                log.warning("Search could not read Leads (%s)", type(error).__name__)
+                return []
+            return [{"label": r["organization"], "sub": "Lead" + (f", {r['site_city']}" if r["site_city"] else ""),
+                     "url": url_for("work_outreach_run", run_id=r["run_id"]) + f"#prospect-{r['id']}"} for r in rows]
+        return read if "work_outreach_run" in app.view_functions else None
+
+    @app.post("/agency/search", endpoint="agency_search")   # Stage 3 (2026-11-27): the search box behind Ctrl K
+    @guarded
+    def agency_search() -> Any:
+        """At most 20 results the member may see. POST keeps the words out of addresses and logs (as Find does)."""
+        from flask import jsonify
+        from gambit.crm import search
+        actor, agency_id, _row, _rows = context()
+        words = (request.form.get("q") or "")[:200]
+        response = jsonify({"results": search.search(service(), actor, agency_id, words,
+                                                     leads=lead_reader(str(actor.id)))})
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.post("/agency/switch", endpoint="agency_switch")
     @guarded

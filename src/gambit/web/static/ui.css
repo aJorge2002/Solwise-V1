@@ -271,6 +271,7 @@
   border-radius: var(--ui-radius);
 }
 
+.ui-find{width:min(36rem,92vw)}.ui-find-option[aria-selected=true]{background:var(--ui-soft)}
 .ui-step-text { flex: 1 1 14rem; }
 .ui-step-word { margin: 0; font-weight: 600; }
 .ui-step-detail { margin: 0; color: var(--ui-muted); }

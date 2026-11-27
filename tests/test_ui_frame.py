@@ -370,7 +370,7 @@ def test_old_menu_is_gone(menv, world):
     client, agency, actor, c, _rt = world
     menv.svc.create_client(actor, agency, name="Hill Dental")
     client_names = {"Hill Dental"}
-    allowed = {"Home", "Set up", "Leads", "More", "All clients", "Valley Plumbing", "Add a client", "Privacy", "Terms"} | client_names
+    allowed = {"Home", "Set up", "Leads", "More", "All clients", "Valley Plumbing", "Add a client", "Privacy", "Terms", "Search"} | client_names   # Stage 3: Search
     # owner 2026-11-26 (one sidebar everywhere): the sidebar's places are frame links too; the old deep items stay gone
     allowed |= {"Today", "Clients", "Agents", "Money", "Your results", "Reports", "Explore", "Assistant", "Plans", "Tasks",
                 "Calendar", "Everything else", "Help", "Account", "More for this client"}
