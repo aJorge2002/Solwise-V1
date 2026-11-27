@@ -59,8 +59,16 @@ def overview(crm: CrmService, actor: Actor, agency_id: int) -> dict[str, Any]:
     rows: list[dict[str, Any]] = []
     waiting: list[dict[str, Any]] = []
     costs: list[dict[str, Any]] = []
+    with crm._reading() as conn:   # polish batch: one read finds the businesses with an AI step; the rest are skipped
+        kinds = sorted(workflows.AI_STEPS)
+        with_ai = {int(r[0]) for r in conn.execute(
+            "SELECT DISTINCT w.client_id FROM workflows w, json_each(w.steps) s WHERE w.agency_id = ? AND "
+            f"json_valid(w.steps) AND json_extract(s.value, '$.type') IN ({', '.join('?' * len(kinds))})",
+            (agency_id, *kinds))}
     for client in crm.visible_clients(actor, agency_id):
         cid = int(client["id"])
+        if cid not in with_ai:
+            continue
         try:
             made = agents.agents(crm, actor, agency_id, cid)
         except (Forbidden, NotFound):

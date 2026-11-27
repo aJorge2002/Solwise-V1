@@ -150,7 +150,8 @@ def test_send_from_the_page_and_past_sends_listed(env, site):
     assert json.loads(steps) == [{"type": "email", "subject": "Spring sale", "body": "Hi {first_name}"}]
     assert env.svc.store.connect().execute("SELECT COUNT(*) FROM workflow_runs WHERE workflow_id = ?", (wf,)).fetchone()[0] == 2
     page = text(client.get(f"/agency/c/{c}/email-list"))
-    assert "Sending to 1 contacts. Emails go out over the next few minutes." in page
+    # R20 (polish batch, phase 3c review M12): old words "Sending to 1 contacts.", new "Sending to 1 contact."
+    assert "Sending to 1 contact. Emails go out over the next few minutes." in page
     assert "Spring sale" in page and "Past sends" in page
     assert f"/agency/c/{c}/automations/{wf}" in page
     for dash in ("-", "–", "—"):

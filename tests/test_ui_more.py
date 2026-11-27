@@ -187,4 +187,7 @@ def test_every_more_link_opens_for_its_member(menv, world, role):
         links = [h for g in summaries(html) for _, h in group_links(html, g)]
         assert links
         for href in links:
-            assert member.get(href).status_code in (200, 302), (role, page, href)
+            got = member.get(href)
+            assert got.status_code in (200, 302), (role, page, href)
+            if got.status_code == 302:   # phase 2 review M5: a link must not bounce the member out
+                assert not got.headers["Location"].split("?")[0].endswith(("/app", "/login", "/plans")), (role, page, href)

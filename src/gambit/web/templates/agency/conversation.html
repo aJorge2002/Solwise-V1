@@ -1,7 +1,8 @@
 {% extends "agency/_layout.html" %}
 {# A conversation (UI revamp 3a, spec 8.6, R25): the thread (Stop it inside a waiting row), one draft card, one reply form. #}
-{% set who = (contact.first_name ~ ' ' ~ contact.last_name).strip() or contact.company or contact.email or contact.phone|phone %}
-{% set to = contact.first_name or who %}
+{% set named = (contact.first_name ~ ' ' ~ contact.last_name).strip() or contact.company or contact.email or contact.phone|phone %}
+{% set who = named or 'A customer' %}{# phase 3a review M7: never an empty name #}
+{% set to = contact.first_name or named or 'them' %}
 {% set channels = ([('chat', 'Chat')] if 'chat' in options else []) + [('sms', 'Text'), ('email', 'Email')] %}
 {% set open = channels|selectattr(0, 'in', options|dictsort|selectattr(1, 'none')|map(attribute=0)|list)|list %}
 {% set email_open = open|selectattr(0, 'equalto', 'email')|list %}

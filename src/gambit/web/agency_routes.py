@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 
 from flask import abort, g, make_response, redirect, render_template, request, session, url_for
 
+from gambit.web.ui_words import contacts_word
 from gambit.crm import phases, templates as crm_templates
 from gambit.crm.access import ACTIONS, AGENT_NEVER, ROLE_ACTIONS, Actor
 from gambit.crm.csvio import TARGETS
@@ -796,7 +797,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             remove = [int(request.form["remove_tag"])] if request.form.get("remove_tag", "").isdigit() else []
             done = svc.bulk_update(actor, agency_id, client_id, ids, add_tags=add, remove_tags=remove,
                                    archive=request.form.get("archive") == "1")
-            notice(f"Updated {done} contacts.")
+            notice(f"Updated {contacts_word(done)}.")
             return redirect(safe_back(request.form.get("back"), url_for("agency_contacts", client_id=client_id)))
         tags = svc.list_tags(actor, agency_id, client_id)
         chosen = _SEARCHES.get(_search_key(actor, client_id)) or {}
