@@ -1,5 +1,7 @@
 # Status (update on "wrap up")
 
+> **RELEASED (2026-11-26, ~19:08 Pacific): tidier lead cards, merge `6f34014` (PR aJorge2002/Solwise-V1#36) on solwise.org.** Backup `solwise-backup-20261127T030359Z.tar.gz` first; healthy; /healthz, /, /pricing, /login, /signup 200; /agency, /app, /work/outreach 302; new ui.css live; no log errors. Messages in one box, one footer of actions, short website link, past search Delete beside each search; same forms and routes. Not checked: signed in. Rollback = that backup and `3ada693`.
+
 > **RELEASED (2026-11-26, ~18:58 Pacific): small UI fixes, merge `716df0e` (PR aJorge2002/Solwise-V1#34) on solwise.org.** Backup `solwise-backup-20261127T025443Z.tar.gz` first; healthy; /healthz, /, /pricing, /login, /signup 200; /agency, /app, /work/outreach 302; no log errors. Agency sidebar matches the workspace sidebar and fills its column; pricing note centred, "No overage charges on the owner plans". Rollback = that backup and `a58b75c`.
 
 > **RELEASED (2026-11-26, ~18:25 Pacific): home page motion and agency tiers on the pricing page, merge `fd9d66d` (PR aJorge2002/Solwise-V1#32) on solwise.org.** Backup `solwise-backup-20261127T021938Z.tar.gz` first; healthy; /healthz, /, /pricing, /login, /signup 200; /agency, /app, /work/outreach 302; public /pricing shows the agency tiers; no log errors; no database change. Tiers are display only (opening soon). Next: Stripe prices, then `docs/handoff/2026-11-27-agency-tiers-prompt.md`. Rollback = that backup and `117922f`.
