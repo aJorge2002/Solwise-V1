@@ -35,6 +35,11 @@ def _mark(conn: Any, agency_id: int, now: str, **fields: Any) -> None:
     conn.execute(f"UPDATE agency_onboarding SET {sets}, updated_at = ? WHERE agency_id = ?", (*fields.values(), now, agency_id))
 
 
+def is_sample(conn: Any, client_id: int) -> bool:
+    """Whether a client is a sample (review I2: notices, invoice emails and pay links check this)."""
+    return conn.execute("SELECT 1 FROM agency_onboarding WHERE sample_client_id = ?", (client_id,)).fetchone() is not None
+
+
 def sample_id(svc: Any, agency_id: int) -> int | None:
     with svc.transaction() as conn:
         row = _row(conn, agency_id)
@@ -113,7 +118,8 @@ def add_sample(svc: Any, agency_id: int) -> int:
                          "manage_token, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'booked', ?, 'booking', ?, ?)",
                          (agency_id, cid, contact, title, _stamp(start), _stamp(start + timedelta(hours=1)),
                           secrets.token_urlsafe(24), now, now))
-        number = int(conn.execute("SELECT COALESCE(MAX(number), 0) + 1 FROM invoices WHERE agency_id = ?",
+        # review I1: below every real number (real ones start at 1001 and only go up), so it never takes one
+        number = int(conn.execute("SELECT MIN(COALESCE(MIN(number), 1001), 1001) - 1 FROM invoices WHERE agency_id = ?",
                                   (agency_id,)).fetchone()[0])
         invoice = int(conn.execute(
             "INSERT INTO invoices (agency_id, client_id, number, title, to_email, due_date, status, total_cents, pay_token, "
@@ -123,7 +129,7 @@ def add_sample(svc: Any, agency_id: int) -> int:
         conn.execute("INSERT INTO invoice_lines (invoice_id, description, quantity, unit_cents, position) "
                      "VALUES (?, 'Monthly marketing', 1, 49800, 0)", (invoice,))
         conn.execute("INSERT INTO payments (agency_id, client_id, invoice_id, amount_cents, reference, how, at) "
-                     "VALUES (?, ?, ?, 49800, 'sample', 'sample', ?)", (agency_id, cid, invoice, now))
+                     "VALUES (?, ?, ?, 49800, ?, 'sample', ?)", (agency_id, cid, invoice, f"sample:{invoice}", now))
         _mark(conn, agency_id, now, sample_client_id=cid)
     log.info("Sample client %s added for agency %s", cid, agency_id)
     return cid
@@ -136,6 +142,13 @@ def remove_sample(svc: Any, agency_id: int) -> bool:
         if mark is None or mark["sample_client_id"] is None:
             return False
         cid = int(mark["sample_client_id"])
+        # review I3: what members did on the sample is blanked as Delete client does (activity and approvals have no
+        # cascade), then the client and everything under it goes
+        contacts = [r[0] for r in conn.execute("SELECT id FROM contacts WHERE client_id = ?", (cid,))]
+        svc._blank_contact_activity(conn, contacts)
+        conn.execute("UPDATE activity SET summary = 'Client deleted', changes = NULL WHERE client_id = ?", (cid,))
+        conn.execute("UPDATE approvals SET status = 'expired', payload = '{}', note = 'The client was deleted' "
+                     "WHERE client_id = ? AND agency_id = ?", (cid, agency_id))
         conn.execute("DELETE FROM client_accounts WHERE id = ? AND agency_id = ?", (cid, agency_id))   # cascades
         _mark(conn, agency_id, svc._now(), sample_client_id=None)
     svc._checkpoint()

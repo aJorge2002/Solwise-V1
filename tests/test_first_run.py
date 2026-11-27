@@ -159,3 +159,68 @@ def test_card_closes_when_all_four_are_done(w):
                      "VALUES (?, ?, 'Agent', 'contact_created', '[{\"type\": \"ai_email\"}]', 1, 'now', 'now')", (agency, cid))
         conn.commit()
     assert onboarding.card_open(svc, agency, leads=1, sent=1) is False
+
+
+# ---- review fixes (2026-11-27)
+
+def test_c1_two_agencies_can_each_have_a_sample(w):
+    svc, agency, _actor = w
+    other = svc.create_agency("Other", "o@other.com")
+    first, second = onboarding.add_sample(svc, agency), onboarding.add_sample(svc, other)
+    assert first != second
+
+
+def test_i1_the_sample_invoice_never_takes_a_real_invoice_number(w):
+    from gambit.money import billing
+    svc, agency, actor = w
+    real = svc.create_client(actor, agency, name="Real", address="1 Main St, Fresno, CA")
+    billing.create_invoice(svc, actor, agency, real, title="One", to_email="a@b.example", due_date="",
+                           lines=[{"description": "Work", "quantity": 1, "unit": "10"}])
+    onboarding.add_sample(svc, agency)
+    billing.create_invoice(svc, actor, agency, real, title="Two", to_email="a@b.example", due_date="",
+                           lines=[{"description": "Work", "quantity": 1, "unit": "10"}])
+    with closing(svc.store.connect()) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM invoices WHERE client_id = ?", (real,)).fetchone()[0] == 2
+
+
+def test_i2_no_notice_or_invoice_email_ever_leaves_for_the_sample(w):
+    from gambit.messaging import notify
+    from gambit.money import billing
+    svc, agency, actor = w
+    sample = onboarding.add_sample(svc, agency)
+    inv = billing.create_invoice(svc, actor, agency, sample, title="Real looking", to_email="boss@real.example",
+                                 due_date="", lines=[{"description": "Work", "quantity": 1, "unit": "10"}])
+    with pytest.raises(Invalid, match="sample"):
+        billing.send_invoice(svc, actor, agency, sample, inv, url=lambda path: "https://x.example" + path)
+    with svc.transaction() as conn:
+        notify.queue_notice(conn, agency, sample, to="boss@real.example", subject="Report", body="x", key="k", now="now")
+    with closing(svc.store.connect()) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM outbox").fetchone()[0] == 0
+        assert conn.execute("SELECT status FROM invoices WHERE id = ?", (inv,)).fetchone()[0] == "draft"
+
+
+def test_i3_remove_blanks_what_members_did_on_the_sample(w):
+    svc, agency, actor = w
+    sample = onboarding.add_sample(svc, agency)
+    with closing(svc.store.connect()) as conn:
+        contact = conn.execute("SELECT id FROM contacts WHERE client_id = ? ORDER BY id LIMIT 1", (sample,)).fetchone()[0]
+    svc.add_note(actor, agency, sample, contact, "Maria wants Tuesday")
+    onboarding.remove_sample(svc, agency)
+    with closing(svc.store.connect()) as conn:
+        left = [tuple(r) for r in conn.execute("SELECT summary, changes FROM activity WHERE client_id = ?", (sample,))]
+    assert left and all(r == ("Client deleted", None) for r in left), left   # as Delete client leaves them
+
+
+def test_m2_money_page_leaves_the_sample_out(w):
+    from gambit.money import billing
+    svc, agency, actor = w
+    onboarding.add_sample(svc, agency)
+    assert billing.overview(svc, actor, agency)["paid_month_cents"] == 0
+
+
+def test_i2_no_retainer_pay_link_on_the_sample(w):
+    from gambit.money import billing
+    svc, agency, actor = w
+    sample = onboarding.add_sample(svc, agency)
+    with pytest.raises(Invalid, match="sample"):
+        billing.create_retainer(svc, actor, agency, sample, name="Monthly", monthly="99")

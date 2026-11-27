@@ -23,6 +23,9 @@ def queue_notice(conn: sqlite3.Connection, agency_id: int, client_id: int, *, to
     """``contact_id``: the customer the notice is about (a call summary), so deleting them removes it too."""
     if not to:
         return
+    from gambit.crm.onboarding import is_sample
+    if is_sample(conn, client_id):
+        return   # Stage 2 review I2: sample data never sends (reports, call summaries, any notice)
     conn.execute("INSERT OR IGNORE INTO outbox (agency_id, client_id, kind, channel, payload, send_after, idempotency_key, "
                  "created_at) VALUES (?, ?, 'maintenance', ?, ?, ?, ?, ?)",
                  (agency_id, client_id, CHANNEL, json.dumps({"to": to, "subject": one_line(subject)[:200],
