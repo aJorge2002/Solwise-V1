@@ -649,3 +649,16 @@
 .ui-lead-site { color: var(--ui-brand); font-weight: 600; }
 .ui-past-delete { align-self: center; }
 .ui-past-delete-all { margin-top: var(--ui-space-2); display: flex; justify-content: flex-end; }
+/* Calmer lead card (owner 2026-11-26, "it's just a lot"): one quiet meta line, why as a callout, sources in a fold */
+.ui-lead-meta { margin: 0; display: flex; flex-wrap: wrap; gap: var(--ui-space-1) var(--ui-space-3); color: var(--ui-muted); font-size: 15px; }
+.ui-lead-meta > * + *::before { content: "\00B7"; margin-right: var(--ui-space-3); color: var(--ui-edge); }
+.ui-lead-why { padding: var(--ui-space-3) var(--ui-space-4); border-radius: var(--ui-radius-button); background: var(--ui-soft); }
+.ui-lead-why .ui-label { margin: 0; font-size: 14px; }
+.ui-lead-why ul { padding-left: var(--ui-space-4); }
+.ui-lead-mail { color: var(--ui-ink); }
+.ui-lead-peek { margin-left: var(--ui-space-3); color: var(--ui-muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ui-lead-msgs .ui-lead-msg > summary { overflow: hidden; }
+.ui-lead-facts { margin: 0; display: grid; gap: var(--ui-space-1); }
+.ui-lead-fact { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--ui-space-3); }
+.ui-lead-k { color: var(--ui-muted); font-size: 14px; }
+.ui-lead-v { margin: 0; overflow-wrap: anywhere; }

@@ -26,7 +26,7 @@ def test_messages_sit_in_one_box_and_actions_in_one_footer(env):
     _c, _r, pid, did, html = run_page(env, name="Sunrise Roofing", email="mike@sunrise.example")
     card = card_of(html, did)
     msgs = card[card.index('class="ui-lead-msgs"'):card.index('class="ui-lead-foot"')]
-    assert "<summary>Email</summary>" in msgs and "<summary>Call opener</summary>" in msgs and "<summary>Text</summary>" in msgs
+    assert "<summary>Email<span" in msgs and "<summary>Call opener</summary>" in msgs and "<summary>Text</summary>" in msgs
     foot = card[card.index('class="ui-lead-foot"'):]
     for words in (">Accept</button>", ">Reject</button>", "<summary>Edit</summary>", "<summary>Write it again</summary>"):
         assert words in foot, words
@@ -78,3 +78,22 @@ def test_lead_card_rules_exist():
     assert "border" in rule(".ui-lead-msgs") and rule(".ui-lead-foot")["display"] == "flex"
     assert rule(".ui-lead-foot .ui-lead-more[open]")["flex-basis"] == "100%"
     assert rule(".ui-lead-copy")["min-height"] == "40px"
+
+
+
+def test_card_at_rest_is_calm_and_every_fact_keeps_its_source(env):
+    """Owner 2026-11-26: "it's just a lot". At rest: name, fit and status, one quiet line, why, call buttons, the email
+    subject, actions. One tap deeper: message bodies and Details and sources (address, owner, phones, email)."""
+    _c, _r, _pid, did, html = run_page(env, name="Sunrise Roofing", email="mike@sunrise.example")
+    card = card_of(html, did)
+    head = card[:card.index('class="ui-lead-meta"')]
+    assert "Fit 9/10" in head and "To review" in head and "reviews" not in head
+    meta = re.search(r'<p class="ui-lead-meta">.*?</p>', card, re.S).group(0)
+    assert "4.6" in meta and "212 reviews on Yelp" in meta and "9.8 miles from 33418" in meta and "source" not in meta
+    contact = re.search(r'<p class="ui-lead-contact">.*?</p>', card, re.S).group(0)
+    assert ">Call (561) 747-1990</a>" in contact and "source" not in contact
+    assert re.search(r'<details class="ui-lead-msg"><summary>Email<span class="ui-lead-peek">Calls for Altec</span></summary>', card)
+    facts = card[card.index("<summary>Details and sources</summary>"):]
+    for fact in ("Owner", "Mike Alvarez", "Rating", "Phone", "(561) 747-1990", "Email", "mike@sunrise.example"):
+        assert fact in facts, fact
+    assert facts.count('class="ui-lead-src"') >= 4
