@@ -1685,7 +1685,8 @@ def create_app(
     register_account_template_pages(app, pages=agency_pages, service=crm_service)   # 2026-11-24: account templates
     results_sealer = Sealer(integrations.key or messaging_config.key) if (integrations.key or messaging_config.key) else None
     register_results_pages(app, pages=agency_pages, service=crm_service,
-                           sealer=lambda: results_sealer if state.auth_on else None)
+                           sealer=lambda: results_sealer if state.auth_on else None,
+                           public_url=lambda: state.public_url)   # Stage 7: the client's app link in a sent report
     # 2026-11-23 (project 7): invoices and retainers paid through each agency's own Stripe account (fake in demo)
     from gambit.money.stripe import AgencyStripe, FakeAgencyStripe
     money = None

@@ -112,7 +112,8 @@ def test_agency_more_groups_and_links(menv, world):
         ("Brand", u(menv, "agency_brand"))]
     assert group_links(html, "Money") == [
         ("Money", u(menv, "agency_money")), ("Plans you sell", u(menv, "agency_plans")),
-        ("Rebilling", u(menv, "agency_rebilling")), ("Usage", u(menv, "agency_usage"))]
+        ("Rebilling", u(menv, "agency_rebilling")), ("Usage", u(menv, "agency_usage")),
+        ("Client reports", u(menv, "agency_results"))]   # Stage 7
     assert group_links(html, "Team") == [
         ("Answer every business", u(menv, "agency_answer")),   # Stage 5: the phone's way in
         ("Approvals", u(menv, "agency_approvals")), ("Agents for other apps", u(menv, "agency_agents")),

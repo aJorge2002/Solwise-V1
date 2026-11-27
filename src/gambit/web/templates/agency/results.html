@@ -1,0 +1,32 @@
+{% extends "agency/_layout.html" %}
+{% from "_ui.html" import empty %}
+{# Stage 7 (2026-11-27): last month's report for each client, drafted on the 1st, sent only when you press Send. #}
+{% block title %}Client reports &middot; Solwise{% endblock %}
+{% block heading %}Client reports{% endblock %}
+{% block body %}
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="rp-ready">
+    <h2 id="rp-ready">Monthly reports</h2>
+    <p class="ui-note">On the 1st, Solwise drafts last month's results for each client. Nothing goes out until you press Send to the client.</p>
+    {% if drafts %}
+    <ul class="ui-list">
+      {% for d in drafts %}
+      <li class="ui-row" id="rp-{{ d.id }}">
+        <div class="ui-row-text">
+          <p class="ui-row-title">{{ d.client_name }}, {{ d.month_words }}</p>
+          <p class="ui-row-sub">{% if d.wins %}{% for v, w in d.wins %}{{ v }} {{ w }}{{ ', ' if not loop.last }}{% endfor %}{% else %}A quiet month: nothing recorded yet{% endif %}</p>
+          <p class="ui-row-sub">{% if d.did_not_go %}Did not go to {{ d.sent_to }}. Check the sending address in Set up, then send it again.{% elif d.status == 'sent' %}Already sent to {{ d.sent_to }} on {{ d.sent_words }}{% else %}Ready to send{% endif %}</p>
+        </div>
+        <div class="ui-lead-actions">
+          <a href="{{ url_for('agency_report', client_id=d.client_id, start=d.start, end=d.end) }}" aria-label="Open {{ d.client_name }}, {{ d.month_words }}">Open</a>
+          {% if d.status != 'sent' or d.did_not_go %}<form method="post" action="{{ url_for('agency_results_send', draft_id=d.id) }}" class="ui-form" data-busy-form><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="ui-button ui-button--primary" type="submit" aria-label="Send {{ d.client_name }}, {{ d.month_words }}">{{ 'Send again' if d.did_not_go else 'Send to the client' }}</button></form>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ empty("i-check", "No reports yet. The first ones are drafted on the 1st of next month.") }}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

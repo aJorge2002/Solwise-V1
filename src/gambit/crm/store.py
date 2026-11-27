@@ -19,7 +19,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "crm.db"
 DB_PATH_ENV_VAR = "GAMBIT_CRM_DB_PATH"
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 _PHASES = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer', 'prospect', 'paused', 'ended'"
 _WORKING = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer'"
@@ -951,6 +951,27 @@ CREATE TABLE agency_onboarding (
 
 # Version 15 (2026-11-27, Stage 5 one inbox): who a conversation is assigned to (a member's user id, '' = nobody), and
 # when each member last opened Today (the "Since you last looked" digest). No new table.
+# Version 16 (2026-11-27, Stage 7 monthly results): last month's report per client, drafted on the 1st, sent on a press.
+_V16_CHANGES = """
+CREATE TABLE results_drafts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL REFERENCES agencies (id) ON DELETE CASCADE,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    month TEXT NOT NULL,
+    start TEXT NOT NULL,
+    end TEXT NOT NULL,
+    numbers TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'ready' CHECK (status IN ('ready', 'sent')),
+    created_at TEXT NOT NULL,
+    sent_at TEXT NOT NULL DEFAULT '',
+    sent_to TEXT NOT NULL DEFAULT '',
+    sent_by TEXT NOT NULL DEFAULT '',
+    outbox_key TEXT NOT NULL DEFAULT '',
+    UNIQUE (client_id, month)
+);
+CREATE INDEX results_drafts_agency ON results_drafts (agency_id, month)
+"""
+
 _V15_COLUMNS = (   # (table, column, definition): review M8, named rather than parsed back out of the SQL
     ("conversations", "assigned_to", "TEXT NOT NULL DEFAULT ''"),
     ("members", "today_seen_at", "TEXT NOT NULL DEFAULT ''"),
@@ -990,6 +1011,8 @@ TABLES = TABLES_V12 + ("agent_jobs",)
 TABLES_V13 = TABLES
 TABLES = TABLES_V13 + ("agency_onboarding",)
 TABLES_V14 = TABLES   # v15 adds columns only
+TABLES_V15 = TABLES_V14
+TABLES = TABLES_V15 + ("results_drafts",)
 
 
 def _run_script(conn: sqlite3.Connection, script: str) -> None:
@@ -1152,6 +1175,12 @@ class CrmStore:
                             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
                     conn.execute("PRAGMA user_version = 15")
                     version = 15
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 15 and set(TABLES_V15) <= tables and not (set(TABLES) - set(TABLES_V15)) & tables:
+                    _run_script(conn, _V16_CHANGES)
+                    conn.execute("PRAGMA user_version = 16")
+                    version = 16
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:
                     raise CrmStoreError(f"This file is not a Solwise CRM store (version {version}). It was not changed.")
                 conn.execute("COMMIT")

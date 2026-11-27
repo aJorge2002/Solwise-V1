@@ -120,7 +120,8 @@ _AGENCY_MORE = (
         ("Money", "agency_money", "", False, "billing.manage", ("money",)),
         ("Plans you sell", "agency_plans", "", False, "billing.manage", ("money",)),
         ("Rebilling", "agency_rebilling", "", False, "billing.manage", ("money",)),
-        ("Usage", "agency_usage", "", False, "messaging.setup", ("messaging",)))),
+        ("Usage", "agency_usage", "", False, "messaging.setup", ("messaging",)),
+        ("Client reports", "agency_results", "", False, "messaging.setup", ()))),   # Stage 7 (phones)
     ("Team", (
         ("Answer every business", "agency_answer", "", False, "message.read", ("messaging",)),   # Stage 5 (phones)
         ("Approvals", "agency_approvals", "", False, "approval.decide", ()),
@@ -212,6 +213,8 @@ def sidebar(can: Collection[str], features: Features, client: Mapping | None) ->
         first.append(NavItem("agents", "Agents", "i-spark", "agency_agents_hub", {}))
     if "billing.manage" in can and features.money:
         first.append(NavItem("money", "Money", "i-money", "agency_money", {}))
+    if "messaging.setup" in can:   # Stage 7: owners and admins send last month's reports
+        first.append(NavItem("client_reports", "Client reports", "i-overview", "agency_results", {}))
     groups.append(Group("", tuple(first)))
     groups.append(Group("Your numbers", (NavItem("results", "Your results", "i-overview", "workspace", {}),
                                          NavItem("reports", "Reports", "i-data", "financials", {}),
@@ -230,7 +233,7 @@ def sidebar(can: Collection[str], features: Features, client: Mapping | None) ->
 _SIDE_HERE = (("work_outreach", "leads"), ("work_calendar", "calendar"), ("work_event", "calendar"),
               ("work_connect", "calendar"), ("work_disconnect", "calendar"), ("work_task", "tasks"),
               ("work_plan", "plans"), ("work_build", "plans"), ("work_compare", "plans"), ("work_idea", "plans"),
-              ("work_", "assistant"), ("agency_answer", "answer"), ("agency_agents_hub", "agents"), ("agency_agent_page", "agents"),
+              ("work_", "assistant"), ("agency_answer", "answer"), ("agency_results", "client_reports"), ("agency_agents_hub", "agents"), ("agency_agent_page", "agents"),
               ("agency_money", "money"), ("agency_plans", "money"), ("agency_rebilling", "money"),
               ("agency_billing", "money"), ("workspace", "results"), ("financial", "reports"), ("dashboard", "explore"),
               ("areas", "explore"), ("agency_client_more", "client_more"), ("agency_more", "more"),

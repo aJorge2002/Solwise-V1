@@ -14,7 +14,7 @@ TEMPLATES = Path(__file__).parents[1] / "src" / "gambit" / "web" / "templates"
 MIGRATED = ["_ui.html", "agency/home.html", "agency/setup.html", "agency/client_new.html",
             "agency/more_client.html", "agency/more.html", "agency/_layout.html",
             "agency/index.html", "agency/find.html", "agency/client.html",
-            "agency/inbox.html", "agency/conversation.html", "agency/answer.html", "agency/calls.html",
+            "agency/inbox.html", "agency/conversation.html", "agency/answer.html", "agency/results.html", "agency/calls.html",
             "agency/appointments.html", "agency/appointment.html", "agency/book.html",
             "agency/email_list.html", "agency/contacts.html", "agency/contact.html",
             "agency/import.html", "agency/settings.html", "agency/pipeline.html",

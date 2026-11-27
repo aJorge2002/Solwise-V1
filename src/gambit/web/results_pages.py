@@ -14,12 +14,12 @@ from gambit.crm.errors import Forbidden, Invalid
 from gambit.results import report, retell
 from gambit.web.agency_routes import AgencyPages
 
-ENDPOINTS = ("agency_report",)
+ENDPOINTS = ("agency_report", "agency_results", "agency_results_send")   # 2026-11-27: Stage 7 monthly reports
 PUBLIC_ENDPOINTS = ("hook_retell",)
 
 
 def register_results_pages(app: Any, *, pages: AgencyPages, service: Callable[[], Any],
-                           sealer: Callable[[], Any]) -> None:
+                           sealer: Callable[[], Any], public_url: Callable[[], str | None] = lambda: None) -> None:
     @app.post("/hooks/retell", endpoint="hook_retell")
     def hook_retell() -> Any:
         if sealer() is None:
@@ -33,6 +33,34 @@ def register_results_pages(app: Any, *, pages: AgencyPages, service: Callable[[]
         response = make_response("", 200)
         response.headers["Cache-Control"] = "no-store"
         return response
+
+    # ------------------------------------------------------------------ Stage 7: monthly client reports (2026-11-27)
+    @app.get("/agency/results", endpoint="agency_results")
+    @pages.guarded
+    def agency_results() -> Any:
+        from gambit.results import drafts
+        actor, agency_id, _row, _rows = pages.context()
+        return pages.render("results.html", drafts=drafts.ready(service(), actor, agency_id))
+
+    @app.post("/agency/results/<int:draft_id>/send", endpoint="agency_results_send")
+    @pages.guarded
+    def agency_results_send(draft_id: int) -> Any:
+        from gambit.results import drafts
+        actor, agency_id, _row, _rows = pages.context()
+
+        def app_link(client_id: int) -> str:
+            """The business owner's app, on GAMBIT_PUBLIC_URL when set (the email leaves this server)."""
+            if "client_app_home" not in app.view_functions:
+                return ""
+            root = public_url()
+            path = url_for("client_app_home", client_id=client_id)
+            return root.rstrip("/") + path if root else url_for("client_app_home", client_id=client_id, _external=True)
+        try:
+            to = drafts.send(service(), actor, agency_id, draft_id, app_link=app_link)
+            pages.notice(f"Sent to {to}. It reaches them within a few minutes.")
+        except Invalid as refused:
+            pages.notice(str(refused))
+        return redirect(url_for("agency_results"))
 
     @app.route("/agency/c/<int:client_id>/report", methods=["GET", "POST"], endpoint="agency_report")
     @pages.guarded
