@@ -1,68 +1,65 @@
-# Morning report (2026-11-28, overnight run of 2026-11-27)
+# Morning report (2026-11-28, overnight run of 2026-11-27, continued)
 
-**Short version:** the run started with the weekly limit already at 92% (stop line 95%). Stage 1 (agency tiers) Tasks 1
-to 5 are built, tested and pushed on `feat/agency-tiers-build`. The review, the fix pass and the PR are not done. Stages
-2 to 11 were not started. Nothing was merged or deployed, and the server was not touched.
+**Short version:** Stage 1 (agency tiers) is reviewed, fixed, green and waiting in PR aJorge2002/Solwise-V1#53 for you
+(not merged: it turns billing on). Stages 2 (first run that wins) and 3 (find anything) are released on solwise.org.
+Stages 4 to 11 are not started: the run stopped at a stage boundary with the 5 hour limit at 64%, because Stage 4 would
+have hit the 90% stop halfway. Next: `docs/handoff/2026-11-28-overnight-continue.md`.
 
 ## Stage by stage
 
 | Stage | State |
 |---|---|
-| 1 Agency tiers | Built, not reviewed. Branch `feat/agency-tiers-build` at `21dc785`, pushed to `origin` and `backup`. No PR yet. |
-| 2 to 11 | Not started (usage limit). |
+| 1 Agency tiers | PR #53, not merged. Review: 1 Critical, 6 Important, all fixed test first. Suite 7140 passed, 0 failed (with main merged in). |
+| 2 First run that wins | Released: merge `7be4b71` (PR #54). Backup `solwise-backup-20261127T094940Z.tar.gz`. crm.db now v14. |
+| 3 Find anything | Released: merge `d4adac9` (PR #56). Backup `solwise-backup-20261127T101946Z.tar.gz`. |
+| 4 to 11 | Not started (usage). |
 
-Full suite on the branch: 7094 passed, 1 failed, 1 skipped. The one failure is
-`tests/test_ui_calendar.py::test_calendar_groups_today_tomorrow_later`. It fails on `main` too: it uses times after the
-last bookable hour, so it fails every evening (the same kind of test was fixed in PR #46). It does not come from this work.
+Health after each deploy: container healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302;
+https://solwise.org/healthz 200; 0 error lines in the app log.
 
-## What Stage 1 built (commits on the branch)
+## Stage 1: what the review found and what changed (PR #53)
+- Critical: tier payers were still held to the beta AI caps ($1 in total) on lead searches. Fixed: the ledger lifts them
+  for lead search calls when the account works in an agency with a plan.
+- One grant hid another (your forever Agency Pro grant would have hidden a Growth grant). Fixed: looked up separately.
+- Buying from a second agency you own paid for the first. Fixed: refused, naming the first agency.
+- Archive, add, restore beat the client limit. Fixed: restoring needs a free place.
+- A lapsed or downgraded agency could not stop work or record an opt out. Fixed: stop, opt out, archive, delete and turning
+  things off always pass.
+- The AI receptionist, text back, the phone app invite and a Won price opened on Leads. Fixed: each needs its plan.
+- Change plan led to a page saying "No active plan". Fixed: Change plan opens Stripe billing management.
+- Left for you (minor): a payment that fails at the end of the trial removes access at once; two members starting
+  searches at the same moment can both pass the monthly leads check; an agency member with no plan posting on Leads is
+  sent to the owner pricing page; with no plan an agency can read Pro pages while a Leads payer gets "locked" on them; a
+  new account gets a new trial; an agent request a member approves can restore an archived client without the limit.
 
-- `f829474` Tier data: Leads $49 (1 client, 100 leads), Agency $97 (3, 300), Agency Pro $197 (10, 1,000); every agency
-  page mapped to a feature or marked always open (a test fails if a new page has neither).
-- `e2101dd` Buying: `POST /agency/plans/<tier>/checkout` (owner of the agency only), Stripe Checkout with a 14 day trial
-  and a card always asked for. One trial per account, ever: marked when Stripe's webhook records the subscription, so an
-  abandoned checkout keeps it. New page `/agency/tiers` ("Your plan").
-- `3d7457b` The gate: the agency's tier comes from its owner's subscription or grant. No plan: reading stays open, new
-  work goes to the plan page. A plan without a feature: the page says which plan opens it (403 page, never a dead link).
-  Owner grant: `python -m gambit.billing.admin grant --user-id <id> --plan agency_pro --forever`.
-- `ec1752d` Limits: Add a client and Won follow the plan's client count (archived clients do not count; a downgrade
-  keeps every client readable and blocks new ones). A lead search is refused before it starts when it would pass the
-  month's leads, with the count and the reset date.
-- `21dc785` Menus mark locked items "(Agency Pro plan)" and link to the plan page; the pricing page cards say "Start 14
-  day free trial" when the price is set (else "Opening soon"); the home page note changes with it.
+## Stage 2: first run that wins (live)
+- Get started card on Today for owners and admins: Find your first leads, Send your first email, Add your first client,
+  Turn on an AI agent or booking. Each ticks from real data; "Hide this" hides it for good.
+- Try it with sample data: "Valley Plumbing (Sample)" with customers, a waiting conversation, two bookings, a paid invoice
+  and a results report. It never sends (messages, notices, invoice emails), takes no retainer or pay link, never counts
+  toward limits or totals, and one press removes it.
+- Empty states on Customers, Answer, Calendar and Money say what goes there with one action.
+- Click path: sign up to first email drafted in 6 presses.
 
-## Rulings I made (check these in the review)
+## Stage 3: find anything (live)
+- Ctrl K (Cmd K) or the new Search button in the top bar opens one box over clients, customers, conversations, invoices,
+  your own leads and pages. Arrow keys, Enter, Escape. Only what the member may see; words never go into addresses.
 
-1. **No billing.db migration.** The plan's `owner` grant source would need one (the table only allows code, beta,
-   admin). The forever grant is an `admin` grant ending 2100-01-01 (later dates break Windows clocks). The trial mark is
-   a row in the existing `meta` table.
-2. **One subscription covers one agency:** a tier counts only for the first agency its holder owns (lowest id). Stops
-   one payment opening several agencies. A staff, admin or client seat never brings a tier.
-3. **No plan at all:** every page still reads (saved work stays visible); every POST goes to the plan page. A plan that
-   lacks a feature locks that feature's pages for reading too (403 with the plan that opens it).
-4. **Without the paywall** (local, tests) nothing is gated, as with the owner plans.
-5. **Lead searches** used to need an owner report plan (Growth and so on). Now any agency plan also opens them. Leads
-   are counted across all the agency's members, as businesses saved and not skipped this calendar month (UTC).
-6. **Brand, Plans (resale) and Rebilling** were behind the owner report paywall (not exempt). They now follow the tier
-   gate (Agency Pro) instead.
-7. **An agency subscription opens no owner report plan**, and an owner plan checkout is refused while an agency
-   subscription grants access (one subscription per account; it would have replaced the agency one).
-8. Answer, Calendar, Customers and Deals are open on every tier (feature "clients"); Email a list goes with AI agents
-   (Agency).
+## Rulings I made (check these)
+1. Stage 2 added crm.db v14 (`agency_onboarding`): the sample needs a real mark so Remove can never delete a real client.
+2. The sample's invoice is numbered below every real one (real numbers start at 1001).
+3. Get started is for owners and admins; staff do not see it.
+4. Search is a POST so words stay out of addresses and logs; it shows at most 20 results, 8 per group.
+5. Search offers Money, Agents and Leads only when they are switched on here, like the sidebar.
 
 ## Not checked
+Signed in on the server; the search box in a real browser on the live site (markup, roles and script ids are tested, the
+script was syntax checked, the page was screenshotted); a real Stripe checkout or webhook; a real phone.
 
-Signed in on the server, a real Stripe checkout or webhook, a real phone, any live service. No screenshots were taken
-(the run stopped before the review).
-
-## Owner's to do list
-
-1. **Stage 1 review and release, with you awake.** Next session: review (lockouts and free access), fix pass, suite,
-   PR. Then you decide on merge and deploy. After deploy, on the server: the grant command above with your own user id
-   (find it with `python -m gambit.billing.admin list-grants` or the Supabase dashboard), then open your agency pages.
-2. Confirm rulings 2, 3 and 5 above (they change what a customer gets for the money).
-3. Continue the run: paste `docs/handoff/2026-11-28-overnight-continue.md` once the weekly limit resets
-   (2026-12-01 about 04:00 Pacific).
+## Your to do list
+1. Review and decide PR #53 (agency tiers). After merging and deploying: grant yourself the forever plan
+   (`python -m gambit.billing.admin grant --user-id <id> --plan agency_pro --forever`), then open your agency pages.
+2. Try Get started, the sample data and Ctrl K signed in.
+3. Continue the run with `docs/handoff/2026-11-28-overnight-continue.md` (Stage 4 onward).
 4. Already on your list: Maps "Finish account setup" for the restricted Places key; Meta app review and Google Business
    Profile API access for automatic posting; Google Ads developer token.
-5. Fix or move the evening calendar test (test only).
