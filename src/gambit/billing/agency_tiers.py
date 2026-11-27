@@ -61,6 +61,7 @@ ALWAYS_OPEN: frozenset[str] = frozenset({
     "agency", "agency_switch", "agency_start", "agency_more", "agency_client_more", "agency_find",
     "agency_tiers", "agency_checkout",
     "agency_get_started_dismiss", "agency_sample", "agency_sample_remove",   # Stage 2 first run: free, no new work
+    "agency_search",   # Stage 3 find anything: read only, scoped by the member's principal
 })
 
 _MAP: dict[str, tuple[str, ...]] = {
