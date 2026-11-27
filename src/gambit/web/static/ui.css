@@ -651,7 +651,7 @@
 .ui-past-delete-all { margin-top: var(--ui-space-2); display: flex; justify-content: flex-end; }
 /* Calmer lead card (owner 2026-11-26, "it's just a lot"): one quiet meta line, why as a callout, sources in a fold */
 .ui-lead-meta { margin: 0; display: flex; flex-wrap: wrap; gap: var(--ui-space-1) var(--ui-space-3); color: var(--ui-muted); font-size: 15px; }
-.ui-lead-meta > * + *::before { content: "\00B7"; margin-right: var(--ui-space-3); color: var(--ui-edge); }
+.ui-lead-meta > * + *::before { content: "\00B7"; display: inline-block; margin-right: var(--ui-space-3); color: var(--ui-edge); }
 .ui-lead-why { padding: var(--ui-space-3) var(--ui-space-4); border-radius: var(--ui-radius-button); background: var(--ui-soft); }
 .ui-lead-why .ui-label { margin: 0; font-size: 14px; }
 .ui-lead-why ul { padding-left: var(--ui-space-4); }
