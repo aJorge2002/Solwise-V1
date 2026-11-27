@@ -23,7 +23,7 @@
       {% endfor %}
     </ul>
     {% else %}
-    {{ empty("i-phone", "No calls yet.") }}
+    {{ empty("i-phone", {"missed": "No missed calls.", "answered": "No answered calls.", "recorded": "No recorded calls."}.get(show, "No calls yet.")) }}
     {% endif %}
   </section>
 </div>

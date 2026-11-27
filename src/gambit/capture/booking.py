@@ -41,6 +41,8 @@ def _naive(text: str) -> datetime:
     moment = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
     if moment.tzinfo is not None:
         moment = moment.astimezone(availability.zone("UTC")).replace(tzinfo=None)
+    if not 2000 <= moment.year <= 2200:   # review minors M-a: a crafted far time is refused, not an overflow (500)
+        raise Invalid("Pick one of the times shown.")
     return moment.replace(microsecond=0)
 
 

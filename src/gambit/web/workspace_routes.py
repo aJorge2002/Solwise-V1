@@ -937,6 +937,8 @@ def register_workspace_routes(app: Any, *, auth_on: Callable[[], bool], disabled
         view = request.args.get("view", "month")
         view = view if view in ("month", "week", "agenda") else "month"
         anchor = dates.parse_date(request.args.get("date")) or today
+        if abs((anchor - today).days) > 3650:   # review minors M-b: a far date shows today, not an overflow (500)
+            anchor = today
         if view == "month":
             grid = dates.month_grid(anchor)
             first, last = grid[0][0], grid[-1][-1]

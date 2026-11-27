@@ -275,7 +275,8 @@ def test_calls_page_filters_and_rows(env, world):
     missed = owner.get(f"{base}?show=missed").get_data(as_text=True)
     assert filters(missed)[1][2] == "page" and len(rows_in(find_main(parse(missed)))) == 1
     empty = owner.get(f"{base}?show=answered&page=9").get_data(as_text=True)
-    assert "No calls yet." in plain_text(find_main(parse(empty)))
+    # R20 (review minors 3a M5): old words "No calls yet.", new "No answered calls." (a filter with no calls)
+    assert "No answered calls." in plain_text(find_main(parse(empty)))
 
 
 # ---------------------------------------------------------------- review fixes (3a)

@@ -122,11 +122,15 @@ def register_capture_pages(app: Any, *, pages: AgencyPages, capture: Callable[[]
         return pages.client_page("appointments.html", client_id, rows=rows, show=show, status_labels_appt=STATUS_LABELS,
                                  groups=groups, book_kind=kind, book_times=times)
 
+    def _day_label(moment: Any, label: str) -> str:
+        """3b review M12: \"Tue Dec 1, 10:45 am\"; the card spans 14 days, so the weekday alone can mean two days."""
+        return f"{moment:%a %b} {moment.day}, {label}"
+
     def pages_client_zone(c: Any, actor: Any, agency_id: int, client_id: int) -> str:
         return c.crm.get_client(actor, agency_id, client_id)["timezone"] or "America/Los_Angeles"
 
     def book_card(c: Any, actor: Any, agency_id: int, client_id: int, today: Any, zone: str) -> tuple[Any, list[Any]]:
-        """The first active booking type and its next 6 free times ("Tue 10:45 am"), or (None, [])."""
+        """The first active booking type and its next 6 free times ("Tue Dec 1, 10:45 am"), or (None, [])."""
         kinds = [k for k in c.types(actor, agency_id, client_id) if k.get("active", 1)]
         if not kinds:
             return None, []
@@ -134,7 +138,7 @@ def register_capture_pages(app: Any, *, pages: AgencyPages, capture: Callable[[]
             offered = c.member_free_times(actor, agency_id, client_id, kinds[0]["id"], today, 14)
         except (Forbidden, NotFound):
             return None, []
-        times = [{"start": t["start"], "label": f"{availability.to_local(_naive_utc(t['start']), zone):%a} {t['label']}"}
+        times = [{"start": t["start"], "label": _day_label(availability.to_local(_naive_utc(t['start']), zone), t['label'])}
                  for day in sorted(offered) for t in offered[day]][:6]
         return kinds[0], times
 
@@ -143,6 +147,9 @@ def register_capture_pages(app: Any, *, pages: AgencyPages, capture: Callable[[]
     def agency_book(client_id: int) -> Any:
         c = cap()
         actor, agency_id, _row, _rows = pages.context()
+        if c.crm.get_client(actor, agency_id, client_id).get("archived_at"):   # review minors M-c: no times to fill in
+            pages.notice("This client is archived. Restore it to make changes.")
+            return redirect(url_for("agency_appointments", client_id=client_id))
         zone = pages_client_zone(c, actor, agency_id, client_id)
         kinds = [k for k in c.types(actor, agency_id, client_id) if k.get("active", 1)]
         source = request.form if request.method == "POST" else request.args
@@ -179,6 +186,8 @@ def register_capture_pages(app: Any, *, pages: AgencyPages, capture: Callable[[]
         except ValueError:
             day = today
         day = max(day, today)
+        if day > today + timedelta(days=365):   # 3b review M5: a far date is today, not an overflow
+            day = today
         offered = c.member_free_times(actor, agency_id, client_id, kind["id"], day, 1)
         page = pages.client_page("book.html", client_id, kinds=kinds, kind=kind, day=day,
                                  days=[today + timedelta(days=i) for i in range(7)], times=offered.get(day.isoformat(), []),

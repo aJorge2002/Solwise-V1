@@ -79,7 +79,7 @@
     <summary>More</summary>
     <div class="ui-fields">
       <h3 id="consent">Consent</h3>
-      <p>{% for ch, label in [('email', 'Email'), ('sms', 'Text'), ('call', 'Call')] %}<span class="ui-pill">{{ label }}: {{ status_labels[contact.consent[ch]] }}</span> {% endfor %}</p>
+      <p>{% for ch, label in [('email', 'Email'), ('sms', 'Text'), ('call', 'Call')] %}{% set state = contact.consent[ch] %}<span class="ui-pill{{ {'opted_in': ' ui-pill--good', 'opted_out': ' ui-pill--bad'}.get(state, '') }}">{{ label }}: {{ status_labels[state] }}</span> {% endfor %}</p>
       <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_contact_consent', client_id=client.id, contact_id=contact.id) }}">
         <input type="hidden" name="csrf" value="{{ csrf_token }}">
         <label class="ui-label" for="consent-channel">Channel</label>
