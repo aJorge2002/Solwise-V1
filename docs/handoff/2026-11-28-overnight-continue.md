@@ -11,13 +11,13 @@ Read `CLAUDE.md`, `docs/brain/00 Overview.md`, `docs/brain/01 Architecture Rules
 pytest.
 
 Then read and follow `docs/handoff/2026-11-27-overnight-everything.md` (the gate, the rules, the stages), starting at
-**Stage 6 (polish that reads as quality)**, from a new worktree on `main`. Stages 1 to 5 are released (Stage 5 merge `d8b1b50`, crm.db v15; Stage 4 `47afe6f`, outreach.db v6) (agency tiers merged as `59b1b75`,
+**Stage 7 (monthly results that sell the renewal)**, from a new worktree on `main`. Stages 1 to 6 are released (Stage 6 merge `612b4b4`; Stage 5 `d8b1b50`, crm.db v15; Stage 4 `47afe6f`, outreach.db v6) (agency tiers merged as `59b1b75`,
 PR aJorge2002/Solwise-V1#53; the Stripe tier prices are still unset, so nothing is sold yet).
 
 Notes from the last run:
 - Line endings: `sed -i` and Python `newline=""` rewrites have tripped on CRLF files here. Prefer the Edit tool, or read
   and write with universal newlines.
-- `ui.css` is 29,907 bytes (LF) against a 30 KB budget: almost no room. Reuse classes.
+- `ui.css` is 30,354 bytes on disk here (CRLF) against a 30 KB budget, about 360 bytes left. Reuse classes.
 - A `ui-list` counts as one main choice; Today is at 5 with the Get started card.
 - Main now maps every agency endpoint (`agency_tiers.FEATURE_OF` or `ALWAYS_OPEN`); a test fails for a new agency
   endpoint with neither, so map each one a stage adds.
