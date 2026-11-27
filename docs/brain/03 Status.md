@@ -1,5 +1,7 @@
 # Status (update on "wrap up")
 
+> **RELEASED (2026-11-26, ~16:50 Pacific): UI design principles pass, merge `544e2ee` (PR aJorge2002/Solwise-V1#23) on solwise.org.** Backup `solwise-backup-20261127T004606Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302; public /healthz 200; new ui.css live; no log errors; no database change. Audit of 8 key pages against the course decks 8.1 to 8.3, fixes and rulings in `docs/design/2026-11-26-deck-principles.md`. Not checked: signed in. Left: Money menu mark, workspace Leads heading, phone app empty card order, muted zero tiles. Rollback = that backup and `0e3e81f`.
+
 > **RELEASED (2026-11-26, ~13:45 Pacific): client ready, merge `89346cf` (PR aJorge2002/Solwise-V1#21) on solwise.org.** Backup `solwise-backup-20261126T214338Z.tar.gz` first; healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302; no log errors; no database change. This month on Today, a client journey test, `docs/handoff/client-readiness.md`. Next: the owner works through that checklist signed in (lead search, Gmail send, $1 Stripe, Twilio if needed). Rollback = that backup and `d96114e`.
 
 > **GOOGLE LISTINGS ON (2026-11-26, ~12:00 Pacific, owner):** `GAMBIT_GOOGLE_PLACES_KEY` added to the server `.env` by the owner (old file kept as `.env.before-places`); the app sees it (one line, Google key format, add on on); healthy. Daily cap 30 requests. Not checked: a real search against Google (the first lead run is the test).
