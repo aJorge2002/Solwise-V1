@@ -112,14 +112,16 @@ class AgencyTier:
         return f"${self.price_cents // 100}"
 
 
+from gambit.billing import agency_tiers as _tiers  # noqa: E402  (prices and limits live there; these are the card rows)
+
 AGENCY_TIERS: tuple[AgencyTier, ...] = (
-    AgencyTier("leads", "Leads", 4900, "1 client", "For finding and winning your first clients.",
+    AgencyTier("leads", "Leads", _tiers.LEADS.price_cents, "1 client", "For finding and winning your first clients.",
                ("About 100 leads a month with research briefs and sources", "An email, a call opener and a text per lead",
                 "Follow ups and sending from your Gmail", "Won, make them a client")),
-    AgencyTier("agency", "Agency", 9700, "Up to 3 clients", "For running clients day to day.",
+    AgencyTier("agency", "Agency", _tiers.AGENCY.price_cents,"Up to 3 clients", "For running clients day to day.",
                ("Everything in Leads, about 300 leads a month", "AI answering: replies, missed call text back, AI receptionist",
                 "AI agents, booking, forms and website chat", "Payments, results reports and the owner's phone app")),
-    AgencyTier("agency_pro", "Agency Pro", 19700, "Up to 10 clients", "For a growing agency with a team.",
+    AgencyTier("agency_pro", "Agency Pro", _tiers.AGENCY_PRO.price_cents,"Up to 10 clients", "For a growing agency with a team.",
                ("Everything in Agency, about 1,000 leads a month", "Your brand and your own domain",
                 "Rebilling with your markup, client templates", "Team roles, approvals and an activity record")),
 )
