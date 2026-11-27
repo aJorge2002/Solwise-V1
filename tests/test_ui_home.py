@@ -103,19 +103,20 @@ def test_about_forms_come_back_to_about(env, owner):
     details = next(f for f in found if f.action == base and "website" in f.names and "op" not in f.names)
     tick = next(f for f in found if f.action.startswith(f"{base}/checklist/"))
     assert details.fields["back"] == [about]
-    assert tick.fields["back"] == [about + "#checklist"]
+    # R20 (polish batch, phase 2 review M1): old words about + "#checklist", new about + "?steps=1#checklist"
+    assert tick.fields["back"] == [about + "?steps=1#checklist"]
 
     def where(response):
         """The redirect's path plus fragment, without the scheme and host."""
         from urllib.parse import urlsplit
         parts = urlsplit(response.headers["Location"])
-        return parts.path + (f"#{parts.fragment}" if parts.fragment else "")
+        return parts.path + (f"?{parts.query}" if parts.query else "") + (f"#{parts.fragment}" if parts.fragment else "")
 
     response = client.post(base, data={k: v[0] for k, v in details.fields.items()})
     assert response.status_code == 302 and where(response) == about
     assert "Saved." in client.get(about).get_data(as_text=True)
     response = client.post(tick.action, data={k: v[0] for k, v in tick.fields.items()})
-    assert where(response) == about + "#checklist"
+    assert where(response) == about + "?steps=1#checklist"
     # without back they land where they land today
     plain = {k: v[0] for k, v in details.fields.items() if k != "back"}
     assert where(client.post(base, data=plain)) == base

@@ -246,8 +246,10 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         rows = r.msg.list_conversations(actor, agency_id, client_id, unread_only=unread, channel=channel, page=page_no)
         # UI revamp 3a (spec 8.6): "Waiting for you" on the plain first page; a filter shows Everyone only
         waiting = today.waiting(r.crm, actor, agency_id, client_id) if not (channel or unread) and page_no <= 1 else None
+        more_waiting = (max(0, today.waiting_count(r.crm, actor, agency_id, client_id) - len(waiting))   # phase 3a review M3
+                        if waiting and len(waiting) >= 20 else 0)
         return pages.client_page("inbox.html", client_id, conversations=rows, channel=channel or "", unread=unread,
-                                 page_no=page_no, waiting=waiting)
+                                 page_no=page_no, waiting=waiting, more_waiting=more_waiting)
 
     @app.post("/agency/c/<int:client_id>/inbox/<int:conversation_id>/messages/<int:message_id>/stop",
               endpoint="agency_message_stop")   # UI revamp 3a, spec 10: Stop it on a message still waiting

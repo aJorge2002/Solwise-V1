@@ -199,6 +199,28 @@ def client_counts(crm: Any, rt: Any, actor: Any, agency_id: int, client_ids: Any
     return out
 
 
+def _waiting_people(conn: sqlite3.Connection, client_id: int) -> tuple[set[int], set[int], set[int]]:
+    unread = {r[0] for r in conn.execute("SELECT contact_id FROM conversations WHERE client_id = ? AND unread > 0",
+                                         (client_id,))}
+    sol = {r[0] for r in conn.execute(
+        "SELECT c.contact_id FROM ai_reply_jobs j JOIN conversations c ON c.id = j.conversation_id "
+        "WHERE j.client_id = ? AND j.status = 'suggested'", (client_id,))}
+    agent = {r[0] for r in conn.execute("SELECT contact_id FROM agent_jobs WHERE client_id = ? AND status = 'draft'",
+                                        (client_id,))}
+    return unread, sol, agent
+
+
+def waiting_count(crm: Any, actor: Any, agency_id: int, client_id: int) -> int:
+    """How many customers "Waiting for you" holds in all (polish batch review I1: three small reads, no per row work)."""
+    def go(conn: sqlite3.Connection, p: Any) -> int:
+        if "message.read" not in p.allowed:
+            from gambit.crm.errors import Forbidden
+            raise Forbidden("message.read")
+        unread, sol, agent = _waiting_people(conn, client_id)
+        return len(unread | sol | agent)
+    return crm._read(actor, agency_id, go, client_id=client_id)
+
+
 def waiting(crm: Any, actor: Any, agency_id: int, client_id: int, limit: int = 20) -> list[dict[str, Any]]:
     """The Answer page's "Waiting for you" list (UI revamp 3a, spec 8.6): one row per customer the Answer tile counts
     (an unread conversation, a waiting Sol suggestion or a waiting agent draft), newest first, with the flags ``sol``,
@@ -208,13 +230,7 @@ def waiting(crm: Any, actor: Any, agency_id: int, client_id: int, limit: int = 2
         if "message.read" not in p.allowed:
             from gambit.crm.errors import Forbidden
             raise Forbidden("message.read")
-        unread = {r[0] for r in conn.execute("SELECT contact_id FROM conversations WHERE client_id = ? AND unread > 0",
-                                             (client_id,))}
-        sol = {r[0] for r in conn.execute(
-            "SELECT c.contact_id FROM ai_reply_jobs j JOIN conversations c ON c.id = j.conversation_id "
-            "WHERE j.client_id = ? AND j.status = 'suggested'", (client_id,))}
-        agent = {r[0] for r in conn.execute("SELECT contact_id FROM agent_jobs WHERE client_id = ? AND status = 'draft'",
-                                            (client_id,))}
+        unread, sol, agent = _waiting_people(conn, client_id)
         people = unread | sol | agent
         if not people:
             return []

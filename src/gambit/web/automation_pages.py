@@ -9,6 +9,7 @@ from typing import Any
 from flask import jsonify, make_response, redirect, request, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 
+from gambit.web.ui_words import contacts_word
 from gambit.automations import campaigns, describe, hooks, pipelines, workflows
 from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound
@@ -255,7 +256,7 @@ def register_automation_pages(app: Any, *, pages: AgencyPages, service: Any, led
             f = request.form
             got = campaigns.send(crm, actor, agency_id, client_id, subject=f.get("subject", ""), body=f.get("body", ""),
                                  tag_id=f.get("tag_id", type=int))
-            pages.notice(f"Sending to {got['can_email']} contacts. Emails go out over the next few minutes.")
+            pages.notice(f"Sending to {contacts_word(got['can_email'])}. Emails go out over the next few minutes.")
             return redirect(url_for("agency_email_list", client_id=client_id))
         audiences = campaigns.audiences(crm, actor, agency_id, client_id)
         picked = next((a for a in audiences if a["id"] == request.args.get("tag", type=int)), None)

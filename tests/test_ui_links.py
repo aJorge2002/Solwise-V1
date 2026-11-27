@@ -119,6 +119,8 @@ def test_q9_every_link_opens(tmp_path, monkeypatch, which):
                 seen.add(path)
                 got = member.get(path)
                 assert got.status_code in (200, 302), f"{which} / {role} / {name}: {href} answered {got.status_code}"
+                if got.status_code == 302:   # phase 2 review M5: a link must not bounce the member out
+                    assert not got.headers["Location"].split("?")[0].endswith(("/app", "/login", "/plans")), (which, role, href)
         assert seen, role
 
 

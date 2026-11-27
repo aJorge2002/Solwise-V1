@@ -24,6 +24,7 @@
       {{ row(w.name, (w.preview|truncate(120)) if w.preview else ('An agent wrote a message for you to check.' if w.agent else 'Waiting for an answer.'), "i-chat", {"word": "Answer", "icon": "i-arrow", "href": href}, row_id="wait-" ~ loop.index, pills=pills) }}
       {% endfor %}
     </ul>
+    {% if more_waiting %}<p class="ui-note">{{ more_waiting }} more waiting. <a href="{{ url_for('agency_inbox', client_id=client.id, unread=1) }}">Unread</a> shows every unread conversation{% if 'message.send' in can %}, and <a href="{{ url_for('agency_ai_agents', client_id=client.id) }}">AI agents</a> every draft{% endif %}.</p>{% endif %}
     {% else %}
     {{ empty("i-check", "Nobody is waiting.") }}
     {% endif %}

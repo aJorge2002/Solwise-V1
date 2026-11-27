@@ -693,3 +693,4 @@
 .ui-chat-log .ui-msg--out { align-self: flex-start; }
 .ui-chat-send { display: grid; grid-template-columns: 1fr auto; gap: var(--ui-space-2); align-items: end; }
 .ui-times { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }   /* 3b review M1 */
+.ui-public .ui-foot a { display: inline-flex; align-items: center; min-height: var(--ui-touch); }   /* polish: tap size */

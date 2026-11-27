@@ -126,6 +126,14 @@ from ui_helpers import card_of, find_card, find_main, forms, main_choices, parse
 ALL_WEEK = {d: [["00:00", "23:59"]] for d in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")}
 
 
+def tomorrow():
+    """Tomorrow in Los Angeles (polish batch): from about 9 pm today has no time left after the notice, which made
+    the Book a time tests fail every evening."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    return (datetime.now(ZoneInfo("America/Los_Angeles")) + timedelta(days=1)).date().isoformat()
+
+
 def bookable(menv, world):
     owner, agency, actor, c, _rt = world
     cap = menv.app.config["CAPTURE"]
@@ -179,7 +187,7 @@ def test_no_booking_types_says_set_it_up(menv, world):
 def test_book_a_time_page_books_and_tells(menv, world):
     owner, agency, actor, c, rt = world
     _cap, kind = bookable(menv, world)
-    page = owner.get(f"/agency/c/{c}/book?type={kind}").get_data(as_text=True)
+    page = owner.get(f"/agency/c/{c}/book?type={kind}&date={tomorrow()}").get_data(as_text=True)
     words = plain_text(find_main(parse(page)))
     assert "Which kind" in words and "Pick a time" in words
     [form] = [f for f in forms(page, f"/agency/c/{c}/book") if f.action.endswith("/book") and f.method == "post"]
@@ -204,7 +212,7 @@ def test_book_a_time_page_books_and_tells(menv, world):
 def test_review_i2_a_double_post_books_once_and_says_booked(menv, world):
     owner, agency, actor, c, rt = world
     _cap, kind = bookable(menv, world)
-    page = owner.get(f"/agency/c/{c}/book?type={kind}").get_data(as_text=True)
+    page = owner.get(f"/agency/c/{c}/book?type={kind}&date={tomorrow()}").get_data(as_text=True)
     [form] = [f for f in forms(page, f"/agency/c/{c}/book") if f.action.endswith("/book") and f.method == "post"]
     data = {"csrf": menv.csrf(owner), "type": str(kind), "start": next(b.value for b in form.buttons if b.value),
             "name": "Ann Lee", "phone": "", "email": "ann@x.example"}
