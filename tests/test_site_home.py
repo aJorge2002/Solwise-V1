@@ -24,6 +24,15 @@ def test_hero_says_what_it_is_and_has_two_ways_in(env):
     assert "Plans from $9.99 a month" in page or "Paid plans opening soon" in page
 
 
+def test_agency_price_is_the_agency_tier_not_the_owner_plan(env):
+    """Owner 2026-11-26: agency tiers $49, $97, $197 against the market; the $9.99 plans are for the owner's reports."""
+    page = home(env)
+    hero = page[page.index('class="st-hero'):page.index('id="mvp-title"')]
+    assert "Agency plans from $49 a month" in hero and "$9.99" not in hero
+    assert "from $49 a month" in page[page.index('id="compare-title"'):page.index('id="how"')]
+    assert "Plans from $9.99 a month for your own reports" in page[page.index('id="brief-title"'):]
+
+
 def test_main_features_come_first_then_everything_else(env):
     page = home(env)
     order = ["A lead finder that shows its proof", "AI that answers their customers", "AI agents that follow up",
