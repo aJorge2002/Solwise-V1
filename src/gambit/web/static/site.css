@@ -125,3 +125,46 @@
 .st-hero { display: grid; gap: 40px; align-items: center; }
 .st-hero .st-story { padding: 0; }
 @media (min-width: 1000px) { .st-hero { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); padding-bottom: 80px; } }
+
+/* Feature strip */
+.st-marquee { overflow: hidden; padding: 20px 0; border-top: 1px solid var(--st-line); }
+.st-marquee-track { display: flex; width: max-content; }
+.st-marquee-list { display: flex; gap: 12px; margin: 0; padding: 0 12px 0 0; list-style: none; }
+.st-marquee-list li { padding: 8px 16px; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-card); color: var(--st-muted); font-weight: 600; font-size: 15px; white-space: nowrap; }
+.st-w { transition: color 0.3s; }
+
+/* Motion (owner 2026-11-26, in the spirit of pindrop.host): CSS only; nothing moves for reduced motion; scroll effects
+   only where the browser has scroll timelines (elsewhere the finished state shows). */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes st-up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+  @keyframes st-pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+  @keyframes st-slide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  @keyframes st-glow { 0%, 100% { border-color: var(--st-soft); } 50% { border-color: var(--st-go); } }
+  @keyframes st-light { from { color: var(--st-soft); } to { color: var(--st-ink); } }
+  .st-hero-text > * { animation: st-up 0.7s ease-out both; }
+  .st-hero-text > :nth-child(2) { animation-delay: 0.08s; }
+  .st-hero-text > :nth-child(3) { animation-delay: 0.16s; }
+  .st-hero-text > :nth-child(4) { animation-delay: 0.24s; }
+  .st-hero-text > :nth-child(5) { animation-delay: 0.32s; }
+  .st-mark { animation: st-glow 2.4s ease-in-out 1s infinite; }
+  .st-story-card { animation: st-up 0.8s ease-out 0.2s both; }
+  .st-steps li { animation: st-up 0.5s ease-out both; }
+  .st-steps li:nth-child(1) { animation-delay: 0.5s; }
+  .st-steps li:nth-child(2) { animation-delay: 0.75s; }
+  .st-steps li:nth-child(3) { animation-delay: 1s; }
+  .st-steps li:nth-child(4) { animation-delay: 1.25s; }
+  .st-steps li:nth-child(5) { animation-delay: 1.5s; }
+  .st-steps li:nth-child(6) { animation-delay: 1.75s; }
+  .st-story-total { animation: st-pop 0.5s ease-out 2.1s both; }
+  .st-marquee-track { animation: st-slide 60s linear infinite; }
+  .st-marquee:hover .st-marquee-track { animation-play-state: paused; }
+  @supports (animation-timeline: view()) {
+    .st-mvp, .st-grid li, .st-how li, .st-trust li, .st-compare, .st-sample {
+      animation: st-up linear both; animation-timeline: view(); animation-range: entry 0% entry 60%;
+    }
+    .st-w:not(.st-soft) { animation: st-light linear both; animation-timeline: view(); }
+    .st-w:nth-child(1) { animation-range: entry 40% cover 30%; }
+    .st-w:nth-child(2) { animation-range: entry 70% cover 35%; }
+    .st-w:nth-child(3) { animation-range: entry 100% cover 40%; }
+  }
+}

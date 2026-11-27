@@ -117,3 +117,8 @@
   .bq-progress-bar { transition: none; }
   .br-spinner { animation: none; }
 }
+
+/* Agency plans (2026-11-26): opening soon, below the owner plans */
+.ob-agency { margin-top: 56px; padding-top: 40px; border-top: 1px solid var(--line, #e3e7ef); }
+.ob-agency-title { margin: 0 0 8px; font-size: 28px; }
+.ob-agency .ob-small { margin-top: 16px; }

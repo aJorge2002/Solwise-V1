@@ -65,3 +65,31 @@ def test_home_loads_its_own_sheet_and_has_no_inline_style(env):
     assert "/static/site.css" in page and "onboarding.css" not in page
     main = page[page.index('<main id="main">'):page.index("</main>")]
     assert " style=" not in main and "<script" not in main
+
+
+def test_home_motion_is_css_only_and_respects_reduced_motion():
+    """Owner 2026-11-26: PinDrop style motion. CSS only (no new script); still for reduced motion; scroll effects only
+    where the browser supports scroll timelines."""
+    from pathlib import Path
+    css = (Path(__file__).parents[1] / "src" / "gambit" / "web" / "static" / "site.css").read_text(encoding="utf-8")
+    motion = css[css.index("@media (prefers-reduced-motion: no-preference)"):]
+    for needed in ("@keyframes st-up", ".st-steps li", ".st-story-total", "@supports (animation-timeline: view())",
+                   ".st-w", ".st-marquee-track", "@keyframes st-slide"):
+        assert needed in motion, needed
+
+
+def test_home_has_the_word_lighting_heading_and_a_feature_strip(env):
+    page = home(env)
+    assert re.search(r'<h2 id="mvp-title" class="st-h2"><span class="st-w">Find\.</span> <span class="st-w">Win\.</span> '
+                     r'<span class="st-w">Run\.</span> <span class="st-w st-soft">Get paid\.</span></h2>', page)
+    strip = page[page.index('class="st-marquee"'):page.index('id="mvp-title"')]
+    assert strip.count('class="st-marquee-list"') == 2 and 'aria-hidden="true"' in strip
+
+
+def test_pricing_page_shows_the_agency_tiers_as_opening_soon(env):
+    page = text(env.app.test_client().get("/pricing"))
+    agency = page[page.index('id="agency-plans"'):]
+    for words in ("Leads", "$49", "Agency", "$97", "Agency Pro", "$197", "1 client", "Up to 3 clients",
+                  "Up to 10 clients", "Phone, text and AI usage billed as used", "Opening soon"):
+        assert words in agency, words
+    assert "<form" not in agency[:agency.index("</section>")] and "checkout" not in agency[:agency.index("</section>")]

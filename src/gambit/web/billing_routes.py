@@ -322,7 +322,7 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
         interval = plans.YEAR if request.args.get("billing") == plans.YEAR else plans.MONTH
         user = current_user() if auth_on() else None
         yearly_open = billing is not None and billing.config is not None and billing.config.yearly_open
-        common = {"page": "plans", "plans": plans.PLANS, "chosen": chosen, "suggested": suggested, "badge": badge,
+        common = {"page": "plans", "plans": plans.PLANS, "agency_tiers": plans.AGENCY_TIERS, "agency_note": plans.AGENCY_USAGE_NOTE, "chosen": chosen, "suggested": suggested, "badge": badge,
                   "interval": interval, "yearly_open": yearly_open, "saving": plans.YEARLY_SAVING,
                   "goal": (info or {}).get("goal") or "", "has_brief": bool((info or {}).get("brief")),
                   "every": plans.EVERY_PLAN, "rules": plans.USAGE_RULES, "recommended": plans.RECOMMENDED,
