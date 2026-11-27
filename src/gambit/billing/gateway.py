@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from gambit.billing import plans
+from gambit.billing import agency_tiers, plans
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +30,7 @@ class StripeConfig:
     prices: Mapping[str, str]          # plan id -> monthly Stripe Price id
     base_url: str                      # GAMBIT_PUBLIC_URL, where Stripe sends the owner back
     yearly: Mapping[str, str] = field(default_factory=dict)   # plan id -> yearly Price id (all three, or none)
+    tier_prices: Mapping[str, str] = field(default_factory=dict)   # agency tier id -> monthly Price id (set ones only)
 
     @property
     def live(self) -> bool:
@@ -43,7 +44,7 @@ class StripeConfig:
         return (self.yearly if interval == plans.YEAR else self.prices).get(plan_id) or None
 
     def plan_for_price(self, price_id: str | None) -> str | None:
-        for table in (self.prices, self.yearly):
+        for table in (self.prices, self.yearly, self.tier_prices):
             found = next((plan_id for plan_id, price in table.items() if price and price == price_id), None)
             if found:
                 return found
@@ -68,7 +69,8 @@ def config_from_env(environ: Mapping[str, str], base_url: str | None) -> tuple[S
             log.warning("Only some STRIPE_PRICE_*_YEARLY are set; yearly checkout stays closed until all three are")
         yearly = {}
     return StripeConfig(value(SECRET_KEY_VAR), value(WEBHOOK_SECRET_VAR),
-                        {plan.id: value(plan.price_env) for plan in plans.PLANS}, str(base_url), yearly), []
+                        {plan.id: value(plan.price_env) for plan in plans.PLANS}, str(base_url), yearly,
+                        {t.id: value(t.price_env) for t in agency_tiers.TIERS if value(t.price_env)}), []
 
 
 class SignatureError(Exception):
@@ -147,6 +149,27 @@ class StripeGateway:
                 "cancel_url": f"{base}/pricing?{cancel_query}" if cancel_query else f"{base}/pricing?checkout=canceled",
             },
             options={"idempotency_key": f"solwise-checkout-{nonce}"}))
+        return {"id": session["id"], "url": session["url"], "expires_at": float(session.get("expires_at") or 0)}
+
+    def create_tier_checkout(self, *, user_id: str, customer_id: str, tier: agency_tiers.Tier, nonce: str,
+                             trial_days: int) -> dict[str, Any]:
+        """An agency tier (2026-11-27): monthly, a card always collected, a free trial only when ``trial_days``."""
+        base = self.config.base_url
+        meta = {"solwise_user_id": user_id, "plan_id": tier.id, "interval": plans.MONTH}
+        session = plain(self.client.v1.checkout.sessions.create(
+            params={
+                "mode": "subscription",
+                "customer": customer_id,
+                "client_reference_id": user_id,
+                "line_items": [{"price": self.config.tier_prices[tier.id], "quantity": 1}],
+                "payment_method_types": ["card"],
+                "payment_method_collection": "always",
+                "metadata": meta,
+                "subscription_data": {"metadata": meta, **({"trial_period_days": trial_days} if trial_days else {})},
+                "success_url": f"{base}/billing/return?session_id={{CHECKOUT_SESSION_ID}}",
+                "cancel_url": f"{base}/agency/tiers?checkout=canceled",
+            },
+            options={"idempotency_key": f"solwise-tier-checkout-{nonce}"}))
         return {"id": session["id"], "url": session["url"], "expires_at": float(session.get("expires_at") or 0)}
 
     def get_checkout(self, session_id: str) -> dict[str, Any]:

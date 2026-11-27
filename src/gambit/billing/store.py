@@ -318,12 +318,19 @@ class BillingStore:
 
     # ---------------------------------------------------------------- grants
 
-    def active_grant(self, user_id: str, now: float | None = None) -> Grant | None:
+    def active_grant(self, user_id: str, now: float | None = None, *,
+                     plan_ids: Iterable[str] | None = None) -> Grant | None:
+        """The longest running grant in force now; with ``plan_ids``, only among those plans (review I1, 2026-11-27: an
+        owner plan grant and an agency tier grant never hide each other)."""
         moment = self.clock() if now is None else now
+        wanted = tuple(plan_ids) if plan_ids is not None else None
+        only = f" AND plan_id IN ({','.join('?' * len(wanted))})" if wanted else ""
+        if wanted is not None and not wanted:
+            return None
         with closing(self._read()) as conn:
             return _grant(conn.execute(
-                "SELECT * FROM grants WHERE user_id = ? AND revoked_at IS NULL AND starts_at <= ? AND ends_at > ? "
-                "ORDER BY ends_at DESC LIMIT 1", (user_id, moment, moment)).fetchone())
+                "SELECT * FROM grants WHERE user_id = ? AND revoked_at IS NULL AND starts_at <= ? AND ends_at > ?"
+                f"{only} ORDER BY ends_at DESC LIMIT 1", (user_id, moment, moment, *(wanted or ()))).fetchone())
 
     def has_history(self, user_id: str) -> bool:
         """Whether this account ever had a subscription or a grant (it then keeps reading its saved work)."""
@@ -507,6 +514,21 @@ class BillingStore:
                 conn.execute("DELETE FROM checkouts WHERE user_id = ?", (user_id,))
             else:
                 conn.execute("DELETE FROM checkouts WHERE user_id = ? AND nonce = ?", (user_id, nonce))
+
+    # ---------------------------------------------------------------- trials
+
+    def trial_used(self, user_id: str) -> bool:
+        """Whether this account already had its one agency trial (or any agency subscription, which counts too)."""
+        from gambit.billing import agency_tiers
+        with closing(self._read()) as conn:
+            if conn.execute("SELECT 1 FROM meta WHERE key = ?", (f"trial_used:{user_id}",)).fetchone():
+                return True
+            row = conn.execute("SELECT plan_id FROM subscriptions WHERE user_id = ?", (user_id,)).fetchone()
+            return row is not None and agency_tiers.get(row[0]) is not None
+
+    def mark_trial_used(self, user_id: str) -> None:
+        with self._write() as conn:
+            conn.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (f"trial_used:{user_id}", str(self.clock())))
 
     # ---------------------------------------------------------------- setups
 

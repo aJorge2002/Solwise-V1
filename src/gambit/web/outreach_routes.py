@@ -71,6 +71,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                                              money_ok="billing.manage" in ctx["can"] and app.config.get("MONEY") is not None,
                                              **shown, **values))
 
+    def tier_room(agency_id: int) -> tuple[int, str] | None:
+        found = app.extensions.get("agency_client_room")   # 2026-11-27: agency tiers (None without the paywall)
+        return found(agency_id) if found is not None else None
+
     def guard() -> str:
         if not auth_on():
             abort(404)
@@ -226,6 +230,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             inputs = RunInputs.parse(form)
         except ValueError as error:
             flash(str(error))
+            session["outreach_form"] = {k: str(v or "")[:200] for k, v in form.items()}
+            return redirect(url_for("work_outreach"))
+        lead_check = app.extensions.get("agency_lead_check")   # 2026-11-27: agency tiers (None without the paywall)
+        refusal = lead_check(owner, inputs.count, store()) if lead_check is not None else None
+        if refusal:
+            flash(refusal)
             session["outreach_form"] = {k: str(v or "")[:200] for k, v in form.items()}
             return redirect(url_for("work_outreach"))
         try:
@@ -488,12 +498,17 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                     client_id = int(same[0])
                 else:
                     client_id = svc.create_client(actor, agency_id, name=org, website=str(prospect.get("website") or "")[:300],
-                                                  phone=phone[:40], address=address[:200], phase="free_week")
+                                                  phone=phone[:40], address=address[:200], phase="free_week",
+                                                  room=tier_room(agency_id))
                     contact_id = svc.create_contact(actor, agency_id, client_id, first_name=first, last_name=last,
                                                     company=org, email=email, phone=phone, source="outreach")
                     svc.add_note(actor, agency_id, client_id, contact_id, _brief_note(prospect, det)[:4000])
                 price = " ".join(str(request.form.get("monthly") or "").split())[:14]
-                if price and same is None and "billing.manage" in ctx["can"] and app.config.get("MONEY") is not None:
+                opened = app.extensions.get("agency_feature_open")   # review I5: payments follow the agency's plan
+                money_plan = opened is None or opened(agency_id, "money")
+                if price and same is None and not money_plan:
+                    price_note = " Payments open on the Agency plan, so no price was set."
+                elif price and same is None and "billing.manage" in ctx["can"] and app.config.get("MONEY") is not None:
                     from gambit.money import billing   # value lift: their first month, paid on the agency's Stripe
                     service = str((store().run(owner, prospect["run_id"]) or {}).get("inputs", {}).get("service") or "Monthly")
                     billing.create_retainer(svc, actor, agency_id, client_id, name=f"{service} for {org}"[:120], monthly=price)

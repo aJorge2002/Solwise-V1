@@ -311,6 +311,11 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                 abort(404)   # an id too big for the database is simply not found
             if request.method == "POST":
                 post_guard()
+            tier_gate = app.extensions.get("agency_tier_gate")   # 2026-11-27: agency tiers (None without the paywall)
+            if tier_gate is not None:
+                blocked = tier_gate(request.endpoint, request.method)
+                if blocked is not None:
+                    return blocked
             try:
                 return fn(*args, **kwargs)
             except (NotFound, Forbidden):
@@ -321,6 +326,19 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                 notice(str(problem))
             return redirect(safe_back(request.form.get("back"), request.path))
         return inner
+
+    def nav_link(endpoint: str, values: Any, anchor: str, word: str) -> tuple[str, str]:
+        """(word, href) for a menu item. A page the agency's plan does not open links to the plan page and names the
+        plan that opens it (2026-11-27: agency tiers), never a dead link."""
+        locked = app.extensions.get("agency_locked_tier")
+        tier_name = locked(endpoint) if locked is not None else None
+        if tier_name:
+            return f"{word} ({tier_name} plan)", url_for("agency_tiers")
+        return word, url_for(endpoint, **values) + anchor
+
+    def client_room(agency_id: int) -> tuple[int, str] | None:
+        found = app.extensions.get("agency_client_room")   # 2026-11-27: agency tiers (None without the paywall)
+        return found(agency_id) if found is not None else None
 
     def features_now() -> Any:
         from gambit.automations import workflows
@@ -360,8 +378,9 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                     count = f"{left} left" if left else "Done"
                 except Exception:   # noqa: BLE001 - the frame must never break a page
                     log.exception("Set up count failed")
-            items.append({"key": item.key, "word": item.word, "icon": item.icon, "current": item.key == here,
-                          "href": url_for(item.endpoint, **item.values) + item.anchor, "count": count})
+            word, href = nav_link(item.endpoint, item.values, item.anchor, item.word)
+            items.append({"key": item.key, "word": word, "icon": item.icon, "current": item.key == here,
+                          "href": href, "count": count})
         picker = {
             "word": client["name"] if client else row["agency_name"],
             "clients": [{"id": c["id"], "name": c["name"], "href": url_for("agency_client", client_id=c["id"])}
@@ -381,9 +400,9 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         """One sidebar everywhere (owner, 2026-11-26): ui_nav.sidebar in the shape the ``sidebar`` macro takes."""
         from gambit.web import ui_nav
         here = ui_nav.side_current(request.endpoint or "", request.args, client)
-        return [{"word": g.word, "items": [{"key": i.key, "word": i.word, "icon": i.icon, "current": i.key == here,
-                                            "href": url_for(i.endpoint, **i.values) + i.anchor,
-                                            "count": (counts or {}).get(i.key)} for i in g.items]}
+        return [{"word": g.word, "items": [{"key": i.key, "word": link[0], "icon": i.icon, "current": i.key == here,
+                                            "href": link[1], "count": (counts or {}).get(i.key)}
+                                           for i in g.items for link in (nav_link(i.endpoint, i.values, i.anchor, i.word),)]}
                 for g in ui_nav.sidebar(can, features_now(), client)]
 
     def notice_action_now() -> dict[str, Any] | None:
@@ -734,7 +753,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                 cid = svc.create_client(actor, agency_id, name=f.get("name", ""), website=f.get("website", ""),
                                         phone=f.get("phone", ""), address=f.get("address", ""),
                                         timezone=f.get("timezone", ""), phase=f.get("phase", "prospect"),
-                                        template_id=f.get("template_id", type=int) or None)
+                                        template_id=f.get("template_id", type=int) or None,
+                                        room=client_room(agency_id))
                 report = setups.apply(actor, agency_id, cid, ref) if ref else None
             if report is not None:
                 notice("Client added and set up. Its automations are off: check them, then turn them on.")
@@ -831,7 +851,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         features = ui_nav.features_from(app.config, ai_replies=ai_replies.is_on(), ai_agents=workflows.ai_agents_on())
         can = ROLE_ACTIONS.get(row["role"], frozenset())
         paywall_on = app.extensions["gambit"].billing is not None
-        return [{"word": grp.word, "items": [{"word": i.word, "href": url_for(i.endpoint, **i.values) + i.anchor}
+        return [{"word": grp.word, "items": [dict(zip(("word", "href"), nav_link(i.endpoint, i.values, i.anchor, i.word)))
                                              for i in grp.items]}
                 for grp in ui_nav.more_groups(can, features, client, paywall_on=paywall_on)]
 
@@ -884,7 +904,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
     def agency_client_archive(client_id: int) -> Any:
         actor, agency_id, _row, _rows = context()
         archived = request.form.get("archived", "1") == "1"
-        service().archive_client(actor, agency_id, client_id, archived=archived)
+        service().archive_client(actor, agency_id, client_id, archived=archived,
+                                 room=None if archived else client_room(agency_id))
         notice("Client archived." if archived else "Client restored.")
         if archived:
             session["agency_notice_undo"] = {"endpoint": "agency_client_archive", "values": {"client_id": client_id},

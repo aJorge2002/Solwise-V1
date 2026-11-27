@@ -58,6 +58,9 @@ EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(ACCOUNT_TEMPLATE_ENDPOINTS)   # 
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(RESULTS_PAGE_ENDPOINTS)   # project 6: results report
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(MONEY_PAGE_ENDPOINTS)   # project 7: billing, money
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(CLIENT_APP_ENDPOINTS)   # project 8: the phone app
+EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(("agency_tiers", "agency_checkout"))   # 2026-11-27: agency tiers
+# 2026-11-27: brand, plans and rebilling follow the agency tier gate (Agency Pro), not the owner report plans
+EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(("agency_brand", "agency_plans", "agency_rebilling"))
 # Private POSTs that only remove, clear or step back: allowed without access, so saved work stays the owner's to manage.
 FREE_POSTS = frozenset({
     "account_delete_data", "financial_delete", "financial_balance_delete", "financial_document_delete", "sales_delete",
@@ -91,7 +94,8 @@ class MeteredLedger(AiLedger):
 
     def reserve(self, owner_id: str, *, limits: Any, purpose: str, **kwargs: Any) -> int:  # type: ignore[override]
         ent = self._billing.entitlement_for(owner_id)
-        if ent.active:
+        tier_member = self._billing.tier_member   # review C1 (2026-11-27): lead searches follow the agency's plan
+        if ent.active or (purpose.startswith("outreach_") and tier_member is not None and tier_member(owner_id)):
             limits = replace(limits, user_total_micro=UNLIMITED, user_credits=UNLIMITED)
         reservation = super().reserve(owner_id, limits=limits, purpose=purpose, **kwargs)
         if purpose in REPLY_PURPOSES:
@@ -133,6 +137,7 @@ class Billing:
         self._lock = threading.Lock()
         self._calls: dict[int, None] = {}
         self.redeem_throttle: Any = None  # set by register_billing_routes
+        self.tier_member: Callable[[str], bool] | None = None  # set by register_agency_tier_pages (review C1)
 
     @property
     def sales_open(self) -> bool:
@@ -174,6 +179,10 @@ class Billing:
         Reading saved work stays open to an account that ever had access; making new work needs access now."""
         if endpoint in EXEMPT_ENDPOINTS:
             return None
+        if endpoint.startswith("work_outreach"):   # 2026-11-27: lead searches also open with the agency's plan
+            tier_pass = current_app.extensions.get("agency_tier_pass")
+            if tier_pass is not None and tier_pass(user):
+                return None
         ent = self.entitlement_for(user.id)
         if ent.active:
             if request.method == "POST" and endpoint in ANALYSIS_POSTS and self.hold_analysis(user.id) is None:
@@ -322,11 +331,15 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
         interval = plans.YEAR if request.args.get("billing") == plans.YEAR else plans.MONTH
         user = current_user() if auth_on() else None
         yearly_open = billing is not None and billing.config is not None and billing.config.yearly_open
+        tier_prices = billing.config.tier_prices if billing is not None and billing.config is not None else {}
         common = {"page": "plans", "plans": plans.PLANS, "agency_tiers": plans.AGENCY_TIERS, "agency_note": plans.AGENCY_USAGE_NOTE, "chosen": chosen, "suggested": suggested, "badge": badge,
                   "interval": interval, "yearly_open": yearly_open, "saving": plans.YEARLY_SAVING,
                   "goal": (info or {}).get("goal") or "", "has_brief": bool((info or {}).get("brief")),
                   "every": plans.EVERY_PLAN, "rules": plans.USAGE_RULES, "recommended": plans.RECOMMENDED,
-                  "query_for": lambda p: url_for("plans", plan=p.id)}
+                  "query_for": lambda p: url_for("plans", plan=p.id),
+                  "tier_open": {t.id: bool(tier_prices.get(t.id)) for t in plans.AGENCY_TIERS},
+                  "tier_href": url_for("agency_tiers") if user is not None and "agency_tiers" in current_app.view_functions
+                  else url_for("signup", next="/agency")}
         if billing is None:   # the local single-person app (no accounts): the page still states the prices
             return render_template("plans.html", user=None, view=None, sales_open=False, paywall=False, reason="",
                                    notice="", login_url="", signup_url="", **common)
@@ -368,7 +381,8 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
         back = url_for("plans") + "?" + query(plan=plan.id, billing=interval, checkout="unavailable")
         ent = billing.entitlement_for(user.id)
         sub = billing.store.subscription(user.id)
-        if ent.kind == "paid" or (sub is not None and sub.status in entitlement.RECOVERY_STATUSES):
+        if ent.kind == "paid" or (sub is not None and (sub.status in entitlement.RECOVERY_STATUSES
+                                                    or entitlement.subscription_grants_access(sub, time.time()))):
             return redirect(url_for("billing_home"))   # one subscription per account: manage it, never buy a second
         gateway = billing.gateway()
         if gateway is None or not gateway.price_ok(plan, interval):

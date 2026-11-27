@@ -1,0 +1,13 @@
+{% extends "agency/_layout.html" %}
+{# Agency tiers (plan 2026-11-27): a page the agency's plan does not open. Says which plan opens it; never a dead end. #}
+{% block title %}Not in your plan &middot; Solwise{% endblock %}
+{% block heading %}Not in your plan{% endblock %}
+{% block body %}
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="lk-why">
+    <h2 id="lk-why">{{ reason }}</h2>
+    <p>Your agency is on {{ tier.name }}. Everything you saved stays here.</p>
+    <p><a class="ui-button ui-button--primary" href="{{ url_for('agency_tiers') }}"><span>See plans</span></a></p>
+  </section>
+</div>
+{% endblock %}

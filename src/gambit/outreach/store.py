@@ -453,6 +453,16 @@ class OutreachStore:
                 row["details"] = _details(row.get("details"))
         return row
 
+    def leads_since(self, owner_ids: list[str], since: str) -> int:
+        """Businesses found (saved, not skipped) since ``since`` (ISO date) by these accounts: the plan's monthly leads."""
+        owners = [_owner(o) for o in owner_ids if o]
+        if not owners:
+            return 0
+        with closing(self._open()) as conn:
+            marks = ",".join("?" * len(owners))
+            return int(conn.execute(f"SELECT COUNT(*) FROM prospects WHERE owner_id IN ({marks}) AND created_at >= ? "
+                                    "AND decision != 'skipped'", (*owners, since)).fetchone()[0])
+
     def prospects(self, owner_id: str, run_id: int) -> list[dict[str, Any]]:
         owner = _owner(owner_id)
         with closing(self._open()) as conn:

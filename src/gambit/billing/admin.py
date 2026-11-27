@@ -13,7 +13,9 @@ import argparse
 import sys
 from datetime import datetime, timezone
 
-from gambit.billing import plans
+from gambit.billing import agency_tiers, plans
+
+FOREVER = 4102444800.0   # 2100-01-01: a grant that does not end (an admin grant; later dates break Windows clocks)
 from gambit.billing.store import BillingStore, new_code
 
 
@@ -73,8 +75,9 @@ def main(argv: list[str] | None = None) -> int:
 
     grant = sub.add_parser("grant", help="give one account test access directly (e.g. your own)")
     grant.add_argument("--user-id", required=True, help="the account id (Supabase user id)")
-    grant.add_argument("--days", type=float, required=True)
-    grant.add_argument("--plan", default=plans.GROWTH.id, choices=sorted(plans.BY_ID))
+    grant.add_argument("--days", type=float)
+    grant.add_argument("--forever", action="store_true", help="no end (the Solwise owner's own agency)")
+    grant.add_argument("--plan", default=plans.GROWTH.id, choices=sorted({*plans.BY_ID, *agency_tiers.BY_ID}))
     grant.add_argument("--email", default="")
     grants = sub.add_parser("list-grants", help="test and beta grants")
     grants.add_argument("--user-id")
@@ -103,7 +106,10 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "revoke-code":
         print("Revoked." if store.revoke_code(args.code_id, with_grants=args.with_grants) else "No open code with that id.")
     elif args.command == "grant":
-        made = store.add_grant(args.user_id, args.plan, source="admin", days=args.days, email=args.email)
+        if args.forever == (args.days is not None):
+            parser.error("give --days or --forever (one of them)")
+        made = store.add_grant(args.user_id, args.plan, source="admin", days=args.days, email=args.email,
+                               ends_at=FOREVER if args.forever else None)
         print(f"Grant {made.id}: {made.plan_id} until {_when(made.ends_at)}" if made else "Nothing granted (days must be positive).")
     elif args.command == "list-grants":
         for gr in store.grants(user_id=args.user_id):

@@ -1,0 +1,51 @@
+{% extends "agency/_layout.html" %}
+{# Agency tiers (plan 2026-11-27): the agency's own plan, then the three plans with Start trial or Choose. #}
+{% block title %}Your plan &middot; Solwise{% endblock %}
+{% block heading %}Your plan{% endblock %}
+{% block body %}
+<div class="ui-page">
+  <section class="ui-card" aria-labelledby="tp-now">
+    <h2 id="tp-now">Your plan now</h2>
+    {% if current %}
+    <p><strong>{{ current.tier.name }}</strong>{% if current.status == "trialing" %}, free trial until {{ current.ends_label }}{% endif %}.
+      Room for {{ current.tier.clients }} {{ "client" if current.tier.clients == 1 else "clients" }} and about {{ "{:,}".format(current.tier.leads_per_month) }} leads a month.</p>
+    {% else %}
+    <p>Your agency has no plan yet. You can still read everything saved here; choose a plan to keep going.</p>
+    {% endif %}
+    {% if subscribed and is_owner %}
+    <form method="post" action="{{ url_for('billing_portal') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button class="ui-button" type="submit"><span>Change plan</span></button>
+      <p class="ui-note">Opens billing management, where you can move to another plan or update your card.</p>
+    </form>
+    {% endif %}
+    {% if not on_sale %}<div class="ui-notice" role="status"><p>Plans are not on sale here yet.</p></div>{% endif %}
+  </section>
+  <section class="ui-card" aria-labelledby="tp-list">
+    <h2 id="tp-list">Plans for agencies</h2>
+    <ul class="ui-list">
+    {% for c in cards %}
+    <li class="ui-row"><div class="ui-row-text">
+      <h3 id="tp-{{ c.tier.id }}">{{ c.tier.name }} <span class="ui-note">{{ c.price }} a month</span></h3>
+      <p class="ui-note">Room for {{ c.tier.clients }} {{ "client" if c.tier.clients == 1 else "clients" }}, about {{ "{:,}".format(c.tier.leads_per_month) }} leads a month.</p>
+      {% if current and current.tier.id == c.tier.id %}
+        <span class="ui-pill ui-pill--good">Your plan</span>
+      {% elif not c.buyable %}
+        <p class="ui-note">{{ c.tier.name }} opens soon.</p>
+      {% elif subscribed %}
+        <p class="ui-note">Press Change plan above to move to {{ c.tier.name }}.</p>
+      {% elif is_owner %}
+        <form method="post" action="{{ url_for('agency_checkout', tier_id=c.tier.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}">
+          <button class="ui-button{% if c.tier.id == 'agency' %} ui-button--primary{% endif %}" type="submit"><span>{% if trial %}Start {{ trial_days }} day free trial{% else %}Choose {{ c.tier.name }}{% endif %}</span></button>
+        </form>
+      {% else %}
+        <p class="ui-note">The agency's owner chooses the plan.</p>
+      {% endif %}
+    </div></li>
+    {% endfor %}
+    </ul>
+    <p class="ui-note">Phone, text and AI usage billed as used. {% if trial %}The free trial asks for a card and charges nothing for {{ trial_days }} days.{% endif %}</p>
+  </section>
+</div>
+{% endblock %}
