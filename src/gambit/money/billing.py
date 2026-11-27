@@ -236,6 +236,9 @@ def send_in(conn: sqlite3.Connection, crm: CrmService, agency_id: int, client_id
                        "i.client_id = ?", (invoice_id, client_id)).fetchone()
     if row is None:
         raise NotFound()
+    from gambit.crm.onboarding import is_sample
+    if is_sample(conn, client_id):   # Stage 2 review I2: no email and no live pay link for sample data
+        raise Invalid("This is sample data, so nothing is sent.")
     if row["status"] not in ("draft", "sent"):
         raise Invalid("This invoice is already paid or void.")
     if not row["to_email"]:
@@ -347,6 +350,9 @@ def create_retainer(crm: CrmService, actor: Actor, agency_id: int, client_id: in
         raise Invalid("Name the retainer and give a monthly amount.")
 
     def fn(conn: sqlite3.Connection, batch: str, p: Principal) -> int:
+        from gambit.crm.onboarding import is_sample
+        if is_sample(conn, client_id):   # Stage 2 review I2: a pay link on sample data could take a real card
+            raise Invalid("This is sample data, so it takes no retainer.")
         ret = int(conn.execute("INSERT INTO retainers (agency_id, client_id, name, monthly_cents, pay_token, created_at) VALUES "
                                "(?, ?, ?, ?, ?, ?)", (agency_id, client_id, name, amount, secrets.token_urlsafe(24),
                                                       _now(crm))).lastrowid)
@@ -564,6 +570,7 @@ def overview(crm: CrmService, actor: Actor, agency_id: int) -> dict[str, Any]:
                 clients.append({"id": c["id"], "name": c["name"], "owed_cents": owed, "mrr_cents": mrr})
         return {"owed_cents": sum(c["owed_cents"] for c in clients), "mrr_cents": sum(c["mrr_cents"] for c in clients),
                 "paid_month_cents": _count(conn, "SELECT COALESCE(SUM(amount_cents), 0) FROM payments WHERE agency_id = ? AND "
-                                                 "substr(at, 1, 7) = ?", agency_id, month),
+                                                 "substr(at, 1, 7) = ? AND client_id NOT IN (SELECT sample_client_id FROM "
+                                                 "agency_onboarding WHERE sample_client_id IS NOT NULL)", agency_id, month),
                 "clients": clients}
     return _read(crm, actor, agency_id, None, fn)

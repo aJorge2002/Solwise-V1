@@ -91,6 +91,8 @@ class MessagingService:
 
     def send_problem(self, conn: sqlite3.Connection, agency_id: int, client_id: int, contact: sqlite3.Row, channel: str,
                      *, is_reply: bool) -> str | None:
+        if conn.execute("SELECT 1 FROM agency_onboarding WHERE sample_client_id = ?", (client_id,)).fetchone():
+            return "this is sample data, and sample data never sends"   # Stage 2 (2026-11-27)
         address = contact["email"] if channel == "email" else contact["phone"]
         if not address or (channel == "sms" and not contact["phone_ok"]):
             return "no email address" if channel == "email" else "no textable phone number"

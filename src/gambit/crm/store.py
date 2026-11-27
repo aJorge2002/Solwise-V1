@@ -19,7 +19,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "crm.db"
 DB_PATH_ENV_VAR = "GAMBIT_CRM_DB_PATH"
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 _PHASES = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer', 'prospect', 'paused', 'ended'"
 _WORKING = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer'"
@@ -938,6 +938,17 @@ CREATE INDEX agent_jobs_status ON agent_jobs (status, created_at);
 CREATE INDEX agent_jobs_client ON agent_jobs (client_id, workflow_id, status)
 """
 
+# Version 14 (2026-11-27, first run): per agency, the Get started card's Dismiss and the one sample client's id. The
+# sample needs a real mark (Remove deletes the marked client; a name could be typed by anyone).
+_V14_CHANGES = """
+CREATE TABLE agency_onboarding (
+    agency_id INTEGER PRIMARY KEY REFERENCES agencies (id) ON DELETE CASCADE,
+    dismissed_at TEXT NOT NULL DEFAULT '',
+    sample_client_id INTEGER REFERENCES client_accounts (id) ON DELETE SET NULL,
+    updated_at TEXT NOT NULL
+)
+"""
+
 TABLES = ("agencies", "members", "member_clients", "agent_clients", "client_accounts", "checklist_items", "contacts",
           "tags", "contact_tags", "custom_fields", "field_values", "notes", "consents", "templates", "agents", "activity",
           "approvals")
@@ -969,6 +980,8 @@ TABLES_V11 = TABLES
 TABLES = TABLES_V11 + ("ai_reply_settings", "ai_reply_jobs", "ai_reply_quiet")
 TABLES_V12 = TABLES
 TABLES = TABLES_V12 + ("agent_jobs",)
+TABLES_V13 = TABLES
+TABLES = TABLES_V13 + ("agency_onboarding",)
 
 
 def _run_script(conn: sqlite3.Connection, script: str) -> None:
@@ -1119,6 +1132,11 @@ class CrmStore:
                     _run_script(conn, _V13_CHANGES)
                     conn.execute("PRAGMA user_version = 13")
                     version = 13
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 13 and set(TABLES_V13) <= tables and not (set(TABLES) - set(TABLES_V13)) & tables:
+                    _run_script(conn, _V14_CHANGES)
+                    conn.execute("PRAGMA user_version = 14")
+                    version = 14
                     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:
                     raise CrmStoreError(f"This file is not a Solwise CRM store (version {version}). It was not changed.")

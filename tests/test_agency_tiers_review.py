@@ -144,3 +144,22 @@ def test_i6_a_subscriber_changes_plan_through_billing_management(env):
     assert response.status_code == 302 and response.headers["Location"].endswith("/agency/tiers")
     with client.session_transaction() as sess:
         assert "Change plan" in sess.get("agency_notice", "")
+
+
+def test_the_sample_client_takes_no_place_in_the_plan(env):
+    from gambit.crm import onboarding
+    client, agency, uid = owner_of_new_agency(env)
+    give(env, uid, "leads")
+    onboarding.add_sample(env.svc, agency)
+    assert env.svc.active_client_count(agency) == 0
+    post(env, client, "/agency/clients/new", name="Real One")
+    assert [c["name"] for c in env.svc.visible_clients(Actor.user(uid), agency) if "Sample" not in c["name"]] == ["Real One"]
+
+
+def test_a_lapsed_agency_can_still_remove_the_sample_and_hide_get_started(env):
+    from gambit.crm import onboarding
+    client, agency, _uid = owner_of_new_agency(env)
+    onboarding.add_sample(env.svc, agency)
+    assert "/agency/tiers" not in post(env, client, "/agency/sample/remove").headers.get("Location", "")
+    assert onboarding.sample_id(env.svc, agency) is None
+    assert "/agency/tiers" not in post(env, client, "/agency/get-started/dismiss").headers.get("Location", "")

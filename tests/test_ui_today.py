@@ -243,7 +243,7 @@ def test_today_choices_and_text_links(menv, world):
     owner, agency, actor, valley, bright = world
     two_unread(menv, world)
     html = get(owner, "/agency")
-    assert main_choices(html) == 4 and len(text_links(html)) <= 2
+    assert main_choices(html) == 5 and len(text_links(html)) <= 2   # Stage 2: the Get started card is one choice
     staff = staff_client(menv, agency)
     html = get(staff, "/agency")
     assert main_choices(html) <= 4 and len(text_links(html)) <= 2

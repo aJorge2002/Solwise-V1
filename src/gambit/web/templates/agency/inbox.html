@@ -42,7 +42,7 @@
     </ul>
     {% if conversations|length == 50 %}<p class="ui-more"><a href="{{ url_for('agency_inbox', client_id=client.id, channel=channel or None, unread='1' if unread else None, page=page_no + 1) }}">Older</a></p>{% endif %}
     {% else %}
-    {{ empty("i-chat", "No conversations yet. Texts, emails and calls from customers land here.") }}
+    {{ empty("i-chat", "No conversations yet. Texts, emails and calls from customers land here.", {"word": "Set up texting", "icon": "i-arrow", "href": url_for('agency_messaging', client_id=client.id)} if "messaging.setup" in can else None) }}
     {% endif %}
   </section>
 </div>
