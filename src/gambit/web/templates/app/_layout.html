@@ -15,7 +15,7 @@
 <body class="ui-app"{% if brand and brand.accent %} style="--ui-brand: {{ brand.accent }}; --ui-brand-ink: {{ ui_ink_for(brand.accent) }}"{% endif %}>
 <header class="ui-app-bar">{% block bar %}<strong>{{ brand.name if brand and brand.name else 'Solwise' }}</strong>{% endblock %}</header>
 <main class="ui-page" id="main">
-  {% if brand and (brand.name or brand.logo_url) %}<div class="ui-app-brand">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="{{ brand.name or 'Logo' }}" height="32">{% endif %}{% if brand.name %}<span>{{ brand.name }}</span>{% endif %}</div>{% endif %}
+  {% if brand and (brand.name or brand.logo_url) %}<div class="ui-app-brand">{% if brand.logo_url %}<img class="ui-logo" src="{{ brand.logo_url }}" alt="{{ brand.name or 'Logo' }}" height="32">{% endif %}{% if brand.name %}<span>{{ brand.name }}</span>{% endif %}</div>{% endif %}
   {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   {% block body %}{% endblock %}
 </main>

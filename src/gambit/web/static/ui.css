@@ -600,8 +600,8 @@
 
 /* Design principles pass (2026-11-26, docs/design/2026-11-26-deck-principles.md) */
 /* Affordance: every lead card disclosure shows a chevron that turns when open */
-.ui-lead-msg > summary::after, .ui-lead-more > summary::after, .ui-lead-fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin-left: var(--ui-space-2); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
-.ui-lead-msg[open] > summary::after, .ui-lead-more[open] > summary::after, .ui-lead-fold[open] > summary::after { transform: rotate(-135deg); }
+.ui-lead-msg > summary::after, .ui-lead-more > summary::after, .ui-lead-fold > summary::after, .ui-day > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin-left: var(--ui-space-2); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.ui-lead-msg[open] > summary::after, .ui-lead-more[open] > summary::after, .ui-lead-fold[open] > summary::after, .ui-day[open] > summary::after { transform: rotate(-135deg); }
 .ui-lead-fold > summary { cursor: pointer; font-weight: 600; min-height: var(--ui-touch); display: flex; align-items: center; }
 /* Consistency: one link colour in the frame (the old green accent is gone) */
 .ui-agency { --accent: var(--ui-brand); --accent-soft: var(--ui-soft); --accent-ink: var(--ui-ink); }   /* gambit.css "a" reads --accent */
@@ -662,3 +662,33 @@
 .ui-lead-fact { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--ui-space-3); }
 .ui-lead-k { color: var(--ui-muted); font-size: 14px; }
 .ui-lead-v { margin: 0; overflow-wrap: anywhere; }
+
+/* Public pages (UI revamp 5, spec 8.14): booking, manage, forms, chat, pay, join. Always light: framed in clients' sites. */
+.ui-public { margin: 0; background: var(--ui-card); color: var(--ui-ink); font-family: var(--ui-font); color-scheme: light; }
+.ui-public a { color: inherit; text-underline-offset: 3px; }
+.ui-public .ui-label { display: grid; gap: var(--ui-space-1); }
+.ui-public .ui-field { width: 100%; box-sizing: border-box; }
+.ui-public .ui-fields { border: 0; margin: 0; padding: 0; min-width: 0; }
+.ui-public .ui-foot { text-align: center; }
+.ui-public .ui-row { text-decoration: none; }
+.ui-public .ui-row-text { display: grid; }
+.ui-public .ui-button--primary[href] { color: var(--ui-brand-ink); }
+.ui-logo { height: 32px; width: auto; max-width: 160px; object-fit: contain; }
+.ui-muted { color: var(--ui-muted); }
+.ui-week { display: flex; justify-content: space-between; }
+.ui-week a { min-height: var(--ui-touch); display: inline-flex; align-items: center; }
+.ui-day > summary { gap: var(--ui-space-2); flex-wrap: wrap; }
+.ui-day .ui-label { margin: var(--ui-space-3) 0 var(--ui-space-2); }
+.ui-slots { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
+.ui-slot { display: inline-flex; align-items: center; gap: var(--ui-space-2); min-height: var(--ui-touch); padding: 0 var(--ui-space-3); border: 1px solid var(--ui-edge); border-radius: 999px; cursor: pointer; }
+.ui-slot:has(:checked) { border: 2px solid var(--ui-brand); background: var(--ui-soft); font-weight: 600; }
+.ui-check { display: flex; gap: var(--ui-space-2); align-items: flex-start; }
+.ui-check > * { flex: none; margin-top: 4px; }
+.ui-chat { display: grid; grid-template-rows: auto 1fr auto auto; height: calc(100vh - 160px); min-height: 320px; gap: var(--ui-space-2); }
+.ui-chat [hidden] { display: none; }
+.ui-chat-head { padding-bottom: var(--ui-space-2); border-bottom: 1px solid var(--ui-line); }
+.ui-chat-log { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--ui-space-2); }
+.ui-chat-log .ui-msg { max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ui-chat-log .ui-msg--in { align-self: flex-end; }
+.ui-chat-log .ui-msg--out { align-self: flex-start; }
+.ui-chat-send { display: grid; grid-template-columns: 1fr auto; gap: var(--ui-space-2); align-items: end; }

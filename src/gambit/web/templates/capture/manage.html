@@ -1,29 +1,30 @@
 {% extends "capture/_page.html" %}
 {% block title %}Your booking with {{ appt.client_name }}{% endblock %}
 {% block body %}
-{% if done %}<p class="cp-ok" role="status">{{ 'Request sent. ' ~ appt.client_name ~ ' will confirm soon.' if appt.status == 'requested' else 'You are booked.' }}</p>{% endif %}
-<h1>{{ appt.title }}</h1>
-<p><strong>{{ when.strftime('%A') }}, {{ when.strftime('%b') }} {{ when.day }} at {{ when_label }}</strong> <span class="cp-muted">{{ zone_name }}</span><br>
-  <span class="cp-muted">{{ appt.client_name }} &middot; {{ {'requested': 'Waiting for confirmation', 'booked': 'Booked', 'cancelled': 'Cancelled', 'completed': 'Done', 'no_show': 'Missed'}[appt.status] }}</span></p>
-{% if problem %}<p class="cp-problem" role="alert">{{ problem }}</p>{% endif %}
+{% if done %}<div class="ui-notice" role="status"><p>{{ 'Request sent. ' ~ appt.client_name ~ ' will confirm soon.' if appt.status == 'requested' else 'You are booked.' }}</p></div>{% endif %}
+<h1 class="ui-h1">{{ appt.title }}</h1>
+<p><strong>{{ when.strftime('%A') }}, {{ when.strftime('%b') }} {{ when.day }} at {{ when_label }}</strong> <span class="ui-muted">{{ zone_name }}</span><br>
+  <span class="ui-muted">{{ appt.client_name }} &middot; {{ {'requested': 'Waiting for confirmation', 'booked': 'Booked', 'cancelled': 'Cancelled', 'completed': 'Done', 'no_show': 'Missed'}[appt.status] }}</span></p>
+{% if problem %}<div class="ui-alert" role="alert"><p>{{ problem }}</p></div>{% endif %}
 {% if appt.status in ('requested', 'booked') %}
   {% if moving %}
-  <form method="post" class="cp-form">
+  <form method="post" class="ui-form ui-fields">
     <input type="hidden" name="t" value="{{ t }}"><input type="hidden" name="op" value="move">
-    <div class="cp-hide" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
-    <p class="cp-muted">Times are in {{ zone_name }}.</p>
-    <div class="cp-week"><a class="cp-nav" href="?move=1&amp;date={{ prev.isoformat() }}">Earlier</a><a class="cp-nav" href="?move=1&amp;date={{ nxt.isoformat() }}">Later</a></div>
+    <div class="ui-sr" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+    <p class="ui-muted">Times are in {{ zone_name }}.</p>
+    <div class="ui-week"><a href="?move=1&amp;date={{ prev.isoformat() }}">Earlier</a><a href="?move=1&amp;date={{ nxt.isoformat() }}">Later</a></div>
+    {% set ns = namespace(any=false) %}
     {% for d in days %}{% set slots = times.get(d.isoformat(), []) %}{% if slots %}
-    <details class="cp-day"><summary>{{ d.strftime('%A') }}, {{ d.strftime('%b') }} {{ d.day }} <span class="cp-muted">{{ slots|length }} times</span></summary>
-      <div class="cp-slots">{% for s in slots %}<label class="cp-slot"><input type="radio" name="start" value="{{ s.start }}" required> {{ s.label }}</label>{% endfor %}</div></details>
-    {% endif %}{% endfor %}
-    <button type="submit" class="cp-button">Move to this time</button>
+    <details class="ui-card ui-day"{% if not ns.any %} open{% endif %}><summary>{{ d.strftime('%A') }}, {{ d.strftime('%b') }} {{ d.day }} <span class="ui-muted">{{ slots|length }} times</span></summary>
+      <div class="ui-slots">{% for s in slots %}<label class="ui-slot"><input type="radio" name="start" value="{{ s.start }}" required> {{ s.label }}</label>{% endfor %}</div></details>
+    {% set ns.any = true %}{% endif %}{% endfor %}
+    <button type="submit" class="ui-button ui-button--primary">Move to this time</button>
   </form>
   {% else %}
-  <p><a class="cp-button cp-secondary" href="?move=1">Pick another time</a></p>
+  <p><a class="ui-button ui-button--soft" href="?move=1">Pick another time</a></p>
   {% endif %}
-  <form method="post"><input type="hidden" name="t" value="{{ t }}"><input type="hidden" name="op" value="cancel">
-    <div class="cp-hide" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
-    <button type="submit" class="cp-link">Cancel this booking</button></form>
+  <form method="post" class="ui-form"><input type="hidden" name="t" value="{{ t }}"><input type="hidden" name="op" value="cancel">
+    <div class="ui-sr" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+    <button type="submit" class="ui-button ui-button--danger">Cancel this booking</button></form>
 {% endif %}
 {% endblock %}

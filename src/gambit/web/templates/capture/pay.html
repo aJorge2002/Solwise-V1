@@ -1,16 +1,17 @@
 {% extends "capture/_page.html" %}
 {% block title %}Invoice {{ inv.number }} from {{ inv.agency_name }}{% endblock %}
 {% block body %}
-{% if paid_now and inv.status != 'paid' %}<p class="cp-ok" role="status">Thank you. Your payment is being confirmed.</p>{% endif %}
-<h1>Invoice {{ inv.number }}</h1>
-<p class="cp-muted">From {{ inv.agency_name }} to {{ inv.client_name }}{% if inv.due_date %} &middot; due {{ inv.due_date }}{% endif %}</p>
+{% if paid_now and inv.status != 'paid' %}<div class="ui-notice" role="status"><p>Thank you. Your payment is being confirmed.</p></div>{% endif %}
+<h1 class="ui-h1">Invoice {{ inv.number }}</h1>
+<p class="ui-muted">From {{ inv.agency_name }} to {{ inv.client_name }}{% if inv.due_date %} &middot; due {{ inv.due_date }}{% endif %}</p>
 {% if inv.title %}<p>{{ inv.title }}</p>{% endif %}
-<ul class="cp-list">
-  {% for l in inv.lines %}<li class="cp-card"><span>{{ l.description }}{% if l.quantity > 1 %} &times; {{ l.quantity }}{% endif %}</span><strong>${{ '{:,.2f}'.format(l.amount_cents / 100) }}</strong></li>{% endfor %}
+<ul class="ui-list">
+  {% for l in inv.lines %}<li class="ui-row"><span class="ui-row-text">{{ l.description }}{% if l.quantity > 1 %} &times; {{ l.quantity }}{% endif %}</span><strong>${{ '{:,.2f}'.format(l.amount_cents / 100) }}</strong></li>{% endfor %}
 </ul>
-<p><strong>Total ${{ '{:,.2f}'.format(inv.total_cents / 100) }}</strong></p>
-{% if problem %}<p class="cp-problem" role="alert">{{ problem }}</p>{% endif %}
-{% if inv.status == 'paid' %}<p class="cp-ok">Paid. Thank you!</p>
-{% else %}<form method="post"><button type="submit" class="cp-button">Pay by card</button></form>
-<p class="cp-muted">You pay on Stripe's secure page. Your card details never reach us.</p>{% endif %}
+{% set total = '{:,.2f}'.format(inv.total_cents / 100) %}
+<p><strong>Total ${{ total }}</strong></p>
+{% if problem %}<div class="ui-alert" role="alert"><p>{{ problem }}</p></div>{% endif %}
+{% if inv.status == 'paid' %}<div class="ui-notice"><p>Paid. Thank you!</p></div>
+{% else %}<form method="post" class="ui-form"><button type="submit" class="ui-button ui-button--primary">Pay ${{ total }} by card</button></form>
+<p class="ui-muted">You pay on Stripe's secure page. Your card details never reach us.</p>{% endif %}
 {% endblock %}

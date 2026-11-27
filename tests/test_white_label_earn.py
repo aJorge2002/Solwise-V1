@@ -542,7 +542,8 @@ def test_join_page_wears_the_brand_and_goes_to_stripe(env, site):
                        template_ref="pack:any_business")
     visitor = env.app.test_client()
     page = text(visitor.get("/join/solwise-agency/starter"))
-    assert "Bright Growth" in page and "Starter" in page and "$49.00 a month" in page and "Report abuse" in page
+    # R20 (UI revamp 5, review M2): old words "$49.00 a month", new "$49 a month" (one price format with the Join button)
+    assert "Bright Growth" in page and "Starter" in page and "$49 a month" in page and "Report abuse" in page
     assert "Reply STOP" in page and 'name="consent"' in page
     no_dashes(page)
     before = len(rows(env, "SELECT id FROM client_accounts"))

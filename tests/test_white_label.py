@@ -382,7 +382,8 @@ def test_public_pages_show_the_brand_and_keep_report_abuse(env, world):
     assert "Powered by Solwise" in plain and "Report abuse" in plain and "Bright Growth" not in plain
     set_brand(env, agency, actor, logo=(PNG, "image/png"))
     page = text(visitor.get("/b/valley-plumbing/free-estimate"))
-    assert "Bright Growth" in page and f"/brand/{agency}/logo" in page and "--cp-primary: #1d4ed8" in page
+    # R20 (UI revamp 5): old words "--cp-primary: #1d4ed8", new "--ui-brand: #1d4ed8" (public pages moved to ui.css)
+    assert "Bright Growth" in page and f"/brand/{agency}/logo" in page and "--ui-brand: #1d4ed8" in page
     assert "Powered by Solwise" not in page and "Report abuse" in page
     set_brand(env, agency, actor, show_powered=True)
     assert "Powered by Solwise" in text(visitor.get("/b/valley-plumbing/free-estimate"))
