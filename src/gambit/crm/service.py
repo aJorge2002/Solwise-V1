@@ -46,6 +46,7 @@ _ARCHIVED_OK = ("client.archive", "client.delete")   # the only changes allowed 
 # 2026-11-23 (phase 2, open sign-up safety): an agency started through open sign-up is limited for its first 14 days
 # (the owner raises a limit with the admin command); a suspended agency sends nothing.
 NEW_AGENCY_DAYS = 14
+_SAMPLE_IDS = "SELECT sample_client_id FROM agency_onboarding WHERE sample_client_id IS NOT NULL"   # Stage 2 sample
 NEW_MAX_CLIENTS = 3
 NEW_MAX_CONTACTS = 500
 SEND_ACTIONS = frozenset({"message.send", "workflow.enroll"})
@@ -370,11 +371,13 @@ class CrmService:
     def _check_room(self, conn: sqlite3.Connection, agency_id: int, what: str) -> None:
         clients, contacts = self._limits(conn, agency_id)
         if what == "client" and clients is not None:
-            have = conn.execute("SELECT COUNT(*) FROM client_accounts WHERE agency_id = ?", (agency_id,)).fetchone()[0]
+            have = conn.execute(f"SELECT COUNT(*) FROM client_accounts WHERE agency_id = ? AND id NOT IN ({_SAMPLE_IDS})",
+                                (agency_id,)).fetchone()[0]   # the sample client never takes a place (2026-11-27)
             if have >= clients:
                 raise Invalid(f"A new agency can have up to {clients} clients for now. Write to support to raise it.")
         if what == "contact" and contacts is not None:
-            have = conn.execute("SELECT COUNT(*) FROM contacts WHERE agency_id = ?", (agency_id,)).fetchone()[0]
+            have = conn.execute(f"SELECT COUNT(*) FROM contacts WHERE agency_id = ? AND client_id NOT IN ({_SAMPLE_IDS})",
+                                (agency_id,)).fetchone()[0]
             if have >= contacts:
                 raise Invalid(f"A new agency can have up to {contacts} contacts for now. Write to support to raise it.")
 
