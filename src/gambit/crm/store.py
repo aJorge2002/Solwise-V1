@@ -951,10 +951,10 @@ CREATE TABLE agency_onboarding (
 
 # Version 15 (2026-11-27, Stage 5 one inbox): who a conversation is assigned to (a member's user id, '' = nobody), and
 # when each member last opened Today (the "Since you last looked" digest). No new table.
-_V15_CHANGES = """
-ALTER TABLE conversations ADD COLUMN assigned_to TEXT NOT NULL DEFAULT '';
-ALTER TABLE members ADD COLUMN today_seen_at TEXT NOT NULL DEFAULT ''
-"""
+_V15_COLUMNS = (   # (table, column, definition): review M8, named rather than parsed back out of the SQL
+    ("conversations", "assigned_to", "TEXT NOT NULL DEFAULT ''"),
+    ("members", "today_seen_at", "TEXT NOT NULL DEFAULT ''"),
+)
 
 TABLES = ("agencies", "members", "member_clients", "agent_clients", "client_accounts", "checklist_items", "contacts",
           "tags", "contact_tags", "custom_fields", "field_values", "notes", "consents", "templates", "agents", "activity",
@@ -1147,10 +1147,9 @@ class CrmStore:
                     version = 14
                     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 if version == 14 and set(TABLES_V14) <= tables:
-                    for statement in _V15_CHANGES.split(";\n"):   # each column once (a file may already hold one)
-                        table, column = statement.split()[2], statement.split()[5]
+                    for table, column, definition in _V15_COLUMNS:   # each column once (a file may already hold one)
                         if column not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
-                            conn.execute(statement)
+                            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
                     conn.execute("PRAGMA user_version = 15")
                     version = 15
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:

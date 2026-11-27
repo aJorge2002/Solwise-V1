@@ -263,7 +263,10 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         channel = request.args.get("channel") if request.args.get("channel") in inbox.CHANNELS else ""
         chosen = request.args.get("client", type=int)
         page_no = max(1, request.args.get("page", 1, type=int) or 1)
-        found = inbox.answer(r.crm, actor, agency_id, show=show, client_id=chosen, channel=channel or None, page=page_no)
+        from gambit.crm import onboarding
+        sample = onboarding.sample_id(r.crm, agency_id)   # review M4: the sample never waits for an answer
+        found = inbox.answer(r.crm, actor, agency_id, show=show, client_id=chosen, channel=channel or None, page=page_no,
+                             skip=frozenset({sample}) if sample else frozenset())
         if chosen is not None and all(c["id"] != chosen for c in found["clients"]):
             chosen = None   # not one of the member's businesses: the filter is ignored (and showed nothing)
         return pages.render("answer.html", rows=found["rows"], more=found["more"], businesses=found["clients"],

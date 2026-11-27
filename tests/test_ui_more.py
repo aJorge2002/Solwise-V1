@@ -107,7 +107,8 @@ def test_agency_more_groups_and_links(menv, world):
     assert h1(html) == "Agency and workspace"
     assert summaries(html) == ["Clients", "Money", "Team", "Workspace", "You"]
     assert group_links(html, "Clients") == [
-        ("All clients", u(menv, "agency")), ("Add a client", u(menv, "agency_client_new")),
+        ("All clients", u(menv, "agency")), ("Answer every business", u(menv, "agency_answer")),   # Stage 5
+        ("Add a client", u(menv, "agency_client_new")),
         ("Client templates", u(menv, "agency_templates")), ("Account templates", u(menv, "agency_account_templates")),
         ("Brand", u(menv, "agency_brand"))]
     assert group_links(html, "Money") == [

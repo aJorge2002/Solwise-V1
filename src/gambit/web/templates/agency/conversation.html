@@ -17,6 +17,7 @@
       <form method="post" action="{{ url_for('agency_conversation_assign', client_id=client.id, conversation_id=conv.id) }}" class="ui-form ui-lead-foot"><input type="hidden" name="csrf" value="{{ csrf_token }}">
         <label class="ui-label" for="cv-to">Assign to</label>
         <select class="ui-field" id="cv-to" name="to">
+          {% if assignment.stale %}<option value="keep" selected>Keep {{ assignment.label }}</option>{% endif %}
           <option value="me"{% if assignment.label == 'you' %} selected{% endif %}>Me</option>
           {% for uid, email in assignment.people %}<option value="{{ uid }}"{% if assignment.assigned_to == uid %} selected{% endif %}>{{ email }}</option>{% endfor %}
           <option value=""{% if not assignment.assigned_to %} selected{% endif %}>Nobody</option>

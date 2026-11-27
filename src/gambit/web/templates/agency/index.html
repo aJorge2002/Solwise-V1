@@ -5,7 +5,7 @@
 {% block heading %}Today{% endblock %}
 {% block body %}
 <div class="ui-page">
-  {% if digest %}<p class="ui-note" id="today-digest">Since you last looked: {% for d in digest %}<a href="{{ d.href }}">{{ d.n }} {{ d.word }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
+  {% if digest %}<div class="ui-notice" role="status" id="today-digest"><p>Since you last looked: {% for d in digest %}<a href="{{ d.href }}">{{ d.n }} {{ d.word }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}</p></div>{% endif %}
   {% if get_started %}{% include "agency/_get_started.html" %}{% endif %}
   {% if results %}
   <section class="ui-card" aria-labelledby="today-month">

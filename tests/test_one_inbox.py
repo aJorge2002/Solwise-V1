@@ -208,7 +208,7 @@ def test_today_digest_shows_what_happened_since_the_last_look(menv, two):
     ui.appointment(crm, two["agency"], two["valley"], contact, "2026-12-01T18:00:00+00:00")
     ui.payment(crm, two["agency"], two["valley"], 12000)
     html = text(c.get("/agency"))
-    digest = re.search(r'<p class="ui-note" id="today-digest">.*?</p>', html, re.S).group(0)
+    digest = re.search(r'<div class="ui-notice" role="status" id="today-digest">.*?</div>', html, re.S).group(0)
     assert "Since you last looked" in digest
     assert re.search(r'<a href="/agency/answer">\d+ new repl(y|ies)</a>', digest)
     assert "1 booking" in digest and "1 payment" in digest
@@ -220,7 +220,7 @@ def test_the_digest_only_counts_what_the_member_may_see(menv, two):
     staff, _uid = limited_staff(menv, two, clients=[two["valley"]])
     seen_long_ago(two, "sam@agency.com")
     html = text(staff.get("/agency"))
-    digest = re.search(r'<p class="ui-note" id="today-digest">.*?</p>', html, re.S).group(0)
+    digest = re.search(r'<div class="ui-notice" role="status" id="today-digest">.*?</div>', html, re.S).group(0)
     assert "1 new reply" in digest      # Ann at Valley only; Bo at Bright is hidden
     assert "payment" not in digest      # staff cannot manage money
 
@@ -233,3 +233,47 @@ def test_new_endpoints_follow_the_clients_plan():
     for endpoint in ("agency_answer", "agency_conversation_assign"):
         assert endpoint in ENDPOINTS
         assert agency_tiers.FEATURE_OF[endpoint] == "clients"
+
+
+# ---------------------------------------------------------------- review fixes (2026-11-27)
+
+def test_review_i1_today_still_opens_when_the_seen_time_cannot_be_saved(menv, two, monkeypatch):
+    from gambit.crm import inbox
+
+    def locked(*_a, **_k):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(inbox, "_remember", locked)
+    seen_long_ago(two)
+    response = two["client"].get("/agency")
+    assert response.status_code == 200 and "Since you last looked" in text(response)
+
+
+def test_review_i2_assigned_to_someone_gone_keeps_them_unless_changed(menv, two):
+    with closing(two["rt"].crm.store.connect()) as conn:
+        conn.execute("UPDATE conversations SET assigned_to = 'gone-user' WHERE id = ?", (two["a_conv"],))
+        conn.commit()
+    page = text(two["client"].get(f"/agency/c/{two['valley']}/inbox/{two['a_conv']}"))
+    form = re.search(r'<form[^>]*action="[^"]*/assign".*?</form>', page, re.S).group(0)
+    assert re.search(r'<option value="keep" selected>', form) and 'value="me" selected' not in form
+    assign(menv, two["client"], two, two["valley"], two["a_conv"], "keep")
+    assert assigned(two, two["a_conv"]) == "gone-user"
+
+
+def test_review_m4_the_sample_business_stays_out_of_answer(menv, two):
+    c = two["client"]
+    c.post("/agency/sample", data={"csrf": menv.csrf(c)})
+    html = text(c.get("/agency/answer?show=all"))
+    rows = html.split('id="answer-rows"', 1)[1].split("</section>", 1)[0]
+    assert "(Sample)" not in rows and "Ann Lee" in rows
+    assert "(Sample)" not in html.split('id="an-client"', 1)[1].split("</select>", 1)[0]   # nor in the business filter
+
+
+def test_review_m7_an_archived_business_cannot_be_assigned(menv, two):
+    menv.svc.archive_client(two["actor"], two["agency"], two["valley"])
+    response = assign(menv, two["client"], two, two["valley"], two["a_conv"], "me")
+    assert response.status_code == 404 and assigned(two, two["a_conv"]) == ""
+
+
+def test_review_m9_phones_reach_answer_through_more(menv, two):
+    from ui_helpers import hrefs
+    assert "/agency/answer" in hrefs(text(two["client"].get("/agency/more")), within="body")   # not the sidebar: the page
