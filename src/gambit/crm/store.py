@@ -966,6 +966,7 @@ CREATE TABLE results_drafts (
     sent_at TEXT NOT NULL DEFAULT '',
     sent_to TEXT NOT NULL DEFAULT '',
     sent_by TEXT NOT NULL DEFAULT '',
+    outbox_key TEXT NOT NULL DEFAULT '',
     UNIQUE (client_id, month)
 );
 CREATE INDEX results_drafts_agency ON results_drafts (agency_id, month)

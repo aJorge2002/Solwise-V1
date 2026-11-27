@@ -63,14 +63,15 @@ def test_a_v15_store_upgrades_and_keeps_rows(tmp_path):
 
 @pytest.fixture
 def w(tmp_path):
-    clock = Clock("2026-12-01T09:00:00+00:00")
+    clock = Clock("2026-10-15T09:00:00+00:00")   # the clients joined before November
     svc = make_service(tmp_path, clock)
     agency = svc.create_agency("Solwise Agency", "owner@a.com")
     owner = member(svc, agency, "owner@a.com", "owner")
-    valley = svc.create_client(owner, agency, name="Valley Plumbing")
-    bright = svc.create_client(owner, agency, name="Bright Dental")
-    gone = svc.create_client(owner, agency, name="Gone Co")
+    valley = svc.create_client(owner, agency, name="Valley Plumbing", phase="retainer")
+    bright = svc.create_client(owner, agency, name="Bright Dental", phase="free_week")
+    gone = svc.create_client(owner, agency, name="Gone Co", phase="retainer")
     svc.archive_client(owner, agency, gone)
+    clock.now = "2026-12-01T09:00:00+00:00"
     return svc, clock, agency, owner, valley, bright
 
 
@@ -130,10 +131,22 @@ def test_the_worker_runs_the_drafting(menv, world):   # the messaging runtime re
 
 # ---------------------------------------------------------------- the page and the press
 
+def working(rt, agency, *clients):
+    """A working phase for the clients, and the agency's sending address (sends need both)."""
+    with closing(rt.crm.store.connect()) as conn:
+        for c in clients:
+            conn.execute("UPDATE client_accounts SET phase = 'retainer' WHERE id = ?", (c,))
+        conn.execute("INSERT OR REPLACE INTO agency_messaging (agency_id, sender_email, updated_at) VALUES (?, ?, 'x')",
+                     (agency, "hello@solwise.example"))
+        conn.commit()
+
+
 @pytest.fixture
 def ready(menv, world):
     client, agency, actor, valley, rt = world
+    working(rt, agency, valley)
     menv.svc.invite_client_user(actor, agency, valley, "pat@valley.example")
+    menv.signed_in("pat@valley.example").get("/app")   # the business owner joined
     drafts.draft_due(rt.crm, today=date(2026, 12, 1))
     draft_id = rows(rt.crm, "SELECT id FROM results_drafts WHERE client_id = ?", valley)[0]["id"]
     return client, agency, actor, valley, rt, draft_id
@@ -165,6 +178,8 @@ def test_send_goes_to_the_client_login_only_on_the_press(menv, ready):
 
 def test_send_falls_back_to_the_report_address_then_says_what_to_do(menv, world):
     client, agency, actor, valley, rt = world
+    working(rt, agency, valley)
+    menv.svc.invite_client_user(actor, agency, valley, "never@joined.example")   # review M6: an invite never taken
     drafts.draft_due(rt.crm, today=date(2026, 12, 1))
     draft_id = rows(rt.crm, "SELECT id FROM results_drafts WHERE client_id = ?", valley)[0]["id"]
     client.post(f"/agency/results/{draft_id}/send", data={"csrf": menv.csrf(client)})
@@ -207,3 +222,68 @@ def test_new_endpoints_follow_the_results_plan():
     from gambit.web.results_pages import ENDPOINTS
     for endpoint in ("agency_results", "agency_results_send"):
         assert endpoint in ENDPOINTS and agency_tiers.FEATURE_OF[endpoint] == "results"
+
+
+# ---------------------------------------------------------------- review fixes (2026-11-27)
+
+def test_review_i3_only_working_clients_who_were_clients_that_month(w):
+    svc, clock, agency, owner, valley, bright = w
+    clock.now = "2026-10-15T09:00:00+00:00"
+    svc.create_client(owner, agency, name="Just A Prospect")                     # phase prospect
+    svc.create_client(owner, agency, name="Ended Co", phase="ended")
+    clock.now = "2026-12-01T08:00:00+00:00"
+    svc.create_client(owner, agency, name="New Today", phase="retainer")       # joined after November
+    clock.now = "2026-12-01T09:00:00+00:00"
+    assert drafts.draft_due(svc) == 2
+    assert {r["client_id"] for r in rows(svc, "SELECT client_id FROM results_drafts")} == {valley, bright}
+
+
+def test_review_i4_clients_on_the_automatic_monthly_email_get_no_draft(w):
+    svc, clock, agency, owner, valley, bright = w
+    from gambit.results import report
+    report.set_reporting(svc, owner, agency, valley, summary_email="", report_email="boss@valley.example", monthly=True)
+    drafts.draft_due(svc)
+    assert {r["client_id"] for r in rows(svc, "SELECT client_id FROM results_drafts")} == {bright}
+
+
+def test_review_i1_no_sending_address_means_no_send(menv, ready):
+    client, agency, actor, valley, rt, draft_id = ready
+    with closing(rt.crm.store.connect()) as conn:
+        conn.execute("UPDATE agency_messaging SET sender_email = '' WHERE agency_id = ?", (agency,))
+        conn.commit()
+    client.post(f"/agency/results/{draft_id}/send", data={"csrf": menv.csrf(client)})
+    assert outbox(rt.crm) == [] and "Set up your sending address" in text(client.get("/agency/results"))
+    assert rows(rt.crm, "SELECT status FROM results_drafts WHERE id = ?", draft_id)[0]["status"] == "ready"
+
+
+def test_review_i1_a_report_that_did_not_go_can_be_sent_again(menv, ready):
+    client, agency, actor, valley, rt, draft_id = ready
+    client.post(f"/agency/results/{draft_id}/send", data={"csrf": menv.csrf(client)})
+    with closing(rt.crm.store.connect()) as conn:
+        conn.execute("UPDATE outbox SET status = 'failed'")
+        conn.commit()
+    html = text(client.get("/agency/results"))
+    assert "Did not go" in html and f'action="/agency/results/{draft_id}/send"' in html
+    client.post(f"/agency/results/{draft_id}/send", data={"csrf": menv.csrf(client)})
+    assert len(outbox(rt.crm)) == 2
+
+
+def test_review_i2_every_ready_report_is_listed(menv, world):
+    client, agency, actor, valley, rt = world
+    ids = [valley] + [menv.svc.create_client(actor, agency, name=f"Shop {n:03d}") for n in range(104)]
+    working(rt, agency, *ids)
+    drafts.draft_due(rt.crm, today=date(2026, 12, 1))
+    html = text(client.get("/agency/results"))
+    assert html.count('action="/agency/results/') == 105
+    assert main_choices(html) <= 5
+
+
+def test_review_m7_m8_plain_dates_and_named_buttons(menv, ready):
+    client, agency, actor, valley, rt, draft_id = ready
+    html = text(client.get("/agency/results"))
+    assert 'aria-label="Send Valley Plumbing, November 2026"' in html
+    assert 'aria-label="Open Valley Plumbing, November 2026"' in html
+    client.post(f"/agency/results/{draft_id}/send", data={"csrf": menv.csrf(client)})
+    sent = text(client.get("/agency/results"))
+    import re
+    assert re.search(r"Already sent to pat@valley\.example on [A-Z][a-z]+ \d{1,2}, \d{4}", sent)

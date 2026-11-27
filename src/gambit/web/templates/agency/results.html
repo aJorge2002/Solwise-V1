@@ -15,11 +15,11 @@
         <div class="ui-row-text">
           <p class="ui-row-title">{{ d.client_name }}, {{ d.month_words }}</p>
           <p class="ui-row-sub">{% if d.wins %}{% for v, w in d.wins %}{{ v }} {{ w }}{{ ', ' if not loop.last }}{% endfor %}{% else %}A quiet month: nothing recorded yet{% endif %}</p>
-          <p class="ui-row-sub">{% if d.status == 'sent' %}Already sent to {{ d.sent_to }} on {{ d.sent_at[:10] }}{% else %}Ready to send{% endif %}</p>
+          <p class="ui-row-sub">{% if d.did_not_go %}Did not go to {{ d.sent_to }}. Check the sending address in Set up, then send it again.{% elif d.status == 'sent' %}Already sent to {{ d.sent_to }} on {{ d.sent_words }}{% else %}Ready to send{% endif %}</p>
         </div>
         <div class="ui-lead-actions">
-          <a href="{{ url_for('agency_report', client_id=d.client_id, start=d.start, end=d.end) }}">Open</a>
-          {% if d.status != 'sent' %}<form method="post" action="{{ url_for('agency_results_send', draft_id=d.id) }}" class="ui-form" data-busy-form><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="ui-button ui-button--primary" type="submit">Send to the client</button></form>{% endif %}
+          <a href="{{ url_for('agency_report', client_id=d.client_id, start=d.start, end=d.end) }}" aria-label="Open {{ d.client_name }}, {{ d.month_words }}">Open</a>
+          {% if d.status != 'sent' or d.did_not_go %}<form method="post" action="{{ url_for('agency_results_send', draft_id=d.id) }}" class="ui-form" data-busy-form><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="ui-button ui-button--primary" type="submit" aria-label="Send {{ d.client_name }}, {{ d.month_words }}">{{ 'Send again' if d.did_not_go else 'Send to the client' }}</button></form>{% endif %}
         </div>
       </li>
       {% endfor %}
