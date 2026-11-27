@@ -13,7 +13,7 @@ from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from flask import g, redirect, session, url_for
+from flask import g, redirect, request, session, url_for
 
 from gambit.billing import agency_tiers, entitlement
 from gambit.crm.errors import NotFound
@@ -59,8 +59,23 @@ def account_tier(store: Any, user_id: str, now: float | None = None) -> agency_t
     sub = store.subscription(user_id)
     if sub is not None and agency_tiers.get(sub.plan_id) and entitlement.subscription_grants_access(sub, moment):
         return agency_tiers.get(sub.plan_id)
-    grant = store.active_grant(user_id, moment)
+    grant = store.active_grant(user_id, moment, plan_ids=agency_tiers.BY_ID)   # tier grants only (review I1)
     return agency_tiers.get(grant.plan_id) if grant is not None else None
+
+
+def first_owned(crm: Any, user_id: str) -> int | None:
+    """The one agency a holder's tier covers: the first (lowest id) agency they own."""
+    with closing(crm.store.connect()) as conn:
+        return conn.execute("SELECT MIN(agency_id) FROM members WHERE user_id = ? AND role = 'owner'", (user_id,)).fetchone()[0]
+
+
+def tier_for_member(store: Any, crm: Any, user_id: str) -> bool:
+    """Whether any agency this account works in (staff, admin or owner, never a client seat) has a tier. No request
+    needed: a lead search's thread asks this through the AI ledger (review C1)."""
+    with closing(crm.store.connect()) as conn:
+        agencies = [r[0] for r in conn.execute(
+            "SELECT DISTINCT agency_id FROM members WHERE user_id = ? AND role <> 'client'", (user_id,))]
+    return any(tier_for(store, crm, a) is not None for a in agencies)
 
 
 def tier_for(store: Any, crm: Any, agency_id: int) -> agency_tiers.Tier | None:
@@ -83,15 +98,38 @@ def tier_for(store: Any, crm: Any, agency_id: int) -> agency_tiers.Tier | None:
 def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callable[[], Any],
                                environ: Mapping[str, str], service: Callable[[], Any]) -> None:
 
+    def stopping(endpoint: str) -> bool:
+        """A post that only stops, opts out, archives or deletes (review I4). Restoring an archived client is not one;
+        turning an automation off is, turning one on is not."""
+        if endpoint in agency_tiers.FREE_POSTS:
+            return request.form.get("archived", "1") == "1" if endpoint.endswith("_archive") else True
+        op = request.form.get("op", "")
+        if (endpoint, op) in agency_tiers.FREE_OPS:
+            return True
+        if endpoint == "agency_automation" and op == "toggle":
+            from gambit.automations import workflows
+            actor, agency_id, _row, _rows = pages.context()
+            args = request.view_args or {}
+            try:
+                flow = workflows.get_workflow(service(), actor, agency_id, int(args["client_id"]), int(args["workflow_id"]))
+            except Exception:   # noqa: BLE001 - not found or not theirs: the page answers that itself
+                return False
+            return bool(flow["active"])
+        return False
+
     def gate(endpoint: str | None, method: str) -> Any:
         """None lets the page through. No plan: reading stays open, making new work goes to the plan page. A plan
         without this feature: the page names the plan that opens it."""
         found = billing()
         if found is None or endpoint is None or endpoint in agency_tiers.ALWAYS_OPEN:
             return None
+        if method == "POST" and stopping(endpoint):
+            return None   # review I4: stopping, opting out, archiving and deleting never wait for a plan
         feature = agency_tiers.FEATURE_OF.get(endpoint)
         if feature is None:
             return None
+        if method == "POST":   # review I5: a few posts on "clients" pages turn on an Agency feature
+            feature = agency_tiers.op_feature(endpoint, request.form) or feature
         _actor, agency_id, _row, _rows = pages.context()
         cache = g.setdefault("agency_tier", {})
         if agency_id not in cache:
@@ -113,6 +151,8 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
         return response
 
     app.extensions["agency_tier_gate"] = gate
+    if billing() is not None:   # review C1: the AI ledger asks this outside a request, from a lead search's thread
+        billing().tier_member = lambda user_id: tier_for_member(billing().store, service(), user_id)
 
     def tier_of(agency_id: int) -> agency_tiers.Tier | None:
         found = billing()
@@ -172,6 +212,11 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
             return None
         return agency_tiers.lowest_tier_with(feature).name
 
+    def feature_open(agency_id: int, feature: str) -> bool:
+        """Review I5: whether the agency's plan opens a feature (always, without the paywall)."""
+        return billing() is None or agency_tiers.opens(tier_of(agency_id), feature)
+
+    app.extensions["agency_feature_open"] = feature_open
     app.extensions["agency_locked_tier"] = locked_tier
     app.extensions["agency_client_room"] = client_room
     app.extensions["agency_lead_check"] = lead_check
@@ -182,27 +227,39 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
     def agency_tiers_page() -> Any:
         if g.get("user") is not None and not pages.memberships(g.user):
             return redirect(url_for("agency"))   # not in an agency yet: start one first, then choose its plan
-        _actor, _agency_id, row, _rows = pages.context()
+        _actor, agency_id, row, _rows = pages.context()
         found = billing()
-        sub = found.store.subscription(g.user.id) if found is not None else None
         current = None
-        if sub is not None and agency_tiers.get(sub.plan_id) and entitlement.subscription_grants_access(sub, time.time()):
+        tier = tier_of(agency_id)   # review I2, M7: the agency's own tier, whoever holds it (subscription or grant)
+        if tier is not None:
+            current = {"tier": tier, "status": "", "ends_label": ""}
+        sub = found.store.subscription(g.user.id) if found is not None else None
+        subscribed = bool(sub is not None and agency_tiers.get(sub.plan_id)
+                          and entitlement.subscription_grants_access(sub, time.time()))
+        if subscribed and tier is not None and sub.plan_id == tier.id:
             from gambit.web.billing_routes import _when
-            current = {"tier": agency_tiers.get(sub.plan_id), "status": sub.status, "ends_label": _when(sub.period_end)}
+            current.update(status=sub.status, ends_label=_when(sub.period_end))
         return pages.render("tiers.html", cards=tier_cards(found, environ), current=current,
                             is_owner=row["role"] == "owner", on_sale=found is not None and found.config is not None,
                             trial=found is not None and not found.store.trial_used(g.user.id),
-                            trial_days=agency_tiers.TRIAL_DAYS)
+                            trial_days=agency_tiers.TRIAL_DAYS, subscribed=subscribed)
 
     @app.post("/agency/plans/<tier_id>/checkout", endpoint="agency_checkout")
     @pages.guarded
     def agency_checkout(tier_id: str) -> Any:
-        _actor, _agency_id, row, _rows = pages.context()
+        _actor, agency_id, row, _rows = pages.context()
         tier = agency_tiers.get(tier_id)
         if tier is None or row["role"] != "owner":
             raise NotFound()   # only the agency's owner buys; anyone else simply finds nothing here
         found = billing()
         back = url_for("agency_tiers")
+        first = first_owned(service(), g.user.id)
+        if first is not None and first != agency_id:   # review I2: one subscription covers the first agency owned
+            with closing(service().store.connect()) as conn:
+                name = conn.execute("SELECT name FROM agencies WHERE id = ?", (first,)).fetchone()[0]
+            pages.notice(f"Your plan covers {name}, the first agency you own. Switch to {name} to choose its plan. "
+                         "Nothing was charged.")
+            return redirect(back)
         if found is None or found.config is None or not agency_tiers.buyable(tier, environ) \
                 or not found.config.tier_prices.get(tier.id):
             pages.notice(f"{tier.name} opens soon. Nothing was charged.")
@@ -211,7 +268,11 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
         sub = found.store.subscription(user.id)
         if sub is not None and (entitlement.subscription_grants_access(sub, time.time())
                                 or sub.status in entitlement.RECOVERY_STATUSES):
-            return redirect(url_for("billing_home"))   # one subscription per account: change it there, never buy a second
+            # one subscription per account: change it in billing management, never buy a second (review I6)
+            if agency_tiers.get(sub.plan_id) is None:
+                return redirect(url_for("billing_home"))   # an owner report plan: that page manages it
+            pages.notice("You already have a plan. Press Change plan to move to another one in billing management.")
+            return redirect(back)
         gateway = found.gateway()
         action, current = found.store.claim_checkout(user.id, f"tier:{tier.id}")
         if action == "reuse" and current and current.url:

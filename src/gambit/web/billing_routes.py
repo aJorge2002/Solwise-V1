@@ -94,7 +94,8 @@ class MeteredLedger(AiLedger):
 
     def reserve(self, owner_id: str, *, limits: Any, purpose: str, **kwargs: Any) -> int:  # type: ignore[override]
         ent = self._billing.entitlement_for(owner_id)
-        if ent.active:
+        tier_member = self._billing.tier_member   # review C1 (2026-11-27): lead searches follow the agency's plan
+        if ent.active or (purpose.startswith("outreach_") and tier_member is not None and tier_member(owner_id)):
             limits = replace(limits, user_total_micro=UNLIMITED, user_credits=UNLIMITED)
         reservation = super().reserve(owner_id, limits=limits, purpose=purpose, **kwargs)
         if purpose in REPLY_PURPOSES:
@@ -136,6 +137,7 @@ class Billing:
         self._lock = threading.Lock()
         self._calls: dict[int, None] = {}
         self.redeem_throttle: Any = None  # set by register_billing_routes
+        self.tier_member: Callable[[str], bool] | None = None  # set by register_agency_tier_pages (review C1)
 
     @property
     def sales_open(self) -> bool:

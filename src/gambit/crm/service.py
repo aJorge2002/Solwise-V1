@@ -674,9 +674,13 @@ class CrmService:
                       summary=f"{phases.LABELS[row['phase']]} to {phases.LABELS[phase]}", changes={"phase": [row["phase"], phase]})
         self._run(actor, agency_id, "client.set_phase", client_id=client_id, payload={"phase": phase}, apply=go)
 
-    def archive_client(self, actor: Actor, agency_id: int, client_id: int, *, archived: bool = True) -> None:
+    def archive_client(self, actor: Actor, agency_id: int, client_id: int, *, archived: bool = True,
+                       room: tuple[int, str] | None = None) -> None:
+        """``room`` as in ``create_client``: restoring an archived client needs a free place (review I3, 2026-11-27)."""
         def go(conn: sqlite3.Connection, batch: str, p: Principal) -> None:
-            self._client(conn, p, client_id)
+            row = self._client(conn, p, client_id)
+            if not archived and row["archived_at"] and room is not None and self._active_clients(conn, agency_id) >= room[0]:
+                raise Invalid(room[1])
             conn.execute("UPDATE client_accounts SET archived_at = ?, updated_at = ? WHERE id = ?",
                          (self._now() if archived else "", self._now(), client_id))
             self._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor),

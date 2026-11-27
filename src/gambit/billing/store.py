@@ -318,12 +318,19 @@ class BillingStore:
 
     # ---------------------------------------------------------------- grants
 
-    def active_grant(self, user_id: str, now: float | None = None) -> Grant | None:
+    def active_grant(self, user_id: str, now: float | None = None, *,
+                     plan_ids: Iterable[str] | None = None) -> Grant | None:
+        """The longest running grant in force now; with ``plan_ids``, only among those plans (review I1, 2026-11-27: an
+        owner plan grant and an agency tier grant never hide each other)."""
         moment = self.clock() if now is None else now
+        wanted = tuple(plan_ids) if plan_ids is not None else None
+        only = f" AND plan_id IN ({','.join('?' * len(wanted))})" if wanted else ""
+        if wanted is not None and not wanted:
+            return None
         with closing(self._read()) as conn:
             return _grant(conn.execute(
-                "SELECT * FROM grants WHERE user_id = ? AND revoked_at IS NULL AND starts_at <= ? AND ends_at > ? "
-                "ORDER BY ends_at DESC LIMIT 1", (user_id, moment, moment)).fetchone())
+                "SELECT * FROM grants WHERE user_id = ? AND revoked_at IS NULL AND starts_at <= ? AND ends_at > ?"
+                f"{only} ORDER BY ends_at DESC LIMIT 1", (user_id, moment, moment, *(wanted or ()))).fetchone())
 
     def has_history(self, user_id: str) -> bool:
         """Whether this account ever had a subscription or a grant (it then keeps reading its saved work)."""

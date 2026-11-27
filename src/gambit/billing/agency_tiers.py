@@ -90,6 +90,24 @@ _MAP: dict[str, tuple[str, ...]] = {
 }
 FEATURE_OF: dict[str, str] = {endpoint: feature for feature, names in _MAP.items() for endpoint in names}
 
+# Review I4 (2026-11-27): posts that only stop, opt out, archive or delete pass whatever the plan, so a lapsed or
+# downgraded agency can always switch things off and honor a STOP. (An archive post that restores is not one.)
+FREE_POSTS: frozenset[str] = frozenset({
+    "agency_message_stop", "agency_contact_consent", "agency_client_archive", "agency_client_delete",
+    "agency_contact_archive", "agency_contact_delete",
+})
+FREE_OPS: frozenset[tuple[str, str]] = frozenset({("agency_ai_agents", "off"), ("agency_email_list", "stop")})
+
+
+def op_feature(endpoint: str, form: Mapping[str, str]) -> str | None:
+    """Review I5: the feature a post on a "clients" page really turns on, when it is more than clients."""
+    op = form.get("op", "")
+    if endpoint == "agency_messaging" and op == "routing" and (form.get("mode") == "retell" or form.get("textback")):
+        return "ai_answering"   # the AI receptionist and missed call text back
+    if endpoint == "agency_client" and op == "invite_app":
+        return "phone_app"
+    return None
+
 
 def get(tier_id: object) -> Tier | None:
     """The tier for a known id, else None (anything from a form, a URL or Stripe metadata goes through here)."""

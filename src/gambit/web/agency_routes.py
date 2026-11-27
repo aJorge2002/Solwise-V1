@@ -773,7 +773,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
     def agency_client_archive(client_id: int) -> Any:
         actor, agency_id, _row, _rows = context()
         archived = request.form.get("archived", "1") == "1"
-        service().archive_client(actor, agency_id, client_id, archived=archived)
+        service().archive_client(actor, agency_id, client_id, archived=archived,
+                                 room=None if archived else client_room(agency_id))
         notice("Client archived." if archived else "Client restored.")
         if archived:
             session["agency_notice_undo"] = {"endpoint": "agency_client_archive", "values": {"client_id": client_id},

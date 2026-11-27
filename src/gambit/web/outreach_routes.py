@@ -504,7 +504,11 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                                                     company=org, email=email, phone=phone, source="outreach")
                     svc.add_note(actor, agency_id, client_id, contact_id, _brief_note(prospect, det)[:4000])
                 price = " ".join(str(request.form.get("monthly") or "").split())[:14]
-                if price and same is None and "billing.manage" in ctx["can"] and app.config.get("MONEY") is not None:
+                opened = app.extensions.get("agency_feature_open")   # review I5: payments follow the agency's plan
+                money_plan = opened is None or opened(agency_id, "money")
+                if price and same is None and not money_plan:
+                    price_note = " Payments open on the Agency plan, so no price was set."
+                elif price and same is None and "billing.manage" in ctx["can"] and app.config.get("MONEY") is not None:
                     from gambit.money import billing   # value lift: their first month, paid on the agency's Stripe
                     service = str((store().run(owner, prospect["run_id"]) or {}).get("inputs", {}).get("service") or "Monthly")
                     billing.create_retainer(svc, actor, agency_id, client_id, name=f"{service} for {org}"[:120], monthly=price)
