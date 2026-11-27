@@ -367,6 +367,16 @@ class CrmService:
         contacts = row["max_contacts"] if row["max_contacts"] is not None else (NEW_MAX_CONTACTS if young else None)
         return clients, contacts
 
+    @staticmethod
+    def _active_clients(conn: sqlite3.Connection, agency_id: int) -> int:
+        return int(conn.execute("SELECT COUNT(*) FROM client_accounts WHERE agency_id = ? AND archived_at = ''",
+                                (agency_id,)).fetchone()[0])
+
+    def active_client_count(self, agency_id: int) -> int:
+        """Clients that count toward the plan's limit (archived ones do not)."""
+        with closing(self.store.connect()) as conn:
+            return self._active_clients(conn, agency_id)
+
     def _check_room(self, conn: sqlite3.Connection, agency_id: int, what: str) -> None:
         clients, contacts = self._limits(conn, agency_id)
         if what == "client" and clients is not None:
@@ -574,7 +584,8 @@ class CrmService:
 
     def create_client(self, actor: Actor, agency_id: int, *, name: str, website: str = "", phone: str = "",
                       address: str = "", timezone: str = "America/Los_Angeles", phase: str = "prospect",
-                      template_id: int | None = None) -> int:
+                      template_id: int | None = None, room: tuple[int, str] | None = None) -> int:
+        """``room`` (agency tiers, 2026-11-27): (most active clients, the refusal) from the agency's plan."""
         name = (name or "").strip()
         if not name:
             raise Invalid("A client needs a name.")
@@ -584,6 +595,8 @@ class CrmService:
 
         def go(conn: sqlite3.Connection, batch: str, p: Principal) -> int:
             self._check_room(conn, agency_id, "client")
+            if room is not None and self._active_clients(conn, agency_id) >= room[0]:
+                raise Invalid(room[1])
             now = self._now()
             cid = int(conn.execute(
                 "INSERT INTO client_accounts (agency_id, name, website, phone, address, timezone, phase, phase_started_at, "

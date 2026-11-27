@@ -177,6 +177,10 @@ class Billing:
         Reading saved work stays open to an account that ever had access; making new work needs access now."""
         if endpoint in EXEMPT_ENDPOINTS:
             return None
+        if endpoint.startswith("work_outreach"):   # 2026-11-27: lead searches also open with the agency's plan
+            tier_pass = current_app.extensions.get("agency_tier_pass")
+            if tier_pass is not None and tier_pass(user):
+                return None
         ent = self.entitlement_for(user.id)
         if ent.active:
             if request.method == "POST" and endpoint in ANALYSIS_POSTS and self.hold_analysis(user.id) is None:

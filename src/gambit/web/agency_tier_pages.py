@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import logging
 import time
-from contextlib import closing
 from collections.abc import Callable, Mapping
+from contextlib import closing
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from flask import g, redirect, request, url_for
+from flask import g, redirect, session, url_for
 
 from gambit.billing import agency_tiers, entitlement
 from gambit.crm.errors import NotFound
@@ -26,6 +27,30 @@ def tier_cards(billing: Any, environ: Mapping[str, str]) -> list[dict[str, Any]]
     on_sale = billing is not None and billing.config is not None
     return [{"tier": t, "price": agency_tiers.price_label(t), "buyable": on_sale and agency_tiers.buyable(t, environ)}
             for t in agency_tiers.TIERS]
+
+
+def _clients(n: int) -> str:
+    return f"{n} client" if n == 1 else f"{n} clients"
+
+
+def room_message(tier: agency_tiers.Tier) -> str:
+    """Why a new client was refused, and which plan has more room."""
+    message = f"Your {tier.name} plan has room for {_clients(tier.clients)}."
+    bigger = next((t for t in agency_tiers.TIERS if t.clients > tier.clients), None)
+    return f"{message} {bigger.name} has room for {bigger.clients}." if bigger else message
+
+
+def lead_refusal(tier: agency_tiers.Tier | None, *, used: int, wanted: int, today: date) -> str | None:
+    """None when a search for ``wanted`` more leads fits this month's allowance; else the plain refusal."""
+    if tier is None:
+        return "Choose a plan for your agency to find leads."
+    if used + wanted <= tier.leads_per_month:
+        return None
+    first = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
+    left = max(0, tier.leads_per_month - used)
+    ask = f"Ask for {left} or fewer, or wait" if left else "Wait"
+    return (f"Your {tier.name} plan finds about {tier.leads_per_month:,} leads a month and {used:,} are used. "
+            f"{ask} until {first:%B} {first.day}.")
 
 
 def account_tier(store: Any, user_id: str, now: float | None = None) -> agency_tiers.Tier | None:
@@ -88,6 +113,56 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
         return response
 
     app.extensions["agency_tier_gate"] = gate
+
+    def tier_of(agency_id: int) -> agency_tiers.Tier | None:
+        found = billing()
+        cache = g.setdefault("agency_tier", {})
+        if agency_id not in cache:
+            cache[agency_id] = tier_for(found.store, service(), agency_id) if found is not None else None
+        return cache[agency_id]
+
+    def client_room(agency_id: int) -> tuple[int, str] | None:
+        if billing() is None:
+            return None
+        tier = tier_of(agency_id)
+        if tier is None:
+            return 0, "Choose a plan for your agency to add clients."
+        return tier.clients, room_message(tier)
+
+    def staff_rows(user: Any) -> list[dict[str, Any]]:
+        return [r for r in pages.memberships(user) if r["role"] != "client"] if user is not None else []
+
+    def current_agency(user: Any) -> int | None:
+        rows = staff_rows(user)
+        if not rows:
+            return None
+        chosen = session.get("agency_id")
+        return next((r["agency_id"] for r in rows if r["agency_id"] == chosen), rows[0]["agency_id"])
+
+    def lead_check(owner_id: str, wanted: int, store: Any) -> str | None:
+        """Before a search starts: the plan's monthly leads, counted across the agency's members."""
+        if billing() is None:
+            return None
+        agency_id = current_agency(g.get("user"))
+        if agency_id is None:
+            return None   # not in an agency: the owner report plans decide, as before
+        tier = tier_of(agency_id)
+        today = datetime.now(timezone.utc).date()
+        used = 0
+        if tier is not None:
+            with closing(service().store.connect()) as conn:
+                members = [r[0] for r in conn.execute(
+                    "SELECT user_id FROM members WHERE agency_id = ? AND role <> 'client' AND user_id <> ''", (agency_id,))]
+            used = store.leads_since(members, today.replace(day=1).isoformat())
+        return lead_refusal(tier, used=used, wanted=wanted, today=today)
+
+    def tier_pass(user: Any) -> bool:
+        """Lead searches follow the agency's plan: any agency plan opens them for its members."""
+        return any(tier_of(r["agency_id"]) is not None for r in staff_rows(user))
+
+    app.extensions["agency_client_room"] = client_room
+    app.extensions["agency_lead_check"] = lead_check
+    app.extensions["agency_tier_pass"] = tier_pass
 
     @app.get("/agency/tiers", endpoint="agency_tiers")
     @pages.guarded

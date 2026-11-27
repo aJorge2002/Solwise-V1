@@ -324,6 +324,10 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             return redirect(safe_back(request.form.get("back"), request.path))
         return inner
 
+    def client_room(agency_id: int) -> tuple[int, str] | None:
+        found = app.extensions.get("agency_client_room")   # 2026-11-27: agency tiers (None without the paywall)
+        return found(agency_id) if found is not None else None
+
     def features_now() -> Any:
         from gambit.automations import workflows
         from gambit.messaging import ai_replies
@@ -608,7 +612,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                 cid = svc.create_client(actor, agency_id, name=f.get("name", ""), website=f.get("website", ""),
                                         phone=f.get("phone", ""), address=f.get("address", ""),
                                         timezone=f.get("timezone", ""), phase=f.get("phase", "prospect"),
-                                        template_id=f.get("template_id", type=int) or None)
+                                        template_id=f.get("template_id", type=int) or None,
+                                        room=client_room(agency_id))
                 report = setups.apply(actor, agency_id, cid, ref) if ref else None
             if report is not None:
                 notice("Client added and set up. Its automations are off: check them, then turn them on.")
