@@ -1,0 +1,58 @@
+"""The public home page revamp (owner, 2026-11-26): sells the whole product, the main features first, in the style the
+owner liked (bold hero, pill buttons, a client story card, numbered steps). Every claim is true in the code; no made up
+customers, counts or quotes."""
+
+from __future__ import annotations
+
+import re
+
+from test_brief import env  # noqa: F401  (fixture)
+from test_agency_web import text
+
+
+def home(env):
+    response = env.app.test_client().get("/")
+    assert response.status_code == 200
+    return text(response)
+
+
+def test_hero_says_what_it_is_and_has_two_ways_in(env):
+    page = home(env)
+    assert re.search(r"<h1[^>]*>.*Find local clients\..*Win them\..*Run them with AI\..*</h1>", page, re.S)
+    assert 'class="st-btn st-btn--go" href="/signup"' in page
+    assert 'href="#everything"' in page
+    assert "Plans from $9.99 a month" in page or "Paid plans opening soon" in page
+
+
+def test_main_features_come_first_then_everything_else(env):
+    page = home(env)
+    order = ["A lead finder that shows its proof", "AI that answers their customers", "AI agents that follow up",
+             "Get paid, then prove it", 'id="everything"', 'id="how"']
+    at = [page.index(words) for words in order]
+    assert at == sorted(at)
+    for feature in ("Today", "Booking pages", "Website chat", "Forms", "Deals", "Email a list", "Automations",
+                    "Phone app for the owner", "Your brand", "Bring in a list", "Rebilling", "Financial reports",
+                    "Assistant", "Plans, tasks and calendar", "Free brief"):
+        assert feature in page, feature
+    for agent in ("Answer new leads", "Missed call follow up", "Quote follow up", "Win back past customers",
+                  "Review after the job", "Rebook no shows"):
+        assert agent in page, agent
+
+
+def test_story_card_and_comparison_are_labelled_honestly(env):
+    page = home(env)
+    assert "Example client, made up for this page" in page
+    assert "Typical published prices, November 2026" in page and "billed as used" in page
+    assert "Trusted by" not in page and "testimonial" not in page.lower()
+
+
+def test_free_brief_stays_as_a_second_offer(env):
+    page = home(env)
+    assert "/get-started" in page and "/get-started/example" in page and "/pricing" in page
+
+
+def test_home_loads_its_own_sheet_and_has_no_inline_style(env):
+    page = home(env)
+    assert "/static/site.css" in page and "onboarding.css" not in page
+    main = page[page.index('<main id="main">'):page.index("</main>")]
+    assert " style=" not in main and "<script" not in main

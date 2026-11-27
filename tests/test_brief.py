@@ -297,10 +297,11 @@ def test_ai_calls_are_capped_per_draft_and_per_day(tmp_path):
 
 def test_the_opening_screen_states_price_and_availability(env):
     page = text(env.app.test_client().get("/"))
-    assert "Upload your reports. See where your money goes." in page and "Get my free brief" in page
+    # owner 2026-11-26 (home page revamp, R20 ledger): the free brief is now the second offer; words changed only
+    assert "Own a small business yourself?" in page and "Get my free brief" in page
     assert "P&amp;L" not in page and "five quick questions" in page
-    assert "Free brief" in page and "No card needed" in page and "Plans from $9.99/month" in page
-    assert "For cleaners, contractors, salons, shops and other small businesses." in page
+    assert "Free brief" in page and "no card needed" in page and "Plans from $9.99 a month" in page
+    assert "For agencies and consultants who serve local businesses" in page
     assert "/get-started/example" in page and "/pricing" in page and 'id="how"' in page
 
 
