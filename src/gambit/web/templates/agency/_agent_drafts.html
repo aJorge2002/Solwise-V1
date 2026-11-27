@@ -1,0 +1,19 @@
+{# Okay to send? (2026-11-26): drafts waiting for a person, each with Send and Skip posting to its business's own AI agents
+   route. Only the first Send is the main button (small items: many drafts kept many main choices). #}
+{% macro agent_drafts(drafts, back, csrf_token, prefix) %}
+<ul class="ui-list">{% for d in drafts %}{% set to = (d.first_name ~ ' ' ~ d.last_name).strip() or 'your customer' %}
+  <li class="ui-row"><div class="ui-row-text">
+    <p class="ui-row-title">{{ d.workflow_name }}{% if d.get('client_name') %} for {{ d.client_name }}{% endif %}: to {{ to }}</p>
+    <form method="post" action="{{ url_for('agency_ai_agents', client_id=d.client_id) }}" class="ui-form ui-fields">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="job" value="{{ d.id }}"><input type="hidden" name="back" value="{{ back }}">
+      <button class="ui-sr" type="submit" name="op" value="send" disabled tabindex="-1" aria-hidden="true">Send</button>
+      {% if d.channel == 'email' %}<label class="ui-label" for="{{ prefix }}s{{ d.id }}">Subject</label><input class="ui-field" id="{{ prefix }}s{{ d.id }}" type="text" name="subject" maxlength="200" value="{{ d.subject }}">{% endif %}
+      <label class="ui-label" for="{{ prefix }}b{{ d.id }}">Message</label>
+      <textarea class="ui-field" id="{{ prefix }}b{{ d.id }}" name="body" rows="4" maxlength="2000">{{ d.body }}</textarea>
+      <div class="ui-choice">
+        <button class="ui-button {{ 'ui-button--primary' if loop.first else 'ui-button--soft' }}" type="submit" name="op" value="send"><span>Send</span></button>
+        <button class="ui-button ui-button--soft" type="submit" name="op" value="skip"><span>Skip</span></button>
+      </div>
+    </form>
+  </div></li>{% endfor %}</ul>
+{% endmacro %}

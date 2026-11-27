@@ -1,4 +1,5 @@
 {% extends "agency/_layout.html" %}
+{% from "agency/_agent_drafts.html" import agent_drafts with context %}
 {# One agent (2026-11-26, Agents section): what it does, its words, its rules, its runs, its drafts, its cost. #}
 {% block title %}{{ agent.name }} &middot; Agents &middot; Solwise{% endblock %}
 {% block heading %}{{ agent.name }}{% endblock %}
@@ -24,7 +25,10 @@
       <li class="ui-row"><div class="ui-row-text"><p class="ui-row-title">{{ {'draft': 'Waiting for you', 'sent': 'Sent', 'skipped': 'Skipped', 'queued': 'Queued', 'working': 'Writing', 'failed': 'Not written'}.get(j.status, j.status) }}: {{ who }}</p>
         <p class="ui-row-sub">{{ j.updated_at[:10] }}{% if j.reason %} &middot; {{ j.reason }}{% endif %}</p></div></li>
     {% else %}<li class="ui-note">Nothing yet.</li>{% endfor %}</ul>
-    {% if agent.drafts %}<p><a href="{{ url_for('agency_agents_hub') }}">{{ agent.drafts|length }} waiting for you on the Agents page</a></p>{% endif %}
+  </section>
+  <section class="ui-card" aria-labelledby="ap-ok">
+    <h2 id="ap-ok">Okay to send?</h2>
+    {% if agent.drafts is none %}<p class="ui-note">Waiting for someone who can send messages.</p>{% elif agent.drafts %}{{ agent_drafts(agent.drafts, here, csrf_token, 'a') }}{% else %}<p class="ui-note">Nothing to send.</p>{% endif %}
   </section>
 </div>
 {% endblock %}

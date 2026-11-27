@@ -413,7 +413,19 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         """2026-11-26 (one product): the agency frame's values for a page outside this module (Leads), or None when
         the signed in user has no agency membership (that page keeps its own frame)."""
         try:
-            actor, agency_id, row, rows = context()
+            if not auth_on() or g.get("user") is None:
+                return None
+            rows = memberships(g.user)
+            chosen = session.get("agency_id")
+            # 2026-11-26 small items: the chosen agency may be a client login (it opens the phone app); Leads then
+            # shows in the frame of an agency where this user is staff, never a client login's agency.
+            row = next((r for r in rows if r["agency_id"] == chosen and r["role"] != "client"),
+                       next((r for r in rows if r["role"] != "client"), None))
+            if row is None:
+                return None
+            if any(r["agency_id"] == chosen and r["role"] == "client" for r in rows):
+                session["agency_id"] = row["agency_id"]   # review I1: so context(), the frame links and Won agree
+            actor, agency_id = Actor.user(g.user.id), row["agency_id"]
             svc = service()
             clients = svc.visible_clients(actor, agency_id)
             return {"frame": frame_values(actor, agency_id, row, rows, clients, None), "agency": row, "agencies": rows,

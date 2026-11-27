@@ -1,5 +1,6 @@
 {% extends "agency/_layout.html" %}
 {% from "_ui.html" import empty %}
+{% from "agency/_agent_drafts.html" import agent_drafts with context %}
 {# Agents (2026-11-26, design docs/superpowers/specs/2026-11-26-agents-hub-design.md): every agent across the
    businesses this member may see. Turn off, Turn on, Send and Skip post to each business's own AI agents route. #}
 {% block title %}Agents &middot; Solwise{% endblock %}
@@ -10,21 +11,7 @@
   <section class="ui-card" aria-labelledby="hb-ok">
     <h2 id="hb-ok">Okay to send?</h2>
     {% if hub.drafts %}
-    <ul class="ui-list">{% for d in hub.drafts %}{% set to = (d.first_name ~ ' ' ~ d.last_name).strip() or 'your customer' %}
-      <li class="ui-row"><div class="ui-row-text">
-        <p class="ui-row-title">{{ d.workflow_name }} for {{ d.client_name }}: to {{ to }}</p>
-        <form method="post" action="{{ url_for('agency_ai_agents', client_id=d.client_id) }}" class="ui-form ui-fields">
-          <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="job" value="{{ d.id }}"><input type="hidden" name="back" value="{{ here }}">
-          <button class="ui-sr" type="submit" name="op" value="send" disabled tabindex="-1" aria-hidden="true">Send</button>
-          {% if d.channel == 'email' %}<label class="ui-label" for="hs{{ d.id }}">Subject</label><input class="ui-field" id="hs{{ d.id }}" type="text" name="subject" maxlength="200" value="{{ d.subject }}">{% endif %}
-          <label class="ui-label" for="hb{{ d.id }}">Message</label>
-          <textarea class="ui-field" id="hb{{ d.id }}" name="body" rows="4" maxlength="2000">{{ d.body }}</textarea>
-          <div class="ui-choice">
-            <button class="ui-button ui-button--primary" type="submit" name="op" value="send"><span>Send</span></button>
-            <button class="ui-button ui-button--soft" type="submit" name="op" value="skip"><span>Skip</span></button>
-          </div>
-        </form>
-      </div></li>{% endfor %}</ul>
+    {{ agent_drafts(hub.drafts, here, csrf_token, 'h') }}
     {% if hub.more_drafts %}<p class="ui-note">{{ hub.more_drafts }} more waiting: open each business's AI agents page.</p>{% endif %}
     {% else %}<p class="ui-note">Nothing to send.</p>{% endif %}
   </section>

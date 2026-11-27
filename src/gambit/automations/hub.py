@@ -126,9 +126,9 @@ def agent_detail(crm: CrmService, actor: Actor, agency_id: int, client_id: int, 
     more = crm._read(actor, agency_id, go, client_id=client_id)
     try:
         waiting = agents.drafts(crm, actor, agency_id, client_id)
-        waiting = [d for d in waiting if d["workflow_id"] == workflow_id]
+        waiting = [{**d, "client_id": client_id} for d in waiting if d["workflow_id"] == workflow_id]   # its own Send and Skip
     except Forbidden:
-        waiting = []
+        waiting = None   # small items review M1: the page says who can send instead of "Nothing to send."
     step = next((s for s in more["steps"] if s.get("type") in workflows.AI_STEPS), {})
     return {**found, "step": step, "steps": more["steps"], "jobs": more["jobs"], "drafts": waiting,
             "week": _week_counts(crm, actor, agency_id, client_id, [workflow_id]).get(workflow_id, {}),
