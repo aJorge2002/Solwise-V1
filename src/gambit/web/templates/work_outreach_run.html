@@ -27,6 +27,7 @@
       <p class="wk-detail-meta" id="or-counts">
         {% if run.status == 'running' %}Working&hellip; {% endif %}Leads {{ leads }} of {{ inputs.count }} &middot; emails drafted {{ run.drafted }} &middot; checked {{ run.found }} &middot; skipped {{ run.skipped }}
         {% if run.message and run.status != 'running' and (run.status != 'done' or run.found == 0 or leads < inputs.count) %}<br>{{ run.message }}{% endif %}
+        {% if run.again_of %}<br>Run again: businesses your earlier searches found are left out.{% endif %}
       </p>
     </div></header>
 
