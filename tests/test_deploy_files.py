@@ -12,6 +12,7 @@ DOCKERFILE = (ROOT / "Dockerfile").read_text(encoding="utf-8")
 COMPOSE = (ROOT / "deploy" / "compose.yml").read_text(encoding="utf-8")
 TUNNEL = (ROOT / "deploy" / "cloudflared" / "config.yml").read_text(encoding="utf-8")
 ENV_EXAMPLE = (ROOT / "deploy" / "env.example").read_text(encoding="utf-8")
+BACKUP_CRON = (ROOT / "deploy" / "solwise-backup.cron").read_text(encoding="utf-8")
 
 
 def test_the_image_installs_exactly_the_pinned_dependencies():
@@ -64,6 +65,13 @@ def test_compose_runs_one_app_behind_the_local_tunnel_in_production():
     assert "GAMBIT_PUBLIC_URL: https://solwise.org" in COMPOSE
     assert "replicas" not in COMPOSE and "scale" not in COMPOSE  # SQLite and held uploads need a single process
     assert "env_file: .env" in COMPOSE
+
+
+def test_tunnel_image_is_pinned_and_nightly_backup_is_restored_and_checked():
+    assert "cloudflare/cloudflared@sha256:" in COMPOSE
+    assert "cloudflare/cloudflared:latest" not in COMPOSE
+    assert "python -m gambit.backup create --keep 14" in BACKUP_CRON
+    assert "python -m gambit.ops_check --max-backup-age-hours 30" in BACKUP_CRON
 
 
 def test_the_tunnel_sends_only_solwise_hostnames_to_the_app_port():

@@ -42,6 +42,13 @@ def test_pricing_page_cards_are_buyable_when_prices_are_set(env):
     assert page.count("Start 14 day free trial") == 3
 
 
+def test_pricing_page_leads_with_agency_plans_and_separates_owner_plans(env):
+    page = env.app.test_client().get("/pricing").get_data(as_text=True)
+    assert "Plans for agencies that find, win and run local clients" in page
+    assert "Plans for your own business numbers" in page
+    assert page.index('id="agency-plans"') < page.index('id="owner-plans"')
+
+
 def test_pricing_page_says_opening_soon_without_tier_prices(tmp_path):
     env = tier_env(tmp_path, {"STRIPE_PRICE_LEADS_MONTHLY": "", "STRIPE_PRICE_AGENCY_MONTHLY": "",
                               "STRIPE_PRICE_AGENCY_PRO_MONTHLY": ""})

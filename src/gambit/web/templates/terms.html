@@ -8,11 +8,12 @@
   <div class="wrap-pub prose">
     {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Overview</a></p>{% endif %}
     <h1>Terms of use</h1>
-    <p class="lead">The terms for using Solwise, in plain words. Last updated 9 November 2026.</p>
+    <p class="lead">The terms for using Solwise, in plain words. Last updated 27 November 2026.</p>
 
     <h2>What Solwise is</h2>
-    <p>Solwise reads the business files you upload (such as a profit and loss or a sales export), calculates figures from them with fixed
-      formulas, and shows what they say, with the rows behind each figure. It also offers a free business brief from a few short questions, with no file needed. Solwise is
+    <p>Solwise provides a lead finder and an agency workspace for finding, winning and running local-business clients.
+      It can manage customer communications, booking, forms, deals, invoices, results reports and AI agents. It also
+      reads business files, calculates figures with fixed formulas and shows the rows behind each figure. Solwise is
       still new: features change, and some are not finished.</p>
 
     <h2>What Solwise is not</h2>
@@ -25,30 +26,39 @@
     </ul>
 
     <h2>Your account</h2>
-    <p>Keep your password to yourself and use Solwise only for businesses whose files you are allowed to share with us. Tell us if you
-      think someone else has used your account.</p>
+    <p>Keep your password to yourself. Use Solwise only for businesses, contacts, customer communications and files you
+      are authorised to manage, contact or share with us. You are responsible for the access you give team members and
+      clients. Tell us if you think someone else has used your account.</p>
 
     <h2>Your data</h2>
-    <p>Your files and figures stay yours. We use them only to run Solwise for you, as the <a href="{{ url_for('privacy') }}">Privacy</a>
-      page describes, and never sell them. You can delete any report from its page, or everything at once from
+    <p>Your files, agency records and client records stay yours. We use them only to run Solwise for you, as the <a href="{{ url_for('privacy') }}">Privacy</a>
+      page describes, and never sell them. You can delete a report from its page, or everything at once from
       {% if nav_user %}<a href="{{ url_for('account') }}">your account</a>{% else %}your account page{% endif %} (&ldquo;Delete all my data&rdquo;).</p>
 
     <h2>AI features</h2>
-    <p>Some features send calculated figures and your question to an AI provider (Groq). Solwise asks for your agreement before it
-      first does so, and the Privacy page lists exactly what is sent. Your uploaded file itself is not sent.</p>
+    <p>Some features use Groq, OpenAI or Anthropic. The Privacy page lists what each feature sends. AI output can be
+      wrong, incomplete or unsuitable. Approval modes are safeguards, not a substitute for reviewing important
+      customer communications. You control whether eligible AI replies and AI agents wait for approval or send by themselves.</p>
+
+    <h2>Messaging and connected services</h2>
+    <p>You are responsible for lawful consent, sender identification, calling and messaging hours, opt-outs and the
+      content you approve or configure. Twilio, Amazon Web Services, Google, Calendly, Retell and Stripe are separate
+      providers with their own availability and terms. Phone and text features require a suitable Twilio account and
+      carrier registration. Solwise may stop or refuse a send when consent, suppression or readiness checks fail.</p>
 
     <h2>Fair use</h2>
     <p>Do not upload files you have no right to share, try to reach other people's data, overload the service, or use it to break the
       law. We may limit or close an account that does.</p>
 
     <h2>Plans and payment</h2>
-    <p>The free business brief needs no card. Everything else needs a paid plan, as shown on the
-      <a href="{{ url_for('plans') }}">Pricing</a> page, billed monthly or yearly by Stripe.</p>
+    <p>The free business brief needs no card. Paid owner and agency plans are shown on the
+      <a href="{{ url_for('plans') }}">Pricing</a> page and billed by Stripe.</p>
     <ul>
       <li>A plan renews automatically at the end of each period until you cancel it.</li>
       <li>You can cancel any time; your plan keeps working until the end of the period you paid for.</li>
       <li>Each plan has monthly allowances (analyses, AI replies, active plans). Unused allowance does not roll over, and you are never
         charged automatically for going over.</li>
+      <li>Agency plans can include separately metered phone, text and AI usage, as shown before purchase.</li>
     </ul>
 
     <h2>Availability</h2>

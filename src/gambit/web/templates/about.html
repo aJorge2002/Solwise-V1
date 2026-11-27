@@ -20,6 +20,7 @@
     <p class="eyebrow">Your data</p>
     <h1>What happens to your files</h1>
     <p class="lead">In plain words. The <a href="{{ url_for('privacy') }}">Privacy</a> page has every detail.</p>
+    <p class="quiet">Last updated 27 November 2026.</p>
   </div>
 </section>
 
@@ -31,6 +32,9 @@
       period, and where in the file it came from) and the results it worked out.</p>
     <p>Email addresses, phone numbers, street addresses and card numbers are removed. Customer names in a sales file are
       kept so your reports can use them; only you can see them, and you can delete them on their own.</p>
+    <p>If you use the agency product, Solwise also keeps agency and client records needed to run it: team access,
+      client businesses, their contacts and consent history, customer messages and calls, appointments, forms, deals,
+      invoices, activity records, AI drafts and results reports.</p>
   </div>
   <div class="card">
     <h2>Where it is kept</h2>
@@ -44,15 +48,18 @@
   </div>
   <div class="card">
     <h2>Who can see it</h2>
-    <p>Only you, when you are signed in. Your reports are tied to your account and never shown to anyone else.
-      Solwise never sells your data or uses it for advertising.</p>
+    <p>Your reports are tied to your account. Agency records are available only to permitted agency members; a client
+      login is limited to that client's own businesses. Solwise never sells your data or uses it for advertising.</p>
   </div>
   <div class="card">
-    <h2>The AI</h2>
-    <p>Solwise uses an AI provider, Groq, to explain your results, answer your questions and double-check each saved
-      report. Groq gets the figures Solwise calculated and your question. For the double-check it also gets the rows
-      behind those figures, with email addresses, phone numbers, street addresses and card numbers hidden. Your file
-      itself is never sent. Solwise does not train any AI model on your data.</p>
+    <h2>AI and connected services</h2>
+    <p>Financial analysis uses Groq. Lead research and writing can use OpenAI and Anthropic. AI replies and AI agents
+      use Anthropic after contact details and other disallowed details are hidden. Your uploaded financial file itself
+      is never sent to an AI provider. The <a href="{{ url_for('privacy') }}">Privacy</a> page names each data flow.</p>
+    <p>When you switch them on, Google and Calendly provide calendar access, Gmail sends approved outreach, Twilio and
+      Amazon Web Services carry customer communications, Retell provides AI calls and recordings, and Stripe processes
+      subscriptions and client payments. Solwise stores provider identifiers and sealed access needed to operate those
+      connections; card details never reach Solwise.</p>
   </div>
   <div class="card">
     <h2>How to delete it</h2>
@@ -63,9 +70,9 @@
     </ul>
   </div>
   <div class="card">
-    <h2>Older business listings</h2>
-    <p class="quiet">An earlier version of Solwise could search public business listings. That search is switched off.
-      Listings it saved came from &copy; <a href="{{ copyright_url }}" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>
+    <h2>Public business listings</h2>
+    <p class="quiet">The lead finder searches public business listings only after a member presses Find. Results can
+      come from Google Places and from &copy; <a href="{{ copyright_url }}" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>
       under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">Open Database License</a>.
       Your uploads never mix with them.</p>
   </div>

@@ -395,7 +395,7 @@ def test_signed_in_without_a_plan_goes_to_plan_choice(paid_env):
     page = text(client.get(response.headers["Location"]))
     for price in ("$9.99", "$14.99", "$24.99", "$6.99", "$83.88 billed yearly"):
         assert price in page
-    assert "Turn your next step into a routine." in page and "Have an access code?" in page
+    assert "Plans for your own business numbers" in page and "Have an access code?" in page
 
 
 def test_paid_routes_refuse_without_access_also_as_json(paid_env):

@@ -8,13 +8,21 @@
   <div class="wrap-pub prose">
     {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Overview</a></p>{% endif %}
     <h1>Privacy</h1>
-    <p class="lead">What Solwise keeps, for how long, what it sends to others, and how to remove it. Last updated 9 November 2026.</p>
+    <p class="lead">What Solwise keeps, for how long, what it sends to others, and how to remove it. Last updated 27 November 2026.</p>
 
     <h2>The waitlist</h2>
     <p>If you join the waitlist, Solwise keeps only your email address, the date you joined, where you joined (the home page or after signing up) and, if you made an account, its id, to invite you. The list is stored with Supabase, our sign-in provider, with a copy on Solwise's own server. It is never shared or shown to anyone else. Ask us to remove it at any time.</p>
 
     <h2>Your account</h2>
     <p>Sign-in is handled by Supabase: your email address and password are held by them. Solwise keeps your account id and email with your sign-in sessions.</p>
+
+    <h2>Agency and client records</h2>
+    <p>If you use the agency product, Solwise keeps the agency and client records needed to provide it: agency members
+      and roles; client businesses and client logins; customer names, contact details, tags, fields, notes and consent
+      history; customer messages, calls and call summaries; appointments, forms, website chats, deals, automations,
+      invoices, payments, usage, AI drafts, activity records and results reports. A permitted agency member can see the
+      records for that agency. A client login is limited to its own client businesses. These records remain until an
+      authorised member deletes the relevant record or account, subject to billing records and backups described below.</p>
 
     <h2>The file you upload</h2>
     <p>{% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report. Unsaved uploads are held in memory for up to 15 minutes. When a report is saved automatically, Solwise keeps its cells with contact details removed until you delete the report.{% else %}Your file is held in the server's memory for up to 15 minutes while you check how it was read, then deleted. It is never written to disk.{% endif %}</p>
@@ -30,7 +38,7 @@
       <li>If you use Ask about this report, Solwise keeps your last 20 questions and answers for that report, visible only to you, until you delete the report or clear the conversation. Nothing else about the conversation is kept.</li>
     </ul>
 
-    <h2>The AI provider</h2>
+    <h2>AI providers</h2>
     <p>{% if auto_save_on %}Solwise uses Groq, an AI provider, for an automatic column suggestion when a sales file is hard to read. Other AI features run only when you press a button that says so. What is sent:{% else %}Solwise uses Groq, an AI provider, only when you press a button that says so. What is sent:{% endif %}</p>
     <ul>
       <li>For a written explanation of a report: the calculated totals and ratios, the names of your expense categories, and a list of what is missing.</li>
@@ -47,18 +55,44 @@
       <li>For Sol, the helper, when you ask the AI and have agreed once: your question, guide entries and, from your saved reports, the calculated figures, findings and sales totals for the page you are on (your latest report when the page names none). Never your file or a customer name.</li>
     </ul>
     <p>Your file itself is never sent. Text from it is sent only as each line above says (for example your expense category names, masked rows for the second check, or masked PDF text). Masking catches common email, phone, address and card formats, not every name. Your question is sent as you type it, so leave personal details out of it. Groq handles what it receives under its own terms. A record of each AI request (its size and cost, not its content) is kept to enforce spending limits, also after you delete the report.</p>
+    <p>Lead research and drafting can use OpenAI and Anthropic. Solwise sends the service being offered, the search area,
+      public facts and cited excerpts needed to research or draft the lead; it does not send financial reports. Sol
+      answers and AI agents use Anthropic. They receive a short, redacted conversation and the limited appointment,
+      form or deal context needed to draft one reply. Contact fields are not sent, and email addresses, phone numbers,
+      street addresses and unapproved links are replaced before the request. Customer words are treated as data, not
+      instructions. Every generated reply is checked before it can be queued.</p>
 
     <h2>Connected calendars (Google Calendar, Calendly)</h2>
     <p>Only if you connect one in the Workspace. Solwise keeps the access it was granted, encrypted, and a copy of your events for the two months it last read (title and time; never invitees). It contacts Google or Calendly only when you press Connect, Refresh, Also add to Google, Update on Google, Delete from Google or Disconnect. It writes to Google Calendar only when you press one of those buttons, and never to Calendly. Disconnect deletes the access and the copies, and asks the provider to withdraw the access; events you added to Google stay there. Delete all my data does the same.</p>
 
     <h2 id="outreach">Outreach</h2>
-    <p>Only if you use the Outreach tab. When you press Find and draft, Solwise looks up businesses of the kind you chose in your cities in an open public map database (only the kind of business and the area are sent) and reads up to three public pages of each business's own website, obeying its robots.txt. It keeps, with your account, each business's name and website, the business email address it published on its own site (never a guessed one), short excerpts from those pages as evidence, and the drafts. Your sender details and the facts you list are kept too. If AI writing is switched on, the facts you listed, the service and the short excerpts are sent to OpenAI to write each draft, and your search (the kind of buyer, places and service) to find businesses; never your reports. Emails go out only when you accept them and press Send, from the Gmail you connect (Solwise asks Google only for permission to send). A person who unsubscribes is never emailed by you through Solwise again. Delete all my data removes all of it.</p>
+    <p>Only if you use the Outreach tab. When you press Find and draft, Solwise looks up businesses of the kind you chose
+      through OpenStreetMap and, when configured, Google Places; reads public listing pages and the business's own
+      website; and keeps the business name, website, public contact details, cited excerpts, research brief and drafts.
+      Your sender details and service facts are kept too. OpenAI and Anthropic may receive the search, service, public
+      facts and excerpts needed for research and drafting; never your financial reports. Emails go out only after
+      approval and a press, from the Gmail account you connect. Google grants Solwise send-only Gmail access. A person
+      who unsubscribes is never emailed by you through Solwise again. Delete all my data removes your outreach records.</p>
+
+    <h2>Customer communications, calls and recordings</h2>
+    <p>When an agency turns messaging on, Twilio carries phone calls and text messages. Amazon Web Services, including
+      SES, SNS and S3, carries outbound and inbound email. Solwise stores customer messages, delivery status, call
+      records and summaries so the agency and its client can answer and keep a history. Provider credentials are sealed
+      with the server's integration key. Message bodies, contact details and credentials are not written to application
+      logs.</p>
+    <p>If the AI receptionist is enabled, Retell receives the call audio and provides the call, recording and transcript
+      needed for the receptionist and summary. Deleting a contact removes Solwise's copy and identifies any Retell
+      recordings that the agency must delete in Retell. Twilio, Amazon and Retell also handle their copies under their
+      own terms and retention settings.</p>
 
     <h2 id="brief">The free business brief</h2>
     <p>Your answers to the setup questions are kept on Solwise's server, found by a cookie (<code>solwise_brief</code>) that holds only a random key. Unless you create an account, they are deleted after 24 hours, or straight away with Start over. To make the brief, your answers (not any file) are sent to Groq, the AI provider above, at most twice for the brief; nothing is sent while you answer the questions. If you give your website address, Solwise reads its public homepage and up to two more pages once, the way a visitor would, and keeps only the address, which pages were read and a short excerpt (email addresses and long numbers blanked); that excerpt goes to Groq with your answers when the brief is made. Leave out private customer details. If you create an account, the brief is kept with it until you delete your data.</p>
 
     <h2>Paying for Solwise</h2>
     <p>Payments are taken by Stripe on its own secure pages; Solwise never sees or stores your card. Solwise keeps your Stripe customer and subscription ids, your plan, its status and billing dates, how many analyses and AI replies you used each period (counts only), any test access you were given, and any answers you gave to setup questions. It also counts, without any content, which steps of signing up and choosing a plan each account reached. Stripe handles payment details under its own terms. Records of what was bought are kept after you delete your data, as billing records.</p>
+    <p>An agency can also connect its own Stripe account to invoice its clients and collect one-time or recurring client
+      payments. Solwise keeps the agency's sealed Stripe credentials, Stripe customer, invoice, payment and subscription
+      identifiers, amounts and statuses needed to show and reconcile those payments. Card details stay on Stripe.</p>
 
     <h2>Cookies and your browser</h2>
     <p>One cookie, <code>gambit_session</code>, keeps you signed in (before you sign in, it also holds your setup answers and a random id). It ends when you sign out, after 12 hours without use, or 7 days after you signed in. Your light or dark theme and sidebar choice are remembered in your own browser and never sent to Solwise. No advertising or tracking cookies are used.</p>

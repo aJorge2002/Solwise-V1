@@ -46,13 +46,18 @@ def test_privacy_is_not_dated_to_the_beta(client):
 def test_the_data_page_is_about_uploaded_files(client):
     body = " ".join(text(client.get("/about")).split())
     for words in ("What happens to your files", "up to 15 minutes", "Amazon Web Services in Oregon", "keeps the last 14",
-                  "Only you, when you are signed in", "Your file itself is never sent", "Delete all my data"):
+                  "permitted agency members", "Your uploaded financial file itself is never sent", "Delete all my data"):
         assert words in body, words
     assert "TODO" not in body                       # owner TODOs live in a template comment, never on the page
-    assert body.index("How to delete it") < body.index("Older business listings")
+    assert body.index("How to delete it") < body.index("Public business listings")
 
 
-@pytest.mark.parametrize("path", ["/", "/pricing", "/privacy", "/terms", "/get-started/q/1", "/get-started/example"])
-def test_public_pages_no_longer_mention_business_listings(client, path):
+@pytest.mark.parametrize("path", ["/", "/pricing", "/terms", "/get-started/q/1", "/get-started/example"])
+def test_unrelated_public_pages_do_not_surface_provider_level_listing_copy(client, path):
     body = client.get(path).get_data(as_text=True)
     assert "OpenStreetMap" not in body and "Business listings" not in body and "business listings" not in body
+
+
+def test_privacy_page_names_the_listing_sources_the_live_lead_finder_uses(client):
+    body = client.get("/privacy").get_data(as_text=True)
+    assert "OpenStreetMap" in body and "Google Places" in body

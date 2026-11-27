@@ -92,3 +92,35 @@ def test_the_privacy_page_says_typed_questions_are_sent_as_typed_and_masking_has
     body = text(env.app.test_client().get("/privacy"))
     assert "sent as you type it" in body and "not every name" in body
     assert "balance sheet" in body.split("For the second check", 1)[1].split("</li>", 1)[0]
+
+
+def test_public_trust_pages_disclose_the_live_agency_product_and_its_providers(env):
+    privacy = text(env.app.test_client().get("/privacy"))
+    terms = text(env.app.test_client().get("/terms"))
+    about = text(env.app.test_client().get("/about"))
+
+    for words in (
+        "agency and client records",
+        "customer messages",
+        "Anthropic",
+        "Twilio",
+        "Amazon Web Services",
+        "Retell",
+        "Google",
+        "Stripe",
+        "recordings",
+    ):
+        assert words in privacy, words
+
+    assert "lead finder" in terms
+    assert "AI agents" in terms
+    assert "customer communications" in terms
+    assert "business listings" in about
+    assert "search is switched off" not in about
+
+
+def test_trust_pages_identify_the_current_revision_without_a_draft_marker(env):
+    for path in ("/about", "/privacy", "/terms"):
+        body = text(env.app.test_client().get(path))
+        assert "27 November 2026" in body, path
+        assert "review before public release" not in body, path

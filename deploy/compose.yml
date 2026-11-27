@@ -14,6 +14,7 @@ services:
       GAMBIT_PUBLIC_URL: https://solwise.org
     volumes:
       - /srv/solwise/data:/data   # /data/Gambit = every database and report folder; /data/backups = nightly backups
+      - ${SOLWISE_OFFSITE_DIR:-/srv/solwise/offsite}:/offsite
     stop_grace_period: 30s
     logging:
       driver: local               # kept short: about 3 x 10 MB, oldest overwritten (privacy page says so)
@@ -22,7 +23,8 @@ services:
         max-file: "3"
 
   tunnel:
-    image: cloudflare/cloudflared:latest
+    # Exact image running successfully on 2026-11-27; update deliberately after testing.
+    image: cloudflare/cloudflared@sha256:a15a3b50b8dabd57ac2090e9484c0247dba9dfa1f0df4d298d4317f9d69eb2d5
     restart: unless-stopped
     network_mode: host
     command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run ${TUNNEL_ID:?set TUNNEL_ID in .env}

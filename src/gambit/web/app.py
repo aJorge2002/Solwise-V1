@@ -68,6 +68,7 @@ from gambit.sales_store import SalesStore
 from gambit.web import balance_flow, docs_flow, pdf_flow, sales_flow
 from gambit.web.held_uploads import HeldUploads
 from gambit.web.auto_save import auto_on
+from gambit.web.public_routes import register_public_routes
 from gambit.web.upload_limits import UploadRateLimit
 from gambit.web.chat_limits import ChatRateLimit
 from gambit.web.waitlist import Waitlist, clean_email
@@ -834,51 +835,7 @@ def create_app(
     def apple_dashboard() -> str:
         return render_template("apple_dashboard.html", page="apple", board=apple_story.dashboard())
 
-    @app.get("/healthz")
-    def healthz() -> Any:
-        """Public, for the server's container check and uptime monitor (2026-10-18): "ok" when the main database answers a
-        read, otherwise 503 with no detail, so a visitor never learns a path or an error."""
-        try:
-            database("live").execute("SELECT 1").fetchone()
-            body, status = "ok\n", 200
-            messaging = app.config.get("MESSAGING_RUNTIME")
-            if messaging is not None and messaging.config.live and messaging.heartbeat_stale():
-                body, status = "unavailable\n", 503   # live messaging's worker has stopped (details: /agency/health)
-        except (sqlite3.Error, OSError, RuntimeError):
-            body, status = "unavailable\n", 503
-        response = make_response(body, status)
-        response.mimetype = "text/plain"
-        response.headers["Cache-Control"] = "no-store"
-        return response
-
-    @app.get("/about")
-    def about() -> str:
-        """Public: what happens to uploaded files, in plain words (2026-11-10)."""
-        environ = state.environ if state.environ is not None else os.environ
-        contact = str(environ.get("GAMBIT_PRIVACY_CONTACT") or "").strip()
-        return render_template("about.html", page="about",
-                               contact=contact if re.fullmatch(r"[^@\s<>\"']+@[^@\s<>\"']+\.[a-z]{2,}", contact) else "")
-
-    @app.get("/files")
-    def accepted_files() -> str:
-        """Public: which documents and file types Solwise reads, which it refuses, and why (2026-10-13)."""
-        return render_template("accepted_files.html", page="files")
-
-    @app.get("/terms")
-    def terms() -> str:
-        """Public: the beta terms of use, in plain words (2026-10-18)."""
-        environ = state.environ if state.environ is not None else os.environ
-        contact = str(environ.get("GAMBIT_PRIVACY_CONTACT") or "").strip()
-        return render_template("terms.html", page="terms",
-                               contact=contact if re.fullmatch(r"[^@\s<>\"']+@[^@\s<>\"']+\.[a-z]{2,}", contact) else "")
-
-    @app.get("/privacy")
-    def privacy() -> str:
-        """Public: what is kept, for how long, what the AI provider sees, the cookie, how to delete (2026-10-12)."""
-        environ = state.environ if state.environ is not None else os.environ
-        contact = str(environ.get("GAMBIT_PRIVACY_CONTACT") or "").strip()
-        return render_template("privacy.html", page="privacy",
-                               contact=contact if re.fullmatch(r"[^@\s<>\"']+@[^@\s<>\"']+\.[a-z]{2,}", contact) else "")
+    register_public_routes(app, database=database, environ=state.environ)
 
     # ---------------------------------------------------------------- public companies
 

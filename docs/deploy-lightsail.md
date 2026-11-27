@@ -156,6 +156,10 @@ Anything saved on the PC after its final backup would be lost, so the PC app sto
 - **Backups:** nightly at 03:15 UTC in `/srv/solwise/data/backups` (newest 14), plus Lightsail's daily snapshot of the whole disk.
   Now and then keep a copy off AWS: **PC** `scp -i $key "${server}:/srv/solwise/data/backups/<file>" "$env:USERPROFILE\solwise-backups\"`
   (backups are readable only by the app's user: first `sudo cp` the file to `/tmp` and `sudo chown ubuntu` it, and delete that copy afterwards).
+- **Verified encrypted export:** set a separate `SOLWISE_BACKUP_KEY` and point `SOLWISE_OFFSITE_DIR` at storage that is
+  independently backed up or remotely mounted. Run `sudo sh /opt/solwise/deploy/export-backup.sh`; it verifies the source,
+  writes an authenticated encrypted copy, then decrypts and restore-checks that copy. Do not schedule it while the
+  compose default `/srv/solwise/offsite` is in use: that folder is on the same server and is not an off-site backup.
 - **Restore a backup:** `sudo docker compose stop app`, move `/srv/solwise/data/Gambit` aside, copy the archive into
   `/srv/solwise/data/incoming/`, run the `restore` line from part 6, `sudo docker compose up -d`.
 - **Error emails:** `GAMBIT_ERROR_ALERTS_AGENCY=1` in `.env` emails agency 1's owners when a page errors (at most once an

@@ -1,6 +1,7 @@
 """gambit.backup: a consistent copy of every Solwise database and report folder, used nightly on the server and once to move the PC's data (2026-10-18)."""
 import sqlite3
 import tarfile
+from base64 import urlsafe_b64encode
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -82,3 +83,42 @@ def test_the_command_line_backs_up_and_restores(data, tmp_path, capsys):
     archive = capsys.readouterr().out.strip().splitlines()[-1]
     assert backup.main(["restore", archive, "--data", str(tmp_path / "new")]) == 0
     assert rows_in(tmp_path / "new" / "waitlist.db") == ["x@example.com", "y@example.com"]
+
+
+def test_verify_restores_to_a_temporary_folder_and_checks_every_database(data, tmp_path):
+    archive = backup.create_backup(data, tmp_path / "out")
+    assert backup.verify_backup(archive) == 2
+    assert backup.main(["verify", str(archive)]) == 0
+
+
+def test_verify_refuses_an_archive_with_a_corrupt_database(tmp_path):
+    staged = tmp_path / "staged"
+    staged.mkdir()
+    (staged / "broken.db").write_bytes(b"SQLite format 3\x00not a database")
+    archive = tmp_path / "broken.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(staged / "broken.db", arcname="broken.db")
+    with pytest.raises(backup.BackupError):
+        backup.verify_backup(archive)
+
+
+def test_encrypted_export_round_trips_and_is_verified_before_offsite_copy(data, tmp_path):
+    archive = backup.create_backup(data, tmp_path / "out")
+    key = urlsafe_b64encode(bytes(range(32))).decode("ascii")
+    encrypted = backup.encrypt_backup(archive, tmp_path / "offsite" / "backup.enc", key)
+
+    assert encrypted.read_bytes().startswith(backup.ENCRYPTED_MAGIC)
+    assert archive.read_bytes() not in encrypted.read_bytes()
+    assert backup.verify_encrypted_backup(encrypted, key) == 2
+
+
+def test_encrypted_export_refuses_wrong_keys_and_existing_targets(data, tmp_path):
+    archive = backup.create_backup(data, tmp_path / "out")
+    key = urlsafe_b64encode(bytes(range(32))).decode("ascii")
+    other = urlsafe_b64encode(bytes(reversed(range(32)))).decode("ascii")
+    encrypted = backup.encrypt_backup(archive, tmp_path / "backup.enc", key)
+
+    with pytest.raises(backup.BackupError):
+        backup.verify_encrypted_backup(encrypted, other)
+    with pytest.raises(backup.BackupError):
+        backup.encrypt_backup(archive, encrypted, key)

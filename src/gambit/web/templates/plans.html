@@ -2,16 +2,42 @@
 {# 2026-11-08 pricing: three monthly plans from gambit/billing/plans.py (the one source of truth). The suggestion follows
    the owner's stated check-in frequency only. Buttons post a plan id; the server maps it to the configured Stripe Price. #}
 {% block title %}Pricing &middot; Solwise{% endblock %}
-{% block description %}Three plans: $9.99, $14.99 and $24.99 a month, or 30% less billed yearly. Renews until canceled, no automatic overage charges.{% endblock %}
+{% block description %}Agency plans for finding, winning and running local clients, plus separate plans for analysing your own business numbers.{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='onboarding.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='billing.css') }}"><script src="{{ url_for('static', filename='billing.js') }}" defer></script>{% endblock %}
 
 {% block content %}
 {% set ent = view.ent if view else none %}
 <div class="ob-page-wrap ob-pricing" data-billing="{{ interval }}">
   <header class="ob-pricing-head">
-    <h1>Turn your next step into a routine.</h1>
+    <h1>Plans for agencies that find, win and run local clients</h1>
+    <p class="ob-pricing-goal">Start with leads, then add the client workspace, AI answering, payments and results.</p>
+  </header>
+
+  <section class="ob-agency" id="agency-plans" aria-labelledby="agency-title">
+    <h2 id="agency-title" class="ob-agency-title">Agency plans</h2>
+    <p class="ob-pricing-goal">For agencies and consultants who serve local businesses.{% if tier_open is defined and tier_open.values()|select|list %} Start with a 14 day free trial; a card is asked for and nothing is charged until it ends.{% else %} Opening soon.{% endif %}</p>
+    <ul class="ob-plans" role="list">
+      {% for t in agency_tiers %}
+      <li class="ob-plan{% if t.id == 'agency' %} ob-plan-accent{% endif %}" aria-labelledby="tier-{{ t.id }}">
+        {% if t.id == 'agency' %}<p class="ob-plan-badge">Most agencies</p>{% endif %}
+        <h3 id="tier-{{ t.id }}" class="ob-plan-name">{{ t.name }}</h3>
+        <p class="ob-plan-price"><span>{{ t.price_label }}</span> / month</p>
+        <p class="ob-plan-for">{{ t.clients }}. {{ t.for_whom }}</p>
+        <ul class="ob-plan-rows">
+          {% for row in t.rows %}<li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{ row }}</li>{% endfor %}
+        </ul>
+        <div class="ob-plan-action">{% if tier_open is defined and tier_open.get(t.id) %}<a class="ob-btn {{ 'ob-btn-primary' if t.id == 'agency' else 'ob-btn-outline' }} ob-btn-wide" href="{{ tier_href }}">Start 14 day free trial</a>{% else %}<button class="ob-btn ob-btn-outline ob-btn-wide" type="button" disabled>Opening soon</button>{% endif %}</div>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="ob-pricing-fine">{{ agency_note }}</p>
+  </section>
+
+  <section class="ob-owner" id="owner-plans" aria-labelledby="owner-title">
+  <header class="ob-pricing-head">
+    <h2 id="owner-title" class="ob-agency-title">Plans for your own business numbers</h2>
     {% if goal %}<p class="ob-pricing-goal">Your goal: {{ goal[0] | lower }}{{ goal[1:] }}.</p>
-    {% else %}<p class="ob-pricing-goal">Three plans. Every one includes analysis, clear answers and a next step.</p>{% endif %}
+    {% else %}<p class="ob-pricing-goal">For owners who want analysis, clear answers and a useful next step from their reports.</p>{% endif %}
   </header>
 
   <div class="ob-toggle" role="group" aria-label="Billing period">
@@ -77,25 +103,6 @@
     </li>
     {% endfor %}
   </ul>
-
-  <section class="ob-agency" id="agency-plans" aria-labelledby="agency-title">
-    <h2 id="agency-title" class="ob-agency-title">Agency plans</h2>
-    <p class="ob-pricing-goal">For agencies and consultants who find, win and run local clients.{% if tier_open is defined and tier_open.values()|select|list %} Start with a 14 day free trial; a card is asked for and nothing is charged until it ends.{% else %} Opening soon.{% endif %}</p>
-    <ul class="ob-plans" role="list">
-      {% for t in agency_tiers %}
-      <li class="ob-plan{% if t.id == 'agency' %} ob-plan-accent{% endif %}" aria-labelledby="tier-{{ t.id }}">
-        {% if t.id == 'agency' %}<p class="ob-plan-badge">Most agencies</p>{% endif %}
-        <h3 id="tier-{{ t.id }}" class="ob-plan-name">{{ t.name }}</h3>
-        <p class="ob-plan-price"><span>{{ t.price_label }}</span> / month</p>
-        <p class="ob-plan-for">{{ t.clients }}. {{ t.for_whom }}</p>
-        <ul class="ob-plan-rows">
-          {% for row in t.rows %}<li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{ row }}</li>{% endfor %}
-        </ul>
-        <div class="ob-plan-action">{% if tier_open is defined and tier_open.get(t.id) %}<a class="ob-btn {{ 'ob-btn-primary' if t.id == 'agency' else 'ob-btn-outline' }} ob-btn-wide" href="{{ tier_href }}">Start 14 day free trial</a>{% else %}<button class="ob-btn ob-btn-outline ob-btn-wide" type="button" disabled>Opening soon</button>{% endif %}</div>
-      </li>
-      {% endfor %}
-    </ul>
-    <p class="ob-pricing-fine">{{ agency_note }}</p>
   </section>
   <p class="ob-pricing-fine">Prices in USD. Renews until canceled. No overage charges on the owner plans.</p>
   <p class="ob-pricing-fine">Allowances are monthly on every plan. Cancel any time; access lasts to the end of the period you paid for.</p>
