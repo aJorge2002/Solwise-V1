@@ -11,7 +11,7 @@
     <h2 id="rph">Results, {{ found.start }} to {{ date_from_ordinal(last_day).isoformat() }}</h2>
     <p class="ui-noprint"><a href="?period=week">Last 7 days</a> &middot; <a href="?period=month">This month</a> &middot; <a href="?period=last_month">Last month</a></p>
     {% set did = wins(n) %}
-    {% if did %}<div class="ui-notice"><p><strong>What Solwise did for {{ client.name }}:</strong> {% for v, w in did %}{{ v }} {{ w }}{% if not loop.last %}, {% endif %}{% endfor %}.</p></div>{% endif %}
+    {% if did %}<div class="ui-notice" role="status"><p><strong>What Solwise did for {{ client.name }}:</strong> {% for v, w in did %}{{ v }} {{ w }}{% if not loop.last %}, {% endif %}{% endfor %}.</p></div>{% endif %}
     <ul class="ui-stats">
       {% for key, label in labels %}
       {{ stat(n[key], label ~ (' (' ~ (n.won_cents|money_cents) ~ ')' if key == 'deals_won' and n.won_cents else '')) }}

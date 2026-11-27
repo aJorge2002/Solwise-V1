@@ -9,7 +9,8 @@
 {% block content %}
 <div class="ui-main-body">
   <h1 class="ui-h1">Leads</h1>
-  {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p>{% if undo %}
+    <form class="ui-form" method="post" action="{{ url_for('work_outreach_undo', run_id=run.id) }}" data-undo>{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Undo</button></form>{% endif %}</div>{% endif %}
   {{ self.body() }}
 </div>
 {% endblock %}
