@@ -464,3 +464,128 @@ document.addEventListener('submit', function (e) {
     if (min) { var r = document.querySelector('[data-sol-restore]'); if (r) { r.focus(); } }
   });
 })();
+
+/* Stage 3 (2026-11-27): Find anything. Ctrl K (Cmd K) or the Search link opens the box; typing asks /agency/search
+   (POST, so the words never reach an address); Arrow keys move, Enter opens, Escape closes. Without this script the
+   Search link simply opens the Find page. */
+(function () {
+  var box = document.getElementById('fa-box');
+  var field = document.getElementById('fa-q');
+  var list = document.getElementById('fa-list');
+  var status = document.getElementById('fa-status');
+  if (!box || !field || !list || typeof box.showModal !== 'function') { return; }
+  var openers = document.querySelectorAll('[data-find]');
+  var results = [];
+  var active = -1;
+  var timer = null;
+  var asked = 0;
+
+  function open() {
+    if (!box.open) { box.showModal(); }
+    field.focus();
+    field.select();
+    if (!results.length) { ask(); }
+  }
+
+  function choose(index) {
+    var options = list.querySelectorAll('[role="option"]');
+    active = index;
+    for (var i = 0; i < options.length; i++) {
+      options[i].setAttribute('aria-selected', i === index ? 'true' : 'false');
+    }
+    if (index >= 0 && options[index]) {
+      field.setAttribute('aria-activedescendant', options[index].id);
+      options[index].scrollIntoView({ block: 'nearest' });
+    } else {
+      field.removeAttribute('aria-activedescendant');
+    }
+  }
+
+  function show(found) {
+    results = found;
+    list.textContent = '';
+    var group = '';
+    var holder = list;
+    found.forEach(function (r, i) {
+      if (r.group !== group) {
+        group = r.group;
+        var wrap = document.createElement('li');
+        wrap.setAttribute('role', 'none');
+        var head = document.createElement('span');
+        head.className = 'ui-side-group';
+        head.id = 'fa-group-' + i;
+        head.textContent = group;
+        holder = document.createElement('ul');
+        holder.className = 'ui-list';
+        holder.setAttribute('role', 'group');
+        holder.setAttribute('aria-labelledby', head.id);
+        wrap.appendChild(head);
+        wrap.appendChild(holder);
+        list.appendChild(wrap);
+      }
+      var item = document.createElement('li');
+      item.id = 'fa-option-' + i;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', 'false');
+      item.className = 'ui-row ui-find-option';
+      var link = document.createElement('a');
+      link.href = r.url;
+      link.tabIndex = -1;
+      link.textContent = r.label;
+      var sub = document.createElement('span');
+      sub.className = 'ui-note';
+      sub.textContent = ' ' + r.sub;
+      link.appendChild(sub);
+      item.appendChild(link);
+      item.addEventListener('mousedown', function (e) { e.preventDefault(); go(i); });
+      holder.appendChild(item);
+    });
+    field.setAttribute('aria-expanded', found.length ? 'true' : 'false');
+    status.textContent = found.length ? (found.length === 1 ? '1 result.' : found.length + ' results.') :
+      (field.value.trim().length < 2 ? 'Type at least 2 letters.' : 'Nothing matches.');
+    choose(found.length ? 0 : -1);
+  }
+
+  function ask() {
+    var number = ++asked;
+    var data = new FormData();
+    data.append('csrf', box.getAttribute('data-csrf') || '');
+    data.append('q', field.value);
+    fetch(box.getAttribute('data-search') || '/agency/search', {
+      method: 'POST', body: data, credentials: 'same-origin', headers: { 'Accept': 'application/json' }
+    }).then(function (r) { return r.ok ? r.json() : { results: [] }; })
+      .then(function (body) { if (number === asked) { show(body.results || []); } })
+      .catch(function () { if (number === asked) { status.textContent = 'Search is not available right now.'; } });
+  }
+
+  function go(index) {
+    var r = results[index];
+    if (r) { window.location.href = r.url; }
+  }
+
+  openers.forEach(function (link) {
+    link.addEventListener('click', function (e) { e.preventDefault(); open(); });
+  });
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && e.key && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      open();
+    }
+  });
+  field.addEventListener('input', function () {
+    results = []; active = -1;   /* review I2: Enter before the answer never opens an older result */
+    field.removeAttribute('aria-activedescendant');
+    clearTimeout(timer);
+    timer = setTimeout(ask, 180);
+  });
+  field.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); choose(Math.min(results.length - 1, active + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); choose(Math.max(0, active - 1)); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (active >= 0) { go(active); } else { ask(); } }
+  });
+  box.addEventListener('click', function (e) { if (e.target === box) { box.close(); } });
+  box.addEventListener('close', function () {
+    field.setAttribute('aria-expanded', 'false');
+    field.removeAttribute('aria-activedescendant');
+  });
+})();

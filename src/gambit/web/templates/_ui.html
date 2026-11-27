@@ -153,6 +153,15 @@
     </form>
     {% endif %}
   </details>
+  {# Stage 3 (2026-11-27): Search. Without the script it is a link to Find; with it, Ctrl K or this opens the box. #}
+  <a class="ui-button ui-button--soft ui-find-open" href="/agency/find" data-find aria-keyshortcuts="Control+K Meta+K">{{ icon("i-find") }}<span>Search</span></a>
+  <dialog id="fa-box" class="ui-card ui-find" aria-labelledby="fa-title" data-search="/agency/search" data-csrf="{{ picker.csrf }}">
+    <label class="ui-label" id="fa-title" for="fa-q">Search clients, customers, leads and pages</label>
+    <input class="ui-field" id="fa-q" type="search" maxlength="200" autocomplete="off" role="combobox"
+           aria-expanded="false" aria-controls="fa-list" aria-autocomplete="list">
+    <ul class="ui-list" id="fa-list" role="listbox" aria-label="Results"></ul>
+    <p class="ui-note" id="fa-status" aria-live="polite">Type at least 2 letters. Arrow keys move, Enter opens, Escape closes.</p>
+  </dialog>
   <nav class="ui-tabbar" aria-label="Main">
     {% for item in items %}
     <a class="ui-tab" href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}{% if item.key == "setup" and item.count is not none %} aria-label="{{ item.word }}, {{ item.count ~ ' left' if item.count is number else item.count }}"{% endif %}>
