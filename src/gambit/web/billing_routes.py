@@ -58,6 +58,7 @@ EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(ACCOUNT_TEMPLATE_ENDPOINTS)   # 
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(RESULTS_PAGE_ENDPOINTS)   # project 6: results report
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(MONEY_PAGE_ENDPOINTS)   # project 7: billing, money
 EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(CLIENT_APP_ENDPOINTS)   # project 8: the phone app
+EXEMPT_ENDPOINTS = EXEMPT_ENDPOINTS | frozenset(("agency_tiers", "agency_checkout"))   # 2026-11-27: agency tiers
 # Private POSTs that only remove, clear or step back: allowed without access, so saved work stays the owner's to manage.
 FREE_POSTS = frozenset({
     "account_delete_data", "financial_delete", "financial_balance_delete", "financial_document_delete", "sales_delete",
@@ -368,7 +369,8 @@ def register_billing_routes(app: Flask, *, billing: Billing | None, current_user
         back = url_for("plans") + "?" + query(plan=plan.id, billing=interval, checkout="unavailable")
         ent = billing.entitlement_for(user.id)
         sub = billing.store.subscription(user.id)
-        if ent.kind == "paid" or (sub is not None and sub.status in entitlement.RECOVERY_STATUSES):
+        if ent.kind == "paid" or (sub is not None and (sub.status in entitlement.RECOVERY_STATUSES
+                                                    or entitlement.subscription_grants_access(sub, time.time()))):
             return redirect(url_for("billing_home"))   # one subscription per account: manage it, never buy a second
         gateway = billing.gateway()
         if gateway is None or not gateway.price_ok(plan, interval):

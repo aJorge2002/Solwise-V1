@@ -8,6 +8,7 @@ import logging
 import threading
 from typing import Any
 
+from gambit.billing import agency_tiers
 from gambit.billing.entitlement import subscription_grants_access
 from gambit.billing.store import BillingStore, Subscription
 
@@ -76,7 +77,9 @@ def _reconcile(store: BillingStore, gateway: Any, subscription_id: str) -> Subsc
     record = Subscription(user_id, str(sub["id"]), customer_id or "", plan_id, status, start, end, paid_through,
                           bool(sub.get("cancel_at_period_end")), 0.0)
     if plan_id is None:
-        log.error("Stripe subscription uses a Price that is not one of the three plans; it grants no access")
+        log.error("Stripe subscription uses a Price that is not one of the plans; it grants no access")
+    if agency_tiers.get(plan_id) is not None:
+        store.mark_trial_used(user_id)   # one trial per account, ever (marked here, so an abandoned checkout keeps it)
     if store.apply_subscription(record, grants_access=lambda s: subscription_grants_access(s, store.clock())):
         if subscription_grants_access(record, store.clock()):
             store.record("subscription_activated", user_id, plan_id=plan_id or "")

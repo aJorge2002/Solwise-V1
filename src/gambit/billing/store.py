@@ -508,6 +508,21 @@ class BillingStore:
             else:
                 conn.execute("DELETE FROM checkouts WHERE user_id = ? AND nonce = ?", (user_id, nonce))
 
+    # ---------------------------------------------------------------- trials
+
+    def trial_used(self, user_id: str) -> bool:
+        """Whether this account already had its one agency trial (or any agency subscription, which counts too)."""
+        from gambit.billing import agency_tiers
+        with closing(self._read()) as conn:
+            if conn.execute("SELECT 1 FROM meta WHERE key = ?", (f"trial_used:{user_id}",)).fetchone():
+                return True
+            row = conn.execute("SELECT plan_id FROM subscriptions WHERE user_id = ?", (user_id,)).fetchone()
+            return row is not None and agency_tiers.get(row[0]) is not None
+
+    def mark_trial_used(self, user_id: str) -> None:
+        with self._write() as conn:
+            conn.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (f"trial_used:{user_id}", str(self.clock())))
+
     # ---------------------------------------------------------------- setups
 
     def save_setup(self, user_id: str, answers: dict[str, str], plan_id: str | None) -> None:

@@ -133,6 +133,7 @@ from gambit.web.account_template_pages import ENDPOINTS as ACCOUNT_TEMPLATE_ENDP
 from gambit.web.results_pages import ENDPOINTS as RESULTS_PAGE_ENDPOINTS, register_results_pages
 from gambit.web.money_pages import ENDPOINTS as MONEY_PAGE_ENDPOINTS, register_money_pages
 from gambit.web.resale_pages import ENDPOINTS as RESALE_PAGE_ENDPOINTS, register_resale_pages
+from gambit.web.agency_tier_pages import ENDPOINTS as AGENCY_TIER_ENDPOINTS, register_agency_tier_pages
 from gambit.web.client_app import ENDPOINTS as CLIENT_APP_ENDPOINTS, register_client_app
 from gambit.web.brand_pages import ENDPOINTS as BRAND_PAGE_ENDPOINTS, register_brand_pages
 from gambit.capture.booking import Capture
@@ -166,6 +167,7 @@ PRIVATE_ENDPOINTS = frozenset({
     *RESULTS_PAGE_ENDPOINTS,     # 2026-11-23 (project 6): results report (Agency area)
     *MONEY_PAGE_ENDPOINTS,       # 2026-11-23 (project 7): billing, invoices, money (Agency area)
     *RESALE_PAGE_ENDPOINTS,      # 2026-11-24 (white label part 2): plans and rebilling (Agency area)
+    *AGENCY_TIER_ENDPOINTS,      # 2026-11-27: the agency's own plan page and buying a tier (Agency area)
     *CLIENT_APP_ENDPOINTS,       # 2026-11-23 (project 8): the business owner's phone app (/app)
     *BRAND_PAGE_ENDPOINTS,       # 2026-11-24 (white label): the agency's brand and custom domain (Agency area)
 })
@@ -191,6 +193,7 @@ _RETURN_AFTER_LOGIN = {
     **{endpoint: "/agency" for endpoint in RESULTS_PAGE_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in MONEY_PAGE_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in RESALE_PAGE_ENDPOINTS},
+    **{endpoint: "/agency/tiers" for endpoint in AGENCY_TIER_ENDPOINTS},
     **{endpoint: "/app" for endpoint in CLIENT_APP_ENDPOINTS},
     **{endpoint: "/agency/brand" for endpoint in BRAND_PAGE_ENDPOINTS},
 }
@@ -1692,6 +1695,8 @@ def create_app(
     # 2026-11-24 (white label part 2): plans with public sign up pages, and rebilling usage at a markup
     register_resale_pages(app, pages=agency_pages, money=lambda: money, ensure_csrf=_ensure_csrf,
                           check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin)
+    # 2026-11-27: agency tiers (bought by the agency's owner; the gate asks the same billing store)
+    register_agency_tier_pages(app, pages=agency_pages, billing=lambda: state.billing, environ=deploy_env)
     register_client_app(app, auth_on=lambda: state.auth_on, memberships=agency_pages.memberships, service=crm_service,
                         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin)
 

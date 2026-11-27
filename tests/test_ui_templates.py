@@ -21,7 +21,7 @@ MIGRATED = ["_ui.html", "agency/home.html", "agency/setup.html", "agency/client_
             "agency/billing.html", "agency/invoice.html", "agency/money.html",
             "agency/ai_agents.html", "agency/chat.html", "agency/sol_replies.html", "agency/brand.html",
             "agency/booking.html", "agency/_booking_type_fields.html", "agency/forms.html", "agency/messaging.html",
-            "agency/activity.html", "agency/approvals.html", "agency/health.html", "agency/usage.html", "agency/unmatched_email.html", "agency/templates.html", "agency/template_edit.html", "agency/agents.html", "agency/agent_edit.html", "agency/account_templates.html", "agency/account_template.html", "agency/plans.html", "agency/rebilling.html", "agency/report.html", "agency/automations.html", "agency/automation.html", "agency/start.html", "agency/report_abuse.html", "agency/not_available.html",
+            "agency/activity.html", "agency/approvals.html", "agency/health.html", "agency/usage.html", "agency/unmatched_email.html", "agency/templates.html", "agency/template_edit.html", "agency/agents.html", "agency/agent_edit.html", "agency/account_templates.html", "agency/account_template.html", "agency/plans.html", "agency/tiers.html", "agency/rebilling.html", "agency/report.html", "agency/automations.html", "agency/automation.html", "agency/start.html", "agency/report_abuse.html", "agency/not_available.html",
             "agency/agents_hub.html", "agency/agent_page.html", "agency/_agent_drafts.html"]   # 3f: every agency template
 
 _JINJA = re.compile(r"\{#.*?#\}|\{%.*?%\}|\{\{.*?\}\}", re.DOTALL)

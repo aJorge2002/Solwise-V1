@@ -11,7 +11,7 @@ import calendar
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from gambit.billing import plans
+from gambit.billing import agency_tiers, plans
 from gambit.billing.store import BillingStore, Subscription
 
 # Stripe statuses that can still carry access. past_due keeps only the interval already paid for (``paid_through``).
@@ -22,7 +22,7 @@ KINDS = ("analysis", "reply")
 
 
 def subscription_grants_access(sub: Subscription, now: float | None = None) -> bool:
-    if sub.status not in GRANTING_STATUSES or plans.get(sub.plan_id) is None:
+    if sub.status not in GRANTING_STATUSES or (plans.get(sub.plan_id) is None and agency_tiers.get(sub.plan_id) is None):
         return False
     return now is None or now < sub.paid_through
 
@@ -81,7 +81,7 @@ def is_yearly(sub: Subscription) -> bool:
 def resolve(store: BillingStore, user_id: str, now: float | None = None) -> Entitlement:
     moment = store.clock() if now is None else now
     sub = store.subscription(user_id)
-    if sub is not None and subscription_grants_access(sub, moment):
+    if sub is not None and plans.get(sub.plan_id) is not None and subscription_grants_access(sub, moment):
         window, resets = allowance_window(sub.period_start, sub.period_end, moment)
         period = f"s:{sub.stripe_subscription_id}:{int(sub.period_start)}" + (f":m{window}" if is_yearly(sub) else "")
         return Entitlement("paid", plans.get(sub.plan_id), period, resets, sub.status,
