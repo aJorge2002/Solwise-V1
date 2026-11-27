@@ -12,7 +12,12 @@ have hit the 90% stop halfway. Next: `docs/handoff/2026-11-28-overnight-continue
 | 1 Agency tiers | PR #53, not merged. Review: 1 Critical, 6 Important, all fixed test first. Suite 7140 passed, 0 failed (with main merged in). |
 | 2 First run that wins | Released: merge `7be4b71` (PR #54). Backup `solwise-backup-20261127T094940Z.tar.gz`. crm.db now v14. |
 | 3 Find anything | Released: merge `d4adac9` (PR #56). Backup `solwise-backup-20261127T101946Z.tar.gz`. |
-| 4 to 11 | Not started (usage). |
+| 1 Agency tiers | Released with the owner: merge `59b1b75` (PR #53). Stripe tier prices not set yet. |
+| 4 Leads pipeline | Released: merge `47afe6f` (PR #59). outreach.db v6. |
+| 5 One inbox | Released: merge `d8b1b50` (PR #61). crm.db v15. |
+| 6 Polish | Released: merge `612b4b4` (PR #63). |
+| 7 Monthly client reports | Released: merge `3c6a636` (PR #65). crm.db v16. |
+| 8 to 11 | Not started (usage at 84%). Next: `docs/handoff/2026-11-28-overnight-continue.md`. |
 
 Health after each deploy: container healthy; /healthz, /, /login, /signup 200; /agency, /app, /work/outreach 302;
 https://solwise.org/healthz 200; 0 error lines in the app log.

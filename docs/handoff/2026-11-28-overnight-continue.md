@@ -11,7 +11,7 @@ Read `CLAUDE.md`, `docs/brain/00 Overview.md`, `docs/brain/01 Architecture Rules
 pytest.
 
 Then read and follow `docs/handoff/2026-11-27-overnight-everything.md` (the gate, the rules, the stages), starting at
-**Stage 7 (monthly results that sell the renewal)**, from a new worktree on `main`. Stages 1 to 6 are released (Stage 6 merge `612b4b4`; Stage 5 `d8b1b50`, crm.db v15; Stage 4 `47afe6f`, outreach.db v6) (agency tiers merged as `59b1b75`,
+**Stage 8 (content studio)**, from a new worktree on `main`. Stages 1 to 7 are released (Stage 7 merge `3c6a636`, crm.db v16; Stage 6 `612b4b4`; Stage 5 `d8b1b50`, crm.db v15; Stage 4 `47afe6f`, outreach.db v6) (agency tiers merged as `59b1b75`,
 PR aJorge2002/Solwise-V1#53; the Stripe tier prices are still unset, so nothing is sold yet).
 
 Notes from the last run:
