@@ -233,7 +233,17 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             # 2026-11-23 (phase 2): a business owner's "client" login uses the phone app, so it does not see "Clients"
             rows = memberships(user) if user else []
             if rows:
-                return {"agency_nav": any(r["role"] != "client" for r in rows)}
+                staff = [r for r in rows if r["role"] != "client"]
+                if not staff:
+                    return {"agency_nav": False}
+                chosen = session.get("agency_id")
+                row = next((r for r in staff if r["agency_id"] == chosen), staff[0])
+                try:   # one sidebar everywhere (2026-11-26): the workspace frame shows the same places
+                    side = side_values(ROLE_ACTIONS.get(row["role"], frozenset()), None)
+                except Exception:   # noqa: BLE001 - the sidebar must never break a page
+                    log.exception("Sidebar places failed")
+                    side = None
+                return {"agency_nav": True, "side_places": side}
             return {"agency_nav": bool(user and signup_open())}
         except Exception:   # noqa: BLE001 - the sidebar must never break a page
             log.exception("Agency nav check failed")
@@ -356,7 +366,21 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             "add_href": url_for("agency_client_new") if "client.create" in can else None,
             "agencies": rows, "agency_id": agency_id, "switch_action": url_for("agency_switch"), "csrf": ensure_csrf(),
         }
-        return {"picker": picker, "items": items}
+        try:   # review: the sidebar must never break a page; without it the top bar still works
+            side = side_values(can, client, {i["key"]: i["count"] for i in items if i["key"] == "setup"})
+        except Exception:   # noqa: BLE001
+            log.exception("Sidebar places failed")
+            side = None
+        return {"picker": picker, "items": items, "side": side}
+
+    def side_values(can: Any, client: dict[str, Any] | None, counts: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        """One sidebar everywhere (owner, 2026-11-26): ui_nav.sidebar in the shape the ``sidebar`` macro takes."""
+        from gambit.web import ui_nav
+        here = ui_nav.side_current(request.endpoint or "", request.args, client)
+        return [{"word": g.word, "items": [{"key": i.key, "word": i.word, "icon": i.icon, "current": i.key == here,
+                                            "href": url_for(i.endpoint, **i.values) + i.anchor,
+                                            "count": (counts or {}).get(i.key)} for i in g.items]}
+                for g in ui_nav.sidebar(can, features_now(), client)]
 
     def notice_action_now() -> dict[str, Any] | None:
         """The one-time action beside the notice, rechecked here every time (the session value is never trusted)."""

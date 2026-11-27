@@ -34,7 +34,15 @@
       </div>
 
       <nav class="nav" aria-label="Main">
-        {% if auth_on %}
+        {% if auth_on and nav_user and side_places %}
+        {# One sidebar everywhere (owner, 2026-11-26): an agency member sees the agency frame's places, in its order;
+           Help and Account stay in the foot below. #}
+        {% for group in side_places %}
+        {% if group.word %}<p class="nav-group" aria-hidden="true">{{ group.word }}</p>{% endif %}
+        {% for item in group["items"] if item.key not in ('help', 'account') %}<a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#{{ item.icon }}"/></svg><span class="nav-label">{{ item.word }}</span>{% if item.key == 'today' and messaging_unread %}<span class="nav-dot" role="img" aria-label="New messages"></span>{% endif %}</a>
+        {% endfor %}
+        {% endfor %}
+        {% elif auth_on %}
         {# 2026-11-17 (design principles: broad and shallow, three-click rule): every main task is one click from any page,
            grouped by what the owner is doing. Was three places with Explore, Plans, Tasks and Calendar two or three clicks deep. #}
         {# which item is current, from the route (a page's own {% set section %} sits inside its content block, out of reach here) #}

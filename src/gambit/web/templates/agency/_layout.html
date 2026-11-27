@@ -8,7 +8,7 @@
   {% block head_extra %}{% endblock %}
   <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
 </head>
-{% from "_ui.html" import topbar, alert, notice as notice_line %}
+{% from "_ui.html" import topbar, sidebar, alert, notice as notice_line %}
 <body class="ui-agency{% if mode == 'demo' %} is-demo{% endif %}">
   <a class="skip" href="#main">Skip to content</a>
 {% include "_icons.html" %}
@@ -24,6 +24,8 @@
     <div>{% if billing_nav.reason == 'payment_recovery' %}<strong>Payment needed.</strong> Your last payment did not go through, so new reports and AI answers are paused. <a href="{{ url_for('billing_home') }}">Update payment method</a>{% else %}<strong>No active plan.</strong> Your saved work is here to read and download. To add reports or ask the assistant, <a href="{{ url_for('plans') }}">choose a plan</a>.{% endif %}</div>
   </div>
   {% endif %}
+  <div class="ui-shell">
+  {% if frame.side %}{{ sidebar(frame.side) }}{% endif %}
   <main id="main">
     <div class="ui-main">
       <h1 class="ui-h1">{% block heading %}Today{% endblock %}</h1>
@@ -32,6 +34,7 @@
       <div class="ui-main-body">{% block body %}{% endblock %}</div>
     </div>
   </main>
+  </div>
   <footer class="ui-foot ui-frame">
     <p><a href="{{ url_for('privacy') }}">Privacy</a> &middot; <a href="{{ url_for('terms') }}">Terms</a></p>
   </footer>

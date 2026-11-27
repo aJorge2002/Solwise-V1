@@ -162,3 +162,16 @@
   </nav>
 </header>
 {%- endmacro %}
+
+{# One sidebar everywhere (owner, 2026-11-26): every main place one press away on wide screens; phones keep the bottom
+   tabs. groups: [{"word", "items": [{"key", "word", "icon", "href", "current", "count"}]}] from side_values. #}
+{% macro sidebar(groups) -%}
+<nav class="ui-side ui-frame" aria-label="Places">
+  {% for group in groups %}
+  {% if group.word %}<p class="ui-side-group">{{ group.word }}</p>{% elif not loop.first %}<hr class="ui-side-rule">{% endif %}
+  <ul class="ui-side-list">
+    {% for item in group["items"] %}<li><a class="ui-side-link" href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}{% if item.count is not none %} aria-label="{{ item.word }}, {{ item.count }}"{% endif %}>{{ icon(item.icon) }}<span>{{ item.word }}</span>{% if item.count is not none %}<span class="ui-side-count">{{ item.count }}</span>{% endif %}</a></li>{% endfor %}
+  </ul>
+  {% endfor %}
+</nav>
+{%- endmacro %}
