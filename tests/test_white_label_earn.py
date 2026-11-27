@@ -34,7 +34,7 @@ def test_new_file_is_v11_with_the_earn_tables(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 15
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 16
         signup_cols = {r[1] for r in conn.execute("PRAGMA table_info(plan_signups)")}
         plan_cols = {r[1] for r in conn.execute("PRAGMA table_info(agency_plans)")}
     assert V11 <= names and V11 <= set(TABLES)
@@ -47,7 +47,7 @@ def test_v10_file_moves_to_v11_keeps_rows_and_gives_each_agency_a_slug(tmp_path)
     path = tmp_path / "crm.db"
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:   # make it a version 10 file again
-        for table in ("agency_onboarding", "agent_jobs", "ai_reply_quiet", "ai_reply_jobs", "ai_reply_settings",   # 2026-11-24: and the v12 tables
+        for table in ("results_drafts", "agency_onboarding", "agent_jobs", "ai_reply_quiet", "ai_reply_jobs", "ai_reply_settings",   # 2026-11-24: and the v12 tables
                       "plan_signups", "agency_plans", "usage_invoices", "rebill_client_markups", "rebill_settings",
                       "agency_slugs"):
             conn.execute(f"DROP TABLE {table}")

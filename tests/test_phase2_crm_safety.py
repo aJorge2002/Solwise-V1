@@ -179,6 +179,7 @@ def test_phase2_v6_file_moves_to_v7_and_keeps_its_rows(tmp_path):
     a = svc.create_agency("Agency A", "owner@a.com")
     with closing(svc.store.connect()) as conn:   # make it a version 6 file again
         conn.execute("DROP TABLE agency_onboarding")   # 2026-11-27: and the v14 table (first run)
+        conn.execute("DROP TABLE results_drafts")   # 2026-11-27: and the v14 table (first run)
         conn.execute("DROP TABLE agent_jobs")   # 2026-11-24: and the v13 table (agents)
         conn.execute("DROP TABLE ai_reply_quiet")   # 2026-11-24: and the v12 tables (Sol answers texts and chats)
         conn.execute("DROP TABLE ai_reply_jobs")
@@ -200,7 +201,7 @@ def test_phase2_v6_file_moves_to_v7_and_keeps_its_rows(tmp_path):
         conn.execute("PRAGMA user_version = 6")
     CrmStore(tmp_path / "crm.db", clock=Clock())
     with closing(svc.store.connect()) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 15
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert {"agency_controls", "abuse_reports"} <= tables
         assert "primary_profile_sid" in {r[1] for r in conn.execute("PRAGMA table_info(agency_messaging)")}

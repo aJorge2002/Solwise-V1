@@ -60,9 +60,9 @@ def limited_staff(menv, t, email="sam@agency.com", clients=()):
 
 def test_a_new_store_is_v15_with_assignment_and_seen(tmp_path):
     store = CrmStore(tmp_path / "crm.db")
-    assert store_mod.SCHEMA_VERSION == 15
+    assert store_mod.SCHEMA_VERSION == 16
     with closing(store.connect()) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 15
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 16
         assert "assigned_to" in {r[1] for r in conn.execute("PRAGMA table_info(conversations)")}
         assert "today_seen_at" in {r[1] for r in conn.execute("PRAGMA table_info(members)")}
 
@@ -73,11 +73,12 @@ def test_a_v14_store_upgrades_and_keeps_its_rows(tmp_path):
     with closing(sqlite3.connect(path)) as conn:
         conn.execute("ALTER TABLE conversations DROP COLUMN assigned_to")
         conn.execute("ALTER TABLE members DROP COLUMN today_seen_at")
+        conn.execute("DROP TABLE results_drafts")
         conn.execute("PRAGMA user_version = 14")
         conn.commit()
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 15
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 16
         assert "assigned_to" in {r[1] for r in conn.execute("PRAGMA table_info(conversations)")}
 
 
@@ -86,6 +87,7 @@ def test_the_upgrade_keeps_conversations(menv, two):
     with closing(sqlite3.connect(path)) as conn:
         conn.execute("ALTER TABLE conversations DROP COLUMN assigned_to")
         conn.execute("ALTER TABLE members DROP COLUMN today_seen_at")
+        conn.execute("DROP TABLE results_drafts")
         conn.execute("PRAGMA user_version = 14")
         conn.commit()
     CrmStore(path)

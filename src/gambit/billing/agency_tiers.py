@@ -83,7 +83,7 @@ _MAP: dict[str, tuple[str, ...]] = {
     "forms": ("agency_forms",),
     "chat": ("agency_chat",),
     "money": ("agency_billing", "agency_invoice", "agency_money"),
-    "results": ("agency_report",),
+    "results": ("agency_report", "agency_results", "agency_results_send"),
     "brand": ("agency_brand",),
     "rebilling": ("agency_plans", "agency_rebilling"),
     "templates": ("agency_templates", "agency_template_edit", "agency_account_templates",

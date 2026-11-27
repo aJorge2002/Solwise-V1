@@ -164,20 +164,20 @@ def test_agency_more_groups_literal():
     owner = ui_nav.more_groups(ROLE_ACTIONS["owner"], ON, None, False)
     assert words(owner) == [
         ("Clients", ["All clients", "Add a client", "Client templates", "Account templates", "Brand"]),
-        ("Money", ["Money", "Plans you sell", "Rebilling", "Usage"]),
+        ("Money", ["Money", "Plans you sell", "Rebilling", "Usage", "Client reports"]),
         ("Team", ["Answer every business", "Approvals", "Agents for other apps", "Activity", "Health"]),
         ("Workspace", ["Overview", "Explore", "Reports", "Assistant", "Plans"]),
         ("You", ["Calendar", "Outreach", "Help", "Account"])]
     assert [(i.endpoint, dict(i.values), i.anchor) for g in owner for i in g.items] == [
         (e, {}, "") for e in ("agency", "agency_client_new", "agency_templates", "agency_account_templates", "agency_brand",
-                              "agency_money", "agency_plans", "agency_rebilling", "agency_usage", "agency_answer", "agency_approvals",
+                              "agency_money", "agency_plans", "agency_rebilling", "agency_usage", "agency_results", "agency_answer", "agency_approvals",
                               "agency_agents", "agency_activity", "agency_health", "workspace", "dashboard", "financials",
                               "work_chat", "work_plans", "work_calendar", "work_outreach", "help_page", "account")]
     paywalled = ui_nav.more_groups(ROLE_ACTIONS["owner"], ON, None, True)
     assert words(paywalled)[-1] == ("You", ["Calendar", "Outreach", "Help", "Account", "Billing"])
     assert paywalled[-1].items[-1].endpoint == "billing_home"
     assert words(ui_nav.more_groups(ROLE_ACTIONS["owner"], MONEY_OFF, None, False))[1] == (
-        "Money", ["Usage"])
+        "Money", ["Usage", "Client reports"])
 
 
 # (endpoint, anchor) -> (action needed or None, features needed), written out independently of ui_nav
@@ -198,6 +198,7 @@ RULES = {
     ("agency_plans", ""): ("billing.manage", ("money",)), ("agency_rebilling", ""): ("billing.manage", ("money",)),
     ("agency_usage", ""): ("messaging.setup", ("messaging",)), ("agency_approvals", ""): ("approval.decide", ()),
     ("agency_answer", ""): ("message.read", ("messaging",)),   # Stage 5
+    ("agency_results", ""): ("messaging.setup", ()),   # Stage 7
     ("agency_agents", ""): ("agent.manage", ()), ("agency_activity", ""): ("activity.read", ()),
     ("agency_health", ""): ("messaging.setup", ("messaging",)), ("workspace", ""): (None, ()),
     ("dashboard", ""): (None, ()), ("financials", ""): (None, ()), ("work_chat", ""): (None, ()),

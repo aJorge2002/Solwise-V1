@@ -120,7 +120,7 @@ def advance(w, **delta):
 def test_new_file_is_v13_with_agent_jobs(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 15
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 16
         cols = {r[1] for r in conn.execute("PRAGMA table_info(agent_jobs)")}
     assert "agent_jobs" in TABLES
     assert {"id", "agency_id", "client_id", "run_id", "workflow_id", "step_index", "contact_id", "channel", "approve",
@@ -132,13 +132,14 @@ def test_v12_file_moves_to_v13_and_keeps_rows(tmp_path):
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
         conn.execute("DROP TABLE agency_onboarding")   # 2026-11-27: and the v14 table (first run)
+        conn.execute("DROP TABLE results_drafts")   # 2026-11-27: and the v14 table (first run)
         conn.execute("DROP TABLE agent_jobs")
         conn.execute("PRAGMA user_version = 12")
         conn.execute("INSERT INTO agencies (name, kind, created_at) VALUES ('Kept', 'agency', 'now')")
         conn.commit()
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 15
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 16
         assert conn.execute("SELECT name FROM agencies").fetchone()[0] == "Kept"
     CrmStore(path)
 
