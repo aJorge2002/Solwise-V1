@@ -110,7 +110,7 @@ def add_sample(svc: Any, agency_id: int) -> int:
         for contact, title, start in ((people[0], "Leak repair visit", day + timedelta(days=1, hours=2)),
                                       (people[1], "Water heater estimate", day + timedelta(days=3, hours=4))):
             conn.execute("INSERT INTO appointments (agency_id, client_id, contact_id, title, start_utc, end_utc, status, "
-                         "manage_token, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'booked', ?, 'manual', ?, ?)",
+                         "manage_token, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'booked', ?, 'booking', ?, ?)",
                          (agency_id, cid, contact, title, _stamp(start), _stamp(start + timedelta(hours=1)),
                           secrets.token_urlsafe(24), now, now))
         number = int(conn.execute("SELECT COALESCE(MAX(number), 0) + 1 FROM invoices WHERE agency_id = ?",

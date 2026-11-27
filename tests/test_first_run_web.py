@@ -105,3 +105,25 @@ def test_this_month_band_leaves_the_sample_out(env, owner):
     onboarding.add_sample(env.svc, agency)
     band = plain_text(card_of(text(client.get("/agency")), "This month"))
     assert "0 New clients" in band.replace("\n", " ") or "New clients" in band and "1 New clients" not in band
+
+
+def test_sample_data_never_sends_even_on_a_press(tmp_path):
+    from cryptography.fernet import Fernet
+    from test_messaging_web import approved_number
+
+    from gambit.crm.errors import Invalid
+    menv = AgencyEnv(tmp_path, extra_env={"GAMBIT_MESSAGING_MODE": "demo",
+                                          "GAMBIT_INTEGRATIONS_KEY": Fernet.generate_key().decode()})
+    agency = menv.svc.create_agency("Solwise Agency", "owner@agency.com")
+    client = menv.signed_in("owner@agency.com")
+    actor = menv.owner_actor(client, "owner@agency.com")
+    rt = menv.app.config["MESSAGING_RUNTIME"]
+    sample = onboarding.add_sample(menv.svc, agency)
+    approved_number((client, agency, actor, sample, rt))
+    with closing(rt.crm.store.connect()) as conn:
+        contact = conn.execute("SELECT id FROM contacts WHERE client_id = ? ORDER BY id LIMIT 1", (sample,)).fetchone()[0]
+    for channel, subject in (("email", "Hello"), ("sms", "")):
+        with pytest.raises(Invalid, match="sample data never sends"):
+            rt.msg.queue(actor, agency, sample, contact, channel=channel, body="On our way", subject=subject)
+    with closing(rt.crm.store.connect()) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM outbox").fetchone()[0] == 0
