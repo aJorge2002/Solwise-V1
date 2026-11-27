@@ -109,15 +109,18 @@ def build(crm: CrmService, actor: Actor, agency_id: int, client_id: int, *, star
     return crm._read(actor, agency_id, go, client_id=client_id)
 
 
-WINS = (("ai_calls", "calls answered by the AI receptionist"), ("ai_replies", "customer messages answered by AI"), ("agent_sent", "follow ups sent by AI agents"),
-        ("bookings", "jobs booked online"), ("completed", "jobs done"), ("reviews_asked", "customers asked for a review"),
-        ("deals_won", "deals won"))
+WINS = (("ai_calls", "calls answered by the AI receptionist", "call answered by the AI receptionist"),
+        ("ai_replies", "customer messages answered by AI", "customer message answered by AI"),
+        ("agent_sent", "follow ups sent by AI agents", "follow up sent by AI agents"),
+        ("bookings", "jobs booked online", "job booked online"), ("completed", "jobs done", "job done"),
+        ("reviews_asked", "customers asked for a review", "customer asked for a review"),
+        ("deals_won", "deals won", "deal won"))   # (key, many, one): the singular sits beside its plural
 
 
 def wins(n: dict[str, int]) -> list[tuple[int, str]]:
     """Value lift (2026-11-26): what Solwise did for the business, recorded numbers only, the ones above zero."""
-    out = [(int(n.get(k) or 0), word) for k, word in WINS]
-    return [(v, w) for v, w in out if v > 0]
+    out = [(int(n.get(k) or 0), many, one) for k, many, one in WINS]
+    return [(v, one if v == 1 else many) for v, many, one in out if v > 0]
 
 
 def as_text(found: dict[str, Any], url: str = "") -> str:

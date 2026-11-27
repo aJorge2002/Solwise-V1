@@ -137,7 +137,7 @@
 
     {% if held %}
     <section class="ui-card">
-      <details><summary>Held for you ({{ held|length }})</summary>
+      <details class="ui-lead-fold"><summary>Held for you ({{ held|length }})</summary>
         <ul class="ui-list">{% for p in held %}
           <li class="ui-row" id="prospect-{{ p.id }}"><div class="ui-row-text"><p class="ui-row-title">{{ p.organization }}{% if p.fit_score %} &middot; Fit {{ p.fit_score }}/10{% endif %}</p><p class="ui-row-sub">{{ p.reason }}</p></div>
           {% if p.decision == 'held' and p.contact_email and p.email_status == 'published' %}<form method="post" action="{{ url_for('work_outreach_approve', prospect_id=p.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Approve and write</button></form>{% endif %}</li>
@@ -148,14 +148,14 @@
 
     {% if skipped %}
     <section class="ui-card">
-      <details><summary>Checked and skipped ({{ skipped|length }})</summary>
+      <details class="ui-lead-fold"><summary>Checked and skipped ({{ skipped|length }})</summary>
         <ul class="ui-list">{% for p in skipped %}<li class="ui-row"><div class="ui-row-text"><p class="ui-row-title">{{ p.organization }}</p><p class="ui-row-sub">{{ p.reason }}</p></div></li>{% endfor %}</ul>
       </details>
     </section>
     {% endif %}
 
     <section class="ui-card" aria-labelledby="or-feed-title">
-      <details{% if run.status == 'running' %} open{% endif %}><summary id="or-feed-title">{% if run.status == 'running' %}What the agent is doing{% else %}How this search went{% endif %}</summary>
+      <details class="ui-lead-fold"{% if run.status == 'running' %} open{% endif %}><summary id="or-feed-title">{% if run.status == 'running' %}What the agent is doing{% else %}How this search went{% endif %}</summary>
         <ol id="or-feed" class="ui-lead-feed" aria-live="polite" data-url="{{ url_for('work_outreach_events', run_id=run.id) }}" data-status="{{ run.status }}" data-after="{{ events[-1].seq if events else 0 }}">
           {% for e in events %}<li class="or-ev or-ev-{{ e.kind }}">{{ e.text }}</li>{% endfor %}
         </ol>
