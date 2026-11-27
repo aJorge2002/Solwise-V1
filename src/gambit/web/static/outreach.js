@@ -64,5 +64,35 @@
     });
   });
 
+  // 2026-11-27 (Stage 4): keys on the lead list. j and k move, a accepts, r rejects, e opens the email. Never while typing.
+  var at = -1;
+  document.addEventListener('keydown', function (event) {
+    var list = document.querySelector('[data-keys]');
+    if (!list || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) { return; }
+    var here = event.target;
+    if (here && (here.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(here.tagName))) { return; }
+    var cards = list.querySelectorAll('.ui-lead');
+    if (!cards.length) { return; }
+    var key = event.key;
+    if (key === "j" || key === "k") {
+      at = Math.max(0, Math.min(cards.length - 1, at + (key === "j" ? 1 : -1)));
+      cards[at].setAttribute('tabindex', '-1');
+      cards[at].focus();
+      cards[at].scrollIntoView({block: 'nearest'});
+      event.preventDefault();
+      return;
+    }
+    var card = cards[at] || null;
+    if (!card || (key !== "a" && key !== "r" && key !== "e")) { return; }
+    if (key === "e") {
+      var mail = card.querySelector('details.ui-lead-msg');
+      if (mail) { mail.open = true; mail.querySelector('summary').focus(); }
+    } else {
+      var form = card.querySelector('form[action$="/' + (key === "a" ? 'accept' : 'reject') + '"]');
+      if (form) { form.requestSubmit ? form.requestSubmit() : form.submit(); }
+    }
+    event.preventDefault();
+  });
+
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', start); } else { start(); }
 })();

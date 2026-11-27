@@ -323,7 +323,10 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
     searches_done = 0
     seen_names: set[str] = set()
     seen_domains: set[str] = set()
-    pro = deps.researcher is not None and ai is not None and ai.provider == "claude"
+    if run.get("again_of"):   # Stage 4 Run again: only businesses no earlier search of this member found
+        seen_names, seen_domains = store.known_businesses(owner, run_id)
+        note("step", "Only businesses new since your last search are kept.")
+    pro =deps.researcher is not None and ai is not None and ai.provider == "claude"
     area = deps.area_factory(inputs) if deps.area_factory is not None else None
     near = area.near if area is not None else None
     radius = getattr(area, "radius", 0)

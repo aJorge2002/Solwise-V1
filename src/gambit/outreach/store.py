@@ -21,7 +21,7 @@ from gambit.outreach.qualify import Decision
 
 DB_FILENAME = "outreach.db"
 DB_PATH_ENV_VAR = "GAMBIT_OUTREACH_DB_PATH"
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 DRAFT_STATUSES = ("proposed", "accepted", "rejected", "held", "submitting", "sent", "uncertain", "failed")
 _SCHEMA_V1 = f"""
 CREATE TABLE sender_profiles (
@@ -173,7 +173,13 @@ CREATE TABLE followups (
 );
 CREATE INDEX followups_due ON followups (owner_id, status, due_at);
 """
-_SCHEMA = _SCHEMA_V1.replace("PRAGMA user_version = 1;", _V2_CHANGES + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES
+# Version 6 (2026-11-27, Stage 4 leads pipeline): the stage a member chose for a lead ('' = worked out), and the search
+# a Run again repeats.
+_V6_CHANGES = """
+ALTER TABLE prospects ADD COLUMN stage TEXT NOT NULL DEFAULT '';
+ALTER TABLE runs ADD COLUMN again_of INTEGER NOT NULL DEFAULT 0;
+"""
+_SCHEMA = _SCHEMA_V1.replace("PRAGMA user_version = 1;", _V2_CHANGES + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES + _V6_CHANGES
                              + f"PRAGMA user_version = {SCHEMA_VERSION};")
 _TABLES = ("sender_profiles", "runs", "prospects", "evidence", "drafts", "sends", "suppressions", "run_events", "places_usage",
            "followups")
@@ -219,15 +225,18 @@ class OutreachStore:
             if version == 0 and not tables:
                 conn.executescript("BEGIN;\n" + _SCHEMA + "\nCOMMIT;")
             elif version == 1 and set(_V1_TABLES) <= tables:   # additive, forward only, one transaction
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V2_CHANGES + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V2_CHANGES + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES + _V6_CHANGES
                                    + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version == 2 and set(_V3_TABLES) <= tables:
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES + _V6_CHANGES
                                    + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version == 3 and set(_V3_TABLES) <= tables:
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V4_CHANGES + _V5_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V4_CHANGES + _V5_CHANGES + _V6_CHANGES
+                                   + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version == 4 and set(_V4_TABLES) <= tables:
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V5_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V5_CHANGES + _V6_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+            elif version == 5 and set(_TABLES) <= tables:
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V6_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version != SCHEMA_VERSION or not set(_TABLES) <= tables:
                 raise OutreachStoreError(f"This file is not a Solwise outreach store (version {version}). It was not changed.")
 
@@ -292,15 +301,15 @@ class OutreachStore:
             conn.execute("COMMIT")
 
     # ------------------------------------------------------------------ runs
-    def create_run(self, owner_id: str, inputs: RunInputs) -> int:
+    def create_run(self, owner_id: str, inputs: RunInputs, *, again_of: int = 0) -> int:
         owner = _owner(owner_id)
         with closing(self._open()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             if conn.execute("SELECT 1 FROM runs WHERE owner_id = ? AND status = 'running'", (owner,)).fetchone():
                 conn.execute("ROLLBACK")
                 raise RunActive("A run is already in progress.")
-            cur = conn.execute("INSERT INTO runs (owner_id, inputs, created_at) VALUES (?, ?, ?)",
-                               (owner, json.dumps(inputs.as_dict()), self._clock()))
+            cur = conn.execute("INSERT INTO runs (owner_id, inputs, created_at, again_of) VALUES (?, ?, ?, ?)",
+                               (owner, json.dumps(inputs.as_dict()), self._clock(), int(again_of or 0)))
             conn.execute("COMMIT")
             return int(cur.lastrowid)
 
@@ -452,6 +461,23 @@ class OutreachStore:
                 row["evidence"] = self._evidence(conn, owner, prospect_id)
                 row["details"] = _details(row.get("details"))
         return row
+
+    def set_stage(self, owner_id: str, prospect_id: int, stage: str) -> bool:
+        """Stage 4: the stage the member chose for a lead. False when it is not this owner's prospect."""
+        from gambit.outreach.pipeline import LABEL
+        if stage not in LABEL:
+            raise ValueError("Unknown stage.")
+        with closing(self._open()) as conn:
+            return conn.execute("UPDATE prospects SET stage = ? WHERE owner_id = ? AND id = ?",
+                                (stage, _owner(owner_id), prospect_id)).rowcount == 1
+
+    def known_businesses(self, owner_id: str, before_run: int) -> tuple[set[str], set[str]]:
+        """Stage 4 Run again: the names (``name_key``) and domains of every business this owner's earlier searches found."""
+        from gambit.outreach.sources import name_key
+        with closing(self._open()) as conn:
+            rows = conn.execute("SELECT organization, domain FROM prospects WHERE owner_id = ? AND run_id < ?",
+                                (_owner(owner_id), before_run)).fetchall()
+        return {name_key(r[0]) for r in rows if r[0]}, {r[1] for r in rows if r[1]}
 
     def leads_since(self, owner_ids: list[str], since: str) -> int:
         """Businesses found (saved, not skipped) since ``since`` (ISO date) by these accounts: the plan's monthly leads."""

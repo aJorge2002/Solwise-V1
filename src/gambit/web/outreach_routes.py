@@ -18,7 +18,7 @@ from typing import Any
 
 from flask import abort, g, jsonify, make_response, redirect, render_template, request, session, url_for
 
-from gambit.outreach import runs
+from gambit.outreach import pipeline, runs
 from gambit.outreach.buyers import BUYER_KINDS, MAX_COUNT, RunInputs
 from gambit.outreach.checks import copy_problems
 from gambit.outreach.config import OutreachConfig
@@ -42,7 +42,8 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_website", "work_outreach_events",
              "work_outreach_recipient", "work_outreach_rewrite",   # 2026-11-26: Outreach Pro
              "work_outreach_won",   # 2026-11-26: one product, a won lead becomes a client
-             "work_outreach_followup")   # 2026-11-26: follow ups due, sent on the user's press
+             "work_outreach_followup",   # 2026-11-26: follow ups due, sent on the user's press
+             "work_outreach_stage", "work_outreach_bulk", "work_outreach_again")   # 2026-11-27: Stage 4 leads pipeline
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 
 
@@ -312,10 +313,17 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             leads_list = [p for p in prospects if p["id"] in by_prospect or (p.get("details") or {}).get("lead")]
             leads_list.sort(key=lambda p: (-(p.get("fit_score") or 0), not p.get("contact_email"),
                                            not (p.get("details") or {}).get("phones"), p["id"]))
-            cards = [{"prospect": p, "draft": by_prospect.get(p["id"])} for p in leads_list]
+            cards = [{"prospect": p, "draft": by_prospect.get(p["id"]),
+                      "stage": pipeline.stage_of(p, by_prospect.get(p["id"]))} for p in leads_list]
+            for c in cards:
+                c["label"] = pipeline.LABEL[c["stage"]]
             in_cards = {p["id"] for p in leads_list}
+            stage_counts = pipeline.counts([c["stage"] for c in cards])   # Stage 4: the board and the counts line
+            board = [{**s, "cards": [c for c in cards if c["stage"] == s["key"]]} for s in stage_counts]
             return framed(
                 "work_outreach_run_pro.html", page="work", run=run, inputs=inputs, cards=cards, kind_label=inputs.kind.label,
+                view="board" if request.args.get("view") == "board" else "list", stage_counts=stage_counts, board=board,
+                stages=pipeline.STAGES, max_rewrite=pipeline.MAX_BULK_REWRITE,
                 gmail=gmail_state(owner), notice=session.pop("outreach_notice", None), events=store().events(owner, run_id),
                 leads=sum(1 for p in prospects if (p.get("details") or {}).get("lead")),
                 with_email=sum(1 for p in leads_list if p.get("contact_email")),
@@ -350,6 +358,88 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if draft["status"] in ("proposed", "accepted", "held", "failed"):
             store().set_draft(owner, draft_id, status="rejected")
         return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
+
+    # ------------------------------------------------------------------ Stage 4: pipeline
+    @app.post("/work/outreach/prospects/<int:prospect_id>/stage", endpoint="work_outreach_stage")
+    def work_outreach_stage(prospect_id: int) -> Any:
+        """Move a lead to a stage (a form post; the board and each card's Move to)."""
+        owner = post_guard()
+        prospect = store().prospect(owner, prospect_id)
+        if prospect is None:
+            abort(404)
+        stage = str(request.form.get("stage") or "")
+        if stage in pipeline.LABEL:
+            store().set_stage(owner, prospect_id, stage)
+            flash(f"Moved {prospect['organization']} to {pipeline.LABEL[stage]}.")
+        else:
+            flash("Choose a stage first.")
+        board = request.form.get("view") == "board"
+        return redirect(url_for("work_outreach_run", run_id=prospect["run_id"], **({"view": "board"} if board else {}))
+                        + ("" if board else f"#prospect-{prospect_id}"))
+
+    @app.post("/work/outreach/runs/<int:run_id>/bulk", endpoint="work_outreach_bulk")
+    def work_outreach_bulk(run_id: int) -> Any:
+        """Accept, Reject or Write them again for the ticked leads, by the same rules as one at a time."""
+        owner = post_guard()
+        own_run(owner, run_id)
+        op = request.form.get("op")
+        wanted: list[int] = []
+        for raw in request.form.getlist("draft")[:200]:
+            if raw.isdigit() and int(raw) not in wanted:
+                wanted.append(int(raw))
+        found = [d for d in (store().draft(owner, i) for i in wanted) if d is not None and d["run_id"] == run_id]
+        back = url_for("work_outreach_run", run_id=run_id) + "#drafts"
+        if op not in ("accept", "reject", "rewrite"):
+            abort(400)
+        if not found:
+            flash("Tick one or more leads first.")
+            return redirect(back)
+        if op == "accept":
+            done = [d for d in found if d["contact_email"] and d["status"] in ("proposed", "rejected") and not d["problems"]]
+            for d in done:
+                store().set_draft(owner, d["id"], status="accepted")
+            rest = len(found) - len(done)
+            flash(f"Accepted {len(done)}." + (f" {rest} need an email address or a fix first." if rest else ""))
+        elif op == "reject":
+            done = [d for d in found if d["status"] in ("proposed", "accepted", "held", "failed")]
+            for d in done:
+                store().set_draft(owner, d["id"], status="rejected")
+            flash(f"Rejected {len(done)}.")
+        else:
+            instruction = " ".join(str(request.form.get("instruction") or "").split())[:160]
+            open_ = [d for d in found if d["status"] not in ("sent", "submitting", "uncertain")][:pipeline.MAX_BULK_REWRITE]
+            written, fix = 0, 0
+            for d in open_:
+                outcome = write_again(owner, d, instruction)
+                if outcome not in ("ok", "fix"):
+                    flash(f"Wrote {written} again. " + outcome)
+                    return redirect(back)
+                written += 1
+                fix += outcome == "fix"
+            more = len(found) - len(open_)
+            flash(f"Wrote {written} again." + (f" {fix} need a fix before you accept them." if fix else "")
+                  + (f" {more} were not written again (sent ones, or more than {pipeline.MAX_BULK_REWRITE} at once)."
+                     if more else ""))
+        return redirect(back)
+
+    @app.post("/work/outreach/runs/<int:run_id>/again", endpoint="work_outreach_again")
+    def work_outreach_again(run_id: int) -> Any:
+        """Run again: the same search, keeping only businesses no earlier search found (a new search, same checks)."""
+        owner = post_guard()
+        run = own_run(owner, run_id)
+        inputs = RunInputs.from_dict(run["inputs"])
+        lead_check = app.extensions.get("agency_lead_check")   # agency tiers (None without the paywall)
+        refusal = lead_check(owner, inputs.count, store()) if lead_check is not None else None
+        if refusal:
+            flash(refusal)
+            return redirect(url_for("work_outreach"))
+        try:
+            again = store().create_run(owner, inputs, again_of=run_id)
+        except RunActive:
+            flash("A run is already in progress. Wait for it to finish.")
+            return redirect(url_for("work_outreach"))
+        runner(owner, again, store(), deps_for(owner))
+        return redirect(url_for("work_outreach_run", run_id=again))
 
     @app.post("/work/outreach/drafts/<int:draft_id>/edit", endpoint="work_outreach_edit")
     def work_outreach_edit(draft_id: int) -> Any:
@@ -412,48 +502,50 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     @app.post("/work/outreach/drafts/<int:draft_id>/rewrite", endpoint="work_outreach_rewrite")
     def work_outreach_rewrite(draft_id: int) -> Any:
         """2026-11-26 (Outreach Pro): Write it again with a one line instruction (one paid call on the press)."""
-        from gambit.outreach import claude_client
-        from gambit.outreach.checks import protected_spans
-        from gambit.outreach.drafting import offline_repair
         owner = post_guard()
         draft = own_draft(owner, draft_id)
         back = url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}"
         if draft["status"] in ("sent", "submitting", "uncertain"):
             abort(409)
         instruction = " ".join(str(request.form.get("instruction") or "").split())[:160]
+        outcome = write_again(owner, draft, instruction)
+        flash({"ok": "Written again.", "fix": "Written again. It needs a fix before you accept it."}.get(outcome, outcome))
+        return redirect(back)
+
+    def write_again(owner: str, draft: dict[str, Any], instruction: str) -> str:
+        """One Write it again (one paid call). Returns "ok", "fix" (written, needs a fix) or the reason nothing changed.
+        Stage 4: shared by the card's Write it again and the list's Write them again."""
+        from gambit.outreach import claude_client
+        from gambit.outreach.checks import protected_spans
+        from gambit.outreach.drafting import offline_repair
         deps = deps_for(owner)
         if deps.writer is None or config.openai is None or config.openai.provider != "claude":   # review M9
-            flash("Writing again needs the AI writer, which is not set up on this server.")
-            return redirect(back)
+            return "Writing again needs the AI writer, which is not set up on this server."
         run = own_run(owner, draft["run_id"])
         inputs = RunInputs.from_dict(run["inputs"])
         sender = store().sender(owner) or {}
         prospect = store().prospect(owner, draft["prospect_id"]) or {}
         packet = build_packet(sender, inputs, prospect)
         if not packet.get("pro"):
-            flash("Write it again works on leads with a research brief.")
-            return redirect(back)
+            return "Write it again works on leads with a research brief."
         est = len(str(packet)) // 3 + 1200
         try:
             new = runs._Meter(owner, deps).call(runs.PURPOSE_WRITE, est, claude_client.MAX_WRITE_TOKENS,
                                                 lambda: deps.writer.write(packet, instruction=instruction))
         except runs.BudgetStop as stop:
-            flash(str(stop))
-            return redirect(back)
+            return str(stop)
         except Exception as error:   # the provider's own text is never shown
             log.info("Outreach rewrite failed (%s)", getattr(error, "code", type(error).__name__))
-            flash("The email could not be written again just now. Nothing was changed.")
-            return redirect(back)
+            return "The email could not be written again just now. Nothing was changed."
         problems = copy_problems(packet, new, sender, prospect)
         if problems:
             new = offline_repair(new, protected_spans(sender, prospect))
             problems = copy_problems(packet, new, sender, prospect)
-        store().set_draft(owner, draft_id, status="held" if problems else "proposed", subject=new["subject"], body=new["body"],
+        store().set_draft(owner, draft["id"], status="held" if problems else "proposed", subject=new["subject"], body=new["body"],
                           call_opener=str(new.get("call_opener") or ""), text_message=str(new.get("text_message") or ""),
                           followup_1=str(new.get("follow_up_1") or ""), followup_2=str(new.get("follow_up_2") or ""),
                           facts_used=list(new.get("facts_used") or []), problems=problems, instruction=instruction)
-        flash("Written again." + (" It needs a fix before you accept it." if problems else ""))
-        return redirect(back)
+        return "fix" if problems else "ok"
 
     @app.post("/work/outreach/prospects/<int:prospect_id>/won", endpoint="work_outreach_won")
     def work_outreach_won(prospect_id: int) -> Any:

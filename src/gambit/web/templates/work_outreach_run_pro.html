@@ -19,6 +19,7 @@
     <h2 class="ui-leads-title">{{ inputs.service }} &middot; {{ kind_label }} near {{ (inputs.cities + inputs.zips)|join(', ') }}</h2>
     <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Working&hellip; {% endif %}<strong>{{ leads }} of {{ inputs.count }} leads</strong> &middot; {{ with_email }} with email &middot; {{ to_call }} to call &middot; cost ${{ '%.2f' % (run.cost_micro / 1000000) }}</p>
     {% if run.message and run.status != 'running' %}<p class="ui-note">{{ run.message }}</p>{% endif %}
+    {% if run.again_of %}<p class="ui-note">Only businesses new since your last search are here.</p>{% endif %}
 
     {% if run.status != 'running' and with_email %}
     <section class="ui-card ui-leads-send">
@@ -34,12 +35,49 @@
     </section>
     {% endif %}
 
-    <section id="drafts" class="ui-leads-list" aria-label="Leads">
+    {% macro move(p, stage, board) %}<form method="post" action="{{ url_for('work_outreach_stage', prospect_id=p.id) }}" class="ui-form ui-lead-actions">{{ csrf() }}{% if board %}<input type="hidden" name="view" value="board">{% endif %}
+          <select class="ui-field" name="stage" aria-label="Stage for {{ p.organization }}">{% for key, label in stages %}<option value="{{ key }}"{% if key == stage %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+          <button class="ui-button ui-button--soft" type="submit">Move</button></form>{% endmacro %}
+    <section id="drafts" class="ui-list ui-leads-list" aria-label="Leads"{% if view == 'list' %} data-keys{% endif %}>
+      <div class="ui-lead-foot">
+        <ul class="ui-filters" aria-label="View">
+          <li><a href="{{ url_for('work_outreach_run', run_id=run.id) }}"{% if view == 'list' %} aria-current="page"{% endif %}>List</a></li>
+          <li><a href="{{ url_for('work_outreach_run', run_id=run.id, view='board') }}"{% if view == 'board' %} aria-current="page"{% endif %}>Board</a></li>
+        </ul>
+        {% if run.status != 'running' %}<form method="post" action="{{ url_for('work_outreach_again', run_id=run.id) }}" class="ui-form" data-busy-form>{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Run again</button></form>{% endif %}
+      </div>
+      <p class="ui-note">{% for s in stage_counts %}{{ s.label }} {{ s.n }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</p>
+    {% if view == 'board' %}
+      <div class="ui-list ui-board">
+      {% for s in board %}
+        <section class="ui-list" aria-label="{{ s.label }}">
+          <h3 class="ui-label">{{ s.label }} ({{ s.n }})</h3>
+          {% for c in s.cards %}<div class="ui-card" id="prospect-{{ c.prospect.id }}"><p class="ui-row-title">{{ c.prospect.organization }}{% if c.prospect.fit_score %} &middot; Fit {{ c.prospect.fit_score }}/10{% endif %}</p>
+          {{ move(c.prospect, s.key, True) }}</div>{% endfor %}
+        </section>
+      {% endfor %}
+      </div>
+    {% else %}
+      {% if cards|selectattr('draft')|list %}
+      <form id="or-bulk" method="post" action="{{ url_for('work_outreach_bulk', run_id=run.id) }}" class="ui-form ui-lead-foot" data-busy-form>{{ csrf() }}
+        <p class="ui-note">Tick Pick on several leads, then:</p>
+        <button class="ui-button ui-button--soft" type="submit" name="op" value="accept">Accept</button>
+        <button class="ui-button ui-button--soft" type="submit" name="op" value="reject">Reject</button>
+        <details class="ui-lead-more"><summary>Write them again</summary>
+          <label class="ui-label">What should change? <input class="ui-field" name="instruction" maxlength="160" placeholder="shorter, or mention the reviews"></label>
+          <button class="ui-button ui-button--soft" type="submit" name="op" value="rewrite">Write them again</button>
+          <p class="ui-note">Up to {{ max_rewrite }} at once. Each one is written by the AI writer.</p>
+        </details>
+      </form>
+      <p class="ui-note" id="or-keys">Keyboard: j and k move between leads, a accepts, r rejects, e opens the email.</p>
+      {% endif %}
     {% for c in cards %}{% set p = c.prospect %}{% set d = c.draft %}{% set det = p.details or {} %}{% set b = det.brief or {} %}
       <article class="ui-card ui-lead" id="{% if d %}draft-{{ d.id }}{% else %}prospect-{{ p.id }}{% endif %}"{% if d %} data-status="{{ d.status }}"{% endif %}>
         <div class="ui-lead-head">
           <h3 class="ui-lead-name">{{ p.organization }}</h3>
           <div class="ui-lead-tags">
+            {% if d %}<label class="ui-pill ui-pill--quiet"><input type="checkbox" name="draft" value="{{ d.id }}" form="or-bulk"> Pick</label>{% endif %}
+            <span class="ui-pill ui-pill--quiet">{{ c.label }}</span>
             {% if p.fit_score %}<span class="ui-pill {% if p.fit_score >= 8 %}ui-pill--good{% endif %}">Fit {{ p.fit_score }}/10</span>{% endif %}
             {% if d %}<span class="ui-pill {% if d.status in ('accepted', 'sent') %}ui-pill--good{% elif d.status in ('held', 'uncertain', 'failed') %}ui-pill--warn{% else %}ui-pill--quiet{% endif %}">{{ {'proposed': 'To review', 'accepted': 'Accepted', 'rejected': 'Rejected', 'held': 'Needs a fix', 'sent': ('Saved to test outbox' if gmail.mode == 'demo' else 'Sent'), 'uncertain': 'Not sure it went', 'failed': 'Not sent', 'submitting': 'Sending'}[d.status] }}</span>{% endif %}
           </div>
@@ -123,6 +161,7 @@
         </div>
         {% endif %}
         {% endif %}
+        <details class="ui-lead-more"><summary>Move to</summary>{{ move(p, c.stage, False) }}</details>
         {% if won_ok %}{% if det.client_id and agency and det.client_agency_id == agency.agency_id %}<p class="ui-note">Client: <a href="{{ url_for('agency_client', client_id=det.client_id) }}">open {{ p.organization }}</a></p>
         {% else %}<details class="ui-lead-more"><summary>Won, make them a client</summary>
           <p class="ui-note">Makes {{ p.organization }} a client with its website, phone and address, adds the person with the email and phone above, and keeps this research as a note.</p>
@@ -148,6 +187,7 @@
     {% else %}
       {% if run.status != 'running' %}<p class="ui-empty">No leads in this search yet.</p>{% endif %}
     {% endfor %}
+    {% endif %}
     </section>
 
     {% if held %}
