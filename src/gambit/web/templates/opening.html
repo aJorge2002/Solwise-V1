@@ -35,7 +35,7 @@
     <a class="st-btn st-btn--go" href="{{ url_for('signup') }}">Get started</a>
     <a class="st-btn st-btn--dark" href="#everything">See everything it does</a>
   </div>
-  <p class="st-fine">{% if sales_open %}Plans from $9.99 a month{% else %}Paid plans opening soon{% endif %} &middot; Nothing sends without your OK &middot; Your data stays private</p>
+  <p class="st-fine">{% if sales_open %}Agency plans from $49 a month{% else %}Paid plans opening soon{% endif %} &middot; Nothing sends without your OK &middot; Your data stays private</p>
   </div>
   <div class="st-story">
   <div class="st-story-card">
@@ -131,12 +131,12 @@
       </ul>
       <div class="st-compare-us">
         <p class="st-compare-word">Solwise</p>
-        <p class="st-compare-price">{% if sales_open %}from $9.99 a month{% else %}plans opening soon{% endif %}</p>
+        <p class="st-compare-price">{% if sales_open %}from $49 a month{% else %}plans opening soon{% endif %}</p>
         <p>Leads with proof, AI answering, agents, booking, money and results in one place.</p>
         <a class="st-btn st-btn--go" href="{{ url_for('plans') }}">See pricing</a>
       </div>
     </div>
-    <p class="st-note">Typical published prices, November 2026. Any Solwise plan opens every feature above; plans differ in report and assistant allowances. Phone, text and AI usage in Solwise are billed as used.</p>
+    <p class="st-note">Typical published prices, November 2026. Agency plans open soon; until then any Solwise plan opens every feature above. Phone, text and AI usage in Solwise are billed as used.</p>
   </div>
 </section>
 
@@ -169,6 +169,7 @@
     <p class="st-eyebrow">For your own numbers</p>
     <h2 id="brief-title" class="st-h2">Own a small business yourself?</h2>
     <p class="st-lead">Upload your reports and see where your money goes, with the number behind every finding. Start with a free brief: five quick questions, no card needed.</p>
+    <p class="st-fine">{% if sales_open %}Plans from $9.99 a month for your own reports{% else %}Paid plans opening soon{% endif %}</p>
     <div class="st-ctas">
       <a class="st-btn st-btn--dark" href="{{ url_for('onboarding_quiz') }}">Get my free brief</a>
       <a class="st-text" href="{{ url_for('onboarding_example') }}">See an example brief</a>
