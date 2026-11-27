@@ -1,0 +1,21 @@
+{% from "_ui.html" import button, icon %}
+{# Stage 2 (2026-11-27): a new agency's first four steps, each one click, ticked from real data. Owners and admins. #}
+<section class="ui-card" aria-labelledby="gs-title">
+  <h2 id="gs-title">Get started</h2>
+  <div class="ui-meter">
+    <label class="ui-label" for="gs-meter">{{ get_started.done }} of 4 done</label>
+    <meter id="gs-meter" min="0" max="4" value="{{ get_started.done }}">{{ get_started.done }} of 4</meter>
+  </div>
+  {% for s in get_started.steps %}
+  <div class="ui-step {% if s.done %}ui-step--done{% else %}ui-step--left{% endif %}" id="gs-{{ s.key }}">
+    <div class="ui-step-text">
+      <p class="ui-step-word">{{ loop.index }}. {{ s.word }}</p>
+      <p class="ui-step-detail">{{ s.detail if s.href or s.done else s.why }}</p>
+      <p class="ui-step-state">{% if s.done %}{{ icon("i-check") }} Done{% else %}Left{% endif %}</p>
+    </div>
+    {% if s.href and not s.done %}{{ button(s.button, "i-arrow", href=s.href, kind="primary" if loop.index == 1 else "soft") }}{% endif %}
+  </div>
+  {% endfor %}
+  {% if can_sample and not sample %}{{ button("Try it with sample data", "i-spark", form={"action": url_for('agency_sample'), "fields": {"csrf": csrf_token}}, kind="soft") }}{% endif %}
+  {{ button("Hide this", "i-close", form={"action": url_for('agency_get_started_dismiss'), "fields": {"csrf": csrf_token}}, kind="soft") }}
+</section>

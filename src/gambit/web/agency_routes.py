@@ -15,6 +15,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass
 from functools import wraps
 from typing import Any
@@ -41,6 +42,7 @@ ENDPOINTS = (
     "agency_import", "agency_import_confirm", "agency_export", "agency_settings", "agency_templates", "agency_activity",
     "agency_approvals", "agency_agents", "agency_start", "agency_agent_edit", "agency_template_edit", "agency_setup",
     "agency_client_more", "agency_more", "agency_find",
+    "agency_get_started_dismiss", "agency_sample", "agency_sample_remove",   # Stage 2 (2026-11-27): first run
 )
 # Public, no sign-in (2026-11-23, phase 2): the "Report abuse" form linked from booking, form, chat and pay pages.
 PUBLIC_ENDPOINTS = ("report_abuse",)
@@ -551,10 +553,96 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                     "href": url_for("agency_client", client_id=c["id"]), "counts": counts.get(c["id"]),
                     "shortcuts": [] if c["archived_at"] else [(word, url_for(endpoint, client_id=c["id"]))
                                                               for word, endpoint in short]} for c in rows]
+        from gambit.crm import onboarding
         from gambit.web.results_band import month_results   # 2026-11-26: this month's results, first screen
-        results = month_results(svc, agency_id, can, app.config.get("OUTREACH_STORE"), str(actor.id), every, features.money)
+        sample = onboarding.sample_id(svc, agency_id)
+        real = [c for c in every if c["id"] != sample]   # Stage 2: the sample never counts in the band
+        results = month_results(svc, agency_id, can, app.config.get("OUTREACH_STORE"), str(actor.id), real, features.money)
+        for c in client_list:
+            if c["id"] == sample:
+                c["phase_label"] = "Sample"
         return render("index.html", rows=found["rows"], more=found["more"], needs_all=needs_all, archived=archived,
-                      client_list=client_list, has_archived=has_archived, results=results)
+                      client_list=client_list, has_archived=has_archived, results=results,
+                      get_started=get_started(svc, agency_id, can, str(actor.id)), sample=sample,
+                      can_sample={"client.create", "client.delete"} <= can)
+
+    def first_run_counts(owner_id: str) -> tuple[int, int, int | None]:
+        """(leads saved, emails sent, the newest search) for this member on Leads; zeros when Leads is not here."""
+        found = app.config.get("OUTREACH_STORE")
+        if found is None or not owner_id:
+            return 0, 0, None
+        try:
+            with closing(found()._open()) as conn:
+                leads = conn.execute("SELECT COUNT(*) FROM prospects WHERE owner_id = ? AND json_extract(details, '$.lead') = 1",
+                                     (owner_id,)).fetchone()[0]
+                sent = conn.execute("SELECT COUNT(*) FROM sends WHERE owner_id = ? AND status = 'sent'", (owner_id,)).fetchone()[0]
+                run = conn.execute("SELECT MAX(id) FROM runs WHERE owner_id = ?", (owner_id,)).fetchone()[0]
+        except Exception as error:   # noqa: BLE001 - the card never breaks Today
+            log.warning("Get started could not read Leads (%s)", type(error).__name__)
+            return 0, 0, None
+        return int(leads), int(sent), run
+
+    def get_started(svc: Any, agency_id: int, can: Any, owner_id: str) -> dict[str, Any] | None:
+        """Stage 2: the four first steps, each one click, ticked from real data. Owners and admins only."""
+        from gambit.crm import onboarding
+        if "client.create" not in can:
+            return None
+        leads, sent, run = first_run_counts(owner_id)
+        if not onboarding.card_open(svc, agency_id, leads=leads, sent=sent):
+            return None
+        done = {s["key"]: s for s in onboarding.steps(svc, agency_id, leads=leads, sent=sent)}
+        first = done["client"]["first_client"]
+        has_leads = "work_outreach" in app.view_functions
+        steps = [
+            {"key": "leads", "word": "Find your first leads", "detail": "Businesses near you that need your service.",
+             "button": "Find leads", "href": url_for("work_outreach") + "#or-find" if has_leads else None},
+            {"key": "email", "word": "Send your first email", "detail": "Check the best lead's email and send it.",
+             "button": "Open your leads", "href": url_for("work_outreach_run", run_id=run) if has_leads and run else None,
+             "why": "Find leads first."},
+            {"key": "client", "word": "Add your first client", "detail": "Add one, or press Won on a lead.",
+             "button": "Add a client", "href": url_for("agency_client_new")},
+            {"key": "turn_on", "word": "Turn on an AI agent or booking", "detail": "One thing that works for your client.",
+             "button": "Set it up", "href": url_for("agency_setup", client_id=first) if first else None,
+             "why": "Add a client first."},
+        ]
+        for s in steps:
+            s["done"] = done[s["key"]]["done"]
+        return {"steps": steps, "done": sum(1 for s in steps if s["done"])}
+
+    @app.post("/agency/get-started/dismiss", endpoint="agency_get_started_dismiss")
+    @guarded
+    def agency_get_started_dismiss() -> Any:
+        from gambit.crm import onboarding
+        _actor, agency_id, member, _rows = context()
+        if "client.create" not in ROLE_ACTIONS.get(member["role"], frozenset()):
+            abort(404)
+        onboarding.dismiss(service(), agency_id)
+        notice("Get started is hidden. Everything it pointed to is in the menus.")
+        return redirect(url_for("agency"))
+
+    def sample_guard() -> int:
+        _actor, agency_id, member, _rows = context()
+        if not {"client.create", "client.delete"} <= ROLE_ACTIONS.get(member["role"], frozenset()):
+            abort(404)
+        return agency_id
+
+    @app.post("/agency/sample", endpoint="agency_sample")
+    @guarded
+    def agency_sample() -> Any:
+        from gambit.crm import onboarding
+        cid = onboarding.add_sample(service(), sample_guard())
+        notice("Sample data added. It never sends anything. Remove it from Today when you are done looking.")
+        return redirect(url_for("agency_client", client_id=cid))
+
+    @app.post("/agency/sample/remove", endpoint="agency_sample_remove")
+    @guarded
+    def agency_sample_remove() -> Any:
+        from gambit.crm import onboarding
+        agency_id = sample_guard()
+        removed = onboarding.remove_sample(service(), agency_id)
+        remember(agency_id, None)
+        notice("Sample data removed." if removed else "There was no sample data.")
+        return redirect(url_for("agency"))
 
     @app.route("/agency/find", methods=["GET", "POST"], endpoint="agency_find")   # UI revamp 2.9, spec 8.1
     @guarded
