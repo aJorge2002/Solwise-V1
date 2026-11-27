@@ -10,13 +10,6 @@
   <section class="ui-card ui-sheet" aria-labelledby="rph">
     <h2 id="rph">Results, {{ found.start }} to {{ date_from_ordinal(last_day).isoformat() }}</h2>
     <p class="ui-noprint"><a href="?period=week">Last 7 days</a> &middot; <a href="?period=month">This month</a> &middot; <a href="?period=last_month">Last month</a></p>
-    <form method="get" class="ui-form ui-fields ui-noprint">
-      <label class="ui-label" for="rp-from">From</label>
-      <input class="ui-field" id="rp-from" type="date" name="start" value="{{ found.start }}">
-      <label class="ui-label" for="rp-until">Until</label>
-      <input class="ui-field" id="rp-until" type="date" name="end" value="{{ found.end }}">
-      <button class="ui-button ui-button--soft" type="submit"><span>Show</span></button>
-    </form>
     {% set did = wins(n) %}
     {% if did %}<div class="ui-notice"><p><strong>What Solwise did for {{ client.name }}:</strong> {% for v, w in did %}{{ v }} {{ w }}{% if not loop.last %}, {% endif %}{% endfor %}.</p></div>{% endif %}
     <ul class="ui-stats">
@@ -25,6 +18,15 @@
       {% endfor %}
     </ul>
     {% if found.cost_micro is defined %}<p class="ui-note">What it cost ({{ found.cost_months|join(' to ') }}): {{ found.cost_micro|money }}</p>{% endif %}
+    <details class="ui-more ui-noprint"><summary>Pick other dates</summary>
+      <form method="get" class="ui-form ui-fields">
+        <label class="ui-label" for="rp-from">From</label>
+        <input class="ui-field" id="rp-from" type="date" name="start" value="{{ found.start }}">
+        <label class="ui-label" for="rp-until">Until</label>
+        <input class="ui-field" id="rp-until" type="date" name="end" value="{{ found.end }}">
+        <button class="ui-button ui-button--soft" type="submit"><span>Show</span></button>
+      </form>
+    </details>
   </section>
 
   {% if retell_calls %}

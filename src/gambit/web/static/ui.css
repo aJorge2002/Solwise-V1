@@ -597,3 +597,21 @@
 /* 3f review I1: a row with no picture is text then its action, not text in the picture's column */
 .ui-row:not(:has(> .ui-row-picture)) { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 640px) { .ui-row:not(:has(> .ui-row-picture)) { grid-template-columns: minmax(0, 1fr) auto; } }
+
+/* Design principles pass (2026-11-26, docs/design/2026-11-26-deck-principles.md) */
+/* Affordance: every lead card disclosure shows a chevron that turns when open */
+.ui-lead-msg > summary::after, .ui-lead-more > summary::after, .ui-lead-fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin-left: var(--ui-space-2); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.ui-lead-msg[open] > summary::after, .ui-lead-more[open] > summary::after, .ui-lead-fold[open] > summary::after { transform: rotate(-135deg); }
+.ui-lead-fold > summary { cursor: pointer; font-weight: 600; min-height: var(--ui-touch); display: flex; align-items: center; }
+/* Consistency: one link colour in the frame (the old green accent is gone) */
+.ui-agency { --accent: var(--ui-brand); --accent-soft: var(--ui-soft); --accent-ink: var(--ui-ink); }   /* gambit.css "a" reads --accent */
+/* Feedback: a button that cannot be used looks it */
+.ui-button:disabled { opacity: 0.5; cursor: not-allowed; }
+/* Hierarchy: on wide screens a form button fits its words; fields in a fold fill the form */
+@media (min-width: 640px) { .ui-fields > .ui-button { justify-self: start; } }
+.ui-fields .ui-more > .ui-field { display: block; width: 100%; box-sizing: border-box; }
+.ui-fields .ui-more > .ui-label { display: block; }
+/* Proximity: a client's shortcuts stay on its line */
+@media (min-width: 640px) { .ui-row.ui-client-row { grid-template-columns: minmax(0, 1fr) auto auto; } }
+/* Phone app: card headings at card size, not page size */
+.ui-app .ui-card h2 { font-size: 20px; margin: 0 0 var(--ui-space-2); }
