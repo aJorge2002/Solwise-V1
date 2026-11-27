@@ -27,6 +27,7 @@
   {% endif %}{% endfor %}
   {% if not rows %}<section class="ui-card" aria-label="Coming up">{{ empty("i-calendar", "Nothing booked yet.") }}</section>{% endif %}
 
+  {% if not client.archived_at %}{# 3b review M9: an archived client takes no bookings #}
   <section class="ui-card" aria-labelledby="cal-book">
     <h2 id="cal-book">Book a time</h2>
     {% if book_kind %}
@@ -52,6 +53,7 @@
     {% if is_admin %}{{ button("Set up booking", "i-tasks", href=url_for('agency_booking', client_id=client.id), kind="soft") }}{% endif %}
     {% endif %}
   </section>
+  {% endif %}
   <p class="ui-more"><a href="{{ url_for('agency_appointments', client_id=client.id, show='past') }}">Past appointments</a></p>
   {% endif %}
 </div>

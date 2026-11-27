@@ -866,6 +866,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         if cap is None:
             return False
         try:
+            if service().get_client(actor, agency_id, client_id).get("archived_at"):   # review minors M-c
+                return False
             return any(k.get("active", 1) for k in cap.types(actor, agency_id, client_id))
         except (NotFound, Forbidden):
             return False
