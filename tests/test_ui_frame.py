@@ -371,6 +371,9 @@ def test_old_menu_is_gone(menv, world):
     menv.svc.create_client(actor, agency, name="Hill Dental")
     client_names = {"Hill Dental"}
     allowed = {"Home", "Set up", "Leads", "More", "All clients", "Valley Plumbing", "Add a client", "Privacy", "Terms"} | client_names
+    # owner 2026-11-26 (one sidebar everywhere): the sidebar's places are frame links too; the old deep items stay gone
+    allowed |= {"Today", "Clients", "Agents", "Money", "Your results", "Reports", "Explore", "Assistant", "Plans", "Tasks",
+                "Calendar", "Everything else", "Help", "Account", "More for this client"}
     for path in ("/agency", f"/agency/c/{c}", f"/agency/c/{c}/about", f"/agency/c/{c}/contacts", "/agency/templates"):
         html = get(client, path)
         words = {re.sub(r" (\d+ left|Done|New)$", "", w) for w, _ in frame_links(html)}   # F9b: the count and New marks
@@ -383,7 +386,7 @@ def test_topbar_order_is_the_same_on_every_width(menv, world):
     client, _agency, _actor, c, _rt = world
     html = get(client, f"/agency/c/{c}")
     navs = [n for n in parse(html).descendants() if n.tag == "nav"]
-    assert [n.attrs.get("aria-label") for n in navs] == ["Main"]
+    assert [n.attrs.get("aria-label") for n in navs] == ["Main", "Places"]   # owner 2026-11-26: the wide screen sidebar
     assert [tab_word(t) for t in tabs(html)] == ["Home", "Set up", "Leads", "More"]
     assert html.index('class="ui-picker"') < html.index('class="ui-tabbar"')
     assert html.count('class="ui-tab"') == 4   # Leads joins (one product); no second copy of the items for phones

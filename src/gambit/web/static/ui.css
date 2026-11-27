@@ -590,7 +590,7 @@
 .ui-message { white-space: pre-wrap; font: inherit; margin: 0; padding: var(--ui-space-3); background: var(--ui-bg); border-radius: var(--ui-radius-button); overflow-wrap: anywhere; }
 .ui-sheet { break-inside: avoid; }
 @media print {
-  .ui-noprint, .ui-topbar, .ui-tabbar, .ui-foot { display: none !important; }
+  .ui-noprint, .ui-topbar, .ui-tabbar, .ui-foot, .ui-side { display: none !important; }
   .ui-sheet { box-shadow: none; border: 0; }
 }
 
@@ -615,3 +615,20 @@
 @media (min-width: 640px) { .ui-row.ui-client-row { grid-template-columns: minmax(0, 1fr) auto auto; } }
 /* Phone app: card headings at card size, not page size */
 .ui-app .ui-card h2 { font-size: 20px; margin: 0 0 var(--ui-space-2); }
+
+/* One sidebar everywhere (owner, 2026-11-26): the places list on the left from 960 px; phones and tablets keep the tabs */
+.ui-side { display: none; }
+.ui-side-group { margin: var(--ui-space-4) 0 var(--ui-space-1); padding: 0 var(--ui-space-3); font-size: 13px; font-weight: 700; color: var(--ui-muted); }
+.ui-side-rule { border: 0; border-top: 1px solid var(--ui-line); margin: var(--ui-space-3) var(--ui-space-3); }
+.ui-side-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.ui-side-link { display: flex; align-items: center; gap: var(--ui-space-3); min-height: 40px; padding: 0 var(--ui-space-3); border-radius: var(--ui-radius-button); color: var(--ui-ink); text-decoration: none; font-weight: 600; }
+.ui-side-count { margin-left: auto; padding: 0 var(--ui-space-2); border: 1px solid var(--ui-edge); border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--ui-muted); }
+.ui-side-link .ui-icon { width: 20px; height: 20px; flex: none; }
+.ui-side-link:hover { background: var(--ui-soft); }
+.ui-side-link[aria-current="page"] { background: var(--ui-soft); color: var(--ui-brand); box-shadow: inset 3px 0 0 var(--ui-brand); }
+.ui-side :focus-visible { outline: 3px solid var(--ui-focus); outline-offset: 2px; }
+@media (min-width: 960px) {
+  .ui-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: start; }
+  .ui-side { display: block; position: sticky; top: 0; max-height: 100vh; overflow-y: auto; box-sizing: border-box; padding: var(--ui-space-3) var(--ui-space-2) var(--ui-space-5); border-right: 1px solid var(--ui-line); background: var(--ui-card); }
+  .ui-topbar .ui-tabbar { display: none; }
+}

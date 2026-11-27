@@ -190,3 +190,56 @@ def notice_action(value: Any, registered: Collection[str]) -> dict | None:
     if not _fields_ok(endpoint, fields):
         return None
     return {"endpoint": endpoint, "values": dict(values), "fields": dict(fields), "word": word}
+
+
+# One sidebar everywhere (owner, 2026-11-26): the same places, in the same order, on every signed in page of an agency
+# member, in the agency frame and the workspace frame alike. key, word, icon, endpoint, values, anchor.
+def sidebar(can: Collection[str], features: Features, client: Mapping | None) -> list[Group]:
+    groups: list[Group] = []
+    if client:
+        cid = {"client_id": client["id"]}
+        mine = [NavItem("client_home", "Home", "i-home", "agency_client", cid)]
+        if can_set_up(can):
+            mine.append(NavItem("setup", "Set up", "i-tasks", "agency_setup", cid))
+        mine.append(NavItem("client_more", "More for this client", "i-more", "agency_client_more", cid))
+        groups.append(Group(str(client["name"]), tuple(mine)))
+    first = [NavItem("today", "Today", "i-home", "agency", {}), NavItem("leads", "Leads", "i-find", "work_outreach", {}),
+             NavItem("clients", "Clients", "i-clients", "agency", {}, "#today-clients")]
+    if features.ai_agents and features.messaging and "message.read" in can:
+        first.append(NavItem("agents", "Agents", "i-spark", "agency_agents_hub", {}))
+    if "billing.manage" in can and features.money:
+        first.append(NavItem("money", "Money", "i-money", "agency_money", {}))
+    groups.append(Group("", tuple(first)))
+    groups.append(Group("Your numbers", (NavItem("results", "Your results", "i-overview", "workspace", {}),
+                                         NavItem("reports", "Reports", "i-data", "financials", {}),
+                                         NavItem("explore", "Explore", "i-explore", "dashboard", {}))))
+    groups.append(Group("Plan and act", (NavItem("assistant", "Assistant", "i-chat", "work_chat", {}),
+                                         NavItem("plans", "Plans", "i-compass", "work_plans", {}),
+                                         NavItem("tasks", "Tasks", "i-tasks", "work_plans", {"tab": "tasks"}),
+                                         NavItem("calendar", "Calendar", "i-calendar", "work_calendar", {}))))
+    groups.append(Group("", (NavItem("more", "Everything else", "i-more", "agency_more", {}),
+                             NavItem("help", "Help", "i-question", "help_page", {}),
+                             NavItem("account", "Account", "i-user", "account", {}))))
+    return groups
+
+
+# Prefixes, most specific first: the first one an endpoint starts with names its place (review: one ordered list)
+_SIDE_HERE = (("work_outreach", "leads"), ("work_calendar", "calendar"), ("work_event", "calendar"),
+              ("work_connect", "calendar"), ("work_disconnect", "calendar"), ("work_task", "tasks"),
+              ("work_plan", "plans"), ("work_build", "plans"), ("work_compare", "plans"), ("work_idea", "plans"),
+              ("work_", "assistant"), ("agency_agents_hub", "agents"), ("agency_agent_page", "agents"),
+              ("agency_money", "money"), ("agency_plans", "money"), ("agency_rebilling", "money"),
+              ("agency_billing", "money"), ("workspace", "results"), ("financial", "reports"), ("dashboard", "explore"),
+              ("areas", "explore"), ("agency_client_more", "client_more"), ("agency_more", "more"),
+              ("agency_setup", "setup"), ("help_page", "help"), ("account", "account"))
+
+
+def side_current(endpoint: str, args: Mapping[str, str], client: Mapping | None) -> str:
+    """The sidebar key for this page ('' when none is current)."""
+    if endpoint == "work_plans" and args.get("tab") == "tasks":
+        return "tasks"
+    if endpoint == "agency":
+        return "today"
+    if endpoint == "agency_client" and client:
+        return "client_home"
+    return next((key for start, key in _SIDE_HERE if endpoint.startswith(start)), "")

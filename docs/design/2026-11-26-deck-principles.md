@@ -27,3 +27,11 @@ Standard: course decks Topic 8.1 What is Design, 8.2 Design Patterns, 8.3 Design
 - Ruling: the report shows its numbers first; the From and Until form folds under Pick other dates after them (same GET fields `start` and `end`). The wins line uses the singular for 1.
 - Ruling: phone app card headings are 20 px with no top margin.
 - Ruling: not done here (follow ups): Money has no marked menu item; the workspace frame Leads page (non agency users) puts its heading flush left; the empty Okay to send? card on the phone app could sit lower or hide when empty (a test pins its words); the report could mute zero tiles.
+
+## One sidebar everywhere (owner, 2026-11-26)
+
+The owner asked for easier moving around from the main page and chose one sidebar everywhere over shortcuts on Today or a wider top bar.
+
+- Ruling: `ui_nav.sidebar` is the one list of places (Today, Leads, Clients, Agents, Money; Your numbers: Your results, Reports, Explore; Plan and act: Assistant, Plans, Tasks, Calendar; Everything else, Help, Account), filtered by permission and feature as the top bar is. Inside a client its Home, Set up and More for this client come first.
+- Ruling: the agency frame shows it on the left from 960 px and hides the top bar's tabs there; below 960 px nothing changes (bottom tabs on phones). The workspace frame's sidebar shows the same list for an agency member; people with no agency keep the old sidebar.
+- Ruling (R20 ledger): `tests/test_ui_frame.py` `test_old_menu_is_gone` gains the sidebar's words in its allowed set (the old deep items must still be absent) and `test_topbar_order_is_the_same_on_every_width` expects the navs Main then Places. No other test changed.
