@@ -21,10 +21,10 @@ def words(groups):
 
 def test_owner_sees_every_place_in_one_order():
     assert words(ui_nav.sidebar(OWNER, ALL, None)) == [
-        ["", ["Today", "Leads", "Clients", "Answer", "Agents", "Money"]],   # Stage 5: Answer
+        ["Your agency", ["Today", "Leads", "Clients", "Answer", "Agents", "Money"]],   # Stage 5: Answer; 2026-11-27 labels
         ["Your numbers", ["Your results", "Reports", "Explore"]],
         ["Plan and act", ["Assistant", "Plans", "Tasks", "Calendar"]],
-        ["", ["Everything else", "Help", "Account"]],
+        ["Help and account", ["Everything else", "Help", "Account"]],
     ]
 
 
@@ -91,10 +91,11 @@ def test_client_pages_and_leads_have_the_same_sidebar(menv, world):
 def test_workspace_pages_show_the_agency_places_for_a_member(menv, world):
     owner, agency, actor, c, rt = world
     html = text(owner.get("/workspace"))
-    nav = re.search(r'<aside class="sidebar".*?</aside>', html, re.S).group(0)
+    nav = re.search(r'<nav class="ui-side ui-frame".*?</nav>', html, re.S).group(0)   # 2026-11-27 one shell: the same sidebar
     for word in ("Today", "Leads", "Money", "Your results", "Assistant", "Calendar", "Everything else"):
-        assert f'<span class="nav-label">{word}</span>' in nav, word
+        assert f'<span>{word}</span>' in nav, word
     assert 'href="/workspace" aria-current="page"' in nav
+    assert 'class="ui-topbar ui-frame"' in html and "data-find" in html and 'class="ui-picker"' in html
 
 
 def test_sidebar_css_shows_on_wide_screens_only():

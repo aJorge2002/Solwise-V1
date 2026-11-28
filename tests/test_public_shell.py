@@ -108,14 +108,14 @@ def test_public_pages_use_the_top_navigation_and_never_the_workspace_sidebar(env
     response = env.client.get(path)
     html = response.get_data(as_text=True)
     assert response.status_code in (200, 404), path
-    assert 'id="sidebar"' not in html and "data-sidebar-toggle" not in html and "mode-switch" not in html, path
+    assert 'class="ui-side ui-frame"' not in html and "data-sidebar-toggle" not in html and "mode-switch" not in html, path
     assert "pub" in re.search(r"<body class=\"([^\"]*)\"", html).group(1).split(), path
 
 
 @pytest.mark.parametrize("path", ["/owner?mode=demo", "/owner/not-found?name=Harbor&location=San+Luis+Obispo&mode=demo"])
 def test_sample_data_is_still_labelled_on_public_owner_pages(env, path):
     _, html = env.page(path)
-    assert "Sample data." in html and 'id="sidebar"' not in html
+    assert "Sample data." in html and 'class="ui-side ui-frame"' not in html
 
 
 

@@ -93,3 +93,15 @@ def test_pricing_page_shows_the_agency_tiers_as_opening_soon(env):
                   "Up to 10 clients", "Phone, text and AI usage billed as used", "Opening soon"):
         assert words in agency, words
     assert "<form" not in agency[:agency.index("</section>")] and "checkout" not in agency[:agency.index("</section>")]
+
+
+def test_short_brief_sits_under_the_hero_in_plain_words(env):
+    """Owner 2026-11-27: the brief on the home page, simple enough for a five year old: four benefits, a few words each."""
+    page = home(env)
+    hero_end, strip = page.index('id="brief-short-title"'), page.index('class="st-marquee"')
+    assert page.index('class="st-hero') < hero_end < strip
+    brief = page[hero_end:strip]
+    for benefit in ("Finds you new clients", "Answers their customers", "Gets you paid", "Shows what you did"):
+        assert f"<strong>{benefit}</strong>" in brief
+    for line in re.findall(r"<span>([^<]*)</span>", brief):
+        assert len(line.split()) <= 8, line

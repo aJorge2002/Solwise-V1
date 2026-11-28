@@ -168,3 +168,10 @@
     .st-w:nth-child(3) { animation-range: entry 100% cover 40%; }
   }
 }
+/* The brief (owner, 2026-11-27): four plain benefits under the hero */
+.st-brief-short { margin-block: 8px 40px; }
+.st-brief-short-title { margin: 0 0 16px; font-size: 22px; letter-spacing: -0.01em; }
+.st-brief-short-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.st-brief-short-list li { display: grid; gap: 4px; padding: 18px 20px; background: var(--st-card); border: 1px solid var(--st-line); border-radius: 16px; }
+.st-brief-short-list strong { font-size: 18px; }
+.st-brief-short-list span { color: var(--st-muted); font-size: 15px; }

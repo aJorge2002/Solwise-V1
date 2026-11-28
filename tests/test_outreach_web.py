@@ -84,9 +84,10 @@ def draft_ids(html):
 def test_sidebar_has_outreach_and_current(env):
     alice = env.signed_in("alice@test.co")
     html = text(alice.get("/work/outreach"))
-    nav = html.split('aria-label="Main"', 1)[1].split("</nav>", 1)[0]
-    assert re.findall(r'<span class="nav-label">([^<]+)</span>', nav)[-1] == "Outreach"
-    assert re.search(r'<a href="/work/outreach" aria-current="page">', nav)
+    nav = html.split('class="ui-side ui-frame"', 1)[1].split("</nav>", 1)[0]   # 2026-11-27 one shell; the tab is Leads
+    group = nav.split("Plan and act", 1)[1].split("ui-side-group", 1)[0]
+    assert re.findall(r'<span>([^<]+)</span>', group)[-1] == "Leads"
+    assert re.search(r'<a class="ui-side-link" href="/work/outreach" aria-current="page">', nav)
     assert nav.count('aria-current="page"') == 1
 
 

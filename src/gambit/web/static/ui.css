@@ -619,24 +619,24 @@
 /* Phone app: card headings at card size, not page size */
 .ui-app .ui-card h2 { font-size: 20px; margin: 0 0 var(--ui-space-2); }
 
-/* One sidebar everywhere (owner, 2026-11-26): the places list on the left from 960 px; phones and tablets keep the tabs */
+/* One sidebar everywhere (2026-11-26): from 960 px; phones keep the tabs */
 .ui-side { display: none; }
-.ui-side-group { margin: var(--ui-space-4) 0 var(--ui-space-1); padding: 0 var(--ui-space-3); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ui-muted); }   /* matches the workspace sidebar */
+.ui-side-group { margin: var(--ui-space-4) 0 var(--ui-space-1); padding: 0 var(--ui-space-3); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ui-muted); }
 .ui-side-rule { border: 0; border-top: 1px solid var(--ui-line); margin: var(--ui-space-3) var(--ui-space-3); }
 .ui-side-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.ui-side-link { display: flex; align-items: center; gap: var(--ui-space-3); min-height: 40px; padding: 0 var(--ui-space-3); border-radius: var(--ui-radius-button); color: var(--ui-muted); text-decoration: none; font-weight: 500; }
+.ui-side-link { display: flex; align-items: center; gap: var(--ui-space-3); min-height: 38px; padding: 0 var(--ui-space-3); border-radius: var(--ui-radius-button); color: var(--ui-muted); text-decoration: none; font-weight: 500; }
 .ui-side-count { margin-left: auto; padding: 0 var(--ui-space-2); border: 1px solid var(--ui-edge); border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--ui-muted); }
 .ui-side-link .ui-icon { width: 20px; height: 20px; flex: none; }
-.ui-side-link:hover { background: var(--ui-bg); color: var(--ui-ink); }   /* lighter than the current page, never a second selection */
+.ui-side-link:hover { background: var(--ui-bg); color: var(--ui-ink); }   /* lighter than the current page */
 .ui-side-link[aria-current="page"] { background: var(--ui-soft); color: var(--ui-brand); font-weight: 600; box-shadow: inset 3px 0 0 var(--ui-brand); }
 .ui-side :focus-visible { outline: 3px solid var(--ui-focus); outline-offset: 2px; }
 @media (min-width: 960px) {
-  .ui-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: start; min-height: calc(100vh - 65px); background: linear-gradient(90deg, var(--ui-card) 0 240px, var(--ui-line) 240px 241px, transparent 241px); }   /* the panel fills the column */
-  .ui-side { display: block; position: sticky; top: 0; max-height: 100vh; overflow-y: auto; box-sizing: border-box; padding: var(--ui-space-3) var(--ui-space-2) var(--ui-space-5); }
+  .ui-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: start; min-height: calc(100vh - 64px); background: linear-gradient(90deg, var(--ui-card) 0 240px, var(--ui-line) 240px 241px, transparent 241px); }
+  .ui-side { display: block; position: sticky; top: 64px; max-height: calc(100vh - 64px); overflow-y: auto; scrollbar-width: none; box-sizing: border-box; padding: var(--ui-space-3) var(--ui-space-2) var(--ui-space-5); }
   .ui-topbar .ui-tabbar { display: none; }
 }
 
-/* Lead cards tidy up (owner 2026-11-26, "clanky"): the messages in one box, one footer of actions, small copy buttons */
+/* Lead cards tidy up (owner 2026-11-26, "clanky") */
 .ui-lead-msgs{border:1px solid var(--ui-line);border-radius:var(--ui-radius);padding:0 var(--ui-space-4)}
 .ui-lead-msgs > .ui-lead-msg{border-top:1px solid var(--ui-line);padding:0}
 .ui-lead-msgs > .ui-lead-msg:first-child{border-top:0}
@@ -652,7 +652,7 @@
 .ui-lead-site{color:var(--ui-brand);font-weight:600}
 .ui-past-delete { align-self: center; }
 .ui-past-delete-all { margin-top: var(--ui-space-2); display: flex; justify-content: flex-end; }
-/* Calmer lead card (owner 2026-11-26, "it's just a lot"): one quiet meta line, why as a callout, sources in a fold */
+/* Calmer lead card (owner 2026-11-26, "it's just a lot") */
 .ui-lead-meta{margin:0;display:flex;flex-wrap:wrap;gap:var(--ui-space-1) var(--ui-space-3);color:var(--ui-muted);font-size:15px}
 .ui-lead-meta > * + *::before{content:"\00B7";display:inline-block;margin-right:var(--ui-space-3);color:var(--ui-edge)}
 .ui-lead-why{padding:var(--ui-space-3) var(--ui-space-4);border-radius:var(--ui-radius-button);background:var(--ui-soft)}
@@ -699,3 +699,12 @@
 .ui-public .ui-foot a { display: inline-flex; align-items: center; min-height: var(--ui-touch); }   /* polish: tap size */
 .ui-board{grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));align-items:start}
 .ui-page p{overflow-wrap:anywhere}
+
+/* One shell 2026-11-27 */
+.ui-brand{flex:none;display:inline-flex;align-items:center;min-height:48px;color:var(--ui-ink);font-weight:750;font-size:22px;letter-spacing:-.04em;text-decoration:none}
+.ui-brand > span{color:var(--ui-brand)}
+.ui-topbar-gap{flex:1 1 auto}
+.ui-topbar{position:sticky;top:0;z-index:20;min-height:64px;box-sizing:border-box}
+.ui-side-group:first-child{margin-top:4px}
+@media (min-width:960px){.ui-side:hover{scrollbar-width:thin}}
+@media (max-width:639.98px){.ui-topbar{flex-wrap:nowrap}.ui-topbar .ui-picker{flex:1 1 0}.ui-brand{font-size:20px}}

@@ -44,7 +44,7 @@ def paused(tmp_path, monkeypatch):
 def test_the_sidebar_leaves_business_search_out_while_it_is_paused(paused):
     app, _ = paused
     html = app.test_client().get("/workspace").get_data(as_text=True)
-    side = html.split('id="sidebar"', 1)[1].split("</aside>", 1)[0]
+    side = html.split('class="ui-side ui-frame"', 1)[1].split("</nav>", 1)[0]
     assert "Find your business" not in side
 
 

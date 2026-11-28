@@ -22,7 +22,8 @@ def test_leads_page_is_in_the_agency_frame_for_members_and_won_makes_the_client(
     client = env.signed_in("owner@agency.com")
     csrf, run_id = setup_run(env, client)
     owner, store = owner_of(env, run_id)
-    assert 'class="ui-topbar' not in text(client.get("/work/outreach"))   # no agency yet: the workspace frame
+    before = text(client.get("/work/outreach"))   # no agency yet: the same shell (2026-11-27), without picker or Search
+    assert 'class="ui-topbar' in before and 'class="ui-picker"' not in before and "data-find" not in before
     client.post("/agency/start", data={"csrf": csrf, "name": "Valley Marketing"})
     page = text(client.get("/work/outreach"))
     assert "ui-topbar" in page and ">Leads<" in page and "/static/workspace.css" not in page
