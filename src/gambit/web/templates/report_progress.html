@@ -1,0 +1,21 @@
+{% extends "_public_base.html" %}
+{# While a free client report is made (usually under 30 seconds). report.js polls /report/status and reloads when it is
+   ready; without scripts the page refreshes itself. #}
+{% block title %}Making your client report &middot; Solwise{% endblock %}
+{% block body_class %} st-page{% endblock %}
+{% block head_extra %}<noscript><meta http-equiv="refresh" content="4"></noscript><link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='report.css') }}"><script src="{{ url_for('static', filename='report.js') }}" defer></script>{% endblock %}
+{% block header %}{% include "_site_bar.html" %}{% endblock %}
+{% block content %}
+<section class="st-wrap rp-wait" data-report-wait="{{ url_for('report_status') }}">
+  <p class="st-eyebrow">Free client report</p>
+  <h1 class="rp-h1">Checking {{ inputs.kind_label|lower }} near {{ inputs.place_label }}&hellip;</h1>
+  <p class="st-lead">We're reading their own websites right now. This usually takes under a minute.</p>
+  <ol class="rp-steps" aria-label="What we are doing">
+    <li class="is-done"><span class="rp-dot" aria-hidden="true"></span>Finding {{ inputs.kind_label|lower }} on the map</li>
+    <li class="is-now"><span class="rp-dot" aria-hidden="true"></span>Reading each business's website</li>
+    <li><span class="rp-dot" aria-hidden="true"></span>Checking for online booking, chat, a phone friendly site and a way to get in touch</li>
+    <li><span class="rp-dot" aria-hidden="true"></span>Ranking who needs you most</li>
+  </ol>
+  <p class="rp-stage" aria-live="polite" data-report-stage>{{ stage or "Starting" }}</p>
+</section>
+{% endblock %}

@@ -28,6 +28,10 @@ from typing import Any
 from gambit.ingest.records import domain_key
 
 ENDPOINT = "https://overpass-api.de/api/interpreter"
+# 2026-11-28: a second public Overpass instance (listed on the OpenStreetMap wiki). The free client report asks it
+# first (it answered in seconds while the main one took over 30), then the main one; nothing else uses it yet.
+MIRROR_ENDPOINT = "https://overpass.kumi.systems/api/interpreter"
+ENDPOINTS = frozenset({ENDPOINT, MIRROR_ENDPOINT})
 USER_AGENT = "gambit-discovery/0.1 (local prototype; https://github.com/aJorge2002/gambit)"
 PROVIDER = "openstreetmap"
 ATTRIBUTION = "© OpenStreetMap contributors"
@@ -299,14 +303,17 @@ def fetch_elements(
     area: Area,
     *,
     opener: Callable[..., Any] = urllib.request.urlopen,
+    endpoint: str = ENDPOINT,
 ) -> list[dict[str, Any]]:
     """Send one search to the Overpass API and return its raw elements.
 
     Raises DiscoveryError with a user-safe message for every kind of failure.
     """
+    if endpoint not in ENDPOINTS:   # only the known public instances, never an address from elsewhere
+        raise ValueError("unknown Overpass endpoint")
     body = urllib.parse.urlencode({"data": build_query(category, area)}).encode("ascii")
     request = urllib.request.Request(
-        ENDPOINT,
+        endpoint,
         data=body,
         method="POST",
         headers={

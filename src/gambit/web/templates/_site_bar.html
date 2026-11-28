@@ -1,0 +1,15 @@
+{# The public site's top bar (home page style), shared by the home page and the free client report pages. #}
+<header class="st-bar">
+  <div class="st-wrap st-bar-in">
+    <a class="st-brand" href="{{ url_for('home') }}" aria-label="Solwise home">solwise<span>.</span></a>
+    <nav class="st-links" aria-label="Main">
+      <a href="{{ url_for('home') }}#everything">What it does</a>
+      <a href="{{ url_for('home') }}#how">How it works</a>
+      <a href="{{ url_for('plans') }}">Pricing</a>
+    </nav>
+    <div class="st-bar-go">
+      {% if nav_user %}<a class="st-btn st-btn--go st-btn--small" href="{{ url_for('workspace') }}">Open Solwise</a>
+      {% else %}<a class="st-login" href="{{ url_for('login') }}">Log in</a><a class="st-btn st-btn--go st-btn--small" href="{{ url_for('signup') }}">Get started</a>{% endif %}
+    </div>
+  </div>
+</header>

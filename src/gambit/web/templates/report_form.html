@@ -1,0 +1,21 @@
+{% extends "_public_base.html" %}
+{# The free client report's own form page: errors, a fresh token, or "try another place". #}
+{% from "_report_form.html" import report_form %}
+{% block title %}Free client report &middot; Solwise{% endblock %}
+{% block description %}See which local businesses need what you sell: real businesses, checked today, with what each one is missing.{% endblock %}
+{% block body_class %} st-page{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='report.css') }}">{% endblock %}
+{% block header %}{% include "_site_bar.html" %}{% endblock %}
+{% block content %}
+<section class="st-wrap rp-solo">
+  <div class="rp-solo-text">
+    <p class="st-eyebrow">Free client report</p>
+    <h1 id="rf-title" class="rp-h1">See who near you needs what you sell.</h1>
+    <p class="st-lead">Real local businesses, checked today. What each one is missing, and what to offer them.</p>
+  </div>
+  <div class="rp-card rp-form-card">
+    {% if notice %}<p class="rp-notice" role="status">{{ notice }}</p>{% endif %}
+    {{ report_form(offers, kinds, csrf_token, values, errors, default_kind) }}
+  </div>
+</section>
+{% endblock %}

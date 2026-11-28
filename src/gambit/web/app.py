@@ -118,6 +118,7 @@ from gambit.billing.store import BillingStore
 from gambit.brief.store import DraftStore
 from gambit.web.billing_routes import ENDPOINTS as BILLING_ENDPOINTS, Billing, MeteredLedger, register_billing_routes
 from gambit.web.brief_routes import ENDPOINTS as BRIEF_ENDPOINTS, register_brief_routes
+from gambit.web.report_routes import register_client_report_routes
 from gambit.outreach import runs as outreach_runs
 from gambit.outreach import sources as outreach_sources
 from gambit.outreach.config import OutreachConfig, OutreachConfigError
@@ -786,16 +787,21 @@ def create_app(
         except Exception as error:  # noqa: BLE001
             log.warning("Funnel step not recorded (%s)", type(error).__name__)
 
+    def _report_choices() -> dict[str, Any]:
+        from gambit.leadreport import form as report_form
+        return {"report_offers": report_form.OFFERS, "report_kinds": report_form.KINDS}
+
     @app.get("/")
     def home() -> str:
         """The public home page: the free business brief first (2026-11-08). 2026-11-12: the older landing page is gone,
         so a build without billing shows the same page with paid plans "opening soon"."""
+        _ensure_csrf()   # 2026-11-28: the free client report form posts from here
         if state.billing is None:
-            return render_template("opening.html", page="home", sales_open=False)
+            return render_template("opening.html", page="home", sales_open=False, **_report_choices())
         _funnel("home_viewed", "v:" + hashlib.sha256((request.remote_addr or "").encode()).hexdigest()[:12])
         cfg = state.billing.config
         return render_template("opening.html", page="home", sales_open=state.billing.sales_open,
-                               tiers_open=cfg is not None and bool(cfg.tier_prices))
+                               tiers_open=cfg is not None and bool(cfg.tier_prices), **_report_choices())
 
 
     def send_to_supabase_waitlist(email: str, source: str, user_id: str | None = None) -> None:
@@ -1460,6 +1466,7 @@ def create_app(
         dashboard_page=dashboard_page, home_for=home_for, sources_store=sources_store,
         extra_owner_deletes=lambda: [lambda owner: workspace_store().delete_owner(owner),
                                      lambda owner: DraftStore().delete_owner(owner),
+                                     lambda owner: app.extensions["report_store"]().delete_owner(owner),
                                      lambda owner: outreach_store().delete_owner(owner),
                                      *([state.billing.store.forget_user] if state.billing is not None else [])]
         + ([lambda owner: calendars().delete_owner(owner)] if integrations.key else []),
@@ -1510,6 +1517,27 @@ def create_app(
         app, auth_on=lambda: state.auth_on, disabled_page=_auth_disabled_page, ensure_csrf=_ensure_csrf,
         check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin, calendars=calendars,
         workspace_store=workspace_store, public_url=lambda: state.public_url)
+
+    def report_sources() -> tuple[Any, Any] | None:
+        """The free client report's sources (2026-11-28): the Leads map source and safe fetcher, fixtures in demo mode;
+        None when this server has no map search (the report says so instead of finding nothing)."""
+        cfg = outreach_config
+        if cfg.demo:
+            return (lambda inputs: outreach_sources.fixture_candidates(cfg.fixtures_dir, inputs),
+                    outreach_sources.fixture_fetcher(cfg.fixtures_dir))
+        if state.geocoder is None or not state.geocoder.enabled:
+            return None
+        from gambit.discovery import overpass
+        return (lambda inputs: outreach_sources.osm_candidates(
+                    inputs, geocoder=state.geocoder, endpoints=(overpass.MIRROR_ENDPOINT, overpass.ENDPOINT)),
+                outreach_sources.live_fetcher())
+
+    register_client_report_routes(
+        app, auth_on=lambda: state.auth_on, current_user=current_user, ensure_csrf=_ensure_csrf,
+        csrf_ok=lambda: auth_security.csrf_ok(session.get("csrf"), request.form.get("csrf")),
+        same_origin=_require_same_origin, no_store=_no_store, production=state.production, environ=lambda: state.environ,
+        sources=report_sources, inline=lambda: app.testing or outreach_config.demo,
+        sales_open=lambda: state.billing is not None and state.billing.sales_open, funnel=_funnel)
 
     def outreach_deps(owner: str) -> outreach_runs.RunDeps:
         """What one outreach run uses: fixtures in demo mode; OpenStreetMap, the safe fetcher and (when set up) OpenAI live."""

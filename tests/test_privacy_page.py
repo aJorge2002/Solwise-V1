@@ -120,7 +120,7 @@ def test_public_trust_pages_disclose_the_live_agency_product_and_its_providers(e
 
 
 def test_trust_pages_identify_the_current_revision_without_a_draft_marker(env):
-    for path in ("/about", "/privacy", "/terms"):
+    for path, day in (("/about", "27"), ("/privacy", "28"), ("/terms", "27")):   # privacy: the free client report
         body = text(env.app.test_client().get(path))
-        assert "27 November 2026" in body, path
+        assert f"{day} November 2026" in body, path
         assert "review before public release" not in body, path
