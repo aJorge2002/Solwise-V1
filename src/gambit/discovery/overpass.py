@@ -16,18 +16,23 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from gambit.ingest.records import domain_key
 
 ENDPOINT = "https://overpass-api.de/api/interpreter"
+# 2026-11-28: a second public Overpass instance (listed on the OpenStreetMap wiki). The free client report asks it
+# first (it answered in seconds while the main one took over 30), then the main one; nothing else uses it yet.
+MIRROR_ENDPOINT = "https://overpass.kumi.systems/api/interpreter"
+ENDPOINTS = frozenset({ENDPOINT, MIRROR_ENDPOINT})
 USER_AGENT = "gambit-discovery/0.1 (local prototype; https://github.com/aJorge2002/gambit)"
 PROVIDER = "openstreetmap"
 ATTRIBUTION = "© OpenStreetMap contributors"
@@ -298,15 +303,31 @@ def fetch_elements(
     category: Category,
     area: Area,
     *,
-    opener: Callable[..., Any] = urllib.request.urlopen,
+    opener: Callable[..., Any] | None = None,
+    endpoint: str = ENDPOINT,
+    environ: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Send one search to the Overpass API and return its raw elements.
+    """Run one search and return its raw elements, in Overpass's shape.
+
+    2026-11-28 (owner approved): when ``GAMBIT_PLACES_DB`` names Solwise's own business list file (the server), the
+    search is answered from that file (``local_places``) and no public server is asked: the public Overpass servers now
+    refuse automated use. Without it (a PC, tests), or when a test passes its own ``opener``, one request goes to the
+    public Overpass API as before.
 
     Raises DiscoveryError with a user-safe message for every kind of failure.
     """
+    if endpoint not in ENDPOINTS:   # only the known public instances, never an address from elsewhere
+        raise ValueError("unknown Overpass endpoint")
+    if opener is None:
+        from gambit.discovery import local_places
+
+        path = local_places.configured_path(os.environ if environ is None else environ)
+        if path is not None:
+            return local_places.fetch_elements(category, area, path=path)
+        opener = urllib.request.urlopen
     body = urllib.parse.urlencode({"data": build_query(category, area)}).encode("ascii")
     request = urllib.request.Request(
-        ENDPOINT,
+        endpoint,
         data=body,
         method="POST",
         headers={

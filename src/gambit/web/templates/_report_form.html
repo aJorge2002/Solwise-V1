@@ -1,0 +1,27 @@
+{# The free client report form (2026-11-28): on the home page's hero and on /report/new. Three answers, one button. #}
+{% macro report_form(offers, kinds, csrf_token, values={}, errors={}, default_kind="trades", heading_id="rf-title") -%}
+<form class="rp-form" method="post" action="{{ url_for('report_start') }}" aria-labelledby="{{ heading_id }}" novalidate>
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <div class="rp-field">
+    <label for="rf-offer">What do you sell?</label>
+    <select id="rf-offer" name="offer"{% if errors.offer %} aria-invalid="true" aria-describedby="rf-offer-err"{% endif %}>
+      {% for o in offers %}<option value="{{ o.key }}"{% if (values.offer or 'websites') == o.key %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+    </select>
+    {% if errors.offer %}<p class="rp-err" id="rf-offer-err">{{ errors.offer }}</p>{% endif %}
+  </div>
+  <div class="rp-field">
+    <label for="rf-place">Where?</label>
+    <input id="rf-place" name="place" maxlength="80" autocomplete="address-level2" placeholder="Fresno, CA or 93721" value="{{ values.place or '' }}"{% if errors.place %} aria-invalid="true" aria-describedby="rf-place-err"{% endif %} required>
+    {% if errors.place %}<p class="rp-err" id="rf-place-err">{{ errors.place }}</p>{% endif %}
+  </div>
+  <div class="rp-field">
+    <label for="rf-kind">Who do you want as clients?</label>
+    <select id="rf-kind" name="kind"{% if errors.kind %} aria-invalid="true" aria-describedby="rf-kind-err"{% endif %}>
+      {% for k in kinds %}<option value="{{ k.key }}"{% if (values.kind or default_kind) == k.key %} selected{% endif %}>{{ k.label }}</option>{% endfor %}
+    </select>
+    {% if errors.kind %}<p class="rp-err" id="rf-kind-err">{{ errors.kind }}</p>{% endif %}
+  </div>
+  <button class="st-btn st-btn--go rp-go" type="submit">Get my free client report</button>
+  <p class="rp-fine"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg> Free, no sign up to see it. Nothing is sent to anyone.</p>
+</form>
+{%- endmacro %}

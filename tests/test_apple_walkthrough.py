@@ -51,7 +51,7 @@ def option_links(body):
 
 def test_the_apple_example_is_public_and_has_no_sidebar(env):
     html, body = page(env, "/demo/apple")
-    assert 'id="sidebar"' not in html and 'class="pub-nav"' in html
+    assert 'class="ui-side ui-frame"' not in html and 'class="pub-nav"' in html
     assert html.count("<h1") == 1
     assert "Apple Historical Financial Demo" in body
 
@@ -211,7 +211,7 @@ def test_every_amount_on_the_apple_pages_comes_from_the_verified_fixture(env):
 
 def test_the_summary_leads_with_the_conclusion_and_links_onward(env):
     html, body = page(env, "/demo/apple/summary")
-    assert 'id="sidebar"' not in html and html.count("<h1") == 1
+    assert 'class="ui-side ui-frame"' not in html and html.count("<h1") == 1
     h1 = re.search(r"<h1[^>]*>(.*?)</h1>", body, re.S).group(1)
     assert "6.4%" in h1
     assert 'href="/demo/apple/dashboard"' in body and 'href="/demo/apple"' in body
@@ -220,7 +220,7 @@ def test_the_summary_leads_with_the_conclusion_and_links_onward(env):
 
 def test_the_dashboard_shows_every_category_and_region_with_its_source(env):
     html, body = page(env, "/demo/apple/dashboard")
-    assert 'id="sidebar"' not in html and html.count("<h1") == 1
+    assert 'class="ui-side ui-frame"' not in html and html.count("<h1") == 1
     for row in [*apple.load()["tables"]["categories"]["rows"].values(), *apple.load()["tables"]["segments"]["rows"].values()]:
         assert row["label"].replace("'", "&#39;") in body, row["label"]
     assert "Apple 2025 Form 10-K, page 23" in body and "Apple 2025 Form 10-K, page 22" in body

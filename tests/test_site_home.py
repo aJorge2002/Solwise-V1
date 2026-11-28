@@ -19,8 +19,9 @@ def home(env):
 def test_hero_says_what_it_is_and_has_two_ways_in(env):
     page = home(env)
     assert re.search(r"<h1[^>]*>.*Find local clients\..*Win them\..*Run them with AI\..*</h1>", page, re.S)
-    assert 'class="st-btn st-btn--go" href="/signup"' in page
-    assert 'href="#everything"' in page
+    hero = page[page.index('class="st-hero'):page.index('class="st-marquee"')]
+    assert 'class="st-btn st-btn--go" href="#report"' in hero   # 2026-11-28: the free client report first
+    assert 'href="/signup"' in page and 'href="#everything"' in hero
     assert "Plans from $9.99 a month" in page or "Paid plans opening soon" in page
 
 
@@ -41,7 +42,7 @@ def test_main_features_come_first_then_everything_else(env):
     assert at == sorted(at)
     for feature in ("Today", "Booking pages", "Website chat", "Forms", "Deals", "Email a list", "Automations",
                     "Phone app for the owner", "Your brand", "Bring in a list", "Rebilling", "Financial reports",
-                    "Assistant", "Plans, tasks and calendar", "Free brief"):
+                    "Assistant", "Plans, tasks and calendar", "Free client report"):
         assert feature in page, feature
     for agent in ("Answer new leads", "Missed call follow up", "Quote follow up", "Win back past customers",
                   "Review after the job", "Rebook no shows"):

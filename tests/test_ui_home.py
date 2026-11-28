@@ -49,10 +49,10 @@ def test_agency_pages_load_ui_css_last(owner):
 # test_old_agency_frame_is_marked: replaced by tests/test_ui_frame.py::test_frame_links_are_not_text_links (2.7 ruling)
 
 
-def test_workspace_pages_do_not_load_ui_css(owner):
-    client, _agency, _actor = owner
+def test_workspace_pages_load_ui_css_for_the_one_shell(owner):
+    client, _agency, _actor = owner   # 2026-11-27 (owner, "two separate UIs in one"): the workspace draws the agency frame
     html = client.get("/workspace").get_data(as_text=True)
-    assert "/static/ui.css" not in html
+    assert "/static/ui.css" in html and 'class="ui-topbar ui-frame"' in html
 
 
 # ---------------------------------------------------------------- task 1.13: the About page and the old menu

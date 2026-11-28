@@ -300,7 +300,7 @@ def test_the_opening_screen_states_price_and_availability(env):
     # owner 2026-11-26 (home page revamp, R20 ledger): the free brief is now the second offer; words changed only
     assert "Own a small business yourself?" in page and "Get my free brief" in page
     assert "P&amp;L" not in page and "five quick questions" in page
-    assert "Free brief" in page and "no card needed" in page and "Plans from $9.99 a month" in page
+    assert "free brief" in page and "no card needed" in page and "Plans from $9.99 a month" in page
     assert "For agencies and consultants who serve local businesses" in page
     assert "/get-started/example" in page and "/pricing" in page and 'id="how"' in page
 

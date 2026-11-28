@@ -1,0 +1,186 @@
+{% extends "_public_base.html" %}
+{# The free client report (2026-11-28, owner). Every count is what was checked today; every gap was seen on the business's
+   own pages or map listing (outreach.needs). Signed out, names, websites, phones, addresses, sources and the leads past the
+   first three are blacked out and never sent to the browser; the visitor's own account unlocks them. #}
+{% from "_report_form.html" import report_form %}
+{% block title %}{% if result.with_gaps %}{{ result.with_gaps }} {{ inputs.kind_label|lower }} near {{ inputs.place_label }} need you{% else %}Your client report{% endif %} &middot; Solwise{% endblock %}
+{% block description %}A free client report from Solwise: real local businesses, what each is missing, and what to offer them.{% endblock %}
+{% block body_class %} st-page{% endblock %}
+{% block head_extra %}<meta name="robots" content="noindex"><link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='report.css') }}"><script src="{{ url_for('static', filename='report.js') }}" defer></script>{% endblock %}
+{% block header %}{% include "_site_bar.html" %}{% endblock %}
+
+{% macro bars(parts) -%}
+<span class="rp-name" aria-label="Name hidden until you unlock the report">{% for part in parts %}{% if part.shown %}<span aria-hidden="true">{{ part.shown }}</span>{% endif %}<span class="rp-redact" style="--w: {{ part.hidden }}" aria-hidden="true"></span>{% endfor %}</span>
+{%- endmacro %}
+{% macro redact(width, label) -%}<span class="rp-redact rp-redact--line" style="--w: {{ width }}" role="img" aria-label="{{ label }} hidden until you unlock the report"></span>{%- endmacro %}
+
+{% block content %}
+{% set kind = inputs.kind_label|lower %}
+<section class="st-wrap rp-top" aria-labelledby="rp-title">
+  <p class="st-eyebrow">Free client report &middot; {{ inputs.place_label }} &middot; {{ checked_on }}</p>
+  {% if result.with_gaps %}
+  <h1 id="rp-title" class="rp-h1"><span class="rp-big">{{ result.with_gaps }}</span> of {{ result.checked }} {{ kind }} near {{ inputs.place_label }} are missing what you sell.</h1>
+  <p class="st-lead">We read their own websites today. Here's who to call first, and exactly what to offer them.</p>
+  {% elif result.checked %}
+  <h1 id="rp-title" class="rp-h1">We checked {{ result.checked }} {{ kind }} near {{ inputs.place_label }}.</h1>
+  <p class="st-lead">None showed a gap that what you sell would fix. Try a nearby town, or a different kind of client.</p>
+  {% elif result.uncovered %}
+  <h1 id="rp-title" class="rp-h1">We don't cover {{ inputs.place_label }} yet.</h1>
+  <p class="st-lead">Solwise's business list covers the western United States for now. Try a town in a western state.</p>
+  <p class="st-ctas"><a class="st-btn st-btn--go" href="{{ url_for('report_new', offer=inputs.offer, kind=inputs.kind) }}">Change the search</a></p>
+  {% elif result.problems %}
+  <h1 id="rp-title" class="rp-h1">The map is busy right now, so we couldn't look yet.</h1>
+  <p class="st-lead">The business search didn't answer this time. It usually clears up within a minute or two.</p>
+  <form class="st-ctas" method="post" action="{{ url_for('report_start') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    {% for k, v in inputs.as_dict().items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <button class="st-btn st-btn--go" type="submit">Try again</button>
+    <a class="st-btn st-btn--dark" href="{{ url_for('report_new', place=inputs.place, offer=inputs.offer, kind=inputs.kind) }}">Change the search</a>
+  </form>
+  {% else %}
+  <h1 id="rp-title" class="rp-h1">We couldn't find {{ kind }} near {{ inputs.place_label }} on the map.</h1>
+  <p class="st-lead">Try a bigger town nearby, a ZIP code, or a different kind of client.</p>
+  {% endif %}
+
+  {% if result.tallies %}
+  <ul class="rp-tiles" aria-label="What we saw">
+    {% for t in result.tallies %}
+    <li class="rp-tile{% if t.fits %} is-yours{% endif %}">
+      <p class="rp-tile-num"><strong>{{ t.count }}</strong> <span>of {{ result.checked }}</span></p>
+      <p class="rp-tile-label">{{ t.label }}</p>
+      <p class="rp-tile-fix">{{ t.fix }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+{% if shown %}
+<section class="st-wrap rp-leads" aria-labelledby="rp-leads-title">
+  <div class="rp-head">
+    <h2 id="rp-leads-title" class="rp-h2">Your top {{ shown|length }} {{ 'lead' if shown|length == 1 else 'leads' }}</h2>
+    {% if not unlocked %}<p class="rp-head-note"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg> Names and contact details unlock with a free account</p>{% endif %}
+  </div>
+  <ol class="rp-cards">
+    {% for lead in shown %}
+    {% set yours = lead.gaps|selectattr('fits')|list %}
+    <li class="rp-card rp-lead">
+      <div class="rp-lead-top">
+        <span class="rp-rank">#{{ loop.index }}</span>
+        <span class="rp-fit{% if lead.fitting >= 3 %} is-strong{% endif %}">{% if lead.fitting >= 3 %}Strong fit{% elif lead.fitting == 2 %}Good fit{% else %}Fit{% endif %} &middot; {{ lead.fitting }} {{ 'gap' if lead.fitting == 1 else 'gaps' }} you sell</span>
+      </div>
+      {% if unlocked %}
+      <h3 class="rp-lead-name">{{ lead.name }}</h3>
+      <p class="rp-lead-meta">
+        {% if lead.website %}<a href="{{ lead.website }}" rel="noopener noreferrer nofollow" target="_blank">{{ lead.website|replace('https://', '')|replace('http://', '')|trim('/') }}</a>{% else %}<span>No website</span>{% endif %}
+        {% if lead.phone %}<a href="tel:{{ lead.phone }}">{{ lead.phone }}</a>{% endif %}
+        {% if lead.address %}<span>{{ lead.address }}</span>{% endif %}
+      </p>
+      {% else %}
+      <h3 class="rp-lead-name">{{ bars(lead.masked) }}</h3>
+      <p class="rp-lead-meta">{{ redact(14, "Website") }} {{ redact(10, "Phone") }} {{ redact(18, "Address") }}</p>
+      {% endif %}
+      <ul class="rp-gaps">
+        {% for g in lead.gaps[:4] %}
+        <li class="{{ 'is-yours' if g.fits else '' }}">
+          <span class="rp-gap-mark" aria-hidden="true"></span>
+          <span><strong>{{ g.label }}.</strong> {{ g.gap }}{% if unlocked and g.source_url %} <a class="rp-src" href="{{ g.source_url }}" rel="noopener noreferrer nofollow" target="_blank">Seen here</a>{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if yours %}
+      <div class="rp-offer">
+        <p class="rp-k">What to offer</p>
+        <p>{{ yours[0].offer }}.</p>
+      </div>
+      {% endif %}
+      {% if unlocked %}
+      <a class="st-btn st-btn--dark rp-lead-go" href="{{ url_for('report_leads') }}">Write the email in Leads</a>
+      {% else %}
+      <div class="rp-locked" aria-label="Locked: the first email, a call opener and a text for this business">
+        <p class="rp-k"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg> Your first email, call opener and text</p>
+        <div class="rp-ghost" aria-hidden="true"><span style="--w: 92"></span><span style="--w: 78"></span><span style="--w: 85"></span><span style="--w: 40"></span></div>
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+{% if unlocked and hidden %}
+<section class="st-wrap rp-rest" aria-labelledby="rp-rest-title">
+  <h2 id="rp-rest-title" class="rp-h2">{{ hidden|length }} more {{ 'lead' if hidden|length == 1 else 'leads' }}</h2>
+  <ul class="rp-rows">
+    {% for lead in hidden %}
+    <li class="rp-row">
+      <div class="rp-row-main">
+        <p class="rp-row-name">{{ lead.name }}</p>
+        <p class="rp-lead-meta">{% if lead.website %}<a href="{{ lead.website }}" rel="noopener noreferrer nofollow" target="_blank">{{ lead.website|replace('https://', '')|replace('http://', '')|trim('/') }}</a>{% else %}<span>No website</span>{% endif %}{% if lead.phone %} <a href="tel:{{ lead.phone }}">{{ lead.phone }}</a>{% endif %}{% if lead.address %} <span>{{ lead.address }}</span>{% endif %}</p>
+      </div>
+      <ul class="rp-chips">{% for g in lead.gaps if g.fits %}<li>{% if g.source_url %}<a href="{{ g.source_url }}" rel="noopener noreferrer nofollow" target="_blank">{{ g.label }}</a>{% else %}{{ g.label }}{% endif %}</li>{% endfor %}</ul>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if not unlocked and (hidden_count or shown) %}
+<section class="st-wrap rp-unlock-wrap" id="unlock" aria-labelledby="rp-unlock-title">
+  {% if hidden_count %}
+  <ul class="rp-more" aria-hidden="true">
+    {% for n in range(hidden_count if hidden_count < 5 else 5) %}<li><span class="rp-redact" style="--w: {{ [16, 11, 14, 9, 13][n] }}"></span><span class="rp-redact rp-redact--chip"></span><span class="rp-redact rp-redact--chip"></span></li>{% endfor %}
+  </ul>
+  {% endif %}
+  <div class="rp-card rp-unlock">
+    <p class="st-eyebrow">{% if hidden_count %}{{ hidden_count }} more {{ 'lead' if hidden_count == 1 else 'leads' }} in your report{% else %}Your report is ready{% endif %}</p>
+    <h2 id="rp-unlock-title" class="rp-h2">Unlock the full report</h2>
+    <ul class="rp-unlock-list">
+      <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Every name, website, phone and address</li>
+      <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Where we saw each gap, so you can check it</li>
+      <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>An email, a call opener and a text for each one</li>
+      <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>More leads, follow ups and a board from New to Won</li>
+    </ul>
+    <a class="st-btn st-btn--go rp-unlock-go" href="{{ signup_href }}">Unlock free with an account</a>
+    <p class="rp-fine">No card needed. {% if not signed_in %}Already have an account? <a href="{{ login_href }}">Log in</a>{% endif %}</p>
+  </div>
+</section>
+{% endif %}
+
+<section class="st-band rp-after" aria-labelledby="rp-after-title">
+  <div class="st-wrap">
+    <p class="st-eyebrow">Then, once they say yes</p>
+    <h2 id="rp-after-title" class="rp-h2">Solwise runs the client for you, and bills them every month.</h2>
+    <ol class="rp-run">
+      <li><span class="st-num">01</span><h3>Answer</h3><p>An AI receptionist picks up, missed calls get a text back, and AI replies to texts, email and website chat. One inbox for every client.</p></li>
+      <li><span class="st-num">02</span><h3>Book</h3><p>Booking pages, forms and one calendar. AI agents follow up on quotes, no shows and reviews.</p></li>
+      <li><span class="st-num">03</span><h3>Bill</h3><p>Invoices and monthly plans paid by card through Stripe. Pass on phone, text and AI usage with your markup.</p></li>
+      <li><span class="st-num">04</span><h3>Prove</h3><p>A results report each month shows what you did. Your client gets a phone app, all in your brand.</p></li>
+    </ol>
+    <div class="rp-calc" data-calc>
+      <p class="rp-k">What these leads could be worth to you</p>
+      <div class="rp-calc-row">
+        <label for="rp-price">Your monthly price</label>
+        <span class="rp-money"><span aria-hidden="true">$</span><input id="rp-price" type="number" inputmode="numeric" min="0" max="100000" step="50" placeholder="300" data-calc-price></span>
+        <label for="rp-won">Clients you win</label>
+        <input id="rp-won" type="range" min="1" max="{{ [result.with_gaps, 1]|max }}" value="{{ [result.with_gaps, 3]|min if result.with_gaps else 1 }}" data-calc-won>
+        <output for="rp-price rp-won" class="rp-calc-out" data-calc-out>Type your price</output>
+      </div>
+      <p class="rp-fine">Your numbers, not ours: price times clients, every month, before costs.</p>
+    </div>
+  </div>
+</section>
+
+<section class="st-wrap rp-end" aria-labelledby="rp-end-title">
+  {% if unlocked %}
+  <h2 id="rp-end-title" class="rp-h2">Ready for more?</h2>
+  <p class="st-lead">Leads searches 25 miles around, adds Google listings, researches each business and writes the messages. Your search is filled in.</p>
+  <div class="st-ctas"><a class="st-btn st-btn--go" href="{{ url_for('report_leads') }}">Find more and write the emails</a><a class="st-btn st-btn--dark" href="{{ url_for('report_new') }}">Try another place</a></div>
+  {% else %}
+  <h2 id="rp-end-title" class="rp-h2">Your leads are waiting.</h2>
+  <p class="st-lead">Unlock this report, then let Solwise find more, write the messages and run the clients you win.</p>
+  <div class="st-ctas"><a class="st-btn st-btn--go" href="{{ signup_href }}">Unlock my report</a><a class="st-btn st-btn--dark" href="{{ url_for('report_new', place=inputs.place, offer=inputs.offer, kind=inputs.kind) }}">Try another place</a></div>
+  {% endif %}
+  <p class="rp-how"><strong>How we checked.</strong> We found {{ result.found }} {{ kind }} on OpenStreetMap (map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL) near {{ inputs.place_label }} and read the homepage of each one we could (plus one more page), on {{ checked_on }}. A gap means we didn't see it there: no website on their listing, no booking link or form, no chat tool, no viewport for phones, no https, or no email or contact form. A tool we don't recognise can be missed. Nothing was sent to any of these businesses.</p>
+</section>
+{% endblock %}

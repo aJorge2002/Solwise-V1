@@ -6,36 +6,48 @@
 {% block title %}Solwise &middot; Find local clients, win them, run them with AI{% endblock %}
 {% block description %}Solwise finds local businesses that need you, writes the first message with the proof, answers their customers with AI and bills them every month. One app for agencies and consultants.{% endblock %}
 {% block body_class %} st-page{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='report.css') }}">{% endblock %}
+{% from "_report_form.html" import report_form %}
 
-{% block header %}
-<header class="st-bar">
-  <div class="st-wrap st-bar-in">
-    <a class="st-brand" href="{{ url_for('home') }}" aria-label="Solwise home">solwise<span>.</span></a>
-    <nav class="st-links" aria-label="Main">
-      <a href="#everything">What it does</a>
-      <a href="#how">How it works</a>
-      <a href="{{ url_for('plans') }}">Pricing</a>
-    </nav>
-    <div class="st-bar-go">
-      {% if nav_user %}<a class="st-btn st-btn--go st-btn--small" href="{{ url_for('workspace') }}">Open Solwise</a>
-      {% else %}<a class="st-login" href="{{ url_for('login') }}">Log in</a><a class="st-btn st-btn--go st-btn--small" href="{{ url_for('signup') }}">Get started</a>{% endif %}
-    </div>
-  </div>
-</header>
-{% endblock %}
+{% block header %}{% include "_site_bar.html" %}{% endblock %}
 
 {% block content %}
 <section class="st-hero st-wrap" aria-labelledby="hero-title">
   <div class="st-hero-text">
   <p class="st-pill">For agencies and consultants who serve local businesses</p>
   <h1 id="hero-title" class="st-h1">Find local clients. <span class="st-mark">Win them.</span> Run them with AI.</h1>
-  <p class="st-lead">Solwise finds the businesses near you that need help, shows you the proof, writes the first message, and once they sign, answers their customers, follows up and bills them every month. One app instead of five.</p>
+  <p class="st-lead">See which businesses near you need what you sell. Win them. Then Solwise answers, books and bills for them every month.</p>
   <div class="st-ctas">
-    <a class="st-btn st-btn--go" href="{{ url_for('signup') }}">Get started</a>
+    <a class="st-btn st-btn--go" href="#report">Get my free client report</a>
     <a class="st-btn st-btn--dark" href="#everything">See everything it does</a>
   </div>
   <p class="st-fine">{% if sales_open %}Agency plans from $49 a month{% else %}Paid plans opening soon{% endif %} &middot; Nothing sends without your OK &middot; Your data stays private</p>
+  </div>
+  {# The brief (owner, 2026-11-28): the free client report, right beside the headline. #}
+  <div class="rp-card rp-form-card" id="report">
+    <p class="rp-k">Free client report</p>
+    <h2 id="rf-title">Who near you needs what you sell?</h2>
+    <p class="rp-sub">Real businesses, checked today. In about a minute.</p>
+    <ul class="rp-inside">
+      <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Who's missing a website, booking, chat or a way to reach them</li>
+      <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Your top 3 leads, and what to offer each one</li>
+    </ul>
+    {{ report_form(report_offers, report_kinds, csrf_token) }}
+  </div>
+</section>
+
+<section class="st-marquee" aria-label="Everything in Solwise">
+  <div class="st-marquee-track">
+    <ul class="st-marquee-list"><li>Lead finder</li><li>Research briefs</li><li>Drafted emails</li><li>Call openers</li><li>Texts</li><li>Follow ups</li><li>AI receptionist</li><li>Missed call text back</li><li>AI replies</li><li>Website chat</li><li>AI agents</li><li>Booking pages</li><li>Forms</li><li>Deals</li><li>Invoices</li><li>Monthly plans</li><li>Results reports</li><li>Phone app</li><li>Your brand</li><li>Rebilling</li><li>Financial reports</li><li>Assistant</li></ul>
+    <ul class="st-marquee-list" aria-hidden="true"><li>Lead finder</li><li>Research briefs</li><li>Drafted emails</li><li>Call openers</li><li>Texts</li><li>Follow ups</li><li>AI receptionist</li><li>Missed call text back</li><li>AI replies</li><li>Website chat</li><li>AI agents</li><li>Booking pages</li><li>Forms</li><li>Deals</li><li>Invoices</li><li>Monthly plans</li><li>Results reports</li><li>Phone app</li><li>Your brand</li><li>Rebilling</li><li>Financial reports</li><li>Assistant</li></ul>
+  </div>
+</section>
+
+<section class="st-wrap st-section st-story-band" aria-labelledby="story-band-title">
+  <div class="st-story-text">
+    <p class="st-eyebrow">One client, start to finish</p>
+    <h2 id="story-band-title" class="st-h2">From a lead today to money every month.</h2>
+    <p class="st-lead">Find them, win them with the first message, then let Solwise answer, book, follow up and report for them.</p>
   </div>
   <div class="st-story">
   <div class="st-story-card">
@@ -54,15 +66,6 @@
     <p class="st-story-total">+$99 to you every month</p>
     <p class="st-note">Example client, made up for this page.</p>
   </div>
-  </div>
-</section>
-
-
-
-<section class="st-marquee" aria-label="Everything in Solwise">
-  <div class="st-marquee-track">
-    <ul class="st-marquee-list"><li>Lead finder</li><li>Research briefs</li><li>Drafted emails</li><li>Call openers</li><li>Texts</li><li>Follow ups</li><li>AI receptionist</li><li>Missed call text back</li><li>AI replies</li><li>Website chat</li><li>AI agents</li><li>Booking pages</li><li>Forms</li><li>Deals</li><li>Invoices</li><li>Monthly plans</li><li>Results reports</li><li>Phone app</li><li>Your brand</li><li>Rebilling</li><li>Financial reports</li><li>Assistant</li></ul>
-    <ul class="st-marquee-list" aria-hidden="true"><li>Lead finder</li><li>Research briefs</li><li>Drafted emails</li><li>Call openers</li><li>Texts</li><li>Follow ups</li><li>AI receptionist</li><li>Missed call text back</li><li>AI replies</li><li>Website chat</li><li>AI agents</li><li>Booking pages</li><li>Forms</li><li>Deals</li><li>Invoices</li><li>Monthly plans</li><li>Results reports</li><li>Phone app</li><li>Your brand</li><li>Rebilling</li><li>Financial reports</li><li>Assistant</li></ul>
   </div>
 </section>
 
@@ -121,7 +124,7 @@
     <li><strong>Financial reports</strong><span>Upload QuickBooks, Square, Shopify and spreadsheet exports, including Xero reports. Totals are checked and every finding shows its number.</span></li>
     <li><strong>Assistant</strong><span>Ask questions about your reports and get answers with the rows they came from.</span></li>
     <li><strong>Plans, tasks and calendar</strong><span>Turn findings into steps, tasks and dates.</span></li>
-    <li><strong>Free brief</strong><span>Five quick questions, one thing to check and one step for today. No card.</span></li>
+    <li><strong>Free client report</strong><span>Real businesses near you, what each is missing and what to offer them. No card.</span></li>
   </ul>
 </section>
 

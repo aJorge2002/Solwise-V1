@@ -50,11 +50,9 @@ def test_the_public_logo_says_solwise(env, path):
     assert 'aria-label="Solwise home"' in html
 
 
-def test_the_workspace_logo_and_collapsed_mark_say_solwise(env):
-    _, html = env.page("/workspace")
-    assert '<span class="brand-word">solwise</span>' in html
-    assert '<span class="brand-mark" aria-hidden="true">s</span>' in html
-    assert 'aria-label="Solwise workspace overview"' in html
+def test_the_workspace_logo_says_solwise(env):
+    _, html = env.page("/workspace")   # 2026-11-27 one shell: the same mark as the agency pages, in the top bar
+    assert '<a class="ui-brand" href="/workspace" aria-label="Solwise home">solwise<span aria-hidden="true">.</span></a>' in html
 
 
 def test_asset_and_storage_names_are_unchanged(env):
@@ -161,15 +159,16 @@ def test_the_home_page_has_no_apple_roles_or_slogan(env):
 
 
 def sidebar_labels(html):
-    side = html.split('id="sidebar"', 1)[1].split("</aside>", 1)[0]
-    return re.findall(r'<span class="nav-label">(.*?)</span>', side)
+    side = html.split('class="ui-side ui-frame"', 1)[1].split("</nav>", 1)[0]
+    return re.findall(r'<a class="ui-side-link"[^>]*>.*?<span>(.*?)</span>', side)
 
 
 
 def test_the_sidebar_offers_only_the_one_flow_when_signed_in(tmp_path):
     member = AuthEnv(tmp_path).signed_in("member@test.co")
     labels = sidebar_labels(member.get("/workspace").get_data(as_text=True))
-    assert labels == ["Overview", "Explore", "Reports", "Assistant", "Plans", "Tasks", "Calendar", "Outreach", "Help", "Account"]   # 2026-11-21: Outreach tab; 2026-11-17: broad and shallow
+    # 2026-11-27 one shell: the agency frame's sidebar, with the workspace places for someone without an agency
+    assert labels == ["Your results", "Reports", "Explore", "Assistant", "Plans", "Tasks", "Calendar", "Leads", "Help", "Account"]
 
 
 
@@ -207,6 +206,6 @@ def test_the_sidebar_marks_business_search_as_coming_soon_when_paused(tmp_path):
 
     app = create_app(db_path=str(tmp_path / "live.db"), demo_db_path=str(tmp_path / "demo.db"), environ={}, search_paused=True)
     html = app.test_client().get("/workspace").get_data(as_text=True)
-    side = html.split('id="sidebar"', 1)[1].split("</aside>", 1)[0]
+    side = html.split('class="ui-side ui-frame"', 1)[1].split("</nav>", 1)[0]
     assert "Find your business" not in side
 
