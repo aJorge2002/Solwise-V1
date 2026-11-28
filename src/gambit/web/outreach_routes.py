@@ -27,7 +27,7 @@ from gambit.outreach.optout import make_token, read_token
 from gambit.outreach.render import render
 from gambit.outreach.sending import adapter_for, resolve_uncertain, send_accepted
 from gambit.outreach.openai_client import MAX_ANALYSIS_TOKENS
-from gambit.outreach.profile import ai_profile, offline_profile, read_own_site
+from gambit.outreach.profile import DEFAULT_NEXT_STEP, ai_profile, offline_profile, read_own_site
 from gambit.outreach.store import OutreachStore, RunActive
 from gambit.outreach.textrules import has_dash
 
@@ -229,7 +229,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         form["service"] = form["service"] or prof.get("service") or ""
         form["buyer_kind"] = form["buyer_kind"] or prof.get("buyer_kind") or ""
         form["extra_words"] = form["extra_words"] or ", ".join(prof.get("extra_words") or [])
-        form["next_step"] = form["next_step"] or prof.get("next_step") or "a short call next week"
+        form["next_step"] = form["next_step"] or prof.get("next_step") or DEFAULT_NEXT_STEP
         try:
             inputs = RunInputs.parse(form)
         except ValueError as error:
@@ -572,7 +572,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         Stage 4: shared by the card's Write it again and the list's Write them again."""
         from gambit.outreach import claude_client
         from gambit.outreach.checks import protected_spans
-        from gambit.outreach.drafting import offline_repair
+        from gambit.outreach.drafting import PRO_PROMPT, offline_repair
         deps = deps_for(owner)
         if deps.writer is None or config.openai is None or config.openai.provider != "claude":   # review M9
             return "Writing again needs the AI writer, which is not set up on this server."
@@ -583,7 +583,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         packet = build_packet(sender, inputs, prospect)
         if not packet.get("pro"):
             return "Write it again works on leads with a research brief."
-        est = len(str(packet)) // 3 + 1200
+        est = (len(PRO_PROMPT) + len(str(packet)) + len(instruction)) // 3 + 400
         try:
             new = runs._Meter(owner, deps).call(runs.PURPOSE_WRITE, est, claude_client.MAX_WRITE_TOKENS,
                                                 lambda: deps.writer.write(packet, instruction=instruction))

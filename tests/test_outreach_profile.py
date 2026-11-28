@@ -51,6 +51,14 @@ def test_ai_profile_keeps_only_facts_quoted_from_the_site():
     assert prof["facts"][0]["approved"] is False
 
 
+def test_profile_uses_reply_default_when_a_suggested_trial_is_missing_from_the_site():
+    from gambit.outreach.profile import DEFAULT_NEXT_STEP
+
+    pages = own_pages()
+    assert ai_profile(pages, lambda _: {"next_step": "a free month of consulting"})["next_step"] == DEFAULT_NEXT_STEP
+    assert ai_profile(pages, lambda _: {"next_step": "a free 20 minute review"})["next_step"] == "a free 20 minute review"
+
+
 def prospect_pages():
     web = FIX / "web" / "valleypm.example"
     return [parse(f"fixture://valleypm.example/{n}", (web / n).read_text(encoding="utf-8"))

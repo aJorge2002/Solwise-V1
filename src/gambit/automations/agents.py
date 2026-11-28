@@ -90,6 +90,11 @@ Answer only with JSON in the given schema:
 - message: the text, or the email's body: short, friendly and plain; a text at most {MAX_TEXT} characters, an email at
   most {MAX_EMAIL:,}. You may use only the placeholder {{first_name}} (the customer's first name); no other placeholder
   and no web link except the booking link or the review link given.
+- When writing an email, name the actual inquiry, quote or service in the subject if known. Use the customer's
+  latest relevant context and answer an open question first. Give one useful next step appropriate to this stage.
+  For an estimate, invite a question about the decision. For a past customer, use a known service or speak generally.
+  Never assume why someone went quiet, that a quote expires, or that someone is due for more work. Skip a promotional
+  follow up if the conversation shows they declined or the requested next step has already happened.
 - subject: the email's subject, short and plain; "" for a text.
 - skip: true when no message should go now (the instructions do not fit this customer or this moment); then message is "".
 - reason: a few words on why you skipped, or "".
@@ -592,7 +597,7 @@ CARDS: dict[str, dict[str, Any]] = {
         "key": "new_leads", "title": "Answer new leads", "trigger": "form", "channel": "email",
         "description": "Writes back to every form sent, in minutes, in the business's own words.",
         "prompt": "Thank them for reaching out, answer what they asked when what the business told Sol covers it, and "
-                  "invite them to book a time. Keep it short and warm.",
+                  "give one next step that fits their inquiry. Offer booking when they are ready to schedule.",
         "steps": [AI]},
     "missed_call": {
         "key": "missed_call", "title": "Missed call follow up", "trigger": "missed_call", "channel": "text",
@@ -602,13 +607,14 @@ CARDS: dict[str, dict[str, Any]] = {
     "quote_follow_up": {
         "key": "quote_follow_up", "title": "Quote follow up", "trigger": "stage", "channel": "email",
         "description": "Two days after a quote goes out, a friendly nudge, unless they already replied.",
-        "prompt": "Check in on the quote we sent, offer to answer any questions, and make it easy to go ahead. No pressure.",
+        "prompt": "Refer to the quoted work if known. Invite them to reply with anything they want clarified before "
+                  "deciding. If they already asked a question, answer it using the business information.",
         "steps": [{"type": "wait", "amount": 2, "unit": "days"}, {"type": "stop_if_replied"}, AI]},
     "win_back": {
         "key": "win_back", "title": "Win back past customers", "trigger": "list", "channel": "email",
         "description": "Run it for a list of past customers to bring them back.",
-        "prompt": "It has been a while since they came in. Say we would love to see them again and invite them to book. "
-                  "Friendly, not pushy.",
+        "prompt": "Invite the customer back for a relevant service. Mention their previous work only when it is "
+                  "documented. Give them one easy way to express interest or book.",
         "steps": [AI]},
     "review": {
         "key": "review", "title": "Review after the job", "trigger": "completed", "channel": "text",

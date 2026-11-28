@@ -28,6 +28,8 @@ LISTING_HOSTS = {"yelp.com": "Yelp", "bbb.org": "BBB", "facebook.com": "Facebook
 RATING_SITES = ("Google", "Yelp", "BBB", "Angi", "Facebook")
 
 _SIGNAL_HINTS = (
+    (r"estimat|quot(?:e|es|ing)",
+     "public invitations to request estimates, which work qualifies and how a customer can request one"),
     (r"receptionist|answer|call|phone|front office|front desk",
      "no after hours line or answering service, reviews that mention missed calls, voicemail, slow callbacks or not being "
      "able to reach them, no way to book online"),
@@ -53,14 +55,15 @@ PHONE: <number> | SOURCE: <page address>
 ADDRESS: <street, city, state ZIP> | SOURCE: <page address>
 EMAIL: <an email address shown for this business> | SOURCE: <page address>
 FIT: <1 to 10: how much this business needs what the salesperson sells>
-Give at most 4 SIGNAL lines, the strongest first. Copy every QUOTE word for word from the page. No other text."""
+Give at most 4 SIGNAL lines, the strongest first. Prefer a public workflow related to the offer or a direct buyer request.
+A review describes that person's experience. Missing information does not establish a broken process. Copy every QUOTE word for word from the page. No other text."""
 
 
 def signal_hints(service: str) -> str:
     for pattern, hint in _SIGNAL_HINTS:
         if re.search(pattern, service or "", re.I):
             return hint
-    return "reviews that mention being hard to reach or slow replies, no way to book online, no website of their own"
+    return "a published service, buying process or invitation that gives this specific offer a reason to be relevant"
 
 
 def brief_request(org: str, website: str, place: str, service: str, free_needs: list[str]) -> str:
