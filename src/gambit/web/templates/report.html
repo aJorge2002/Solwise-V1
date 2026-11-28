@@ -24,9 +24,13 @@
   {% elif result.checked %}
   <h1 id="rp-title" class="rp-h1">We checked {{ result.checked }} {{ kind }} near {{ inputs.place_label }}.</h1>
   <p class="st-lead">None showed a gap that what you sell would fix. Try a nearby town, or a different kind of client.</p>
+  {% elif result.uncovered %}
+  <h1 id="rp-title" class="rp-h1">We don't cover {{ inputs.place_label }} yet.</h1>
+  <p class="st-lead">Solwise's business list covers the western United States for now. Try a town in a western state.</p>
+  <p class="st-ctas"><a class="st-btn st-btn--go" href="{{ url_for('report_new', offer=inputs.offer, kind=inputs.kind) }}">Change the search</a></p>
   {% elif result.problems %}
   <h1 id="rp-title" class="rp-h1">The map is busy right now, so we couldn't look yet.</h1>
-  <p class="st-lead">OpenStreetMap's free map service didn't answer in time. It usually clears up within a minute or two.</p>
+  <p class="st-lead">The business search didn't answer this time. It usually clears up within a minute or two.</p>
   <form class="st-ctas" method="post" action="{{ url_for('report_start') }}">
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     {% for k, v in inputs.as_dict().items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
@@ -177,6 +181,6 @@
   <p class="st-lead">Unlock this report, then let Solwise find more, write the messages and run the clients you win.</p>
   <div class="st-ctas"><a class="st-btn st-btn--go" href="{{ signup_href }}">Unlock my report</a><a class="st-btn st-btn--dark" href="{{ url_for('report_new', place=inputs.place, offer=inputs.offer, kind=inputs.kind) }}">Try another place</a></div>
   {% endif %}
-  <p class="rp-how"><strong>How we checked.</strong> We found {{ result.found }} {{ kind }} on OpenStreetMap near {{ inputs.place_label }} and read the homepage of each one we could (plus one more page), on {{ checked_on }}. A gap means we didn't see it there: no website on their listing, no booking link or form, no chat tool, no viewport for phones, no https, or no email or contact form. A tool we don't recognise can be missed. Nothing was sent to any of these businesses.</p>
+  <p class="rp-how"><strong>How we checked.</strong> We found {{ result.found }} {{ kind }} on OpenStreetMap (map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL) near {{ inputs.place_label }} and read the homepage of each one we could (plus one more page), on {{ checked_on }}. A gap means we didn't see it there: no website on their listing, no booking link or form, no chat tool, no viewport for phones, no https, or no email or contact form. A tool we don't recognise can be missed. Nothing was sent to any of these businesses.</p>
 </section>
 {% endblock %}
