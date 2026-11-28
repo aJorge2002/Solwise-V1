@@ -57,6 +57,30 @@ def test_offline_draft_passes_checks(store, domain, names, org):
     assert draft["body"].strip().endswith("?") and draft["body"].count("?") == 1
 
 
+def test_estimate_outreach_uses_the_matching_offer_and_one_email_ask():
+    from gambit.outreach.profile import DEFAULT_NEXT_STEP
+
+    inputs = RunInputs("quote follow up", ("Fresno",), (), "trades", (), DEFAULT_NEXT_STEP, 1)
+    seller = sender(facts=[
+        {"id": "S1", "text": "Our free week covers missed call reception.", "approved": True},
+        {"id": "S2", "text": "We set up quote follow up for heating installers.", "approved": True}])
+    prospect_data = {"organization": "Valley Heating", "evidence": [
+        {"evidence_id": "R1", "kind": "fit", "excerpt": "We offer heating installation estimates in Fresno."}],
+        "details": {"brief": {"what": {"text": "Valley Heating installs furnaces."}}}}
+    packet = build_packet(seller, inputs, prospect_data)
+    draft = offline_write(packet)
+    assert copy_problems(packet, draft, seller, prospect_data) == []
+    assert draft["facts_used"] == ["R1", "S2"]
+    assert "heating installation estimates" in draft["body"] and draft["body"].endswith("receives an estimate?")
+    assert "who would you want to see those replies" in draft["follow_up_1"].lower()
+    assert "free week" not in str(draft) and "few months" not in draft["follow_up_2"]
+    # the default email step is no ask for a call or a text
+    assert "email exchange" not in draft["call_opener"] + draft["text_message"]
+    assert draft["call_opener"].endswith("in house today?") and draft["text_message"].endswith("by email?")
+    for subject in ("Re: Heating estimates", " FW: estimate", "fwd: Quote"):
+        assert any("prefix" in issue for issue in copy_problems(packet, dict(draft, subject=subject), seller, prospect_data))
+
+
 def test_unapproved_fact_never_used(store):
     _, p = prospect(store, "alice", "tulareplaza.example", ("index.html", "contact.html"), "Tulare Street Plaza Management")
     packet = build_packet(sender(), INPUTS, p)

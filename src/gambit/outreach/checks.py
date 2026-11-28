@@ -83,6 +83,8 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
         p.append("End with exactly one question: one ask.")
     if not subject.strip() or len(subject) > 60 or "\r" in subject or "\n" in subject:
         p.append("The subject must be one line of 1 to 60 characters.")
+    if re.match(r"^\s*(?:re|fw|fwd)\s*:", subject, re.I):
+        p.append("Use an original subject for a first contact, without a reply or forward prefix.")
     if "!" in subject + body:
         p.append("Remove the exclamation marks.")
     allowed_caps = set(re.findall(r"\b[A-Z]{5,}\b", json.dumps(packet)))

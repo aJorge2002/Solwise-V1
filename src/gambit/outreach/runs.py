@@ -22,7 +22,7 @@ from gambit.insights.ledger import AiLedger, BudgetExceeded, Limits
 from gambit.outreach.buyers import RunInputs
 from gambit.outreach.checks import copy_problems, protected_spans
 from gambit.outreach.config import OutreachConfig
-from gambit.outreach.drafting import SYSTEM_PROMPT, Writer, build_packet, offline_repair, offline_write
+from gambit.outreach.drafting import PRO_PROMPT, SYSTEM_PROMPT, Writer, build_packet, offline_repair, offline_write
 from gambit.outreach.fit import FIT_PROMPT, validate_fit
 from gambit.outreach.htmlparse import INJECTION_RE
 from gambit.outreach import claude_client
@@ -152,7 +152,8 @@ def make_draft(owner: str, run_id: int, prospect: dict[str, Any], sender: dict[s
     if deps.writer is None:
         draft = offline_write(packet)
     else:
-        est = len(SYSTEM_PROMPT) // 3 + len(str(packet)) // 3 + 50
+        prompt = PRO_PROMPT if packet.get("pro") else SYSTEM_PROMPT
+        est = len(prompt) // 3 + len(str(packet)) // 3 + 50
         draft = meter.call(PURPOSE_WRITE, est, _limit(deps, MAX_WRITE_OUTPUT, claude_client.MAX_WRITE_TOKENS), lambda: deps.writer.write(packet))
         _thought(note, deps.writer)
     problems = copy_problems(packet, draft, sender, prospect)
@@ -160,7 +161,7 @@ def make_draft(owner: str, run_id: int, prospect: dict[str, Any], sender: dict[s
         repaired = offline_repair(draft, protected_spans(sender, prospect))
         if copy_problems(packet, repaired, sender, prospect) and deps.writer is not None:
             note("step", "Rewriting the draft once to fix: " + problems[0])
-            est = len(SYSTEM_PROMPT) // 3 + len(str(packet)) // 3 + 400
+            est += (len(str(draft)) + len(str(problems))) // 3 + 400
             try:
                 repaired = meter.call(PURPOSE_WRITE, est, _limit(deps, MAX_WRITE_OUTPUT, claude_client.MAX_WRITE_TOKENS),
                                       lambda: deps.writer.write(packet, repair_notes=problems, previous=draft))
