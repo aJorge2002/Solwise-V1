@@ -147,7 +147,8 @@ MAP_RETRY_CODES = ("service_busy", "timeout", "rate_limited", "unreachable")
 
 
 def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., Any] | None = None,
-                   pause: Callable[[float], None] = time.sleep, radius: int = ZIP_RADIUS_MILES) -> Found:
+                   pause: Callable[[float], None] = time.sleep, radius: int = ZIP_RADIUS_MILES,
+                   endpoints: tuple[str, ...] = ()) -> Found:
     """OpenStreetMap listings of the buyer kind in each of the user's cities and ZIP codes. Listings with a website come
     first; since 2026-11-25 (owner) listings without one are kept too: a business with no website is a lead, not noise.
     A busy map service is asked once more after a short pause; a place that still fails is named in ``problems``."""
@@ -176,16 +177,20 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
             log.info("Outreach could not resolve a place")
             out.problems.append(f"{place} could not be found on the map.")
             continue
-        kwargs = {"opener": opener} if opener else {}
+        kwargs: dict[str, Any] = {"opener": opener} if opener else {}
         elements = None
-        for attempt in (1, 2):
+        # 2026-11-28: with ``endpoints`` (the free client report) a busy instance hands over to the next at once; without
+        # them, the main instance is asked once more after a short pause, as before.
+        tries = [{"endpoint": e} for e in endpoints] if endpoints else [{}, {}]
+        for attempt, where in enumerate(tries, start=1):
             try:
-                elements = overpass.fetch_elements(category, area, **kwargs)
+                elements = overpass.fetch_elements(category, area, **kwargs, **where)
                 break
             except overpass.DiscoveryError as error:
                 log.info("Outreach map search failed for a place (%s)", error.code)
-                if attempt == 1 and error.code in MAP_RETRY_CODES:
-                    pause(5)
+                if attempt < len(tries) and error.code in MAP_RETRY_CODES:
+                    if not endpoints:
+                        pause(5)
                     continue
                 out.problems.append(f"The map service did not answer for {place} ({error.code.replace('_', ' ')}).")
         if elements is None:

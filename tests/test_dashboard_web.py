@@ -221,8 +221,7 @@ def test_explore_areas_open_their_tab(env):
 
 def test_the_old_sidebar_link_now_says_dashboard(env):
     body = words(env.signed_in("alice@test.co").get("/workspace"))
-    nav = body.split("Overview", 1)[0]
-    assert "Explore" not in nav and "Your six areas" not in body   # 2026-10-20: the areas are reached from the Overview's Go deeper
+    assert "Your six areas" not in body   # 2026-10-20: the areas are reached from the Overview's Go deeper; Explore is in the sidebar
 
 
 # ---------------------------------------------------------------- review fixes (2026-10-16, review of 08f557a)

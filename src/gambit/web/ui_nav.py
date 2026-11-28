@@ -215,7 +215,7 @@ def sidebar(can: Collection[str], features: Features, client: Mapping | None) ->
         first.append(NavItem("money", "Money", "i-money", "agency_money", {}))
     if "messaging.setup" in can:   # Stage 7: owners and admins send last month's reports
         first.append(NavItem("client_reports", "Client reports", "i-overview", "agency_results", {}))
-    groups.append(Group("", tuple(first)))
+    groups.append(Group("Your agency", tuple(first)))   # one shell (2026-11-27): every group has a label
     groups.append(Group("Your numbers", (NavItem("results", "Your results", "i-overview", "workspace", {}),
                                          NavItem("reports", "Reports", "i-data", "financials", {}),
                                          NavItem("explore", "Explore", "i-explore", "dashboard", {}))))
@@ -223,7 +223,7 @@ def sidebar(can: Collection[str], features: Features, client: Mapping | None) ->
                                          NavItem("plans", "Plans", "i-compass", "work_plans", {}),
                                          NavItem("tasks", "Tasks", "i-tasks", "work_plans", {"tab": "tasks"}),
                                          NavItem("calendar", "Calendar", "i-calendar", "work_calendar", {}))))
-    groups.append(Group("", (NavItem("more", "Everything else", "i-more", "agency_more", {}),
+    groups.append(Group("Help and account", (NavItem("more", "Everything else", "i-more", "agency_more", {}),
                              NavItem("help", "Help", "i-question", "help_page", {}),
                              NavItem("account", "Account", "i-user", "account", {}))))
     return groups

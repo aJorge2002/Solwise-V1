@@ -7,131 +7,99 @@
   {% block head_extra %}{% endblock %}
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='product.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
   {% block head_last %}{% endblock %}
 </head>
+{% import "_ui.html" as ui %}
 {% set owner_page = page in ('workspace', 'financials', 'dashboard', 'areas', 'account', 'help', 'files', 'pricing', 'retention', 'work') %}
-<body class="app{% if owner_page %} is-owner{% endif %}{% if mode == 'demo' %} is-demo{% endif %}">
+<body class="app ui-agency ui-workspace{% if owner_page %} is-owner{% endif %}{% if mode == 'demo' %} is-demo{% endif %}">
   <a class="skip" href="#main">Skip to content</a>
   {# Switching mode on a page tied to one record goes to that flow's start: live and demo hold different records. #}
-  {% set endpoint = request.endpoint or '' %}
   {% set switch_path = request.path %}
-  {# 2026-10-20 redesign; 2026-11-17 broad and shallow: Overview, Explore, Reports, then Assistant, Plans, Tasks, Calendar. #}
   {% set can_add = auth_on and nav_user %}
 
 {% include "_icons.html" %}
 {% include "_icons_app.html" %}
 
-  <div class="shell">
-    <aside class="sidebar" id="sidebar" aria-label="Sidebar">
-      <div class="side-head">
-        <a class="brand" href="{{ mode_url('workspace') }}" aria-label="Solwise workspace overview"><span class="brand-word">solwise</span><span class="brand-mark" aria-hidden="true">s</span><span class="dot">.</span></a>
-        <button class="icon-btn side-collapse" type="button" data-sidebar-toggle aria-controls="sidebar" aria-expanded="true" aria-label="Collapse sidebar">
-          <svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg>
-        </button>
-        <button class="icon-btn side-close" type="button" data-nav-close aria-label="Close menu">
-          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
-        </button>
-      </div>
+  {# One shell (owner, 2026-11-27, "it's two separate UIs in one"): the workspace pages draw the same top bar, sidebar,
+     page column and footer as the agency pages (_ui.html topbar and sidebar, ui.css). An agency member gets the agency
+     frame's own values (ui_nav.sidebar); anyone else gets the same pieces with the workspace places below. #}
+  {% set shell_sf = shell_frame() if shell_frame is defined and auth_on and nav_user else none %}
+  {% if shell_sf %}
+  {% set shell_items, shell_side, shell_picker, shell_home = shell_sf["items"], shell_sf.side, shell_sf["picker"], url_for('agency') %}
+  {% else %}
+  {% set shell_ep = request.endpoint or '' %}
+  {% if shell_ep == 'work_plans' and request.args.get('tab') == 'tasks' or shell_ep.startswith('work_task') %}{% set shell_nav_here = 'tasks' %}
+  {% elif shell_ep.startswith(('work_plan', 'work_build', 'work_compare', 'work_idea')) %}{% set shell_nav_here = 'plans' %}
+  {% elif shell_ep.startswith(('work_calendar', 'work_event', 'work_connect', 'work_disconnect')) %}{% set shell_nav_here = 'calendar' %}
+  {% elif shell_ep.startswith('work_outreach') %}{% set shell_nav_here = 'leads' %}
+  {% elif shell_ep.startswith('work_') %}{% set shell_nav_here = 'assistant' %}
+  {% elif page == 'workspace' %}{% set shell_nav_here = 'results' %}
+  {% elif page in ('dashboard', 'areas', 'pricing', 'retention') %}{% set shell_nav_here = 'explore' %}
+  {% elif page == 'financials' %}{% set shell_nav_here = 'reports' %}
+  {% elif page in ('help', 'files', 'about') %}{% set shell_nav_here = 'help' %}
+  {% elif shell_ep in ('billing_home', 'billing_return') %}{% set shell_nav_here = 'billing' %}
+  {% elif page == 'account' %}{% set shell_nav_here = 'account' %}
+  {% else %}{% set shell_nav_here = '' %}{% endif %}
+  {% set shell_results = {"key": "results", "word": "Your results" if auth_on else "Home", "icon": "i-overview", "href": mode_url('workspace'), "current": shell_nav_here == 'results', "count": none} %}
+  {% set shell_help = {"key": "help", "word": "Help", "icon": "i-question", "href": url_for('help_page'), "current": shell_nav_here == 'help', "count": none} %}
+  {% set shell_billing = [{"key": "billing", "word": "Billing", "icon": "i-calc", "href": url_for('billing_home'), "current": shell_nav_here == 'billing', "count": none}] if paywall_on and nav_user else [] %}
+  {% if not auth_on %}{% set shell_me = [] %}
+  {% elif nav_user %}{% set shell_me = [{"key": "account", "word": "Account", "icon": "i-user", "href": url_for('account'), "current": shell_nav_here == 'account', "count": none}] %}
+  {% else %}{% set shell_me = [{"key": "login", "word": "Log in", "icon": "i-login", "href": url_for('login'), "current": shell_nav_here == 'account', "count": none}] %}{% endif %}
+  {% set shell_foot = {"word": "Help and account", "items": [shell_help] + shell_billing + shell_me} %}
+  {% if auth_on and nav_user %}
+  {% set shell_leads = {"key": "leads", "word": "Leads", "icon": "i-find", "href": url_for('work_outreach'), "current": shell_nav_here == 'leads', "count": none} %}
+  {% set shell_assistant = {"key": "assistant", "word": "Assistant", "icon": "i-chat", "href": url_for('work_chat'), "current": shell_nav_here == 'assistant', "count": none} %}
+  {% set shell_reports = {"key": "reports", "word": "Reports", "icon": "i-data", "href": url_for('financials'), "current": shell_nav_here == 'reports', "count": none} %}
+  {% set shell_plans = {"key": "plans", "word": "Plans", "icon": "i-compass", "href": url_for('work_plans'), "current": shell_nav_here == 'plans', "count": none} %}
+  {% set shell_agency_group = [{"word": "Your agency", "items": [{"key": "clients", "word": "Clients", "icon": "i-clients", "href": url_for('agency'), "current": false, "count": none}, shell_leads]}] if agency_nav else [] %}
+  {% set shell_side = shell_agency_group + [
+       {"word": "Your numbers", "items": [shell_results, shell_reports,
+         {"key": "explore", "word": "Explore", "icon": "i-explore", "href": url_for('dashboard'), "current": shell_nav_here == 'explore', "count": none}]},
+       {"word": "Plan and act", "items": [shell_assistant, shell_plans,
+         {"key": "tasks", "word": "Tasks", "icon": "i-tasks", "href": url_for('work_plans', tab='tasks'), "current": shell_nav_here == 'tasks', "count": none},
+         {"key": "calendar", "word": "Calendar", "icon": "i-calendar", "href": url_for('work_calendar'), "current": shell_nav_here == 'calendar', "count": none}]
+         + ([] if agency_nav else [shell_leads])},
+       shell_foot] %}
+  {% set shell_items = [shell_results, shell_reports, shell_assistant, shell_plans] %}
+  {% else %}
+  {% set shell_side, shell_items = [{"word": "Your numbers", "items": [shell_results]}, shell_foot], [shell_results] %}
+  {% endif %}
+  {% set shell_picker, shell_home = none, mode_url('workspace') %}
+  {% endif %}
+  {{ ui.topbar(shell_picker, shell_items, unread=messaging_unread, unread_ids=messaging_unread_clients or (), brand_href=shell_home) }}
 
-      <nav class="nav" aria-label="Main">
-        {% if auth_on and nav_user and side_places %}
-        {# One sidebar everywhere (owner, 2026-11-26): an agency member sees the agency frame's places, in its order;
-           Help and Account stay in the foot below. #}
-        {% for group in side_places %}
-        {% if group.word %}<p class="nav-group" aria-hidden="true">{{ group.word }}</p>{% endif %}
-        {% for item in group["items"] if item.key not in ('help', 'account') %}<a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#{{ item.icon }}"/></svg><span class="nav-label">{{ item.word }}</span>{% if item.key == 'today' and messaging_unread %}<span class="nav-dot" role="img" aria-label="New messages"></span>{% endif %}</a>
-        {% endfor %}
-        {% endfor %}
-        {% elif auth_on %}
-        {# 2026-11-17 (design principles: broad and shallow, three-click rule): every main task is one click from any page,
-           grouped by what the owner is doing. Was three places with Explore, Plans, Tasks and Calendar two or three clicks deep. #}
-        {# which item is current, from the route (a page's own {% set section %} sits inside its content block, out of reach here) #}
-        {% set ep = request.endpoint or '' %}
-        {% if ep == 'work_plans' and request.args.get('tab') == 'tasks' or ep.startswith('work_task') %}{% set nav_here = 'tasks' %}
-        {% elif ep.startswith(('work_plan', 'work_build', 'work_compare', 'work_idea')) %}{% set nav_here = 'plans' %}
-        {% elif ep.startswith(('work_calendar', 'work_event', 'work_connect', 'work_disconnect')) %}{% set nav_here = 'calendar' %}
-        {% elif ep.startswith('work_outreach') %}{% set nav_here = 'outreach' %}
-        {% elif ep.startswith('agency') %}{% set nav_here = 'agency' %}
-        {% elif ep.startswith('work_') %}{% set nav_here = 'assistant' %}
-        {% else %}{% set nav_here = '' %}{% endif %}
-        <a href="{{ url_for('workspace') }}"{% if page == 'workspace' %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg><span class="nav-label">Overview</span></a>
-        <a href="{{ url_for('dashboard') }}"{% if page in ('dashboard', 'areas', 'pricing', 'retention') %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-explore"/></svg><span class="nav-label">Explore</span></a>
-        <a href="{{ url_for('financials') }}"{% if page == 'financials' %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg><span class="nav-label">Reports</span></a>
-        {% if nav_user and agency_nav %}
-        <p class="nav-group" aria-hidden="true">Agency</p>
-        <a href="{{ url_for('agency') }}"{% if nav_here == 'agency' %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-clients"/></svg><span class="nav-label">Clients</span>{% if messaging_unread %}<span class="nav-dot" role="img" aria-label="New messages"></span>{% endif %}</a>
-        {% endif %}
-        {% if nav_user %}
-        <p class="nav-group" aria-hidden="true">Plan and act</p>
-        <a href="{{ url_for('work_chat') }}"{% if nav_here == 'assistant' %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span class="nav-label">Assistant</span></a>
-        <a href="{{ url_for('work_plans') }}"{% if nav_here == 'plans' %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-compass"/></svg><span class="nav-label">Plans</span></a>
-        <a href="{{ url_for('work_plans', tab='tasks') }}"{% if nav_here == 'tasks' %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-tasks"/></svg><span class="nav-label">Tasks</span></a>
-        <a href="{{ url_for('work_calendar') }}"{% if nav_here == 'calendar' %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg><span class="nav-label">Calendar</span></a>
-        <a href="{{ url_for('work_outreach') }}"{% if nav_here == 'outreach' %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg><span class="nav-label">Outreach</span></a>
-        {% endif %}
-        {% else %}
-        <a href="{{ mode_url('workspace') }}"{% if page == 'workspace' %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg><span class="nav-label">Home</span></a>
-        {% endif %}
-      </nav>
-
-      <div class="side-foot">
-        <nav class="nav nav-account" aria-label="Help and account">
-          <a href="{{ url_for('help_page') }}"{% if page in ('help', 'files', 'about') %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-question"/></svg><span class="nav-label">Help</span></a>
-          {% if paywall_on and nav_user %}<a href="{{ url_for('billing_home') }}"{% if request.endpoint == 'billing_home' %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-calc"/></svg><span class="nav-label">Billing{% if billing_nav and billing_nav.kind == 'tester' %} <span class="nav-test">Test</span>{% endif %}</span></a>{% endif %}
-          {% if not auth_on %}{% elif nav_user %}<a href="{{ url_for('account') }}"{% if page == 'account' and request.endpoint not in ('billing_home', 'billing_return') %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg><span class="nav-label">Account</span></a>
-          {% else %}<a href="{{ url_for('login') }}"{% if page == 'account' %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-login"/></svg><span class="nav-label">Log in</span></a>{% endif %}
-        </nav>
-        <div class="theme-switch" role="group" aria-label="Theme">
-          <button type="button" data-theme-choice="system" aria-pressed="true" aria-label="Match device theme"><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg></button>
-          <button type="button" data-theme-choice="light" aria-pressed="false" aria-label="Light theme"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-          <button type="button" data-theme-choice="dark" aria-pressed="false" aria-label="Dark theme"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-        </div>
-      </div>
-    </aside>
-    <div class="scrim" data-nav-close hidden></div>
-
-    <div class="main-col">
-      <header class="topbar">
-        <button class="icon-btn nav-open" type="button" data-nav-open aria-controls="sidebar" aria-expanded="false" aria-label="Open menu">
-          <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
-        </button>
-        <a class="brand brand-top" href="{{ mode_url('workspace') }}" aria-label="Solwise workspace overview">solwise<span class="dot">.</span></a>
-        {% block topbar_context %}{% endblock %}
-        <div class="topbar-end">
-          {% block topbar_actions %}{% endblock %}
-        </div>
-      </header>
-
-      {% if mode == 'demo' %}
-      <div class="demo-banner" role="note">
-        <div class="wrap"><strong>Sample data.</strong> Every business here is fictional, created by Solwise to show how the tools work. Sample businesses are kept in a separate database. <a href="{{ switch_path }}">Use real data</a></div>
-      </div>
-      {% endif %}
-
-      {% if billing_nav and not billing_nav.active and request.endpoint not in ('billing_home', 'billing_return', 'plans') %}
-      <div class="demo-banner billing-banner" role="note">
-        <div class="wrap">{% if billing_nav.reason == 'payment_recovery' %}<strong>Payment needed.</strong> Your last payment did not go through, so new reports and AI answers are paused. <a href="{{ url_for('billing_home') }}">Update payment method</a>{% else %}<strong>No active plan.</strong> Your saved work is here to read and download. To add reports or ask the assistant, <a href="{{ url_for('plans') }}">choose a plan</a>.{% endif %}</div>
-      </div>
-      {% endif %}
-      <main id="main">{% block content %}{% endblock %}</main>
-
-      <footer class="site-footer">
-        <div class="wrap">
-          {% if owner_page %}
-          <p class="foot-links">Your reports are private to your account. &middot; <a href="{{ url_for('privacy') }}">Privacy</a> &middot; <a href="{{ url_for('terms') }}">Terms</a>{% if auth_on %} &middot; <a href="{{ url_for('accepted_files') }}">What you can upload</a>{% endif %} &middot; <a href="{{ url_for('home') }}">Solwise home</a></p>
-          {% else %}
-          <p>
-            Business listings are public. Your uploaded figures stay private to your account.
-            {% if page == 'companies' and mode == 'live' %}No live financial data source is connected.<br>{% endif %} {% if mode == 'demo' %}Sample data is fictional and created by Solwise.<br>{% endif %}
-            Business data &copy; <a href="{{ copyright_url }}" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>,
-            available under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">Open Database License</a>.
-          </p>
-          <p class="foot-links"><a href="{{ url_for('home') }}">Solwise home</a> &middot; <a href="{{ url_for('privacy') }}">Privacy</a> &middot; <a href="{{ url_for('terms') }}">Terms</a>{% if auth_on %} &middot; <a href="{{ url_for('accepted_files') }}">What you can upload</a>{% endif %} &middot; <a href="{{ mode_url('about') }}">Your data</a></p>
-          {% endif %}
-        </div>
-      </footer>
-    </div>
+  {% if mode == 'demo' %}
+  <div class="demo-banner" role="note">
+    <div class="wrap"><strong>Sample data.</strong> Every business here is fictional, created by Solwise to show how the tools work. Sample businesses are kept in a separate database. <a href="{{ switch_path }}">Use real data</a></div>
   </div>
+  {% endif %}
+
+  {% if billing_nav and not billing_nav.active and request.endpoint not in ('billing_home', 'billing_return', 'plans') %}
+  <div class="demo-banner billing-banner" role="note">
+    <div class="wrap">{% if billing_nav.reason == 'payment_recovery' %}<strong>Payment needed.</strong> Your last payment did not go through, so new reports and AI answers are paused. <a href="{{ url_for('billing_home') }}">Update payment method</a>{% else %}<strong>No active plan.</strong> Your saved work is here to read and download. To add reports or ask the assistant, <a href="{{ url_for('plans') }}">choose a plan</a>.{% endif %}</div>
+  </div>
+  {% endif %}
+
+  <div class="ui-shell">
+    {{ ui.sidebar(shell_side) }}
+    <main id="main" class="ui-shell-main">{% block content %}{% endblock %}</main>
+  </div>
+
+  <footer class="ui-foot ui-frame site-footer">
+    {% if owner_page %}
+    <p class="foot-links">Your reports are private to your account. &middot; <a href="{{ url_for('privacy') }}">Privacy</a> &middot; <a href="{{ url_for('terms') }}">Terms</a>{% if auth_on %} &middot; <a href="{{ url_for('accepted_files') }}">What you can upload</a>{% endif %} &middot; <a href="{{ url_for('home') }}">Solwise home</a></p>
+    {% else %}
+    <p>
+      Business listings are public. Your uploaded figures stay private to your account.
+      {% if page == 'companies' and mode == 'live' %}No live financial data source is connected.<br>{% endif %} {% if mode == 'demo' %}Sample data is fictional and created by Solwise.<br>{% endif %}
+      Business data &copy; <a href="{{ copyright_url }}" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>,
+      available under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">Open Database License</a>.
+    </p>
+    <p class="foot-links"><a href="{{ url_for('home') }}">Solwise home</a> &middot; <a href="{{ url_for('privacy') }}">Privacy</a> &middot; <a href="{{ url_for('terms') }}">Terms</a>{% if auth_on %} &middot; <a href="{{ url_for('accepted_files') }}">What you can upload</a>{% endif %} &middot; <a href="{{ mode_url('about') }}">Your data</a></p>
+    {% endif %}
+  </footer>
   {# not on a page tied to one researched business: that page has its own upload, linked to that business #}
   {% block add_reports %}{% if can_add and not business %}{% include "_add_reports.html" %}{% endif %}{% endblock %}
   {% if page != 'work' %}{% include "_sol_widget.html" %}{% endif %}{# the Workspace is the assistant itself #}

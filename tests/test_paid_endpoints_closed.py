@@ -39,6 +39,7 @@ PUBLIC_POST_ENDPOINTS = {
     "onboarding_answer": "2026-11-08: setup answers; question 3 may make one capped AI follow-up call, question 7 one capped brief call",
     "onboarding_regenerate": "2026-11-08: one capped brief call; unchanged answers reuse the saved brief",
     "onboarding_start_over": "2026-11-08: deletes this visitor's own draft; no AI provider",
+    "report_start": "2026-11-28: free client report; no AI provider; map and the businesses' own pages, capped per address, per day and 3 at once",
     "outreach_unsubscribe": "2026-11-21: a signed unsubscribe token records one suppression; no AI provider, no network",
     # 2026-11-22 (project 2, owner-approved messaging exception): provider webhooks. 404 unless messaging is on; each
     # request must carry a valid Twilio or Amazon SNS signature; no AI provider.

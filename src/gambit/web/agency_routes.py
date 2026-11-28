@@ -240,14 +240,9 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                 staff = [r for r in rows if r["role"] != "client"]
                 if not staff:
                     return {"agency_nav": False}
-                chosen = session.get("agency_id")
-                row = next((r for r in staff if r["agency_id"] == chosen), staff[0])
-                try:   # one sidebar everywhere (2026-11-26): the workspace frame shows the same places
-                    side = side_values(ROLE_ACTIONS.get(row["role"], frozenset()), None)
-                except Exception:   # noqa: BLE001 - the sidebar must never break a page
-                    log.exception("Sidebar places failed")
-                    side = None
-                return {"agency_nav": True, "side_places": side}
+                # One shell (owner, 2026-11-27): the workspace frame (base.html) draws the agency frame's top bar and
+                # sidebar. Asked for lazily, so agency pages (which pass their own frame) never build it twice.
+                return {"agency_nav": True, "shell_frame": shell_frame}
             return {"agency_nav": bool(user and signup_open())}
         except Exception:   # noqa: BLE001 - the sidebar must never break a page
             log.exception("Agency nav check failed")
@@ -459,6 +454,13 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             return None
 
     app.extensions["agency_frame"] = frame_for_other_pages
+
+    def shell_frame() -> dict[str, Any] | None:
+        """The top bar and sidebar values for a page outside the agency frame, once per request (None: no agency)."""
+        if "shell_frame" not in g:
+            found = frame_for_other_pages()
+            g.shell_frame = found["frame"] if found else None
+        return g.shell_frame
 
     def client_page(template: str, client_id: int, **values: Any) -> Any:
         actor, agency_id, _row, _rows = context()

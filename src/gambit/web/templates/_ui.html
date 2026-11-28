@@ -133,8 +133,13 @@
 
 {# The top of every signed in agency page: the client picker and the tab bar. Unread comes from the messaging context
    processor (preflight F8); picker.unread and client.new work too. items: [{"key", "word", "icon", "href", "count", "current"}]. #}
-{% macro topbar(picker, items, unread=False, unread_ids=()) -%}
+{# One shell (owner, 2026-11-27, "two separate UIs in one"): every signed in page, agency and owner alike, draws this
+   top bar: the solwise. mark, then the agency or client picker and Search for agency members. picker is None for a
+   signed in user without an agency (no picker, no Search: Search looks through agency records only). #}
+{% macro topbar(picker, items, unread=False, unread_ids=(), brand_href="/agency") -%}
 <header class="ui-topbar ui-frame">
+  <a class="ui-brand" href="{{ brand_href }}" aria-label="Solwise home">solwise<span aria-hidden="true">.</span></a>
+  {% if picker %}
   <details class="ui-picker">
     <summary><span>{{ picker.word }}</span>{% if unread or picker.unread %}<span class="ui-dot nav-dot" role="img" aria-label="New messages"></span>{% endif %}</summary>
     <ul class="ui-picker-list">
@@ -162,6 +167,7 @@
     <ul class="ui-list" id="fa-list" role="listbox" aria-label="Results"></ul>
     <p class="ui-note" id="fa-status" aria-live="polite">Type at least 2 letters. Arrow keys move, Enter opens, Escape closes.</p>
   </dialog>
+  {% else %}<span class="ui-topbar-gap"></span>{% endif %}
   <nav class="ui-tabbar" aria-label="Main">
     {% for item in items %}
     <a class="ui-tab" href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}{% if item.key == "setup" and item.count is not none %} aria-label="{{ item.word }}, {{ item.count ~ ' left' if item.count is number else item.count }}"{% endif %}>

@@ -18,20 +18,21 @@ def env(tmp_path, monkeypatch):
 
 def test_hidden_pages_mark_no_sidebar_item(env):
     _, html = env.page("/companies")
-    assert re.findall(r'<a [^>]*aria-current="page"[^>]*>.*?<span class="nav-label">(.*?)</span>', html) == []
+    assert re.findall(r'<a class="ui-side-link"[^>]*aria-current="page"', html) == []
 
 
-def test_shell_has_theme_switch_drawer_controls_and_no_flash_script(env):
+def test_shell_is_the_agency_frame_with_no_flash_script(env):
     _, html = env.page("/workspace")  # the workspace shell; "/" is the public landing page
-    for choice in ("system", "light", "dark"):
-        assert f'data-theme-choice="{choice}"' in html
-    assert 'data-sidebar-toggle' in html and 'aria-controls="sidebar"' in html
-    assert 'data-nav-open' in html and 'aria-label="Open menu"' in html
+    # 2026-11-27 one shell: the agency frame's top bar and sidebar; no collapse, drawer or theme buttons (the theme follows
+    # the device or a saved choice, as on the agency pages); phones get the bottom tabs
+    assert 'class="ui-topbar ui-frame"' in html and 'class="ui-side ui-frame"' in html and 'class="ui-tabbar"' in html
+    for gone in ("data-theme-choice", "data-sidebar-toggle", "data-nav-open"):
+        assert gone not in html, gone
     assert "gambit.js" in html and "gambit.css" in html
     # The saved preference is applied in <head>, before the stylesheet paints the page.
     head = html.split("</head>")[0]
     assert head.index("gambit.theme") < head.index("gambit.css")
-    assert '<span class="dot">.</span>' in html
+    assert 'solwise<span aria-hidden="true">.</span>' in html
 
 
 

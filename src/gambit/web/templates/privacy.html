@@ -8,7 +8,7 @@
   <div class="wrap-pub prose">
     {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Overview</a></p>{% endif %}
     <h1>Privacy</h1>
-    <p class="lead">What Solwise keeps, for how long, what it sends to others, and how to remove it. Last updated 27 November 2026.</p>
+    <p class="lead">What Solwise keeps, for how long, what it sends to others, and how to remove it. Last updated 28 November 2026.</p>
 
     <h2>The waitlist</h2>
     <p>If you join the waitlist, Solwise keeps only your email address, the date you joined, where you joined (the home page or after signing up) and, if you made an account, its id, to invite you. The list is stored with Supabase, our sign-in provider, with a copy on Solwise's own server. It is never shared or shown to anyone else. Ask us to remove it at any time.</p>
@@ -87,6 +87,14 @@
 
     <h2 id="brief">The free business brief</h2>
     <p>Your answers to the setup questions are kept on Solwise's server, found by a cookie (<code>solwise_brief</code>) that holds only a random key. Unless you create an account, they are deleted after 24 hours, or straight away with Start over. To make the brief, your answers (not any file) are sent to Groq, the AI provider above, at most twice for the brief; nothing is sent while you answer the questions. If you give your website address, Solwise reads its public homepage and up to two more pages once, the way a visitor would, and keeps only the address, which pages were read and a short excerpt (email addresses and long numbers blanked); that excerpt goes to Groq with your answers when the brief is made. Leave out private customer details. If you create an account, the brief is kept with it until you delete your data.</p>
+
+    <h2 id="client-report">The free client report</h2>
+    <p>When you ask for a client report, Solwise keeps your three answers (what you sell, one city or ZIP code, the kind of
+      business) and what it found, found by a cookie (<code>solwise_report</code>) that holds only a random key. To make
+      it, Solwise looks up that place on OpenStreetMap and reads the public homepage (and at most one more page) of the
+      businesses it finds, the way a visitor would. Nothing is sent to an AI and nothing is sent to those businesses.
+      Unless you create an account, a report is deleted after 30 days; with an account, it is kept until you delete your
+      data.</p>
 
     <h2>Paying for Solwise</h2>
     <p>Payments are taken by Stripe on its own secure pages; Solwise never sees or stores your card. Solwise keeps your Stripe customer and subscription ids, your plan, its status and billing dates, how many analyses and AI replies you used each period (counts only), any test access you were given, and any answers you gave to setup questions. It also counts, without any content, which steps of signing up and choosing a plan each account reached. Stripe handles payment details under its own terms. Records of what was bought are kept after you delete your data, as billing records.</p>
