@@ -96,7 +96,7 @@ def test_a_failing_map_is_an_empty_market_not_a_crash():
     def broken(_inputs):
         raise RuntimeError("map down")
     market = engine.build_market(inputs(), candidates=broken, fetcher_factory=FakeFetcher)
-    assert market == {"found": 0, "checked": 0, "businesses": [], "problems": []}
+    assert market == {"found": 0, "checked": 0, "businesses": [], "problems": [], "uncovered": False}
 
 
 def test_mask_shows_one_letter_and_bars_only():

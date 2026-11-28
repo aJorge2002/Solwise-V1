@@ -141,6 +141,7 @@ class Found(list):
     def __init__(self, items: list[Candidate] | None = None, problems: list[str] | None = None) -> None:
         super().__init__(items or [])
         self.problems: list[str] = list(problems or [])
+        self.uncovered: list[str] = []   # places outside the business list's coverage (said so, never "none found")
 
 
 MAP_RETRY_CODES = ("service_busy", "timeout", "rate_limited", "unreachable")
@@ -188,6 +189,11 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
                 break
             except overpass.DiscoveryError as error:
                 log.info("Outreach map search failed for a place (%s)", error.code)
+                if error.code == "not_covered":
+                    out.uncovered.append(place)
+                    out.problems.append(f"{place} is outside the area Solwise's business list covers (the western "
+                                        "United States) for now.")
+                    break
                 if attempt < len(tries) and error.code in MAP_RETRY_CODES:
                     if not endpoints:
                         pause(5)

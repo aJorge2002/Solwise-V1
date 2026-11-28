@@ -1,0 +1,4 @@
+# Weekly rebuild of Solwise's business list (western United States) on Sundays at 10:30 server time (UTC), well after
+# the 03:15 backup and the 03:45 off-site copy. Copy to /etc/cron.d/solwise-places (owner root, mode 644) only after
+# osmium-tool is installed and one build by hand (sh /opt/solwise/deploy/build-places.sh) has succeeded.
+30 10 * * 0 root /bin/sh /opt/solwise/deploy/build-places.sh >> /var/log/solwise-places.log 2>&1

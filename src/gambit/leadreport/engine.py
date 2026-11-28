@@ -95,6 +95,7 @@ def build_market(inputs: ReportInputs, *, candidates: Callable[[Any], list[Candi
         log.info("Client report candidate search failed")
         found = []
     problems = list(getattr(found, "problems", []) or [])
+    uncovered = bool(getattr(found, "uncovered", None))
     found = dedupe(list(found))
     with_site = [c for c in found if has_site(c)][:MAX_WITH_SITE]
     without = [c for c in found if not has_site(c)][:MAX_WITHOUT_SITE]
@@ -121,7 +122,8 @@ def build_market(inputs: ReportInputs, *, candidates: Callable[[Any], list[Candi
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
     checked = [r for r in rows if r["read"]]
-    return {"found": len(found), "checked": len(checked), "businesses": checked, "problems": problems[:3]}
+    return {"found": len(found), "checked": len(checked), "businesses": checked, "problems": problems[:3],
+            "uncovered": uncovered}
 
 
 def report_for(inputs: ReportInputs, market: dict[str, Any], *, show: int = 3, keep: int = 12) -> dict[str, Any]:
@@ -151,7 +153,7 @@ def report_for(inputs: ReportInputs, market: dict[str, Any], *, show: int = 3, k
     tallies.sort(key=lambda t: (not t["fits"], -t["count"]))
     return {"inputs": inputs.as_dict(), "found": market.get("found", 0), "checked": market.get("checked", 0),
             "with_gaps": len(with_gaps), "tallies": tallies[:4], "leads": with_gaps[:keep], "show": show,
-            "problems": market.get("problems") or []}
+            "problems": market.get("problems") or [], "uncovered": bool(market.get("uncovered"))}
 
 
 def mask(text: str) -> list[dict[str, Any]]:
