@@ -4,6 +4,10 @@ What must be true before a paying business uses Solwise through your agency. Eac
 
 ## Once, for the agency (you)
 
+- [x] Google sign-in open to any Google account (done 2026-11-28 in Google Cloud project `solwise-515619`, as
+      adrian@solwise.org): Audience External and In production; Branding name Solwise, solwise.org with /privacy and
+      /terms, logo `docs/handoff/google-oauth-logo-120.png`, branding verified and published. Search Console verifies
+      solwise.org through Cloudflare DNS: keep that TXT record. Adding Calendar or Gmail scopes needs Google's app review.
 - [ ] Run one lead search signed in (Leads: your service, Contractors and trades, a ZIP) and read three lead cards end to
       end: the research brief, the email, the call opener, the text, the audit link. Fix your sender facts if the emails
       sound off (Leads, About you).
