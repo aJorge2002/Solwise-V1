@@ -124,3 +124,11 @@ def test_trust_pages_identify_the_current_revision_without_a_draft_marker(env):
         body = text(env.app.test_client().get(path))
         assert f"{day} November 2026" in body, path
         assert "review before public release" not in body, path
+
+
+def test_it_states_google_limited_use_for_app_verification(env):
+    # 2026-11-28: Google's sensitive-scope review (gmail.send, calendar.events) needs this disclosure on the privacy page.
+    body = text(env.app.test_client().get("/privacy"))
+    assert "Google API Services User Data Policy" in body
+    assert "Limited Use requirements" in body
+    assert "never to read it" in body
