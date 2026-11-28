@@ -160,6 +160,16 @@ Anything saved on the PC after its final backup would be lost, so the PC app sto
   independently backed up or remotely mounted. Run `sudo sh /opt/solwise/deploy/export-backup.sh`; it verifies the source,
   writes an authenticated encrypted copy, then decrypts and restore-checks that copy. Do not schedule it while the
   compose default `/srv/solwise/offsite` is in use: that folder is on the same server and is not an off-site backup.
+- **Off-site copy to S3 (2026-11-28):** `/srv/solwise/offsite` is only the staging folder; `export-offsite.sh` runs
+  the export above, then uploads the encrypted file to a private S3 bucket in us-west-2 and keeps the newest 3 locally.
+  Once: in the AWS console make the bucket (Block all public access on, versioning on, a lifecycle rule expiring
+  objects after 90 days) and an IAM user with only `s3:PutObject` on `arn:aws:s3:::<bucket>/*` and an access key;
+  `sudo bash /opt/solwise/deploy/set-backup-export.sh` (asks for both, makes `SOLWISE_BACKUP_KEY` and shows it once:
+  save it in a password manager, the copies cannot be opened without it); `sudo sh /opt/solwise/deploy/export-offsite.sh`;
+  then `sudo install -o root -g root -m 644 /opt/solwise/deploy/solwise-export.cron /etc/cron.d/solwise-export`.
+  The key cannot delete or read objects, so a broken-into server cannot erase the copies. Restore: download the
+  `.enc` file in the console, `python -m gambit.backup decrypt <file> --out <archive>` with `SOLWISE_BACKUP_KEY` set,
+  then restore as below.
 - **Restore a backup:** `sudo docker compose stop app`, move `/srv/solwise/data/Gambit` aside, copy the archive into
   `/srv/solwise/data/incoming/`, run the `restore` line from part 6, `sudo docker compose up -d`.
 - **Error emails:** `GAMBIT_ERROR_ALERTS_AGENCY=1` in `.env` emails agency 1's owners when a page errors (at most once an

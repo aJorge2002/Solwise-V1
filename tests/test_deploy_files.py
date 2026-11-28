@@ -74,6 +74,27 @@ def test_tunnel_image_is_pinned_and_nightly_backup_is_restored_and_checked():
     assert "python -m gambit.ops_check --max-backup-age-hours 30" in BACKUP_CRON
 
 
+def test_offsite_copy_runs_after_the_backup_and_uploads_only_the_encrypted_file():
+    cron = (ROOT / "deploy" / "solwise-export.cron").read_text(encoding="utf-8")
+    export = (ROOT / "deploy" / "export-offsite.sh").read_text(encoding="utf-8")
+    assert re.search(r"^45 3 \* \* \* root /bin/sh /opt/solwise/deploy/export-offsite\.sh ", cron, re.M)
+    assert re.search(r"^15 3 \* \* \* ", BACKUP_CRON, re.M)  # the backup it copies runs first
+    assert 'sh "$deploy/export-backup.sh"' in export  # verify, encrypt, restore-check before any upload
+    assert re.search(r'copyto "\$staging/\$name" ', export)
+    assert re.search(r"^name=\$\(basename \"\$latest\"\)\.enc$", export, re.M)  # never the plain archive
+    assert "--no-check-dest" in export and "--s3-no-head" in export  # works with an add-only key
+
+
+def test_offsite_setup_keeps_secrets_off_command_lines_and_out_of_the_repo():
+    setup = (ROOT / "deploy" / "set-backup-export.sh").read_text(encoding="utf-8")
+    assert 'read -r -s -p "Paste the Secret access key' in setup
+    assert "rclone config create" not in setup and "--s3-secret-access-key" not in setup
+    assert "umask 077" in setup and 'chmod 600 "$CONF_DIR/rclone.conf"' in setup
+    assert "unset AWS_SECRET" in setup and "unset KEY" in setup
+    assert "^SOLWISE_BACKUP_KEY=.+" in setup  # an existing key is kept, never replaced
+    assert "/etc/solwise" in setup and "rclone.conf" not in COMPOSE
+
+
 def test_the_tunnel_sends_only_solwise_hostnames_to_the_app_port():
     from gambit.web.app import DEFAULT_PORT
     hosts = re.findall(r"hostname: (\S+)", TUNNEL)
