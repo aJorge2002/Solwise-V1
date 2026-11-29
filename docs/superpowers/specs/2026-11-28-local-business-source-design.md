@@ -134,3 +134,15 @@ rebuilt). No new monthly cost.
    the site's `/healthz` while it runs.
 3. On success: `GAMBIT_PLACES_DB=/data/places/places.sqlite` in `.env`, restart the app, run one free report.
 4. Copy `deploy/solwise-places.cron` to `/etc/cron.d/solwise-places` (root, 644).
+
+### First release (2026-11-28 and 29)
+
+- The build in PR #74 did not fit the 1 GB server: `osmium tags-filter` (and `getid`) keep id sets sized by the largest
+  OSM id and were killed for memory; adding locations to every way through an on-disk index would have taken about 23
+  hours. The script now keeps only named business objects (`tags-filter -R`, then `nwr/name`), merges them with all
+  nodes, adds locations through `sparse_file_array` on disk, and exports with `-i none`. Multipolygon relations are left
+  out.
+- Unfenced, that build pushed the app into swap and solwise.org timed out; each osmium step now runs under
+  `systemd-run --scope -p MemoryHigh=700M -p MemoryMax=900M`.
+- The owner chose the 2 GB server ($12/month). First build there: about 55 minutes in all (download 15, filter 12,
+  locations 26), 662,364 listings, 300 MB file, site at about 0.2 s throughout.
