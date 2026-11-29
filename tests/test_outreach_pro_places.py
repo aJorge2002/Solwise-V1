@@ -53,3 +53,18 @@ def test_daily_limit(tmp_path):
     assert len(opener.requests) == 2 and store.places_used("alice", "2026-11-26") == 2
     client.find(RunInputs("AI receptionist", (), ("33418",), "trades", (), "a call", 5), "alice")
     assert len(opener.requests) == 2
+
+
+def test_find_mixes_the_trades_instead_of_one_trade_first(tmp_path):
+    # 2026-11-28: the first ten businesses of a trades run were all HVAC, so plumbing, roofing and electrical were never reached
+    class ByTrade(Opener):
+        def __call__(self, request, timeout):
+            self.requests.append(request)
+            trade = json.loads(request.data)["textQuery"].split(" near ")[0]
+            return io.BytesIO(json.dumps({"places": [{"displayName": {"text": f"{trade} {n}"},
+                                                      "googleMapsUri": f"https://maps.google.com/?cid={trade}{n}"}
+                                                     for n in range(3)]}).encode())
+    client = PlacesClient("k", OutreachStore(tmp_path / "o.db"), opener=ByTrade(), today=lambda: "2026-11-26")
+    found = client.find(RunInputs("Website creation", (), ("33410",), "trades", (), "a call", 10), "alice")
+    assert [c.name for c in found[:4]] == ["HVAC 0", "plumbing 0", "roofing 0", "electrical 0"]
+    assert len(found) == 12

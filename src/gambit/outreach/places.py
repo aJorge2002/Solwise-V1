@@ -70,18 +70,20 @@ class PlacesClient:
     def find(self, inputs: RunInputs, owner: str) -> list[Candidate]:
         """Listings for a run: one search per trade word (or the buyer kind) per place, within the daily limit."""
         words = trade_words(inputs) or (", ".join(inputs.extra_words) if inputs.buyer_kind == "other" else inputs.kind.label,)
-        found: list[Candidate] = []
+        groups: list[list[Candidate]] = []
         for place in (*inputs.zips, *inputs.cities):
             for word in words:
                 day = self._today()
                 if self.store.places_used(owner, day) >= self.daily:
-                    return found
+                    return _mixed(groups)
                 self.store.count_places(owner, day)
                 try:
                     results = self._search(f"{word} near {place}")
                 except PlacesError:   # review M11: one failed request keeps what the others found
                     log.info("Google listings request failed")
                     continue
+                found: list[Candidate] = []
+                groups.append(found)
                 for p in results:
                     name = str((p.get("displayName") or {}).get("text") or "").strip()[:120]
                     link = str(p.get("googleMapsUri") or "")
@@ -94,4 +96,13 @@ class PlacesClient:
                                            address=str(p.get("formattedAddress") or "")[:200], listing_url=link,
                                            rating=f"{float(rating):.1f}" if isinstance(rating, (int, float)) else "",
                                            reviews=int(p.get("userRatingCount") or 0)))
-        return found
+        return _mixed(groups)
+
+
+def _mixed(groups: list[list[Candidate]]) -> list[Candidate]:
+    """2026-11-28: one from each search in turn (HVAC, plumbing, roofing, electrical, ...), not all of the first trade
+    before the next: a run's budget can end after ten businesses, and those ten should not all be one trade."""
+    out: list[Candidate] = []
+    for i in range(max((len(g) for g in groups), default=0)):
+        out += [g[i] for g in groups if i < len(g)]
+    return out

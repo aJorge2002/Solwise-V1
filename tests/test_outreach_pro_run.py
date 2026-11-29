@@ -95,7 +95,7 @@ class FakeWriter:
                  "text_message": f"Hi, Clearview here. We help {org} answer every call. Open to a short call?"}, 1500, 400)
 
 
-def make(tmp_path, count=5):
+def make(tmp_path, count=5, service="AI receptionist"):
     store = OutreachStore(tmp_path / "o.db")
     store.save_sender("alice", **SENDER)
     cfg = OutreachConfig.from_env({**ENV, "GAMBIT_OUTREACH_MODE": "live", "GAMBIT_OUTREACH_RUN_MAX_USD": "3.00"})
@@ -103,7 +103,7 @@ def make(tmp_path, count=5):
     deps = runs.RunDeps(config=cfg, ledger=AiLedger(tmp_path / "ai.db"), limits=LIMITS, candidates=lambda i: list(CANDS),
                         fetcher_factory=FakeFetcher, writer=writer, researcher=researcher,
                         area_factory=lambda i: RunArea(i, FakeGeocoder()))
-    inputs = RunInputs("AI receptionist", (), ("33418",), "trades", (), "a short call next week", count)
+    inputs = RunInputs(service, (), ("33418",), "trades", (), "a short call next week", count)
     run = store.create_run("alice", inputs)
     return store, deps, researcher, writer, run
 
@@ -201,3 +201,25 @@ def test_without_a_researcher_the_old_path_runs(tmp_path):
     deps.researcher = None
     runs.execute("alice", run, store=store, deps=deps)
     assert researcher.asked == []
+
+
+def test_website_service_researches_businesses_without_a_site_first(tmp_path):
+    # 2026-11-28 (owner: the 33410 website creation run spent its budget on 10 HVAC firms that already had good sites)
+    store, deps, researcher, writer, run = make(tmp_path, service="Website creation")
+    runs.execute("alice", run, store=store, deps=deps)
+    assert researcher.asked[:2] == ["Jupiter Plumbing", "Unknown Electric"]
+
+
+def test_a_working_site_with_nothing_the_service_fixes_gets_no_paid_brief(tmp_path):
+    store, deps, researcher, writer, run = make(tmp_path, service="Website creation")
+    runs.execute("alice", run, store=store, deps=deps)
+    p = by_org(store, run)
+    assert "Altec Roofing" not in researcher.asked                      # https, built for phones: nothing to sell them
+    assert p["Altec Roofing"]["decision"] == "skipped" and "website" in p["Altec Roofing"]["reason"]
+    assert "Lowfit HVAC" in researcher.asked                            # not built for phones: a website gap
+
+
+def test_a_service_the_free_checks_cannot_judge_still_gets_briefs(tmp_path):
+    store, deps, researcher, writer, run = make(tmp_path, service="Bookkeeping")
+    runs.execute("alice", run, store=store, deps=deps)
+    assert "Altec Roofing" in researcher.asked and researcher.asked[0] == "Altec Roofing"   # order unchanged too
