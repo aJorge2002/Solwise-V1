@@ -46,6 +46,7 @@
       <label class="ui-label" for="hb-channel">Text or email</label>
       <select class="ui-field" id="hb-channel" name="channel"><option value="text">Text</option><option value="email">Email</option></select>
       <label class="ui-label"><input type="checkbox" name="approve" value="1" checked> A person approves each message</label>
+      <label class="ui-label"><input type="checkbox" name="keep_going" value="1" checked> Keep the conversation going (up to 3 replies)</label>
       <fieldset class="ui-choice"><legend class="ui-label">For these businesses</legend>
         {% for c in clients %}<label><input type="checkbox" name="clients" value="{{ c.id }}"> {{ c.name }}</label>{% endfor %}</fieldset>
       <button class="ui-button ui-button--primary" type="submit"><span>Make it</span></button>

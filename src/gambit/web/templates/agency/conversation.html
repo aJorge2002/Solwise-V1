@@ -81,6 +81,7 @@
       <input class="ui-field" id="draft-subject" type="text" name="subject" maxlength="200" value="{{ draft.subject }}" required>{% endif %}
       <label class="ui-label" for="draft-body">{{ 'Text' if draft.channel == 'sms' else 'Email' }}</label>
       <textarea class="ui-field" id="draft-body" name="body" rows="4" maxlength="{{ 1600 if draft.channel == 'sms' else 2000 }}" required>{{ draft.body }}</textarea>
+      {% if draft.actions %}<p class="ui-note">{% if draft.actions.label %}Label: {{ draft.actions.label }}{% endif %}{% if draft.actions.label and draft.actions.deal and draft.actions.deal_stage %} &middot; {% endif %}{% if draft.actions.deal_stage %}Move deal to {{ draft.actions.deal_stage }}{% endif %}</p>{% endif %}
       <button class="ui-button ui-button--primary" type="submit" name="op" value="send"><span>Send to {{ to }}</span></button>
       <button class="ui-button ui-button--soft" type="submit" name="op" value="skip" formnovalidate><span>Skip</span></button>
     </form>

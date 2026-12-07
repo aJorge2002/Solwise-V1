@@ -13,7 +13,7 @@ from gambit.crm.store import TABLES, CrmStore, CrmStoreError
 def test_new_file_gets_current_schema(tmp_path):
     store = CrmStore(tmp_path / "crm.db")
     with closing(store.connect()) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 16   # v14: first run (2026-11-27)
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 17   # v14: first run (2026-11-27)
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert set(TABLES) <= names
         assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"

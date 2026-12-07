@@ -19,7 +19,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "crm.db"
 DB_PATH_ENV_VAR = "GAMBIT_CRM_DB_PATH"
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 _PHASES = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer', 'prospect', 'paused', 'ended'"
 _WORKING = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer'"
@@ -972,6 +972,43 @@ CREATE TABLE results_drafts (
 CREATE INDEX results_drafts_agency ON results_drafts (agency_id, month)
 """
 
+# Version 17 (2026-12-04, agent skills): an agent can listen for the customer's reply. agent_jobs gains the turn (0-4), the
+# listen window, the channel the reply came in on and the actions taken, and its status gains 'listening' and 'done'.
+# SQLite cannot widen a CHECK, so the table is rebuilt (the migration connection has foreign keys off; nothing points at
+# agent_jobs). The open index now covers 'listening' too: one open job per run step.
+_V17_CHANGES = """
+CREATE TABLE agent_jobs_v17 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id INTEGER NOT NULL,
+    client_id INTEGER NOT NULL REFERENCES client_accounts (id) ON DELETE CASCADE,
+    run_id INTEGER NOT NULL REFERENCES workflow_runs (id) ON DELETE CASCADE,
+    workflow_id INTEGER NOT NULL REFERENCES workflows (id) ON DELETE CASCADE,
+    step_index INTEGER NOT NULL CHECK (step_index >= 0),
+    contact_id INTEGER NOT NULL REFERENCES contacts (id) ON DELETE CASCADE,
+    channel TEXT NOT NULL CHECK (channel IN ('sms', 'email')),
+    approve INTEGER NOT NULL DEFAULT 0 CHECK (approve IN (0, 1)),
+    status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'working', 'draft', 'listening', 'sent', 'done', 'skipped', 'failed')),
+    subject TEXT NOT NULL DEFAULT '' CHECK (length(subject) <= 200),
+    body TEXT NOT NULL DEFAULT '' CHECK (length(body) <= 2000),
+    reason TEXT NOT NULL DEFAULT '' CHECK (length(reason) <= 200),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    decided_by TEXT NOT NULL DEFAULT '',
+    turn INTEGER NOT NULL DEFAULT 0 CHECK (turn BETWEEN 0 AND 4),
+    listen_until TEXT NOT NULL DEFAULT '',
+    channel_in TEXT NOT NULL DEFAULT '' CHECK (channel_in IN ('', 'sms', 'email')),
+    actions TEXT NOT NULL DEFAULT '{}'
+);
+INSERT INTO agent_jobs_v17 (id, agency_id, client_id, run_id, workflow_id, step_index, contact_id, channel, approve, status, subject, body, reason, created_at, updated_at, decided_by)
+    SELECT id, agency_id, client_id, run_id, workflow_id, step_index, contact_id, channel, approve, status, subject, body, reason, created_at, updated_at, decided_by FROM agent_jobs;
+DROP TABLE agent_jobs;
+ALTER TABLE agent_jobs_v17 RENAME TO agent_jobs;
+CREATE UNIQUE INDEX agent_jobs_open ON agent_jobs (run_id, step_index) WHERE status IN ('queued', 'working', 'draft', 'listening');
+CREATE INDEX agent_jobs_status ON agent_jobs (status, created_at);
+CREATE INDEX agent_jobs_client ON agent_jobs (client_id, workflow_id, status);
+CREATE INDEX agent_jobs_contact ON agent_jobs (client_id, contact_id, status)
+"""
+
 _V15_COLUMNS = (   # (table, column, definition): review M8, named rather than parsed back out of the SQL
     ("conversations", "assigned_to", "TEXT NOT NULL DEFAULT ''"),
     ("members", "today_seen_at", "TEXT NOT NULL DEFAULT ''"),
@@ -1013,6 +1050,7 @@ TABLES = TABLES_V13 + ("agency_onboarding",)
 TABLES_V14 = TABLES   # v15 adds columns only
 TABLES_V15 = TABLES_V14
 TABLES = TABLES_V15 + ("results_drafts",)
+TABLES_V16 = TABLES   # v17 rebuilds agent_jobs, no new table
 
 
 def _run_script(conn: sqlite3.Connection, script: str) -> None:
@@ -1180,6 +1218,11 @@ class CrmStore:
                     _run_script(conn, _V16_CHANGES)
                     conn.execute("PRAGMA user_version = 16")
                     version = 16
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                if version == 16 and set(TABLES_V16) <= tables:
+                    _run_script(conn, _V17_CHANGES)
+                    conn.execute("PRAGMA user_version = 17")
+                    version = 17
                     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:
                     raise CrmStoreError(f"This file is not a Solwise CRM store (version {version}). It was not changed.")

@@ -40,7 +40,8 @@ def edited_steps(steps: list[dict[str, Any]], form: Any) -> list[dict[str, Any]]
     fields = {"text": {"body": "body"}, "email": {"subject": "subject", "body": "body"},
               "wait": {"amount": "amount", "unit": "unit"}, "before_appointment": {"hours": "hours"},
               "move_stage": {"stage_id": "stage"}, "send_to_app": {"url": "url"},
-              **{k: {"prompt": "prompt", "approve": "approve"} for k in workflows.AI_STEPS},
+              **{k: {"prompt": "prompt", "approve": "approve", "replies": "replies",
+                                 "listen_days": "listen_days"} for k in workflows.AI_STEPS},
               **{k: {"tag_id": "tag"} for k in workflows.TAG_STEPS}}
     out = []
     for i, old in enumerate(steps):

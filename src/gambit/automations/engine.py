@@ -41,8 +41,9 @@ def run_due(msg: Any, *, limit: int = BATCH) -> int:
     now = _stamp(_naive(msg.now()))
     with msg.crm._reading() as conn:
         # 2026-11-24 (agents): a run waiting on its agent's job is never due here (the worker moves it on)
+        from gambit.automations import agents
         rows = conn.execute("SELECT id, agency_id FROM workflow_runs r WHERE status = 'active' AND next_at <= ? AND NOT EXISTS "
-                            "(SELECT 1 FROM agent_jobs j WHERE j.run_id = r.id AND j.status IN ('queued', 'working', 'draft')) "
+                            f"(SELECT 1 FROM agent_jobs j WHERE j.run_id = r.id AND j.status IN {agents.OPEN}) "
                             "ORDER BY next_at, id", (now,)).fetchall()
     # 2026-11-23: a suspended agency's runs wait (they resume when it is unsuspended) and never crowd out the others
     active: dict[int, bool] = {}
@@ -93,7 +94,7 @@ def _render(text: str, values: dict[str, str]) -> str:
 
 
 def _send(msg: Any, conn: sqlite3.Connection, run: sqlite3.Row, step_index: int, channel: str, body: str,
-          subject: str = "", appt: sqlite3.Row | None = None) -> str:
+          subject: str = "", appt: sqlite3.Row | None = None, turn: int = 0) -> str:
     """'' when queued, else why it was skipped."""
     principal = Principal(SYSTEM, run["agency_id"], frozenset(), "system", None)
     contact = conn.execute("SELECT * FROM contacts WHERE id = ?", (run["contact_id"],)).fetchone()
@@ -105,7 +106,8 @@ def _send(msg: Any, conn: sqlite3.Connection, run: sqlite3.Row, step_index: int,
         msg._queue(conn, uuid.uuid4().hex, principal, run["client_id"], run["contact_id"], channel, body, subject, True, ever,
                    f"wf:{run['id']}:{step_index}:{channel}"
                    # a reminder dropped when the appointment moved is sent again for the new time
-                   + (f":{appt['start_utc']}" if appt is not None else ""))
+                   + (f":{appt['start_utc']}" if appt is not None else "")
+                   + (f":t{turn}" if turn > 0 else ""))   # agent skills: each reply turn is its own message
     except Invalid as error:
         return f"{'text' if channel == 'sms' else 'email'} skipped: {error}"
     return ""
@@ -146,8 +148,8 @@ def _advance(msg: Any, run_id: int) -> None:
                            "WHERE r.id = ?", (run_id,)).fetchone()
         if run is None or run["status"] != "active":
             return
-        if conn.execute("SELECT 1 FROM agent_jobs WHERE run_id = ? AND status IN ('queued', 'working', 'draft')",
-                        (run_id,)).fetchone():
+        from gambit.automations import agents
+        if conn.execute(f"SELECT 1 FROM agent_jobs WHERE run_id = ? AND status IN {agents.OPEN}", (run_id,)).fetchone():
             return   # 2026-11-24 (agents): parked until its agent job ends
         notes = [n for n in run["note"].split("; ") if n]
 

@@ -110,6 +110,8 @@ def process_object(ctx: Any, agency_id: int, bucket: str, key: str, aws: Any, *,
         client_id, contact_id = matched
         ctx.msg.record_inbound(conn, agency_id=agency_id, client_id=client_id, contact_id=contact_id, channel="email",
                                body=_text(mail), subject=subject, provider_id=provider_id, at=ctx.msg.now())
+        from gambit.automations import agents   # lazy, as engine.py does
+        agents.on_inbound(conn, client_id, contact_id, "email", ctx.msg.now())   # 2026-12-04: wakes a listening agent
 
 
 def handle_notification(rt: Any, message: dict[str, Any]) -> None:

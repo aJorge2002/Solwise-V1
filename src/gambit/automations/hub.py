@@ -93,7 +93,7 @@ def overview(crm: CrmService, actor: Actor, agency_id: int) -> dict[str, Any]:
 
 
 def make_for_clients(crm: CrmService, actor: Actor, agency_id: int, client_ids: list[int], card: str, name: str,
-                     prompt: str, channel: str, approve: bool) -> list[int]:
+                     prompt: str, channel: str, approve: bool, keep_going: bool = True) -> list[int]:
     """Make an agent once and give it to each ticked business (``agents.make_agent`` per business, its own checks)."""
     chosen = sorted({int(c) for c in client_ids})
     if not chosen:
@@ -111,7 +111,7 @@ def make_for_clients(crm: CrmService, actor: Actor, agency_id: int, client_ids: 
                             (cid, title, since)).fetchone():   # review M3: a double press makes one
                 continue
             try:
-                made.append(agents.make_agent(crm, actor, agency_id, cid, card, name, prompt, channel, approve))
+                made.append(agents.make_agent(crm, actor, agency_id, cid, card, name, prompt, channel, approve, keep_going))
             except Invalid as problem:   # review M4: say which business; the whole batch rolls back
                 raise Invalid(f"{names.get(cid, 'One business')}: {problem}") from None
     return made

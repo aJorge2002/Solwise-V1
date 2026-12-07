@@ -32,7 +32,7 @@ def test_new_file_is_v10_with_the_brand_tables(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 16
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 17
         cols = {r[1] for r in conn.execute("PRAGMA table_info(agency_brand)")}
         dcols = {r[1] for r in conn.execute("PRAGMA table_info(agency_domains)")}
     assert {"agency_brand", "agency_domains"} <= names and {"agency_brand", "agency_domains"} <= set(TABLES)

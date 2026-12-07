@@ -193,6 +193,13 @@ def queue_job(conn: sqlite3.Connection, *, agency_id: int, client_id: int, conve
     when = stamp(utc_naive(now))
     if _quiet(conn, conversation_id, when):
         return None
+    if channel == "sms":   # 2026-12-04: an agent that holds this contact answers their texts; Sol stays quiet (chat is not held)
+        from gambit.automations.agents import OPEN
+        if conn.execute(f"SELECT 1 FROM agent_jobs j JOIN conversations v ON v.client_id = j.client_id AND "
+                        f"v.contact_id = j.contact_id WHERE v.id = ? AND v.client_id = ? AND (j.turn > 0 OR (j.status = 'listening' AND j.listen_until >= ?)) "
+                        f"AND j.status IN {OPEN}",
+                        (conversation_id, client_id, when)).fetchone() is not None:
+            return None
     waiting = conn.execute("SELECT id FROM ai_reply_jobs WHERE conversation_id = ? AND status = 'queued'",
                            (conversation_id,)).fetchone()
     if waiting:   # Sol reads the last 12 messages anyway: one answer for both

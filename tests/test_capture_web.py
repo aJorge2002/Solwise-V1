@@ -106,6 +106,7 @@ def test_chat_round_trip_through_the_inbox(env, world):
     assert "solwiseChat" in text(visitor.get("/w/valley-plumbing.js"))
     window = text(visitor.get("/w/valley-plumbing"))
     assert "Hi!" in window
+    assert "Replies may come from an automated assistant" in window
     stamp = re.search(r'data-t="([^"]+)"', window).group(1)   # 2026-11-23: a new chat needs the window's signed time token
     token = visitor.post("/w/valley-plumbing/send", json={"body": "Do you fix heaters?", "t": stamp}).get_json()["token"]
     conv = env.svc.store.connect().execute("SELECT id FROM conversations").fetchone()[0]

@@ -54,12 +54,20 @@ def _store_inbound(rt: Any, conn: sqlite3.Connection, form: dict[str, Any], *, s
                                     channel="sms", body=str(form.get("Body", "")),
                                     provider_id=str(form.get("MessageSid", "")), at=rt.msg.now(), media=media)
     add_usage(conn, n["agency_id"], n["client_id"], rt.msg.now()[:7], "sms_in", SMS_IN_MICRO)
-    word = _word(str(form.get("Body", "")))
+    text = str(form.get("Body", ""))
+    word = _word(text)
+    if len(text.split()) <= 3 and re.sub(r"[^A-Z]", "", text.upper()) == "OPTOUT":   # "opt out" is a STOP word too
+        word = "OPTOUT"
     status = "opted_out" if word in STOP_WORDS else "opted_in" if word in START_WORDS else None
     if status:
         rt.crm._write_consent(conn, uuid.uuid4().hex, SYSTEM, n["agency_id"], n["client_id"], contact, "sms", status,
                               "stop" if status == "opted_out" else "start", str(form.get("Body", "")).strip()[:100])
+        if status == "opted_out":
+            from gambit.automations import agents   # lazy, as engine.py does (agents imports messaging)
+            agents.on_opt_out(conn, n["client_id"], contact, rt.msg.now())
     elif signed and textable:   # 2026-11-24: Sol answers texts (back-filled texts are older: a person answers those)
+        from gambit.automations import agents
+        agents.on_inbound(conn, n["client_id"], contact, "sms", rt.msg.now())   # 2026-12-04: wakes a listening agent
         conv = conn.execute("SELECT conversation_id FROM messages WHERE id = ?", (message,)).fetchone()[0]
         ai_replies.queue_job(conn, agency_id=n["agency_id"], client_id=n["client_id"], conversation_id=conv, channel="sms",
                              now=rt.msg.now())
