@@ -138,7 +138,7 @@
    signed in user without an agency (no picker, no Search: Search looks through agency records only). #}
 {% macro topbar(picker, items, unread=False, unread_ids=(), brand_href="/agency") -%}
 <header class="ui-topbar ui-frame">
-  <a class="ui-brand" href="{{ brand_href }}" aria-label="Solwise home">solwise<span aria-hidden="true">.</span></a>
+  <a class="ui-brand" href="{{ brand_href }}" aria-label="Solwise home">{% include "_logo_mark.html" %}solwise<span aria-hidden="true">.</span></a>
   {% if picker %}
   <details class="ui-picker">
     <summary><span>{{ picker.word }}</span>{% if unread or picker.unread %}<span class="ui-dot nav-dot" role="img" aria-label="New messages"></span>{% endif %}</summary>

@@ -30,13 +30,35 @@ actual=$(md5sum "$work/extract.osm.pbf" | cut -d' ' -f1)
 stamp=$(osmium fileinfo -g header.option.osmosis_replication_timestamp "$work/extract.osm.pbf" 2>/dev/null || true)
 extract_date=$(printf '%s' "$stamp" | cut -c1-10)
 
+# Low memory on the 1 GB server. 2026-11-28 trials: a plain tags-filter (and getid) was killed for memory (their id
+# sets are sized by the largest OSM id); adding locations to every way through an on-disk index needed about 23 hours.
+# So: filter without references (-R), keep only named business objects, put them next to all nodes, and add locations
+# (on-disk index) to just those ways; the export then needs no index. Multipolygon relations have no geometry this
+# way and are left out.
+keys="nwr/amenity nwr/shop nwr/office nwr/craft nwr/healthcare nwr/leisure"
+# Each osmium step runs in its own fenced group: at most 700 MB of memory counting the disk cache it fills, so the
+# app (about 500 MB) is not pushed into swap on the 2 GB server. On 2026-11-28 the build without a fence made
+# solwise.org time out on the old 1 GB server; ionice alone did not help.
+run() {
+  systemd-run --scope --quiet --collect -p MemoryHigh=700M -p MemoryMax=900M -p IOWeight=10 \
+    nice -n 19 ionice -c3 osmium "$@"
+}
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) places: filtering"
-nice -n 19 ionice -c3 osmium tags-filter --overwrite -o "$work/businesses.osm.pbf" "$work/extract.osm.pbf" \
-  nwr/amenity nwr/shop nwr/office nwr/craft nwr/healthcare nwr/leisure
-rm -f "$work/extract.osm.pbf"
-nice -n 19 ionice -c3 osmium export --overwrite -f geojsonseq -a type,id -o "$work/businesses.geojsonseq" \
-  "$work/businesses.osm.pbf"
+run tags-filter -R --overwrite -o "$work/businesses.osm.pbf" "$work/extract.osm.pbf" $keys
+run tags-filter -R --overwrite -o "$work/named.osm.pbf" "$work/businesses.osm.pbf" nwr/name
 rm -f "$work/businesses.osm.pbf"
+run cat -t node --overwrite -o "$work/nodes.osm.pbf" "$work/extract.osm.pbf"
+rm -f "$work/extract.osm.pbf"
+run merge --overwrite -o "$work/mix.osm.pbf" "$work/nodes.osm.pbf" "$work/named.osm.pbf"
+rm -f "$work/nodes.osm.pbf" "$work/named.osm.pbf"
+echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) places: adding locations"
+run add-locations-to-ways --overwrite -i "sparse_file_array,$work/nodes.idx" -o "$work/located.osm.pbf" "$work/mix.osm.pbf"
+rm -f "$work/mix.osm.pbf" "$work/nodes.idx"
+run tags-filter -R --overwrite -f pbf,locations_on_ways=true -o "$work/final.osm.pbf" "$work/located.osm.pbf" $keys
+rm -f "$work/located.osm.pbf"
+echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) places: exporting"
+run export --overwrite -i none -f geojsonseq -a type,id -o "$work/businesses.geojsonseq" "$work/final.osm.pbf"
+rm -f "$work/final.osm.pbf"
 chmod 644 "$work/businesses.geojsonseq"
 
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) places: building the file"

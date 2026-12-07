@@ -251,7 +251,9 @@ main { flex: 1; }
 .side-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 36px; padding-left: var(--s2); }
 .brand { color: var(--text-strong); text-decoration: none; font-weight: 750; font-size: 1.3rem; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; }
 .brand:hover { color: var(--text-strong); }
-.brand .dot { color: var(--brand-green); }
+.brand .dot { color: inherit; }
+.logo-mark { flex: none; margin-right: 0.3em; vertical-align: -0.12em; }   /* 2026-12-06: the new S mark beside the word */
+
 .sidebar .brand { color: var(--side-text-strong); }
 .brand-mark { display: none; }
 

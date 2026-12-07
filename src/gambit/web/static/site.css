@@ -25,7 +25,13 @@
 .st-bar { position: sticky; top: 0; z-index: 20; background: var(--st-bg); border-bottom: 1px solid var(--st-line); }
 .st-bar-in { display: flex; align-items: center; gap: 24px; min-height: 64px; }
 .st-brand { font-weight: 800; font-size: 22px; letter-spacing: -0.02em; color: var(--st-ink); text-decoration: none; }
-.st-brand span { color: var(--st-go); }
+.st-brand span { color: inherit; }   /* 2026-12-06: the new logo has an ink dot */
+.logo-mark { flex: none; margin-right: 0.3em; vertical-align: -0.12em; }   /* 2026-12-06: the new S mark beside the word */
+.st-partner { display: inline-flex; align-items: center; gap: 14px; margin: 0 0 18px; padding: 8px 16px 8px 8px; border: 1px solid var(--st-line); border-radius: 16px; background: var(--st-bg); color: var(--st-muted); font-size: 14px; line-height: 1.4; text-decoration: none; max-width: 460px; }
+.st-partner img { flex: none; width: 120px; height: auto; display: block; border-radius: 6px; }
+.st-partner strong { display: block; color: var(--st-ink); font-size: 15px; }
+.st-partner + .st-pill { display: table; }
+.st-partner:hover strong { text-decoration: underline; }
 .st-links { display: none; gap: 24px; }
 .st-links a, .st-login { color: var(--st-muted); text-decoration: none; font-weight: 600; font-size: 15px; }
 .st-links a:hover, .st-login:hover { color: var(--st-ink); }

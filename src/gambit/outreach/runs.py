@@ -491,7 +491,8 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
         a lead is a business in the area that needs what is sold and can be reached; every lead gets an email draft, a
         call opener and a text, with or without an address to send to."""
         nonlocal status, message, leads
-        ordered = [c for c in batch if has_site(c)] + [c for c in batch if not has_site(c)]
+        with_site, without = [c for c in batch if has_site(c)], [c for c in batch if not has_site(c)]
+        ordered = without + with_site if lead_needs.no_site_first(inputs.service) else with_site + without
         for cand in ordered:
             if leads >= inputs.count:
                 return
@@ -537,8 +538,16 @@ def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> 
                     store.add_prospect(owner, run_id, cand.name, domain, cand.website, cand.source, d)
                 store.update_run(owner, run_id, **counts)
                 continue
-            note("step", f"Researching {cand.name}...")
             free_gaps = [n.gap for n in found_needs if n.fits]
+            if pages and not free_gaps and lead_needs.screenable(inputs.service):
+                # 2026-11-28: their own site shows nothing the service would fix, so no paid brief is spent on them
+                d.decision, d.reason = "skipped", f"their website already shows nothing {inputs.service.lower()} would fix"
+                counts["skipped"] += 1
+                note("result", f"{cand.name}: skipped, {d.reason}.")
+                store.add_prospect(owner, run_id, cand.name, domain, cand.website, cand.source, d)
+                store.update_run(owner, run_id, **counts)
+                continue
+            note("step", f"Researching {cand.name}...")
             try:
                 raw = meter.call(PURPOSE_BRIEF, MAX_BRIEF_INPUT, MAX_BRIEF_OUTPUT,
                                  lambda: deps.researcher.research(cand.name, cand.website if domain else "",

@@ -42,11 +42,12 @@
 }
 
 body.pub { font-family: var(--font); }
-.brand { font-family: var(--font); font-weight: 800; letter-spacing: -0.04em; color: var(--blue); }
-.brand .dot, .hero h1 .dot, .cta-band .dot { color: var(--blue); }
-.pub-nav .brand, .pub-footer .brand { color: var(--blue); }
-:root[data-theme="dark"] .pub-nav .brand, :root[data-theme="dark"] .brand .dot { color: #93B4FB; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pub-nav .brand, :root:not([data-theme="light"]) .brand .dot { color: #93B4FB; } }
+.brand { font-family: var(--font); font-weight: 800; letter-spacing: -0.04em; color: var(--text-strong); }
+.brand .dot { color: inherit; }   /* 2026-12-06: the new logo: blue mark, ink word and dot */
+.hero h1 .dot, .cta-band .dot { color: var(--blue); }
+.pub-nav .brand, .pub-footer .brand { color: var(--text-strong); }
+.logo-mark { flex: none; margin-right: 0.3em; vertical-align: -0.12em; }   /* 2026-12-06: the new S mark beside the word */
+.pub-partner { margin: 10px 0 0; font-size: 0.9rem; font-weight: 600; }
 .pub-nav { background: color-mix(in srgb, var(--surface) 92%, transparent); border-bottom: 1px solid var(--border); color: var(--text); }
 .pub-links a, .pub-signin { color: var(--text-muted); }
 .pub-links a:hover, .pub-signin:hover, .pub-links a[aria-current="page"] { color: var(--text-strong); background: var(--hero-hover); }

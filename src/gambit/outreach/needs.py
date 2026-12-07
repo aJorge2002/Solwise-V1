@@ -60,6 +60,20 @@ CATALOG: dict[str, tuple[str, str, str]] = {
 }
 
 
+WEB_SERVICE_RE = re.compile(r"web|site|seo|google|online", re.I)
+
+
+def no_site_first(service: str) -> bool:
+    """2026-11-28: for a website or online presence service, a business with no website is the strongest lead there is."""
+    return bool(WEB_SERVICE_RE.search(service or ""))
+
+
+def screenable(service: str) -> bool:
+    """2026-11-28: the free site checks can tell whether a business needs this service (at least one need could match
+    it). Only then may a business whose site shows no such need be passed over without a paid brief."""
+    return any(re.search(words, service or "", re.I) for _, _, words in CATALOG.values())
+
+
 def _need(key: str, url: str, service: str, **fmt: str) -> Need:
     gap, offer, words = CATALOG[key]
     return Need(key, gap.format(**fmt) if fmt else gap, offer, url, bool(re.search(words, service or "", re.I)))

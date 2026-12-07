@@ -1,7 +1,7 @@
 {# The public site's top bar (home page style), shared by the home page and the free client report pages. #}
 <header class="st-bar">
   <div class="st-wrap st-bar-in">
-    <a class="st-brand" href="{{ url_for('home') }}" aria-label="Solwise home">solwise<span>.</span></a>
+    <a class="st-brand" href="{{ url_for('home') }}" aria-label="Solwise home">{% include "_logo_mark.html" %}solwise<span>.</span></a>
     <nav class="st-links" aria-label="Main">
       <a href="{{ url_for('home') }}#everything">What it does</a>
       <a href="{{ url_for('home') }}#how">How it works</a>

@@ -702,7 +702,9 @@
 
 /* One shell 2026-11-27 */
 .ui-brand{flex:none;display:inline-flex;align-items:center;min-height:48px;color:var(--ui-ink);font-weight:750;font-size:22px;letter-spacing:-.04em;text-decoration:none}
-.ui-brand > span{color:var(--ui-brand)}
+.ui-brand > span{color:inherit}
+.ui-brand>svg{margin-right:.3em}
+
 .ui-topbar-gap{flex:1 1 auto}
 .ui-topbar{position:sticky;top:0;z-index:20;min-height:64px;box-sizing:border-box}
 .ui-side-group:first-child{margin-top:4px}
