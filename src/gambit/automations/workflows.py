@@ -204,6 +204,12 @@ def _clean_steps(conn: sqlite3.Connection, client_id: int, steps: Any) -> list[d
             if not step["prompt"]:
                 raise Invalid("An AI step needs a few words on what it should say.")
             step["approve"] = bool(raw.get("approve", True))
+            for key, low, high, default in (("replies", 0, 3, 0), ("listen_days", 1, 7, 3)):
+                try:
+                    given = raw.get(key)
+                    step[key] = default if given in (None, "") else min(max(int(given), low), high)
+                except (TypeError, ValueError, OverflowError):
+                    step[key] = default
         out.append(step)
     return out
 

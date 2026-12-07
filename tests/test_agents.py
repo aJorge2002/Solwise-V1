@@ -30,9 +30,13 @@ LIMITS = object()
 
 
 def written(message="Hi {first_name}, thanks for reaching out. We can help with that drain.", subject="About your drain",
-            skip=False, reason="", stop="end_turn"):
+            skip=False, reason="", stop="end_turn", label="", deal="", hand_over=False, hand_over_reason="",
+            no_contact=False):
     return {"content": [{"type": "text", "text": json.dumps({"message": message, "subject": subject, "skip": skip,
-                                                             "reason": reason})}],
+                                                             "reason": reason, "label": label, "deal": deal,
+                                                             "hand_over": hand_over,
+                                                             "hand_over_reason": hand_over_reason,
+                                                             "no_contact": no_contact})}],
             "stop_reason": stop, "usage": {"input_tokens": 1000, "output_tokens": 200}}
 
 
@@ -120,7 +124,7 @@ def advance(w, **delta):
 def test_new_file_is_v13_with_agent_jobs(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 16
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 17
         cols = {r[1] for r in conn.execute("PRAGMA table_info(agent_jobs)")}
     assert "agent_jobs" in TABLES
     assert {"id", "agency_id", "client_id", "run_id", "workflow_id", "step_index", "contact_id", "channel", "approve",
@@ -139,7 +143,7 @@ def test_v12_file_moves_to_v13_and_keeps_rows(tmp_path):
         conn.commit()
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 16
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 17
         assert conn.execute("SELECT name FROM agencies").fetchone()[0] == "Kept"
     CrmStore(path)
 
@@ -173,8 +177,8 @@ def test_ai_steps_are_offered_and_saved_only_while_on(w, monkeypatch):
     assert {"ai_text", "ai_email"} <= set(workflows.offered_steps())
     wf = flow(w, ai("ai_text", "  Be warm.  ", approve=True), ai("ai_email", "x" * 900, approve=0))
     steps = workflows.get_workflow(w.crm, w.owner, w.a, w.client, wf)["steps"]
-    assert steps == [{"type": "ai_text", "prompt": "Be warm.", "approve": True},
-                     {"type": "ai_email", "prompt": "x" * 800, "approve": False}]
+    assert steps == [{"type": "ai_text", "prompt": "Be warm.", "approve": True, "replies": 0, "listen_days": 3},
+                     {"type": "ai_email", "prompt": "x" * 800, "approve": False, "replies": 0, "listen_days": 3}]
     with pytest.raises(Invalid):
         flow(w, ai(prompt="   "))
     monkeypatch.setenv("GAMBIT_AI_AGENTS", "off")
@@ -548,11 +552,13 @@ def test_make_agent_creates_an_automation(w):
     wf = agents.make_agent(w.crm, w.owner, w.a, w.client, "new_leads", "Lead helper", "Be warm and quick.", "email", True)
     got = workflows.get_workflow(w.crm, w.owner, w.a, w.client, wf)
     assert (got["name"], got["trigger"], got["active"]) == ("Lead helper", "form", 1)
-    assert got["steps"][-1] == {"type": "ai_email", "prompt": "Be warm and quick.", "approve": True}
+    assert got["steps"][-1] == {"type": "ai_email", "prompt": "Be warm and quick.", "approve": True,
+                                "replies": 3, "listen_days": 3}
     by_itself = agents.make_agent(w.crm, w.owner, w.a, w.client, "missed_call", "", "", "text", False)
     got = workflows.get_workflow(w.crm, w.owner, w.a, w.client, by_itself)
     assert got["active"] == 0 and got["name"] == agents.CARDS["missed_call"]["title"]
-    assert got["steps"][-1] == {"type": "ai_text", "prompt": agents.CARDS["missed_call"]["prompt"], "approve": False}
+    assert got["steps"][-1] == {"type": "ai_text", "prompt": agents.CARDS["missed_call"]["prompt"], "approve": False,
+                                "replies": 3, "listen_days": 3}
     with pytest.raises(Forbidden):
         agents.make_agent(w.crm, w.staff(), w.a, w.client, "new_leads", "x", "y", "email", True)
     with pytest.raises(Invalid):

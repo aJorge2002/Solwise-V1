@@ -10,6 +10,7 @@
       {% if d.channel == 'email' %}<label class="ui-label" for="{{ prefix }}s{{ d.id }}">Subject</label><input class="ui-field" id="{{ prefix }}s{{ d.id }}" type="text" name="subject" maxlength="200" value="{{ d.subject }}">{% endif %}
       <label class="ui-label" for="{{ prefix }}b{{ d.id }}">Message</label>
       <textarea class="ui-field" id="{{ prefix }}b{{ d.id }}" name="body" rows="4" maxlength="2000">{{ d.body }}</textarea>
+      {% if d.actions %}<p class="ui-note">{% if d.actions.label %}Label: {{ d.actions.label }}{% endif %}{% if d.actions.label and d.actions.deal and d.actions.deal_stage %} &middot; {% endif %}{% if d.actions.deal_stage %}Move deal to {{ d.actions.deal_stage }}{% endif %}</p>{% endif %}
       <div class="ui-choice">
         <button class="ui-button {{ 'ui-button--primary' if loop.first else 'ui-button--soft' }}" type="submit" name="op" value="send"><span>Send</span></button>
         <button class="ui-button ui-button--soft" type="submit" name="op" value="skip"><span>Skip</span></button>

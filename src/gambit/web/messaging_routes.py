@@ -402,7 +402,8 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
                 return redirect(back)
             if op == "make":
                 agents.make_agent(r.crm, actor, agency_id, client_id, f.get("card", ""), f.get("name", ""),
-                                  f.get("prompt", ""), f.get("channel", ""), f.get("approve") == "1")
+                                  f.get("prompt", ""), f.get("channel", ""), f.get("approve") == "1",
+                                  keep_going=f.get("keep_going") == "1")
                 pages.notice("Agent made. It is on." if f.get("approve") == "1" else
                              "Agent made. It is off: turn it on on its Automations page when you are ready.")
                 return redirect(back)
@@ -442,7 +443,8 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
             if "workflow.manage" not in pages.context()[2].get("can", ROLE_ACTIONS_FOR(row)):   # review I1: staff cannot make
                 abort(404)
             made = hub.make_for_clients(r.crm, actor, agency_id, f.getlist("clients", type=int), f.get("card", ""),
-                                        f.get("name", ""), f.get("prompt", ""), f.get("channel", ""), f.get("approve") == "1")
+                                        f.get("name", ""), f.get("prompt", ""), f.get("channel", ""), f.get("approve") == "1",
+                                        keep_going=f.get("keep_going") == "1")
             pages.notice(f"Made {len(made)} {'agent' if len(made) == 1 else 'agents'}." +
                          (" They ask you before each message." if f.get("approve") == "1" else
                           " They are off: turn them on when you are ready."))

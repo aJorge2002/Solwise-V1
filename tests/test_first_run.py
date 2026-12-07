@@ -35,7 +35,7 @@ def counts(svc) -> dict[str, int]:
 def test_fresh_file_is_v14_with_the_onboarding_table(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 16
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 17
         cols = {r[1] for r in conn.execute("PRAGMA table_info(agency_onboarding)")}
     assert {"agency_id", "dismissed_at", "sample_client_id", "updated_at"} <= cols
 
@@ -51,7 +51,7 @@ def test_v13_file_moves_to_v14_and_keeps_rows(tmp_path):
         conn.commit()
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 16
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 17
         assert conn.execute("SELECT name FROM agencies").fetchone()[0] == "Kept"
     CrmStore(path)
 

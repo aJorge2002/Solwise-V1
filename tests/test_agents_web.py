@@ -65,7 +65,8 @@ def test_agents_page_shows_six_cards_and_makes_an_agent(env, world):
     assert got.status_code == 302
     [made] = agents.agents(env.svc, actor, agency, c)
     assert made["name"] == "Lead helper" and made["approve"] and made["active"] and "same day" in made["prompt"]
-    assert "Lead helper" in text(client.get(f"/agency/c/{c}/ai-agents"))
+    page = text(client.get(f"/agency/c/{c}/ai-agents"))
+    assert "Lead helper" in page and "Handed over this month: 0" in page
 
 
 def test_a_card_opens_its_short_form_with_the_example_prompt(env, world):
@@ -102,7 +103,7 @@ def test_a_member_sends_an_edited_draft_from_the_agents_page(env, world):
                body="Hi Ann, 10 percent off this month.")
     assert got.status_code == 302
     with closing(rt.crm.store.connect()) as conn:
-        assert conn.execute("SELECT status FROM agent_jobs").fetchone()[0] == "sent"
+        assert conn.execute("SELECT status FROM agent_jobs ORDER BY id").fetchone()[0] == "sent"
         assert conn.execute("SELECT body FROM messages WHERE direction = 'out'").fetchone()[0] == \
             "Hi Ann, 10 percent off this month."
     assert agents.drafts(env.svc, actor, agency, c) == []
@@ -146,3 +147,28 @@ def test_the_app_wires_the_agents_worker(env):
     setup = getattr(env.app.config["MESSAGING_RUNTIME"].msg, "_ai_agents", None) or \
         agents._setup(env.app.config["MESSAGING_RUNTIME"].msg)
     assert setup.ledger is not None and setup.limits is not None
+
+
+def test_the_draft_card_shows_the_label_and_deal_move(env, world):
+    client, agency, actor, c, rt = world
+    _wf, _ann, draft = a_draft(env, world)
+    with closing(rt.crm.store.connect()) as conn:
+        conn.execute("UPDATE agent_jobs SET actions = ?", ('{"label": "Not interested", "deal": "lost", "deal_stage": "Lost"}',))
+        conn.commit()
+    page = text(client.get(f"/agency/c/{c}/ai-agents"))
+    assert "Label: Not interested &middot; Move deal to Lost" in page
+    no_dashes(page)
+
+
+def test_the_builder_shows_and_stores_replies_and_listen_days(env, world):
+    client, agency, actor, c, _rt = world
+    wf = agents.make_agent(env.svc, actor, agency, c, "review", "Reviews", "Short and kind.", "email", True)
+    flow_steps = workflows.get_workflow(env.svc, actor, agency, c, wf)["steps"]
+    i = next(k for k, s in enumerate(flow_steps) if s["type"] in workflows.AI_STEPS)
+    post(client, env, f"/agency/c/{c}/automations/{wf}", op="save", do="save",
+         **{f"step_{i}_replies": "2", f"step_{i}_listen_days": "5"})
+    step = workflows.get_workflow(env.svc, actor, agency, c, wf)["steps"][i]
+    assert (step["replies"], step["listen_days"]) == (2, 5)
+    page = text(client.get(f"/agency/c/{c}/automations/{wf}"))
+    assert "Replies it may send" in page and "Days to wait for a reply" in page
+    assert f'name="step_{i}_replies"' in page and 'value="2"' in page and 'value="5"' in page

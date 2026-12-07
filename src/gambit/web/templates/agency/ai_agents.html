@@ -20,6 +20,7 @@
       <input class="ui-field" id="subj{{ d.id }}" type="text" name="subject" maxlength="200" value="{{ d.subject }}" required>{% endif %}
       <label class="ui-label" for="body{{ d.id }}">Message</label>
       <textarea class="ui-field" id="body{{ d.id }}" name="body" rows="4" maxlength="{{ 1600 if d.channel == 'sms' else 2000 }}" required>{{ d.body }}</textarea>
+      {% if d.actions %}<p class="ui-note">{% if d.actions.label %}Label: {{ d.actions.label }}{% endif %}{% if d.actions.label and d.actions.deal and d.actions.deal_stage %} &middot; {% endif %}{% if d.actions.deal_stage %}Move deal to {{ d.actions.deal_stage }}{% endif %}</p>{% endif %}
       <button class="ui-button ui-button--primary" type="submit" name="op" value="send"><span>Send</span></button>
       <button class="ui-button ui-button--soft" type="submit" name="op" value="skip" formnovalidate><span>Skip</span></button>
     </form>
@@ -46,6 +47,7 @@
         <label class="ui-label"><input type="radio" name="approve" value="1" checked> I approve each message</label>
         <label class="ui-label"><input type="radio" name="approve" value="0"> It sends by itself</label>
       </fieldset>
+      <label class="ui-label"><input type="checkbox" name="keep_going" value="1" checked> Keep the conversation going (up to 3 replies)</label>
       <button class="ui-button ui-button--primary" type="submit"><span>Create</span></button>
     </form>
     <p class="ui-more"><a href="{{ url_for('agency_ai_agents', client_id=client.id) }}">Back</a></p>
@@ -62,6 +64,7 @@
         <div class="ui-row-text">
           <p class="ui-row-title" id="ag{{ a.id }}"><a href="{{ url_for('agency_automation', client_id=client.id, workflow_id=a.id) }}">{{ a.name }}</a> <span class="ui-pill{{ ' ui-pill--good' if a.active else ' ui-pill--quiet' }}">{{ 'On' if a.active else 'Off' }}</span></p>
           <p class="ui-row-sub">{% if a.drafts_waiting %}{{ a.drafts_waiting }} {{ 'draft' if a.drafts_waiting == 1 else 'drafts' }} waiting{% else %}Nothing waiting{% endif %}, {{ a.trigger_label|lower }}</p>
+          <p class="ui-row-sub">Sent this month: {{ a.sent_this_month }} &middot; Replies this month: {{ a.replies_this_month }} &middot; Handed over this month: {{ a.handed_over_this_month }}</p>
         </div>
         {% if is_admin %}
         <form class="ui-form ui-row-action" method="post" action="{{ url_for('agency_ai_agents', client_id=client.id) }}">
