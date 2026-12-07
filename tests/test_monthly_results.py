@@ -132,10 +132,13 @@ def test_the_worker_runs_the_drafting(menv, world):   # the messaging runtime re
 # ---------------------------------------------------------------- the page and the press
 
 def working(rt, agency, *clients):
-    """A working phase for the clients, and the agency's sending address (sends need both)."""
+    """A working phase for the clients, and the agency's sending address (sends need both). The clients joined on a
+    fixed day before November: the web app uses the real clock, and only clients who joined before the month ended
+    get a report, so these tests would break once the real date passed 2026-11-30."""
     with closing(rt.crm.store.connect()) as conn:
         for c in clients:
-            conn.execute("UPDATE client_accounts SET phase = 'retainer' WHERE id = ?", (c,))
+            conn.execute("UPDATE client_accounts SET phase = 'retainer', created_at = '2026-10-15T09:00:00+00:00' "
+                         "WHERE id = ?", (c,))
         conn.execute("INSERT OR REPLACE INTO agency_messaging (agency_id, sender_email, updated_at) VALUES (?, ?, 'x')",
                      (agency, "hello@solwise.example"))
         conn.commit()
