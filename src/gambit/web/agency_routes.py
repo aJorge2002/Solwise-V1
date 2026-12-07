@@ -376,8 +376,12 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             word, href = nav_link(item.endpoint, item.values, item.anchor, item.word)
             items.append({"key": item.key, "word": word, "icon": item.icon, "current": item.key == here,
                           "href": href, "count": count})
+        # 2026-12-06 (owner): an agency named "Solwise" read "solwise. Solwise" beside the logo; say "All clients".
+        agency_word = row["agency_name"]
+        if (agency_word or "").strip().rstrip(".").lower() in ("", "solwise"):
+            agency_word = "All clients"
         picker = {
-            "word": client["name"] if client else row["agency_name"],
+            "word": client["name"] if client else agency_word,
             "clients": [{"id": c["id"], "name": c["name"], "href": url_for("agency_client", client_id=c["id"])}
                         for c in clients],
             "all_href": url_for("agency"),

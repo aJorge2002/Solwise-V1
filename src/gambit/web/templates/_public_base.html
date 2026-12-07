@@ -17,7 +17,7 @@
   {% block header %}
   <header class="pub-nav">
     <div class="pub-bar wrap-pub">
-      <a class="brand" href="{{ url_for('home') }}" aria-label="Solwise home">solwise<span class="dot">.</span></a>
+      <a class="brand" href="{{ url_for('home') }}" aria-label="Solwise home">{% include "_logo_mark.html" %}solwise<span class="dot">.</span></a>
       <button class="icon-btn pub-menu-btn" type="button" data-pub-menu aria-controls="pub-menu" aria-expanded="false" aria-label="Open menu">
         <svg class="icon icon-open"><use href="#i-menu"/></svg><svg class="icon icon-shut"><use href="#i-close"/></svg>
       </button>
@@ -54,7 +54,8 @@
   <footer class="pub-footer">
     <div class="wrap-pub pub-foot-grid">
       <div class="pub-foot-brand">
-        <a class="brand" href="{{ url_for('home') }}" aria-label="Solwise home">solwise<span class="dot">.</span></a>
+        <a class="brand" href="{{ url_for('home') }}" aria-label="Solwise home">{% include "_logo_mark.html" %}solwise<span class="dot">.</span></a>
+        <p class="pub-partner"><a href="https://www.nvidia.com/en-us/startups/" target="_blank" rel="noopener">Member of NVIDIA Inception</a></p>
       </div>
       <nav class="pub-foot-links" aria-label="Footer">
         <h2 class="foot-h">Product</h2>

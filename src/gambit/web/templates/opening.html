@@ -14,6 +14,11 @@
 {% block content %}
 <section class="st-hero st-wrap" aria-labelledby="hero-title">
   <div class="st-hero-text">
+  {# 2026-12-06 (owner): Solwise is in NVIDIA Inception; the badge files are NVIDIA's, unchanged. #}
+  <a class="st-partner" href="https://www.nvidia.com/en-us/startups/" target="_blank" rel="noopener">
+    <img src="{{ url_for('static', filename='badges/nvidia-inception.svg') }}" alt="NVIDIA Inception Program" width="150" height="65">
+    <span><strong>Member of NVIDIA Inception</strong>NVIDIA's program for startups building with AI.</span>
+  </a>
   <p class="st-pill">For agencies and consultants who serve local businesses</p>
   <h1 id="hero-title" class="st-h1">Find local clients. <span class="st-mark">Win them.</span> Run them with AI.</h1>
   <p class="st-lead">See which businesses near you need what you sell. Win them. Then Solwise answers, books and bills for them every month.</p>

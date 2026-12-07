@@ -52,7 +52,8 @@ def test_the_public_logo_says_solwise(env, path):
 
 def test_the_workspace_logo_says_solwise(env):
     _, html = env.page("/workspace")   # 2026-11-27 one shell: the same mark as the agency pages, in the top bar
-    assert '<a class="ui-brand" href="/workspace" aria-label="Solwise home">solwise<span aria-hidden="true">.</span></a>' in html
+    assert '<a class="ui-brand" href="/workspace" aria-label="Solwise home"><svg class="logo-mark"' in html   # 2026-12-06 new mark
+    assert 'solwise<span aria-hidden="true">.</span></a>' in html
 
 
 def test_asset_and_storage_names_are_unchanged(env):
