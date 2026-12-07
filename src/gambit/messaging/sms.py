@@ -26,8 +26,19 @@ SMS_IN_MICRO = 11_300    # $0.0083 to receive plus about $0.0025 to $0.0035 carr
 SYSTEM = Actor("system", "twilio")   # type: ignore[arg-type]
 
 
+POLITE = {"PLEASE", "PLS", "PLZ", "THANKS", "THANK", "YOU", "THX", "NOW", "JUST", "ME"}   # "please opt me out"
+
+
 def _word(body: str) -> str:
     return re.sub(r"[^A-Z]", "", (body or "").strip().upper()) if len((body or "").split()) == 1 else ""
+
+
+def _stop_phrase(body: str) -> bool:
+    """A short opt out in a few polite words ("please stop", "opt me out", "unsubscribe me, thanks"): only polite words
+    around one STOP word (or "opt out"), so "please stop by tomorrow" or "cancel my appointment" is not one."""
+    words = [w for w in (re.sub(r"[^A-Z]", "", w) for w in (body or "").upper().split()) if w]
+    rest = [w for w in words if w not in POLITE]
+    return len(words) <= 5 and "".join(rest) in STOP_WORDS
 
 
 def _store_inbound(rt: Any, conn: sqlite3.Connection, form: dict[str, Any], *, signed: bool = True) -> bool:
@@ -56,7 +67,7 @@ def _store_inbound(rt: Any, conn: sqlite3.Connection, form: dict[str, Any], *, s
     add_usage(conn, n["agency_id"], n["client_id"], rt.msg.now()[:7], "sms_in", SMS_IN_MICRO)
     text = str(form.get("Body", ""))
     word = _word(text)
-    if len(text.split()) <= 3 and re.sub(r"[^A-Z]", "", text.upper()) == "OPTOUT":   # "opt out" is a STOP word too
+    if _stop_phrase(text):   # "opt out", "please stop": a STOP word in a few polite words is a STOP too
         word = "OPTOUT"
     status = "opted_out" if word in STOP_WORDS else "opted_in" if word in START_WORDS else None
     if status:

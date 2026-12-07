@@ -160,6 +160,19 @@ def test_the_draft_card_shows_the_label_and_deal_move(env, world):
     no_dashes(page)
 
 
+def test_a_deal_move_with_no_stage_shows_no_empty_note(env, world):
+    client, agency, actor, c, rt = world
+    _wf, _ann, draft = a_draft(env, world)
+    page = text(client.get(f"/agency/c/{c}/ai-agents"))
+    notes_before = page.count('class="ui-note"')
+    with closing(rt.crm.store.connect()) as conn:
+        conn.execute("UPDATE agent_jobs SET actions = ?", ('{"deal": "next", "deal_stage": ""}',))
+        conn.commit()
+    page = text(client.get(f"/agency/c/{c}/ai-agents"))
+    assert '<p class="ui-note"></p>' not in page
+    assert page.count('class="ui-note"') == notes_before
+
+
 def test_the_builder_shows_and_stores_replies_and_listen_days(env, world):
     client, agency, actor, c, _rt = world
     wf = agents.make_agent(env.svc, actor, agency, c, "review", "Reviews", "Short and kind.", "email", True)

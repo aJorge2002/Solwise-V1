@@ -350,7 +350,8 @@ def test_a_reply_while_a_reply_draft_waits_replaces_the_draft(w):
     assert runs(w)[0]["status"] == "active" and runs(w)[0]["step"] == 0   # the run did not move on
 
 
-@pytest.mark.parametrize("body", ["STOP", "opt out", "Opt-Out"])
+@pytest.mark.parametrize("body", ["STOP", "opt out", "Opt-Out", "please opt out", "Please stop", "STOP please",
+                                  "opt me out", "Unsubscribe me, thanks"])
 def test_stop_closes_listening_and_stops_the_run(w, body):
     listening(w)
     text_in(w, body)
@@ -358,6 +359,14 @@ def test_stop_closes_listening_and_stops_the_run(w, body):
     assert (job["status"], job["reason"]) == ("skipped", "they opted out")
     assert (runs(w)[0]["status"], runs(w)[0]["note"]) == ("stopped", "they opted out")
     assert w.rows("SELECT status FROM consents WHERE channel = 'sms'")[-1]["status"] == "opted_out"
+
+
+@pytest.mark.parametrize("body", ["Please stop by tomorrow", "Can you cancel my appointment?", "end of the week works"])
+def test_ordinary_texts_with_stop_words_are_not_an_opt_out(w, body):
+    listening(w)
+    text_in(w, body)
+    assert w.rows("SELECT status FROM consents WHERE channel = 'sms' AND source = 'stop'") == []
+    assert runs(w)[0]["status"] == "active"
 
 
 # ---------------------------------------------------------------- Task 5: widened schema, guide, turn context, checks
@@ -529,6 +538,21 @@ def test_no_contact_opts_out_of_text_and_email_and_sends_nothing(w):
                       channel)[0]["status"] == "opted_out"
     assert (runs(w)[0]["status"], open_jobs(w)[0]["status"]) == ("stopped", "skipped")
     assert activity(w, "agent.no_contact") == ["Agent recorded an opt out (text and email)"]
+
+
+def test_no_contact_also_ends_the_contacts_other_open_agents(w):
+    """As a STOP text does: another agent's waiting draft for the same contact is skipped and its run stops."""
+    _, contact = listening(w)
+    other = flow(w, ai(approve=True))
+    w.sdk.replies.append(written(message="Hi there, any questions?"))
+    start(w, other, contact)
+    agents.run_due(w.msg)
+    assert [j["status"] for j in jobs(w)] == ["sent", "listening", "draft"]
+    reply_turn(w, written(message="", no_contact=True))
+    (second,) = [j for j in jobs(w) if j["run_id"] == runs(w)[1]["id"]]
+    assert (second["status"], second["reason"]) == ("skipped", "they opted out")
+    assert [(r["status"], r["note"]) for r in runs(w)] == [("stopped", "they asked not to be contacted"),
+                                                          ("stopped", "they opted out")]
 
 
 def test_the_team_can_undo_an_agent_opt_out(w):
@@ -798,10 +822,12 @@ def test_a_draft_card_names_a_deal_move_only_when_there_is_a_stage(w):
     [draft] = waiting(w)
     assert draft["actions"] == {"label": "Interested", "deal": "next", "deal_stage": ""}   # Send still tries the move
     templates = Path(__file__).parents[1] / "src" / "gambit" / "web" / "templates" / "agency"
+    card = (templates / "_agent_actions.html").read_text("utf-8")   # one card line, shared by the three pages
+    assert "{% if acts.deal_stage %}Move deal to" in card and "{% if acts.deal %}Move deal to" not in card
     for name, var in (("_agent_drafts.html", "d"), ("ai_agents.html", "d"), ("conversation.html", "draft")):
-        page = (templates / name).read_text("utf-8")   # the card names the deal only when it has a stage to name
-        assert f"{{% if {var}.actions.deal_stage %}}Move deal to" in page
-        assert f"{{% if {var}.actions.deal %}}Move deal to" not in page
+        page = (templates / name).read_text("utf-8")
+        assert f'{{% with acts = {var}.actions %}}{{% include "agency/_agent_actions.html" %}}' in page
+        assert "Move deal to" not in page
 
 
 # ---------------------------------------------------------------- final review fixes
