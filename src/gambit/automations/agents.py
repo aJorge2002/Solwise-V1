@@ -560,6 +560,7 @@ def _no_contact(conn: sqlite3.Connection, msg: Any, job: Mapping[str, Any], now:
     reason = "they asked not to be contacted"
     conn.execute("UPDATE agent_jobs SET status = 'skipped', reason = ?, updated_at = ? WHERE id = ?", (reason, now, job["id"]))
     _stop_run(conn, job, reason, now)
+    on_opt_out(conn, job["client_id"], job["contact_id"], now)   # as a STOP text: the contact's other agents end too
     _log(msg, conn, job, "agent.no_contact", "Agent recorded an opt out (text and email)")
 
 

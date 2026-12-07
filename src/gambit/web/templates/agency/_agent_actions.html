@@ -1,0 +1,2 @@
+{# What an agent's draft will do when sent: its label and deal move. Pass the draft's actions as `acts`. #}
+{% if acts and (acts.label or acts.deal_stage) %}<p class="ui-note">{% if acts.label %}Label: {{ acts.label }}{% endif %}{% if acts.label and acts.deal_stage %} &middot; {% endif %}{% if acts.deal_stage %}Move deal to {{ acts.deal_stage }}{% endif %}</p>{% endif %}
