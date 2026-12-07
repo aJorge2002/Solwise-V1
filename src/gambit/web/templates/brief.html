@@ -7,7 +7,7 @@
 {% block header %}
 <header class="ob-bar">
   <div class="ob-bar-inner">
-    <a class="brand" href="{{ url_for('home') }}" aria-label="Solwise home">solwise<span class="dot">.</span></a>
+    <a class="brand" href="{{ url_for('home') }}" aria-label="Solwise home">{% include "_logo_mark.html" %}solwise<span class="dot">.</span></a>
     <nav class="ob-bar-links" aria-label="Brief">
       <a href="{{ url_for('plans') }}">Pricing</a>
       {% if not example %}<a href="{{ url_for('onboarding_step', step=1) }}">Edit answers</a>{% endif %}
