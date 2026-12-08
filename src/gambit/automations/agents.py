@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 import time
 import uuid
@@ -425,12 +426,29 @@ def _stages(conn: sqlite3.Connection, run: Mapping[str, Any]) -> tuple[str, str]
     return str(deal["name"]), str(nxt["name"]) if nxt else ""
 
 
+def _history_text(text: str, names: list[str], business: str, booking: str) -> str:
+    """A past message as Claude sees it: redacted, but the customer's first name is shown as {first_name} (the one
+    placeholder an agent may write, so it is never tempted to copy a removed [name]) and the business's own name, which
+    the prompt already gives, is kept (live 2026-12-07: "a customer of [name] [name]" was copied and the reply held)."""
+    own = {business.strip(), business.split(" (", 1)[0].strip()}
+    kept = sorted((b for b in own if len(b) >= 2), key=len, reverse=True)
+    for i, name in enumerate(kept):
+        text = re.sub(r"(?<!\w)" + re.escape(name) + r"(?!\w)", f"\x00B{chr(65 + i)}\x00", text, flags=re.I)
+    first = (names[0] if names else "").strip()
+    if len(first) >= 2:
+        text = re.sub(r"(?<!\w)" + re.escape(first) + r"(?!\w)", "\x00F\x00", text, flags=re.I)
+    text = ai_replies.redact(text, names=names[1:], keep_link=booking)
+    for i, name in enumerate(kept):
+        text = text.replace(f"\x00B{chr(65 + i)}\x00", name)
+    return text.replace("\x00F\x00", "{first_name}")
+
+
 def _content(client: Mapping[str, Any], knows: str, prompt: str, channel: str, trigger: list[str],
              items: list[dict[str, Any]], names: list[str], booking: str, review: str, turn: int = 0, replies: int = 0,
              stage: str = "", next_stage: str = "") -> str:
     def line(item: Mapping[str, Any]) -> str:
         who = "Customer" if item["direction"] == "in" else "Business"
-        text = ai_replies.redact(str(item["body"]), names=names, keep_link=booking)
+        text = _history_text(str(item["body"]), names, str(client["name"] or ""), booking)
         return f"{who}: " + " ".join(text[:500].split())
     return (f"Business: {client['name']}\n"
             f"Write: {'a text message' if channel == 'sms' else 'an email'}\n"

@@ -898,3 +898,27 @@ def test_infinite_replies_and_listen_days_fall_back_to_the_defaults(w):
     wf = flow(w, ai("ai_email") | {"replies": float("inf"), "listen_days": float("inf")})
     step = workflows.get_workflow(w.crm, w.owner, w.a, w.client, wf)["steps"][0]
     assert (step["replies"], step["listen_days"]) == (0, 3)
+
+
+def test_history_shows_the_customers_first_name_as_the_placeholder():
+    """Live 2026-12-07: the customer "Lyre Test" of the business "Lyre Test (agent test)": the history read "Hi [name],
+    thanks for being a customer of [name] [name]", Claude copied [name] and the reply was held back. The customer's
+    first name is shown as {first_name} (the one placeholder an agent may use) and the business's own name is kept;
+    other names, emails and phones stay removed."""
+    items = [{"direction": "out", "body": "Hi Lyre, thanks for being a customer of Lyre Test. Call Bob Smith at "
+                                          "951-234-6831 or bob@x.example."},
+             {"direction": "in", "body": "Hi! This is lyre. How can I help?"}]
+    text = agents._content({"name": "Lyre Test (agent test)"}, "", "Say hi", "email", [], items, ["Lyre", "Test"],
+                           "", "", turn=1, replies=3)
+    history = text.split("oldest first", 1)[1]
+    assert "Business: Hi {first_name}, thanks for being a customer of Lyre Test." in history
+    assert "Customer: Hi! This is {first_name}. How can I help?" in history
+    assert "Bob Smith" in history   # not the customer's name: only theirs is removed
+    assert "[phone]" in history and "[email]" in history and "951" not in history
+
+
+def test_history_still_removes_the_customers_last_name():
+    items = [{"direction": "in", "body": "This is Ann Lee from Valley Plumbing"}]
+    text = agents._content({"name": "Valley Plumbing"}, "", "Say hi", "email", [], items, ["Ann", "Lee"], "", "",
+                           turn=1, replies=3)
+    assert "Customer: This is {first_name} [name] from Valley Plumbing" in text
