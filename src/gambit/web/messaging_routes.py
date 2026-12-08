@@ -148,7 +148,7 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
             got = found.msg.get_conversation(actor, agency_id, client_id, row[0], mark_read=False)
         except (NotFound, Exception):   # noqa: BLE001 - no message.read: the contact page shows no conversation
             return {"conversation": None}
-        return {"conversation": got["conversation"], "conversation_items": got["items"][-10:]}
+        return {"conversation": got["conversation"], "conversation_items": got["items"][-10:], "send_labels": SEND_LABELS}
     app.config["AGENCY_CONTACT_EXTRAS"] = contact_extras
 
     def client_delete(actor: Actor, agency_id: int, client_id: int, confirm_name: str) -> None:
