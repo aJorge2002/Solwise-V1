@@ -52,10 +52,14 @@ BUYER_KINDS: dict[str, BuyerKind] = {k.key: k for k in (
           f"{_COMMON_ROLES} studio membership", "gym fitness studio classes members"),
     _kind("schools", "Schools and childcare", (("amenity", "school"), ("amenity", "kindergarten"), ("amenity", "childcare")),
           f"{_COMMON_ROLES} principal director", "school students childcare preschool families"),
-    _kind("other", "Other", (), _COMMON_ROLES, ""),
+    _kind("other", "Other (describe them)", (), _COMMON_ROLES, ""),
 )}
 
 _ZIP_RE = re.compile(r"^\d{5}$")
+# 2026-12-08 (owner: "any sort of business find their ideal clients, such as anyone making a startup"): a run need not
+# be local. "Anywhere" (or online, nationwide, remote) searches the whole web: no map, no Google listings, no area check.
+ANYWHERE = "Anywhere"
+ANYWHERE_WORDS = {"anywhere", "online", "nationwide", "remote", "everywhere", "usa", "us", "united states", "worldwide"}
 
 
 def _list(text: object, limit: int = MAX_PLACES) -> tuple[str, ...]:
@@ -78,6 +82,10 @@ class RunInputs:
     count: int
 
     @property
+    def anywhere(self) -> bool:
+        return self.cities[:1] == (ANYWHERE,) and not self.zips
+
+    @property
     def kind(self) -> BuyerKind:
         return BUYER_KINDS[self.buyer_kind]
 
@@ -98,13 +106,19 @@ class RunInputs:
             raise ValueError("Say which service you offer.")
         cities = list(_list(form.get("cities")))
         zips = list(_list(form.get("zips")))
+        anywhere = False
         for place in _list(form.get("where")):   # round 2: one "Where" field; five digits is a ZIP code, anything else a city
+            if place.lower().strip(". ") in ANYWHERE_WORDS:
+                anywhere = True
+                continue
             (zips if _ZIP_RE.match(place) else cities).append(place)
+        if anywhere:
+            cities, zips = [ANYWHERE], []
         cities, zips = tuple(dict.fromkeys(cities))[:MAX_PLACES], tuple(dict.fromkeys(zips))[:MAX_PLACES]
         if any(not _ZIP_RE.match(z) for z in zips):
             raise ValueError("ZIP codes must be five digits, separated by commas.")
         if not cities and not zips:
-            raise ValueError("Add at least one city or ZIP code.")
+            raise ValueError("Add at least one city or ZIP code, or type Anywhere.")
         kind = _text(form, "buyer_kind")
         if kind not in BUYER_KINDS:
             raise ValueError("Pick the kind of buyer.")

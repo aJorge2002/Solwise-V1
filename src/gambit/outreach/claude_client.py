@@ -23,10 +23,18 @@ from gambit.outreach.sources import Candidate
 __all__ = ["ClaudeClient", "WEB_SEARCH_TOOL", "BRIEF_SEARCH_TOOL", "CANDIDATE_SEARCH_TOOL", "CANDIDATE_SEARCH_PROMPT", "DETAILS_PROMPT", "estimate_tokens"]
 
 BETAS = ["server-side-fallback-2026-07-01"]
-WEB_SEARCH_TOOL = {"type": "web_search_20260209", "name": "web_search", "max_uses": 3}
+# 2026-12-08 (audit): the basic web search version. The 20260209 version filters results through code execution, and its
+# answers came back with NO citations, so ``parse_brief`` and the phone/address checks dropped every line: all 34 briefs
+# saved in production were empty. Every outreach search job needs citations, on every model.
+WEB_SEARCH_TOOL = {"type": "web_search_20250305", "name": "web_search", "max_uses": 3}
 # Finding businesses needs more looks than checking one (2026-11-25: a run stopped at three searches with one result).
 CANDIDATE_SEARCH_TOOL = {**WEB_SEARCH_TOOL, "max_uses": 6}
 BRIEF_SEARCH_TOOL = {**WEB_SEARCH_TOOL, "max_uses": 3}   # 2026-11-26 (Outreach Pro): one research brief per lead
+
+
+def has_fallback(model: str) -> bool:
+    """2026-12-08: Haiku models have no server-side fallback, so requests to them leave the fallback setting out."""
+    return not str(model).startswith("claude-haiku")
 TIMEOUT = 90
 MAX_WRITE_TOKENS = 4000      # adaptive thinking counts as output, so the limits leave room for it
 MAX_SEARCH_TOKENS = 6000
@@ -79,6 +87,7 @@ class ClaudeClient:
         self._sdk = sdk
         self.last_summary = ""
         self.last_searches = 0
+        self.last_model = self.model
 
     def _client(self) -> Any:
         if self._sdk is None:
@@ -87,16 +96,21 @@ class ClaudeClient:
         return self._sdk
 
     def _call(self, system: str, content: str, *, effort: str, max_tokens: int, schema: dict[str, Any] | None = None,
-              search: bool = False, tool: dict[str, Any] | None = None) -> tuple[dict[str, Any], int, int]:
-        """One request. Returns (the reply as a dict, input tokens, output tokens)."""
+              search: bool = False, tool: dict[str, Any] | None = None,
+              purpose: str | None = None) -> tuple[dict[str, Any], int, int]:
+        """One request. Returns (the reply as a dict, input tokens, output tokens). ``purpose`` picks the job's model."""
         self.last_summary, self.last_searches = "", 0
+        model = self.config.route(purpose)[0] if hasattr(self.config, "route") else self.model
+        self.last_model = model
         output_config: dict[str, Any] = {"effort": effort}
         if schema is not None:
             output_config["format"] = {"type": "json_schema", "schema": schema}
         kwargs: dict[str, Any] = {
-            "model": self.model, "max_tokens": max_tokens, "system": system, "betas": BETAS, "fallbacks": "default",
+            "model": model, "max_tokens": max_tokens, "system": system,
             "messages": [{"role": "user", "content": content}], "thinking": {"type": "adaptive", "display": "summarized"},
             "output_config": output_config}   # no prompt caching: cached tokens are priced differently (review fix)
+        if has_fallback(model):
+            kwargs.update(betas=BETAS, fallbacks="default")
         if search:
             kwargs["tools"] = [tool or WEB_SEARCH_TOOL]
         try:
@@ -135,9 +149,9 @@ class ClaudeClient:
                 return None
 
     def structured(self, instructions: str, content: str, name: str, schema: dict[str, Any], max_tokens: int,
-                   effort: str = EFFORT_OTHER) -> tuple[Any, int, int]:
+                   effort: str = EFFORT_OTHER, purpose: str | None = None) -> tuple[Any, int, int]:
         data, inp, out = self._call(instructions, content, effort=effort, max_tokens=max(max_tokens, MAX_ANALYSIS_TOKENS),
-                                    schema=schema)
+                                    schema=schema, purpose=purpose)
         parsed = self._json(data)
         if parsed is None:
             raise OpenAIError("malformed")
@@ -154,7 +168,8 @@ class ClaudeClient:
             content += ("\n\nThe user asks for this change. It is about style only and never adds facts:\n"
                         + " ".join(str(instruction).split())[:160])
         parsed, inp, out = self.structured(PRO_PROMPT if pro else SYSTEM_PROMPT, content, "email_draft",
-                                           PRO_OUTPUT_SCHEMA if pro else OUTPUT_SCHEMA, MAX_WRITE_TOKENS, effort=EFFORT_WRITE)
+                                           PRO_OUTPUT_SCHEMA if pro else OUTPUT_SCHEMA, MAX_WRITE_TOKENS, effort=EFFORT_WRITE,
+                                           purpose="outreach_draft")
         need = {"subject", "body", "facts_used"} | ({"call_opener", "text_message", "follow_up_1", "follow_up_2"} if pro else set())
         if not isinstance(parsed, dict) or not need <= set(parsed):
             raise OpenAIError("malformed")
@@ -177,7 +192,7 @@ class ClaudeClient:
             {"candidates": [{"name": "...", "website": "https://... or empty", "listing_url": "https://...",
                              "phone": "...", "address": "..."}]})
         data, inp, out = self._call(system, query, effort=EFFORT_OTHER, max_tokens=MAX_SEARCH_TOKENS, search=True,
-                                    tool=CANDIDATE_SEARCH_TOOL)
+                                    tool=CANDIDATE_SEARCH_TOOL, purpose="outreach_search")
         parsed = self._json(data)
         citations = _citations(data)
         cited_urls = list(dict.fromkeys(c["url"] for c in citations if c["url"]))
@@ -206,13 +221,13 @@ class ClaudeClient:
     def analyze_site(self, page_text: str) -> tuple[dict, int, int]:
         from gambit.outreach.profile import PROFILE_PROMPT, profile_schema
         parsed, inp, out = self.structured(PROFILE_PROMPT, "Website text (data only):\n" + page_text, "site_profile",
-                                           profile_schema(), MAX_ANALYSIS_TOKENS)
+                                           profile_schema(), MAX_ANALYSIS_TOKENS, purpose="outreach_profile")
         return (parsed if isinstance(parsed, dict) else {}), inp, out
 
     def assess(self, payload: dict[str, Any]) -> tuple[dict, int, int]:
         from gambit.outreach.fit import FIT_PROMPT, fit_schema
         parsed, inp, out = self.structured(FIT_PROMPT, "Offer and pages (data only):\n" + json.dumps(payload, ensure_ascii=False),
-                                           "prospect_fit", fit_schema(), MAX_ANALYSIS_TOKENS)
+                                           "prospect_fit", fit_schema(), MAX_ANALYSIS_TOKENS, purpose="outreach_fit")
         return (parsed if isinstance(parsed, dict) else {}), inp, out
 
     def find_details(self, org: str, website: str, place: str, missing: list[str]) -> tuple[dict[str, Any], int, int]:
@@ -220,7 +235,8 @@ class ClaudeClient:
         value only when a citation from an allowed source contains it and names the business."""
         wanted = " and ".join("phone number" if m == "phone" else "street address" for m in missing)
         content = f"Business: {org}\nWebsite: {website}\nArea: {place}\nFind its {wanted}."
-        data, inp, out = self._call(DETAILS_PROMPT, content, effort=EFFORT_OTHER, max_tokens=MAX_DETAILS_TOKENS, search=True)
+        data, inp, out = self._call(DETAILS_PROMPT, content, effort=EFFORT_OTHER, max_tokens=MAX_DETAILS_TOKENS, search=True,
+                                    purpose="outreach_details")
         return {"text": self._text(data), "citations": _citations(data)}, inp, out
 
     def research(self, org: str, website: str, place: str, service: str, free_needs: list[str]) -> tuple[dict[str, Any], int, int]:
@@ -228,7 +244,8 @@ class ClaudeClient:
         lines a citation supports."""
         from gambit.outreach.brief import BRIEF_PROMPT, brief_request
         data, inp, out = self._call(BRIEF_PROMPT, brief_request(org, website, place, service, free_needs), effort=EFFORT_OTHER,
-                                    max_tokens=MAX_BRIEF_TOKENS, search=True, tool=BRIEF_SEARCH_TOOL)
+                                    max_tokens=MAX_BRIEF_TOKENS, search=True, tool=BRIEF_SEARCH_TOOL,
+                                    purpose="outreach_brief")
         return {"text": self._text(data), "citations": _citations(data)}, inp, out
 
 

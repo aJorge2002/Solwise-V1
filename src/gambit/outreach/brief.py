@@ -7,13 +7,19 @@ same check as ``details.apply_gap_fill``). Everything else is dropped. Page and 
 
 An email may come from the business's own website (on its own domain) or from a cited listing page (Yelp, BBB, Facebook,
 a chamber or a directory) whose cited text shows the address next to the business's name. Role inboxes that cannot act
-(careers, billing, noreply and the like) are refused, as in ``qualify``."""
+(careers, billing, noreply and the like) are refused, as in ``qualify``.
+
+2026-12-08 (owner: fix the briefs): Claude's search answers mostly come back without citations (all 34 briefs saved in
+production were empty), so ``add_page_sources`` also checks each line against the page its SOURCE names: a page of the
+business's own site already read during the run, or that page fetched once with the safe fetcher (robots.txt, public
+addresses only). The same strict checks then apply to the page text as to a citation."""
 
 from __future__ import annotations
 
 import re
 import urllib.parse
 from dataclasses import asdict, dataclass, field
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from gambit.outreach.details import NEAR_NAME, _cited, _name_key
@@ -21,6 +27,8 @@ from gambit.outreach.htmlparse import INJECTION_RE, SINGLE_EMAIL_RE
 from gambit.outreach.qualify import UNSUITABLE_LOCAL
 
 MAX_SIGNALS = 4
+MAX_SOURCE_FETCHES = 3      # pages fetched per brief to check its lines (pages already read cost nothing)
+MAX_SOURCE_CHARS = 40_000   # page text kept per source
 LISTING_HOSTS = {"yelp.com": "Yelp", "bbb.org": "BBB", "facebook.com": "Facebook", "angi.com": "Angi",
                  "angieslist.com": "Angi", "nextdoor.com": "Nextdoor", "yellowpages.com": "Yellow Pages",
                  "manta.com": "Manta", "homeadvisor.com": "HomeAdvisor", "thumbtack.com": "Thumbtack",
@@ -261,3 +269,49 @@ def _keep(b: Brief, kind: str, value: str, f: dict[str, str], url: str, cited: s
             return True
         return False
     return False
+
+
+def _url_key(url: str) -> str:
+    parts = urllib.parse.urlsplit(url)
+    return (_host(url) + parts.path.rstrip("/")).lower()
+
+
+def page_text(page: Any) -> str:
+    """The readable text of a parsed page (``htmlparse.Page``): title, headings, lines and the text around email links."""
+    parts = [str(getattr(page, "title", "") or "")]
+    for block in getattr(page, "blocks", None) or []:
+        parts.append(str(block.heading or ""))
+        parts.extend(str(line) for line in block.lines)
+    parts.extend(str(v) for v in (getattr(page, "mail_context", None) or {}).values())
+    parts.extend(email for email, _ in getattr(page, "emails", None) or [])
+    return " ".join(" ".join(parts).split())[:MAX_SOURCE_CHARS]
+
+
+def add_page_sources(raw: dict[str, Any], pages: Iterable[Any] = (),
+                     fetch: Callable[[str], str | None] | None = None,
+                     max_fetches: int = MAX_SOURCE_FETCHES) -> dict[str, Any]:
+    """The answer with one more "citation" per SOURCE page that has none: the text of that page, from ``pages`` (already
+    read, free) or ``fetch(url)`` (at most ``max_fetches`` pages; None when it cannot be read). ``parse_brief`` then checks
+    every line against it exactly as against a citation."""
+    citations = [c for c in (raw.get("citations") or []) if isinstance(c, dict)]
+    cited = {str(c.get("url") or "") for c in citations}
+    read = {_url_key(str(getattr(p, "url", "") or "")): p for p in pages}
+    added: list[dict[str, str]] = []
+    fetched = 0
+    for line in str(raw.get("text") or "").splitlines():
+        _, f = _fields(line.strip())
+        url = f.get("SOURCE", "").strip().strip("<>")
+        if not url or not _web(url) or url in cited:
+            continue
+        cited.add(url)
+        page = read.get(_url_key(url))
+        text = page_text(page) if page is not None else None
+        if text is None and fetch is not None and fetched < max_fetches:
+            fetched += 1
+            try:
+                text = fetch(url)
+            except Exception:   # a page that cannot be read only means its lines are not kept
+                text = None
+        if text:
+            added.append({"url": url, "title": "", "cited_text": text[:MAX_SOURCE_CHARS]})
+    return {**raw, "citations": citations + added} if added else raw

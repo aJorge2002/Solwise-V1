@@ -256,6 +256,8 @@ def search_query(inputs: RunInputs, round_no: int = 0, exclude: list[str] | tupl
     if trade:
         kind = f"{trade} contractors"
     where = f"in or within {radius} miles of {places}" if radius else f"in {places}"
+    if inputs.anywhere:   # 2026-12-08: any location, including online companies
+        where = "anywhere in the United States, including online and remote companies"
     query = f"{kind}{extra} {where} that could buy {inputs.service}"
     if round_no:
         query += ROUND_HINTS[min(round_no, len(ROUND_HINTS) - 1)]

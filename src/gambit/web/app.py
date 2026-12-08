@@ -1336,6 +1336,20 @@ def create_app(
                 outreach_runs.recover(lazy["outreach"])   # a run cut off by a restart is marked interrupted
             return lazy["outreach"]
 
+    def research_cache() -> Any:
+        """2026-12-08: shared research cache, beside outreach.db (``GAMBIT_OUTREACH_CACHE=off`` turns it off)."""
+        from gambit.outreach.cache import DB_FILENAME as CACHE_DB, ResearchCache
+        path = outreach_store().path.with_name(CACHE_DB)   # outside the lock: outreach_store takes it too
+        with lazy_lock:
+            if "research_cache" not in lazy:
+                env = state.environ if state.environ is not None else os.environ
+                try:
+                    lazy["research_cache"] = ResearchCache.from_env(env, path)
+                except Exception as error:   # no cache only means every brief and search is paid for
+                    log.warning("Research cache unavailable (%s)", type(error).__name__)
+                    lazy["research_cache"] = None
+            return lazy["research_cache"]
+
     def workspace_store() -> WorkspaceStore:
         with lazy_lock:
             if "workspace" not in lazy:
@@ -1574,6 +1588,7 @@ def create_app(
                                      researcher=researcher, area_factory=area_factory, places=places,
                                      assessor=openai, detailer=detailer, fit_min=outreach_fit_min(),
                                      source_label="demo businesses" if cfg.demo else "OpenStreetMap",
+                                     cache=None if cfg.demo else research_cache(),
                                      empty_message=None if cfg.demo or openai is not None or state.geocoder.enabled else
                                      "Live search isn't set up on this server yet. Turn on map search "
                                      "(GAMBIT_ENABLE_GEOCODING) or AI web search, then run again.")
