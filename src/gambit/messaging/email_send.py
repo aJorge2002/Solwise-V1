@@ -6,15 +6,19 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import re
 import sqlite3
+from datetime import timedelta
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 from typing import Any
 
 from gambit.messaging.numbers import add_usage
-from gambit.messaging.rules import one_line
+from gambit.messaging.rules import one_line, utc_naive
 
 EMAIL_OUT_MICRO = 100   # $0.10 per 1,000 emails (Amazon SES)
+THREAD_WINDOW = timedelta(days=14)   # 2026-12-07: a reply within this of their last email stays in their thread
+_RE_PREFIX = re.compile(r"^(?:\s*(?:re|aw|sv)\s*:\s*)+", re.I)
 
 
 def _mac(secret: str, payload: str) -> str:
@@ -36,14 +40,33 @@ def read_unsubscribe(secret: str, token: str) -> tuple[int, int] | None:
     return None
 
 
+def thread_for(conn: sqlite3.Connection, conversation_id: int, now: str) -> tuple[str, str, str] | None:
+    """(subject, In-Reply-To, References) that keep an email in the customer's thread, when they emailed in this
+    conversation within ``THREAD_WINDOW``; else None (a first email, or a new one long after they last wrote)."""
+    theirs = conn.execute("SELECT subject, email_ref, email_refs, at FROM messages WHERE conversation_id = ? AND "
+                          "channel = 'email' AND direction = 'in' ORDER BY at DESC, id DESC LIMIT 1",
+                          (conversation_id,)).fetchone()
+    if theirs is None or utc_naive(now) - utc_naive(theirs["at"]) > THREAD_WINDOW:
+        return None
+    base = _RE_PREFIX.sub("", one_line(theirs["subject"] or "")).strip()
+    if not base:
+        return None
+    refs = theirs["email_refs"].split() + ([theirs["email_ref"]] if theirs["email_ref"] else [])
+    return f"Re: {base}"[:300], theirs["email_ref"], " ".join(refs[-10:])
+
+
 def build(*, from_name: str, from_address: str, to: str, subject: str, body: str, reply_to: str, business: str,
-          postal_address: str, unsubscribe_url: str) -> EmailMessage:
+          postal_address: str, unsubscribe_url: str, in_reply_to: str = "", references: str = "") -> EmailMessage:
     mail = EmailMessage()
     mail["From"] = formataddr((from_name or business, from_address))
     mail["To"] = to
     mail["Subject"] = one_line(subject)   # never a line break in a header
     mail["Reply-To"] = reply_to
     mail["Message-ID"] = make_msgid(domain=from_address.split("@", 1)[1])
+    if in_reply_to:   # both come from thread_headers' clean <id@host> tokens
+        mail["In-Reply-To"] = in_reply_to
+    if references:
+        mail["References"] = references
     mail["List-Unsubscribe"] = f"<{unsubscribe_url}>"
     mail["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     footer = f"\n\n--\n{business}\n{postal_address}\nTo stop these emails: {unsubscribe_url}\n"
@@ -59,12 +82,17 @@ def send_row(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
     client = conn.execute("SELECT name, address FROM client_accounts WHERE id = ?", (row["client_id"],)).fetchone()
     conv = conn.execute("SELECT id, reply_token FROM conversations WHERE id = ?", (message["conversation_id"],)).fetchone()
     from_address = f"{domain['local_part']}@{domain['domain']}"
-    mail = build(from_name=domain["from_name"], from_address=from_address, to=contact["email"], subject=message["subject"],
+    thread = thread_for(conn, conv["id"], msg.now())
+    subject, in_reply_to, references = thread if thread else (message["subject"], "", "")
+    mail = build(from_name=domain["from_name"], from_address=from_address, to=contact["email"], subject=subject,
                  body=message["body"], reply_to=f"c{conv['id']}.{conv['reply_token']}@{msg.reply_domain}",
                  business=client["name"], postal_address=client["address"],
-                 unsubscribe_url=msg.url("/u/e/" + unsubscribe_token(msg.secret, row["client_id"], row["contact_id"])))
+                 unsubscribe_url=msg.url("/u/e/" + unsubscribe_token(msg.secret, row["client_id"], row["contact_id"])),
+                 in_reply_to=in_reply_to, references=references)
     provider_id = msg.providers(row["agency_id"], row["client_id"]).aws.send_raw(from_=from_address, to=contact["email"],
                                                                                  raw=mail.as_bytes())
     with msg.crm.transaction() as write:
         add_usage(write, row["agency_id"], row["client_id"], msg.now()[:7], "email_out", EMAIL_OUT_MICRO)
+        write.execute("UPDATE messages SET subject = ?, email_ref = ? WHERE id = ?",   # the inbox shows what went out
+                      (one_line(subject), str(mail["Message-ID"]), row["message_id"]))
     return provider_id

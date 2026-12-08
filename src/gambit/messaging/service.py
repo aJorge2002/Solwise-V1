@@ -60,8 +60,10 @@ class MessagingService:
             (agency_id, client_id, contact_id, secrets.token_hex(8), self.now())).lastrowid)
 
     def record_inbound(self, conn: sqlite3.Connection, *, agency_id: int, client_id: int, contact_id: int, channel: str,
-                       body: str, provider_id: str, at: str, subject: str = "", media: Iterable[str] = ()) -> int:
-        """Store a customer's text or email once (by provider id); marks the conversation unread."""
+                       body: str, provider_id: str, at: str, subject: str = "", media: Iterable[str] = (),
+                       email_ref: str = "", email_refs: str = "") -> int:
+        """Store a customer's text or email once (by provider id); marks the conversation unread. ``email_ref`` and
+        ``email_refs``: an email's Message-ID and References, so a reply can stay in their thread (2026-12-07)."""
         if provider_id:
             existing = conn.execute("SELECT id FROM messages WHERE provider_id = ?", (provider_id,)).fetchone()
             if existing:
@@ -70,8 +72,9 @@ class MessagingService:
         when = stamp(utc_naive(at))
         message = int(conn.execute(
             "INSERT INTO messages (agency_id, client_id, conversation_id, channel, direction, subject, body, media, "
-            "provider_id, status, at) VALUES (?, ?, ?, ?, 'in', ?, ?, ?, ?, 'received', ?)",
-            (agency_id, client_id, conv, channel, subject, body, json.dumps(list(media)), provider_id, when)).lastrowid)
+            "provider_id, status, at, email_ref, email_refs) VALUES (?, ?, ?, ?, 'in', ?, ?, ?, ?, 'received', ?, ?, ?)",
+            (agency_id, client_id, conv, channel, subject, body, json.dumps(list(media)), provider_id, when,
+             email_ref[:300], email_refs[:2000])).lastrowid)
         self.touch_inbound(conn, conv, channel, when)
         return message
 

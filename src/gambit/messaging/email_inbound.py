@@ -86,6 +86,21 @@ def headers_failed(mail: email.message.EmailMessage) -> bool:
     return False
 
 
+_MSG_ID = re.compile(r"<[^<>\s]+@[^<>\s]+>")
+
+
+def thread_headers(mail: Any) -> dict[str, str]:
+    """An email's Message-ID and References as clean ``<id@host>`` tokens (anything else dropped), stored so a reply
+    can stay in the customer's thread (2026-12-07). References keeps its last 10 ids."""
+    def ids(name: str) -> list[str]:
+        try:
+            return _MSG_ID.findall(str(mail.get(name, "") or ""))
+        except Exception:   # a malformed header never stops the email being filed
+            return []
+    own = ids("Message-ID")
+    return {"email_ref": own[0] if own else "", "email_refs": " ".join(ids("References")[-10:])}
+
+
 def process_object(ctx: Any, agency_id: int, bucket: str, key: str, aws: Any, *,
                    failed_checks: bool | None = None) -> None:
     """``failed_checks``: SES's SPF and DKIM verdicts both failed (None: read them from the stored mail's headers)."""
@@ -109,7 +124,8 @@ def process_object(ctx: Any, agency_id: int, bucket: str, key: str, aws: Any, *,
             return
         client_id, contact_id = matched
         ctx.msg.record_inbound(conn, agency_id=agency_id, client_id=client_id, contact_id=contact_id, channel="email",
-                               body=_text(mail), subject=subject, provider_id=provider_id, at=ctx.msg.now())
+                               body=_text(mail), subject=subject, provider_id=provider_id, at=ctx.msg.now(),
+                               **thread_headers(mail))
         from gambit.automations import agents   # lazy, as engine.py does
         agents.on_inbound(conn, client_id, contact_id, "email", ctx.msg.now())   # 2026-12-04: wakes a listening agent
 
@@ -265,6 +281,7 @@ def assign_unmatched(rt: Any, actor: Actor, agency_id: int, unmatched_id: int, c
         _unmatched(conn, agency_id, unmatched_id)
         rt.msg.record_inbound(conn, agency_id=agency_id, client_id=client_id, contact_id=contact_id, channel="email",
                               body=_text(mail), subject=row["subject"], provider_id=f"s3:{row['s3_key']}",
+                              **thread_headers(mail),
                               at=row["received_at"] if row["received_at"][:1].isdigit() else rt.msg.now())
         conn.execute("DELETE FROM unmatched_email WHERE id = ?", (unmatched_id,))
         rt.crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor),
