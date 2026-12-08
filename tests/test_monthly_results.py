@@ -37,9 +37,9 @@ def rows(svc, sql, *args):
 
 def test_a_new_store_is_v16_with_results_drafts(tmp_path):
     store = CrmStore(tmp_path / "crm.db")
-    assert store_mod.SCHEMA_VERSION == 17
+    assert store_mod.SCHEMA_VERSION == 18
     with closing(store.connect()) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 17
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 18
         cols = {r[1] for r in conn.execute("PRAGMA table_info(results_drafts)")}
     assert {"client_id", "month", "numbers", "status", "sent_to", "sent_by"} <= cols
 
@@ -54,7 +54,7 @@ def test_a_v15_store_upgrades_and_keeps_rows(tmp_path):
         conn.commit()
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 17
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 18
         assert conn.execute("SELECT name FROM agencies").fetchone()[0] == "Kept"
         assert conn.execute("SELECT COUNT(*) FROM results_drafts").fetchone()[0] == 0
 
