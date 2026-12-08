@@ -10,6 +10,7 @@ rating (its maps link is the source). Called only during a run the user started.
 from __future__ import annotations
 
 import json
+import re
 import logging
 import time
 import urllib.request
@@ -30,6 +31,11 @@ DEFAULT_DAILY = 30
 # $5 a day. ``GAMBIT_GOOGLE_PLACES_APP_DAILY`` changes it (1 to 10000).
 APP_DAILY_VAR, DEFAULT_APP_DAILY = "GAMBIT_GOOGLE_PLACES_APP_DAILY", 150
 MAX_RESULTS = 20
+# 2026-12-08 (focus review): confirming where one business found by web search is, before any paid research. Address
+# fields only (Text Search Pro: $32 per 1,000 after 5,000 free a month, a separate free allowance from the listings
+# search), at most LOCATE_DAILY a day per owner, inside the server-wide daily cap.
+LOCATE_FIELDS = "places.displayName,places.formattedAddress,places.googleMapsUri"
+LOCATE_DAILY = 60
 TIMEOUT = 20
 log = logging.getLogger(__name__)
 
@@ -61,10 +67,10 @@ class PlacesClient:
         return cls(key, store, daily=max(1, min(1000, int(raw))) if raw.isdigit() else DEFAULT_DAILY,
                    app_daily=max(1, min(10000, int(app_raw))) if app_raw.isdigit() else DEFAULT_APP_DAILY)
 
-    def _search(self, query: str) -> list[dict[str, Any]]:
-        body = json.dumps({"textQuery": query, "pageSize": MAX_RESULTS}).encode()
+    def _search(self, query: str, fields: str = FIELDS, size: int = MAX_RESULTS) -> list[dict[str, Any]]:
+        body = json.dumps({"textQuery": query, "pageSize": size}).encode()
         request = urllib.request.Request(URL, data=body, method="POST", headers={
-            "Content-Type": "application/json", "X-Goog-Api-Key": self._key, "X-Goog-FieldMask": FIELDS})
+            "Content-Type": "application/json", "X-Goog-Api-Key": self._key, "X-Goog-FieldMask": fields})
         try:
             with self._open(request, timeout=TIMEOUT) as response:
                 data = json.loads(response.read(2_000_000).decode("utf-8"))
@@ -75,6 +81,7 @@ class PlacesClient:
 
     def find(self, inputs: RunInputs, owner: str) -> list[Candidate]:
         """Listings for a run: one search per trade word (or the buyer kind) per place, within the daily limit."""
+        self.last_limited, self.last_failed = False, 0   # 2026-12-08: why fewer listings came back, for the run feed
         words = trade_words(inputs) or (", ".join(inputs.extra_words) if inputs.buyer_kind == "other" else inputs.kind.label,)
         groups: list[list[Candidate]] = []
         for place in (*inputs.zips, *inputs.cities):
@@ -82,12 +89,14 @@ class PlacesClient:
                 day = self._today()
                 used, total = self.store.places_used(owner, day), self.store.places_used_total(day)
                 if used >= self.daily or total >= self.app_daily:
+                    self.last_limited = True
                     return _mixed(groups)
                 self.store.count_places(owner, day)
                 try:
                     results = self._search(f"{word} near {place}")
                 except PlacesError:   # review M11: one failed request keeps what the others found
                     log.info("Google listings request failed")
+                    self.last_failed += 1
                     continue
                 found: list[Candidate] = []
                 groups.append(found)
@@ -104,6 +113,31 @@ class PlacesClient:
                                            rating=f"{float(rating):.1f}" if isinstance(rating, (int, float)) else "",
                                            reviews=int(p.get("userRatingCount") or 0)))
         return _mixed(groups)
+
+
+def _key(name: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", str(name or "").lower()))
+
+
+def locate(client: PlacesClient, name: str, place: str, owner: str) -> tuple[str, dict[str, str] | None]:
+    """Where one business is, from Google listings: ("found", {address, listing_url}), ("none", None) when Google has no
+    business of that name there, or ("limited" | "failed", None) when it could not be asked. The name must match."""
+    day = client._today()
+    who = f"{owner}#locate"
+    if client.store.places_used(who, day) >= LOCATE_DAILY or client.store.places_used_total(day) >= client.app_daily:
+        return "limited", None
+    client.store.count_places(who, day)
+    try:
+        results = client._search(f"{name} near {place}", fields=LOCATE_FIELDS, size=3)
+    except PlacesError:
+        return "failed", None
+    want = _key(name)
+    for p in results:
+        got = _key((p.get("displayName") or {}).get("text") or "")
+        link, address = str(p.get("googleMapsUri") or ""), str(p.get("formattedAddress") or "")[:200]
+        if got and want and (got == want or got.startswith(want) or want.startswith(got))                 and link.startswith("https://") and address:
+            return "found", {"address": address, "listing_url": link}
+    return "none", None
 
 
 def _mixed(groups: list[list[Candidate]]) -> list[Candidate]:

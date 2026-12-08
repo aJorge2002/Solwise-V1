@@ -1,0 +1,2 @@
+{"tag": "base", "case": "malformed_no_place", "outcome": "refused"}
+{"tag": "base", "case": "malformed_bad_zip", "outcome": "stopped", "found": 139, "leads": 0, "cost_usd": 1.766, "note": "accepted 9340 as a city; run budget exhausted"}

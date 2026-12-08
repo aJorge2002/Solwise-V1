@@ -95,7 +95,7 @@
       </div>
       {% endif %}
       {% if unlocked %}
-      <a class="st-btn st-btn--dark rp-lead-go" href="{{ url_for('report_leads') }}">Write the email in Leads</a>
+      <a class="st-btn st-btn--dark rp-lead-go" href="{{ url_for('report_leads') }}">Find leads like this in Leads</a>
       {% else %}
       <div class="rp-locked" aria-label="Locked: the first email, a call opener and a text for this business">
         <p class="rp-k"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg> Your first email, call opener and text</p>
@@ -138,7 +138,7 @@
     <ul class="rp-unlock-list">
       <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Every name, website, phone and address</li>
       <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Where we saw each gap, so you can check it</li>
-      <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>An email, a call opener and a text for each one</li>
+      <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Then Leads researches businesses like these and writes an email, a call opener and a text for each lead</li>
       <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>More leads, follow ups and a board from New to Won</li>
     </ul>
     <a class="st-btn st-btn--go rp-unlock-go" href="{{ signup_href }}">Unlock free with an account</a>
@@ -174,7 +174,7 @@
 <section class="st-wrap rp-end" aria-labelledby="rp-end-title">
   {% if unlocked %}
   <h2 id="rp-end-title" class="rp-h2">Ready for more?</h2>
-  <p class="st-lead">Leads searches 25 miles around, adds Google listings, researches each business and writes the messages. Your search is filled in.</p>
+  <p class="st-lead">Leads runs a new search 25 miles around, adds Google listings, researches each business and writes the messages. Your search is filled in.</p>
   <div class="st-ctas"><a class="st-btn st-btn--go" href="{{ url_for('report_leads') }}">Find more and write the emails</a><a class="st-btn st-btn--dark" href="{{ url_for('report_new') }}">Try another place</a></div>
   {% else %}
   <h2 id="rp-end-title" class="rp-h2">Your leads are waiting.</h2>

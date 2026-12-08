@@ -96,7 +96,7 @@ def test_a_failing_map_is_an_empty_market_not_a_crash():
     def broken(_inputs):
         raise RuntimeError("map down")
     market = engine.build_market(inputs(), candidates=broken, fetcher_factory=FakeFetcher)
-    assert market == {"found": 0, "checked": 0, "businesses": [], "problems": [], "uncovered": False}
+    assert market == {"found": 0, "checked": 0, "businesses": [], "problems": ["The map did not answer."], "uncovered": False}
 
 
 def test_mask_shows_one_letter_and_bars_only():
@@ -171,7 +171,7 @@ def test_signing_up_unlocks_the_same_report(env):
     env.holder["client"].confirm("new@agency.example")
     client.post("/login", data={"csrf": csrf, "email": "new@agency.example", "password": "longenough"})
     full = text(client.get("/report"))
-    assert "Unlock the full report" not in full and "fixture://" in full and "Write the email in Leads" in full
+    assert "Unlock the full report" not in full and "fixture://" in full and "Find leads like this in Leads" in full
     for name in ("Valley Oak", "Tulare Street", "Kings River", "Cedar Court", "Pinecrest", "Rivergate"):
         assert name in full, name   # every lead, not just the top three
     if count:

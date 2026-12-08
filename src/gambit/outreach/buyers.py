@@ -58,7 +58,20 @@ BUYER_KINDS: dict[str, BuyerKind] = {k.key: k for k in (
 _ZIP_RE = re.compile(r"^\d{5}$")
 # 2026-12-08 (owner: "any sort of business find their ideal clients, such as anyone making a startup"): a run need not
 # be local. "Anywhere" (or online, nationwide, remote) searches the whole web: no map, no Google listings, no area check.
+# 2026-12-08 (focus review): hidden from the form (still accepted when typed): the eval run found 0 of 3 startup leads,
+# because the free need checks are built for local service businesses.
 ANYWHERE = "Anywhere"
+# 2026-12-08: "Fresno, CA" splits on the comma; "CA" is not a city. Before this fix it became a place of its own, so every
+# California address counted as in the area (a Fountain Valley dentist became a Fresno lead).
+US_STATES = {s.lower() for s in (
+    "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI "
+    "SC SD TN TX UT VT VA WA WV WI WY DC").split()} | {
+    "alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware", "florida", "georgia",
+    "hawaii", "idaho", "illinois", "indiana", "iowa", "kansas", "kentucky", "louisiana", "maine", "maryland",
+    "massachusetts", "michigan", "minnesota", "mississippi", "missouri", "montana", "nebraska", "nevada", "new hampshire",
+    "new jersey", "new mexico", "new york", "north carolina", "north dakota", "ohio", "oklahoma", "oregon",
+    "pennsylvania", "rhode island", "south carolina", "south dakota", "tennessee", "texas", "utah", "vermont",
+    "virginia", "washington", "west virginia", "wisconsin", "wyoming"}
 ANYWHERE_WORDS = {"anywhere", "online", "nationwide", "remote", "everywhere", "usa", "us", "united states", "worldwide"}
 
 
@@ -106,11 +119,16 @@ class RunInputs:
             raise ValueError("Say which service you offer.")
         cities = list(_list(form.get("cities")))
         zips = list(_list(form.get("zips")))
-        anywhere = False
+        anywhere, states = False, 0
         for place in _list(form.get("where")):   # round 2: one "Where" field; five digits is a ZIP code, anything else a city
             if place.lower().strip(". ") in ANYWHERE_WORDS:
                 anywhere = True
                 continue
+            if place.lower().strip(". ") in US_STATES:   # a state after a city ("Fresno, CA") is not a place of its own
+                states += 1
+                continue
+            if place.isdigit() and not _ZIP_RE.match(place):   # 2026-12-08: "9340" is a mistyped ZIP, not a city
+                raise ValueError(f"{place} is not a ZIP code: ZIP codes have five digits.")
             (zips if _ZIP_RE.match(place) else cities).append(place)
         if anywhere:
             cities, zips = [ANYWHERE], []
@@ -118,7 +136,9 @@ class RunInputs:
         if any(not _ZIP_RE.match(z) for z in zips):
             raise ValueError("ZIP codes must be five digits, separated by commas.")
         if not cities and not zips:
-            raise ValueError("Add at least one city or ZIP code, or type Anywhere.")
+            if states:
+                raise ValueError("A whole state is too wide: add a city or ZIP code in it.")
+            raise ValueError("Add at least one city or ZIP code.")
         kind = _text(form, "buyer_kind")
         if kind not in BUYER_KINDS:
             raise ValueError("Pick the kind of buyer.")
