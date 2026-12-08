@@ -230,6 +230,21 @@ def test_each_reply_turn_has_its_own_outbox_key(w):
     assert keys[1].endswith(":t1") and keys[2].endswith(":t2") and not keys[0].endswith(":t0")
 
 
+def test_a_reply_turn_is_not_taken_for_a_cancelled_appointment(w):
+    """Live 2026-12-07: the turn suffix (``:t1``) was read as an appointment start, so every reply turn of an agent
+    with no appointment was cancelled with "appointment cancelled" and never sent."""
+    from gambit.messaging.outbox import _stale_reminder
+    wf = flow(w, keep())
+    start(w, wf, ann(w))
+    agents.run_due(w.msg)
+    with w.crm.transaction() as conn:
+        run = conn.execute("SELECT * FROM workflow_runs").fetchone()
+        assert run["appointment_id"] in (None, 0)
+        assert _stale_reminder(conn, f"wf:{run['id']}:0:email:t1") is None
+        assert _stale_reminder(conn, f"wf:{run['id']}:0:email:t12") is None
+        assert _stale_reminder(conn, f"wf:{run['id']}:0:email:2026-12-08T17:00:00") == "appointment cancelled"
+
+
 def test_resaving_in_the_builder_keeps_replies(w):
     from gambit.web.automation_pages import edited_steps
     wf = flow(w, keep(replies=2, listen_days=5))
