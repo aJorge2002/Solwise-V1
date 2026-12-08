@@ -58,7 +58,7 @@
     {{ button("Write to " ~ (contact.first_name or who), "i-chat", href=url_for('agency_conversation', client_id=client.id, conversation_id=conversation.id), kind="soft") }}
     <h3>Messages and calls</h3>
     <ul class="ui-thread">{% for i in conversation_items %}
-      <li><span class="ui-note">{{ i.at|when(client.timezone) }}</span> {% if i.kind == 'call' %}Call{% else %}{{ 'Text' if i.channel == 'sms' else 'Email' }} {{ 'from them' if i.direction == 'in' else 'sent' }}: {{ (i.subject ~ ' ' ~ i.body).strip()|truncate(100) }}{% endif %}</li>
+      <li><span class="ui-note">{{ i.at|when(client.timezone) }}</span> {% if i.kind == 'call' %}Call{% else %}{{ 'Text' if i.channel == 'sms' else 'Email' }} {% if i.direction == 'in' %}from them{% else %}{{ send_labels.get(i.status, i.status) }}{% if i.error %} ({{ i.error }}){% endif %}{% endif %}: {{ (i.subject ~ ' ' ~ i.body).strip()|truncate(100) }}{% endif %}</li>
     {% endfor %}</ul>
     {% else %}<p class="ui-note">No texts, emails or calls yet.</p>{% endif %}
   </section>

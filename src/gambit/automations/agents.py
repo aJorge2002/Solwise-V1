@@ -553,10 +553,68 @@ def _log(msg: Any, conn: sqlite3.Connection, job: Mapping[str, Any], action: str
                  action=action, target_type=kind, target_id=ident, summary=summary[:300])
 
 
-def _hand_over(conn: sqlite3.Connection, msg: Any, job: Mapping[str, Any], reason: str, now: str) -> None:
-    """A person takes over (nothing is sent): the conversation is left unread, Sol keeps quiet there for 24 hours (as
-    ``ai_replies`` does), the job is skipped with the reason and the run stops."""
+HOLD_TEXT = "Thanks for your message. Someone from {business} will get back to you shortly."
+NO_HOLD = (PERSON_TALKING := "a person is talking with them", NO_CHANNEL := "could not answer on any channel")
+
+
+def _hold(conn: sqlite3.Connection, msg: Any, job: Mapping[str, Any]) -> None:
+    """A short holding reply on the channel they wrote on (owner 2026-12-07), so a handed over customer is not left in
+    silence. Its own key (``agent-hold:<job>``), so stopping the run never drops it; send rules and quiet hours apply."""
+    channel = job["channel_in"] or job["channel"]
+    client = conn.execute("SELECT name FROM client_accounts WHERE id = ?", (job["client_id"],)).fetchone()
+    contact = conn.execute("SELECT * FROM contacts WHERE id = ?", (job["contact_id"],)).fetchone()
+    if client is None or contact is None:
+        return
+    body = HOLD_TEXT.format(business=client["name"])
+    ever = msg._reply_state(conn, job["client_id"], job["contact_id"], channel)[0]
+    if msg.send_problem(conn, job["agency_id"], job["client_id"], contact, channel, is_reply=ever):
+        return
+    principal = Principal(Actor("system", "agent"), job["agency_id"], frozenset(), "system", None)  # type: ignore[arg-type]
+    try:
+        msg._queue(conn, uuid.uuid4().hex, principal, job["client_id"], job["contact_id"], channel,
+                   _with_opt_out(body) if channel == "sms" else body,
+                   "Thanks for your message" if channel == "email" else "", True, ever, f"agent-hold:{job['id']}")
+    except Invalid:
+        return
+
+
+def _alert_team(conn: sqlite3.Connection, msg: Any, job: Mapping[str, Any], reason: str, now: str) -> None:
+    """Email the business (its summary email, else its report email, else the agency's owner) that a person should
+    answer (owner 2026-12-07)."""
+    from gambit.messaging import notify
+    row = conn.execute("SELECT summary_email, report_email FROM client_reporting WHERE client_id = ?",
+                       (job["client_id"],)).fetchone()
+    to = (row["summary_email"] or row["report_email"]) if row is not None else ""
+    if not to:
+        owner = conn.execute("SELECT email FROM members WHERE agency_id = ? AND role = 'owner' AND email <> '' ORDER BY id "
+                             "LIMIT 1", (job["agency_id"],)).fetchone()
+        to = owner["email"] if owner is not None else ""
+    client = conn.execute("SELECT name FROM client_accounts WHERE id = ?", (job["client_id"],)).fetchone()
+    contact = conn.execute("SELECT first_name, last_name, email, phone FROM contacts WHERE id = ?",
+                           (job["contact_id"],)).fetchone()
+    if client is None or contact is None:
+        return
+    who = " ".join(f"{contact['first_name']} {contact['last_name']}".split()) or contact["email"] or contact["phone"] \
+        or "A customer"
+    conv = _conversation(conn, job)
+    link = msg.url(f"/agency/c/{job['client_id']}/inbox/{conv}" if conv is not None
+                   else f"/agency/c/{job['client_id']}/contacts/{job['contact_id']}")
+    notify.queue_notice(conn, job["agency_id"], job["client_id"], to=to, subject=f"{client['name']}: {who} needs a person",
+                        body=f"An AI agent handed a conversation to your team.\n\nCustomer: {who}\nWhy: {reason}\n\n"
+                             f"Answer them here: {link}\n", key=f"agent_handover:{job['id']}", now=now,
+                        contact_id=job["contact_id"])
+
+
+def _hand_over(conn: sqlite3.Connection, msg: Any, job: Mapping[str, Any], reason: str, now: str, *,
+               by_member: bool = False) -> None:
+    """A person takes over: the conversation is left unread, Sol keeps quiet there for 24 hours (as ``ai_replies``
+    does), the job is skipped with the reason and the run stops. Unless a member chose this (``by_member``), the team
+    is emailed, and a send-by-itself agent answering a customer's message sends a short holding reply (2026-12-07)."""
     reason = " ".join(str(reason or "").split())[:MAX_REASON] or "a person should answer"
+    if not by_member:
+        if job["turn"] and not job["approve"] and reason not in NO_HOLD:
+            _hold(conn, msg, job)
+        _alert_team(conn, msg, job, reason, now)
     conn.execute("UPDATE agent_jobs SET status = 'skipped', reason = ?, updated_at = ? WHERE id = ?", (reason, now, job["id"]))
     conv = _conversation(conn, job)
     if conv is not None:
@@ -667,7 +725,7 @@ def _write(msg: Any, engine: Any, job_id: int, now: str) -> None:
         if turn > replies:   # the customer wrote after the agent's last allowed reply: a person answers, no Claude
             held = f"the agent wrote {replies} replies"
         elif turn > 0 and conv is not None and ai_replies._member_wrote(conn, conv, now):   # only a reply turn; turn 0 as before
-            held = "a person is talking with them"
+            held = PERSON_TALKING
         if not held:
             written = conn.execute("SELECT COUNT(*) FROM agent_jobs WHERE client_id = ? AND body <> '' AND created_at >= ?",
                                    (job["client_id"], _since(now, DAY))).fetchone()[0]
@@ -680,7 +738,7 @@ def _write(msg: Any, engine: Any, job_id: int, now: str) -> None:
                 problem = msg.send_problem(conn, job["agency_id"], job["client_id"], contact, job["channel"], is_reply=ever)
                 raise _Skip(f"{'text' if job['channel'] == 'sms' else 'email'} not allowed: {problem}")
             if channel is None:
-                held = "could not answer on any channel"
+                held = NO_CHANNEL
         if not held:
             setup = _setup(msg)
             ledger = setup.ledger() if callable(setup.ledger) and not hasattr(setup.ledger, "reserve") else setup.ledger
@@ -909,7 +967,7 @@ def skip_draft(msg: Any, actor: Actor, agency_id: int, client_id: int, job_id: i
         from gambit.messaging import drafts
         drafts.require_client_rule(conn, p, "agent", job)   # UI revamp 4 (spec 9.2)
         if job["turn"]:   # a reply the member does not want sent: a person takes over from here
-            _hand_over(conn, msg, job, "a member skipped the agent's reply", msg.now())
+            _hand_over(conn, msg, job, "a member skipped the agent's reply", msg.now(), by_member=True)
             conn.execute("UPDATE agent_jobs SET decided_by = ? WHERE id = ?", (str(actor), job["id"]))
         else:
             _close(conn, job, "skipped", msg.now(), reason="skipped by a member", decided_by=str(actor))

@@ -529,10 +529,11 @@ def test_no_deal_is_ignored_with_a_note_and_the_message_goes(w):
     assert [j["status"] for j in jobs(w)][:2] == ["sent", "sent"]
 
 
-def test_hand_over_sends_nothing_keeps_sol_quiet_and_stops_the_run(w):
+def test_hand_over_sends_only_a_holding_reply_keeps_sol_quiet_and_stops_the_run(w):
     listening(w)
     reply_turn(w, written(message="Zebra words", hand_over=True, hand_over_reason="They want a refund"))
-    assert len(sent(w)) == 1   # only the first message
+    assert len(sent(w)) == 2   # the first message, then only the holding reply (owner 2026-12-07), never Claude's words
+    assert sent(w)[-1]["body"].startswith(agents.HOLD_TEXT.format(business="Valley Plumbing"))
     job = open_jobs(w)[0]
     assert (job["status"], job["reason"]) == ("skipped", "They want a refund")
     run = runs(w)[0]
@@ -628,7 +629,8 @@ def test_the_fourth_reply_hands_over_without_claude(w):
     last = jobs(w)[-1]
     assert (last["status"], last["reason"], last["turn"]) == ("skipped", "the agent wrote 3 replies", 4)
     assert (runs(w)[0]["status"], runs(w)[0]["note"]) == ("stopped", "handed over: the agent wrote 3 replies")
-    assert len(sent(w)) == 4
+    assert len(sent(w)) == 5   # 4 + the holding reply to their 4th message (owner 2026-12-07)
+    assert sent(w)[-1]["body"].startswith(agents.HOLD_TEXT.format(business="Valley Plumbing"))
 
 
 def test_a_member_wrote_in_the_last_day_hands_over_without_claude(w):
