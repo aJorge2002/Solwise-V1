@@ -5,6 +5,7 @@ Outgoing texts go through the client's messaging service; each one counts toward
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 import uuid
@@ -23,6 +24,7 @@ STOP_WORDS = {"STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "OPTOUT
 START_WORDS = {"START", "YES", "UNSTOP"}
 SMS_OUT_MICRO = 12_300   # $0.0083 plus about $0.004 carrier fee per segment (Twilio, 2026)
 SMS_IN_MICRO = 11_300    # $0.0083 to receive plus about $0.0025 to $0.0035 carrier fee per segment (Twilio, 2026)
+log = logging.getLogger(__name__)
 SYSTEM = Actor("system", "twilio")   # type: ignore[arg-type]
 
 
@@ -110,8 +112,11 @@ def send_row(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
                            (row["client_id"],)).fetchone()["messaging_service_sid"]
     sent = msg.providers(row["agency_id"], row["client_id"]).twilio.send_sms(
         to=phone, body=message["body"], messaging_service_sid=service, status_url=msg.url("/hooks/twilio/status"))
-    with msg.crm.transaction() as write:
-        add_usage(write, row["agency_id"], row["client_id"], msg.now()[:7], "sms_out", SMS_OUT_MICRO)
+    try:
+        with msg.crm.transaction() as write:
+            add_usage(write, row["agency_id"], row["client_id"], msg.now()[:7], "sms_out", SMS_OUT_MICRO)
+    except sqlite3.Error:   # 2026-12-07 audit: Twilio has it; a failed usage write must not leave the row "sending"
+        log.warning("Outbox row %s: text sent but its usage was not saved", row["id"], exc_info=True)
     return str(sent.get("sid", ""))
 
 
@@ -123,10 +128,29 @@ def find_sent(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str | 
         return None
     since = utc_naive(row["claimed_at"] or msg.now()) - timedelta(minutes=1)
     for remote in msg.providers(row["agency_id"], row["client_id"]).twilio.list_messages(since=since):
-        if remote.get("to") == contact["phone"] and remote.get("body") == message["body"] and \
-                not str(remote.get("direction", "")).startswith("inbound"):
-            return str(remote.get("sid"))
+        if remote.get("to") != contact["phone"] or remote.get("body") != message["body"] or \
+                str(remote.get("direction", "")).startswith("inbound"):
+            continue
+        # 2026-12-07 audit: Twilio's DateSent filter is by day, so an identical text sent earlier that day (the same
+        # reminder or template) came back too and was taken as this one. Skip texts created before the claim, and any
+        # SID another message already holds.
+        created = _twilio_time(remote.get("date_created"))
+        if created is not None and created < since:
+            continue
+        sid = str(remote.get("sid") or "")
+        if not sid or conn.execute("SELECT 1 FROM messages WHERE provider_id = ?", (sid,)).fetchone() is not None:
+            continue
+        return sid
     return None
+
+
+def _twilio_time(value: Any) -> Any:
+    """Twilio's RFC 2822 time ("Mon, 23 Nov 2026 17:40:05 +0000") as naive UTC, or None when missing or unreadable."""
+    from email.utils import parsedate_to_datetime
+    try:
+        return utc_naive(parsedate_to_datetime(str(value)).isoformat()) if value else None
+    except (TypeError, ValueError):
+        return None
 
 
 def backfill_sms(msg: Any, agency_id: int, client_id: int, providers: Any, since: Any) -> None:

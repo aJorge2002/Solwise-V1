@@ -68,7 +68,10 @@ class Worker:
                 outbox.send_one(self.msg, row)
             except Exception:   # noqa: BLE001 - one bad row must not stop the queue
                 log.exception("Outbox row %s could not be processed", row["id"])
-        for job in TICK:   # every tick: automations' due steps (project 5)
+        for i, job in enumerate(TICK):   # every tick: automations' due steps (project 5)
+            # 2026-12-07 audit: beat between jobs too; AI replies and agents can spend minutes on Claude calls
+            if i and not self._lease():
+                return
             try:
                 job(self.msg)
             except Exception:   # noqa: BLE001

@@ -68,3 +68,21 @@ def test_find_mixes_the_trades_instead_of_one_trade_first(tmp_path):
     found = client.find(RunInputs("Website creation", (), ("33410",), "trades", (), "a call", 10), "alice")
     assert [c.name for c in found[:4]] == ["HVAC 0", "plumbing 0", "roofing 0", "electrical 0"]
     assert len(found) == 12
+
+
+def test_app_wide_daily_limit_across_owners(tmp_path):
+    """2026-12-07 audit: the daily limit was per owner only, so many owners could each spend 30 Enterprise-priced
+    requests a day (phone, website and rating in the field mask) with no ceiling for the whole server."""
+    store, opener = OutreachStore(tmp_path / "o.db"), Opener()
+    client = PlacesClient("k", store, daily=30, app_daily=3, opener=opener, today=lambda: "2026-11-26")
+    inputs = RunInputs("AI receptionist", (), ("33418",), "trades", (), "a call", 5)
+    client.find(inputs, "alice")          # 4 trade words: stops at the server's 3
+    client.find(inputs, "bob")            # nothing left today for anyone
+    assert len(opener.requests) == 3 and store.places_used_total("2026-11-26") == 3
+
+
+def test_app_wide_limit_from_env(tmp_path):
+    store = OutreachStore(tmp_path / "o.db")
+    assert PlacesClient.from_env({"GAMBIT_GOOGLE_PLACES_KEY": "k"}, store).app_daily == 150
+    assert PlacesClient.from_env({"GAMBIT_GOOGLE_PLACES_KEY": "k", "GAMBIT_GOOGLE_PLACES_APP_DAILY": "40"},
+                                 store).app_daily == 40

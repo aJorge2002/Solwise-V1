@@ -23,7 +23,7 @@ import sys
 import threading
 import urllib.parse
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -1745,7 +1745,22 @@ def waitress_options(environ: Any = None) -> dict[str, Any]:
     return options
 
 
+def configure_logging(environ: Mapping[str, str] | None = None) -> None:
+    """2026-12-07 audit: the server had no logging setup, so INFO lines (failed lookups, deleted clients) were dropped and
+    warnings reached the container log with no time or source. Timestamped lines with the logger name, level from
+    ``GAMBIT_LOG_LEVEL`` (default INFO). Does nothing when logging is already set up (tests, an embedding host)."""
+    import logging
+    root = logging.getLogger()
+    if root.handlers:
+        return
+    env = environ if environ is not None else os.environ
+    level = str(env.get("GAMBIT_LOG_LEVEL") or "INFO").strip().upper()
+    logging.basicConfig(level=level if level in ("DEBUG", "INFO", "WARNING", "ERROR") else "INFO",
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s", stream=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
+    configure_logging()
     parser = argparse.ArgumentParser(
         prog="python run.py", description="Start Solwise discovery on this computer."
     )
