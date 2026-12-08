@@ -133,3 +133,78 @@ def test_alert_once_per_hour(w):
         w.clock.now = f"2026-11-23T{minute}+00:00"
         alerts.run(w.crm.store, now=w.msg.now(), notify=lambda reasons: sent.append(reasons), check_heartbeat=True)
     assert len(sent) == 2 and "worker" in sent[0][0]
+
+
+class _Twilio:
+    def __init__(self, remote):
+        self.remote = remote
+
+    def list_messages(self, *, since):
+        return self.remote   # Twilio filters DateSent by day only, so earlier texts that day come back too
+
+
+class _Msg:
+    def __init__(self, remote):
+        self.twilio = _Twilio(remote)
+
+    def now(self):
+        return "2026-11-23T18:00:00+00:00"
+
+    def providers(self, agency_id, client_id):
+        return self
+
+
+def _finder_db():
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript("CREATE TABLE messages (id INTEGER PRIMARY KEY, body TEXT, provider_id TEXT);"
+                       "CREATE TABLE contacts (id INTEGER PRIMARY KEY, phone TEXT);"
+                       "INSERT INTO contacts VALUES (1, '+15595550101');"
+                       "INSERT INTO messages VALUES (1, 'Reminder: see you at 3', 'SMold');"   # this morning's, sent
+                       "INSERT INTO messages VALUES (2, 'Reminder: see you at 3', NULL);")    # the stuck one
+    return conn
+
+
+STUCK = {"message_id": 2, "contact_id": 1, "claimed_at": "2026-11-23T17:40:00", "agency_id": 1, "client_id": 1}
+
+
+def test_sms_finder_ignores_an_identical_text_sent_earlier_that_day():
+    """2026-12-07 audit: the finder matched on recipient and body only, so this morning's identical reminder was taken
+    as proof that the stuck one went out, and the customer never got the second text."""
+    from gambit.messaging import sms
+    earlier = {"sid": "SMmorning", "to": "+15595550101", "body": "Reminder: see you at 3", "direction": "outbound-api",
+               "date_created": "Mon, 23 Nov 2026 09:00:00 +0000"}
+    assert sms.find_sent(_finder_db(), STUCK, _Msg([earlier])) is None
+
+
+def test_sms_finder_ignores_a_sid_another_message_already_has():
+    from gambit.messaging import sms
+    known = {"sid": "SMold", "to": "+15595550101", "body": "Reminder: see you at 3", "direction": "outbound-api"}
+    assert sms.find_sent(_finder_db(), STUCK, _Msg([known])) is None
+
+
+def test_sms_finder_still_finds_the_text_sent_after_the_claim():
+    from gambit.messaging import sms
+    ours = {"sid": "SMours", "to": "+15595550101", "body": "Reminder: see you at 3", "direction": "outbound-api",
+            "date_created": "Mon, 23 Nov 2026 17:40:05 +0000"}
+    assert sms.find_sent(_finder_db(), STUCK, _Msg([ours])) == "SMours"
+
+
+def test_worker_beats_between_tick_jobs(w, monkeypatch):
+    """2026-12-07 audit: the worker beat only before the outbox and periodic jobs, never between TICK jobs (automations,
+    AI replies, agents). A few slow Claude calls could push the heartbeat past the 2 minute limit: /healthz said 503 and
+    every agency got a "worker stopped" alert while the worker was fine."""
+    from gambit.messaging import worker as worker_mod
+    seen = []
+
+    def slow_job(msg):
+        w.clock.now = "2026-11-23T18:03:00+00:00"   # three minutes of AI calls
+
+    def next_job(msg):
+        seen.append(w.rows("SELECT heartbeat_at FROM worker_lease")[0]["heartbeat_at"])
+
+    monkeypatch.setattr(worker_mod, "TICK", [slow_job, next_job])
+    w.clock.now = "2026-11-23T18:00:00+00:00"
+    worker(w).tick()
+    assert seen == ["2026-11-23T18:03:00"]

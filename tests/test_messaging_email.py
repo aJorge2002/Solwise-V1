@@ -152,3 +152,21 @@ def test_backfill_reads_stored_mail_once(w):
     email_inbound.backfill_email(w.msg, w.a, w.rt.providers(w.a))
     email_inbound.backfill_email(w.msg, w.a, w.rt.providers(w.a))
     assert len(w.rows("SELECT id FROM messages WHERE direction = 'in'")) == 1
+
+
+def test_email_that_went_out_is_sent_even_if_bookkeeping_write_fails(w, monkeypatch):
+    """2026-12-07 audit: SES accepted the email, then the usage/subject write raised (e.g. "database is locked"). The
+    row stayed 'sending' with no provider id and, with no email finder, was failed 10 minutes later as "uncertain":
+    the inbox said failed for a delivered email and a resend would duplicate it."""
+    import sqlite3
+    verified(w)
+    w.msg.queue(w.owner, w.a, w.client, w.bo, channel="email", body="Hello", subject="Quote")
+
+    def locked(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(email_send, "add_usage", locked)
+    Worker(w.crm.store, w.msg, backfill_every=10**9).tick()
+    assert len(w.aws.sent) == 1
+    rows = w.rows("SELECT status, provider_id FROM outbox")
+    assert rows[0]["status"] == "sent" and rows[0]["provider_id"]

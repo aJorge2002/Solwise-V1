@@ -295,6 +295,21 @@ def _call_lead(cand: Candidate, needs: list, inputs: RunInputs, when: str, why: 
 
 
 def execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> None:
+    """Run one search. 2026-12-07 audit: whatever goes wrong, the run ends with a final status. An error outside the
+    loop's own handler (sender, area or known-business lookups, or the final save) used to kill the thread and leave the
+    run 'running', which refused every new run for that owner until the server restarted."""
+    try:
+        _execute(owner, run_id, store=store, deps=deps)
+    except Exception as error:   # noqa: BLE001 - never show internals; mark the run so the owner can start again
+        log.error("Outreach run %s failed outside the search loop (%s)", run_id, type(error).__name__, exc_info=True)
+        try:
+            store.update_run(owner, run_id, status="failed",
+                             message="Something went wrong during this run. The drafts so far are kept.")
+        except Exception:   # noqa: BLE001 - recover() at the next start marks it interrupted
+            log.error("Outreach run %s could not be marked failed", run_id, exc_info=True)
+
+
+def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> None:
     run = store.run(owner, run_id)
     if run is None:
         return

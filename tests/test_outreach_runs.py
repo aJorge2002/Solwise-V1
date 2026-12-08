@@ -160,3 +160,36 @@ def test_empty_run_explains_why(env):
     deps.empty_message = None
     run2 = start(store, deps, make_inputs())
     assert "No businesses were found" in store.run("alice", run2)["message"]
+
+
+def test_crash_before_the_main_loop_still_ends_the_run(env):
+    """2026-12-07 audit: an error before the run's own try (here the area lookup) used to leave the run 'running'
+    forever, so every later Find said a run was already in progress until the server restarted."""
+    store, deps = env
+
+    def broken_area(inputs):
+        raise RuntimeError("geocoder down")
+
+    deps.area_factory = broken_area
+    run = store.create_run("alice", make_inputs())
+    runs.execute("alice", run, store=store, deps=deps)   # never raises into the thread
+    r = store.run("alice", run)
+    assert r["status"] == "failed" and "went wrong" in r["message"]
+    assert store.create_run("alice", make_inputs()) != run   # the owner can start again
+
+
+def test_crash_while_saving_the_result_still_ends_the_run(env, monkeypatch):
+    store, deps = env
+    real = store.update_run
+    calls = {"n": 0}
+
+    def flaky(owner, run_id, **fields):
+        if fields.get("status") == "done" and calls["n"] == 0:   # the final save fails once (e.g. database is locked)
+            calls["n"] += 1
+            raise RuntimeError("database is locked")
+        return real(owner, run_id, **fields)
+
+    monkeypatch.setattr(store, "update_run", flaky)
+    run = store.create_run("alice", make_inputs())
+    runs.execute("alice", run, store=store, deps=deps)
+    assert store.run("alice", run)["status"] == "failed"

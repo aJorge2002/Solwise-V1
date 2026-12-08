@@ -54,6 +54,9 @@ def safe_redirect(target: str | None, *, default: str = "/account") -> str:
     t = target.strip()
     if not t.startswith("/") or t.startswith("//") or "\\" in t or "://" in t:
         return default
+    # 2026-12-07 audit: browsers strip tab/CR/LF from URLs, so "/\t/evil.test" would leave the site as "//evil.test".
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in t):
+        return default
     return t
 
 

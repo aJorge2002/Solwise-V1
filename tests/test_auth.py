@@ -189,6 +189,9 @@ def test_csrf_requires_matching_tokens():
     ("/account", "/account"), ("/diagnosis/x", "/diagnosis/x"),
     ("https://evil.test/x", "/account"), ("//evil.test", "/account"),
     ("http://evil", "/account"), ("/\\evil", "/account"), (None, "/account"), ("", "/account"),
+    # 2026-12-07 audit: browsers drop tab/CR/LF inside a URL, so "/\t/evil.test" is read as "//evil.test" (off site)
+    ("/\t/evil.test", "/account"), ("/\n/evil.test", "/account"), ("/\r/evil.test", "/account"),
+    ("/ok\x7fpath", "/account"),
 ])
 def test_safe_redirect_only_allows_local_paths(target, ok):
     assert auth_security.safe_redirect(target) == ok

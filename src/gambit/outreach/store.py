@@ -526,6 +526,12 @@ class OutreachStore:
             row = conn.execute("SELECT count FROM places_usage WHERE owner_id = ? AND day = ?", (_owner(owner_id), day)).fetchone()
         return int(row[0]) if row else 0
 
+    def places_used_total(self, day: str) -> int:
+        """Google listings requests made today by every owner together (the server-wide daily ceiling)."""
+        with closing(self._open()) as conn:
+            row = conn.execute("SELECT COALESCE(SUM(count), 0) FROM places_usage WHERE day = ?", (day,)).fetchone()
+        return int(row[0])
+
     def count_places(self, owner_id: str, day: str) -> None:
         with closing(self._open()) as conn:
             conn.execute("INSERT INTO places_usage (owner_id, day, count) VALUES (?, ?, 1) ON CONFLICT(owner_id, day) "

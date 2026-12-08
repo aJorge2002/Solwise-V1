@@ -3,9 +3,9 @@
 Off unless ``GAMBIT_GOOGLE_PLACES_KEY`` is set. Places API (New) Text Search at ``places.googleapis.com`` only, with the
 standard library, one request per trade word (or the buyer kind) per run place, up to 20 results each, the field mask
 for name, phone, website, address, rating, review count and the maps link. An in app daily limit (default 30 requests a
-day per owner, ``GAMBIT_GOOGLE_PLACES_DAILY``) sits on top of the owner's Google quota. Google's own data counts as a
-cited source for phone, website, address and rating (its maps link is the source). Called only during a run the user
-started. The key is never logged or shown."""
+day per owner, ``GAMBIT_GOOGLE_PLACES_DAILY``, and 150 a day for the whole server, ``GAMBIT_GOOGLE_PLACES_APP_DAILY``)
+sits on top of the owner's Google quota. Google's own data counts as a cited source for phone, website, address and
+rating (its maps link is the source). Called only during a run the user started. The key is never logged or shown."""
 
 from __future__ import annotations
 
@@ -25,6 +25,10 @@ FIELDS = ("places.displayName,places.nationalPhoneNumber,places.websiteUri,place
           "places.userRatingCount,places.googleMapsUri")
 KEY_VAR, DAILY_VAR = "GAMBIT_GOOGLE_PLACES_KEY", "GAMBIT_GOOGLE_PLACES_DAILY"
 DEFAULT_DAILY = 30
+# 2026-12-07 audit: a ceiling for the whole server as well. The field mask (phone, website, rating) is billed at Google's
+# Text Search Enterprise price ($35 per 1,000 after 1,000 free a month, checked 2026-12-07), so 150 a day is at most about
+# $5 a day. ``GAMBIT_GOOGLE_PLACES_APP_DAILY`` changes it (1 to 10000).
+APP_DAILY_VAR, DEFAULT_APP_DAILY = "GAMBIT_GOOGLE_PLACES_APP_DAILY", 150
 MAX_RESULTS = 20
 TIMEOUT = 20
 log = logging.getLogger(__name__)
@@ -41,9 +45,9 @@ def _default_opener(request: urllib.request.Request, timeout: int) -> Any:
 
 
 class PlacesClient:
-    def __init__(self, key: str, store: Any, *, daily: int = DEFAULT_DAILY, opener: Callable[..., Any] | None = None,
-                 today: Callable[[], str] | None = None) -> None:
-        self._key, self.store, self.daily = key, store, daily
+    def __init__(self, key: str, store: Any, *, daily: int = DEFAULT_DAILY, app_daily: int = DEFAULT_APP_DAILY,
+                 opener: Callable[..., Any] | None = None, today: Callable[[], str] | None = None) -> None:
+        self._key, self.store, self.daily, self.app_daily = key, store, daily, app_daily
         self._open = opener or _default_opener
         self._today = today or (lambda: time.strftime("%Y-%m-%d", time.gmtime()))
 
@@ -53,7 +57,9 @@ class PlacesClient:
         if not key:
             return None
         raw = str(environ.get(DAILY_VAR) or "").strip()
-        return cls(key, store, daily=max(1, min(1000, int(raw))) if raw.isdigit() else DEFAULT_DAILY)
+        app_raw = str(environ.get(APP_DAILY_VAR) or "").strip()
+        return cls(key, store, daily=max(1, min(1000, int(raw))) if raw.isdigit() else DEFAULT_DAILY,
+                   app_daily=max(1, min(10000, int(app_raw))) if app_raw.isdigit() else DEFAULT_APP_DAILY)
 
     def _search(self, query: str) -> list[dict[str, Any]]:
         body = json.dumps({"textQuery": query, "pageSize": MAX_RESULTS}).encode()
@@ -74,7 +80,8 @@ class PlacesClient:
         for place in (*inputs.zips, *inputs.cities):
             for word in words:
                 day = self._today()
-                if self.store.places_used(owner, day) >= self.daily:
+                used, total = self.store.places_used(owner, day), self.store.places_used_total(day)
+                if used >= self.daily or total >= self.app_daily:
                     return _mixed(groups)
                 self.store.count_places(owner, day)
                 try:

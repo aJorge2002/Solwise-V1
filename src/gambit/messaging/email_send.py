@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import logging
 import re
 import sqlite3
 from datetime import timedelta
@@ -15,6 +16,8 @@ from typing import Any
 
 from gambit.messaging.numbers import add_usage
 from gambit.messaging.rules import one_line, utc_naive
+
+log = logging.getLogger(__name__)
 
 EMAIL_OUT_MICRO = 100   # $0.10 per 1,000 emails (Amazon SES)
 THREAD_WINDOW = timedelta(days=14)   # 2026-12-07: a reply within this of their last email stays in their thread
@@ -91,8 +94,11 @@ def send_row(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
                  in_reply_to=in_reply_to, references=references)
     provider_id = msg.providers(row["agency_id"], row["client_id"]).aws.send_raw(from_=from_address, to=contact["email"],
                                                                                  raw=mail.as_bytes())
-    with msg.crm.transaction() as write:
-        add_usage(write, row["agency_id"], row["client_id"], msg.now()[:7], "email_out", EMAIL_OUT_MICRO)
-        write.execute("UPDATE messages SET subject = ?, email_ref = ? WHERE id = ?",   # the inbox shows what went out
-                      (one_line(subject), str(mail["Message-ID"]), row["message_id"]))
+    try:
+        with msg.crm.transaction() as write:
+            add_usage(write, row["agency_id"], row["client_id"], msg.now()[:7], "email_out", EMAIL_OUT_MICRO)
+            write.execute("UPDATE messages SET subject = ?, email_ref = ? WHERE id = ?",   # the inbox shows what went out
+                          (one_line(subject), str(mail["Message-ID"]), row["message_id"]))
+    except sqlite3.Error:   # 2026-12-07 audit: SES has it; a failed bookkeeping write must not turn "sent" into "failed"
+        log.warning("Outbox row %s: email sent but its usage and subject were not saved", row["id"], exc_info=True)
     return provider_id
