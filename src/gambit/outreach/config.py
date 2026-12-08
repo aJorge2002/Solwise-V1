@@ -41,6 +41,14 @@ CLAUDE_PRICE_IN_VAR = "GAMBIT_OUTREACH_CLAUDE_PRICE_INPUT_USD_PER_MTOK"
 CLAUDE_PRICE_OUT_VAR = "GAMBIT_OUTREACH_CLAUDE_PRICE_OUTPUT_USD_PER_MTOK"
 SEARCH_PRICE_VAR = "GAMBIT_OUTREACH_SEARCH_USD_PER_1000"
 DEFAULT_SEARCH_USD_PER_1000 = "10.00"
+# 2026-12-08 (owner: a cheaper model per job): a second Claude model, with its own prices, for the jobs named in
+# GAMBIT_OUTREACH_CLAUDE_FAST_FOR (search, brief, details, fit, profile, draft). Set all four together or none.
+FAST_MODEL_VAR = "GAMBIT_OUTREACH_CLAUDE_FAST_MODEL"
+FAST_PRICE_IN_VAR = "GAMBIT_OUTREACH_CLAUDE_FAST_PRICE_INPUT_USD_PER_MTOK"
+FAST_PRICE_OUT_VAR = "GAMBIT_OUTREACH_CLAUDE_FAST_PRICE_OUTPUT_USD_PER_MTOK"
+FAST_FOR_VAR = "GAMBIT_OUTREACH_CLAUDE_FAST_FOR"
+FAST_JOBS = {"search": "outreach_search", "brief": "outreach_brief", "details": "outreach_details", "fit": "outreach_fit",
+             "profile": "outreach_profile", "draft": "outreach_draft"}
 
 
 @dataclass(frozen=True)
@@ -51,6 +59,14 @@ class AIConfig:
     effort: str | None = DEFAULT_EFFORT   # OpenAI: how much a GPT-5 model thinks (None: no setting). Claude sets effort per job.
     provider: str = "openai"
     search_micro_per_call: int = 0        # Claude web search fee per search, in micro dollars
+    routes: tuple[tuple[str, str, Pricing], ...] = ()   # (purpose, model, pricing) for jobs on another model
+
+    def route(self, purpose: str | None) -> tuple[str, Pricing]:
+        """The model and prices for one job: its own route when set, else the main model."""
+        for job, model, pricing in self.routes:
+            if job == purpose:
+                return model, pricing
+        return self.model, self.pricing
 
 
 OpenAIConfig = AIConfig   # the name existing code and tests use
@@ -110,8 +126,20 @@ class OutreachConfig:
                 search = usd_to_micro(get(SEARCH_PRICE_VAR) or DEFAULT_SEARCH_USD_PER_1000, SEARCH_PRICE_VAR) // 1000
             except ValueError as error:
                 raise OutreachConfigError(str(error)) from None
+            routes: tuple[tuple[str, str, Pricing], ...] = ()
+            fast = [get(FAST_MODEL_VAR), get(FAST_PRICE_IN_VAR), get(FAST_PRICE_OUT_VAR), get(FAST_FOR_VAR)]
+            if any(fast):
+                if not all(fast):
+                    raise OutreachConfigError(f"Set {FAST_MODEL_VAR}, {FAST_PRICE_IN_VAR}, {FAST_PRICE_OUT_VAR} and "
+                                              f"{FAST_FOR_VAR} together, or none of them.")
+                jobs = [j.strip().lower() for j in get(FAST_FOR_VAR).split(",") if j.strip()]
+                unknown = [j for j in jobs if j not in FAST_JOBS]
+                if unknown or not jobs:
+                    raise OutreachConfigError(f"{FAST_FOR_VAR} lists jobs from: {', '.join(FAST_JOBS)}.")
+                fast_pricing = pricing_of(FAST_PRICE_IN_VAR, FAST_PRICE_OUT_VAR)
+                routes = tuple((FAST_JOBS[j], get(FAST_MODEL_VAR), fast_pricing) for j in dict.fromkeys(jobs))
             claude = AIConfig(get(CLAUDE_KEY_VAR), get(CLAUDE_MODEL_VAR), pricing_of(CLAUDE_PRICE_IN_VAR, CLAUDE_PRICE_OUT_VAR),
-                              None, provider="claude", search_micro_per_call=search)
+                              None, provider="claude", search_micro_per_call=search, routes=routes)
         chosen = get(AI_VAR).lower()
         if chosen and chosen not in ("claude", "openai"):
             raise OutreachConfigError(f"{AI_VAR} must be claude or openai.")

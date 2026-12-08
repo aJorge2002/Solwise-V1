@@ -85,7 +85,7 @@ def test_search_uses_web_search_and_counts_searches():
     assert [x.name for x in cands] == ["Valley Oak"] and cands[0].source == "claude_search"
     assert sdk.calls[0]["tools"] == [CANDIDATE_SEARCH_TOOL] and "format" not in sdk.calls[0]["output_config"]
     assert CANDIDATE_SEARCH_TOOL["max_uses"] == 6
-    assert WEB_SEARCH_TOOL == {"type": "web_search_20260209", "name": "web_search", "max_uses": 3}
+    assert WEB_SEARCH_TOOL == {"type": "web_search_20250305", "name": "web_search", "max_uses": 3}
     assert c.last_searches == 2
 
 

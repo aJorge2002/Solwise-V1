@@ -15,7 +15,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from gambit.insights.ledger import AiLedger, BudgetExceeded, Limits
@@ -30,7 +30,10 @@ from gambit.outreach.details import Details, apply_gap_fill, details_from_json, 
 from gambit.outreach.openai_client import MAX_ANALYSIS_TOKENS, MAX_SEARCH_TOKENS, MAX_WRITE_TOKENS
 from gambit.outreach.profile import page_text
 from gambit.outreach import needs as lead_needs
-from gambit.outreach.brief import Brief, parse_brief
+from gambit.outreach.brief import Brief, add_page_sources, parse_brief
+from gambit.outreach.brief import page_text as source_text
+from gambit.outreach.cache import business_key
+from gambit.outreach.htmlparse import parse as parse_html
 from gambit.outreach.details import Contact, format_phone, normalize_phone
 from gambit.outreach.qualify import ADDR_RE, Decision, EvidenceItem, qualify
 from gambit.outreach.sources import (Candidate, collect_pages, dedupe, domain_of, has_site, name_key, search_query,
@@ -47,6 +50,7 @@ PURPOSE_FIT = "outreach_fit"
 PURPOSE_PROFILE = "outreach_profile"
 PURPOSE_DETAILS = "outreach_details"
 PURPOSE_BRIEF = "outreach_brief"
+SOURCE_FETCH_SECONDS = 10
 MAX_BRIEF_INPUT, MAX_BRIEF_OUTPUT = 60_000, claude_client.MAX_BRIEF_TOKENS
 MAX_BRIEF_SEARCHES = claude_client.BRIEF_SEARCH_TOOL["max_uses"]
 PRO_MAX_SECONDS = 1800      # 2026-11-26 (Outreach Pro): a brief and three messages per lead need more time than drafts did
@@ -88,6 +92,7 @@ class RunDeps:
     clock: Callable[[], float] = time.monotonic
     max_seconds: int = MAX_SECONDS
     now_text: Callable[[], str] = field(default=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    cache: Any = None                    # 2026-12-08: cache.ResearchCache shared research, or None (always pay)
 
 
 class _Meter:
@@ -105,11 +110,12 @@ class _Meter:
         if cfg is None:
             raise BudgetStop("Paid writing is not set up.")
         search_fee = cfg.search_micro_per_call
-        worst = cfg.pricing.cost_micro(est_input, max_output) + max_searches * search_fee
+        model, pricing = cfg.route(purpose)   # 2026-12-08: a job may run on the cheaper model, at that model's prices
+        worst = pricing.cost_micro(est_input, max_output) + max_searches * search_fee
         if self.spent + worst > self.cap:
             raise BudgetStop("This run used its spending budget. The drafts so far are kept.")
         try:
-            reservation = self.deps.ledger.reserve(self.owner, provider=cfg.provider or PROVIDER, model=cfg.model, purpose=purpose,
+            reservation = self.deps.ledger.reserve(self.owner, provider=cfg.provider or PROVIDER, model=model, purpose=purpose,
                                                    max_cost_micro=worst, limits=self.deps.limits, credits=0)
         except BudgetExceeded:
             raise BudgetStop("Your AI budget is used up for now. The drafts so far are kept.") from None
@@ -123,7 +129,7 @@ class _Meter:
             self.spent += worst if billed else 0
             raise
         searches = int(getattr(client, "last_searches", 0) or 0)
-        cost = cfg.pricing.cost_micro(inp, out) + searches * search_fee if inp or out else worst
+        cost = pricing.cost_micro(inp, out) + searches * search_fee if inp or out else worst
         self.deps.ledger.settle(reservation, input_tokens=inp or est_input, output_tokens=out or max_output,
                                 tokens_reported=bool(inp or out), cost_micro=cost)
         self.spent += cost
@@ -250,8 +256,19 @@ def fill_details(owner: str, prospect: dict[str, Any], inputs: RunInputs, *, sto
     except Exception as error:   # a failed lookup never stops the run: the card says where it was looked for
         log.info("Outreach details lookup failed (%s)", getattr(error, "code", type(error).__name__))
         raw = {"text": "", "citations": []}
+    if raw.get("text"):   # 2026-12-08: check the named source pages too, since answers rarely carry citations
+        raw = add_page_sources(raw, (), lambda url: _read_source(deps, url))
     details = apply_gap_fill(details, org, str(prospect.get("domain") or domain_of(site)), raw)
     store.set_prospect_details(owner, int(prospect["id"]), details.to_json())
+
+
+def _read_source(deps: RunDeps, url: str) -> str | None:
+    """One source page, read with the run's safe fetcher (10 seconds at most), as plain text."""
+    fetcher = deps.fetcher_factory(url)
+    if hasattr(fetcher, "limit_total"):
+        fetcher.limit_total(SOURCE_FETCH_SECONDS)
+    got = fetcher.fetch_page(url)
+    return source_text(parse_html(got.url, got.html))
 
 
 def fill_details_later(owner: str, prospect_id: int, inputs: RunInputs, *, store: OutreachStore, deps: RunDeps) -> threading.Thread:
@@ -331,7 +348,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     counts = {"found": 0, "qualified": 0, "held": 0, "skipped": 0, "drafted": 0}
     status, message = "done", ""
     leads = 0   # 2026-11-25: businesses you can reach (an email draft or a phone) that need what you sell
-    places = ", ".join((*inputs.cities, *inputs.zips))
+    places = "any location" if inputs.anywhere else ", ".join((*inputs.cities, *inputs.zips))
     who = inputs.kind.label.lower() if inputs.buyer_kind != "other" else ", ".join(inputs.extra_words)
     note("step", f"Looking for {inputs.count} {who} in {places} who need {inputs.service}.")
     ai = deps.config.openai
@@ -343,7 +360,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         seen_names, seen_domains = store.known_businesses(owner, run_id)
         note("step", "Businesses your earlier searches found are left out.")
     pro = deps.researcher is not None and ai is not None and ai.provider == "claude"
-    area = deps.area_factory(inputs) if deps.area_factory is not None else None
+    area = deps.area_factory(inputs) if deps.area_factory is not None and not inputs.anywhere else None
     near = area.near if area is not None else None
     radius = getattr(area, "radius", 0)
     if pro:
@@ -369,6 +386,15 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         trade = search_plan[n] if n < len(search_plan) else ""
         widen = n - (len(search_plan) - 1) if search_plan and n >= len(search_plan) else (n if not search_plan else 0)
         query = search_query(inputs, round_no=widen, exclude=sorted(seen_names), trade=trade, radius=radius)
+        # 2026-12-08: the same search (without the "already found" list) within 14 days reuses the saved businesses
+        cache_query = search_query(inputs, round_no=widen, trade=trade, radius=radius)
+        saved = deps.cache.get_search(cache_query) if deps.cache is not None else None
+        if saved is not None:
+            new = fresh([Candidate(**{k: c[k] for k in Candidate.__dataclass_fields__ if k in c}) for c in saved
+                         if c.get("name")])
+            note("result", f"Reused a recent search: {len(new)} new ({sum(1 for c in new if not has_site(c))} with no "
+                           "website), no AI cost.")
+            return new
         note("step", f"Asking {ai_name} to search the web" + (f" for {trade} businesses" if trade else "")
              + (" (nearby towns and more listing sites)" if widen else "") + ", including businesses with no website...")
         try:
@@ -381,6 +407,8 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             log.info("Outreach search failed (code=%s)", getattr(error, "code", type(error).__name__))
             return []
         _thought(note, deps.searcher)
+        if deps.cache is not None:
+            deps.cache.put_search(cache_query, [asdict(c) for c in found])
         new = fresh(list(found))
         note("result", f"{ai_name} found {len(new)} new ({sum(1 for c in new if not has_site(c))} with no website).")
         return new
@@ -501,6 +529,9 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         m = ADDR_RE.search(address or "")
         return (m.group(1), m.group(2), m.group(3) or "") if m else ("", "", "")
 
+    def fetch_source(url: str) -> str | None:
+        return _read_source(deps, url)
+
     def work_pro(batch: list[Candidate]) -> None:
         """2026-11-26 (Outreach Pro): every candidate that passes the free first screen gets one cited research brief;
         a lead is a business in the area that needs what is sold and can be reached; every lead gets an email draft, a
@@ -562,23 +593,35 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                 store.add_prospect(owner, run_id, cand.name, domain, cand.website, cand.source, d)
                 store.update_run(owner, run_id, **counts)
                 continue
-            note("step", f"Researching {cand.name}...")
-            try:
-                raw = meter.call(PURPOSE_BRIEF, MAX_BRIEF_INPUT, MAX_BRIEF_OUTPUT,
-                                 lambda: deps.researcher.research(cand.name, cand.website if domain else "",
-                                                                  f"within {radius or 25} miles of {places}",
-                                                                  inputs.service, free_gaps),
-                                 client=deps.researcher, max_searches=MAX_BRIEF_SEARCHES)
-                _thought(note, deps.researcher)
-            except BudgetStop:
-                raise
-            except Exception as error:   # a failed brief never stops the run: the free checks still stand
-                log.info("Outreach brief failed (%s)", getattr(error, "code", type(error).__name__))
-                raw = {"text": "", "citations": []}
+            # 2026-12-08: research on the same business for the same offer within 30 days is reused (shared, no AI
+            # cost); new research is checked against its source pages, not only Claude's citations
+            bkey = business_key(cand.name, domain, places)
+            raw = deps.cache.get_brief(bkey, inputs.service) if deps.cache is not None else None
+            if raw is not None:
+                note("step", f"Reusing recent research on {cand.name} (no AI cost)...")
+            else:
+                note("step", f"Researching {cand.name}...")
+                try:
+                    raw = meter.call(PURPOSE_BRIEF, MAX_BRIEF_INPUT, MAX_BRIEF_OUTPUT,
+                                     lambda: deps.researcher.research(cand.name, cand.website if domain else "",
+                                                                      "anywhere (no fixed area)" if inputs.anywhere
+                                                                      else f"within {radius or 25} miles of {places}",
+                                                                      inputs.service, free_gaps),
+                                     client=deps.researcher, max_searches=MAX_BRIEF_SEARCHES)
+                    _thought(note, deps.researcher)
+                except BudgetStop:
+                    raise
+                except Exception as error:   # a failed brief never stops the run: the free checks still stand
+                    log.info("Outreach brief failed (%s)", getattr(error, "code", type(error).__name__))
+                    raw = {"text": "", "citations": []}
+                if raw.get("text"):
+                    raw = add_page_sources(raw, pages, fetch_source)
+                    if deps.cache is not None:
+                        deps.cache.put_brief(bkey, inputs.service, raw)
             b: Brief = parse_brief(raw, cand.name, domain)
             # ---- area: the site's own address first, then the brief's and the listing's cited addresses
             distance = d.distance
-            in_area = d.site_city is not None or d.site_zip is not None
+            in_area = inputs.anywhere or d.site_city is not None or d.site_zip is not None
             if not in_area:   # review I7: every address is tried before one far address skips the business
                 far = None
                 for addr in [a["value"] for a in b.addresses] + ([cand.address] if cand.address else []):
@@ -684,9 +727,13 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             store.update_run(owner, run_id, **counts)
 
     try:
-        note("step", f"Searching {deps.source_label} in {places}...")
-        listed = deps.candidates(inputs)
-        if deps.places is not None:   # 2026-11-26: Google listings first when the owner's key is set
+        if inputs.anywhere:   # 2026-12-08: no map and no local listings; the web search finds them
+            from gambit.outreach.sources import Found
+            listed = Found()
+        else:
+            note("step", f"Searching {deps.source_label} in {places}...")
+            listed = deps.candidates(inputs)
+        if deps.places is not None and not inputs.anywhere:   # 2026-11-26: Google listings first when the owner's key is set
             try:
                 google = deps.places.find(inputs, owner)
                 note("result", f"{len(google)} found on Google listings.")
@@ -699,7 +746,9 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             note("result", problem)
         batch = fresh(list(listed))
         with_site = sum(1 for c in batch if has_site(c))
-        note("result", f"{len(batch)} found on {deps.source_label}: {with_site} with a website, {len(batch) - with_site} without one.")
+        if not inputs.anywhere:
+            note("result", f"{len(batch)} found on {deps.source_label}: {with_site} with a website, "
+                           f"{len(batch) - with_site} without one.")
         rounds, empty_rounds = 0, 0
         if deps.searcher is not None and len(batch) < SEARCH_WHEN_FEWER_THAN * inputs.count:
             batch += search_round(0)

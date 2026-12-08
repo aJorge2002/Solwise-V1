@@ -103,6 +103,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
     ``near`` (2026-11-26, Outreach Pro): (city, state, zip) -> (miles, run place) when within the run's 25 miles."""
     cities = {_norm(c) for c in inputs.cities}
     zips = set(inputs.zips)
+    anywhere = inputs.anywhere   # 2026-12-08: no area to check
     buying_local = set(inputs.kind.role_words) | EXTRA_BUYING_LOCAL
     d = Decision(decision="held", reason="")
 
@@ -128,7 +129,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
                         hq += [c or z or "" for c, z, _ in places]
                         continue
                     for city, z, state in places:
-                        hit = (z is not None and z in zips) or (bool(city) and _norm(city) in cities)
+                        hit = anywhere or (z is not None and z in zips) or (bool(city) and _norm(city) in cities)
                         if not hit and near is not None:
                             far = near(city, state, z or "")
                             if far is not None:
@@ -171,7 +172,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
     if area_confirmed is not None and not in_area:   # the AI quoted an in-area address the patterns above missed, checked by fit.py
         city, quote, url = area_confirmed
         in_area = [(city, None, quote, url)]
-    if not in_area:
+    if not in_area and not anywhere:
         if out_area:
             where = sorted({c or z or "" for c, z, *_ in out_area})
             city, z, s, url = out_area[0]
@@ -184,10 +185,11 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
             d.next_action = "Confirm the location before contacting them"
         return d
 
-    city, z, s, url = in_area[0]
-    d.site_city, d.site_zip = city or None, z
-    d.distance = distances.get((city, z))
-    evidence("site", url, s, city=city, zip=z)
+    if in_area:
+        city, z, s, url = in_area[0]
+        d.site_city, d.site_zip = city or None, z
+        d.distance = distances.get((city, z))
+        evidence("site", url, s, city=city, zip=z)
 
     if email_refused or (portal and not buying):
         d.no_email = True
