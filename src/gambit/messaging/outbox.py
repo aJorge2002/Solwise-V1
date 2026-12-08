@@ -8,6 +8,7 @@ Channels plug in: ``SENDERS[channel](conn, row, msg) -> provider id`` and option
 from __future__ import annotations
 
 import logging
+import re
 import sqlite3
 from collections.abc import Callable
 from datetime import timedelta
@@ -26,6 +27,7 @@ MAINTENANCE: dict[str, Sender] = {}   # kind 'maintenance' rows (provider deleti
 BACKOFF_MINUTES = (1, 5, 30)
 MAX_ATTEMPTS = 3
 STUCK_MINUTES = 10
+_TURN = re.compile(r"t\d+")   # an agent reply turn's key suffix (agents.py: ":t1", ":t2", ...)
 RETRY_CODES = {"network", "rate"}   # the request surely never landed: safe to send again
 UNCERTAIN_CODES = {"timeout"}       # it may have landed: left in "sending" for recover_stuck to ask the provider
 
@@ -76,6 +78,8 @@ def _stale_reminder(conn: sqlite3.Connection, key: str) -> str | None:
         return None
     run = conn.execute("SELECT appointment_id FROM workflow_runs WHERE id = ?", (int(parts[1]),)).fetchone()
     queued_for = parts[4] if len(parts) == 5 else ""
+    if _TURN.fullmatch(queued_for):   # an agent's reply turn (``:t1``), not an appointment start (live, 2026-12-07)
+        queued_for = ""
     appt = conn.execute("SELECT status, start_utc FROM appointments WHERE id = ?",
                         (run["appointment_id"],)).fetchone() if run is not None and run["appointment_id"] else None
     if appt is None:
