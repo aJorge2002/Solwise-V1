@@ -15,7 +15,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 from gambit.insights.ledger import AiLedger, BudgetExceeded, Limits
@@ -347,13 +347,16 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     meter = _Meter(owner, deps, inputs.count)
     counts = {"found": 0, "qualified": 0, "held": 0, "skipped": 0, "drafted": 0}
     status, message = "done", ""
+    emailable = 0   # 2026-12-08: leads with an email address to send to (the rest are to call)
     leads = 0   # 2026-11-25: businesses you can reach (an email draft or a phone) that need what you sell
     places = "any location" if inputs.anywhere else ", ".join((*inputs.cities, *inputs.zips))
+    first_place = (inputs.zips or inputs.cities or ("",))[0]
     who = inputs.kind.label.lower() if inputs.buyer_kind != "other" else ", ".join(inputs.extra_words)
     note("step", f"Looking for {inputs.count} {who} in {places} who need {inputs.service}.")
     ai = deps.config.openai
     ai_name = "Claude" if ai is not None and ai.provider == "claude" else "OpenAI"
     searches_done = 0
+    searches_failed = 0   # 2026-12-08: failed searches are reported, not counted as searched
     seen_names: set[str] = set()
     seen_domains: set[str] = set()
     if run.get("again_of"):   # Stage 4 Run again: only businesses earlier searches did not find
@@ -381,7 +384,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
 
     def search_round(n: int) -> list[Candidate]:
         """One Claude web search for businesses not seen yet. Later rounds reach nearby towns and other listing sites."""
-        nonlocal searches_done
+        nonlocal searches_done, searches_failed
         searches_done += 1
         trade = search_plan[n] if n < len(search_plan) else ""
         widen = n - (len(search_plan) - 1) if search_plan and n >= len(search_plan) else (n if not search_plan else 0)
@@ -403,6 +406,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         except BudgetStop:
             raise
         except Exception as error:
+            searches_failed += 1
             note("result", f"{ai_name} search did not work this time; carrying on with what was found.")
             log.info("Outreach search failed (code=%s)", getattr(error, "code", type(error).__name__))
             return []
@@ -536,7 +540,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         """2026-11-26 (Outreach Pro): every candidate that passes the free first screen gets one cited research brief;
         a lead is a business in the area that needs what is sold and can be reached; every lead gets an email draft, a
         call opener and a text, with or without an address to send to."""
-        nonlocal status, message, leads
+        nonlocal status, message, leads, emailable
         with_site, without = [c for c in batch if has_site(c)], [c for c in batch if not has_site(c)]
         ordered = without + with_site if lead_needs.no_site_first(inputs.service) else with_site + without
         for cand in ordered:
@@ -584,6 +588,22 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                     store.add_prospect(owner, run_id, cand.name, domain, cand.website, cand.source, d)
                 store.update_run(owner, run_id, **counts)
                 continue
+            # 2026-12-08 (focus review): a business with no website and no known address is looked up on Google
+            # listings first. In the eval, about 52 of 61 such businesses were researched (paid) and then held because
+            # their location could not be confirmed. Found: its Google address is used for the area check. Not found
+            # there: skipped with no paid research.
+            if not domain and not cand.address and deps.places is not None and not inputs.anywhere:
+                from gambit.outreach.places import locate
+                got, hit = locate(deps.places, cand.name, first_place, owner)
+                if got == "found" and hit:
+                    cand = replace(cand, address=hit["address"], listing_url=cand.listing_url or hit["listing_url"])
+                elif got == "none":
+                    d.decision, d.reason = "skipped", f"not found on Google listings near {first_place}, so no research was paid for"
+                    counts["skipped"] += 1
+                    note("result", f"{cand.name}: skipped, {d.reason}.")
+                    store.add_prospect(owner, run_id, cand.name, domain, cand.website, cand.source, d)
+                    store.update_run(owner, run_id, **counts)
+                    continue
             free_gaps = [n.gap for n in found_needs if n.fits]
             if pages and not free_gaps and lead_needs.screenable(inputs.service):
                 # 2026-11-28: their own site shows nothing the service would fix, so no paid brief is spent on them
@@ -613,6 +633,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                     raise
                 except Exception as error:   # a failed brief never stops the run: the free checks still stand
                     log.info("Outreach brief failed (%s)", getattr(error, "code", type(error).__name__))
+                    note("result", f"Research on {cand.name} did not work this time; only the free checks are used.")
                     raw = {"text": "", "citations": []}
                 if raw.get("text"):
                     raw = add_page_sources(raw, pages, fetch_source)
@@ -720,6 +741,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             note("result", f"{cand.name}: " + ("lead" if is_lead else "held for you") + f". {d.reason[:1].upper() + d.reason[1:]}")
             if is_lead:
                 leads += 1
+                emailable += 1 if d.contact_email else 0
                 note("result", f"Lead {leads} of {inputs.count}: {cand.name}.")
                 note("step", f"Writing the email, call opener and text for {cand.name}...")
                 make_draft(owner, run_id, store.prospect(owner, pid), sender, inputs, store=store, deps=deps, meter=meter, note=note)
@@ -737,6 +759,10 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             try:
                 google = deps.places.find(inputs, owner)
                 note("result", f"{len(google)} found on Google listings.")
+                if getattr(deps.places, "last_limited", False):   # 2026-12-08: say why, not just "0 found"
+                    note("result", "Google listings reached today's limit, so some places were not searched there.")
+                if getattr(deps.places, "last_failed", 0):
+                    note("result", f"{deps.places.last_failed} Google listings request(s) did not answer.")
                 from gambit.outreach.sources import Found
                 listed = Found(list(google) + list(listed), problems=list(getattr(listed, "problems", None) or []))
             except Exception as error:   # the add on never stops a run
@@ -771,17 +797,26 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         log.error("Outreach run failed (%s)", type(error).__name__)
         status, message = "failed", "Something went wrong during this run. The drafts so far are kept."
     if status == "done":
-        if counts["found"] == 0:
-            message = deps.empty_message or "No businesses were found for these places. Try other cities, ZIP codes or kinds of buyer."
+        if counts["found"] == 0 and searches_failed and searches_failed == searches_done:
+            # 2026-12-08: a search that failed is not "nothing here"
+            message = "The web search did not work this time, so nothing was found. Try again in a few minutes."
+        elif counts["found"] == 0:
+            message = deps.empty_message or ("No businesses matched. Describe your buyers more broadly." if inputs.anywhere else
+                                             "No businesses were found for these places. Try other cities, ZIP codes or kinds of buyer.")
         elif leads >= inputs.count and pro:
-            message = f"{leads} of {inputs.count} leads found, each with an email, a call opener and a text."
+            # 2026-12-08: say how many can be emailed; a draft without an address is for calling or texting
+            message = (f"{leads} of {inputs.count} leads found: {emailable} with an email address, {leads - emailable} to "
+                       "call. Each has an email draft, a call opener and a text.")
         elif leads >= inputs.count:
             message = f"{leads} of {inputs.count} leads found ({counts['drafted']} emails drafted, {leads - counts['drafted']} to call)."
         else:
-            searched = (f"the map and {searches_done} web search{'es' if searches_done != 1 else ''}" if searches_done
-                        else deps.source_label)
-            message = (f"Only {leads} of {inputs.count} leads found in {searched}: no more businesses here were found "
-                       f"that need {inputs.service} and can be reached. Add nearby cities or ZIP codes to find the rest.")
+            ok = searches_done - searches_failed
+            web = f"{ok} web search{'es' if ok != 1 else ''}" + (f" ({searches_failed} more did not work)" if searches_failed else "")
+            searched = (web if inputs.anywhere else f"the map and {web}") if searches_done else deps.source_label
+            more = ("Describe your buyers more broadly to find the rest." if inputs.anywhere
+                    else "Add nearby cities or ZIP codes to find the rest.")
+            message = (f"Only {leads} of {inputs.count} leads found in {searched}: no more businesses were found "
+                       f"that need {inputs.service} and can be reached. {more}")
     elif leads:
         message += f" {leads} of {inputs.count} leads found so far."
     store.update_run(owner, run_id, status=status, message=message, cost_micro=meter.spent, **counts)

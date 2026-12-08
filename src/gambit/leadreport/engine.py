@@ -89,12 +89,15 @@ def build_market(inputs: ReportInputs, *, candidates: Callable[[Any], list[Candi
     """What was found and read for this place and kind: {"found", "checked", "businesses": [...], "problems"}."""
     started = clock()
     progress(f"Looking for {inputs.kind_label.lower()} near {inputs.place_label}")
+    failed = False
     try:
         found = candidates(inputs.run_inputs())
     except Exception:   # noqa: BLE001 - the map failing is a message, not a crash
         log.info("Client report candidate search failed")
-        found = []
+        found, failed = [], True
     problems = list(getattr(found, "problems", []) or [])
+    if failed:   # 2026-12-08: a map failure is "busy", never "no businesses here"
+        problems.append("The map did not answer.")
     uncovered = bool(getattr(found, "uncovered", None))
     found = dedupe(list(found))
     with_site = [c for c in found if has_site(c)][:MAX_WITH_SITE]

@@ -27,6 +27,7 @@ from gambit.outreach.htmlparse import INJECTION_RE, SINGLE_EMAIL_RE
 from gambit.outreach.qualify import UNSUITABLE_LOCAL
 
 MAX_SIGNALS = 4
+MIN_QUOTE_WORDS = 4         # words of three or more letters a quoted reason needs
 MAX_SOURCE_FETCHES = 3      # pages fetched per brief to check its lines (pages already read cost nothing)
 MAX_SOURCE_CHARS = 40_000   # page text kept per source
 LISTING_HOSTS = {"yelp.com": "Yelp", "bbb.org": "BBB", "facebook.com": "Facebook", "angi.com": "Angi",
@@ -240,7 +241,9 @@ def _keep(b: Brief, kind: str, value: str, f: dict[str, str], url: str, cited: s
         return False
     if kind == "SIGNAL" and len(b.signals) < MAX_SIGNALS:
         quote = _strip_quotes(f.get("QUOTE", ""))
-        if quote and len(quote) >= 12 and _norm(quote) in cited and not INJECTION_RE.search(quote):
+        # 2026-12-08: a quote that is mostly a phone number or a label ("Current Patients: (559) 325-0700") proves no need
+        words = re.findall(r"[A-Za-z]{3,}", quote)
+        if quote and len(quote) >= 12 and len(words) >= MIN_QUOTE_WORDS and _norm(quote) in cited                 and not INJECTION_RE.search(quote):
             b.signals.append({"text": value[:200], "quote": quote[:300], "source_url": url})
             return True
         return False
