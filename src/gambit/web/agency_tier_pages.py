@@ -271,7 +271,8 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
             # one subscription per account: change it in billing management, never buy a second (review I6)
             if agency_tiers.get(sub.plan_id) is None:
                 return redirect(url_for("billing_home"))   # an owner report plan: that page manages it
-            pages.notice("You already have a plan. Press Change plan to move to another one in billing management.")
+            pages.notice("You already have a plan. To switch plans, write to us (the address is on the Help page); to stop, press "
+                         "Manage or cancel plan.")
             return redirect(back)
         gateway = found.gateway()
         action, current = found.store.claim_checkout(user.id, f"tier:{tier.id}")

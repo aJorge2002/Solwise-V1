@@ -66,7 +66,7 @@ def test_plan_page_shows_trial_end_and_limits(env):
     give(env, uid, "agency", status="trialing")
     page = client.get("/agency/tiers").get_data(as_text=True)
     assert "free trial until" in page and "Room for 3 clients" in page and "Your plan" in page
-    assert "Change plan" in page and "/billing/portal" in page   # review I6
+    assert "Manage or cancel plan" in page and "/billing/portal" in page   # review I6
 
 
 def test_a_member_outside_any_agency_is_sent_to_start_one(env):
