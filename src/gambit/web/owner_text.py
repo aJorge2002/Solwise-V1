@@ -20,6 +20,8 @@ MONTHS = ("January", "February", "March", "April", "May", "June", "July", "Augus
 _ISO = r"(\d{4})-(\d{2})-(\d{2})"
 _RANGE = re.compile(_ISO + r" to " + _ISO)
 _DAY = re.compile(r"(?<![\d-])" + _ISO + r"(?![\d-])")
+# 2026-12-09: a stored time stamp ("2026-12-09T21:12:19+00:00") is its day too; before, it showed as typed
+_STAMP_TAIL = r"(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?"
 _GROUP_TAG = re.compile(r" \((?:revenue|revenue_adjustment|cogs|opex|other_income|other_expense|tax)\)")
 
 
@@ -34,7 +36,7 @@ def day_words(value: Any) -> str:
     """A date (or "2024-06-28") as "28 Jun 2024"; anything else as written."""
     when = value if isinstance(value, date) else None
     if when is None:
-        m = re.fullmatch(_ISO, str(value or "").strip())
+        m = re.fullmatch(_ISO + _STAMP_TAIL, str(value or "").strip())
         when = _date(*m.groups()) if m else None
     if when is None:
         return "" if value is None else str(value)
@@ -61,3 +63,36 @@ def plain(text: Any) -> str:
     out = _DAY.sub(lambda m: day_words(m.group(0)), out)
     out = _GROUP_TAG.sub("", out)
     return Markup(out) if isinstance(text, Markup) else out   # already-safe HTML stays safe, never escaped twice
+
+
+# 2026-12-09 (app refinement): the activity log's action keys and actors in plain words. Words only, same records.
+ACTION_WORDS = {
+    "client.create": "Client added", "client.update": "Client edited", "client.set_phase": "Client stage changed",
+    "client.archive": "Client archived", "client.delete": "Client deleted", "checklist.update": "Setup checklist",
+    "contact.create": "Customer added", "contact.update": "Customer edited", "contact.archive": "Customer archived",
+    "contact.delete": "Customer deleted", "contact.bulk_update": "Customers changed together",
+    "contact.import": "List brought in", "contact.export": "Customers exported", "tag.create": "Tag added",
+    "tag.update": "Tag edited", "tag.delete": "Tag deleted", "tag.assign": "Tags changed", "field.create": "Field added",
+    "field.update": "Field edited", "field.delete": "Field deleted", "field.set_value": "Field filled in",
+    "note.create": "Note added", "consent.record": "Consent recorded", "template.create": "Template saved",
+    "template.apply": "Template applied", "member.manage": "Team changed", "agent.manage": "Agent changed",
+    "approval.decide": "Approval decided", "message.send": "Message", "message.read": "Messages",
+    "messaging.setup": "Messaging setup", "capture.setup": "Forms and booking setup",
+    "appointment.update": "Appointment", "pipeline.update": "Deal", "workflow.manage": "Automation edited",
+    "workflow.enroll": "Automation started", "billing.manage": "Billing", "brand.manage": "Brand",
+    "draft.decide": "Draft decided",
+}
+
+
+def action_words(key: Any) -> str:
+    """An activity action key in words ("pipeline.update" -> "Deal"); an unknown key as written."""
+    text = str(key or "")
+    return ACTION_WORDS.get(text, text)
+
+
+def actor_kind(actor: Any) -> tuple[str, str]:
+    """(label, css kind) for who made a change, read from the stored actor only: a person signed in, a registered
+    agent, Solwise's own automatic jobs, or the Solwise admin. Never guessed: anything else is ("", "")."""
+    prefix = str(actor or "").split(":", 1)[0]
+    return {"user": ("Person", "person"), "agent": ("Agent", "agent"), "system": ("Automatic", "auto"),
+            "admin": ("Solwise admin", "auto")}.get(prefix, ("", ""))

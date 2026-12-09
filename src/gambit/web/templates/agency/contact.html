@@ -7,24 +7,24 @@
 {% block heading %}{{ who }}{% endblock %}
 {% block body %}
 <div class="ui-page">
+  <dl class="ui-record" aria-label="About {{ who }}">
+    {% if contact.company %}<div><dt class="ui-fact-k">Company</dt><dd class="ui-fact-v">{{ contact.company }}</dd></div>{% endif %}
+    {% if contact.email %}<div><dt class="ui-fact-k">Email</dt><dd class="ui-fact-v"><a href="mailto:{{ contact.email }}">{{ contact.email }}</a></dd></div>{% endif %}
+    {% if contact.phone %}<div><dt class="ui-fact-k">Phone</dt><dd class="ui-fact-v"><a href="tel:{{ contact.phone }}">{{ contact.phone|phone }}</a></dd></div>{% endif %}
+    {% if deals is defined %}<div><dt class="ui-fact-k">Deals</dt><dd class="ui-fact-v ui-num">{{ deals|length }}{% if deals %}, {{ deals|map(attribute='value_cents')|sum|money_cents }}{% endif %}</dd></div>{% endif %}
+  </dl>
   <section class="ui-card" aria-labelledby="det">
     <h2 id="det">Details</h2>
     {% if contact.archived_at %}<p class="ui-note"><span class="ui-pill">Archived</span></p>{% endif %}
-    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_contact', client_id=client.id, contact_id=contact.id) }}">
+    <form class="ui-form ui-fields ui-fields--two" method="post" action="{{ url_for('agency_contact', client_id=client.id, contact_id=contact.id) }}">
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
-      <label class="ui-label" for="det-first">First name</label>
-      <input class="ui-field" id="det-first" type="text" name="first_name" maxlength="100" value="{{ contact.first_name }}">
-      <label class="ui-label" for="det-last">Last name</label>
-      <input class="ui-field" id="det-last" type="text" name="last_name" maxlength="100" value="{{ contact.last_name }}">
-      <label class="ui-label" for="det-phone">Phone</label>
-      <input class="ui-field" id="det-phone" type="tel" name="phone" maxlength="40" value="{{ contact.phone }}">
-      {% if contact.phone and not contact.phone_ok %}<p class="ui-note">Not a US number, kept as typed.</p>{% endif %}
-      <label class="ui-label" for="det-email">Email</label>
-      <input class="ui-field" id="det-email" type="email" name="email" maxlength="254" value="{{ contact.email }}">
-      <label class="ui-label" for="det-company">Company</label>
-      <input class="ui-field" id="det-company" type="text" name="company" maxlength="200" value="{{ contact.company }}">
+      <div class="ui-pair"><label class="ui-label" for="det-first">First name</label><input class="ui-field" id="det-first" type="text" name="first_name" maxlength="100" value="{{ contact.first_name }}"></div>
+      <div class="ui-pair"><label class="ui-label" for="det-last">Last name</label><input class="ui-field" id="det-last" type="text" name="last_name" maxlength="100" value="{{ contact.last_name }}"></div>
+      <div class="ui-pair"><label class="ui-label" for="det-phone">Phone</label><input class="ui-field" id="det-phone" type="tel" name="phone" maxlength="40" value="{{ contact.phone }}">{% if contact.phone and not contact.phone_ok %}<p class="ui-note">Not a US number, kept as typed.</p>{% endif %}</div>
+      <div class="ui-pair"><label class="ui-label" for="det-email">Email</label><input class="ui-field" id="det-email" type="email" name="email" maxlength="254" value="{{ contact.email }}"></div>
+      <div class="ui-pair"><label class="ui-label" for="det-company">Company</label><input class="ui-field" id="det-company" type="text" name="company" maxlength="200" value="{{ contact.company }}"></div>
       {% if tags or fields %}
-      <details class="ui-more">
+      <details class="ui-more ui-wide">
         <summary>Tags and more</summary>
         <div class="ui-fields">
           {% set mine = contact.tags|map(attribute='id')|list %}
@@ -40,7 +40,7 @@
         </div>
       </details>
       {% endif %}
-      <button class="ui-button ui-button--primary" type="submit"><span>Save</span></button>
+      <div class="ui-wide"><button class="ui-button ui-button--primary" type="submit"><span>Save</span></button></div>
     </form>
   </section>
 
@@ -57,8 +57,8 @@
     {% if conversation %}
     {{ button("Write to " ~ (contact.first_name or who), "i-chat", href=url_for('agency_conversation', client_id=client.id, conversation_id=conversation.id), kind="soft") }}
     <h3>Messages and calls</h3>
-    <ul class="ui-thread">{% for i in conversation_items %}
-      <li><span class="ui-note">{{ i.at|when(client.timezone) }}</span> {% if i.kind == 'call' %}Call{% else %}{{ 'Text' if i.channel == 'sms' else 'Email' }} {% if i.direction == 'in' %}from them{% else %}{{ send_labels.get(i.status, i.status) }}{% if i.error %} ({{ i.error }}){% endif %}{% endif %}: {{ (i.subject ~ ' ' ~ i.body).strip()|truncate(100) }}{% endif %}</li>
+    <ul class="ui-timeline">{% for i in conversation_items %}
+      <li><span class="ui-note">{{ i.at|when(client.timezone) }}</span><span class="ui-timeline-what">{% if i.kind == 'call' %}<span class="ui-kind">Call</span>{% else %}<span class="ui-kind{{ ' ui-kind--person' if i.direction == 'in' else '' }}">{{ 'Incoming' if i.direction == 'in' else 'Outgoing' }}</span> {{ 'Text' if i.channel == 'sms' else 'Email' }} {% if i.direction == 'in' %}from them{% else %}{{ send_labels.get(i.status, i.status) }}{% if i.error %} ({{ i.error }}){% endif %}{% endif %}: {{ (i.subject ~ ' ' ~ i.body).strip()|truncate(100) }}{% endif %}</span></li>
     {% endfor %}</ul>
     {% else %}<p class="ui-note">No texts, emails or calls yet.</p>{% endif %}
   </section>
@@ -72,7 +72,7 @@
       <textarea class="ui-field" id="note-body" name="body" rows="2" maxlength="5000" required></textarea>
       <button class="ui-button ui-button--soft" type="submit"><span>Add note</span></button>
     </form>
-    {% for n in contact.notes %}<p><span class="ui-note">{{ n.created_at|day }}</span> {{ n.body }}</p>{% endfor %}
+    {% if contact.notes %}<ul class="ui-timeline">{% for n in contact.notes %}<li><span class="ui-note">{{ n.created_at|day }}</span><p>{{ n.body }}</p></li>{% endfor %}</ul>{% endif %}
   </section>
 
   <details class="ui-more">
@@ -116,7 +116,7 @@
       {% endif %}
 
       <h3>History</h3>
-      <ul class="ui-thread">{% for h in history %}<li><span class="ui-note">{{ h.created_at|day }}</span> {{ h.summary or h.action }} <span class="ui-note">by {{ h.actor }}</span></li>{% endfor %}</ul>
+      <ul class="ui-timeline">{% for h in history %}{% set kind = h.actor|actor_kind %}<li><span class="ui-note">{{ h.created_at|day }}</span><span class="ui-timeline-what">{% if kind[0] %}<span class="ui-kind ui-kind--{{ kind[1] }}">{{ kind[0] }}</span>{% endif %} {{ h.summary or (h.action|action_words) }}</span></li>{% else %}<li class="ui-note">Nothing yet.</li>{% endfor %}</ul>
 
       {% if contact.archived_at %}
       {{ button("Restore", "i-undo", form={"action": url_for('agency_contact_archive', client_id=client.id, contact_id=contact.id), "fields": {"csrf": csrf_token, "archived": "0"}}, kind="soft") }}

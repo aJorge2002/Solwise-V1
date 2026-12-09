@@ -15,7 +15,8 @@ WEB = Path(__file__).parents[1] / "src" / "gambit" / "web"
 
 
 def _css():
-    return (WEB / "static" / "ui.css").read_text(encoding="utf-8")
+    from test_ui_css import spaced_css
+    return spaced_css((WEB / "static" / "ui.css").read_text(encoding="utf-8"))
 
 
 def test_public_footer_links_are_tap_size():

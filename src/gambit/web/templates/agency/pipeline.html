@@ -1,36 +1,34 @@
 {% extends "agency/_layout.html" %}
-{# Deals (UI revamp 3c): one card per stage with its deals and a Move form; Add a deal; Change the stages. Same ops. #}
+{# Deals (UI revamp 3c; 2026-12-09: stages side by side from 960 px, no new drag and drop): each stage with its deals and a Move form; Add a deal; Change the stages. Same ops. #}
 {% set stages = board.stages %}
 {% block title %}Deals &middot; {{ client.name }} &middot; Solwise{% endblock %}
 {% block heading %}Deals{% endblock %}
 {% block body %}
-<div class="ui-page">
-  <p class="ui-note">{{ board.pipeline.name }}: {{ (stages|selectattr('kind', 'equalto', 'open')|map(attribute='total_cents')|sum)|money_cents }} open</p>
+<div class="ui-page ui-page--wide">
+  <p class="ui-note">{{ board.pipeline.name }}: <span class="ui-num">{{ (stages|selectattr('kind', 'equalto', 'open')|map(attribute='total_cents')|sum)|money_cents }}</span> open</p>
+  <div class="ui-board-cols">
   {% for s in stages %}
-  <section class="ui-card" aria-labelledby="stage{{ s.id }}">
-    <h2 id="stage{{ s.id }}">{{ s.name }}</h2>
-    <p class="ui-note">{{ s.deals|length }} {{ 'deal' if s.deals|length == 1 else 'deals' }}, {{ s.total_cents|money_cents }}</p>
+  <section class="ui-stage" aria-labelledby="stage{{ s.id }}">
+    <div class="ui-stage-head"><h2 id="stage{{ s.id }}">{{ s.name }}</h2><span class="ui-note ui-num">{{ s.deals|length }} {{ 'deal' if s.deals|length == 1 else 'deals' }}, {{ s.total_cents|money_cents }}</span></div>
     {% if s.deals %}
     <ul class="ui-list">
       {% for d in s.deals %}{% set who = (d.first_name ~ ' ' ~ d.last_name).strip() or d.company or d.email or d.phone|phone %}
-      <li class="ui-row">
-        <span class="ui-row-picture">{{ (d.title or '?')[:1] }}</span>
-        <div class="ui-row-text">
-          <p class="ui-row-title" id="deal{{ d.id }}">{{ d.title }}, {{ d.value_cents|money_cents }}</p>
-          <p class="ui-row-sub"><a href="{{ url_for('agency_contact', client_id=client.id, contact_id=d.contact_id) }}">{{ who }}</a></p>
-        </div>
-        <form class="ui-form ui-fields ui-row-action" method="post" action="{{ url_for('agency_pipeline', client_id=client.id) }}">
+      <li class="ui-deal">
+        <div class="ui-deal-top"><p class="ui-deal-title" id="deal{{ d.id }}">{{ d.title }}</p><span class="ui-deal-value">{{ d.value_cents|money_cents }}</span></div>
+        <p class="ui-meta"><a href="{{ url_for('agency_contact', client_id=client.id, contact_id=d.contact_id) }}">{{ who }}</a></p>
+        <form class="ui-form ui-deal-move" method="post" action="{{ url_for('agency_pipeline', client_id=client.id) }}">
           <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="move"><input type="hidden" name="deal_id" value="{{ d.id }}">
-          <label class="ui-label" for="move{{ d.id }}">Move {{ d.title }} to</label>
+          <label class="ui-sr" for="move{{ d.id }}">Move {{ d.title }} to</label>
           <select class="ui-field" id="move{{ d.id }}" name="stage_id">{% for t in stages %}<option value="{{ t.id }}"{% if t.id == s.id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select>
           <button class="ui-button ui-button--soft" type="submit" aria-describedby="deal{{ d.id }}"><span>Move</span></button>
         </form>
       </li>
       {% endfor %}
     </ul>
-    {% else %}<p class="ui-note">None</p>{% endif %}
+    {% else %}<p class="ui-note">No deals here.</p>{% endif %}
   </section>
   {% endfor %}
+  </div>
 
   <section class="ui-card" aria-labelledby="pl-add">
     <h2 id="pl-add">Add a deal</h2>

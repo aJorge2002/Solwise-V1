@@ -10,6 +10,15 @@ from test_auth import make_app
 CSS_PATH = Path(__file__).parents[1] / "src" / "gambit" / "web" / "static" / "ui.css"
 
 
+def spaced_css(css: str) -> str:
+    """ui.css with "name: value; " spacing in every rule body (2026-12-09: the file is compacted to fit its budget,
+    so rule checks read it in one spacing whatever the file uses)."""
+    def body(m: re.Match[str]) -> str:
+        parts = [p.split(":", 1) for p in m.group(1).split(";") if ":" in p]
+        return "{ " + " ".join(f"{k.strip()}: {' '.join(v.split())};" for k, v in parts) + " }"
+    return re.sub(r"\{([^{}]*)\}", body, css)
+
+
 def _strip(css: str) -> str:
     return re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
 
@@ -250,7 +259,9 @@ def test_page_heading_sits_in_the_page_column():
         assert got["width"] == "calc(100% - 2 * var(--ui-space-4))", box
         assert got["max-width"] == "calc(960px - 2 * var(--ui-space-4))", box
     order = [(sel, med) for sel, _b, med in parse_rules(CSS_PATH.read_text(encoding="utf-8")) if ".ui-h1" in sel and ":has" in sel]
-    assert [med for _s, med in order] == ["", "@media (min-width: 640px)"]   # the wide rule comes later, so it wins
+    # the 640 px rule comes later, so it wins; 2026-12-09: the wide Deals board's own heading rule comes last of all
+    assert [med for _s, med in order] == ["", "@media (min-width: 640px)", ""]
+    assert "ui-page--wide" in order[-1][0] and "ui-page--wide" not in order[0][0] + order[1][0]
     wide = _block("(min-width: 640px)")
     assert wide[HEAD_OF_UI_PAGE + ".ui-h1"]["padding-inline"] == wide[".ui-page"]["padding"]
     assert wide[HEAD_OF_UI_PAGE + ".ui-notice"]["width"] == "calc(100% - 2 * var(--ui-space-5))"
