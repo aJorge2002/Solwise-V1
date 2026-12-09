@@ -614,11 +614,12 @@
 @media (max-width: 900px) { .fx-owner { grid-template-columns: 1fr; padding: 26px 22px; margin-top: 48px; } }
 
 /* NVIDIA Inception at the top of the hero (owner, 2026-12-09): a quiet chip, membership only */
-.fx-inc { display: inline-flex; align-items: center; gap: 12px; margin: 0 0 22px; padding: 5px 14px 5px 5px; border: 1px solid var(--line-2); border-radius: 999px; background: rgba(255, 255, 255, 0.03); color: var(--text-2); font-size: 0.84rem; font-weight: 500; text-decoration: none; transition: border-color var(--t-hover), color var(--t-hover); }
-.fx-inc:hover { border-color: var(--line-3); color: var(--text); }
-.fx-inc img { display: block; width: 74px; height: auto; border-radius: 999px 6px 6px 999px; background: #fff; }
+.fx-inc { display: inline-flex; align-items: center; gap: 14px; margin: 0 0 26px; color: var(--muted); font-size: 0.84rem; font-weight: 500; letter-spacing: 0.01em; text-decoration: none; transition: color var(--t-hover); }
+.fx-inc:hover { color: var(--text-2); }
+.fx-inc img { display: block; width: 92px; height: auto; }   /* NVIDIA's badge as supplied: no crop, no rounding, no frame of ours */
+.fx-inc span { padding-left: 14px; border-left: 1px solid var(--line-2); line-height: 1.2; }
+@media (max-width: 720px) { .fx-inc { margin-bottom: 20px; font-size: 0.78rem; gap: 12px; } .fx-inc img { width: 80px; } .fx-inc span { padding-left: 12px; } }
 .fx-hero .fx-kicker { display: flex; margin-bottom: 26px; }
-@media (max-width: 720px) { .fx-inc { margin-bottom: 18px; font-size: 0.8rem; } .fx-inc img { width: 64px; } }
 
 /* ==========================================================================================================
    2026-12-09 (owner): one background and one type scale for every Solwise public page, matched to the homepage
