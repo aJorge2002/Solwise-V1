@@ -1,6 +1,6 @@
 # Gambit
 
-Local Flask app for evidence-based business opportunity discovery. Run: `python run.py`. Test: `python -m pytest -q`.
+Local Flask app for evidence-based business opportunity discovery. Run: `python run.py`. Test: `python scripts/run_tests.py` (whole suite in 6 time-balanced shards, about 6.5 min; serial `python -m pytest -q` takes 20+ min). After adding or speeding up tests: `python scripts/run_tests.py --record`.
 
 ## Handoff
 **Latest work (2026-11-26): everything is live through PR #21 (Outreach Pro, UI phases 3f and 4, one product, Agents, value lift, follow ups, Google listings on, client ready). Before a client: `docs/handoff/client-readiness.md`. History: `docs/handoff/2026-11-27-morning-report.md`. Calendar OAuth settings are still not added (see the `ce44efe` line).**
