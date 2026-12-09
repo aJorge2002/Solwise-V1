@@ -139,11 +139,12 @@ def test_i6_a_subscriber_changes_plan_through_billing_management(env):
     client, _agency, uid = owner_of_new_agency(env)
     give(env, uid, "agency", status="trialing")
     body = client.get("/agency/tiers").get_data(as_text=True)
-    assert "Change plan" in body and "/billing/portal" in body
+    assert "Manage or cancel plan" in body and "/billing/portal" in body
+    assert "During the free trial you won't be charged" in body
     response = buy(env, client, "agency_pro")
     assert response.status_code == 302 and response.headers["Location"].endswith("/agency/tiers")
     with client.session_transaction() as sess:
-        assert "Change plan" in sess.get("agency_notice", "")
+        assert "Manage or cancel plan" in sess.get("agency_notice", "")
 
 
 def test_the_sample_client_takes_no_place_in_the_plan(env):

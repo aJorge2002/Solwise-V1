@@ -15,8 +15,10 @@
     {% if subscribed and is_owner %}
     <form method="post" action="{{ url_for('billing_portal') }}">
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
-      <button class="ui-button" type="submit"><span>Change plan</span></button>
-      <p class="ui-note">Opens billing management, where you can move to another plan or update your card.</p>
+      <button class="ui-button" type="submit"><span>Manage or cancel plan</span></button>
+      <p class="ui-note">Cancel any time. During the free trial you won't be charged; after that, your plan runs to the end of the
+        month you paid for. Here you can also update your card and see invoices. To switch plans, write to us{% if support_contact %}
+        at <a href="mailto:{{ support_contact }}">{{ support_contact }}</a>{% endif %}.</p>
     </form>
     {% endif %}
     {% if not on_sale %}<div class="ui-notice" role="status"><p>Plans are not on sale here yet.</p></div>{% endif %}
@@ -33,7 +35,7 @@
       {% elif not c.buyable %}
         <p class="ui-note">{{ c.tier.name }} opens soon.</p>
       {% elif subscribed %}
-        <p class="ui-note">Press Change plan above to move to {{ c.tier.name }}.</p>
+        <p class="ui-note">To move to {{ c.tier.name }}, write to us{% if support_contact %} at {{ support_contact }}{% endif %}.</p>
       {% elif is_owner %}
         <form method="post" action="{{ url_for('agency_checkout', tier_id=c.tier.id) }}">
           <input type="hidden" name="csrf" value="{{ csrf_token }}">
