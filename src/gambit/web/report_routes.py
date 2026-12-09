@@ -30,6 +30,9 @@ log = logging.getLogger(__name__)
 COOKIE = "solwise_report"
 COOKIE_SECONDS = 7 * 24 * 3600
 PER_ADDRESS_HOUR = 4
+# 2026-12-09 (event readiness): people on one venue Wi-Fi share an address, so the per-address hourly limit is a setting
+# (1 to 1000); the daily server cap and the 3-at-once limit still bound the load.
+PER_ADDRESS_ENV = "GAMBIT_REPORT_PER_ADDRESS_HOUR"
 DAILY_ENV = "GAMBIT_REPORT_DAILY"
 DEFAULT_DAILY = 150
 AT_ONCE = 3
@@ -43,7 +46,8 @@ def register_client_report_routes(app: Flask, *, auth_on: Callable[[], bool], cu
                            inline: Callable[[], bool], sales_open: Callable[[], bool], funnel: Callable[[str, str], None]) -> None:
     lazy: dict[str, Any] = {}
     lock = threading.Lock()
-    addresses = AddressLimit(per_hour=PER_ADDRESS_HOUR)
+    per_address = str((environ() or os.environ).get(PER_ADDRESS_ENV, "") or "").strip()
+    addresses = AddressLimit(per_hour=max(1, min(1000, int(per_address))) if per_address.isdigit() else PER_ADDRESS_HOUR)
     running = threading.BoundedSemaphore(AT_ONCE)
 
     def store() -> ReportStore:

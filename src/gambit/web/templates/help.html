@@ -13,6 +13,7 @@
         <p class="eyebrow">Help &amp; FAQ</p>
         <h1>Hi, I am Sol. How can I help?</h1>
         <p class="lead">Quick answers to the common questions, and a friendly guide to every word Solwise uses. Tap my face in the corner to ask me anything.</p>
+        {% if support_contact %}<p class="lead">Need a person? Write to <a href="mailto:{{ support_contact }}">{{ support_contact }}</a>; we answer within 2 business days.</p>{% endif %}
         <p class="help-jump"><a class="btn btn-secondary btn-small" href="#faq">Questions people ask</a> <a class="btn btn-secondary btn-small" href="#words">Word guide</a> <a class="btn btn-secondary btn-small" href="{{ url_for('accepted_files') }}">What can I upload?</a></p>
       </div>
     </div>
