@@ -1,0 +1,152 @@
+{% extends "_public_base.html" %}
+{#- 2026-12-08 (owner brief): About Solwise. Every capability below is live in the code (lead finder: up to 10 places,
+    25 miles each, sourced reasons and fit scores; drafts sent only after approval from the member's own Gmail; Won makes a
+    client with a pay link; Agency tiers add AI answering, agents, booking, forms, chat, payments and results reports;
+    financial reports from uploads). The mission and direction come from the founder and are labelled as direction. No
+    customer counts, results, funding or founding date: none are published. -#}
+{% block title %}About Solwise &middot; Practical AI for finding and serving clients{% endblock %}
+{% block description %}Solwise helps agencies and consultants find local businesses that need them, reach them with sourced outreach and run client work with AI.{% endblock %}
+{% block body_class %} st-page{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='about.css') }}">{% endblock %}
+{% block structured_data %}<script type="application/ld+json" nonce="{{ csp_nonce }}">{{ seo.about_graph(site_root, canonical_url, contact=contact)|tojson }}</script>{% endblock %}
+{% block header %}{% include "_site_bar.html" %}{% endblock %}
+
+{% block content %}
+<section class="ab-hero st-wrap" aria-labelledby="about-title">
+  <p class="st-eyebrow">About Solwise</p>
+  <h1 id="about-title" class="st-h1">Practical AI for the work of building a business.</h1>
+  <p class="st-lead">Solwise is software for agencies and consultants who sell to local businesses. It finds the businesses near them that need what they offer, shows the evidence, drafts the first message, and helps run the client once the answer is yes.</p>
+  <div class="st-ctas">
+    <a class="st-btn st-btn--go" href="{{ url_for('report_new') }}">Get a free client report</a>
+    <a class="st-btn st-btn--dark" href="#today">See what it does today</a>
+  </div>
+</section>
+
+<section class="st-band" aria-labelledby="who-title">
+  <div class="st-wrap">
+    <p class="st-eyebrow">Who it serves</p>
+    <h2 id="who-title" class="st-h2">Built for people who do the selling themselves.</h2>
+    <ul class="ab-cols ab-cols--2">
+      <li class="ab-card">
+        <h3>Agencies and consultants</h3>
+        <p>Agencies, freelancers and consultants who sell websites, marketing, booking or AI answering to local businesses such as contractors, dental offices, gyms and restaurants. This is the main Solwise product.</p>
+      </li>
+      <li class="ab-card">
+        <h3>Small business owners</h3>
+        <p>Owners who want to understand their own numbers. They upload the reports they already have and see where the money goes, with the figure behind every finding.</p>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<section class="st-wrap st-section" aria-labelledby="problems-title">
+  <p class="st-eyebrow">The problems</p>
+  <h2 id="problems-title" class="st-h2">Three places where small sellers lose time and clients.</h2>
+  <ol class="ab-cols ab-cols--3">
+    <li class="ab-card">
+      <p class="st-num">01</p>
+      <h3>Finding who needs you</h3>
+      <p>A list of nearby businesses does not say which ones lack what you sell, or why. Working that out by hand takes hours per lead.</p>
+    </li>
+    <li class="ab-card">
+      <p class="st-num">02</p>
+      <h3>Saying something real</h3>
+      <p>A first message that mentions nothing specific about the business reads like every other pitch, and is easy to ignore.</p>
+    </li>
+    <li class="ab-card">
+      <p class="st-num">03</p>
+      <h3>Keeping up once they say yes</h3>
+      <p>Missed calls, slow replies, follow ups, invoices and proof of results each tend to live in a separate tool with a separate bill.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="st-band" id="today" aria-labelledby="today-title">
+  <div class="st-wrap">
+    <p class="st-eyebrow">What Solwise does today</p>
+    <h2 id="today-title" class="st-h2">Find, win and run clients in one place.</h2>
+    <ul class="st-grid">
+      <li><strong>A lead finder with sources</strong><span>Pick a service and up to 10 cities or ZIP codes. Solwise searches 25 miles around each, scores the businesses it researches for fit, and quotes the reasons with links to where they came from.</span></li>
+      <li><strong>Outreach drafted, never sent alone</strong><span>Each lead gets an email, a call opener, a text and two follow ups. Nothing is sent until a person approves it, and email goes out from that person's own Gmail.</span></li>
+      <li><strong>From lead to paying client</strong><span>Marking a lead Won turns it into a client with a pay link, for a one time charge or a monthly plan.</span></li>
+      <li><strong>AI that answers for clients</strong><span>On Agency plans: AI answering for calls, texts, email and website chat, with a mode where every reply waits for a person.</span></li>
+      <li><strong>Agents, booking and forms</strong><span>AI agents for follow ups and reviews, booking pages, lead forms and website chat for each client.</span></li>
+      <li><strong>Payments and results reports</strong><span>Invoices and monthly plans paid by card, and a results report drafted each month for the client.</span></li>
+      <li><strong>Reports from an owner's own numbers</strong><span>Uploads from QuickBooks, Square, Shopify, Xero and spreadsheets. Totals are checked, and every finding shows its number.</span></li>
+      <li><strong>A free client report</strong><span>Real businesses near a chosen place, what each one is missing and what to offer them. No sign up needed.</span></li>
+      <li><strong>Where it works best</strong><span>Business listings are most complete in the western United States, so lead searches there return the most.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="st-wrap st-section" aria-labelledby="how-title">
+  <p class="st-eyebrow">How it works with people</p>
+  <h2 id="how-title" class="st-h2">The AI drafts and checks. People decide.</h2>
+  <ul class="st-trust">
+    <li><strong>Claims come with sources.</strong> Lead research links each fact to the page or listing it came from.</li>
+    <li><strong>Nothing sends without approval.</strong> Emails, follow ups and AI replies wait for a person unless that person switches them on.</li>
+    <li><strong>Clients stay separate.</strong> A client's login is limited to that client's own business, never another client's or the agency's costs.</li>
+    <li><strong>Numbers are checked.</strong> Report totals are added up and checked before anything is shown. <a href="{{ url_for('your_data') }}">What happens to uploaded files</a>.</li>
+  </ul>
+</section>
+
+<section class="st-band" aria-labelledby="why-title">
+  <div class="st-wrap">
+    <p class="st-eyebrow">Why Solwise exists</p>
+    <h2 id="why-title" class="st-h2">Lower the barriers to starting and running a business.</h2>
+    <div class="ab-prose">
+      <p>Solwise began as an idea for an AI business analytics consultant: software that reads a small business's numbers and explains them. As the work went on, the aim widened from helping people <strong>interpret</strong> business information to helping them <strong>act</strong> on it.</p>
+      <p>The mission is to lower the barriers to entrepreneurship: to help people turn an idea into a business, and to give them more practical support in running it.</p>
+    </div>
+    <div class="ab-split">
+      <div class="ab-panel">
+        <p class="ab-tag">Today</p>
+        <h3>Business development and client work</h3>
+        <p>Finding prospects, outreach with sources, AI answering, agents, booking, payments and results reports, as described above.</p>
+        <p>The current priority is depth: making these core workflows reliable and making them work well together before the product grows.</p>
+      </div>
+      <div class="ab-panel ab-panel--ahead">
+        <p class="ab-tag">Direction</p>
+        <h3>One connected system for running a business</h3>
+        <p>The longer term vision connects business development, customer communication and day to day operations: prospects, outreach, conversations, the pipeline, marketing and the work that follows.</p>
+        <p>This is where Solwise is heading, not a list of finished features.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="st-wrap st-section" aria-labelledby="builder-title">
+  <p class="st-eyebrow">Who builds it</p>
+  <h2 id="builder-title" class="st-h2">Built by its founder, hands on.</h2>
+  <div class="ab-split">
+    <div class="ab-person">
+      <span class="ab-monogram" aria-hidden="true">AJ</span>
+      <div>
+        <h3>Adrian Jorge</h3>
+        <p class="ab-role">Founder</p>
+        <p>Adrian builds Solwise and brings together a background in Information Systems, direct sales experience and hands on work with AI models and agents.</p>
+        <a class="st-text" href="{{ url_for('founder') }}">About Adrian Jorge</a>
+      </div>
+    </div>
+    <div class="ab-panel">
+      <h3>NVIDIA Inception</h3>
+      <p>Solwise is a member of NVIDIA Inception, NVIDIA's program for startups building with AI.</p>
+      <div class="ab-program">
+        <a class="st-partner" href="https://www.nvidia.com/en-us/startups/" target="_blank" rel="noopener">
+          <img src="{{ url_for('static', filename='badges/nvidia-inception.svg') }}" alt="NVIDIA Inception Program" width="150" height="65">
+          <span><strong>Member of NVIDIA Inception</strong>Opens nvidia.com in a new tab</span>
+        </a>
+      </div>
+      {% if contact %}<p class="ab-contact">Questions about Solwise: <a href="mailto:{{ contact }}">{{ contact }}</a></p>{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="st-close" aria-labelledby="close-title">
+  <div class="st-wrap">
+    <h2 id="close-title" class="st-h2">See who near you needs what you sell.</h2>
+    <p class="st-lead">The free client report checks real businesses today and shows what each one is missing. No card, no sign up.</p>
+    <div class="st-ctas"><a class="st-btn st-btn--go" href="{{ url_for('report_new') }}">Get a free client report</a><a class="st-btn st-btn--dark" href="{{ url_for('plans') }}">See pricing</a></div>
+  </div>
+</section>
+{% endblock %}

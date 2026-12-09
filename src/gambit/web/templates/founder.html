@@ -1,0 +1,119 @@
+{% extends "_public_base.html" %}
+{#- 2026-12-08 (owner brief): the founder page, third person. Background is founder-provided (education wording is exact
+    and must not change; no enrollment, graduation, degree or dates). The earlier sales job is described without a dollar
+    figure. The Logos is a separate personal project; no implementation details. No photo is in the repo, so a monogram
+    stands in. The "how it connects" section is editorial framing, not quoted realizations. -#}
+{% block title %}Adrian Jorge, founder of Solwise{% endblock %}
+{% block description %}Adrian Jorge is the founder of Solwise. He builds practical AI for finding customers and running business work, drawing on Information Systems and startup sales.{% endblock %}
+{% block og_type %}profile{% endblock %}
+{% block body_class %} st-page{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='about.css') }}">{% endblock %}
+{% block structured_data %}<script type="application/ld+json" nonce="{{ csp_nonce }}">{{ seo.founder_graph(site_root, canonical_url)|tojson }}</script>{% endblock %}
+{% block header %}{% include "_site_bar.html" %}{% endblock %}
+
+{% block content %}
+<section class="ab-hero st-wrap" aria-labelledby="founder-title">
+  <nav aria-label="Breadcrumb">
+    <ol class="ab-crumbs">
+      <li><a href="{{ url_for('home') }}">Home</a></li>
+      <li><a href="{{ url_for('about') }}">About</a></li>
+      <li><span aria-current="page">Adrian Jorge</span></li>
+    </ol>
+  </nav>
+  <div class="ab-hero-grid">
+    <div>
+      <p class="st-eyebrow">Founder of Solwise</p>
+      <h1 id="founder-title" class="st-h1">Adrian Jorge</h1>
+      <p class="st-lead">Adrian Jorge founded Solwise and builds it. His work applies AI to practical business problems: finding the right customers, reaching them with something real to say, and keeping up with the work once they say yes.</p>
+    </div>
+    <div class="ab-facts">
+      <span class="ab-monogram" aria-hidden="true">AJ</span>
+      <dl>
+        <div><dt>Role</dt><dd>Founder, Solwise</dd></div>
+        <div><dt>Background</dt><dd>Information Systems, startup sales, hands on AI building</dd></div>
+        <div><dt>Current focus</dt><dd>Making the core Solwise workflows reliable and connected</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="st-band" aria-labelledby="background-title">
+  <div class="st-wrap">
+    <p class="st-eyebrow">Background</p>
+    <h2 id="background-title" class="st-h2">Business, sales and building with AI.</h2>
+    <ul class="ab-cols ab-cols--3">
+      <li class="ab-card">
+        <h3>Information Systems</h3>
+        <p>Adrian studied Information Systems at Cal Poly. The field sits where technology, business processes and decision making meet: how information moves through an organization, and how software can help people act on it.</p>
+      </li>
+      <li class="ab-card">
+        <h3>Startup sales</h3>
+        <p>Before Solwise, Adrian worked at a startup calling warm leads: people who had submitted forms asking for help with tax debt. The role gave him direct experience of customer conversations, of selling, and of how lead generation and conversion depend on each other.</p>
+      </li>
+      <li class="ab-card">
+        <h3>Hands on AI</h3>
+        <p>Separately from Solwise, Adrian built a personal AI hub called The Logos, where he has experimented with several models and agents, including workflows for creating websites and drafting emails.</p>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<section class="st-wrap st-section" aria-labelledby="building-title">
+  <p class="st-eyebrow">Building Solwise</p>
+  <h2 id="building-title" class="st-h2">From reading the numbers to acting on them.</h2>
+  <div class="ab-prose">
+    <p>Solwise started as an idea for an AI business analytics consultant that could read a small business's numbers and explain them. Adrian's vision widened as he explored how AI could help people <strong>act</strong> on business information rather than only interpret it.</p>
+    <p>Today Solwise helps agencies and consultants find local businesses that need their services, reach them with sourced outreach that waits for approval, and run client work with AI answering, agents, booking and payments. The longer term aim is to lower the barriers to entrepreneurship by connecting finding prospects, outreach, customer communication, the pipeline, marketing and day to day operations.</p>
+    <p>That broader system is a direction, not a finished product. Adrian's current priority is depth: making the core workflows reliable and making sure the parts work together before Solwise expands.</p>
+  </div>
+</section>
+
+<section class="st-band" aria-labelledby="connects-title">
+  <div class="st-wrap">
+    <p class="st-eyebrow">How the background shows up in the product</p>
+    <h2 id="connects-title" class="st-h2">Experience, applied to the work.</h2>
+    <ol class="ab-cols ab-cols--3">
+      <li class="ab-card">
+        <p class="st-num">Sales</p>
+        <h3>Moving prospects toward customers</h3>
+        <p>That work takes research, a relevant first message and steady follow up. Solwise drafts each of these and leaves the decision to send with a person.</p>
+      </li>
+      <li class="ab-card">
+        <p class="st-num">Information Systems</p>
+        <h3>Fitting the way a business runs</h3>
+        <p>Useful software follows the process a business already has. Solwise keeps leads, messages, clients and payments in one connected place.</p>
+      </li>
+      <li class="ab-card">
+        <p class="st-num">Building with AI</p>
+        <h3>Making AI output checkable</h3>
+        <p>AI is more useful when its work can be checked. Solwise links each claim about a lead to its source and checks report totals before showing them.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="st-wrap st-section" aria-labelledby="more-title">
+  <p class="st-eyebrow">Solwise</p>
+  <h2 id="more-title" class="st-h2">More about the company.</h2>
+  <div class="ab-split">
+    <div class="ab-panel">
+      <h3>About Solwise</h3>
+      <p>What Solwise does today, whom it serves, and where it is heading.</p>
+      <p><a class="st-text" href="{{ url_for('about') }}">Read About Solwise</a></p>
+    </div>
+    <div class="ab-panel">
+      <h3>NVIDIA Inception</h3>
+      <p>Solwise is a member of NVIDIA Inception, NVIDIA's program for startups building with AI.</p>
+      {% if contact %}<p class="ab-contact">Contact Adrian: <a href="mailto:{{ contact }}">{{ contact }}</a></p>{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="st-close" aria-labelledby="close-title">
+  <div class="st-wrap">
+    <h2 id="close-title" class="st-h2">See what Solwise finds near you.</h2>
+    <p class="st-lead">The free client report checks real local businesses and shows what each one is missing. No card, no sign up.</p>
+    <div class="st-ctas"><a class="st-btn st-btn--go" href="{{ url_for('report_new') }}">Get a free client report</a><a class="st-btn st-btn--dark" href="{{ url_for('about') }}">About Solwise</a></div>
+  </div>
+</section>
+{% endblock %}

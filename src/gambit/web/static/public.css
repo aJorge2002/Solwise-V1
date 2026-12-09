@@ -106,7 +106,7 @@ body.pub { background: var(--bg); }
 @media (min-width: 680px) {
   .steps-row, .choices-pub { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tier-list li { grid-template-columns: 11rem minmax(0, 1fr); gap: var(--s3); align-items: start; }
-  .pub-foot-grid { grid-template-columns: 1.4fr 1fr 1.4fr; }
+  .pub-foot-grid { grid-template-columns: 1.4fr 1fr 1fr 1.4fr; }
 }
 @media (min-width: 1024px) {
   .hero { padding: var(--s9) 0 var(--s10); }

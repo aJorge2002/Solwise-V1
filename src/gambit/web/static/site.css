@@ -114,7 +114,7 @@
 .st-trust strong { color: var(--st-ink); }
 
 .st-close { padding: 96px 0; background: var(--st-dark); color: var(--st-dark-ink); text-align: center; }
-.st-close .st-h2 { margin-inline: auto; }
+.st-close .st-h2 { margin-inline: auto; color: inherit; }   /* 2026-12-08: gambit.css gives every h2 the dark text colour */
 .st-close .st-lead { margin-inline: auto; color: inherit; }
 .st-close .st-ctas { justify-content: center; }
 .st-close .st-btn--dark { background: transparent; color: var(--st-dark-ink); border: 2px solid currentColor; }

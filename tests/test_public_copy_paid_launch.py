@@ -44,7 +44,7 @@ def test_privacy_is_not_dated_to_the_beta(client):
 
 
 def test_the_data_page_is_about_uploaded_files(client):
-    body = " ".join(text(client.get("/about")).split())
+    body = " ".join(text(client.get("/your-data")).split())
     for words in ("What happens to your files", "up to 15 minutes", "Amazon Web Services in Oregon", "keeps the last 14",
                   "permitted agency members", "Your uploaded financial file itself is never sent", "Delete all my data"):
         assert words in body, words
