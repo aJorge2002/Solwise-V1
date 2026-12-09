@@ -14,6 +14,7 @@ from typing import Any
 from flask import Flask, Response, request, url_for
 
 FOUNDER_NAME = "Adrian Jorge"
+FOUNDER_LINKEDIN = "https://www.linkedin.com/in/adrianjorge02/"   # owner-provided, 2026-12-09
 
 # Public, indexable pages, by endpoint. Signed-in pages, the free report's results and hidden pages stay out.
 SITEMAP_ENDPOINTS = ("home", "about", "founder", "plans", "help_page", "your_data", "accepted_files", "privacy", "terms")
@@ -81,14 +82,15 @@ def organization(root: str, *, contact: str = "") -> dict[str, Any]:
 
 
 def founder(root: str) -> dict[str, Any]:
-    """The founder as shown on his page. No credentials, schools or profiles beyond what the page says."""
+    """The founder as shown on his page. No credentials or schools; the one profile is the LinkedIn the owner gave."""
     return {
         "@type": "Person",
         "@id": founder_id(root),
         "name": FOUNDER_NAME,
-        "jobTitle": "Founder",
+        "jobTitle": "Founder & CEO",
         "url": root + "/about/adrian-jorge",
         "worksFor": {"@id": organization_id(root)},
+        "sameAs": [FOUNDER_LINKEDIN],
         "description": "Adrian Jorge is the founder of Solwise, which he builds to apply AI to practical business work.",
     }
 
@@ -108,4 +110,15 @@ def founder_graph(root: str, page_url: str) -> dict[str, Any]:
          "mainEntity": {"@id": founder_id(root)}},
         founder(root),
         {"@type": "Organization", "@id": organization_id(root), "name": "Solwise", "url": root + "/"},
+    ]}
+
+
+def home_graph(root: str) -> dict[str, Any]:
+    """2026-12-09: the homepage names the site and the company (same @id as the About page, so search engines join them)."""
+    return {"@context": "https://schema.org", "@graph": [
+        {"@type": "WebSite", "@id": root + "/#website", "url": root + "/", "name": "Solwise",
+         "publisher": {"@id": organization_id(root)}},
+        organization(root),
+        {"@type": "Person", "@id": founder_id(root), "name": FOUNDER_NAME, "jobTitle": "Founder & CEO",
+         "url": root + "/about/adrian-jorge", "sameAs": [FOUNDER_LINKEDIN]},
     ]}

@@ -22,16 +22,22 @@
   </nav>
   <div class="ab-hero-grid">
     <div>
-      <p class="st-eyebrow">Founder of Solwise</p>
+      <p class="st-eyebrow">Founder &amp; CEO of Solwise</p>
       <h1 id="founder-title" class="st-h1">Adrian Jorge</h1>
       <p class="st-lead">Adrian Jorge founded Solwise and builds it. His work applies AI to practical business problems: finding the right customers, reaching them with something real to say, and keeping up with the work once they say yes.</p>
+      {#- 2026-12-09 (owner): his LinkedIn profile, the one outside link on this page -#}
+      <div class="fx-ctas ab-founder-ctas">
+        <a class="fx-btn fx-btn--primary" href="{{ seo.FOUNDER_LINKEDIN }}" target="_blank" rel="me noopener">LinkedIn<svg class="fx-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5h7v7M12.5 3.5 4 12"/></svg><span class="fx-sr"> (opens in a new tab)</span></a>
+        <a class="fx-btn fx-btn--ghost" href="{{ url_for('about') }}">About Solwise</a>
+      </div>
     </div>
     <div class="ab-facts">
       <span class="ab-monogram" aria-hidden="true">AJ</span>
       <dl>
-        <div><dt>Role</dt><dd>Founder, Solwise</dd></div>
+        <div><dt>Role</dt><dd>Founder &amp; CEO, Solwise</dd></div>
         <div><dt>Background</dt><dd>Information Systems, startup sales, hands on AI building</dd></div>
         <div><dt>Current focus</dt><dd>Making the core Solwise workflows reliable and connected</dd></div>
+        <div><dt>Elsewhere</dt><dd><a href="{{ seo.FOUNDER_LINKEDIN }}" target="_blank" rel="me noopener">LinkedIn</a></dd></div>
       </dl>
     </div>
   </div>

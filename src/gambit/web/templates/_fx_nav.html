@@ -1,0 +1,65 @@
+{#- 2026-12-09 flagship homepage nav: Product, Solutions, Pricing, Company; every link goes somewhere real. Keeps the
+    `st-bar` class so the shared header contract (About reachable from the bar) still holds. -#}
+{% set get_started = (url_for('access_page') if access_locked else url_for('workspace')) if nav_user else url_for('signup') %}
+{% macro dd_link(href, title, text) -%}
+<li><a class="fx-dd-link" href="{{ href }}"><span class="fx-dd-t">{{ title }}</span><span class="fx-dd-d">{{ text }}</span></a></li>
+{%- endmacro %}
+{% macro product_links() -%}
+{{ dd_link(url_for('home') ~ '#find', 'Prospect research', 'Local businesses that fit, with sourced briefs') }}
+{{ dd_link(url_for('home') ~ '#conversations', 'Outreach', 'Drafts written from evidence, sent when you approve') }}
+{{ dd_link(url_for('home') ~ '#agent', 'Customer conversations', 'AI replies from business facts, with handoff') }}
+{{ dd_link(url_for('home') ~ '#connected', 'CRM and invoicing', 'Contacts, deals, history, invoices and plans') }}
+{{ dd_link(url_for('home') ~ '#workflows', 'Connected workflows', 'How each step hands work to the next') }}
+{{ dd_link(url_for('home') ~ '#report', 'Free client report', 'Real businesses near you, in about a minute') }}
+{%- endmacro %}
+{% macro solution_links() -%}
+{{ dd_link(url_for('plans'), 'Agencies and consultants', 'Find, win and run local clients') }}
+{{ dd_link(url_for('home') ~ '#find', 'Sales and business development', 'A pipeline built from evidence, not lists') }}
+{{ dd_link(url_for('home') ~ '#agent', 'Service businesses', 'Answer inquiries, hand off what needs a person') }}
+{{ dd_link(url_for('onboarding_quiz'), 'Small business owners', 'A free brief on your own numbers') }}
+{%- endmacro %}
+{% macro company_links() -%}
+{{ dd_link(url_for('about'), 'About Solwise', 'Why Solwise exists and how it is built') }}
+{{ dd_link(url_for('founder'), 'Founder', 'Adrian Jorge, Founder and CEO') }}
+{{ dd_link(url_for('help_page'), 'Help', 'Answers about accounts, data and plans') }}
+{% if support_contact %}{{ dd_link('mailto:' ~ support_contact, 'Contact', support_contact) }}{% endif %}
+{%- endmacro %}
+<header class="st-bar fx-nav" data-fx-nav>
+  <div class="fx-wrap fx-nav-in">
+    <a class="fx-brand" href="{{ url_for('home') }}" aria-label="Solwise home">{% include "_logo_mark.html" %}<span>solwise<span class="dot">.</span></span></a>
+    <nav class="fx-nav-links" aria-label="Main">
+      <ul class="fx-nav-list">
+        <li class="fx-dd" data-dd>
+          <button class="fx-nav-item" type="button" aria-expanded="false" aria-controls="dd-product">Product<svg class="fx-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>
+          <div class="fx-dd-panel fx-dd-panel--wide" id="dd-product"><ul class="fx-dd-grid">{{ product_links() }}</ul></div>
+        </li>
+        <li class="fx-dd" data-dd>
+          <button class="fx-nav-item" type="button" aria-expanded="false" aria-controls="dd-solutions">Solutions<svg class="fx-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>
+          <div class="fx-dd-panel" id="dd-solutions"><ul class="fx-dd-col">{{ solution_links() }}</ul></div>
+        </li>
+        <li><a class="fx-nav-item" href="{{ url_for('plans') }}">Pricing</a></li>
+        <li class="fx-dd" data-dd>
+          <button class="fx-nav-item" type="button" aria-expanded="false" aria-controls="dd-company">Company<svg class="fx-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>
+          <div class="fx-dd-panel" id="dd-company"><ul class="fx-dd-col">{{ company_links() }}</ul></div>
+        </li>      </ul>
+    </nav>
+    <div class="fx-nav-go">
+      {#- 2026-12-09: an account still waiting for access gets no link it cannot open -#}
+      {% if nav_user %}{% if not access_locked %}<a class="fx-btn fx-btn--primary fx-btn--sm" href="{{ url_for('workspace') }}">Open Solwise</a>{% endif %}
+      {% else %}<a class="fx-login" href="{{ url_for('login') }}">Log in</a><a class="fx-btn fx-btn--primary fx-btn--sm" href="{{ get_started }}">Get started</a>{% endif %}
+      <button class="fx-burger" type="button" aria-expanded="false" aria-controls="fx-mobile" aria-label="Open menu" data-fx-burger><span></span><span></span></button>
+    </div>
+  </div>
+  <div class="fx-mobile" id="fx-mobile" data-fx-mobile>
+    <nav class="fx-mobile-in" aria-label="Mobile">
+      <details class="fx-m-group"><summary>Product</summary><ul>{{ product_links() }}</ul></details>
+      <details class="fx-m-group"><summary>Solutions</summary><ul>{{ solution_links() }}</ul></details>
+      <a class="fx-m-link" href="{{ url_for('plans') }}">Pricing</a>
+      <details class="fx-m-group"><summary>Company</summary><ul>{{ company_links() }}</ul></details>
+      <div class="fx-m-go">
+        {% if nav_user %}{% if not access_locked %}<a class="fx-btn fx-btn--primary" href="{{ url_for('workspace') }}">Open Solwise</a>{% endif %}
+        {% else %}<a class="fx-btn fx-btn--primary" href="{{ get_started }}">Get started</a><a class="fx-btn fx-btn--ghost" href="{{ url_for('login') }}">Log in</a>{% endif %}
+      </div>
+    </nav>
+  </div>
+</header>

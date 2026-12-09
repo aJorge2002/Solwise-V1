@@ -73,7 +73,7 @@ def test_signed_out_visitors_keep_the_public_layout_on_those_pages(tmp_path):
     env = FinEnv(tmp_path)
     for path in ("/files", "/your-data", "/privacy"):
         page = text(env.app.test_client().get(path))
-        assert 'class="ui-side ui-frame"' not in page and 'class="pub-nav"' in page, path
+        assert 'class="ui-side ui-frame"' not in page and 'data-fx-nav' in page, path   # 2026-12-09: the flagship nav
         assert "&larr; Overview" not in page, path
 
 

@@ -157,7 +157,7 @@ def test_the_home_page_links_to_about_and_the_founder_in_its_own_content(env):
     page = env.page("/")[1]
     content = main(page)
     assert 'href="/about"' in content and 'href="/about/adrian-jorge"' in content
-    bar = page.split('class="st-bar"', 1)[1].split("</header>", 1)[0]
+    bar = page.split('class="st-bar', 1)[1].split("</header>", 1)[0]   # the home page's bar adds its own class
     assert 'href="/about"' in bar
 
 
@@ -260,16 +260,27 @@ def test_structured_data_matches_the_pages_with_one_set_of_ids(live):
     assert about["Organization"]["memberOf"] == {"@type": "ProgramMembership", "programName": "NVIDIA Inception"}
     assert about["Organization"]["logo"] == f"{SITE}/static/img/solwise-logo-512.png"
     assert live.get("/static/img/solwise-logo-512.png").status_code == 200
-    assert founder["Person"]["name"] == "Adrian Jorge" and founder["Person"]["jobTitle"] == "Founder"
+    assert founder["Person"]["name"] == "Adrian Jorge" and founder["Person"]["jobTitle"] == "Founder & CEO"
 
 
 def test_structured_data_invents_nothing(live):
-    for path in ("/about", "/about/adrian-jorge"):
+    for path in ("/", "/about", "/about/adrian-jorge"):
         raw = re.search(r'<script type="application/ld\+json" nonce="[^"]+">(.*?)</script>', get(live, path)[1], re.S).group(1)
-        for banned in ("sameAs", "aggregateRating", "review", "foundingDate", "alumniOf", "award", "hasCredential",
+        for banned in ("aggregateRating", "review", "foundingDate", "alumniOf", "award", "hasCredential",
                        "numberOfEmployees", "funder", "ProfilePage"):
             assert banned not in raw, (path, banned)
+        # 2026-12-09: the only outside profile is the LinkedIn the owner gave
+        for listed in re.findall(r'"sameAs": \[(.*?)\]', raw):
+            assert listed == '"https://www.linkedin.com/in/adrianjorge02/"', (path, listed)
+
+
+def test_home_page_names_the_site_with_the_same_ids(live):
+    """2026-12-09: the homepage carries WebSite + Organization with the About page's ids, so nothing conflicts."""
+    home = graph(get(live, "/")[1])
+    assert home["WebSite"]["url"] == f"{SITE}/" and home["WebSite"]["publisher"] == {"@id": f"{SITE}/#organization"}
+    assert home["Organization"]["@id"] == f"{SITE}/#organization"
+    assert home["Person"]["@id"] == f"{SITE}/about/adrian-jorge#person" and home["Person"]["jobTitle"] == "Founder & CEO"
 
 
 def test_branded_and_signed_out_pages_without_structured_data_still_render(env):
-    assert "application/ld+json" not in env.page("/")[1] and "application/ld+json" not in env.page("/pricing")[1]
+    assert "application/ld+json" not in env.page("/pricing")[1]

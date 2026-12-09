@@ -17,42 +17,39 @@ def home(env):
 
 
 def test_hero_says_what_it_is_and_has_two_ways_in(env):
+    """2026-12-09 (flagship redesign): the owner's brief set the new hero line and its two calls to action."""
     page = home(env)
-    assert re.search(r"<h1[^>]*>.*Find local clients\..*Win them\..*Run them with AI\..*</h1>", page, re.S)
-    hero = page[page.index('class="st-hero'):page.index('class="st-marquee"')]
-    assert 'class="st-btn st-btn--go" href="#report"' in hero   # 2026-11-28: the free client report first
-    assert 'href="/signup"' in page and 'href="#everything"' in hero
+    assert re.search(r"<h1[^>]*>From first contact(<br[^>]*>)? to your next customer\.</h1>", page)
+    hero = page[page.index('class="fx-hero'):page.index('id="find"')]
+    assert 'href="/signup"' in hero and 'href="#demo"' in hero and 'href="#report"' in hero
     assert "Plans from $9.99 a month" in page or "Paid plans opening soon" in page
 
 
 def test_agency_price_is_the_agency_tier_not_the_owner_plan(env):
     """Owner 2026-11-26: agency tiers $49, $97, $197 against the market; the $9.99 plans are for the owner's reports."""
     page = home(env)
-    hero = page[page.index('class="st-hero'):page.index('id="mvp-title"')]
-    assert "Agency plans from $49 a month" in hero and "$9.99" not in hero
-    assert "from $49 a month" in page[page.index('id="compare-title"'):page.index('id="how"')]
-    assert "Plans from $9.99 a month for your own reports" in page[page.index('id="brief-title"'):]
+    hero = page[page.index('class="fx-hero'):page.index('id="find"')]
+    assert "$9.99" not in hero
+    closing = page[page.index('class="fx-close"'):]
+    assert "Agency plans from $49 a month" in closing or "Paid plans opening soon" in closing
+    owner = page[page.index('id="brief-title"'):]
+    assert "Plans from $9.99 a month for your own reports" in owner or "Paid plans opening soon" in owner
 
 
 def test_main_features_come_first_then_everything_else(env):
+    """2026-12-09 (flagship redesign): demo, the sales journey, the support journey, both together, then proof."""
     page = home(env)
-    order = ["A lead finder that shows its proof", "AI that answers their customers", "AI agents that follow up",
-             "Get paid, then prove it", 'id="everything"', 'id="how"']
+    order = ['id="demo"', 'id="find"', 'id="conversations"', 'id="connected"', 'id="agent"', 'id="workflows"',
+             'id="trust-title"', 'id="report"', 'id="brief-title"']
     at = [page.index(words) for words in order]
     assert at == sorted(at)
-    for feature in ("Today", "Booking pages", "Website chat", "Forms", "Deals", "Email a list", "Automations",
-                    "Phone app for the owner", "Your brand", "Bring in a list", "Rebilling", "Financial reports",
-                    "Assistant", "Plans, tasks and calendar", "Free client report"):
-        assert feature in page, feature
-    for agent in ("Answer new leads", "Missed call follow up", "Quote follow up", "Win back past customers",
-                  "Review after the job", "Rebook no shows"):
-        assert agent in page, agent
+    for step in ("Prospect", "Outreach", "Client", "Invoice", "Inquiry", "AI response", "CRM", "Human handoff"):
+        assert step in page, step
 
 
 def test_story_card_and_comparison_are_labelled_honestly(env):
     page = home(env)
-    assert "Example client, made up for this page" in page
-    assert "Typical published prices, November 2026" in page and "billed as used" in page
+    assert "Demo data" in page and "fictional" in page and "billed as used" in page
     assert "Trusted by" not in page and "testimonial" not in page.lower()
 
 
@@ -63,7 +60,7 @@ def test_free_brief_stays_as_a_second_offer(env):
 
 def test_home_loads_its_own_sheet_and_has_no_inline_style(env):
     page = home(env)
-    assert "/static/site.css" in page and "onboarding.css" not in page
+    assert "/static/flagship.css" in page and "onboarding.css" not in page
     main = page[page.index('<main id="main">'):page.index("</main>")]
     assert " style=" not in main and "<script" not in main
 
@@ -79,12 +76,12 @@ def test_home_motion_is_css_only_and_respects_reduced_motion():
         assert needed in motion, needed
 
 
-def test_home_has_the_word_lighting_heading_and_a_feature_strip(env):
+def test_home_demo_has_controls_and_a_spoken_status(env):
+    """2026-12-09 (flagship redesign): the product demo can be paused, replayed and stepped, and says what it shows."""
     page = home(env)
-    assert re.search(r'<h2 id="mvp-title" class="st-h2"><span class="st-w">Find\.</span> <span class="st-w">Win\.</span> '
-                     r'<span class="st-w">Run\.</span> <span class="st-w st-soft">Get paid\.</span></h2>', page)
-    strip = page[page.index('class="st-marquee"'):page.index('id="mvp-title"')]
-    assert strip.count('class="st-marquee-list"') == 2 and 'aria-hidden="true"' in strip
+    demo = page[page.index('id="demo"'):page.index('id="find"')]
+    assert 'aria-live="polite"' in demo and "data-demo-toggle" in demo and "data-demo-replay" in demo
+    assert demo.count('aria-label="Step ') == 6
 
 
 def test_pricing_page_shows_the_agency_tiers_as_opening_soon(env):

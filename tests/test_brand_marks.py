@@ -16,7 +16,7 @@ def env(tmp_path):
 
 def test_home_shows_the_inception_badge_and_the_logo_mark(env):
     page = env.app.test_client().get("/").get_data(as_text=True)
-    hero = page.split('class="st-hero', 1)[1].split("</section>", 1)[0]
+    hero = page.split('class="fx-hero"', 1)[1].split("</section>", 1)[0]   # 2026-12-09: the badge tops the hero
     assert "badges/nvidia-inception.svg" in hero
     assert "Member of NVIDIA Inception" in hero
     assert page.count("badges/nvidia-inception.svg") == 1   # the hero; the footer says it in words

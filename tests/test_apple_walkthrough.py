@@ -51,7 +51,7 @@ def option_links(body):
 
 def test_the_apple_example_is_public_and_has_no_sidebar(env):
     html, body = page(env, "/demo/apple")
-    assert 'class="ui-side ui-frame"' not in html and 'class="pub-nav"' in html
+    assert 'class="ui-side ui-frame"' not in html and 'data-fx-nav' in html   # 2026-12-09: the flagship nav
     assert html.count("<h1") == 1
     assert "Apple Historical Financial Demo" in body
 
