@@ -18,13 +18,21 @@ here, never to make a failing group pass.
 | Critical pass rate | Passed ÷ (run − skipped) across groups A–D, S | `scripts/benchmark.py` |
 | Group wall time | Seconds per group on the dev laptop | same (noisy; compare trends only) |
 | Code health | Python files and lines, largest modules, runtime deps, test files | same |
-| Full suite | All tests, 6 shards | `.agents/tasks/solwise-ui-revamp/run_shards.py` |
+| Full suite | All tests, 6 shards balanced by recorded file times | `python scripts/run_tests.py` (`--record` refreshes `tests/durations.json`) |
 
 ## Live evaluation (costs money; needs the owner's approval)
 
 `docs/audit/2026-12-08-outreach-focus/eval/eval_runs.py` runs the real outreach pipeline in the app container with a
 throwaway data folder. Record each run in `live_evals.jsonl` with code version, sample size (n per case), models and
 cost. Never compare a single run as if it were a rate.
+
+## Test suite wall time (same laptop, 8 cores, quiet)
+
+| Date | Runner | Shards | Wall time | Spread between shards |
+|---|---|---|---|---|
+| 2026-12-09 | size-based split (old, outside the repo) | 6 | 757 s (12.6 min) | 526-755 s |
+| 2026-12-09 | `scripts/run_tests.py`, time-balanced | 6 | **393 s (6.5 min)** | 357-391 s |
+| 2026-12-09 | `scripts/run_tests.py`, time-balanced | 8 | 434 s (7.2 min) | 299-431 s (disk and SQLite contention) |
 
 ## Group changes
 
