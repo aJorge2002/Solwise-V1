@@ -7,17 +7,7 @@
 <div class="ui-page">
   {% if digest %}<div class="ui-notice" role="status" id="today-digest"><p>Since you last looked: {% for d in digest %}<a href="{{ d.href }}">{{ d.n }} {{ d.word }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}</p></div>{% endif %}
   {% if get_started %}{% include "agency/_get_started.html" %}{% endif %}
-  {% if results %}
-  <section class="ui-card" aria-labelledby="today-month">
-    <h2 id="today-month">This month</h2>
-    <ul class="ui-stats">
-      <li class="ui-stat"><span class="ui-stat-number">{{ results.leads }}</span><span class="ui-stat-word">Your leads found</span></li>
-      <li class="ui-stat"><span class="ui-stat-number">{{ results.emails }}</span><span class="ui-stat-word">Your first emails sent</span></li>
-      <li class="ui-stat"><span class="ui-stat-number">{{ results.new_clients }}</span><span class="ui-stat-word">New clients</span></li>
-      {% if results.paid_cents is defined %}<li class="ui-stat"><span class="ui-stat-number">{{ results.paid_cents|money_cents }}</span><span class="ui-stat-word">Paid to you</span></li>{% endif %}
-    </ul>
-  </section>
-  {% endif %}
+  {% if results %}{% include "agency/_month_band.html" %}{% endif %}
   <section class="ui-card" aria-labelledby="today-needs">
     <div class="ui-card-head"><h2 id="today-needs">Needs you</h2>{% if rows or more %}<span class="ui-pill">{{ rows|length + more }}</span>{% endif %}</div>
     {% if rows %}

@@ -212,6 +212,7 @@ class AgencyPages:
     notice: Callable[[str], None]
     page: Callable[[str], Any]
     memberships: Callable[[Any], list[dict[str, Any]]]
+    month_band: Callable[[], dict[str, Any] | None] = lambda: None   # 2026-12-09: Today and Client reports
 
 
 def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf: Callable[[], str],
@@ -580,10 +581,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                     "shortcuts": [] if c["archived_at"] else [(word, url_for(endpoint, client_id=c["id"]))
                                                               for word, endpoint in short]} for c in rows]
         from gambit.crm import onboarding
-        from gambit.web.results_band import month_results   # 2026-11-26: this month's results, first screen
         sample = onboarding.sample_id(svc, agency_id)
-        real = [c for c in every if c["id"] != sample]   # Stage 2: the sample never counts in the band
-        results = month_results(svc, agency_id, can, app.config.get("OUTREACH_STORE"), str(actor.id), real, features.money)
+        results = month_band(every, sample)   # 2026-11-26: this month's results, first screen
         for c in client_list:
             if c["id"] == sample:
                 c["phase_label"] = "Sample"
@@ -1274,5 +1273,20 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             return redirect(url_for("agency_agents"))
         return render("agent_edit.html", agent_row=agent, choices=AGENT_CHOICES)
 
+    def month_band(every: list[dict[str, Any]] | None = None, sample: int | None = None) -> dict[str, Any] | None:
+        """This month's numbers for the signed-in member (Today and Client reports, 2026-12-09). The sample client never
+        counts (Stage 2). Read only; any trouble returns None so the page still shows."""
+        from gambit.crm import onboarding
+        from gambit.web.results_band import month_results
+        actor, agency_id, member, _rows = context()
+        svc = service()
+        if every is None:
+            every = svc.visible_clients(actor, agency_id, include_archived=True)
+            sample = onboarding.sample_id(svc, agency_id)
+        real = [c for c in every if c["id"] != sample]
+        can = ROLE_ACTIONS.get(member["role"], frozenset())
+        return month_results(svc, agency_id, can, app.config.get("OUTREACH_STORE"), str(actor.id), real,
+                             features_now().money)
+
     return AgencyPages(context=context, render=render, client_page=client_page, guarded=guarded, notice=notice,
-                       page=page, memberships=memberships)
+                       page=page, memberships=memberships, month_band=lambda: month_band())
