@@ -8,7 +8,8 @@
       d.classList.add('js');
       try {
         var t = localStorage.getItem('gambit.theme');
-        if (t === 'light' || t === 'dark') { d.setAttribute('data-theme', t); }
+        // 2026-12-09: Solwise's own public pages are dark only (data-theme-lock); the saved choice applies elsewhere
+        if ((t === 'light' || t === 'dark') && !d.hasAttribute('data-theme-lock')) { d.setAttribute('data-theme', t); }
         if (localStorage.getItem('gambit.sidebar') === 'collapsed') { d.setAttribute('data-sidebar', 'collapsed'); }
       } catch (e) {}
     })(document.documentElement);

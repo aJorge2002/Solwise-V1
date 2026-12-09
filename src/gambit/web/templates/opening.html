@@ -1,227 +1,424 @@
 {% extends "_public_base.html" %}
-{# 2026-11-26 (owner): the home page sells the whole product, the main features first, in the style the owner liked:
-   bold hero, pill buttons, a client story card, numbered steps. Every claim is true in the code. No made up customers,
-   counts or quotes; the story card and the comparison are labelled. Prices in the comparison: typical published prices,
-   checked 2026-11-26 (agency CRM suites $97 to $497 a month plus usage; live answering about $250 a month for 50 minutes). #}
-{% block title %}Solwise &middot; Find local clients, win them, run them with AI{% endblock %}
-{% block description %}Solwise finds local businesses that need you, writes the first message with the proof, answers their customers with AI and bills them every month. One app for agencies and consultants.{% endblock %}
+{#- 2026-12-09 (owner brief): flagship homepage. Spec: docs/design/flagship-homepage.md.
+    Every product claim matches what is built (lead finder with sources, drafts that wait for approval, follow ups on
+    day 3 and 7, AI replies in suggest mode, agents that label, move a deal or hand over, invoices and monthly plans
+    through Stripe, results report sent when you press Send). All demo businesses, people and figures are fictional
+    and labelled; the demos run in the browser only (no requests, no storage, no AI calls). The free client report
+    form (owner, 2026-11-28) stays on the page with id="report". -#}
+{% block title %}Solwise &middot; From first contact to your next customer{% endblock %}
+{% block description %}Solwise is an AI workspace that finds the right prospects, drafts sourced outreach, answers customer conversations and keeps clients and invoices connected.{% endblock %}
 {% block body_class %} st-page{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='report.css') }}">{% endblock %}
+{% block structured_data %}<script type="application/ld+json" nonce="{{ csp_nonce }}">{{ seo.home_graph(site_root)|tojson }}</script>{% endblock %}
 {% from "_report_form.html" import report_form %}
+{% set get_started = (url_for('access_page') if access_locked else url_for('workspace')) if nav_user else url_for('signup') %}
 
-{% block header %}{% include "_site_bar.html" %}{% endblock %}
 
 {% block content %}
-<section class="st-hero st-wrap" aria-labelledby="hero-title">
-  <div class="st-hero-text">
-  {# 2026-12-06 (owner): Solwise is in NVIDIA Inception; the badge files are NVIDIA's, unchanged. #}
-  <a class="st-partner" href="https://www.nvidia.com/en-us/startups/" target="_blank" rel="noopener">
-    <img src="{{ url_for('static', filename='badges/nvidia-inception.svg') }}" alt="NVIDIA Inception Program" width="150" height="65">
-    <span><strong>Member of NVIDIA Inception</strong>NVIDIA's program for startups building with AI.</span>
-  </a>
-  <p class="st-pill">For agencies and consultants who serve local businesses</p>
-  <h1 id="hero-title" class="st-h1">Find local clients. <span class="st-mark">Win them.</span> Run them with AI.</h1>
-  <p class="st-lead">See which businesses near you need what you sell. Win them. Then Solwise answers, books and bills for them every month.</p>
-  <div class="st-ctas">
-    <a class="st-btn st-btn--go" href="#report">Get my free client report</a>
-    <a class="st-btn st-btn--dark" href="#everything">See everything it does</a>
-  </div>
-  <p class="st-fine">{% if sales_open %}Agency plans from $49 a month{% else %}Paid plans opening soon{% endif %} &middot; Nothing sends without your OK &middot; Your data stays private</p>
-  </div>
-  {# The brief (owner, 2026-11-28): the free client report, right beside the headline. #}
-  <div class="rp-card rp-form-card" id="report">
-    <p class="rp-k">Free client report</p>
-    <h2 id="rf-title">Who near you needs what you sell?</h2>
-    <p class="rp-sub">Real businesses, checked today. In about a minute.</p>
-    <ul class="rp-inside">
-      <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Who's missing a website, booking, chat or a way to reach them</li>
-      <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Your top 3 leads, and what to offer each one</li>
-    </ul>
-    {{ report_form(report_offers, report_kinds, csrf_token) }}
-  </div>
-</section>
+<div class="fx">
 
-<section class="st-marquee" aria-label="Everything in Solwise">
-  <div class="st-marquee-track">
-    <ul class="st-marquee-list"><li>Lead finder</li><li>Research briefs</li><li>Drafted emails</li><li>Call openers</li><li>Texts</li><li>Follow ups</li><li>AI receptionist</li><li>Missed call text back</li><li>AI replies</li><li>Website chat</li><li>AI agents</li><li>Booking pages</li><li>Forms</li><li>Deals</li><li>Invoices</li><li>Monthly plans</li><li>Results reports</li><li>Phone app</li><li>Your brand</li><li>Rebilling</li><li>Financial reports</li><li>Assistant</li></ul>
-    <ul class="st-marquee-list" aria-hidden="true"><li>Lead finder</li><li>Research briefs</li><li>Drafted emails</li><li>Call openers</li><li>Texts</li><li>Follow ups</li><li>AI receptionist</li><li>Missed call text back</li><li>AI replies</li><li>Website chat</li><li>AI agents</li><li>Booking pages</li><li>Forms</li><li>Deals</li><li>Invoices</li><li>Monthly plans</li><li>Results reports</li><li>Phone app</li><li>Your brand</li><li>Rebilling</li><li>Financial reports</li><li>Assistant</li></ul>
-  </div>
-</section>
-
-<section class="st-wrap st-section st-story-band" aria-labelledby="story-band-title">
-  <div class="st-story-text">
-    <p class="st-eyebrow">One client, start to finish</p>
-    <h2 id="story-band-title" class="st-h2">From a lead today to money every month.</h2>
-    <p class="st-lead">Find them, win them with the first message, then let Solwise answer, book, follow up and report for them.</p>
-  </div>
-  <div class="st-story">
-  <div class="st-story-card">
-    <div class="st-story-head">
-      <h2 id="story-title" class="st-story-name">Altec Roofing</h2>
-      <span class="st-tag st-tag--good">client</span>
-    </div>
-    <ol class="st-steps">
-      <li><span class="st-step-k">Find</span><strong>Lead found, fit 9 of 10</strong><span>4.6 stars, 212 reviews. "Called three times and never got a call back." Source linked.</span></li>
-      <li><span class="st-step-k">Win</span><strong>First email, you approved it</strong><span>Written from their own reviews, with a call opener and a text ready too.</span></li>
-      <li><span class="st-step-k">Win</span><strong>Won, now a client</strong><span>$99 a month. The pay link is ready.</span></li>
-      <li><span class="st-step-k">Run</span><strong>AI answered a missed call</strong><span>Texted back with a booking link. The customer booked an estimate.</span></li>
-      <li><span class="st-step-k">Run</span><strong>Agent asked for a review</strong><span>After the job was marked done.</span></li>
-      <li><span class="st-step-k">Prove</span><strong>Results report ready on the 1st</strong><span>Calls answered, jobs booked, money paid.</span></li>
-    </ol>
-    <p class="st-story-total">+$99 to you every month</p>
-    <p class="st-note">Example client, made up for this page.</p>
-  </div>
-  </div>
-</section>
-
-<section class="st-band" aria-labelledby="mvp-title">
-  <div class="st-wrap">
-    <p class="st-eyebrow">The big four</p>
-    <h2 id="mvp-title" class="st-h2"><span class="st-w">Find.</span> <span class="st-w">Win.</span> <span class="st-w">Run.</span> <span class="st-w st-soft">Get paid.</span></h2>
-    <div class="st-mvps">
-      <article class="st-mvp">
-        <p class="st-num">01</p>
-        <h3>A lead finder that shows its proof</h3>
-        <p>Pick a service and up to 10 cities or ZIP codes. Solwise searches 25 miles around each, trade by trade, with Google listings, and scores each business it researches for fit.</p>
-        <ul><li>A research brief per lead: ratings, reviews, the owner, why they need you, each with its source</li><li>An email, a call opener and a text written for each lead</li><li>Follow ups come due on day 3 and day 7 and wait for your OK</li><li>Nothing sends until you approve it</li></ul>
-      </article>
-      <article class="st-mvp">
-        <p class="st-num">02</p>
-        <h3>AI that answers their customers</h3>
-        <p>Missed calls and slow replies lose jobs. Solwise answers for your client, day and night.</p>
-        <ul><li>Calls handed to your client's AI receptionist (Retell)</li><li>Missed call text back</li><li>AI replies to texts, emails and website chat</li><li>Suggest mode: every reply waits for a person</li></ul>
-      </article>
-      <article class="st-mvp">
-        <p class="st-num">03</p>
-        <h3>AI agents that follow up</h3>
-        <p>Start one from a template in a minute, for one client or many at once.</p>
-        <ul><li>Answer new leads</li><li>Missed call follow up</li><li>Quote follow up</li><li>Win back past customers</li><li>Review after the job</li><li>Rebook no shows</li></ul>
-      </article>
-      <article class="st-mvp">
-        <p class="st-num">04</p>
-        <h3>Get paid, then prove it</h3>
-        <p>Charge once or every month, and show the client what you did for the money.</p>
-        <ul><li>Invoices and monthly plans paid by card through Stripe</li><li>Turn a won lead into a paying client in one step</li><li>A results report drafted on the 1st, sent when you press Send, that leads with what Solwise did</li><li>Today shows what you were paid this month</li></ul>
-      </article>
-    </div>
-    <p class="st-note">Calls and texts need a Twilio account with business texting registration, which takes 2 to 3 weeks. Email, booking, forms and the phone app work from day one.</p>
-  </div>
-</section>
-
-<section class="st-wrap st-section" id="everything" aria-labelledby="all-title">
-  <p class="st-eyebrow">Everything else in the box</p>
-  <h2 id="all-title" class="st-h2">Everything you need to run clients. <span class="st-soft">Already built.</span></h2>
-  <ul class="st-grid">
-    <li><strong>Today</strong><span>One screen with what needs you across every client, this month's results and money.</span></li>
-    <li><strong>A Home per client</strong><span>Their messages, calendar, customers and money, with a set up checklist.</span></li>
-    <li><strong>Customers and Deals</strong><span>Contacts, tags and fields, and a deals board from first call to won.</span></li>
-    <li><strong>Bring in a list</strong><span>Import contacts as they are, including a GoHighLevel export.</span></li>
-    <li><strong>Booking pages</strong><span>Bookable people and job types, with Google Calendar sync when connected.</span></li>
-    <li><strong>Forms</strong><span>Lead forms for their website that land in Solwise.</span></li>
-    <li><strong>Website chat</strong><span>A chat box for their site, answered by AI or by you.</span></li>
-    <li><strong>Email a list</strong><span>Send an email to a group of customers.</span></li>
-    <li><strong>Automations</strong><span>When something happens, do the next step for you.</span></li>
-    <li><strong>Phone app for the owner</strong><span>Your client approves drafts, reads messages and sees today's jobs.</span></li>
-    <li><strong>Your brand</strong><span>Your logo, colour and name, and your own domain if you want it.</span></li>
-    <li><strong>Client templates</strong><span>Set up a new client the same way every time.</span></li>
-    <li><strong>Rebilling</strong><span>Pass phone, text and AI usage on to clients with your markup.</span></li>
-    <li><strong>Team, approvals and activity</strong><span>Roles for your staff, approvals before risky steps, and a record of who did what.</span></li>
-    <li><strong>Financial reports</strong><span>Upload QuickBooks, Square, Shopify and spreadsheet exports, including Xero reports. Totals are checked and every finding shows its number.</span></li>
-    <li><strong>Assistant</strong><span>Ask questions about your reports and get answers with the rows they came from.</span></li>
-    <li><strong>Plans, tasks and calendar</strong><span>Turn findings into steps, tasks and dates.</span></li>
-    <li><strong>Free client report</strong><span>Real businesses near you, what each is missing and what to offer them. No card.</span></li>
-  </ul>
-</section>
-
-<section class="st-band" aria-labelledby="compare-title">
-  <div class="st-wrap">
-    <p class="st-eyebrow">Why one app</p>
-    <h2 id="compare-title" class="st-h2">What agencies usually stitch together</h2>
-    <div class="st-compare">
-      <ul class="st-compare-list">
-        <li><strong>An all in one agency CRM</strong><span>about $97 to $497 a month, plus usage</span></li>
-        <li><strong>A live answering service</strong><span>about $250 a month for 50 minutes</span></li>
-        <li><strong>A lead list, research and writing tool</strong><span>another monthly bill, and the research is on you</span></li>
-        <li><strong>A results report</strong><span>built by hand every month</span></li>
-      </ul>
-      <div class="st-compare-us">
-        <p class="st-compare-word">Solwise</p>
-        <p class="st-compare-price">{% if sales_open %}from $49 a month{% else %}plans opening soon{% endif %}</p>
-        <p>Leads with proof, AI answering, agents, booking, money and results in one place.</p>
-        <a class="st-btn st-btn--go" href="{{ url_for('plans') }}">See pricing</a>
+{# ---------------------------------------------------------------- A + B: hero and the signature demo #}
+<section class="fx-hero" aria-labelledby="hero-title">
+  <div class="fx-atmos" aria-hidden="true"><span class="fx-glow"></span><span class="fx-blade"></span><span class="fx-grid"></span></div>
+  <div class="fx-wrap fx-hero-copy">
+    {# 2026-12-09 (owner): NVIDIA Inception sits at the top of the page. Membership only; the badge file is NVIDIA's, unchanged. #}
+    <a class="fx-inc" href="https://www.nvidia.com/en-us/startups/" target="_blank" rel="noopener"><img src="{{ url_for('static', filename='badges/nvidia-inception.svg') }}" alt="NVIDIA Inception Program" width="74" height="32"><span>Member of NVIDIA Inception</span></a>
+    <p class="fx-kicker"><span>For agencies, consultants and the local businesses they serve</span></p>
+    <h1 id="hero-title" class="fx-h1">From first contact<br class="fx-br"> to your next customer.</h1>
+    <div class="fx-hero-row">
+      <p class="fx-lead">Find prospects, personalize outreach, manage customer conversations and keep your business moving&nbsp;&mdash; in one connected AI workspace.</p>
+      <div class="fx-ctas">
+        <a class="fx-btn fx-btn--primary" href="{{ get_started }}">Get started</a>
+        <a class="fx-btn fx-btn--ghost" href="#demo"><svg class="fx-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z"/></svg>See how it works</a>
       </div>
     </div>
-    <p class="st-note">Typical published prices, November 2026. {% if tiers_open %}Agency plans start with a 3 day free trial.{% else %}Agency plans open soon.{% endif %} Phone, text and AI usage in Solwise are billed as used.</p>
+    <p class="fx-fine">Nothing sends without your OK &middot; <a href="#report">Or get a free client report</a></p>
+  </div>
+
+  <div class="fx-wrap">
+    <figure class="fx-demo" id="demo" data-stage="3" data-demo aria-labelledby="demo-cap">
+      <div class="fx-win" role="img" aria-label="Illustrative Solwise workspace with fictional data: a plumbing business is found, researched with sources, sent a drafted email that waits for approval, becomes a client and gets a draft invoice.">
+        <div class="fx-win-bar" aria-hidden="true">
+          <span class="fx-lights"><i></i><i></i><i></i></span>
+          <span class="fx-win-title">Prospect to client</span>
+          <span class="fx-badge fx-badge--demo">Demo data</span>
+        </div>
+        <div class="fx-win-body" aria-hidden="true">
+          <aside class="fx-side">
+            <span class="fx-side-brand">{% include "_logo_mark.html" %}solwise.</span>
+            <ul>
+              <li data-on="0"><svg viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11z"/></svg>Overview</li>
+              <li data-on="1 2"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>Prospects</li>
+              <li data-on="3 4"><svg viewBox="0 0 16 16"><path d="M2 8 14 2.5 10.5 14 8 9z"/></svg>Outreach</li>
+              <li data-on=""><svg viewBox="0 0 16 16"><path d="M2 4h12v8H2z"/><path d="m2 4 6 5 6-5"/></svg>Inbox<b>2</b></li>
+              <li data-on="5"><svg viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.5"/><path d="M1.5 13.5c.6-2.6 2.4-4 4.5-4s3.9 1.4 4.5 4"/><path d="M11 3.5a2.5 2.5 0 0 1 0 4.5M13 9.8c1 .7 1.6 2 1.8 3.7"/></svg>Clients</li>
+              <li data-on="6"><svg viewBox="0 0 16 16"><path d="M4 1.5h5.5L12.5 4.5v10h-8.5z"/><path d="M6.5 8h4M6.5 10.5h4"/></svg>Invoices</li>
+            </ul>
+          </aside>
+
+          <div class="fx-main">
+            <header class="fx-main-head">
+              <div class="fx-titles">
+                <p data-for="1 2"><strong>Prospects</strong><span>Plumbers within 25 miles of Riverside, CA</span></p>
+                <p data-for="3 4"><strong>Outreach</strong><span>One message per lead, written from its evidence</span></p>
+                <p data-for="5"><strong>Clients</strong><span>Deals from first message to won</span></p>
+                <p data-for="6"><strong>Invoices</strong><span>Charge once or every month</span></p>
+              </div>
+              <span class="fx-badge">Fictional businesses</span>
+            </header>
+
+            <div class="fx-cols">
+              {# left column: the prospect table (1-4) or the deals board (5-6) #}
+              <div class="fx-col fx-col-l">
+                <div class="fx-view fx-v-table" data-for="1 2 3 4">
+                  <div class="fx-thead"><span>Business</span><span>Fit</span><span>Status</span></div>
+                  <div class="fx-i0 fx-row fx-row--pick"><span class="fx-biz"><i class="fx-av">N</i><b>Northgate Plumbing</b><small>Riverside, CA</small></span><span class="fx-fit"><b>9</b>/10</span><span class="fx-st"><em class="fx-tag fx-tag--new">New</em><em class="fx-tag fx-tag--good">Qualified</em><em class="fx-tag fx-tag--blue">Drafted</em></span></div>
+                  <div class="fx-i1 fx-row"><span class="fx-biz"><i class="fx-av">B</i><b>Brightline Auto Care</b><small>Riverside, CA</small></span><span class="fx-fit"><b>8</b>/10</span><span class="fx-st"><em class="fx-tag fx-tag--new fx-tag--keep">New</em></span></div>
+                  <div class="fx-i2 fx-row"><span class="fx-biz"><i class="fx-av">A</i><b>Alder Street Dental</b><small>Corona, CA</small></span><span class="fx-fit"><b>7</b>/10</span><span class="fx-st"><em class="fx-tag fx-tag--new fx-tag--keep">New</em></span></div>
+                  <div class="fx-i3 fx-row"><span class="fx-biz"><i class="fx-av">M</i><b>Mesa Verde Landscaping</b><small>Norco, CA</small></span><span class="fx-fit"><b>6</b>/10</span><span class="fx-st"><em class="fx-tag fx-tag--new fx-tag--keep">New</em></span></div>
+                </div>
+                <div class="fx-view fx-v-board" data-for="5 6">
+                  <div class="fx-board">
+                    <div class="fx-lane"><p>Contacted <b>3</b></p><span class="fx-card-ghost"></span><span class="fx-card-ghost"></span></div>
+                    <div class="fx-lane"><p>Proposal <b>1</b></p><span class="fx-card-ghost"></span></div>
+                    <div class="fx-lane fx-lane--won"><p>Won <b class="fx-won-n"><span>0</span><span>1</span></b></p></div>
+                    <div class="fx-deal"><b>Northgate Plumbing</b><small>$99.00 / month</small></div>
+                  </div>
+                </div>
+              </div>
+
+              {# right column: what the selected record shows at each stage #}
+              <div class="fx-col fx-col-r">
+                <div class="fx-view fx-v-search" data-for="1">
+                  <p class="fx-k">Finding prospects</p>
+                  <div class="fx-scan"><span></span></div>
+                  <ul class="fx-checks">
+                    <li class="fx-i0">Searching listings around Riverside, CA</li>
+                    <li class="fx-i1">Reading each business's own website</li>
+                    <li class="fx-i2">Scoring fit for missed-call text back</li>
+                  </ul>
+                </div>
+                <div class="fx-view fx-v-brief" data-for="2">
+                  <p class="fx-k">Research brief &middot; Northgate Plumbing</p>
+                  <div class="fx-meter"><span>Fit</span><i><b></b></i><strong>9/10 &middot; Qualified</strong></div>
+                  <ul class="fx-evid">
+                    <li class="fx-i0"><span>4.6 stars from 212 reviews</span><em>Listing</em></li>
+                    <li class="fx-i1"><span>Three reviews mention calls that were never returned</span><em>Reviews</em></li>
+                    <li class="fx-i2"><span>No way to book online on their site</span><em>Website</em></li>
+                  </ul>
+                </div>
+                <div class="fx-view fx-v-draft" data-for="3 4">
+                  <p class="fx-k">Email draft &middot; 2 sources linked</p>
+                  <dl class="fx-mail">
+                    <div><dt>To</dt><dd>office@northgate-plumbing.example</dd></div>
+                    <div><dt>Subject</dt><dd>Missed calls</dd></div>
+                  </dl>
+                  <div class="fx-body">
+                    <p class="fx-i0">Hi Dana,</p>
+                    <p class="fx-i1">I read Northgate's reviews. People love the work, and three mention calling and never hearing back.</p>
+                    <p class="fx-i2">I set up online booking and missed-call text back for local trades. Worth a ten minute call this week?</p>
+                  </div>
+                  <div class="fx-review">
+                    <span class="fx-review-wait"><i></i>Waiting for your OK</span>
+                    <span class="fx-review-ok"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>Approved &middot; demo only, nothing is sent</span>
+                    <span class="fx-approve">Approve</span>
+                  </div>
+                </div>
+                <div class="fx-view fx-v-client" data-for="5">
+                  <p class="fx-k">Client &middot; Northgate Plumbing</p>
+                  <ol class="fx-time">
+                    <li class="fx-i0"><b>Lead found</b><span>Fit 9/10, 3 sources</span></li>
+                    <li class="fx-i1"><b>Email approved</b><span>Follow ups due day 3 and day 7</span></li>
+                    <li class="fx-i2"><b>Replied, call booked</b><span>Deal moved to Proposal</span></li>
+                    <li class="fx-i3 fx-time-now"><b>Won, now a client</b><span>Monthly plan $99.00</span></li>
+                  </ol>
+                </div>
+                <div class="fx-view fx-v-invoice" data-for="6">
+                  <div class="fx-inv-head"><p class="fx-k">Invoice INV-0042</p><span class="fx-inv-st"><em class="fx-tag">Draft</em><em class="fx-tag fx-tag--blue">Ready to send</em></span></div>
+                  <p class="fx-inv-to">Northgate Plumbing</p>
+                  <div class="fx-inv-line"><span>Online booking and missed-call text back</span><b>$99.00</b></div>
+                  <div class="fx-inv-line fx-inv-sub"><span>Billed monthly &middot; card payment link</span><b>$99.00</b></div>
+                  <div class="fx-inv-total"><span>Total due</span><b>$99.00</b></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="fx-rail">
+        <div class="fx-ctl">
+          <button class="fx-ctl-btn" type="button" data-demo-toggle aria-label="Pause demo" hidden><svg class="fx-i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9M11 3.5v9"/></svg><svg class="fx-i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z"/></svg></button>
+          <button class="fx-ctl-btn" type="button" data-demo-replay aria-label="Replay demo from the start" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8a4.5 4.5 0 1 0 1.4-3.3"/><path d="M3 2.5v3h3"/></svg></button>
+        </div>
+        <ol class="fx-steps" aria-label="Demo steps">
+          {% for n, label in [(1, 'Discover'), (2, 'Qualify'), (3, 'Draft'), (4, 'Review'), (5, 'Client'), (6, 'Invoice')] %}
+          <li><button class="fx-step" type="button" data-go="{{ n }}" aria-label="Step {{ n }}: {{ label }}"{% if n == 3 %} aria-current="step"{% endif %}><span class="fx-step-n">0{{ n }}</span><span class="fx-step-l">{{ label }}</span><span class="fx-step-bar"><i></i></span></button></li>
+          {% endfor %}
+        </ol>
+      </div>
+      <figcaption id="demo-cap" class="fx-cap">Illustrative demo with fictional businesses and figures. It runs in your browser: nothing is searched, sent, saved or charged.</figcaption>
+      <p class="fx-sr" aria-live="polite" data-demo-live></p>
+    </figure>
   </div>
 </section>
 
-<section class="st-wrap st-section" id="how" aria-labelledby="how-title">
-  <p class="st-eyebrow">How it works</p>
-  <h2 id="how-title" class="st-h2">Your first client this week.</h2>
-  <ol class="st-how">
-    <li><span class="st-num">01</span><strong>Tell it what you sell and where</strong><span>Your service, the kind of buyer, a city or ZIP.</span></li>
-    <li><span class="st-num">02</span><strong>Read the leads, approve the messages</strong><span>Each lead shows why they need you, with sources. Send by email, call or text.</span></li>
-    <li><span class="st-num">03</span><strong>Win, then switch it on</strong><span>Make them a client, send the pay link, turn on AI answering and an agent.</span></li>
-    <li><span class="st-num">04</span><strong>Get paid every month</strong><span>The report on the 1st shows them what you did. They stay.</span></li>
-  </ol>
-</section>
-
-<section class="st-band" aria-labelledby="trust-title">
-  <div class="st-wrap">
-    <p class="st-eyebrow">Built to be trusted with your clients</p>
-    <h2 id="trust-title" class="st-h2">Why not just use ChatGPT?</h2>
-    <ul class="st-trust">
-      <li><strong>Every claim has a source.</strong> Lead research links to where each fact came from.</li>
-      <li><strong>Nothing sends without you.</strong> Emails, follow ups and AI replies wait for approval unless you switch them on.</li>
-      <li><strong>Private by default.</strong> Each client sees only their own phone app, never your other clients or your costs.</li>
-      <li><strong>Numbers are checked.</strong> Report totals are added up and checked before anything is shown.</li>
-    </ul>
-  </div>
-</section>
-
-<section class="st-wrap st-section st-brief" aria-labelledby="brief-title">
-  <div>
-    <p class="st-eyebrow">For your own numbers</p>
-    <h2 id="brief-title" class="st-h2">Own a small business yourself?</h2>
-    <p class="st-lead">Upload your reports and see where your money goes, with the number behind every finding. Start with a free brief: five quick questions, no card needed.</p>
-    <p class="st-fine">{% if sales_open %}Plans from $9.99 a month for your own reports{% else %}Paid plans opening soon{% endif %}</p>
-    <div class="st-ctas">
-      <a class="st-btn st-btn--dark" href="{{ url_for('onboarding_quiz') }}">Get my free brief</a>
-      <a class="st-text" href="{{ url_for('onboarding_example') }}">See an example brief</a>
+{# ---------------------------------------------------------------- D: three editorial capability sections #}
+<section class="fx-sec fx-feature" id="find" aria-labelledby="find-title">
+  <div class="fx-wrap fx-feature-grid">
+    <div class="fx-feature-copy">
+      <p class="fx-eyebrow"><span class="fx-num">01</span>Prospect research</p>
+      <h2 id="find-title" class="fx-h2">Find the right customers.</h2>
+      <p class="fx-sub">Pick a service and up to 10 cities or ZIP codes. Solwise searches around each one, trade by trade, scores the businesses it researches for fit, and writes a brief where every fact links to where it came from.</p>
+      <ul class="fx-points">
+        <li>Ratings, reviews and the owner, each with its source</li>
+        <li>Why this business might need what you sell</li>
+        <li>No source, no claim</li>
+      </ul>
+    </div>
+    <div class="fx-visual" data-reveal>
+      <div class="fx-panel fx-brief">
+        <div class="fx-panel-head"><span class="fx-av fx-av--lg">C</span><div><b>Cedar Ridge Roofing</b><small>Roofing &middot; Fresno, CA</small></div><span class="fx-badge">Example</span></div>
+        <div class="fx-meter fx-meter--lg"><span>Fit</span><i><b></b></i><strong>8/10</strong></div>
+        <ul class="fx-evid fx-evid--lg">
+          <li class="fx-i0"><span>Owner replies to most reviews within a day</span><em>Reviews</em></li>
+          <li class="fx-i1"><span>Quote requests only by phone, weekdays 8 to 4</span><em>Website</em></li>
+          <li class="fx-i2"><span>Listed hours end at 4 pm; two reviews mention voicemail</span><em>Listing</em></li>
+        </ul>
+        <p class="fx-panel-note"><b>What to offer:</b> an online quote form and missed-call text back.</p>
+      </div>
     </div>
   </div>
-  {# The sample report (2026-11-10, every figure checked by hand: 9,800 / 18,400 = 53%; 1,640 / 1,190 = +38%;
-     18,400 - 14,900 = 3,500, 19%). #}
-  <div class="st-story-card st-sample" id="sample">
-    <p class="st-eyebrow">Example report &middot; fictional business, made-up numbers</p>
-    <h3 class="st-story-name">Bright Day Cleaning, June</h3>
-    <dl class="st-figs">
-      <div><dt>Money in</dt><dd>$18,400</dd></div>
-      <div><dt>Costs</dt><dd>$14,900</dd></div>
-      <div><dt>Left over</dt><dd>$3,500</dd></div>
-    </dl>
-    <ol class="st-findings">
-      <li><strong>Wages take 53 cents of every dollar you bring in.</strong><span>From your file: Wages $9,800 &divide; Money in $18,400</span></li>
-      <li><strong>Vehicle and fuel went up 38% from May.</strong><span>From your file: Vehicle &amp; fuel, May $1,190 &rarr; June $1,640</span></li>
-      <li><strong>You kept about 19 cents of every dollar.</strong><span>From your file: Money in $18,400 &minus; Costs $14,900 = $3,500</span></li>
-    </ol>
-    <p class="st-note">This is a made-up example. With a plan, Solwise builds this from the report you upload.</p>
+</section>
+
+<section class="fx-sec fx-feature fx-feature--flip" id="conversations" aria-labelledby="conv-title">
+  <div class="fx-wrap fx-feature-grid">
+    <div class="fx-feature-copy">
+      <p class="fx-eyebrow"><span class="fx-num">02</span>Outreach and conversations</p>
+      <h2 id="conv-title" class="fx-h2">Turn conversations into relationships.</h2>
+      <p class="fx-sub">Each lead gets an email, a call opener and a text written from its own evidence. Follow ups come due on day 3 and day 7. Replies to texts, emails and website chat can be drafted by AI and wait for a person.</p>
+      <ul class="fx-points">
+        <li>Nothing sends until you approve it</li>
+        <li>Suggest mode: every AI reply waits for a person</li>
+        <li>Calls handed to your client's AI receptionist (Retell)</li>
+      </ul>
+    </div>
+    <div class="fx-visual" data-reveal>
+      <div class="fx-panel fx-thread">
+        <div class="fx-panel-head"><span class="fx-av fx-av--lg">J</span><div><b>Jordan, customer</b><small>Text &middot; Lakeside Air &middot; 9:41 AM</small></div><span class="fx-badge">Example</span></div>
+        <p class="fx-i0 fx-bubble fx-bubble--in">Hi, do you service units in Clovis? Ours is blowing warm air.</p>
+        <div class="fx-i1 fx-bubble fx-bubble--draft">
+          <span class="fx-draft-k">Suggested reply &middot; waiting for a person</span>
+          <p>Yes, Clovis is in our area. We can come out Thursday morning or Friday afternoon. Which works better?</p>
+          <span class="fx-draft-act" aria-hidden="true"><i>Edit</i><b>Approve and send</b></span>
+        </div>
+        <p class="fx-panel-note">Written only from facts Lakeside Air gave: service area, open slots.</p>
+      </div>
+    </div>
   </div>
 </section>
 
-{# 2026-12-08 (owner): About and the founder, reachable from the home page on every screen size. #}
-<section class="st-wrap st-section" aria-labelledby="about-home-title">
-  <p class="st-eyebrow">About Solwise</p>
-  <h2 id="about-home-title" class="st-h2">Why Solwise exists, and who builds it.</h2>
-  <p class="st-lead">Solwise is built to lower the barriers to starting and running a business, beginning with the work of finding and serving clients. It is built hands on by its founder, Adrian Jorge.</p>
-  <div class="st-ctas"><a class="st-btn st-btn--dark" href="{{ url_for('about') }}">About Solwise</a><a class="st-text" href="{{ url_for('founder') }}">Meet the founder</a></div>
-</section>
-
-<section class="st-close" aria-label="Get started">
-  <div class="st-wrap">
-    <h2 class="st-h2">Stop stitching tools together.</h2>
-    <p class="st-lead">Find the client, win the client, run the client. All in Solwise.</p>
-    <div class="st-ctas"><a class="st-btn st-btn--go" href="{{ url_for('signup') }}">Get started</a><a class="st-btn st-btn--dark" href="{{ url_for('plans') }}">See pricing</a></div>
+<section class="fx-sec fx-feature" id="connected" aria-labelledby="conn-title">
+  <div class="fx-wrap fx-feature-grid">
+    <div class="fx-feature-copy">
+      <p class="fx-eyebrow"><span class="fx-num">03</span>CRM and invoicing</p>
+      <h2 id="conn-title" class="fx-h2">Keep every customer in one record.</h2>
+      <p class="fx-sub">Turn a won lead into a client in one step. Contacts, tags and a deals board keep every customer's history in one place. Invoices and monthly plans are paid by card through Stripe, and a results report is drafted on the 1st, sent when you press Send.</p>
+      <ul class="fx-points">
+        <li>One record from first message to monthly plan</li>
+        <li>A deals board from first call to won</li>
+        <li>What you were paid this month, on one screen</li>
+      </ul>
+    </div>
+    <div class="fx-visual" data-reveal>
+      <div class="fx-panel fx-ledger">
+        <div class="fx-panel-head"><div><b>This month</b><small>Example agency &middot; fictional figures</small></div><span class="fx-badge">Example</span></div>
+        <div class="fx-stats">
+          <div><small>Clients</small><b>6</b></div>
+          <div><small>Monthly plans</small><b>$594.00</b></div>
+          <div><small>Open deals</small><b>4</b></div>
+        </div>
+        <table class="fx-table">
+          <caption class="fx-sr">Example invoices</caption>
+          <thead><tr><th scope="col">Invoice</th><th scope="col">Client</th><th scope="col">Status</th><th scope="col" class="fx-r">Amount</th></tr></thead>
+          <tbody>
+            <tr class="fx-i0"><td>INV-0042</td><td>Northgate Plumbing</td><td><em class="fx-tag fx-tag--blue">Ready</em></td><td class="fx-r">$99.00</td></tr>
+            <tr class="fx-i1"><td>INV-0041</td><td>Lakeside Air</td><td><em class="fx-tag fx-tag--good">Paid</em></td><td class="fx-r">$149.00</td></tr>
+            <tr class="fx-i2"><td>INV-0040</td><td>Cedar Ridge Roofing</td><td><em class="fx-tag fx-tag--good">Paid</em></td><td class="fx-r">$99.00</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </section>
+
+{# ---------------------------------------------------------------- E: the agent experience #}
+<section class="fx-sec fx-agent" id="agent" aria-labelledby="agent-title">
+  <div class="fx-wrap">
+    <div class="fx-head fx-head--split">
+      <div>
+        <p class="fx-eyebrow">AI agents, with a person in charge</p>
+        <h2 id="agent-title" class="fx-h2">Answers from your facts. A person when it matters.</h2>
+      </div>
+      <p class="fx-sub">An agent replies using only the facts, instructions and links the business gave it. It can label the customer and move their deal. When there is a complaint, a refund, anything it is unsure of, or a request for a person, it hands over instead of guessing.</p>
+    </div>
+
+    <div class="fx-agent-ui" data-agent>
+      <div class="fx-tabs" role="tablist" aria-label="Example inquiries">
+        <button class="fx-tab" type="button" role="tab" id="ag-tab-a" aria-controls="ag-a" aria-selected="true">Has the answer</button>
+        <button class="fx-tab" type="button" role="tab" id="ag-tab-b" aria-controls="ag-b" aria-selected="false" tabindex="-1">Needs a person</button>
+      </div>
+
+      <div class="fx-agent-case" id="ag-a" role="tabpanel" aria-labelledby="ag-tab-a">
+        <div class="fx-ag-col">
+          <p class="fx-k">Customer inquiry &middot; email</p>
+          <p class="fx-bubble fx-bubble--in">Do you do estimates for a full repipe? We're in Corona.</p>
+        </div>
+        <div class="fx-ag-col">
+          <p class="fx-k">Business facts it may use</p>
+          <ul class="fx-facts">
+            <li class="is-used">Service area: Riverside, Corona, Norco</li>
+            <li class="is-used">Estimates are free, booked online</li>
+            <li>Licensed and insured</li>
+            <li class="is-used">Booking link</li>
+          </ul>
+        </div>
+        <div class="fx-ag-col">
+          <p class="fx-k">Prepared reply</p>
+          <p class="fx-bubble fx-bubble--out">Yes, Corona is in our area and estimates are free. You can pick a time here: [booking link]. Is the home single story?</p>
+          <ul class="fx-actions">
+            <li><span>Label</span><b>Estimate requested</b></li>
+            <li><span>Deal</span><b>Moved to next stage</b></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="fx-agent-case" id="ag-b" role="tabpanel" aria-labelledby="ag-tab-b" hidden>
+        <div class="fx-ag-col">
+          <p class="fx-k">Customer inquiry &middot; text</p>
+          <p class="fx-bubble fx-bubble--in">The leak came back two days after you left. I want my money back.</p>
+        </div>
+        <div class="fx-ag-col">
+          <p class="fx-k">Business facts it may use</p>
+          <ul class="fx-facts">
+            <li>Service area: Riverside, Corona, Norco</li>
+            <li>Estimates are free, booked online</li>
+            <li class="is-missing">Nothing about refunds</li>
+          </ul>
+        </div>
+        <div class="fx-ag-col">
+          <p class="fx-k">What the agent does</p>
+          <div class="fx-handoff"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 13.5c.6-2.6 2.3-4 4.5-4s3.9 1.4 4.5 4"/></svg><div><b>Handed over to the team</b><span>Reason: refund request. No reply written.</span></div></div>
+          <ul class="fx-actions">
+            <li><span>Team</span><b>Email alert with the conversation</b></li>
+            <li><span>Agent</span><b>Stops for this customer</b></li>
+          </ul>
+        </div>
+      </div>
+      <p class="fx-cap">Illustration with fictional customers and facts, following the rules Solwise agents run on. It shows the outcome only; it is not a live agent.</p>
+    </div>
+  </div>
+</section>
+
+{# ---------------------------------------------------------------- C: one connected system #}
+<section class="fx-sec fx-flows" id="workflows" aria-labelledby="flows-title">
+  <div class="fx-wrap">
+    <div class="fx-head fx-head--split">
+      <div>
+        <p class="fx-eyebrow">Both journeys, one system</p>
+        <h2 id="flows-title" class="fx-h2">Your business. Connected.</h2>
+      </div>
+      <p class="fx-sub">Every step hands real work to the next one: the evidence becomes the message, the reply becomes the deal, the deal becomes the invoice. No copying between tools.</p>
+    </div>
+
+    <div class="fx-flow" data-flow>
+      <div class="fx-flow-label"><span class="fx-flow-k">Sales</span><strong>Win new customers</strong></div>
+      <ol class="fx-flow-track">
+        <li class="fx-n0"><span class="fx-node"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>Prospect</span><small>Sourced facts and a fit score</small></li>
+        <li class="fx-n1"><span class="fx-node"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8 14 2.5 10.5 14 8 9z"/></svg>Outreach</span><small>A draft you approve</small></li>
+        <li class="fx-n2"><span class="fx-node"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5.5" r="2.5"/><path d="M1.5 13.5c.6-2.6 2.4-4 4.5-4s3.9 1.4 4.5 4"/></svg>Client</span><small>The won deal and its history</small></li>
+        <li class="fx-n3"><span class="fx-node"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5.5L12.5 4.5v10h-8.5z"/><path d="M6.5 8h4M6.5 10.5h4"/></svg>Invoice</span><small>Once or every month</small></li>
+      </ol>
+      <span class="fx-wire" aria-hidden="true"><span class="fx-signal"></span></span>
+    </div>
+
+    <div class="fx-flow fx-flow--b" data-flow>
+      <div class="fx-flow-label"><span class="fx-flow-k">Support</span><strong>Answer every customer</strong></div>
+      <ol class="fx-flow-track">
+        <li class="fx-n0"><span class="fx-node"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v7.5H7L4 13v-2.5H2.5z"/></svg>Inquiry</span><small>A text, email or chat</small></li>
+        <li class="fx-n1"><span class="fx-node"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.6 6.4 14.5 8 9.6 9.6 8 14.5 6.4 9.6 1.5 8 6.4 6.4z"/></svg>AI response</span><small>From the business's own facts</small></li>
+        <li class="fx-n2"><span class="fx-node"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h5v4.5H2zM9 3h5v10H9zM2 9.5h5V13H2z"/></svg>CRM</span><small>Labelled, deal moved</small></li>
+        <li class="fx-n3"><span class="fx-node"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 13.5c.6-2.6 2.3-4 4.5-4s3.9 1.4 4.5 4"/></svg>Human handoff</span><small>When a person should answer</small></li>
+      </ol>
+      <span class="fx-wire" aria-hidden="true"><span class="fx-signal"></span></span>
+    </div>
+  </div>
+</section>
+
+{# ---------------------------------------------------------------- F: credibility #}
+<section class="fx-sec fx-trust" aria-labelledby="trust-title">
+  <div class="fx-wrap">
+    <div class="fx-trust-grid">
+      <div class="fx-trust-copy">
+        <p class="fx-eyebrow">How Solwise is built</p>
+        <h2 id="trust-title" class="fx-h2">Built to be trusted with real customers.</h2>
+        <p class="fx-founder">Solwise is built hands on by its founder, <a href="{{ url_for('founder') }}">Adrian Jorge, Founder and CEO</a>, to lower the barriers to starting and running a business. <a href="{{ url_for('about') }}">About Solwise</a></p>
+      </div>
+      <ol class="fx-principles">
+        <li><b>Every claim has a source.</b><span>Lead research links to where each fact came from.</span></li>
+        <li><b>Nothing sends without you.</b><span>Emails, follow ups and AI replies wait for approval unless you switch them on.</span></li>
+        <li><b>Agents know when to stop.</b><span>They use only the business's own facts and hand over when unsure.</span></li>
+        <li><b>Private by default.</b><span>Each client sees only their own phone app, never your other clients or your costs.</span></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+{# ---------------------------------------------------------------- the free client report (owner, 2026-11-28) #}
+<section class="fx-sec fx-try" aria-labelledby="try-title">
+  <div class="fx-wrap fx-try-grid">
+    <div>
+      <p class="fx-eyebrow">Try it on your market</p>
+      <h2 id="try-title" class="fx-h2">Who near you needs what you sell?</h2>
+      <p class="fx-sub">Real businesses, checked today, in about a minute. See who is missing a website, booking, chat or a way to reach them, and your top three leads with what to offer each one.</p>
+    </div>
+    <div class="rp-card rp-form-card fx-form-card" id="report">
+      <p class="rp-k">Free client report</p>
+      <h3 id="rf-title" class="fx-h3">Three answers, one report</h3>
+      {{ report_form(report_offers, report_kinds, csrf_token) }}
+    </div>
+  </div>
+  {#- owner 2026-11-26: the free brief for business owners stays as the second offer #}
+  <div class="fx-wrap">
+    <div class="fx-owner">
+      <div>
+        <p class="fx-eyebrow">For your own numbers</p>
+        <h3 id="brief-title" class="fx-h3">Own a small business yourself?</h3>
+        <p class="fx-sub">Upload your reports and see where your money goes, with the number behind every finding. Start with a free brief: five quick questions, no card needed.</p>
+        <p class="fx-fine">{% if sales_open %}Plans from $9.99 a month for your own reports{% else %}Paid plans opening soon{% endif %}</p>
+      </div>
+      <div class="fx-ctas">
+        <a class="fx-btn fx-btn--ghost" href="{{ url_for('onboarding_quiz') }}">Get my free brief</a>
+        <a class="fx-text-link" href="{{ url_for('onboarding_example') }}">See an example brief</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# ---------------------------------------------------------------- G: closing #}
+<section class="fx-close" aria-labelledby="close-title">
+  <div class="fx-close-art" aria-hidden="true">
+    <svg viewBox="0 0 436 378" preserveAspectRatio="xMidYMid meet">
+      <path class="fx-close-s" d="M158 2H433L380 109H205L90 192L247 257L170 259L30 205V102Z"/><path class="fx-close-s" d="M260 149L406 205V292L297 377H0L58 270H257Z"/>
+      <path class="fx-close-sweep" pathLength="100" d="M158 2H433L380 109H205L90 192L247 257L170 259L30 205V102Z"/><path class="fx-close-sweep fx-close-sweep--b" pathLength="100" d="M260 149L406 205V292L297 377H0L58 270H257Z"/>
+    </svg>
+  </div>
+  <div class="fx-wrap fx-close-in">
+    <h2 id="close-title" class="fx-h2 fx-h2--xl">Build your business.<br> Move with intelligence.</h2>
+    <p class="fx-sub">Start with one service, one market and one approved message. Solwise keeps the prospect, the conversation, the client and the invoice connected.</p>
+    <div class="fx-ctas"><a class="fx-btn fx-btn--primary" href="{{ get_started }}">Get started</a><a class="fx-btn fx-btn--ghost" href="{{ url_for('plans') }}">See pricing</a></div>
+    <p class="fx-fine">{% if sales_open %}Agency plans from $49 a month. {% if tiers_open %}Agency plans start with a 3 day free trial.{% else %}Agency plans open soon.{% endif %}{% else %}Paid plans opening soon.{% endif %} Phone, text and AI usage billed as used.</p>
+  </div>
+</section>
+</div>
 {% endblock %}

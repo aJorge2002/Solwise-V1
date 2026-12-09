@@ -301,18 +301,15 @@ def test_the_opening_screen_states_price_and_availability(env):
     assert "Own a small business yourself?" in page and "Get my free brief" in page
     assert "P&amp;L" not in page and "five quick questions" in page
     assert "free brief" in page and "no card needed" in page and "Plans from $9.99 a month" in page
-    assert "For agencies and consultants who serve local businesses" in page
-    assert "/get-started/example" in page and "/pricing" in page and 'id="how"' in page
+    assert "For agencies, consultants and the local businesses they serve" in page   # 2026-12-09 flagship hero
+    assert "/get-started/example" in page and "/pricing" in page and 'id="demo"' in page
 
 
-def test_the_opening_sample_report_is_labelled_fictional_and_its_sums_hold(env):
+def test_the_opening_demos_are_labelled_fictional(env):
+    """2026-12-09 (flagship redesign): the sample P&L card left the home page; its demos say they are made up."""
     page = text(env.app.test_client().get("/"))
-    assert "fictional business, made-up numbers" in page and "made-up example" in page
-    assert 18400 - 14900 == 3500 and round(9800 / 18400 * 100) == 53 and round((1640 / 1190 - 1) * 100) == 38
-    for figure in ("$18,400", "$14,900", "$3,500", "$9,800", "$1,190", "$1,640", "53 cents", "38%", "19 cents"):
-        assert figure in page, figure
-    assert round(3500 / 18400 * 100) == 19
-    assert "Why not just use ChatGPT?" in page and "TODO" not in page    # the founder note stays hidden until filled in
+    assert "Demo data" in page and "fictional" in page
+    assert "Trusted by" not in page and "testimonial" not in page.lower() and "TODO" not in page
 
 
 def test_without_stripe_the_opening_says_paid_plans_are_opening_soon(tmp_path):

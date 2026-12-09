@@ -70,6 +70,7 @@ from gambit.web.held_uploads import HeldUploads
 from gambit.web.auto_save import auto_on
 from gambit.web.public_routes import _contact as public_contact
 from gambit.web.public_routes import register_public_routes
+from gambit.web import seo
 from gambit.web.seo import register_seo
 from gambit.web.upload_limits import UploadRateLimit
 from gambit.web.chat_limits import ChatRateLimit
@@ -799,10 +800,10 @@ def create_app(
         so a build without billing shows the same page with paid plans "opening soon"."""
         _ensure_csrf()   # 2026-11-28: the free client report form posts from here
         if state.billing is None:
-            return render_template("opening.html", page="home", sales_open=False, **_report_choices())
+            return render_template("opening.html", page="home", sales_open=False, seo=seo, **_report_choices())
         _funnel("home_viewed", "v:" + hashlib.sha256((request.remote_addr or "").encode()).hexdigest()[:12])
         cfg = state.billing.config
-        return render_template("opening.html", page="home", sales_open=state.billing.sales_open,
+        return render_template("opening.html", page="home", sales_open=state.billing.sales_open, seo=seo,
                                tiers_open=cfg is not None and bool(cfg.tier_prices), **_report_choices())
 
 

@@ -137,12 +137,15 @@ def post_report(client, **values):
     return client.post("/report", data={"csrf": csrf, "offer": "websites", "place": "Fresno", "kind": "property_managers", **values})
 
 
-def test_home_page_puts_the_report_form_in_the_hero(env):
+def test_home_page_keeps_the_report_form_and_links_it_from_the_hero(env):
+    """2026-12-09 (owner brief): the hero leads with Get started and the product demo; the free client report form
+    keeps its own section further down, and the hero still points to it."""
     page = text(env.app.test_client().get("/"))
-    hero = page[page.index('class="st-hero'):page.index('class="st-marquee"')]
-    assert 'id="report"' in hero and 'action="/report"' in hero and "Get my free client report" in hero
-    assert hero.index("Get my free client report") < hero.index('name="offer"')   # the hero's button points at the form
-    assert 'href="#report"' in hero and 'name="place"' in hero and 'name="kind"' in hero
+    hero = page[page.index('class="fx-hero'):page.index('id="workflows"')]
+    assert 'href="#report"' in hero and "free client report" in hero
+    form = page[page.index('id="report"'):]
+    assert 'action="/report"' in form and "Get my free client report" in form
+    assert 'name="offer"' in form and 'name="place"' in form and 'name="kind"' in form
 
 
 def test_signed_out_report_blacks_out_names_and_never_sends_them(env):
