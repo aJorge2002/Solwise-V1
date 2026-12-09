@@ -6,7 +6,7 @@
 <p>Hi {{ person.name }}. {{ person.client_name }} takes bookings online with {{ brand.name if brand and brand.name else 'Solwise' }}.
   {% if person.google_email %}Your Google Calendar ({{ person.google_email }}) is connected.{% else %}Connect your Google Calendar so bookings appear on your phone and nobody books you when you are busy.{% endif %}</p>
 {% if offered %}
-<form method="post" class="ui-form"><button type="submit" class="ui-button ui-button--primary">{{ 'Connect again' if person.google_email else 'Connect Google Calendar' }}</button></form>
+<form method="post" class="ui-form"><input type="hidden" name="csrf" value="{{ form_token }}"><button type="submit" class="ui-button ui-button--primary">{{ 'Connect again' if person.google_email else 'Connect Google Calendar' }}</button></form>
 <p class="ui-muted">{{ brand.name if brand and brand.name else 'Solwise' }} sees when you are busy and adds bookings. It does not read what your other appointments are about.</p>
 {% else %}
 <p class="ui-muted">Connecting Google Calendar is not available here yet. You will get an email for each booking instead.</p>

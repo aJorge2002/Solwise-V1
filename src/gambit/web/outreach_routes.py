@@ -65,6 +65,25 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         get = app.extensions.get("agency_frame")
         return get() if get is not None else None
 
+    def agency_clients() -> tuple[frozenset[str], frozenset[str]]:
+        """The signed-in member's agency clients (name keys, website domains), or empty sets outside an agency."""
+        from gambit.outreach.sources import domain_of, name_key
+        ctx = agency_frame()
+        if ctx is None:
+            return frozenset(), frozenset()
+        try:
+            conn = ctx["service"].store.connect()
+            try:
+                rows = conn.execute("SELECT name, website FROM client_accounts WHERE agency_id = ? AND archived_at = ''",
+                                    (ctx["agency_id"],)).fetchall()
+            finally:
+                conn.close()
+        except Exception:   # noqa: BLE001 - the check is a filter; a CRM problem must not stop finding leads
+            log.warning("Agency clients could not be read for the outreach run")
+            return frozenset(), frozenset()
+        return (frozenset(name_key(str(r[0] or "")) for r in rows if r[0]),
+                frozenset(d for r in rows if (d := domain_of(str(r[1] or "")))))
+
     def framed(template: str, **values: Any) -> Any:
         ctx = agency_frame()
         if ctx is None:
@@ -149,12 +168,13 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         sender = store().sender(owner)
         answers = onboarding(owner) if sender is None else {}
         suggested = str(answers.get("business_description") or "").strip()
+        suggested_site = str(answers.get("website") or "").strip()[:300]   # 2026-12-08: asked once, in the onboarding brief
         facts_text = "\n".join(f["text"] for f in sender["facts"]) if sender else suggested
         pending = bool(sender and sender.get("facts") and not all(f.get("approved") for f in sender["facts"]))
         due = store().due_followups(owner, store()._clock())   # 2026-11-26: follow ups due now
         return framed(
             "work_outreach.html", page="work", sender=sender, due=due, open_followups=store().open_followups(owner), facts_text=facts_text, suggested=bool(suggested and not sender),
-            pending=pending, profile=(sender or {}).get("profile") or {}, demo=config.demo, demo_site=DEMO_SITE,
+            pending=pending, profile=(sender or {}).get("profile") or {}, demo=config.demo, demo_site=DEMO_SITE, suggested_site=suggested_site,
             gmail=gmail_state(owner), runs=store().runs(owner), kinds=BUYER_KINDS.values(), max_count=MAX_COUNT,
             notice=session.pop("outreach_notice", None), form=session.pop("outreach_form", None) or {})
 
@@ -247,7 +267,9 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         except RunActive:
             flash("A run is already in progress. Wait for it to finish.")
             return redirect(url_for("work_outreach"))
-        runner(owner, run_id, store(), deps_for(owner))
+        deps = deps_for(owner)
+        deps.known_clients = agency_clients()   # 2026-12-08 (integration): never research or pitch a current client
+        runner(owner, run_id, store(), deps)
         return redirect(url_for("work_outreach_run", run_id=run_id))
 
     @app.get("/work/outreach/runs/<int:run_id>/events", endpoint="work_outreach_events")
@@ -650,6 +672,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                     contact_id = svc.create_contact(actor, agency_id, client_id, first_name=first, last_name=last,
                                                     company=org, email=email, phone=phone, source="outreach")
                     svc.add_note(actor, agency_id, client_id, contact_id, _brief_note(prospect, det)[:4000])
+                    if email and store().is_suppressed(owner, email):
+                        # 2026-12-08 (integration): they unsubscribed from outreach; the CRM must not email them either
+                        svc.record_consent(actor, agency_id, client_id, contact_id, channel="email", status="opted_out",
+                                           source="outreach_unsubscribe", evidence="Unsubscribed from an outreach email")
                 price = " ".join(str(request.form.get("monthly") or "").split())[:14]
                 opened = app.extensions.get("agency_feature_open")   # review I5: payments follow the agency's plan
                 money_plan = opened is None or opened(agency_id, "money")
@@ -693,7 +719,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                 # 2026-11-23: the approved lead's missing phone or address is looked up in the background (it can take minutes)
                 runs.fill_details_later(owner, prospect_id, RunInputs.from_dict(run["inputs"]), store=store(), deps=deps)
             except runs.BudgetStop as stop:
+                store().set_prospect_decision(owner, prospect_id, "held")   # 2026-12-08 (review L6): can be approved again
                 flash(str(stop))
+            except Exception as error:   # noqa: BLE001 - a failed draft leaves the lead held, never approved with no draft
+                log.warning("Approve and draft failed (%s)", type(error).__name__)
+                store().set_prospect_decision(owner, prospect_id, "held")
+                flash("The email could not be written this time. The lead is still held; try Approve again.")
         return redirect(url_for("work_outreach_run", run_id=run["id"]) + "#drafts")
 
     # ------------------------------------------------------------------ send

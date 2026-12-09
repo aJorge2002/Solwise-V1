@@ -93,6 +93,8 @@ class RunDeps:
     max_seconds: int = MAX_SECONDS
     now_text: Callable[[], str] = field(default=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     cache: Any = None                    # 2026-12-08: cache.ResearchCache shared research, or None (always pay)
+    # 2026-12-08 (integration): the agency's current clients (name keys, website domains), left out of every run
+    known_clients: tuple[frozenset[str], frozenset[str]] = (frozenset(), frozenset())
 
 
 class _Meter:
@@ -370,16 +372,25 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         deps.max_seconds = max(deps.max_seconds, PRO_MAX_SECONDS)
     search_plan: list[str] = ["", *trade_words(inputs)] if pro else []
 
+    client_names, client_domains = deps.known_clients
+
     def fresh(cands: list[Candidate]) -> list[Candidate]:
         out = []
+        clients = 0
         for c in dedupe(cands):
             key, dom = name_key(c.name), domain_of(c.website)
             if key in seen_names or (dom and dom in seen_domains):
+                continue
+            if key in client_names or (dom and dom in client_domains):   # already the agency's client: never pitched
+                seen_names.add(key)
+                clients += 1
                 continue
             seen_names.add(key)
             if dom:
                 seen_domains.add(dom)
             out.append(c)
+        if clients:
+            note("result", f"{clients} already your client{'s' if clients != 1 else ''}, left out.")
         return out
 
     def search_round(n: int) -> list[Candidate]:

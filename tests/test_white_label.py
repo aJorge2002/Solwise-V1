@@ -391,12 +391,25 @@ def test_public_pages_show_the_brand_and_keep_report_abuse(env, world):
     assert "Powered by Solwise" in text(visitor.get("/b/valley-plumbing/free-estimate"))
 
 
-def test_every_public_page_kind_is_branded(env, world):
+# 2026-12-08: every public page kind, under each brand setting (no brand, brand, brand with "Powered by", brand with logo).
+# Before, these pages were checked only with the default brand; the settings were checked on the booking page alone.
+BRAND_CASES = {
+    "no_brand": None,
+    "brand": {},
+    "brand_powered": {"show_powered": True},
+    "brand_logo": {"logo": (PNG, "image/png")},
+}
+
+
+@pytest.mark.parametrize("case", list(BRAND_CASES))
+def test_every_public_page_kind_follows_the_brand_settings(env, world, case):
     _client, agency, actor, c = world
     from gambit.capture import forms
     from gambit.money import billing
     cap = env.app.config["CAPTURE"]
-    set_brand(env, agency, actor)
+    settings = BRAND_CASES[case]
+    if settings is not None:
+        set_brand(env, agency, actor, **settings)
     forms.add_form(cap, actor, agency, c, name="Quote", fields=[{"key": "name", "label": "Name", "required": True},
                                                                       {"key": "email", "label": "Email", "required": True}])
     money = env.app.config["MONEY"]
@@ -413,11 +426,20 @@ def test_every_public_page_kind_is_branded(env, world):
     t = re.search(r'name="t" value="([^"]+)"', page).group(1)
     manage = visitor.post("/b/valley-plumbing/free-estimate", data={"t": t, "start": slot, "name": "Ann",
                                                                      "phone": "559-555-0101"}).headers["Location"]
+    branded = settings is not None
+    powered = not branded or bool(settings.get("show_powered"))
+    logo = branded and "logo" in settings
     for url in ("/b/valley-plumbing", manage, "/f/valley-plumbing/quote", f"/pay/{inv[1]}", f"/connect/{person}"):
         got = visitor.get(url, follow_redirects=True)
         assert got.status_code == 200, url
-        assert "Bright Growth" in text(got) and "Powered by Solwise" not in text(got) and "Report abuse" in text(got), url
-    assert "Solwise" not in text(visitor.get(f"/connect/{person}")).replace("Powered by Solwise", "").split("Report abuse")[0]
+        body = text(got)
+        assert ("Bright Growth" in body) is branded, (case, url)
+        assert ("Powered by Solwise" in body) is powered, (case, url)
+        assert (f"/brand/{agency}/logo" in body) is logo, (case, url)
+        assert "Report abuse" in body, (case, url)                     # always kept, whatever the brand
+    if branded and not powered:
+        assert "Solwise" not in text(visitor.get(f"/connect/{person}")).replace("Powered by Solwise", "").split(
+            "Report abuse")[0]
 
 
 def test_another_agencys_pages_do_not_get_this_brand(env, world):

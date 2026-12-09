@@ -56,6 +56,7 @@ def test_complaint_and_bounce_in_event_destination_shape_are_recorded(w):
         return {"Type": "Notification", "MessageId": "e-" + kind, "TopicArn": "arn:aws:sns:us-west-2:1:solwise-events",
                 "Message": json.dumps({"eventType": kind, "mail": {"source": "hello@valley.example", "messageId": "ses-1"},
                                        **detail})}
+    w.crm.set_agency_messaging(w.a, w.rt.sealer, aws_account="1")   # 2026-12-08 (M2): the agency's own AWS account
     email_inbound.handle_event(w.rt, event("Complaint", {"complaint": {"complainedRecipients": [
         {"emailAddress": "bo@x.example"}]}}))
     email_inbound.handle_event(w.rt, event("Bounce", {"bounce": {"bounceType": "Permanent", "bouncedRecipients": [
