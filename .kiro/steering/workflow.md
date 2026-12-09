@@ -37,14 +37,18 @@ financial analytics, agency CRM, messaging, agents, "Anywhere" runs.
 - **Tests:** `python scripts/run_tests.py` (6 time-balanced shards, about 6.5 min). Never run other test batches at
   the same time. Use `--record` after adding or speeding up tests. 0 failed before any merge.
 - **Free benchmark:** `python scripts/benchmark.py --label "what changed"` appends to `docs/benchmarks/history.jsonl`.
-  Run it for every change and compare with the history.
+  Run it when a change could affect performance or the critical paths, and compare with the history. A full pass
+  only shows those checks passed; it is not proof of quality.
 - **Live evaluation costs money:** ask the owner for a budget first. Use
   `docs/audit/2026-12-08-outreach-focus/eval/eval_runs.py` in the app container against a throwaway data folder and
   record each run with its sample size in `docs/benchmarks/live_evals.jsonl`.
-- **Git:** branch from `origin/main`. Commit locally after the checks that fit the change: for code, the relevant
-  tests pass (full suite before a PR), the benchmark runs, `git diff --check` is clean and the diff has no secrets or
-  customer data; for docs only, `git diff --check` and the secrets scan. Ask before push, opening or merging a PR,
-  and any history rewrite. End every reply with a short checklist for the owner.
+- **Git:** branch from `origin/main`. Commit locally after the checks that fit the change:
+  - Code commits: the relevant tests pass, `git diff --check` is clean, and the diff has no secrets or customer data.
+  - Run the benchmark when a change could affect performance.
+  - Run the full required test suite (`python scripts/run_tests.py`) before marking a PR ready for review.
+  - Docs-only commits: `git diff --check` and a secrets review of the diff.
+  Ask before push, opening or merging a PR, and any history rewrite. End every reply with a short checklist for the
+  owner.
 - **Deploy (only with the owner's yes):** back up first, deploy the merged commit, check `/healthz`, `/`, `/login`,
   `/signup`, `/pricing` return 200 and the app log has 0 ERROR lines, then add a RELEASED line at the top of
   `docs/brain/03 Status.md`. Server access details stay in the owner's notes.
