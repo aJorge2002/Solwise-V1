@@ -149,7 +149,8 @@ def test_brand_accent_sets_the_ui_brand_and_readable_ink(env, world):
 
 # ---------------------------------------------------------------- review fixes (phase 5 review: 1 Important, Minors)
 def _css():
-    return (WEB / "static" / "ui.css").read_text(encoding="utf-8")
+    from test_ui_css import spaced_css
+    return spaced_css((WEB / "static" / "ui.css").read_text(encoding="utf-8"))
 
 
 def test_review_i1_a_wide_logo_is_capped():

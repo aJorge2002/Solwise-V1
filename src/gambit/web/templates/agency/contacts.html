@@ -1,37 +1,19 @@
 {% extends "agency/_layout.html" %}
 {% from "_ui.html" import empty %}
-{# Customers (UI revamp 3c, spec 8.8): Add a customer, Find (posted, R: never in the address), the list with the bulk
+{# Customers (UI revamp 3c, spec 8.8; 2026-12-09: the list first, then Add a customer): Find (posted, R: never in the address), the list with the bulk
    form, and More. Every form keeps its fields and op. #}
 {% set filtered = q or tag_id or consent or archived %}
 {% block title %}Customers &middot; {{ client.name }} &middot; Solwise{% endblock %}
 {% block heading %}Customers{% endblock %}
 {% block body %}
 <div class="ui-page">
-  <section class="ui-card" aria-labelledby="add">
-    <h2 id="add">Add a customer</h2>
-    <form class="ui-form ui-fields" method="post" action="{{ url_for('agency_contact_new', client_id=client.id) }}">
-      <input type="hidden" name="csrf" value="{{ csrf_token }}">
-      <label class="ui-label" for="add-first">First name</label>
-      <input class="ui-field" id="add-first" type="text" name="first_name" maxlength="100">
-      <label class="ui-label" for="add-last">Last name</label>
-      <input class="ui-field" id="add-last" type="text" name="last_name" maxlength="100">
-      <label class="ui-label" for="add-phone">Phone</label>
-      <input class="ui-field" id="add-phone" type="tel" name="phone" maxlength="40">
-      <label class="ui-label" for="add-email">Email</label>
-      <input class="ui-field" id="add-email" type="email" name="email" maxlength="254">
-      <label class="ui-label" for="add-company">Company</label>
-      <input class="ui-field" id="add-company" type="text" name="company" maxlength="200">
-      <button class="ui-button ui-button--primary" type="submit"><span>Add</span></button>
-    </form>
-  </section>
-
   <section class="ui-card" aria-labelledby="list">
-    <h2 id="list">{{ total }} {{ 'person' if total == 1 else 'people' }}</h2>
-    <form class="ui-form ui-fields" method="post" role="search" action="{{ url_for('agency_contacts', client_id=client.id) }}">
+    <div class="ui-card-head"><h2 id="list">{{ total }} {{ 'person' if total == 1 else 'people' }}</h2>{% if rows %}<a class="ui-shortcut" href="#add">Add a customer</a>{% endif %}</div>
+    <form class="ui-form ui-search" method="post" role="search" action="{{ url_for('agency_contacts', client_id=client.id) }}">
       <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="search">
-      <label class="ui-label" for="find-q">Find</label>
+      <label class="ui-sr" for="find-q">Find</label>
       <input class="ui-field" id="find-q" type="text" name="q" value="{{ q }}" placeholder="Name, email, phone or company">
-      <button class="ui-button ui-button--primary" type="submit"><span>Find</span></button>
+      <button class="ui-button ui-button--soft" type="submit"><span>Find</span></button>
       <details class="ui-more">
         <summary>More ways to find</summary>
         <div class="ui-fields">
@@ -54,13 +36,13 @@
     <form class="ui-form" method="post" id="bulk" action="{{ url_for('agency_contacts', client_id=client.id) }}">
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
       <input type="hidden" name="back" value="{{ request.full_path }}">
-      <ul class="ui-list">
+      <ul class="ui-list ui-list--dense">
         {% for c in rows %}{% set who = (c.first_name ~ ' ' ~ c.last_name).strip() or c.company or c.email or c.phone %}
         <li class="ui-row">
           <span class="ui-row-picture"><input type="checkbox" name="ids" value="{{ c.id }}" aria-label="Pick {{ who }}"></span>
           <div class="ui-row-text">
             <p class="ui-row-title"><a href="{{ url_for('agency_contact', client_id=client.id, contact_id=c.id) }}">{{ who }}</a>{% if c.archived_at %} <span class="ui-pill">Archived</span>{% endif %}</p>
-            <p class="ui-row-sub">{{ [c.email, c.phone|phone if c.phone else '', c.company]|select|join(', ') }}</p>
+            <p class="ui-meta">{% for part in [c.company, c.email, c.phone|phone if c.phone else '']|select %}<span>{{ part }}</span>{% endfor %}</p>
           </div>
         </li>
         {% endfor %}
@@ -84,6 +66,19 @@
     {% elif filtered %}{{ empty("i-find", "No one matches.") }}
     {% else %}{{ empty("i-clients", "No one yet. The customers you add or import show here.", {"word": "Add a customer", "icon": "i-plus", "href": "#add"}) }}
     {% endif %}
+  </section>
+
+  <section class="ui-card" aria-labelledby="add">
+    <h2 id="add">Add a customer</h2>
+    <form class="ui-form ui-fields ui-fields--two" method="post" action="{{ url_for('agency_contact_new', client_id=client.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <div class="ui-pair"><label class="ui-label" for="add-first">First name</label><input class="ui-field" id="add-first" type="text" name="first_name" maxlength="100"></div>
+      <div class="ui-pair"><label class="ui-label" for="add-last">Last name</label><input class="ui-field" id="add-last" type="text" name="last_name" maxlength="100"></div>
+      <div class="ui-pair"><label class="ui-label" for="add-phone">Phone</label><input class="ui-field" id="add-phone" type="tel" name="phone" maxlength="40"></div>
+      <div class="ui-pair"><label class="ui-label" for="add-email">Email</label><input class="ui-field" id="add-email" type="email" name="email" maxlength="254"></div>
+      <div class="ui-pair"><label class="ui-label" for="add-company">Company</label><input class="ui-field" id="add-company" type="text" name="company" maxlength="200"></div>
+      <div class="ui-wide"><button class="ui-button ui-button--primary" type="submit"><span>Add</span></button></div>
+    </form>
   </section>
 
   <details class="ui-more">

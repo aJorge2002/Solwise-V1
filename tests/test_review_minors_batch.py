@@ -20,7 +20,8 @@ def test_3b_m5_a_far_future_day_on_book_a_time_is_not_an_error(env, world):
 
 
 def test_3b_m1_the_time_buttons_have_a_rule():
-    css = CSS.read_text(encoding="utf-8")
+    from test_ui_css import spaced_css
+    css = spaced_css(CSS.read_text(encoding="utf-8"))
     rule = re.search(r"\.ui-times\s*\{([^}]*)\}", css)
     assert rule and "flex-wrap: wrap" in rule.group(1) and "gap:" in rule.group(1)
 

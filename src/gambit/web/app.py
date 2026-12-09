@@ -498,6 +498,8 @@ def create_app(
 
     app.jinja_env.filters["plain"] = owner_text.plain   # 2026-11-17: dates in words, no engine tags (visible text only)
     app.jinja_env.filters["day"] = owner_text.day_words
+    app.jinja_env.filters["action_words"] = owner_text.action_words   # 2026-12-09: activity in plain words
+    app.jinja_env.filters["actor_kind"] = owner_text.actor_kind
     app.jinja_env.globals["glossary"] = glossary.lookup  # V1 2A: fixed term explanations, also inside imported macros
 
     @app.url_defaults

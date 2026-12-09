@@ -10,3 +10,6 @@ deploy/** text eol=lf
 
 # PDFs are binary even when every byte is ASCII (generated samples): never rewrite their line endings.
 *.pdf binary
+
+# ui.css has a 30 KB budget test (2026-12-09): LF everywhere so a Windows checkout measures the same bytes
+src/gambit/web/static/ui.css text eol=lf

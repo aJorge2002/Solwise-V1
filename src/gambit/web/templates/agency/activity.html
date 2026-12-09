@@ -1,33 +1,30 @@
 {% extends "agency/_layout.html" %}
-{# Activity (UI revamp 3f): filters in one form, then the changes as rows. Same query fields: client, actor, action. #}
+{# Activity (UI revamp 3f; 2026-12-09: one card, filters in a row, who acted shown as Person, Agent or Automatic): filters in one form, then the changes. Same query fields: client, actor, action. #}
 {% block title %}Activity &middot; Solwise{% endblock %}
 {% block heading %}Activity{% endblock %}
 {% block body %}
 <div class="ui-page">
-  <section class="ui-card" aria-labelledby="act-filter">
-    <h2 id="act-filter">Show</h2>
-    <form method="get" class="ui-form ui-fields">
-      <label class="ui-label" for="act-client">Client</label>
-      <select class="ui-field" id="act-client" name="client"><option value="">All</option>{% for c in clients %}<option value="{{ c.id }}"{% if filter_client == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
-      <label class="ui-label" for="act-actor">Who</label>
-      <select class="ui-field" id="act-actor" name="actor"><option value="">Everyone</option>{% for key, label in people|dictsort(by='value') %}<option value="{{ key }}"{% if filter_actor == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-      <label class="ui-label" for="act-action">What</label>
-      <select class="ui-field" id="act-action" name="action"><option value="">Everything</option>{% for a in actions %}<option value="{{ a }}"{% if filter_action == a %} selected{% endif %}>{{ a }}</option>{% endfor %}</select>
-      <button class="ui-button ui-button--soft" type="submit"><span>Show</span></button>
-    </form>
-  </section>
+  <form method="get" class="ui-form ui-fields ui-fields--filters" aria-label="Show changes">
+    <div class="ui-pair"><label class="ui-label" for="act-client">Client</label>
+    <select class="ui-field" id="act-client" name="client"><option value="">All</option>{% for c in clients %}<option value="{{ c.id }}"{% if filter_client == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+    <div class="ui-pair"><label class="ui-label" for="act-actor">Who</label>
+    <select class="ui-field" id="act-actor" name="actor"><option value="">Everyone</option>{% for key, label in people|dictsort(by='value') %}<option value="{{ key }}"{% if filter_actor == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="ui-pair"><label class="ui-label" for="act-action">What</label>
+    <select class="ui-field" id="act-action" name="action"><option value="">Everything</option>{% for a in actions %}<option value="{{ a }}"{% if filter_action == a %} selected{% endif %}>{{ a|action_words }}</option>{% endfor %}</select></div>
+    <button class="ui-button ui-button--soft" type="submit"><span>Show</span></button>
+  </form>
   <section class="ui-card" aria-labelledby="act-list">
     <h2 id="act-list">Changes</h2>
-    <ul class="ui-list">
-    {% for batch in batches %}{% set first = batch[0] %}{% set by = people.get(first.actor) or ('A former member' if first.actor.startswith('user:') else first.actor) %}
-      <li class="ui-row"><div class="ui-row-text">
+    <ul class="ui-timeline">
+    {% for batch in batches %}{% set first = batch[0] %}{% set by = people.get(first.actor) or ('A former member' if first.actor.startswith('user:') else first.actor) %}{% set kind = first.actor|actor_kind %}
+      <li><span class="ui-note">{{ first.created_at|day }}</span><div class="ui-row-text">
         {% if batch|length > 1 %}
-        <details><summary>{{ first.action }}: {{ batch|length }} changes</summary>
-          <ul>{% for r in batch %}<li>{{ r.action }} {{ r.target_type }} #{{ r.target_id }}: {{ r.summary }}</li>{% endfor %}</ul></details>
+        <details><summary>{{ first.action|action_words }}: {{ batch|length }} changes</summary>
+          <ul>{% for r in batch %}<li>{{ r.action|action_words }}, {{ r.target_type }} #{{ r.target_id }}: {{ r.summary }}</li>{% endfor %}</ul></details>
         {% else %}
-        <p class="ui-row-title">{{ first.action }}: {{ first.summary }}</p>
+        {% set label = first.action|action_words %}<p class="ui-row-title">{% if (first.summary or '').startswith(label) %}{{ first.summary }}{% else %}{{ label }}: {{ first.summary }}{% endif %}</p>
         {% endif %}
-        <p class="ui-row-sub">{{ first.created_at|day }} by {{ by }}</p>
+        <p class="ui-timeline-what">{% if kind[0] %}<span class="ui-kind ui-kind--{{ kind[1] }}">{{ kind[0] }}</span>{% endif %}<span class="ui-note">by {{ by }}</span></p>
       </div></li>
     {% else %}<li class="ui-note">Nothing yet.</li>{% endfor %}
     </ul>
