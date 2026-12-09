@@ -251,3 +251,12 @@ def test_the_report_asks_the_mirror_first_then_the_main_map_without_waiting():
     assert asked == [overpass.MIRROR_ENDPOINT, overpass.ENDPOINT] and found.problems
     with pytest.raises(ValueError):
         overpass.fetch_elements(None, None, endpoint="https://example.com/api")
+
+
+def test_the_per_address_limit_can_be_raised_for_a_shared_network(tmp_path):
+    # 2026-12-09 (event readiness): a room on one Wi-Fi shares one address
+    env = OutEnv(tmp_path, extra_env={"GAMBIT_REPORT_PER_ADDRESS_HOUR": "6"})
+    client = env.app.test_client()
+    for i in range(6):
+        assert post_report(client, place=f"Fresno {i}").status_code == 302
+    assert post_report(client, place="Visalia").status_code == 429   # the 7th is refused kindly

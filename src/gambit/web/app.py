@@ -68,6 +68,7 @@ from gambit.sales_store import SalesStore
 from gambit.web import balance_flow, docs_flow, pdf_flow, sales_flow
 from gambit.web.held_uploads import HeldUploads
 from gambit.web.auto_save import auto_on
+from gambit.web.public_routes import _contact as public_contact
 from gambit.web.public_routes import register_public_routes
 from gambit.web.upload_limits import UploadRateLimit
 from gambit.web.chat_limits import ChatRateLimit
@@ -908,7 +909,9 @@ def create_app(
                 "billing_nav": billing_nav, "paywall_on": state.billing is not None,
                 "sales_open": state.billing is not None and state.billing.sales_open, "csrf_token": _ensure_csrf() if user is not None else session.get("csrf", ""),
                 "layout_template": "base.html" if user is not None else "_public_base.html", "add_waiting": waiting,
-                "last_business_name": (lambda: last_business_name(stored.user_id)) if user is not None else (lambda: "")}
+                "last_business_name": (lambda: last_business_name(stored.user_id)) if user is not None else (lambda: ""),
+                # 2026-12-09: the support address (GAMBIT_PRIVACY_CONTACT) on every page's footer and on Help
+                "support_contact": public_contact(state.environ)}
 
     def last_business_name(owner_id: str) -> str:
         """2026-10-20: the name on the owner's newest named profit and loss, filled in (and changeable) on the Add reports panel,

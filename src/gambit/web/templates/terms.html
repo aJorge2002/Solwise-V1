@@ -8,7 +8,7 @@
   <div class="wrap-pub prose">
     {% if nav_user %}<p class="quiet"><a class="plain-link" href="{{ url_for('workspace') }}">&larr; Overview</a></p>{% endif %}
     <h1>Terms of use</h1>
-    <p class="lead">The terms for using Solwise, in plain words. Last updated 27 November 2026.</p>
+    <p class="lead">The terms for using Solwise, in plain words. Last updated 9 December 2026.</p>
 
     <h2>What Solwise is</h2>
     <p>Solwise provides a lead finder and an agency workspace for finding, winning and running local-business clients.
@@ -59,6 +59,11 @@
       <li>Each plan has monthly allowances (analyses, AI replies, active plans). Unused allowance does not roll over, and you are never
         charged automatically for going over.</li>
       <li>Agency plans can include separately metered phone, text and AI usage, as shown before purchase.</li>
+      <li><strong>Free trial:</strong> agency plans start with a 14-day free trial, once per account. A card is taken at the
+        start; you are not charged if you cancel before the trial ends, and the first payment is taken when it ends.</li>
+      <li><strong>Refunds:</strong> if Solwise did not work for you, write to us within 14 days of a payment and we will refund
+        that payment in full. After that, payments are not refunded, but you can cancel at any time so you are not charged
+        again. Charges for phone, text and AI usage already used are not refundable.</li>
     </ul>
 
     <h2>Availability</h2>
@@ -67,11 +72,16 @@
 
     <h2>Responsibility</h2>
     <p>Solwise is provided as it is. As far as the law allows, we are not responsible for decisions made on the basis of
-      its figures or explanations. Nothing here limits rights you have by law that cannot be limited.</p>
+      its figures, research or messages, and our total responsibility to you for any claim is limited to what you paid
+      Solwise in the 3 months before it. Nothing here limits rights you have by law that cannot be limited.</p>
+
+    <h2>Governing law</h2>
+    <p>These terms are governed by the laws of the State of California, United States.</p>
 
     <h2>Changes and contact</h2>
     <p>If these terms change, the date above changes and signed-in users see a notice. Questions:
-      {% if contact %}<a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}use the contact address given to you with your beta invitation{% endif %}.</p>
+      {% if contact %}<a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}use the contact address on the Help page{% endif %}.
+      We answer within 2 business days.</p>
   </div>
 </section>
 {% endblock %}

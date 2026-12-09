@@ -64,6 +64,7 @@
         <a href="{{ url_for('about') }}">Your data</a>
         <a href="{{ url_for('privacy') }}">Privacy</a>
         <a href="{{ url_for('terms') }}">Terms</a>
+        {% if support_contact %}<a href="mailto:{{ support_contact }}">Contact</a>{% endif %}
       </nav>
       <div class="pub-foot-note">
         <h2 class="foot-h">Your data</h2>
