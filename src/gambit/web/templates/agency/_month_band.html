@@ -1,0 +1,14 @@
+{# This month's numbers (Today and Client reports, 2026-12-09). ``results`` from results_band.month_results. #}
+<section class="ui-card" aria-labelledby="month-band">
+  <h2 id="month-band">This month</h2>
+  <ul class="ui-stats">
+    <li class="ui-stat"><span class="ui-stat-number">{{ results.leads }}</span><span class="ui-stat-word">Your leads found</span></li>
+    <li class="ui-stat"><span class="ui-stat-number">{{ results.emails }}</span><span class="ui-stat-word">Your first emails sent</span></li>
+    <li class="ui-stat"><span class="ui-stat-number">{{ results.followups }}</span><span class="ui-stat-word">Follow ups sent</span></li>
+    <li class="ui-stat"><span class="ui-stat-number">{{ results.won }}</span><span class="ui-stat-word">Leads won</span></li>
+    <li class="ui-stat"><span class="ui-stat-number">{{ results.new_clients }}</span><span class="ui-stat-word">New clients</span></li>
+    <li class="ui-stat"><span class="ui-stat-number">{{ results.emails_in }}</span><span class="ui-stat-word">Emails received</span></li>
+    <li class="ui-stat"><span class="ui-stat-number">{{ results.ai_answers }}</span><span class="ui-stat-word">AI answers sent</span></li>
+    {% if results.paid_cents is defined %}<li class="ui-stat"><span class="ui-stat-number">{{ results.paid_cents|money_cents }}</span><span class="ui-stat-word">Paid to you</span></li>{% endif %}
+  </ul>
+</section>

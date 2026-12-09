@@ -5,6 +5,7 @@
 {% block heading %}Client reports{% endblock %}
 {% block body %}
 <div class="ui-page">
+  {% if results %}{% include "agency/_month_band.html" %}{% endif %}
   <section class="ui-card" aria-labelledby="rp-ready">
     <h2 id="rp-ready">Monthly reports</h2>
     <p class="ui-note">On the 1st, Solwise drafts last month's results for each client. Nothing goes out until you press Send to the client.</p>

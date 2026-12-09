@@ -40,7 +40,8 @@ def register_results_pages(app: Any, *, pages: AgencyPages, service: Callable[[]
     def agency_results() -> Any:
         from gambit.results import drafts
         actor, agency_id, _row, _rows = pages.context()
-        return pages.render("results.html", drafts=drafts.ready(service(), actor, agency_id))
+        return pages.render("results.html", drafts=drafts.ready(service(), actor, agency_id),
+                            results=pages.month_band())   # 2026-12-09: the agency's own numbers too
 
     @app.post("/agency/results/<int:draft_id>/send", endpoint="agency_results_send")
     @pages.guarded

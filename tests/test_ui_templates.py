@@ -23,7 +23,7 @@ MIGRATED = ["_ui.html", "agency/home.html", "agency/setup.html", "agency/client_
             "agency/booking.html", "agency/_booking_type_fields.html", "agency/forms.html", "agency/messaging.html",
             "agency/activity.html", "agency/approvals.html", "agency/health.html", "agency/usage.html", "agency/unmatched_email.html", "agency/templates.html", "agency/template_edit.html", "agency/agents.html", "agency/agent_edit.html", "agency/account_templates.html", "agency/account_template.html", "agency/plans.html", "agency/tiers.html", "agency/locked.html", "agency/rebilling.html", "agency/report.html", "agency/automations.html", "agency/automation.html", "agency/start.html", "agency/report_abuse.html", "agency/not_available.html",
             "agency/agents_hub.html", "agency/agent_page.html", "agency/_agent_drafts.html", "agency/_agent_actions.html",
-            "agency/_get_started.html"]   # Stage 2 (2026-11-27)   # 3f: every agency template
+            "agency/_get_started.html", "agency/_month_band.html"]   # Stage 2 (2026-11-27); month band 2026-12-09   # 3f: every agency template
 
 _JINJA = re.compile(r"\{#.*?#\}|\{%.*?%\}|\{\{.*?\}\}", re.DOTALL)
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
