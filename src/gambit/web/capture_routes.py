@@ -274,7 +274,11 @@ def register_capture_routes(app: Any, *, capture: Callable[[], Any], secret: Cal
 
     def connect_page(person: dict[str, Any], *, offered: bool, done: bool = False) -> Any:
         # a sign in step: never framed by other sites (unlike booking, forms and chat)
-        response = make_response(render_template("capture/connect.html", person=person, offered=offered, done=done))
+        # 2026-12-08 (security M4): the Connect button carries a token from this browser's own session, so another site
+        # cannot submit it and tie a visitor's Google Calendar to someone else's booking page
+        form_token = session.setdefault("cap_connect_csrf", secrets.token_urlsafe(24))
+        response = make_response(render_template("capture/connect.html", person=person, offered=offered, done=done,
+                                                 form_token=form_token))
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -287,6 +291,9 @@ def register_capture_routes(app: Any, *, capture: Callable[[], Any], secret: Cal
         if not connect_ready(c):
             return connect_page(person, offered=False)
         if request.method == "POST":
+            expected = str(session.get("cap_connect_csrf") or "")
+            if not expected or not secrets.compare_digest(expected, str(request.form.get("csrf") or "")):
+                abort(400)   # security M4: only this site's own Connect button starts the Google sign in
             state = secrets.token_urlsafe(24)
             verifier, challenge = providers.pkce()
             session["cap_connect"] = {"state": state, "verifier": verifier, "token": token}

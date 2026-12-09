@@ -369,6 +369,7 @@ def test_bounce_must_name_a_message_we_sent(tmp_path):
                 "Message": json.dumps({"notificationType": "Complaint",
                                        "mail": {"source": "hello@valleyplumbing.example", "messageId": message_id},
                                        "complaint": {"complainedRecipients": [{"emailAddress": "bo@customer.example"}]}})}
+    w.crm.set_agency_messaging(w.a, rt.sealer, aws_account="1")   # 2026-12-08 (M2): events must come from the agency's account
     email_inbound.handle_event(rt, complaint("forged"))
     assert w.crm.current_consent(w.owner, w.a, w.client, bo)["email"] == "unknown"
     email_inbound.handle_event(rt, complaint("ses-1"))

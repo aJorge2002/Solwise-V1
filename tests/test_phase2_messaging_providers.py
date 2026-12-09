@@ -254,6 +254,10 @@ def test_phase2_bounce_found_by_message_id_with_custom_mail_from(w):
                                                                      "messageId": "ses-1"},
                                      "bounce": {"bounceType": "Permanent",
                                                 "bouncedRecipients": [{"emailAddress": "bo@customer.example"}]}})}
+    w.crm.set_agency_messaging(w.a, w.rt.sealer, aws_account="1")   # the SES route needs the agency's own AWS account
+    forged = dict(bounce, TopicArn="arn:aws:sns:us-west-2:2:solwise-events")   # 2026-12-08 M2: another agency's account
+    email_inbound.handle_event(w.rt, forged)
+    assert w.rows("SELECT address FROM undeliverable") == []
     email_inbound.handle_event(w.rt, bounce)
     assert w.rows("SELECT address FROM undeliverable") == [{"address": "bo@customer.example"}]
 

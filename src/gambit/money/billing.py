@@ -319,6 +319,9 @@ def invoice_for_token(crm: CrmService, token: str) -> dict[str, Any] | None:
     return dict(row) | {"lines": lines}
 
 
+MAX_SESSIONS = 10   # checkout sessions remembered per invoice
+
+
 def _checkout_key(kind: str, row_id: int, *parts: Any) -> str:
     """One Stripe checkout per thing to pay per day: the same request gets the same session back (Stripe keeps an
     idempotency key 24 hours). Anything that changes the checkout (amount, address) changes the key."""
@@ -339,7 +342,12 @@ def start_checkout(crm: CrmService, sealer: Any, stripe: Any, token: str, *, bas
                                      metadata={"invoice": token, "agency": str(found["agency_id"])},
                                      idempotency_key=_checkout_key("invoice", found["id"], found["total_cents"], base, token))
     with crm.transaction() as conn:
-        conn.execute("UPDATE invoices SET stripe_session_id = ? WHERE id = ?", (session["id"], found["id"]))
+        # 2026-12-08 (security M3): every checkout started for this invoice is remembered (comma separated, newest last,
+        # at most MAX_SESSIONS), so a bank payment begun in an earlier one still pays the invoice when it completes
+        row = conn.execute("SELECT stripe_session_id FROM invoices WHERE id = ?", (found["id"],)).fetchone()
+        known = [x for x in str(row[0] if row else "").split(",") if x and x != session["id"]]
+        conn.execute("UPDATE invoices SET stripe_session_id = ? WHERE id = ?",
+                     (",".join([*known, session["id"]][-MAX_SESSIONS:]), found["id"]))
     return session["url"]
 
 
@@ -489,9 +497,19 @@ def _apply_event(crm: CrmService, agency_id: int, kind: str, obj: dict[str, Any]
         if kind in PAID_EVENTS and obj.get("mode") == "payment" and meta.get("invoice"):
             row = conn.execute("SELECT * FROM invoices WHERE pay_token = ? AND agency_id = ?",
                                (meta["invoice"], agency_id)).fetchone()
-            if row is None or obj.get("payment_status") != "paid" or not row["stripe_session_id"] \
-                    or str(obj.get("id")) != row["stripe_session_id"] or int(obj.get("amount_total") or 0) < row["total_cents"]:
-                return "ignored"   # only the checkout Solwise started for this invoice, for the full amount
+            # 2026-12-08 (security M3): any checkout Solwise started for this invoice counts, not only the latest one
+            # (a bank payment from an earlier session completes days later). Only an open invoice is paid; a payment for
+            # one already paid or voided is logged for a refund, never counted twice.
+            ours = set(str(row["stripe_session_id"] or "").split(",")) - {""} if row is not None else set()
+            if row is None or obj.get("payment_status") != "paid" or str(obj.get("id")) not in ours \
+                    or int(obj.get("amount_total") or 0) < row["total_cents"]:
+                return "ignored"   # only a checkout Solwise started for this invoice, for the full amount
+            if row["status"] != "sent":
+                crm._log(conn, agency_id=agency_id, client_id=row["client_id"], batch_id=uuid.uuid4().hex,
+                         actor="system:stripe", action="billing.manage", target_type="invoice", target_id=row["id"],
+                         summary=f"Invoice {row['number']} was already {row['status']} when a card payment "
+                                 f"({obj.get('id')}) arrived: check it and refund if needed")
+                return "review"
             if _record_payment(conn, crm, agency_id=agency_id, client_id=row["client_id"],
                                amount=int(obj.get("amount_total") or row["total_cents"]), reference=str(obj.get("id")),
                                how="card", invoice_id=row["id"]):

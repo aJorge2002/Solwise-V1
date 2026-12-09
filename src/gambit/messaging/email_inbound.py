@@ -65,11 +65,20 @@ def _match(conn: sqlite3.Connection, agency_id: int, recipients: list[str], send
 
 
 def verdicts_failed(receipt: dict[str, Any]) -> bool:
-    """SES said SPF and DKIM both failed (phase 2): the sender may be forged, so it is never matched by itself."""
+    """The sender may be forged, so the email is never matched to a contact by itself (it waits in unmatched email and no
+    agent acts on it). 2026-12-08 (security M1): an SPF pass proves only the envelope sender, which an attacker controls;
+    the From address is trusted when DMARC passes, or, for a domain with no DMARC result, when DKIM passes."""
     def status(name: str) -> str:
         found = receipt.get(name)
         return str(found.get("status", "")).upper() if isinstance(found, dict) else ""
-    return status("spfVerdict") == "FAIL" and status("dkimVerdict") == "FAIL"
+    dmarc = status("dmarcVerdict")
+    if not (dmarc or status("dkimVerdict") or status("spfVerdict")):
+        return False   # no verdicts at all (a backfilled copy): the header checks in backfill_email decide
+    if dmarc == "PASS":
+        return False
+    if dmarc == "FAIL":
+        return True
+    return status("dkimVerdict") != "PASS"
 
 
 _AUTH_RESULT = re.compile(r"\b(spf|dkim)\s*=\s*([a-z]+)", re.IGNORECASE)
@@ -147,10 +156,21 @@ def handle_notification(rt: Any, message: dict[str, Any]) -> None:
     bucket, key = str(action.get("bucketName", "")), str(action.get("objectKey", ""))
     with rt.crm._reading() as conn:
         agency_id = _agency_for_bucket(conn, bucket)
+        if agency_id is not None and not _owns_topic(conn, agency_id, message):   # security M2
+            log.warning("Refused an SES notification for a bucket of another agency's AWS account")
+            agency_id = None
     if agency_id is None:
         return
     process_object(rt, agency_id, bucket, key, rt.providers(agency_id).aws,
                    failed_checks=verdicts_failed(body.get("receipt", {})))
+
+
+def _owns_topic(conn: Any, agency_id: int, message: dict[str, Any]) -> bool:
+    """2026-12-08 (security M2): an SES event may change only the agency whose own AWS account published it. The SNS
+    signature proves which account's topic sent it; a valid topic of another agency must not reach this one's data."""
+    topic = SOLWISE_TOPICS.match(str(message.get("TopicArn", "")))
+    return topic is not None and conn.execute("SELECT 1 FROM agency_messaging WHERE agency_id = ? AND aws_account_id = ?",
+                                              (agency_id, topic.group(1))).fetchone() is not None
 
 
 def handle_event(rt: Any, message: dict[str, Any]) -> None:
@@ -165,6 +185,9 @@ def handle_event(rt: Any, message: dict[str, Any]) -> None:
         domain = conn.execute("SELECT agency_id, client_id FROM messages WHERE channel = 'email' AND direction = 'out' AND "
                               "provider_id <> '' AND provider_id = ?", (message_id,)).fetchone()
         if domain is None:   # only bounces and complaints about an email Solwise sent count
+            return
+        if not _owns_topic(conn, domain["agency_id"], message):
+            log.warning("Refused an SES event from another agency's AWS account")
             return
         kind = body.get("eventType") or body.get("notificationType")   # configuration set events / identity notices
         if kind == "Bounce" and body.get("bounce", {}).get("bounceType") == "Permanent":

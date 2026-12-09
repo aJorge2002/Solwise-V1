@@ -259,3 +259,34 @@ def test_phase2_unmatched_email_owner_admin_and_own_agency_only(w):
         email_inbound.read_unmatched(w.rt, w.owner_b, w.b, row["id"])
     with pytest.raises(Invalid):
         email_inbound.assign_unmatched(w.rt, w.owner, w.a, row["id"], w.client, "nobody@nowhere.example")
+
+
+
+# ---------------------------------------------------------------- 2026-12-08 security review M1 and M2
+def notification_with(key, **verdicts):
+    message = notification(key)
+    body = json.loads(message["Message"])
+    body["receipt"].update({k: {"status": v} for k, v in verdicts.items()})
+    message["Message"] = json.dumps(body)
+    return message
+
+
+@pytest.mark.parametrize("verdicts, matched", [
+    ({"spfVerdict": "PASS", "dkimVerdict": "GRAY", "dmarcVerdict": "GRAY"}, False),   # forged From, attacker's SPF
+    ({"spfVerdict": "PASS", "dkimVerdict": "PASS", "dmarcVerdict": "FAIL"}, False),   # DMARC says forged
+    ({"spfVerdict": "FAIL", "dkimVerdict": "FAIL", "dmarcVerdict": "PASS"}, True),    # DMARC pass wins
+    ({"spfVerdict": "PASS", "dkimVerdict": "PASS", "dmarcVerdict": "GRAY"}, True),    # no DMARC policy, DKIM passes
+])
+def test_m1_only_an_authenticated_sender_is_matched(w, verdicts, matched):
+    stored(w, "mail/m1")
+    email_inbound.handle_notification(w.rt, notification_with("mail/m1", **verdicts))
+    rows = w.rows("SELECT id FROM messages WHERE direction = 'in'")
+    assert bool(rows) is matched
+
+
+def test_m2_a_notification_from_another_agencys_account_is_refused(w):
+    stored(w, "mail/m2")
+    message = notification("mail/m2")
+    message["TopicArn"] = "arn:aws:sns:us-west-2:999999999999:solwise-inbound"   # a valid topic, but not this agency's
+    email_inbound.handle_notification(w.rt, message)
+    assert w.rows("SELECT id FROM messages WHERE direction = 'in'") == []

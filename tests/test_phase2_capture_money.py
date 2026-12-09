@@ -87,3 +87,50 @@ def test_bank_payment_that_fails_later_leaves_the_invoice_open(w):
     assert w.rows("SELECT status FROM invoices")[0]["status"] == "sent"
     assert w.rows("SELECT id FROM payments") == []
     assert billing.invoice_for_token(w.crm, found["token"])["status"] == "sent"   # the customer can try again
+
+
+# ---------------------------------------------------------------- 2026-12-08 security review M3
+def test_an_earlier_checkout_that_completes_later_still_pays_the_invoice(w):
+    found = sent_invoice(w)
+    first = session(found, "paid")                                       # the bank payment began in this session
+    with w.crm.transaction() as conn:   # the next day the customer pressed Pay again: a new session was started
+        conn.execute("UPDATE invoices SET stripe_session_id = stripe_session_id || ',cs_newer' WHERE id = ?", (found["id"],))
+    assert hook(w, {"type": "checkout.session.async_payment_succeeded", "data": {"object": first}}) == "paid"
+    assert w.rows("SELECT status FROM invoices")[0]["status"] == "paid"
+    assert len(w.rows("SELECT id FROM payments")) == 1
+
+
+def test_a_second_payment_for_a_paid_invoice_is_logged_not_counted(w):
+    found = sent_invoice(w)
+    assert hook(w, {"type": "checkout.session.completed", "data": {"object": session(found, "paid")}}) == "paid"
+    with w.crm.transaction() as conn:
+        conn.execute("UPDATE invoices SET stripe_session_id = stripe_session_id || ',cs_second' WHERE id = ?", (found["id"],))
+    again = dict(session(found, "paid"), id="cs_second")
+    assert hook(w, {"type": "checkout.session.completed", "data": {"object": again}}) == "review"
+    assert len(w.rows("SELECT id FROM payments")) == 1                                 # revenue counted once
+    assert any("refund if needed" in r["summary"] for r in w.rows("SELECT summary FROM activity"))
+
+
+def test_a_payment_for_a_void_invoice_does_not_reopen_or_pay_it(w):
+    found = sent_invoice(w)
+    with w.crm.transaction() as conn:
+        conn.execute("UPDATE invoices SET status = 'void' WHERE id = ?", (found["id"],))
+    assert hook(w, {"type": "checkout.session.completed", "data": {"object": session(found, "paid")}}) == "review"
+    assert w.rows("SELECT status FROM invoices")[0]["status"] == "void" and w.rows("SELECT id FROM payments") == []
+
+
+
+def test_a_payment_from_a_session_solwise_did_not_start_is_ignored(w):
+    found = sent_invoice(w)
+    other = dict(session(found, "paid"), id="cs_not_ours")
+    assert hook(w, {"type": "checkout.session.completed", "data": {"object": other}}) == "ignored"
+    assert w.rows("SELECT status FROM invoices")[0]["status"] == "sent"
+
+
+def test_starting_checkout_again_remembers_earlier_sessions(w):
+    found = sent_invoice(w)
+    with w.crm.transaction() as conn:
+        conn.execute("UPDATE invoices SET stripe_session_id = 'cs_a,cs_b' WHERE id = ?", (found["id"],))
+    billing.start_checkout(w.crm, w.sealer, w.stripe, found["token"], base="https://solwise.example")
+    kept = w.rows("SELECT stripe_session_id FROM invoices")[0]["stripe_session_id"].split(",")
+    assert kept[:2] == ["cs_a", "cs_b"] and len(kept) == 3

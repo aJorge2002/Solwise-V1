@@ -394,3 +394,25 @@ def test_report_page_lists_calls_to_delete_in_retell(env, world):
     assert "call_abc" not in text(staff.get(f"/agency/c/{c}/report"))
     client.post(f"/agency/c/{c}/report", data={"csrf": env.csrf(client), "op": "retell_done"})
     assert "call_abc" not in text(client.get(f"/agency/c/{c}/report"))
+
+
+# ---------------------------------------------------------------- 2026-12-08 security review M4: no cross-site connect
+def test_connect_needs_the_pages_own_token(env, world):
+    import re as _re
+    _client, agency, actor, c, cap, pat = world
+    token = cap.person_token(actor, agency, c, pat)
+
+    class FakeGoogle:
+        fake = True
+
+        def auth_url(self, callback, state, challenge):
+            return "https://accounts.google.com/o/oauth2/auth?state=" + state
+    cap.google = FakeGoogle()
+    attacker = env.app.test_client()
+    assert attacker.post(f"/connect/{token}").status_code == 400            # a form posted from another site
+    visitor = env.app.test_client()
+    page = text(visitor.get(f"/connect/{token}"))
+    form_token = _re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+    pressed = visitor.post(f"/connect/{token}", data={"csrf": form_token})
+    assert pressed.status_code == 302 and pressed.headers["Location"].startswith("https://accounts.google.com/")
+    assert visitor.post(f"/connect/{token}", data={"csrf": "wrong"}).status_code == 400
