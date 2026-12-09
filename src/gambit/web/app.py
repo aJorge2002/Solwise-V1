@@ -70,6 +70,7 @@ from gambit.web.held_uploads import HeldUploads
 from gambit.web.auto_save import auto_on
 from gambit.web.public_routes import _contact as public_contact
 from gambit.web.public_routes import register_public_routes
+from gambit.web.seo import register_seo
 from gambit.web.upload_limits import UploadRateLimit
 from gambit.web.chat_limits import ChatRateLimit
 from gambit.web.waitlist import Waitlist, clean_email
@@ -843,6 +844,7 @@ def create_app(
         return render_template("apple_dashboard.html", page="apple", board=apple_story.dashboard())
 
     register_public_routes(app, database=database, environ=state.environ)
+    register_seo(app, production=lambda: state.production, public_url=lambda: state.public_url)   # 2026-12-08
 
     # ---------------------------------------------------------------- public companies
 

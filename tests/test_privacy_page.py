@@ -97,7 +97,7 @@ def test_the_privacy_page_says_typed_questions_are_sent_as_typed_and_masking_has
 def test_public_trust_pages_disclose_the_live_agency_product_and_its_providers(env):
     privacy = text(env.app.test_client().get("/privacy"))
     terms = text(env.app.test_client().get("/terms"))
-    about = text(env.app.test_client().get("/about"))
+    about = text(env.app.test_client().get("/your-data"))   # the data page (was /about until 2026-12-08)
 
     for words in (
         "agency and client records",
@@ -120,7 +120,7 @@ def test_public_trust_pages_disclose_the_live_agency_product_and_its_providers(e
 
 
 def test_trust_pages_identify_the_current_revision_without_a_draft_marker(env):
-    for path, day in (("/about", "27 November"), ("/privacy", "28 November"), ("/terms", "9 December")):   # terms: refunds, trial, law (2026-12-09)
+    for path, day in (("/your-data", "27 November"), ("/privacy", "28 November"), ("/terms", "9 December")):   # terms: refunds, trial, law (2026-12-09)
         body = text(env.app.test_client().get(path))
         assert f"{day} 2026" in body, path
         assert "review before public release" not in body, path

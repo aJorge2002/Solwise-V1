@@ -57,21 +57,21 @@ def test_the_six_areas_page_explains_itself_and_points_home(tmp_path):
 
 def test_the_about_page_no_longer_says_it_is_not_deployed(tmp_path):
     env = FinEnv(tmp_path)
-    page = text(env.app.test_client().get("/about"))
+    page = text(env.app.test_client().get("/your-data"))
     assert "not deployed publicly" not in page and "runs on your own computer" not in page
 
 
 def test_signed_in_visitors_get_the_sidebar_and_a_way_home_on_the_info_pages(tmp_path):
     env = FinEnv(tmp_path)
     client = env.signed_in("alice@test.co")
-    for path in ("/files", "/about", "/privacy"):
+    for path in ("/files", "/your-data", "/privacy"):
         page = text(client.get(path))
         assert 'class="ui-side ui-frame"' in page and 'href="/workspace"' in page and "&larr; Overview" in page, path
 
 
 def test_signed_out_visitors_keep_the_public_layout_on_those_pages(tmp_path):
     env = FinEnv(tmp_path)
-    for path in ("/files", "/about", "/privacy"):
+    for path in ("/files", "/your-data", "/privacy"):
         page = text(env.app.test_client().get(path))
         assert 'class="ui-side ui-frame"' not in page and 'class="pub-nav"' in page, path
         assert "&larr; Overview" not in page, path

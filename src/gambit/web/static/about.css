@@ -1,0 +1,69 @@
+/* About Solwise and the founder page (2026-12-08). Built on the home page's tokens and pieces in site.css. Plain CSS. */
+.ab-hero { padding: 64px 0 56px; }
+.ab-hero .st-h1 { max-width: 18ch; font-size: clamp(38px, 6vw, 64px); }
+.ab-hero .st-lead { max-width: 58ch; }
+.ab-hero-grid { display: grid; gap: 40px; align-items: center; }
+@media (min-width: 960px) { .ab-hero-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }
+
+.ab-crumbs { margin: 0 0 16px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; color: var(--st-muted); font-size: 14px; }
+.ab-crumbs li + li::before { content: "/"; margin-right: 8px; color: var(--st-soft); }
+.ab-crumbs a { color: var(--st-muted); }
+.ab-crumbs a:hover { color: var(--st-ink); }
+
+.ab-intro { margin: 16px 0 0; max-width: 62ch; color: var(--st-muted); font-size: 17px; }
+.ab-section-lead { margin: 16px 0 0; max-width: 62ch; color: var(--st-muted); font-size: 18px; }
+
+/* Cards in two or three columns */
+.ab-cols { list-style: none; margin: 40px 0 0; padding: 0; display: grid; gap: 16px; }
+@media (min-width: 760px) { .ab-cols--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ab-cols--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ab-card { display: grid; gap: 8px; align-content: start; padding: 24px; border-radius: 20px; background: var(--st-card); border: 1px solid var(--st-line); }
+.st-band .ab-card { background: var(--st-bg); }
+.ab-card h3 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+.ab-card p { margin: 0; color: var(--st-muted); font-size: 16px; }
+.ab-card .st-num { margin: 0; color: var(--st-go); font-weight: 800; font-size: 14px; letter-spacing: 0.1em; }
+.ab-card a { color: var(--st-ink); font-weight: 600; }
+
+/* Today and direction, side by side */
+.ab-split { display: grid; gap: 24px; margin-top: 40px; }
+@media (min-width: 900px) { .ab-split { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ab-panel { padding: 28px; border-radius: 24px; background: var(--st-card); border: 1px solid var(--st-line); }
+.ab-panel h3 { margin: 0 0 12px; font-size: 22px; letter-spacing: -0.01em; }
+.ab-panel p { margin: 0 0 12px; color: var(--st-muted); }
+.ab-panel p:last-child { margin-bottom: 0; }
+.ab-panel--ahead { border-style: dashed; border-color: var(--st-soft); background: transparent; }
+.ab-tag { display: inline-block; margin: 0 0 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid currentColor; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--st-good); }
+.ab-panel--ahead .ab-tag { color: var(--st-soft); }
+
+/* The person block: a monogram, no photo */
+.ab-person { display: grid; gap: 20px; align-items: center; padding: 28px; border-radius: 24px; background: var(--st-card); border: 1px solid var(--st-line); box-shadow: var(--st-shadow); }
+@media (min-width: 760px) { .ab-person { grid-template-columns: auto minmax(0, 1fr); } }
+.ab-monogram { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 28px; background: var(--st-mark); color: var(--st-go); font-size: 34px; font-weight: 800; letter-spacing: -0.02em; }
+.ab-person h3 { margin: 0; font-size: 24px; letter-spacing: -0.01em; }
+.ab-person .ab-role { margin: 2px 0 10px; color: var(--st-go); font-weight: 700; }
+.ab-person p { margin: 0; color: var(--st-muted); }
+.ab-person .st-text { display: inline-block; margin-top: 12px; }
+
+/* Facts list beside the founder's name */
+.ab-facts { margin: 0; padding: 24px; border-radius: 24px; background: var(--st-card); border: 1px solid var(--st-line); box-shadow: var(--st-shadow); display: grid; gap: 16px; }
+.ab-facts dl { margin: 0; display: grid; gap: 16px; }
+.ab-facts dl > div { display: grid; gap: 2px; padding-bottom: 16px; border-bottom: 1px solid var(--st-line); }
+.ab-facts dl > div:last-child { padding-bottom: 0; border-bottom: 0; }
+.ab-facts dt { color: var(--st-muted); font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.ab-facts dd { margin: 0; font-weight: 600; }
+.ab-facts .ab-monogram { width: 72px; height: 72px; border-radius: 22px; font-size: 26px; }
+
+/* Long-form text */
+.ab-prose { max-width: 68ch; }
+.ab-prose p { margin: 16px 0 0; color: var(--st-muted); font-size: 18px; }
+.ab-prose p strong { color: var(--st-ink); }
+
+.ab-program { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 24px; }
+.ab-program .st-partner { margin: 0; }
+.ab-contact { margin: 24px 0 0; color: var(--st-muted); }
+.ab-contact a { color: var(--st-ink); font-weight: 600; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .ab-card, .ab-panel, .ab-person { animation: st-up linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+  }
+}

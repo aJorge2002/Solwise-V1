@@ -10,6 +10,8 @@ from typing import Any
 
 from flask import Flask, make_response, render_template
 
+from gambit.web import seo
+
 
 def _contact(environ: Mapping[str, Any] | None) -> str:
     value = str((environ if environ is not None else os.environ).get("GAMBIT_PRIVACY_CONTACT") or "").strip()
@@ -40,7 +42,17 @@ def register_public_routes(
 
     @app.get("/about")
     def about() -> str:
-        return render_template("about.html", page="about", contact=_contact(environ))
+        """2026-12-08 (owner brief): what Solwise is, whom it serves and who builds it. The data page moved to /your-data."""
+        return render_template("company_about.html", page="about", contact=_contact(environ), seo=seo)
+
+    @app.get("/about/adrian-jorge", endpoint="founder")
+    def founder() -> str:
+        return render_template("founder.html", page="founder", contact=_contact(environ), seo=seo)
+
+    @app.get("/your-data", endpoint="your_data")
+    def your_data() -> str:
+        """What happens to uploaded files (was /about until 2026-12-08)."""
+        return render_template("your_data.html", page="your_data", contact=_contact(environ))
 
     @app.get("/files")
     def accepted_files() -> str:

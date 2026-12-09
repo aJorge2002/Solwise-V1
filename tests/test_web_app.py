@@ -83,7 +83,7 @@ def stat(html, label):
 
 
 def test_about_page_explains_the_data_and_its_limits(env):
-    status, html = env.page("/about")
+    status, html = env.page("/your-data")
     assert status == 200
     for expected in ("Open Database License", "OpenStreetMap contributors", "What happens to your files",
                      "Email addresses, phone numbers, street addresses and card numbers are removed"):
