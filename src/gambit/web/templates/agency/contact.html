@@ -7,12 +7,12 @@
 {% block heading %}{{ who }}{% endblock %}
 {% block body %}
 <div class="ui-page">
-  <dl class="ui-record" aria-label="About {{ who }}">
+  <section aria-label="About {{ who }}"><dl class="ui-record">
     {% if contact.company %}<div><dt class="ui-fact-k">Company</dt><dd class="ui-fact-v">{{ contact.company }}</dd></div>{% endif %}
     {% if contact.email %}<div><dt class="ui-fact-k">Email</dt><dd class="ui-fact-v"><a href="mailto:{{ contact.email }}">{{ contact.email }}</a></dd></div>{% endif %}
     {% if contact.phone %}<div><dt class="ui-fact-k">Phone</dt><dd class="ui-fact-v"><a href="tel:{{ contact.phone }}">{{ contact.phone|phone }}</a></dd></div>{% endif %}
-    {% if deals is defined %}<div><dt class="ui-fact-k">Deals</dt><dd class="ui-fact-v ui-num">{{ deals|length }}{% if deals %}, {{ deals|map(attribute='value_cents')|sum|money_cents }}{% endif %}</dd></div>{% endif %}
-  </dl>
+    {% if deals is defined %}<div><dt class="ui-fact-k">Deals</dt><dd class="ui-fact-v ui-num">{{ deals|length }}{% set open_deals = deals|selectattr('status', 'equalto', 'open')|list %}{% if open_deals %}, {{ open_deals|map(attribute='value_cents')|sum|money_cents }} open{% endif %}</dd></div>{% endif %}
+  </dl></section>
   <section class="ui-card" aria-labelledby="det">
     <h2 id="det">Details</h2>
     {% if contact.archived_at %}<p class="ui-note"><span class="ui-pill">Archived</span></p>{% endif %}

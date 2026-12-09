@@ -15,7 +15,7 @@ import pytest
 from gambit.automations import pipelines
 from gambit.web.owner_text import action_words, actor_kind, day_words
 from test_agency_web import AgencyEnv, text
-from test_ui_css import CSS_PATH, _rule_with, dark_tokens, light_tokens, parse_rules
+from test_ui_css import CSS_PATH, _rule_with, dark_tokens, declarations, light_tokens, parse_rules
 
 FLAGSHIP = Path(__file__).parents[1] / "src" / "gambit" / "web" / "static" / "flagship.css"
 
@@ -60,8 +60,8 @@ def test_motion_timings_sit_in_the_ranges_and_reduced_motion_stops_them():
     assert 140 <= int(root["--ui-t-menu"].rstrip("ms")) <= 220
     assert 180 <= int(root["--ui-t-dialog"].rstrip("ms")) <= 280
     reduced = [(s, b) for s, b, m in parse_rules(CSS_PATH.read_text(encoding="utf-8")) if "prefers-reduced-motion" in m]
-    assert reduced and all("animation: none !important" in " ".join(b.split()) and "transition: none !important"
-                           in " ".join(b.split()) for _s, b in reduced)
+    assert reduced and all(declarations(b).get("animation") == "none !important"
+                           and declarations(b).get("transition") == "none !important" for _s, b in reduced)
     assert "var(--ui-t-hover)" in _rule_with(".ui-button")["transition"]
 
 
@@ -107,7 +107,8 @@ def test_deals_board_keeps_move_with_a_label_for_each_deal(crm):
 def test_customer_record_shows_its_facts_and_a_dated_history(crm):
     _env, client, c, ann = crm
     page = text(client.get(f"/agency/c/{c}/contacts/{ann}"))
-    assert '<dl class="ui-record" aria-label="About Ann Lee">' in page
+    assert '<section aria-label="About Ann Lee"><dl class="ui-record">' in page
+    assert "1, $1,250 open" in page   # review: the dollar figure counts open deals only
     assert 'href="mailto:ann@x.example"' in page and "Lee Rentals" in page
     assert "Wants a quote by Friday." in page and '<ul class="ui-timeline">' in page
     assert '<span class="ui-kind ui-kind--person">Person</span>' in page

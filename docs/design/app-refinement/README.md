@@ -1,7 +1,7 @@
 # Signed-in app and CRM refinement (2026-12-09)
 
 Goal: the signed-in app should feel like the same product as solwise.org. The CRM comes first: Customers, a customer record, Deals and Activity.
-This is local work on branch `ui/app-refinement`. It is not committed and has not been deployed.
+The work is on branch `ui/app-refinement` (pull request #114). It has not been deployed.
 
 ## 1. Research: what the reference products do
 
@@ -89,7 +89,7 @@ Every text pair passes 4.5:1 and every edge or focus pair passes 3:1, in both th
 - `.ui-page--wide`, `.ui-board-cols`, `.ui-stage` and `.ui-deal*`: the Deals board.
 
 ### File size
-- ui.css stays under its 30 KB limit: 30,582 bytes, against 30,717 before.
+- ui.css stays under its 30 KB limit: 30,693 bytes, against 30,717 before.
 - To make room, the file was compacted to one rule per line with comments removed. A script checked that every parsed rule was identical before and after.
 - The history those comments held is in git and in this document.
 
@@ -167,7 +167,7 @@ Timings are the median of 5 or 7 local fetches of each signed-in page. Before is
 | Activity | 21,987 → 23,907 B | 67 → 36 ms |
 | Client home (unchanged) | 17,022 → 17,022 B | 81 → 57 ms |
 
-- **ui.css** went from 30,717 to 30,654 bytes. **gambit.css** is unchanged at 68,067 bytes.
+- **ui.css** went from 30,717 to 30,693 bytes. **gambit.css** is unchanged at 68,067 bytes.
 - Nothing new is requested: no new scripts, fonts or images.
 - **Reading the times:** they come from a local development server. The unchanged client home also got faster, so the difference is noise. The result to take from this table is that nothing got slower.
 - **Customers page load:** the page was ready in 107 ms before and 129 ms after (finished loading at 111 and 134 ms). The after figure was taken while the test suite was running.
@@ -181,5 +181,13 @@ Timings are the median of 5 or 7 local fetches of each signed-in page. Before is
 - **No saving state on forms:** submit buttons show no "Saving…" while a page posts; adding that needs new script.
 - **ui.css budget:** about 60 bytes of headroom are left. The next CSS change should first look for rules to merge.
 
-## 8. Deployment
-Nothing was deployed, committed or pushed. All work is uncommitted on branch `ui/app-refinement` in the `Solwise-site-redesign` worktree. Production was not touched.
+## 8. Review fixes (PR #114)
+- The record's Deals fact now totals open deals only and says "open"; it used to add lost and won deals into one figure.
+- The shared type size, card padding and heading rules apply to the signed-in app only (`.ui-agency`), not to the public booking, pay and chat pages.
+- On the wide Deals page, notices and alerts widen with the heading.
+- The facts row is named through a `section` (a `dl` cannot carry a name).
+- The header "Add a customer" link shows only when there are customers; the empty state has its own.
+- Not changed: a record's history still shows the kind of actor without names (see Limitations).
+
+## 9. Deployment
+Nothing was deployed. Production was not touched.
