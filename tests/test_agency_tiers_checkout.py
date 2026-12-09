@@ -74,13 +74,13 @@ def env(tmp_path):
     return tier_env(tmp_path)
 
 
-def test_first_checkout_has_a_14_day_trial_and_asks_for_a_card(env):
+def test_first_checkout_has_a_3_day_trial_and_asks_for_a_card(env):
     client, _agency, uid = owner_of_new_agency(env)
     response = buy(env, client)
     assert response.status_code == 303 and response.headers["Location"].startswith("https://checkout.stripe.test/")
     [(_, who, tier_id, params)] = tier_calls(env)
     assert who == uid and tier_id == "agency"
-    assert params["subscription_data"]["trial_period_days"] == 14
+    assert params["subscription_data"]["trial_period_days"] == 3   # 2026-12-09 (owner): 3 day trial
     assert params["payment_method_collection"] == "always"
     assert params["metadata"]["plan_id"] == "agency"
     assert params["line_items"][0]["price"] == "price_agency"

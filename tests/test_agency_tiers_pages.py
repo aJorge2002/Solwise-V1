@@ -39,7 +39,7 @@ def test_open_menu_items_keep_their_links(env):
 
 def test_pricing_page_cards_are_buyable_when_prices_are_set(env):
     page = env.app.test_client().get("/pricing").get_data(as_text=True)
-    assert page.count("Start 14 day free trial") == 3
+    assert page.count("Start 3 day free trial") == 3
 
 
 def test_pricing_page_leads_with_agency_plans_and_separates_owner_plans(env):
@@ -53,12 +53,12 @@ def test_pricing_page_says_opening_soon_without_tier_prices(tmp_path):
     env = tier_env(tmp_path, {"STRIPE_PRICE_LEADS_MONTHLY": "", "STRIPE_PRICE_AGENCY_MONTHLY": "",
                               "STRIPE_PRICE_AGENCY_PRO_MONTHLY": ""})
     page = env.app.test_client().get("/pricing").get_data(as_text=True)
-    assert "Start 14 day free trial" not in page and "Opening soon" in page
+    assert "Start 3 day free trial" not in page and "Opening soon" in page
 
 
 def test_home_note_no_longer_says_open_soon_when_buyable(env):
     page = env.app.test_client().get("/").get_data(as_text=True)
-    assert "Agency plans open soon" not in page and "Agency plans start with a 14 day free trial." in page
+    assert "Agency plans open soon" not in page and "Agency plans start with a 3 day free trial." in page
 
 
 def test_plan_page_shows_trial_end_and_limits(env):
