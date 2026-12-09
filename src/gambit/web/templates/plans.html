@@ -15,7 +15,7 @@
 
   <section class="ob-agency" id="agency-plans" aria-labelledby="agency-title">
     <h2 id="agency-title" class="ob-agency-title">Agency plans</h2>
-    <p class="ob-pricing-goal">For agencies and consultants who serve local businesses.{% if tier_open is defined and tier_open.values()|select|list %} Start with a 14 day free trial; a card is asked for and nothing is charged until it ends.{% else %} Opening soon.{% endif %}</p>
+    <p class="ob-pricing-goal">For agencies and consultants who serve local businesses.{% if tier_open is defined and tier_open.values()|select|list %} Start with a 3 day free trial; a card is asked for and nothing is charged until it ends.{% else %} Opening soon.{% endif %}</p>
     <ul class="ob-plans" role="list">
       {% for t in agency_tiers %}
       <li class="ob-plan{% if t.id == 'agency' %} ob-plan-accent{% endif %}" aria-labelledby="tier-{{ t.id }}">
@@ -26,7 +26,7 @@
         <ul class="ob-plan-rows">
           {% for row in t.rows %}<li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{ row }}</li>{% endfor %}
         </ul>
-        <div class="ob-plan-action">{% if tier_open is defined and tier_open.get(t.id) %}<a class="ob-btn {{ 'ob-btn-primary' if t.id == 'agency' else 'ob-btn-outline' }} ob-btn-wide" href="{{ tier_href }}">Start 14 day free trial</a>{% else %}<button class="ob-btn ob-btn-outline ob-btn-wide" type="button" disabled>Opening soon</button>{% endif %}</div>
+        <div class="ob-plan-action">{% if tier_open is defined and tier_open.get(t.id) %}<a class="ob-btn {{ 'ob-btn-primary' if t.id == 'agency' else 'ob-btn-outline' }} ob-btn-wide" href="{{ tier_href }}">Start 3 day free trial</a>{% else %}<button class="ob-btn ob-btn-outline ob-btn-wide" type="button" disabled>Opening soon</button>{% endif %}</div>
       </li>
       {% endfor %}
     </ul>

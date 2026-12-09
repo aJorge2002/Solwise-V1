@@ -53,7 +53,7 @@ AGENCY_PRO = Tier("agency_pro", "Agency Pro", 19700, "STRIPE_PRICE_AGENCY_PRO_MO
 
 TIERS: tuple[Tier, ...] = (LEADS, AGENCY, AGENCY_PRO)
 BY_ID: dict[str, Tier] = {t.id: t for t in TIERS}
-TRIAL_DAYS = 14
+TRIAL_DAYS = 3   # 2026-12-09 (owner): 3 day free trial (was 14)
 
 # Pages any member reaches whatever the plan, also without one: the agency's front door, moving between agencies,
 # starting an agency, the menus, search, and buying a plan (members must always be able to read their work and pay).

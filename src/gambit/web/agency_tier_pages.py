@@ -1,4 +1,4 @@
-"""Agency tiers (plan 2026-11-27): the agency's own plan page and buying a tier through Stripe Checkout with a 14 day
+"""Agency tiers (plan 2026-11-27): the agency's own plan page and buying a tier through Stripe Checkout with a 3 day
 trial (one per account, ever) and a card collected up front. Only the agency's owner buys; billing is per account, so
 the tier belongs to the owner's account and follows it into the agency they own.
 

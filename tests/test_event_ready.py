@@ -10,7 +10,7 @@ from test_outreach_web import OutEnv
 def test_terms_state_refunds_trial_liability_law_and_contact(tmp_path):
     env = OutEnv(tmp_path, extra_env={"GAMBIT_PRIVACY_CONTACT": "help@solwise.example"})
     page = text(env.app.test_client().get("/terms"))
-    for words in ("14-day free trial", "Refunds:", "within 14 days of a payment", "3 months before it",
+    for words in ("3-day free trial", "Refunds:", "within 7 days of a payment", "3 months before it",
                   "laws of the State of California", "mailto:help@solwise.example"):
         assert words in page, words
 

@@ -150,7 +150,7 @@ def test_past_due_keeps_access_until_stripe_cancels(env):
 def test_plan_page_and_start_stay_open_without_a_plan(env):
     client, _agency, _uid = owner_of_new_agency(env)
     page = client.get("/agency/tiers")
-    assert page.status_code == 200 and "Start 14 day free trial" in page.get_data(as_text=True)
+    assert page.status_code == 200 and "Start 3 day free trial" in page.get_data(as_text=True)
 
 
 def test_without_the_paywall_nothing_is_gated(tmp_path):
