@@ -127,7 +127,7 @@ def test_answer_page_filters_and_cards(env, world, monkeypatch):
     ui.agent_draft(env.svc, rt.msg, actor, agency, c, ann, monkeypatch)
     html = answer_page(owner, c)
     h1 = next(n for n in find_main(parse(html)).descendants() if n.tag == "h1")
-    assert plain_text(h1) == "Answer"
+    assert plain_text(h1) == "Inbox"   # 2026-12-09: the place is the Inbox
     base = f"/agency/c/{c}/inbox"
     assert filters(html) == [("All", base, "page"), ("Unread", f"{base}?unread=1", None),
                              ("Texts", f"{base}?channel=sms", None), ("Emails", f"{base}?channel=email", None),

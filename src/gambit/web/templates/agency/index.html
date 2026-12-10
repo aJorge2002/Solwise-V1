@@ -6,18 +6,10 @@
 {% block body %}
 <div class="ui-page">
   {% if digest %}<div class="ui-notice" role="status" id="today-digest"><p>Since you last looked: {% for d in digest %}<a href="{{ d.href }}">{{ d.n }} {{ d.word }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}</p></div>{% endif %}
-  {% if get_started %}{% include "agency/_get_started.html" %}{% endif %}
-  {% if results %}
-  <section class="ui-card" aria-labelledby="today-month">
-    <h2 id="today-month">This month</h2>
-    <ul class="ui-stats">
-      <li class="ui-stat"><span class="ui-stat-number">{{ results.leads }}</span><span class="ui-stat-word">Your leads found</span></li>
-      <li class="ui-stat"><span class="ui-stat-number">{{ results.emails }}</span><span class="ui-stat-word">Your first emails sent</span></li>
-      <li class="ui-stat"><span class="ui-stat-number">{{ results.new_clients }}</span><span class="ui-stat-word">New clients</span></li>
-      {% if results.paid_cents is defined %}<li class="ui-stat"><span class="ui-stat-number">{{ results.paid_cents|money_cents }}</span><span class="ui-stat-word">Paid to you</span></li>{% endif %}
-    </ul>
-  </section>
-  {% endif %}
+  {# 2026-12-09 (owner: "what needs attention, what to do next"): attention first, then setup, then the month. #}
+  {% set needs_n = rows|length + (more or 0) %}
+  <p class="ui-lede">{% if needs_n %}{{ needs_n }} {{ "thing needs" if needs_n == 1 else "things need" }} your attention across your clients.{% elif get_started %}Finish setting up, then this page shows what needs your attention.{% else %}Nothing needs your attention right now.{% endif %}</p>
+  {% set needs_card %}
   <section class="ui-card" aria-labelledby="today-needs">
     <div class="ui-card-head"><h2 id="today-needs">Needs you</h2>{% if rows or more %}<span class="ui-pill">{{ rows|length + more }}</span>{% endif %}</div>
     {% if rows %}
@@ -31,6 +23,21 @@
     {% endif %}
     {% if more and not needs_all %}<p class="ui-more"><a href="{{ url_for('agency', needs='all') }}">{{ more }} more {{ "needs" if more == 1 else "need" }} you</a></p>{% endif %}
   </section>
+  {% endset %}
+  {% if rows %}{{ needs_card }}{% endif %}
+  {% if get_started %}{% include "agency/_get_started.html" %}{% endif %}
+  {% if results %}
+  <section class="ui-card" aria-labelledby="today-month">
+    <h2 id="today-month">This month</h2>
+    <ul class="ui-stats">
+      <li class="ui-stat"><span class="ui-stat-number">{{ results.leads }}</span><span class="ui-stat-word">Your leads found</span></li>
+      <li class="ui-stat"><span class="ui-stat-number">{{ results.emails }}</span><span class="ui-stat-word">Your first emails sent</span></li>
+      <li class="ui-stat"><span class="ui-stat-number">{{ results.new_clients }}</span><span class="ui-stat-word">New clients</span></li>
+      {% if results.paid_cents is defined %}<li class="ui-stat"><span class="ui-stat-number">{{ results.paid_cents|money_cents }}</span><span class="ui-stat-word">Paid to you</span></li>{% endif %}
+    </ul>
+  </section>
+  {% endif %}
+  {% if not rows %}{{ needs_card }}{% endif %}
 
   {% if client_list %}
   <section class="ui-card" aria-labelledby="today-find">

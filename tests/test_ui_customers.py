@@ -191,7 +191,7 @@ def test_contact_page_has_five_cards_and_every_action(menv, world):
     main = find_main(parse(html))
     cards = [plain_text(next(k for k in n.descendants() if k.tag == "h2")) for n in main.descendants()
              if "ui-card" in (n.attrs.get("class") or "").split()]
-    assert cards == ["Details", "Book a time", "Write to them", "Notes"], cards
+    assert cards == ["Book a time", "Write to them", "Notes", "Details"], cards   # 2026-12-09: recent activity first
     assert "VIP" in plain_text(details_named(html, "Tags and more"))
     base = f"/agency/c/{c}/contacts/{ann}"
     actions = {f.action: f for f in forms(html, base)}

@@ -7,43 +7,12 @@
 {% block heading %}{{ who }}{% endblock %}
 {% block body %}
 <div class="ui-page">
-  <section aria-label="About {{ who }}"><dl class="ui-record">
+  <section aria-label="About {{ who }}">{% if contact.archived_at %}<p class="ui-note"><span class="ui-pill">Archived</span></p>{% endif %}<dl class="ui-record">
     {% if contact.company %}<div><dt class="ui-fact-k">Company</dt><dd class="ui-fact-v">{{ contact.company }}</dd></div>{% endif %}
     {% if contact.email %}<div><dt class="ui-fact-k">Email</dt><dd class="ui-fact-v"><a href="mailto:{{ contact.email }}">{{ contact.email }}</a></dd></div>{% endif %}
     {% if contact.phone %}<div><dt class="ui-fact-k">Phone</dt><dd class="ui-fact-v"><a href="tel:{{ contact.phone }}">{{ contact.phone|phone }}</a></dd></div>{% endif %}
     {% if deals is defined %}<div><dt class="ui-fact-k">Deals</dt><dd class="ui-fact-v ui-num">{{ deals|length }}{% set open_deals = deals|selectattr('status', 'equalto', 'open')|list %}{% if open_deals %}, {{ open_deals|map(attribute='value_cents')|sum|money_cents }} open{% endif %}</dd></div>{% endif %}
   </dl></section>
-  <section class="ui-card" aria-labelledby="det">
-    <h2 id="det">Details</h2>
-    {% if contact.archived_at %}<p class="ui-note"><span class="ui-pill">Archived</span></p>{% endif %}
-    <form class="ui-form ui-fields ui-fields--two" method="post" action="{{ url_for('agency_contact', client_id=client.id, contact_id=contact.id) }}">
-      <input type="hidden" name="csrf" value="{{ csrf_token }}">
-      <div class="ui-pair"><label class="ui-label" for="det-first">First name</label><input class="ui-field" id="det-first" type="text" name="first_name" maxlength="100" value="{{ contact.first_name }}"></div>
-      <div class="ui-pair"><label class="ui-label" for="det-last">Last name</label><input class="ui-field" id="det-last" type="text" name="last_name" maxlength="100" value="{{ contact.last_name }}"></div>
-      <div class="ui-pair"><label class="ui-label" for="det-phone">Phone</label><input class="ui-field" id="det-phone" type="tel" name="phone" maxlength="40" value="{{ contact.phone }}">{% if contact.phone and not contact.phone_ok %}<p class="ui-note">Not a US number, kept as typed.</p>{% endif %}</div>
-      <div class="ui-pair"><label class="ui-label" for="det-email">Email</label><input class="ui-field" id="det-email" type="email" name="email" maxlength="254" value="{{ contact.email }}"></div>
-      <div class="ui-pair"><label class="ui-label" for="det-company">Company</label><input class="ui-field" id="det-company" type="text" name="company" maxlength="200" value="{{ contact.company }}"></div>
-      {% if tags or fields %}
-      <details class="ui-more ui-wide">
-        <summary>Tags and more</summary>
-        <div class="ui-fields">
-          {% set mine = contact.tags|map(attribute='id')|list %}
-          {% for t in tags %}<label class="ui-label"><input type="checkbox" name="tags" value="{{ t.id }}"{% if t.id in mine %} checked{% endif %}> {{ t.name }}</label>{% endfor %}
-          {% for f in fields %}
-          <label class="ui-label" for="field{{ f.id }}">{{ f.label }}</label>
-          {% if f.type == 'choice' %}<select class="ui-field" id="field{{ f.id }}" name="field_{{ f.id }}"><option value="">None</option>{% for c in f.choices %}<option{% if values.get(f.id) == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
-          {% elif f.type == 'yes_no' %}<select class="ui-field" id="field{{ f.id }}" name="field_{{ f.id }}"><option value="">Not set</option><option value="yes"{% if values.get(f.id) == 'yes' %} selected{% endif %}>Yes</option><option value="no"{% if values.get(f.id) == 'no' %} selected{% endif %}>No</option></select>
-          {% elif f.type == 'date' %}<input class="ui-field" id="field{{ f.id }}" type="date" name="field_{{ f.id }}" value="{{ values.get(f.id, '') }}">
-          {% elif f.type == 'number' %}<input class="ui-field" id="field{{ f.id }}" type="text" inputmode="decimal" name="field_{{ f.id }}" value="{{ values.get(f.id, '') }}">
-          {% else %}<input class="ui-field" id="field{{ f.id }}" type="text" name="field_{{ f.id }}" maxlength="500" value="{{ values.get(f.id, '') }}">{% endif %}
-          {% endfor %}
-        </div>
-      </details>
-      {% endif %}
-      <div class="ui-wide"><button class="ui-button ui-button--primary" type="submit"><span>Save</span></button></div>
-    </form>
-  </section>
-
   {% if book_ready and 'appointment.update' in can %}
   <section class="ui-card" aria-labelledby="book">
     <h2 id="book">Book a time</h2>
@@ -73,6 +42,37 @@
       <button class="ui-button ui-button--soft" type="submit"><span>Add note</span></button>
     </form>
     {% if contact.notes %}<ul class="ui-timeline">{% for n in contact.notes %}<li><span class="ui-note">{{ n.created_at|day }}</span><p>{{ n.body }}</p></li>{% endfor %}</ul>{% endif %}
+  </section>
+
+  {# 2026-12-09 (owner: recent activity before metadata): the edit form follows the conversation and notes. #}
+  <section class="ui-card" aria-labelledby="det">
+    <h2 id="det">Details</h2>
+    <form class="ui-form ui-fields ui-fields--two" method="post" action="{{ url_for('agency_contact', client_id=client.id, contact_id=contact.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <div class="ui-pair"><label class="ui-label" for="det-first">First name</label><input class="ui-field" id="det-first" type="text" name="first_name" maxlength="100" value="{{ contact.first_name }}"></div>
+      <div class="ui-pair"><label class="ui-label" for="det-last">Last name</label><input class="ui-field" id="det-last" type="text" name="last_name" maxlength="100" value="{{ contact.last_name }}"></div>
+      <div class="ui-pair"><label class="ui-label" for="det-phone">Phone</label><input class="ui-field" id="det-phone" type="tel" name="phone" maxlength="40" value="{{ contact.phone }}">{% if contact.phone and not contact.phone_ok %}<p class="ui-note">Not a US number, kept as typed.</p>{% endif %}</div>
+      <div class="ui-pair"><label class="ui-label" for="det-email">Email</label><input class="ui-field" id="det-email" type="email" name="email" maxlength="254" value="{{ contact.email }}"></div>
+      <div class="ui-pair"><label class="ui-label" for="det-company">Company</label><input class="ui-field" id="det-company" type="text" name="company" maxlength="200" value="{{ contact.company }}"></div>
+      {% if tags or fields %}
+      <details class="ui-more ui-wide">
+        <summary>Tags and more</summary>
+        <div class="ui-fields">
+          {% set mine = contact.tags|map(attribute='id')|list %}
+          {% for t in tags %}<label class="ui-label"><input type="checkbox" name="tags" value="{{ t.id }}"{% if t.id in mine %} checked{% endif %}> {{ t.name }}</label>{% endfor %}
+          {% for f in fields %}
+          <label class="ui-label" for="field{{ f.id }}">{{ f.label }}</label>
+          {% if f.type == 'choice' %}<select class="ui-field" id="field{{ f.id }}" name="field_{{ f.id }}"><option value="">None</option>{% for c in f.choices %}<option{% if values.get(f.id) == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+          {% elif f.type == 'yes_no' %}<select class="ui-field" id="field{{ f.id }}" name="field_{{ f.id }}"><option value="">Not set</option><option value="yes"{% if values.get(f.id) == 'yes' %} selected{% endif %}>Yes</option><option value="no"{% if values.get(f.id) == 'no' %} selected{% endif %}>No</option></select>
+          {% elif f.type == 'date' %}<input class="ui-field" id="field{{ f.id }}" type="date" name="field_{{ f.id }}" value="{{ values.get(f.id, '') }}">
+          {% elif f.type == 'number' %}<input class="ui-field" id="field{{ f.id }}" type="text" inputmode="decimal" name="field_{{ f.id }}" value="{{ values.get(f.id, '') }}">
+          {% else %}<input class="ui-field" id="field{{ f.id }}" type="text" name="field_{{ f.id }}" maxlength="500" value="{{ values.get(f.id, '') }}">{% endif %}
+          {% endfor %}
+        </div>
+      </details>
+      {% endif %}
+      <div class="ui-wide"><button class="ui-button ui-button--primary" type="submit"><span>Save</span></button></div>
+    </form>
   </section>
 
   <details class="ui-more">

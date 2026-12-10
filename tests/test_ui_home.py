@@ -233,7 +233,7 @@ def test_home_shows_tiles_needs_you_this_month_and_set_up(menv, world):
     assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
     words = visible_text(html)
     assert tiles_of(html) == [
-        ("Answer", "1 waiting", urls(menv, "agency_inbox", client_id=c)),
+        ("Inbox", "1 waiting", urls(menv, "agency_inbox", client_id=c)),
         ("Calendar", "1 today", urls(menv, "agency_appointments", client_id=c)),
         ("Customers", "2 people", urls(menv, "agency_contacts", client_id=c)),
         ("Money", "$498 owed, 1 late", urls(menv, "agency_billing", client_id=c)),
@@ -256,7 +256,7 @@ def test_home_shows_tiles_needs_you_this_month_and_set_up(menv, world):
     # staff: no Money tile, no Set up row, no Paid; every shown tile has a count (P13)
     staff = staff_client(menv, agency)
     html = staff.get(f"/agency/c/{c}").get_data(as_text=True)
-    assert [w for w, _n, _h in tiles_of(html)] == ["Answer", "Calendar", "Customers"]
+    assert [w for w, _n, _h in tiles_of(html)] == ["Inbox", "Calendar", "Customers"]
     assert all(n for _w, n, _h in tiles_of(html))
     assert "Paid" not in plain_text(card(html, "This month"))
     assert "Set up" not in [r[0] for r in rows_of(html)] and not has_meter(html)
@@ -332,7 +332,7 @@ def test_home_archived_client(menv, world):
     restore = [f for f in forms(html, home) if f.fields.get("archived") == ["0"]]
     assert len(restore) == 1 and restore[0].action == urls(menv, "agency_client_archive", client_id=c)
     tiles = tiles_of(html)
-    assert [w for w, _n, _h in tiles] == ["Answer", "Calendar", "Customers", "Money"]
+    assert [w for w, _n, _h in tiles] == ["Inbox", "Calendar", "Customers", "Money"]
     for _w, _n, href in tiles:
         assert client.get(href).status_code == 200
     staff = staff_client(menv, agency)
@@ -478,7 +478,7 @@ def test_home_per_role_and_feature_set(tmp_path, monkeypatch, which):
         assert all(n for _w, n, _h in tiles_of(html)), where
         who = env.owner_actor(member, {"owner": "owner", "admin": "ada", "staff": "sam"}[role] + "@agency.com")
         counts = today.tiles(env.svc, who, agency, c, features, today.today_for({"timezone": ""}, env.svc._now()))
-        for key, word in (("answer", "Answer"), ("calendar", "Calendar")):
+        for key, word in (("answer", "Inbox"), ("calendar", "Calendar")):
             assert (counts[key] is not None) == (word in shown), where
         assert (counts["money_owed_cents"] is not None) == ("Money" in shown), where
         titles = [r[0] for r in rows_of(html)]
@@ -723,7 +723,7 @@ def test_home_words_made_in_python_have_no_dashes(menv, world, monkeypatch):
     details = [r[1] for r in rows_of(html)]
     assert {"Zed Quimby", "Bo Ray", "Ann Lee", "Cy Dunn", "Approval needed", "Invoice 1001", "Set up"} <= set(titles)
     assert any(d.startswith("Agent draft") for d in details) and any(d.startswith("Missed call at") for d in details)
-    assert [w for w, _n, _h in tiles_of(html)] == ["Answer", "Calendar", "Customers", "Money"]
+    assert [w for w, _n, _h in tiles_of(html)] == ["Inbox", "Calendar", "Customers", "Money"]
     assert card(html, "This month") is not None
     words = visible_text(html)
     for private in ("Zed Quimby", "Bo Ray", "Ann Lee", "Cy Dunn", "Need a plumber today", "Quote please", "Call me",

@@ -136,7 +136,7 @@ def test_sidebar_has_answer_after_clients(menv, two):
     html = text(two["client"].get("/agency"))
     nav = html.split('aria-label="Places"', 1)[1].split("</nav>", 1)[0]
     assert 'href="/agency/answer"' in nav
-    assert nav.index("Clients") < nav.index(">Answer<")
+    assert nav.index("Clients") < nav.index(">Inbox<")   # 2026-12-09: the place is named Inbox
 
 
 # ---------------------------------------------------------------- assign
