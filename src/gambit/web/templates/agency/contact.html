@@ -7,7 +7,7 @@
 {% block heading %}{{ who }}{% endblock %}
 {% block body %}
 <div class="ui-page">
-  <section aria-label="About {{ who }}"><dl class="ui-record">
+  <section aria-label="About {{ who }}">{% if contact.archived_at %}<p class="ui-note"><span class="ui-pill">Archived</span></p>{% endif %}<dl class="ui-record">
     {% if contact.company %}<div><dt class="ui-fact-k">Company</dt><dd class="ui-fact-v">{{ contact.company }}</dd></div>{% endif %}
     {% if contact.email %}<div><dt class="ui-fact-k">Email</dt><dd class="ui-fact-v"><a href="mailto:{{ contact.email }}">{{ contact.email }}</a></dd></div>{% endif %}
     {% if contact.phone %}<div><dt class="ui-fact-k">Phone</dt><dd class="ui-fact-v"><a href="tel:{{ contact.phone }}">{{ contact.phone|phone }}</a></dd></div>{% endif %}
@@ -47,7 +47,6 @@
   {# 2026-12-09 (owner: recent activity before metadata): the edit form follows the conversation and notes. #}
   <section class="ui-card" aria-labelledby="det">
     <h2 id="det">Details</h2>
-    {% if contact.archived_at %}<p class="ui-note"><span class="ui-pill">Archived</span></p>{% endif %}
     <form class="ui-form ui-fields ui-fields--two" method="post" action="{{ url_for('agency_contact', client_id=client.id, contact_id=contact.id) }}">
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
       <div class="ui-pair"><label class="ui-label" for="det-first">First name</label><input class="ui-field" id="det-first" type="text" name="first_name" maxlength="100" value="{{ contact.first_name }}"></div>

@@ -64,10 +64,29 @@ def test_theme_text_pairs_pass_contrast():
         assert _contrast(fg, bg) >= 4.5, (fg, bg)
 
 
+def _blocks(css: str) -> list[tuple[str, str]]:
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    return [(m.group(1).strip(), m.group(2)) for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css)]
+
+
 def test_white_on_the_light_blue_is_turned_to_dark_ink():
     for sel in (".wk-day.is-today .wk-day-num", ".pb-stage-num", ".sol-send", ".stepper li.is-done::before"):
-        assert sel in THEME
-    assert "color: #080E19" in THEME
+        assert any(sel in s and re.search(r"(^|;)\s*color:\s*#080E19", b) for s, b in _blocks(THEME)), sel
+
+
+def test_field_and_button_edges_keep_three_to_one():
+    field = next(b for s, b in _blocks(THEME) if "textarea" in s and "border-color" in b)
+    edge = re.search(r"border-color:\s*(#[0-9A-Fa-f]{6})", field).group(1)
+    button = next(b for s, b in _blocks(THEME) if s.endswith(".ui-button") and "border-color" in b)
+    outline = re.search(r"border-color:\s*(#[0-9A-Fa-f]{6})", button).group(1)
+    for colour in (edge, outline):
+        assert _contrast(colour, "#131D30") >= 3 and _contrast(colour, "#080E19") >= 3, colour
+
+
+def test_printing_turns_the_dark_frame_to_dark_ink_on_white():
+    printed = THEME.split("@media print", 1)[1]
+    assert 'html:root[data-theme="dark"]' in printed and "--ui-ink: #0B1220" in printed and "--ui-card: #FFFFFF" in printed
+    assert "color-scheme: light" in printed
 
 
 def test_theme_motion_has_a_reduced_motion_exit():
@@ -85,6 +104,8 @@ def test_today_opens_with_a_one_line_summary(owner):
 def test_customer_record_shows_conversation_and_notes_before_the_edit_form():
     src = (WEB / "templates" / "agency" / "contact.html").read_text(encoding="utf-8")
     assert src.index('aria-labelledby="conv"') < src.index('aria-labelledby="notes-h"') < src.index('aria-labelledby="det"')
+    # review: the Archived state stays at the top, in the facts row, not down with the edit form
+    assert src.index("Archived</span>") < src.index('aria-labelledby="conv"') and src.count("Archived</span>") == 1
 
 
 def test_the_inbox_is_named_inbox_and_reply_buttons_still_say_answer():

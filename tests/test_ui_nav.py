@@ -159,14 +159,14 @@ def test_client_more_groups_literal():
 
 def test_agency_more_groups_literal():
     assert words(ui_nav.more_groups(ROLE_ACTIONS["staff"], ON, None, False)) == [
-        ("Clients", ["All clients", "Client templates"]), ("Team", ["Answer every business", "Activity"]),   # Stage 5
+        ("Clients", ["All clients", "Client templates"]), ("Team", ["Inbox for every business", "Activity"]),   # Stage 5
         ("Workspace", ["Overview", "Explore", "Reports", "Assistant", "Plans"]),
         ("You", ["Calendar", "Outreach", "Help", "Account"])]
     owner = ui_nav.more_groups(ROLE_ACTIONS["owner"], ON, None, False)
     assert words(owner) == [
         ("Clients", ["All clients", "Add a client", "Client templates", "Account templates", "Brand"]),
         ("Money", ["Money", "Plans you sell", "Rebilling", "Usage", "Client reports"]),
-        ("Team", ["Answer every business", "Approvals", "Agents for other apps", "Activity", "Health"]),
+        ("Team", ["Inbox for every business", "Approvals", "Agents for other apps", "Activity", "Health"]),
         ("Workspace", ["Overview", "Explore", "Reports", "Assistant", "Plans"]),
         ("You", ["Calendar", "Outreach", "Help", "Account"])]
     assert [(i.endpoint, dict(i.values), i.anchor) for g in owner for i in g.items] == [

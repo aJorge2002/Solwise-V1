@@ -73,7 +73,7 @@ html:root[data-theme="dark"] { --ui-line: #1F2B44; --ui-radius: 14px; }
 
 /* ---------------------------------------------------------------- buttons: the home page's pill buttons */
 :root[data-theme="dark"] :is(.ui-button, .button, .btn) { border-radius: 999px; font-weight: 600; letter-spacing: -0.01em; }
-:root[data-theme="dark"] .ui-button { border-color: rgba(148, 178, 255, 0.32); background: rgba(255, 255, 255, 0.02); }
+:root[data-theme="dark"] .ui-button { border-color: #6F82A8; background: rgba(255, 255, 255, 0.02); }
 :root[data-theme="dark"] .ui-button:hover { border-color: rgba(148, 178, 255, 0.55); background: rgba(148, 178, 255, 0.06); }
 :root[data-theme="dark"] .ui-button--primary { border-color: #94B2FF; background: #94B2FF; color: #080E19; }
 :root[data-theme="dark"] .ui-button--primary:hover { border-color: #ADC4FF; background: #ADC4FF; color: #080E19; }
@@ -82,7 +82,7 @@ html:root[data-theme="dark"] { --ui-line: #1F2B44; --ui-radius: 14px; }
 
 /* form fields */
 :root[data-theme="dark"] :is(.ui-agency, .app) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
-  background: #0D1424; color: #F5F7FC; border-color: #33425F;
+  background: #0D1424; color: #F5F7FC; border-color: #7486A8;   /* --ui-edge: 4.6:1, the project's 3:1 edge rule */
 }
 :root[data-theme="dark"] :is(.ui-agency, .app) ::placeholder { color: #8592AB; }
 
@@ -154,4 +154,17 @@ html:root[data-theme="dark"] { --ui-line: #1F2B44; --ui-radius: 14px; }
 @media (min-width: 640px) {
   :root[data-theme="dark"] [aria-labelledby="today-find"] .ui-fields { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--ui-space-3); }
   :root[data-theme="dark"] [aria-labelledby="today-find"] .ui-fields > .ui-label { grid-column: 1 / -1; }
+}
+
+/* printing (review of PR #115): the frame is dark on screen, but a printed client report is dark ink on white paper */
+@media print {
+  html:root[data-theme="dark"] {
+    color-scheme: light; background: #FFFFFF;
+    --ui-ink: #0B1220; --ui-muted: #4A5568; --ui-bg: #FFFFFF; --ui-card: #FFFFFF; --ui-line: #E3E8F0; --ui-edge: #6B778C;
+    --ui-brand: #1D4ED8; --ui-brand-ink: #FFFFFF; --ui-soft: #EEF3FF; --ui-good: #047857; --ui-warn: #B45309; --ui-bad: #B91C1C;
+    --bg: #FFFFFF; --surface: #FFFFFF; --surface-2: #F5F7FB; --border: #E3E8F0; --text: #0B1220; --text-strong: #0B1220;
+    --text-muted: #4A5568; --accent: #1D4ED8; --primary: #1D4ED8; --primary-ink: #FFFFFF; --up: #047857; --down: #B91C1C;
+  }
+  :root[data-theme="dark"] :is(.ui-card, .ui-tile, .ui-stat, .card, .metric, .ovx-takeaway) { background: #FFFFFF; box-shadow: none; border-color: #E3E8F0; }
+  :root[data-theme="dark"] :is(.chart-bar, .chart-line) { filter: none; }
 }

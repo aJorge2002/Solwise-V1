@@ -123,7 +123,7 @@ _AGENCY_MORE = (
         ("Usage", "agency_usage", "", False, "messaging.setup", ("messaging",)),
         ("Client reports", "agency_results", "", False, "messaging.setup", ()))),   # Stage 7 (phones)
     ("Team", (
-        ("Answer every business", "agency_answer", "", False, "message.read", ("messaging",)),   # Stage 5 (phones)
+        ("Inbox for every business", "agency_answer", "", False, "message.read", ("messaging",)),   # Stage 5 (phones)
         ("Approvals", "agency_approvals", "", False, "approval.decide", ()),
         ("Agents for other apps", "agency_agents", "", False, "agent.manage", ()),
         ("Activity", "agency_activity", "", False, "activity.read", ()),
