@@ -1,0 +1,157 @@
+/* Signed-in app theme (2026-12-09, owner: "I want the home page and CRM to be the same exact theme. Sleek and professional").
+   The agency and workspace frames lock the page dark (html data-theme="dark" data-theme-lock), as the public home page does.
+   This file sets every older stylesheet's dark colours to the home page palette (flagship.css .fx-page) and gives the
+   shared frame the home page's finish. Loaded after app.css and product.css and before ui.css; frame rules are prefixed
+   with :root[data-theme="dark"] so they win over ui.css. Plain CSS, no build step. */
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  /* surfaces (home page --bg, --bg-2, --surface, --surface-2, --raise) */
+  --bg: #080E19; --surface: #131D30; --surface-2: #18243B; --surface-hover: #1C2A44;
+  --border: #24314B; --border-soft: #1A2640; --border-strong: #33425F;
+  /* text */
+  --text: #E9EEF7; --text-strong: #F5F7FC; --text-muted: #A9B5CC; --text-subtle: #8592AB;
+  /* blue: the home page's light blue is the action colour on dark, with dark ink on it */
+  --accent: #94B2FF; --accent-strong: #ADC4FF; --accent-soft: rgba(20, 85, 245, 0.22); --accent-ink: #ADC4FF;
+  --primary: #94B2FF; --primary-hover: #ADC4FF; --primary-ink: #080E19; --primary-text: #94B2FF; --focus: #ADC4FF;
+  --blue: #94B2FF; --blue-hover: #ADC4FF; --blue-soft: rgba(20, 85, 245, 0.18);
+  /* states */
+  --ok: #5FD4A0; --ok-soft: rgba(95, 212, 160, 0.12); --fact: #5FD4A0; --fact-soft: rgba(95, 212, 160, 0.12); --up: #5FD4A0;
+  --att: #F2C46D; --att-soft: rgba(242, 196, 109, 0.12); --att-line: rgba(242, 196, 109, 0.32);
+  --warn-ink: #F2C46D; --warn-soft: rgba(242, 196, 109, 0.12); --warn-line: rgba(242, 196, 109, 0.32);
+  --hyp: #F2C46D; --hyp-soft: rgba(242, 196, 109, 0.12);
+  --bad: #FF8F8F; --bad-soft: rgba(255, 143, 143, 0.12); --danger-ink: #FF8F8F; --danger-soft: rgba(255, 143, 143, 0.12); --down: #FF8F8F;
+  --gap: #A9B5CC; --gap-soft: rgba(148, 178, 255, 0.08);
+  --tier-reported: #5FD4A0; --tier-reported-soft: rgba(95, 212, 160, 0.12);
+  --tier-calculated: #94B2FF; --tier-calculated-soft: rgba(20, 85, 245, 0.18);
+  --tier-interpretation: #F2C46D; --tier-interpretation-soft: rgba(242, 196, 109, 0.12);
+  --tier-open: #A9B5CC; --tier-open-soft: rgba(148, 178, 255, 0.08);
+  /* charts */
+  --bar: #6E95FF; --bar-hover: #94B2FF; --bar-2: #2A3F6B;
+  /* older sidebar and pop-ups */
+  --side-bg: #0B1322; --side-border: #1A2640; --side-text: #A9B5CC; --side-text-strong: #F5F7FC;
+  --side-hover: rgba(148, 178, 255, 0.06); --side-active: rgba(20, 85, 245, 0.22);
+  --tip-bg: #F5F7FC; --tip-text: #080E19; --scrim: rgba(3, 6, 12, 0.6);
+  --card-shadow: none; --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.45);
+  background: #080E19;
+}
+/* the frame's own tokens: html:root outranks ui.css's :root[data-theme="dark"], which loads after this file */
+html:root[data-theme="dark"] { --ui-line: #1F2B44; --ui-radius: 14px; }
+
+/* ---------------------------------------------------------------- type: the home page's Inter settings */
+:root[data-theme="dark"] body {
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-feature-settings: "cv11", "ss01";
+}
+:root[data-theme="dark"] :is(.ui-h1, .ui-page h1, main h1) { letter-spacing: -0.03em; font-weight: 700; }
+:root[data-theme="dark"] :is(.ui-page h2, .ui-card h2, main h2) { letter-spacing: -0.02em; }
+
+/* ---------------------------------------------------------------- frame: top bar like the home page's nav */
+:root[data-theme="dark"] .ui-topbar {
+  background: rgba(8, 14, 25, 0.82); border-bottom-color: rgba(148, 178, 255, 0.12);
+  -webkit-backdrop-filter: saturate(140%) blur(14px); backdrop-filter: saturate(140%) blur(14px);
+}
+:root[data-theme="dark"] .ui-brand svg path { fill: #0B4BE6; }
+
+/* sidebar: one shade off the page, a hairline edge, a soft blue current place */
+@media (min-width: 960px) {
+  :root[data-theme="dark"] .ui-shell {
+    background: linear-gradient(90deg, #0B1322 0 240px, rgba(148, 178, 255, 0.1) 240px 241px, transparent 241px);
+  }
+}
+:root[data-theme="dark"] .ui-side-group { color: #8592AB; letter-spacing: 0.08em; font-size: 11.5px; }
+:root[data-theme="dark"] .ui-side-link { color: #A9B5CC; }
+:root[data-theme="dark"] .ui-side-link:hover { background: rgba(148, 178, 255, 0.06); color: #F5F7FC; }
+:root[data-theme="dark"] .ui-side-link[aria-current="page"] { background: rgba(20, 85, 245, 0.2); color: #F5F7FC; }
+:root[data-theme="dark"] .ui-side-link[aria-current="page"] .ui-icon { color: #94B2FF; }
+
+/* ---------------------------------------------------------------- surfaces */
+:root[data-theme="dark"] :is(.ui-card, .ui-tile, .ui-stat) {
+  border-color: rgba(148, 178, 255, 0.12);
+  background: linear-gradient(180deg, rgba(148, 178, 255, 0.035), rgba(148, 178, 255, 0) 120px), var(--ui-card);
+}
+:root[data-theme="dark"] :is(.ui-notice, .ui-alert) { border-color: rgba(148, 178, 255, 0.16); }
+
+/* ---------------------------------------------------------------- buttons: the home page's pill buttons */
+:root[data-theme="dark"] :is(.ui-button, .button, .btn) { border-radius: 999px; font-weight: 600; letter-spacing: -0.01em; }
+:root[data-theme="dark"] .ui-button { border-color: rgba(148, 178, 255, 0.32); background: rgba(255, 255, 255, 0.02); }
+:root[data-theme="dark"] .ui-button:hover { border-color: rgba(148, 178, 255, 0.55); background: rgba(148, 178, 255, 0.06); }
+:root[data-theme="dark"] .ui-button--primary { border-color: #94B2FF; background: #94B2FF; color: #080E19; }
+:root[data-theme="dark"] .ui-button--primary:hover { border-color: #ADC4FF; background: #ADC4FF; color: #080E19; }
+:root[data-theme="dark"] .ui-button--soft { border-color: rgba(148, 178, 255, 0.2); background: rgba(148, 178, 255, 0.08); }
+:root[data-theme="dark"] .ui-button--danger { border-color: rgba(255, 143, 143, 0.45); background: transparent; color: #FF8F8F; }
+
+/* form fields */
+:root[data-theme="dark"] :is(.ui-agency, .app) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+  background: #0D1424; color: #F5F7FC; border-color: #33425F;
+}
+:root[data-theme="dark"] :is(.ui-agency, .app) ::placeholder { color: #8592AB; }
+
+/* scrollbars match the page */
+:root[data-theme="dark"] { scrollbar-color: #33425F #080E19; }
+
+/* dark ink on the light action blue (older sheets wrote white there, which fails contrast on #94B2FF) */
+:root[data-theme="dark"] :is(.nav .nav-cta, .wk-task.is-done .wk-check, .wk-day.is-today .wk-day-num, .wk-step.is-done .wk-step-check,
+  .duo-card.is-ok .mark, .pb-stages a.is-here span, .pb-stage-num, .pl-tick.is-done, .pl-ready-mark, .sol-me, .sol-send) { color: #080E19; }
+:root[data-theme="dark"] .stepper li.is-done::before, :root[data-theme="dark"] .stepper li.is-now::before { color: #080E19; }
+
+/* ---------------------------------------------------------------- dashboard finish (owner's reference, 2026-12-09):
+   glassy cards with a soft top light, bold tabular numbers, glowing chart marks. Solwise blue, no new widgets. */
+:root[data-theme="dark"] .app :is(.card, .metric, .ovx-takeaway, article.fx) {
+  border-color: rgba(148, 178, 255, 0.12);
+  background: linear-gradient(180deg, rgba(148, 178, 255, 0.05), rgba(148, 178, 255, 0) 140px), #131D30;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 18px 40px -24px rgba(0, 0, 0, 0.7);
+}
+:root[data-theme="dark"] :is(.ui-card, .ui-stat, .ui-tile) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 18px 40px -24px rgba(0, 0, 0, 0.7);
+}
+:root[data-theme="dark"] .app .ovx-takeaway {
+  border-left: 3px solid #94B2FF;
+  background: radial-gradient(120% 140% at 0% 0%, rgba(20, 85, 245, 0.22), rgba(20, 85, 245, 0) 60%), #131D30;
+}
+:root[data-theme="dark"] :is(.metric-value, .ui-stat-number) {
+  font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: #F5F7FC;
+}
+:root[data-theme="dark"] :is(.metric-label, .metric > p:first-child, .ui-stat-word) { color: #A9B5CC; }
+:root[data-theme="dark"] :is(.ui-num, .ui-deal-value, td.num, .num) { font-variant-numeric: tabular-nums; }
+
+/* charts: faint grid, glowing bars and lines */
+:root[data-theme="dark"] .chart-grid { stroke: rgba(148, 178, 255, 0.1); }
+:root[data-theme="dark"] .chart-zero { stroke: rgba(148, 178, 255, 0.28); }
+:root[data-theme="dark"] .chart-axis { fill: #8592AB; }
+:root[data-theme="dark"] .chart-bar { fill: #6E95FF; filter: drop-shadow(0 0 6px rgba(110, 149, 255, 0.45)); transition: fill 150ms ease; }
+:root[data-theme="dark"] .chart-bar:hover { fill: #94B2FF; }
+:root[data-theme="dark"] :is(.chart-line, .chart polyline, .chart path.line) { stroke: #94B2FF; filter: drop-shadow(0 0 6px rgba(148, 178, 255, 0.55)); }
+
+/* tables: quiet header, hairline rows, a soft hover row */
+:root[data-theme="dark"] :is(.app, .ui-agency) table thead th { color: #8592AB; font-weight: 600; font-size: 0.8em; letter-spacing: 0.06em; text-transform: uppercase; }
+:root[data-theme="dark"] :is(.app, .ui-agency) table :is(th, td) { border-color: rgba(148, 178, 255, 0.1); }
+:root[data-theme="dark"] :is(.app, .ui-agency) table tbody tr:hover { background: rgba(148, 178, 255, 0.04); }
+@media (prefers-reduced-motion: reduce) { :root[data-theme="dark"] .chart-bar { transition: none; } }
+
+/* frame edges: the plan and sample-data banners and the workspace footer had no side padding (text touched the window edge) */
+:root[data-theme="dark"] .demo-banner { padding: 9px clamp(16px, 2.5vw, 32px); text-align: center; border-bottom-color: rgba(242, 196, 109, 0.22); }
+:root[data-theme="dark"] .demo-banner .wrap { padding-inline: 0; }
+:root[data-theme="dark"] .demo-banner a { color: #F5F7FC; }
+:root[data-theme="dark"] body.app .site-footer.ui-foot { padding-inline: clamp(16px, 2.5vw, 32px); border-top-color: rgba(148, 178, 255, 0.1); }
+
+/* the headline numbers read like the home page's figures */
+:root[data-theme="dark"] .metric-value { font-size: clamp(1.9rem, 1.4rem + 0.9vw, 2.3rem); line-height: 1.1; }
+
+/* Today's one-line summary under the page heading */
+.ui-lede { margin: calc(-1 * var(--ui-space-2)) 0 0; color: var(--ui-muted); font-size: 16px; line-height: 1.5; }
+
+/* lists inside a card are divided rows, not cards inside cards (owner brief: no repeated nested cards) */
+:root[data-theme="dark"] .ui-card .ui-list { gap: 0; }
+:root[data-theme="dark"] .ui-card :is(.ui-row, .ui-step) {
+  background: transparent; border: 0; border-top: 1px solid rgba(148, 178, 255, 0.1); border-radius: 0; padding-inline: 2px;
+  transition: background-color var(--ui-t-hover, 120ms) var(--ui-ease, ease);
+}
+:root[data-theme="dark"] .ui-card .ui-list > :is(.ui-row, .ui-step):first-child,
+:root[data-theme="dark"] .ui-card .ui-list > li:first-child > :is(.ui-row, .ui-step) { border-top: 0; }
+:root[data-theme="dark"] .ui-card .ui-row:hover { background: rgba(148, 178, 255, 0.035); }
+
+/* Today's Find: one line, field and button side by side */
+@media (min-width: 640px) {
+  :root[data-theme="dark"] [aria-labelledby="today-find"] .ui-fields { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--ui-space-3); }
+  :root[data-theme="dark"] [aria-labelledby="today-find"] .ui-fields > .ui-label { grid-column: 1 / -1; }
+}

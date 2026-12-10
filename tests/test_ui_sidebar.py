@@ -21,7 +21,7 @@ def words(groups):
 
 def test_owner_sees_every_place_in_one_order():
     assert words(ui_nav.sidebar(OWNER, ALL, None)) == [
-        ["Your agency", ["Today", "Leads", "Clients", "Answer", "Agents", "Money"]],   # Stage 5: Answer; 2026-11-27 labels
+        ["Your agency", ["Today", "Leads", "Clients", "Inbox", "Agents", "Money"]],   # Stage 5; 2026-11-27 labels; 2026-12-09: Inbox
         ["Your numbers", ["Your results", "Reports", "Explore"]],
         ["Plan and act", ["Assistant", "Plans", "Tasks", "Calendar"]],
         ["Help and account", ["Everything else", "Help", "Account"]],
@@ -33,9 +33,9 @@ def test_places_follow_permissions_and_features():
     assert "Money" not in words(staff)[0][1] and "Agents" in words(staff)[0][1]
     off = Features(messaging=True, capture=True, money=False, ai_replies=False, ai_agents=False)
     first = words(ui_nav.sidebar(OWNER, off, None))[0][1]
-    assert first == ["Today", "Leads", "Clients", "Answer"]   # Stage 5: Answer needs messaging only
+    assert first == ["Today", "Leads", "Clients", "Inbox"]   # Stage 5: the Inbox needs messaging only
     no_read = words(ui_nav.sidebar(frozenset(), ALL, None))[0][1]
-    assert "Answer" not in no_read
+    assert "Inbox" not in no_read
 
 
 def test_inside_a_client_its_own_places_come_first():

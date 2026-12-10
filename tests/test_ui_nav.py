@@ -46,7 +46,8 @@ def test_tiles_shown_per_role_and_feature(role, name):
 
 def test_tile_words_icons_and_endpoints():
     got = {t.key: (t.word, t.icon, t.endpoint) for t in ui_nav.tiles_shown(ROLE_ACTIONS["owner"], ALL_ON)}
-    assert got == {"answer": ("Answer", "i-chat", "agency_inbox"), "calendar": ("Calendar", "i-calendar", "agency_appointments"),
+    assert got == {"answer": ("Inbox", "i-chat", "agency_inbox"),   # 2026-12-09: the place is the Inbox
+                   "calendar": ("Calendar", "i-calendar", "agency_appointments"),
                    "customers": ("Customers", "i-clients", "agency_contacts"), "money": ("Money", "i-money", "agency_billing")}
 
 

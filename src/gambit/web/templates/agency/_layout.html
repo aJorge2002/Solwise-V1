@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-theme-lock>
 <head>
 {% include "_head.html" %}
   <title>{% block title %}Solwise{% endblock %}</title>
   {# UI revamp 3f (spec 6.5, 16): the agency frame loads only ui.css after the shared head; app.css, product.css,
      workspace.css and agency.css are gone from it (no agency template uses their classes). #}
   {% block head_extra %}{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
 </head>
 {% from "_ui.html" import topbar, sidebar, alert, notice as notice_line %}

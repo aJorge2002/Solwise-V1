@@ -1,8 +1,8 @@
 {% extends "agency/_layout.html" %}
 {% from "_ui.html" import row, empty %}
 {# Answer (UI revamp 3a, spec 8.6): filter links, who is waiting for you, then everyone. #}
-{% block title %}Answer &middot; {{ client.name }} &middot; Solwise{% endblock %}
-{% block heading %}Answer{% endblock %}
+{% block title %}Inbox &middot; {{ client.name }} &middot; Solwise{% endblock %}
+{% block heading %}Inbox{% endblock %}
 {% block body %}
 {% set here = 'unread' if unread else (channel or 'all') %}
 <div class="ui-page">

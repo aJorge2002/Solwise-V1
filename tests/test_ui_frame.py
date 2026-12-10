@@ -107,10 +107,10 @@ def test_agency_pages_use_the_new_frame_not_base(menv, world, path):
     html = get(client, path.format(c=c))
     for gone in ('id="sidebar"', "data-theme-choice", 'class="ag-tabs', "wk-head", "product.js"):
         assert gone not in html, gone
-    assert html.lstrip().lower().startswith("<!doctype html>") and '<html lang="en">' in html
+    assert html.lstrip().lower().startswith("<!doctype html>") and '<html lang="en" data-theme="dark" data-theme-lock>' in html   # 2026-12-09: dark like the home page
     assert html.index('class="ui-topbar ui-frame"') < html.index('<main id="main"')
     head = head_of(html)
-    assert sheets(head) == ["gambit.css", "ui.css"]   # 3f: the old sheets are gone from the agency frame
+    assert sheets(head) == ["gambit.css", "theme.css", "ui.css"]   # 3f: old sheets gone; 2026-12-09: the home page theme
     assert html.count('id="i-home"') == 1 and html.count('id="i-money"') == 1
     assert count_h1(html) == 1 and 'href="#main"' in html
     [body] = [n for n in parse(html).descendants() if n.tag == "body"]
@@ -370,7 +370,7 @@ def test_old_menu_is_gone(menv, world):
     client, agency, actor, c, _rt = world
     menv.svc.create_client(actor, agency, name="Hill Dental")
     client_names = {"Hill Dental"}
-    allowed = {"Home", "Set up", "Leads", "More", "All clients", "Valley Plumbing", "Add a client", "Privacy", "Terms", "Search", "Answer", "Client reports"} | client_names   # Stage 3: Search; Stage 5: Answer; Stage 7
+    allowed = {"Home", "Set up", "Leads", "More", "All clients", "Valley Plumbing", "Add a client", "Privacy", "Terms", "Search", "Inbox", "Client reports"} | client_names   # Stage 3: Search; Stage 5: Answer; Stage 7
     # owner 2026-11-26 (one sidebar everywhere): the sidebar's places are frame links too; the old deep items stay gone
     allowed |= {"Today", "Clients", "Agents", "Money", "Your results", "Reports", "Explore", "Assistant", "Plans", "Tasks",
                 "Calendar", "Everything else", "Help", "Account", "More for this client", "solwise ."}   # 2026-11-27: the mark

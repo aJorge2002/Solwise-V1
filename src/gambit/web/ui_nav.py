@@ -19,7 +19,7 @@ class Tile:
 
 # key, word, icon, endpoint, the action needed (None: any member), the feature needed (None: always)
 _TILES = (
-    ("answer", "Answer", "i-chat", "agency_inbox", "message.read", "messaging"),
+    ("answer", "Inbox", "i-chat", "agency_inbox", "message.read", "messaging"),   # 2026-12-09: the place
     ("calendar", "Calendar", "i-calendar", "agency_appointments", None, "capture"),
     ("customers", "Customers", "i-clients", "agency_contacts", None, None),
     ("money", "Money", "i-money", "agency_billing", "billing.manage", "money"),
@@ -208,7 +208,7 @@ def sidebar(can: Collection[str], features: Features, client: Mapping | None) ->
     first = [NavItem("today", "Today", "i-home", "agency", {}), NavItem("leads", "Leads", "i-find", "work_outreach", {}),
              NavItem("clients", "Clients", "i-clients", "agency", {}, "#today-clients")]
     if features.messaging and "message.read" in can:   # Stage 5: Answer across every business
-        first.append(NavItem("answer", "Answer", "i-chat", "agency_answer", {}))
+        first.append(NavItem("answer", "Inbox", "i-chat", "agency_answer", {}))   # 2026-12-09: the place is the Inbox; "Answer" stays the reply button
     if features.ai_agents and features.messaging and "message.read" in can:
         first.append(NavItem("agents", "Agents", "i-spark", "agency_agents_hub", {}))
     if "billing.manage" in can and features.money:
