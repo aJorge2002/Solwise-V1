@@ -3,9 +3,11 @@ Help guide; an "ai" chip is sent to Sol like a typed question. Signed-out visito
 
 from __future__ import annotations
 
-SIGNED_OUT = ("What is Solwise?", "How do I upload a file?", "What are the two checks?", "Is my data safe and private?")
-NO_FILES = (("How do I upload a file?", "guide"), ("What files can I upload?", "guide"),
-            ("What will Solwise tell me?", "ai"), ("Is my data safe and private?", "guide"))
+# 2026-12-11 (owner): the whole product first, not only the financial files. The widget shows SIGNED_OUT too.
+SIGNED_OUT = ("How does Solwise find leads?", "What plans are there and what do they cost?", "What are AI agents?",
+              "Is there a free trial, and can I cancel?")
+NO_FILES = (("How does Solwise find leads?", "guide"), ("What are AI agents?", "guide"),
+            ("How does the AI answer my client's customers?", "guide"), ("How do I upload a file?", "guide"))
 DEFAULT = (("What should I fix first?", "ai"), ("What does my data mean?", "ai"), ("What should I upload next?", "ai"),
            ("What is net revenue?", "guide"))
 BY_TAB = {
