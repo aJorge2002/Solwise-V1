@@ -257,7 +257,9 @@ def _listen(conn: sqlite3.Connection, job: Mapping[str, Any], step: Mapping[str,
         "INSERT INTO agent_jobs (agency_id, client_id, run_id, workflow_id, step_index, contact_id, channel, approve, "
         "status, turn, listen_until, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'listening', ?, ?, ?, ?)",
         (job["agency_id"], job["client_id"], job["run_id"], job["workflow_id"], job["step_index"], job["contact_id"],
-         job["channel"], job["approve"], job["turn"], until, now, now)).lastrowid)
+         job["channel"], 1 if step.get("approve") else 0, job["turn"], until, now, now)).lastrowid)
+    # 2026-12-11 (live): the agent's own choice, not the job's: an outreach's first email is always reviewed (approve
+    # 1), and copying that made its replies look approve-each, so a hand-over skipped the holding reply
 
 
 def on_inbound(conn: sqlite3.Connection, client_id: int, contact_id: int, channel: str, now: str) -> int | None:
