@@ -1182,6 +1182,36 @@ def start_agent(crm: CrmService, actor: Actor, agency_id: int, client_id: int, c
     return make_agent(crm, actor, agency_id, client_id, card, "", "", CARDS[card]["channel"], True)
 
 
+OPEN = ("queued", "working", "draft", "listening")
+
+
+def delete_agent(crm: CrmService, actor: Actor, agency_id: int, client_id: int, workflow_id: int) -> str:
+    """Delete an agent for good (owner 2026-12-11). Only once it is off and nobody is waiting on it: no draft to review,
+    no reply being written, no conversation it is listening to. Its runs and jobs go with it (ON DELETE CASCADE); the
+    messages it sent stay in the inbox. Returns its name."""
+    def go(conn: sqlite3.Connection, batch: str, p: Principal) -> str:
+        wf = conn.execute("SELECT name, steps, active FROM workflows WHERE id = ? AND client_id = ?",
+                          (workflow_id, client_id)).fetchone()
+        if wf is None or _first_ai(json.loads(wf["steps"])) is None:
+            raise NotFound()
+        if wf["active"]:
+            raise Invalid("Turn the agent off first, then delete it.")
+        waiting = conn.execute(f"SELECT COUNT(*) FROM agent_jobs WHERE workflow_id = ? AND status IN "
+                               f"({', '.join('?' * len(OPEN))})", (workflow_id, *OPEN)).fetchone()[0]
+        if waiting:
+            raise Invalid(f"{wf['name']} still has {waiting} conversation{'s' if waiting != 1 else ''} or draft"
+                          f"{'s' if waiting != 1 else ''} open. Take them over or let them finish, then delete it.")
+        runs = conn.execute("SELECT COUNT(*) FROM workflow_runs WHERE workflow_id = ?", (workflow_id,)).fetchone()[0]
+        conn.execute("DELETE FROM agent_jobs WHERE workflow_id = ?", (workflow_id,))
+        conn.execute("DELETE FROM workflow_runs WHERE workflow_id = ?", (workflow_id,))
+        conn.execute("DELETE FROM workflows WHERE id = ?", (workflow_id,))
+        crm._log(conn, agency_id=agency_id, client_id=client_id, batch_id=batch, actor=str(actor), action="workflow.manage",
+                 target_type="workflow", target_id=workflow_id,
+                 summary=f"Agent deleted: {wf['name']} ({runs} past run{'s' if runs != 1 else ''})")
+        return str(wf["name"])
+    return crm._run(actor, agency_id, "workflow.manage", client_id=client_id, apply=go)
+
+
 def turn_off(crm: CrmService, actor: Actor, agency_id: int, client_id: int, workflow_id: int) -> dict[str, int]:
     """Turn an agent off (R19): off, its active runs stopped, their waiting messages cancelled. Returns
     {"stopped": runs stopped, "held": waiting messages that did not go}."""

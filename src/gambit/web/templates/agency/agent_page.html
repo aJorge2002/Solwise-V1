@@ -27,6 +27,16 @@
       <button class="ui-button ui-button--primary" type="submit"><span>Save</span></button>
     </form>
     </details>
+    <details class="ap-delete">
+      <summary>Delete this agent</summary>
+      {% if agent.active %}
+      <p class="ui-muted">Turn it off first. Then you can delete it.</p>
+      {% else %}
+      <p class="ui-muted">It is removed for good, with its history of drafts and runs. The messages it sent stay in the inbox.</p>
+      <form method="post" action="{{ url_for('agency_ai_agents', client_id=agent_client.id) }}" class="ui-form" data-confirm="Delete {{ agent.name }}? This cannot be undone."><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="workflow" value="{{ agent.id }}">
+        <button class="ui-button ui-button--danger" type="submit" name="op" value="delete"><span>Delete {{ agent.name }}</span></button></form>
+      {% endif %}
+    </details>
     {% endif %}
   </section>
   <section class="ui-card" aria-labelledby="ap-checks">
