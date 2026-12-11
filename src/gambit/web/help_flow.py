@@ -12,7 +12,8 @@ from flask import g, jsonify, make_response, render_template, request
 
 from gambit.insights.help_content import FAQ, GROUPS, find
 
-SOL_STARTERS = ("What does Ready mean?", "How do I upload a file?", "What are the two checks?", "Is my data safe and private?")
+SOL_STARTERS = ("How does Solwise find leads?", "What plans are there and what do they cost?", "What are AI agents?",
+                "How do I upload a file?")   # 2026-12-11: the whole product
 
 
 def register_help_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf: Callable[[], str]) -> None:

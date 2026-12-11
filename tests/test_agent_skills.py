@@ -951,3 +951,23 @@ def test_the_script_has_no_placeholder_but_first_name():
     from gambit.automations import reply_script
     assert set(re.findall(r"\{[^}]*\}", reply_script.SCRIPT)) == {"{first_name}"}
     assert not re.search(r"\[(name|email|phone|address|link)\]", reply_script.SCRIPT)
+
+
+def test_a_reply_turn_shows_how_the_team_answered_similar_messages(w):
+    """2026-12-11: agents learn from the team's sent replies (messaging/learned_answers.py)."""
+    wf = flow(w, keep())
+    contact = lee(w)
+    start(w, wf, contact)
+    agents.run_due(w.msg)
+    past = w.contact(first_name="Bea", last_name="Cole", phone="559-555-0177")
+    with w.crm.transaction() as conn:
+        conv = conn.execute("INSERT INTO conversations (agency_id, client_id, contact_id, reply_token, created_at) "
+                            "VALUES (?, ?, ?, 'tpast', '2026-01-01T00:00:00')", (w.a, w.client, past)).lastrowid
+        for direction, body, who, state, at in (("in", "How much is a water heater flush?", "", "received", "2026-01-01T09:00:00"),
+                                                ("out", "A water heater flush is $95, Bea.", "user:1", "sent", "2026-01-01T09:05:00")):
+            conn.execute("INSERT INTO messages (agency_id, client_id, conversation_id, channel, direction, body, status, actor, at) "
+                         "VALUES (?, ?, ?, 'sms', ?, ?, ?, ?, ?)", (w.a, w.client, conv, direction, body, state, who, at))
+    text_in(w, "How much is the water heater flush?")
+    agents.run_due(w.msg)
+    content = _last_content(w)
+    assert "How the team answered similar messages before" in content and "$95" in content and "Bea" not in content

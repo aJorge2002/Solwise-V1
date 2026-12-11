@@ -38,7 +38,7 @@ from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound
 from gambit.crm.service import CrmService, Principal
 from gambit.automations import reply_script
-from gambit.messaging import ai_replies
+from gambit.messaging import ai_replies, learned_answers
 from gambit.messaging.rules import one_line, stamp, utc_naive
 
 log = logging.getLogger(__name__)
@@ -456,7 +456,7 @@ def _history_text(text: str, names: list[str], business: str, booking: str) -> s
 
 def _content(client: Mapping[str, Any], knows: str, prompt: str, channel: str, trigger: list[str],
              items: list[dict[str, Any]], names: list[str], booking: str, review: str, turn: int = 0, replies: int = 0,
-             stage: str = "", next_stage: str = "") -> str:
+             stage: str = "", next_stage: str = "", learned: str = "") -> str:
     def line(item: Mapping[str, Any]) -> str:
         who = "Customer" if item["direction"] == "in" else "Business"
         text = _history_text(str(item["body"]), names, str(client["name"] or ""), booking)
@@ -465,6 +465,7 @@ def _content(client: Mapping[str, Any], knows: str, prompt: str, channel: str, t
             f"Write: {'a text message' if channel == 'sms' else 'an email'}\n"
             f"The business's instructions for this agent:\n{prompt}\n"
             f"What the business told Sol:\n{knows or '(nothing yet)'}\n"
+            + learned   # 2026-12-11: how the team answered similar messages (messaging/learned_answers.py)
             + "\n".join(trigger) + "\n"
             + (f"This is reply {turn} of {replies}: the customer wrote back; answer them.\n" if turn >= 1
                else "This is the first message to this customer.\n")
@@ -764,11 +765,13 @@ def _write(msg: Any, engine: Any, job_id: int, now: str) -> None:
             trigger = _trigger_lines(conn, run, run["trigger"], values, names, booking)
             items = _items(conn, job["client_id"], job["contact_id"])
             stage, next_stage = _stages(conn, run)
+            last_in = next((str(i["body"]) for i in reversed(items) if i["direction"] == "in"), "") or " ".join(trigger)
+            learned = learned_answers.text_for(learned_answers.examples(conn, job["client_id"], last_in, booking=booking))
     if held:
         _hand_off(msg, job_id, held, now)
         return
     content = _content(client, knows["knows"] if knows else "", step["prompt"], channel, trigger, items, names,
-                       booking, review, turn=turn, replies=replies, stage=stage, next_stage=next_stage)
+                       booking, review, turn=turn, replies=replies, stage=stage, next_stage=next_stage, learned=learned)
     try:
         raw = ai_replies._metered_call(setup.client, content, ledger=ledger, limits=setup.limits,
                                        owner=f"agency:{job['agency_id']}", purpose=PURPOSE,

@@ -52,7 +52,7 @@ def test_one_call_answer_is_checked_and_cites_figures(ledger):
     assert len(row) == 1 and row[0][:3] == ("sol_question", "settled", 0) and row[0][3] > 0  # real tokens were costed
 
 
-ALLOWED_KEYS = {"note", "page", "tab", "business", "guide", "figures", "findings", "missing", "not_in_report", "not_available",
+ALLOWED_KEYS = {"note", "page", "tab", "business", "solwise", "guide", "figures", "findings", "missing", "not_in_report", "not_available",
                 "sales", "still_needed", "previous", "question"}
 
 

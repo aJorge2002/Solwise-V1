@@ -14,6 +14,7 @@
       <input class="ui-field" id="sl-site" type="url" name="website" maxlength="300" required value="{{ website or client.website or '' }}" placeholder="https://example.com">
       <button class="ui-button" type="submit"><span>Learn from website</span></button>
     </form>
+    {% if team_replies is defined %}<p class="ui-note">Sol and the agents also learn from the replies your team sends: for each new message they see how you answered the most similar ones before (names, numbers and addresses removed). {% if team_replies %}{{ team_replies }} team {{ "reply" if team_replies == 1 else "replies" }} to learn from so far.{% else %}No team replies yet.{% endif %}</p>{% endif %}
   </section>
   <section class="ui-card" aria-labelledby="sa">
     <h2 id="sa">Sol answers texts and chats</h2>
