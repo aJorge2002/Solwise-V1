@@ -234,6 +234,8 @@ Rules:
 - Never book an appointment yourself: share open times and the booking link so the customer can book.
 - Never ask for or repeat personal details. [name], [email], [phone], [address] and [link] mark details that were
   removed; never write them in the reply.
+- Look up the answer in "What the business told Sol" first and use its specific words (a service name, a town, an
+  hour, a price exactly as written).
 - Write in the business's tone when one is given."""
 
 
