@@ -315,3 +315,55 @@ def test_another_agencys_outreach_page_is_404(env, world):
     other = env.svc.create_agency("Other Agency", "boss@other.com")
     them = env.signed_in("boss@other.com")
     assert them.get(f"/agency/agents-hub/{c}/1/outreach/1").status_code == 404 and other
+
+
+# 2026-12-11 (owner): delete an agent
+def test_an_agent_is_deleted_only_when_off_and_nothing_is_open(w):
+    from gambit.automations import workflows as wfs
+    a, b, run = sent_and_listening(w)
+    with pytest.raises(Invalid, match="Turn the agent off first"):
+        agents.delete_agent(w.crm, w.owner, w.a, w.client, a)
+    with w.crm.transaction() as conn:   # off, but still listening to Ann
+        conn.execute("UPDATE workflows SET active = 0 WHERE id = ?", (a,))
+    with pytest.raises(Invalid, match="1 conversation or draft open"):
+        agents.delete_agent(w.crm, w.owner, w.a, w.client, a)
+    outreach.take_over(w.msg, w.owner, w.a, w.client, a, run)
+    sent_before = w.rows("SELECT COUNT(*) n FROM messages")[0]["n"]
+    name = w.rows("SELECT name FROM workflows WHERE id = ?", a)[0]["name"]
+    assert agents.delete_agent(w.crm, w.owner, w.a, w.client, a) == name
+    assert w.rows("SELECT id FROM workflows WHERE id = ?", a) == []
+    assert w.rows("SELECT id FROM workflow_runs WHERE workflow_id = ?", a) == []
+    assert w.rows("SELECT id FROM agent_jobs WHERE workflow_id = ?", a) == []
+    assert w.rows("SELECT COUNT(*) n FROM messages")[0]["n"] == sent_before   # what it sent stays in the inbox
+    assert w.rows("SELECT id FROM workflows WHERE id = ?", b) != []   # the other agent is untouched
+    assert any(r["summary"].startswith("Agent deleted:") for r in w.rows("SELECT summary FROM activity"))
+
+
+def test_another_agency_or_a_plain_automation_cannot_be_deleted_as_an_agent(w):
+    from gambit.automations import workflows as wfs
+    a, _b = two_agents(w)
+    with w.crm.transaction() as conn:
+        conn.execute("UPDATE workflows SET active = 0 WHERE id = ?", (a,))
+    with pytest.raises((NotFound, Forbidden)):
+        agents.delete_agent(w.crm, w.owner_b, w.b, w.client, a)
+    plain = wfs.add_workflow(w.crm, w.owner, w.a, w.client, name="Plain", trigger="list", active=False,
+                             steps=[{"type": "email", "subject": "Hi", "body": "Hello"}])
+    with pytest.raises(NotFound):
+        agents.delete_agent(w.crm, w.owner, w.a, w.client, plain)
+
+
+def test_click_delete_on_the_agent_page(env, world):
+    client, agency, actor, c, rt = world
+    on = workflows.add_workflow(env.svc, actor, agency, c, name="Pedro", trigger="form", active=True,
+                                steps=[{"type": "ai_email", "prompt": "Hi.", "approve": False, "replies": 3}])
+    page_on = text(client.get(f"/agency/agents-hub/{c}/{on}"))
+    assert "Delete this agent" in page_on and "Turn it off first" in page_on
+    with rt.crm.store.connect() as conn:
+        conn.execute("UPDATE workflows SET active = 0 WHERE id = ?", (on,))
+    page_off = text(client.get(f"/agency/agents-hub/{c}/{on}"))
+    assert "Delete Pedro" in page_off and "cannot be undone" in page_off
+    token = csrf_of(client)
+    got = client.post(f"/agency/c/{c}/ai-agents", data={"csrf": token, "op": "delete", "workflow": on})
+    assert got.status_code == 302
+    assert rt.crm.store.connect().execute("SELECT COUNT(*) FROM workflows WHERE id = ?", (on,)).fetchone()[0] == 0
+    assert "Pedro was deleted" in text(client.get(got.headers["Location"]))

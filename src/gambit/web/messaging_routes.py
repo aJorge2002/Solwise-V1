@@ -390,6 +390,14 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
                 session["agency_notice_link"] = {"href": url_for("agency_automation", client_id=client_id, workflow_id=wf),
                                                  "text": "Open it" if is_list else "Change it"}
                 return redirect(back)
+            if op == "delete":   # 2026-12-11 (owner): delete an agent that is off and has nothing open
+                wf = f.get("workflow", 0, type=int)
+                if wf not in {a["id"] for a in agents.agents(r.crm, actor, agency_id, client_id)}:
+                    abort(404)
+                name = agents.delete_agent(r.crm, actor, agency_id, client_id, wf)
+                pages.notice(f"{name} was deleted. The messages it sent stay in the inbox.")
+                return redirect(url_for("agency_agents_hub") if workflows.ai_agents_on()
+                                else url_for("agency_ai_agents", client_id=client_id))
             if op in ("on", "off"):   # 3e (spec 8.11, R19)
                 wf = f.get("workflow", 0, type=int)
                 if wf not in {a["id"] for a in agents.agents(r.crm, actor, agency_id, client_id)}:
