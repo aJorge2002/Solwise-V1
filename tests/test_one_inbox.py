@@ -60,9 +60,9 @@ def limited_staff(menv, t, email="sam@agency.com", clients=()):
 
 def test_a_new_store_is_v15_with_assignment_and_seen(tmp_path):
     store = CrmStore(tmp_path / "crm.db")
-    assert store_mod.SCHEMA_VERSION == 18
+    assert store_mod.SCHEMA_VERSION == 19
     with closing(store.connect()) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 18
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 19
         assert "assigned_to" in {r[1] for r in conn.execute("PRAGMA table_info(conversations)")}
         assert "today_seen_at" in {r[1] for r in conn.execute("PRAGMA table_info(members)")}
 
@@ -78,7 +78,7 @@ def test_a_v14_store_upgrades_and_keeps_its_rows(tmp_path):
         conn.commit()
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 18
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 19
         assert "assigned_to" in {r[1] for r in conn.execute("PRAGMA table_info(conversations)")}
 
 

@@ -89,8 +89,8 @@ class MessagingService:
             return conn.execute("SELECT 1 FROM messaging_accounts m JOIN phone_numbers n ON n.client_id = m.client_id "
                                 "WHERE m.client_id = ? AND m.a2p_status = 'approved' AND n.status = 'active'",
                                 (client_id,)).fetchone() is not None
-        return conn.execute("SELECT 1 FROM email_domains WHERE client_id = ? AND status = 'verified'",
-                            (client_id,)).fetchone() is not None
+        from gambit.messaging.email_send import sender_for   # own verified domain, else the shared one
+        return sender_for(conn, client_id) is not None
 
     def send_problem(self, conn: sqlite3.Connection, agency_id: int, client_id: int, contact: sqlite3.Row, channel: str,
                      *, is_reply: bool) -> str | None:

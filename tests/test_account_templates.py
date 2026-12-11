@@ -96,7 +96,7 @@ def test_new_file_is_v9_with_the_templates_table(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 18
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 19
         cols = {r[1] for r in conn.execute("PRAGMA table_info(account_templates)")}
     assert "account_templates" in names and "account_templates" in TABLES
     assert {"id", "agency_id", "name", "description", "body", "version", "created_by", "created_at", "updated_at"} <= cols
