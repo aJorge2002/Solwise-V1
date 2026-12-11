@@ -103,6 +103,10 @@ class TwilioApi:
                                                                  "MessagingServiceSid": messaging_service_sid,
                                                                  "StatusCallback": status_url})
 
+    def send_alert(self, *, to: str, from_: str, body: str) -> dict[str, Any]:
+        """A text to the agency's own team (2026-12-11): from one of its numbers, not a client's messaging service."""
+        return self._call("POST", self._acct("Messages.json"), {"To": to, "From": from_, "Body": body})
+
     def _pages(self, url: str, key: str) -> list[dict[str, Any]]:
         """Every page of a list (phase 2), following Twilio's ``next_page_uri`` (a path on api.twilio.com), at most
         ``MAX_PAGES`` pages so one busy account cannot hold the worker."""

@@ -634,6 +634,8 @@ def _alert_team(conn: sqlite3.Connection, msg: Any, job: Mapping[str, Any], reas
                         body=f"An AI agent handed a conversation to your team.\n\nCustomer: {who}\nWhy: {reason}\n\n"
                              f"Answer them here: {link}\n", key=f"agent_handover:{job['id']}", now=now,
                         contact_id=job["contact_id"])
+    notify.queue_text(conn, job["agency_id"], job["client_id"], body=f"Solwise: {who} ({client['name']}) needs a person. "
+                      f"{link}", key=f"agent_handover:{job['id']}", now=now, contact_id=job["contact_id"])
 
 
 def _hand_over(conn: sqlite3.Connection, msg: Any, job: Mapping[str, Any], reason: str, now: str, *,

@@ -94,3 +94,52 @@ def test_an_approve_each_agent_still_alerts_the_team(w):
     first_sent(w)
     reply_turn(w, written(hand_over=True, hand_over_reason="They want a refund"))
     assert [n["to"] for n in notices(w)] == ["val@valleyplumbing.example"]
+
+
+# 2026-12-11 (owner): a text to the owner's own mobile when an agent hands over
+def alert_numbers(w, phone="+18055550123", from_="+18885550100"):
+    with w.crm.transaction() as conn:
+        conn.execute("INSERT INTO agency_messaging (agency_id, updated_at) VALUES (?, 'n') ON CONFLICT(agency_id) DO NOTHING",
+                     (w.a,))
+        conn.execute("UPDATE agency_messaging SET alert_phone = ?, alert_from = ? WHERE agency_id = ?", (phone, from_, w.a))
+
+
+def texts(w):
+    return [dict(r) for r in w.rows("SELECT * FROM outbox WHERE kind = 'maintenance' AND channel = 'notify_text' ORDER BY id")]
+
+
+def test_a_hand_over_texts_the_alert_phone_once(w):
+    from gambit.messaging import notify
+    alert_numbers(w)
+    listening(w)
+    reply_turn(w, written(hand_over=True, hand_over_reason="They want a refund"))
+    [row] = texts(w)
+    payload = json.loads(row["payload"])
+    conv = w.rows("SELECT id FROM conversations")[0]["id"]
+    assert (payload["to"], payload["from"]) == ("+18055550123", "+18885550100")
+    assert payload["body"].startswith("Solwise: Ann Lee (Valley Plumbing) needs a person.")
+    assert f"/agency/c/{w.client}/inbox/{conv}" in payload["body"]
+    assert "refund" not in payload["body"]   # the reason stays in the email, not on a lock screen
+    with w.crm.transaction() as conn:   # asked again for the same job: still one text
+        job = dict(conn.execute("SELECT * FROM agent_jobs WHERE status = 'skipped' ORDER BY id DESC").fetchone())
+        notify.queue_text(conn, w.a, w.client, body="again", key=f"agent_handover:{job['id']}", now="2026-12-11 00:00:00")
+    assert len(texts(w)) == 1
+    with w.crm._reading() as conn:
+        sid = notify.send_text(conn, row, w.msg)
+    [call] = [c for c in w.msg.providers(w.a).twilio.calls if c[0] == "send_alert"]
+    assert sid.startswith("SM") and call[1]["to"] == "+18055550123" and call[1]["from_"] == "+18885550100"
+    assert w.rows("SELECT payload FROM outbox WHERE id = ?", row["id"])[0]["payload"] == "{}"
+
+
+def test_no_text_without_both_numbers(w):
+    alert_numbers(w, from_="")
+    listening(w)
+    reply_turn(w, written(hand_over=True, hand_over_reason="They want a refund"))
+    assert texts(w) == [] and len(notices(w)) == 1   # the email alert still goes
+
+
+def test_a_text_registers_as_maintenance():
+    from gambit.messaging import notify
+    channels: dict = {}
+    notify.register(channels)
+    assert channels[notify.TEXT_CHANNEL] is notify.send_text

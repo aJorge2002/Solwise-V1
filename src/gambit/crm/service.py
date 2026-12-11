@@ -536,7 +536,8 @@ class CrmService:
     _MESSAGING_FIELDS = {"twilio_sid": "twilio_sid", "twilio_token": "twilio_token", "aws_key": "aws_key_id",
                          "aws_secret": "aws_secret", "bucket": "inbound_bucket", "sender_domain": "sender_domain",
                          "aws_account": "aws_account_id", "sender_email": "sender_email",
-                         "primary_profile": "primary_profile_sid"}   # 2026-11-23: the agency's own Trust Hub profile (BU...)
+                         "primary_profile": "primary_profile_sid",   # 2026-11-23: the agency's own Trust Hub profile (BU...)
+                         "alert_phone": "alert_phone", "alert_from": "alert_from"}   # 2026-12-11: hand-over texts
 
     def set_agency_messaging(self, agency_id: int, sealer: Any, **values: str) -> None:
         """Twilio and AWS settings for one agency; tokens and keys are stored sealed."""

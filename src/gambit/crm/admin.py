@@ -22,6 +22,7 @@ from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound, Queued
 from gambit.crm.service import CrmService
 from gambit.crm.store import CrmStore
+from gambit.messaging.notify import ALERT_NUMBER
 from gambit.messaging.secrets import KEY_VAR, SealError, Sealer
 
 Call = Callable[[CrmService, Actor, int, dict[str, Any]], Any]
@@ -136,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
     for flag in ("twilio-sid", "twilio-token", "aws-key", "aws-secret", "aws-account", "bucket", "sender-domain",
                  "sender-email", "primary-profile"):
         msg.add_argument(f"--{flag}")
+    msg.add_argument("--alert-phone", help="your mobile, e.g. +18055550123: texted when an agent hands over (empty = off)")
+    msg.add_argument("--alert-from", help="the agency's own Twilio number the alert texts come from, e.g. +18885550123")
     stp = sub.add_parser("set-stripe", help="the agency's own Stripe keys for invoices (stored sealed); env:NAME reads a variable")
     stp.add_argument("--agency", type=int, required=True)
     stp.add_argument("--key", default="")
@@ -201,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "set-messaging":
             values = {}
             for name in ("twilio_sid", "twilio_token", "aws_key", "aws_secret", "aws_account", "bucket", "sender_domain",
-                         "sender_email", "primary_profile"):
+                         "sender_email", "primary_profile", "alert_phone", "alert_from"):
                 raw = getattr(args, name)
                 if raw is None:
                     continue
@@ -210,6 +213,9 @@ def main(argv: list[str] | None = None) -> int:
                     if not raw:
                         print(f"The variable for --{name.replace('_', '-')} is empty.", file=sys.stderr)
                         return 1
+                if name in ("alert_phone", "alert_from") and raw and not ALERT_NUMBER.fullmatch(raw):
+                    print(f"--{name.replace('_', '-')} must look like +18055550123.", file=sys.stderr)
+                    return 1
                 values[name] = raw
             sealer = Sealer(os.environ.get(KEY_VAR))
             svc.set_agency_messaging(args.agency, sealer, **values)
