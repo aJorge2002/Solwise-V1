@@ -38,6 +38,7 @@ ENDPOINTS = ("agency_messaging", "agency_inbox", "agency_conversation", "agency_
              "agency_call_recording", "agency_client_usage", "agency_usage", "agency_health", "agency_unmatched_email",
              "agency_sol_replies", "agency_sol_suggestion", "agency_ai_agents", "agency_sol_learn",
              "agency_message_stop", "agency_agents_hub", "agency_agent_page",   # 2026-11-26: Agents as their own section
+             "agency_outreach_start", "agency_outreach",   # 2026-12-11: Start outreach from one agent
              "agency_answer", "agency_conversation_assign")   # 2026-11-27: Stage 5 one inbox
 A2P_FIELDS = ("kind", "legal_name", "ein", "business_type", "industry", "street", "city", "region", "postal_code",
               "website", "contact_name", "contact_email", "contact_phone", "rep_first_name", "rep_last_name", "rep_email",
@@ -466,7 +467,64 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         client = r.crm.get_client(actor, agency_id, client_id)
         card = agents.card_for(detail["name"], detail.get("trigger", ""), detail["steps"])   # small items: a renamed agent keeps it
         return pages.render("agent_page.html", agent=detail, agent_client=client, card=card,
-                            triggers=workflows.TRIGGERS)
+                            triggers=workflows.TRIGGERS, outreach=_outreach_box(r, actor, agency_id, client_id, workflow_id))
+
+    def _outreach_box(r: Any, actor: Actor, agency_id: int, client_id: int, workflow_id: int) -> dict[str, Any] | None:
+        """2026-12-11: the Start outreach card: None when this member may not send messages here."""
+        from gambit.automations import agents, outreach
+        try:
+            agents._may_send(r.crm, actor, agency_id, client_id)
+        except Forbidden:
+            return None
+        with r.crm._reading() as conn:
+            found = outreach.problems(conn, agency_id, client_id, workflow_id)
+            sender = outreach.sender_line(conn, client_id)
+        return {"problems": found, "sender": sender,
+                "recent": outreach.recent(r.msg, actor, agency_id, client_id, workflow_id)}
+
+    @app.post("/agency/agents-hub/<int:client_id>/<int:workflow_id>/outreach", endpoint="agency_outreach_start")
+    @pages.guarded
+    def agency_outreach_start(client_id: int, workflow_id: int) -> Any:
+        from gambit.automations import outreach, workflows
+        if not workflows.ai_agents_on():
+            abort(404)
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        f = request.form
+        run = outreach.start(r.msg, actor, agency_id, client_id, workflow_id, f.get("email", ""),
+                             first_name=f.get("first_name", ""), last_name=f.get("last_name", ""))
+        return redirect(url_for("agency_outreach", client_id=client_id, workflow_id=workflow_id, run_id=run))
+
+    @app.route("/agency/agents-hub/<int:client_id>/<int:workflow_id>/outreach/<int:run_id>", methods=["GET", "POST"],
+               endpoint="agency_outreach")
+    @pages.guarded
+    def agency_outreach(client_id: int, workflow_id: int, run_id: int) -> Any:
+        """One outreach: the first email to review and send, then the conversation, its status and Take over."""
+        from gambit.automations import hub, outreach, workflows
+        if not workflows.ai_agents_on():
+            abort(404)
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        here = url_for("agency_outreach", client_id=client_id, workflow_id=workflow_id, run_id=run_id)
+        if request.method == "POST":
+            f, op = request.form, request.form.get("op", "")
+            if op == "send":
+                outreach.send(r.msg, actor, agency_id, client_id, workflow_id, run_id, f.get("job", 0, type=int),
+                              f.get("subject", ""), f.get("body", ""))
+                pages.notice("Sent. The agent answers their replies here.")
+            elif op == "takeover":
+                outreach.take_over(r.msg, actor, agency_id, client_id, workflow_id, run_id)
+                pages.notice("You took over. The agent will not answer in this conversation.")
+            elif op == "resume":
+                outreach.resume(r.msg, actor, agency_id, client_id, workflow_id, run_id)
+                pages.notice("The agent answers their next reply again.")
+            else:
+                abort(400)
+            return redirect(here)
+        got = outreach.view(r.msg, actor, agency_id, client_id, workflow_id, run_id)
+        agent = hub.agent_detail(r.crm, actor, agency_id, client_id, workflow_id)
+        client = r.crm.get_client(actor, agency_id, client_id)
+        return pages.render("outreach.html", o=got, agent=agent, agent_client=client, here=here)
 
     def turned_off_words(stopped: int, held: int) -> str:
         """Spec 8.11: counts of zero drop their clause; the line on Turn back on follows when people were stopped."""

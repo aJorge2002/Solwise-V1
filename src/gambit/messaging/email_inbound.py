@@ -58,10 +58,34 @@ def _match(conn: sqlite3.Connection, agency_id: int, recipients: list[str], send
             conv = conn.execute("SELECT * FROM conversations WHERE id = ? AND reply_token = ? AND agency_id = ?",
                                 (int(found.group(1)), found.group(2), agency_id)).fetchone()
             if conv:
-                return conv["client_id"], conv["contact_id"]
+                return conv["client_id"], conv["contact_id"], True
     rows = conn.execute("SELECT id, client_id FROM contacts WHERE agency_id = ? AND email = ?",
                         (agency_id, sender)).fetchall()
-    return (rows[0]["client_id"], rows[0]["id"]) if len(rows) == 1 else None
+    return (rows[0]["client_id"], rows[0]["id"], False) if len(rows) == 1 else None
+
+
+_AUTO_SENDER = re.compile(r"^(mailer-daemon|postmaster|no-?reply|do-?not-?reply|bounces?)([+@.-]|$)", re.IGNORECASE)
+_OPT_OUT = re.compile(r"^\W*(stop|unsubscribe|remove me|opt out|take me off( your list)?)\W*$", re.IGNORECASE)
+
+
+def automatic(mail: Any, sender: str) -> bool:
+    """2026-12-11: an out-of-office, a delivery notice or a list mailing, never a person's reply: it is filed in the
+    inbox but never wakes an agent (two auto-responders would otherwise answer each other)."""
+    def header(name: str) -> str:
+        try:
+            return str(mail.get(name, "") or "").strip().lower()
+        except Exception:   # a malformed header counts as missing
+            return ""
+    submitted = header("Auto-Submitted")
+    return bool((submitted and submitted != "no") or header("X-Autoreply") or header("X-Autorespond")
+                or header("Precedence") in ("bulk", "junk", "list", "auto_reply")
+                or "report-type=delivery-status" in header("Content-Type") or _AUTO_SENDER.match(sender or ""))
+
+
+def asks_to_stop(text: str) -> bool:
+    """Their reply is only "stop", "unsubscribe" or the like (the first non-quoted line): an opt out on its own."""
+    first = next((line.strip() for line in (text or "").splitlines() if line.strip()), "")
+    return bool(_OPT_OUT.match(first)) and len([ln for ln in (text or "").splitlines() if ln.strip()]) <= 2
 
 
 def verdicts_failed(receipt: dict[str, Any]) -> bool:
@@ -121,7 +145,10 @@ def process_object(ctx: Any, agency_id: int, bucket: str, key: str, aws: Any, *,
     raw = aws.get_object(bucket, key)
     mail = email.message_from_bytes(raw, policy=email.policy.default)
     sender = parseaddr(str(mail.get("From", "")))[1].strip().lower()
-    recipients = [a for _, a in getaddresses([str(mail.get(h, "")) for h in ("To", "Cc", "Delivered-To")]) if a]
+    # 2026-12-11: only headers that are there; an empty one made the strict parser drop every address, so the
+    # Reply-To token never matched and replies were matched by the sender's address alone
+    recipients = [a for h in ("To", "Cc", "Delivered-To") if str(mail.get(h, "") or "").strip()
+                  for _, a in getaddresses([str(mail.get(h))]) if a]
     subject = str(mail.get("Subject", ""))[:300]
     if failed_checks is None:
         failed_checks = headers_failed(mail)
@@ -131,12 +158,24 @@ def process_object(ctx: Any, agency_id: int, bucket: str, key: str, aws: Any, *,
             conn.execute("INSERT OR IGNORE INTO unmatched_email (agency_id, s3_key, sender, subject, received_at) "
                          "VALUES (?, ?, ?, ?, ?)", (agency_id, key, sender, subject, ctx.msg.now()))
             return
-        client_id, contact_id = matched
+        client_id, contact_id, by_token = matched
+        if conn.execute("SELECT 1 FROM messages WHERE provider_id = ?", (provider_id,)).fetchone():
+            return   # the same email announced twice: filed once, an agent woken once
+        body = _text(mail)
         ctx.msg.record_inbound(conn, agency_id=agency_id, client_id=client_id, contact_id=contact_id, channel="email",
-                               body=_text(mail), subject=subject, provider_id=provider_id, at=ctx.msg.now(),
+                               body=body, subject=subject, provider_id=provider_id, at=ctx.msg.now(),
                                **thread_headers(mail))
         from gambit.automations import agents   # lazy, as engine.py does
-        agents.on_inbound(conn, client_id, contact_id, "email", ctx.msg.now())   # 2026-12-04: wakes a listening agent
+        if automatic(mail, sender):
+            return
+        if asks_to_stop(body):   # 2026-12-11: honoured at once, as the unsubscribe link is
+            if ctx.crm._consent_view(conn, contact_id)["consent"]["email"] != "opted_out":
+                ctx.crm._write_consent(conn, uuid.uuid4().hex, SYSTEM, agency_id, client_id, contact_id, "email",
+                                       "opted_out", "email reply", "Replied asking to stop")
+            agents.on_opt_out(conn, client_id, contact_id, ctx.msg.now())
+            return
+        if by_token:   # 2026-12-11: only a reply to the conversation's own address wakes an agent, never the sender alone
+            agents.on_inbound(conn, client_id, contact_id, "email", ctx.msg.now())   # 2026-12-04: wakes a listening agent
 
 
 def handle_notification(rt: Any, message: dict[str, Any]) -> None:
@@ -217,6 +256,8 @@ def unsubscribe(rt: Any, token: str) -> bool:
         if current != "opted_out":
             rt.crm._write_consent(conn, uuid.uuid4().hex, SYSTEM, row["agency_id"], client_id, contact_id, "email",
                                   "opted_out", "unsubscribe link", "Clicked unsubscribe")
+        from gambit.automations import agents   # 2026-12-11: their agents stop now, not at the next send
+        agents.on_opt_out(conn, client_id, contact_id, rt.msg.now())
     return True
 
 
