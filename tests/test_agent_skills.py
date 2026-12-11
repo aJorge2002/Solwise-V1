@@ -925,3 +925,29 @@ def test_history_still_removes_the_customers_last_name():
                            turn=1, replies=3)
     assert "Customer: This is {first_name} [name] from Valley Plumbing" in text
 
+
+def test_the_prompt_has_the_reply_script_and_keeps_the_rules():
+    """2026-12-11 (owner: replies "too plain"): the reply script gives a voice, stages and examples; every rule stays."""
+    from gambit.automations import reply_script
+    text = agents.system_prompt()
+    assert reply_script.SCRIPT in text
+    assert text.index("Reply script") < text.index("Rules:")   # the rules come last and still win
+    for rule in ("Never claim to be a person", "Never: made-up deadlines", "A clear no is respected",
+                 "Never make up prices", "Do not add an opt out line", "60 to 140 words"):
+        assert rule in text
+    assert "friendly and plain" not in text
+    assert "Belfort" not in text and "Straight Line" not in text
+    for pushy in ("filling up fast", "don't miss out"):   # only ever shown as what not to write
+        assert text.count(pushy) == 1 and "Too pushy" in text
+
+
+def test_emails_get_more_thought_than_texts():
+    assert agents.effort_for("Business: B\nWrite: an email\nThe business's instructions") == "medium"
+    assert agents.effort_for("Business: B\nWrite: a text message\nThe business's instructions") == "low"
+
+
+def test_the_script_has_no_placeholder_but_first_name():
+    import re
+    from gambit.automations import reply_script
+    assert set(re.findall(r"\{[^}]*\}", reply_script.SCRIPT)) == {"{first_name}"}
+    assert not re.search(r"\[(name|email|phone|address|link)\]", reply_script.SCRIPT)
