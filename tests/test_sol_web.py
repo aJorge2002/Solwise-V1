@@ -60,7 +60,7 @@ def test_a_question_after_consent_is_answered_checked_and_charged_no_credit(tmp_
     assert ledger_rows(env) == [("sol_question", "settled", 0)]
     first = env.model.first()
     assert first["page"] == "dashboard" and first["findings"] and first["figures"]
-    assert set(first) <= {"note", "page", "tab", "business", "guide", "figures", "findings", "missing", "not_in_report",
+    assert set(first) <= {"note", "page", "tab", "business", "solwise", "guide", "figures", "findings", "missing", "not_in_report",
                           "not_available", "sales", "still_needed", "previous", "question"}
 
 

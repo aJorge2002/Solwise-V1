@@ -23,7 +23,7 @@ from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound
 from gambit.integrations.http import ProviderError
 from gambit.capture import chat
-from gambit.messaging import ai_replies
+from gambit.messaging import ai_replies, learned_answers
 from gambit.messaging import a2p, calls, email_domains, email_inbound, email_send, forwarding, numbers, porting, reports, sms
 from gambit.messaging.rules import utc_naive
 from gambit.web.agency_routes import AgencyPages
@@ -514,9 +514,11 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
                                     chat=f.get("chat") == "1", knows=f.get("knows", ""), tone=f.get("tone", ""))
             pages.notice("Saved.")
             return redirect(url_for("agency_sol_replies", client_id=client_id))
+        with r.crm._reading() as conn:   # 2026-12-11: how many team replies agents and Sol learn from
+            team_replies = learned_answers.count(conn, client_id)
         return pages.client_page("sol_replies.html", client_id,
                                  settings=ai_replies.get_settings(r.crm, actor, agency_id, client_id),
-                                 max_knows=ai_replies.MAX_KNOWS, max_tone=ai_replies.MAX_TONE)
+                                 max_knows=ai_replies.MAX_KNOWS, max_tone=ai_replies.MAX_TONE, team_replies=team_replies)
 
     @app.post("/agency/c/<int:client_id>/sol-replies/learn", endpoint="agency_sol_learn")
     @pages.guarded
