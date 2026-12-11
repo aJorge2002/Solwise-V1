@@ -24,7 +24,7 @@ from gambit.crm.errors import Forbidden, Invalid, NotFound
 from gambit.integrations.http import ProviderError
 from gambit.capture import chat
 from gambit.messaging import ai_replies
-from gambit.messaging import a2p, calls, email_domains, email_inbound, forwarding, numbers, porting, reports, sms
+from gambit.messaging import a2p, calls, email_domains, email_inbound, email_send, forwarding, numbers, porting, reports, sms
 from gambit.messaging.rules import utc_naive
 from gambit.web.agency_routes import AgencyPages
 
@@ -172,9 +172,11 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
             lines = [dict(n) for n in conn.execute("SELECT * FROM phone_numbers WHERE client_id = ? AND status = 'active' "
                                                    "ORDER BY id", (client_id,))]
             domain = conn.execute("SELECT * FROM email_domains WHERE client_id = ?", (client_id,)).fetchone()
+            sender = email_send.sender_for(conn, client_id)   # 2026-12-07: the shared domain, when it is used
         domain = dict(domain) | {"records": json.loads(domain["dns_records"])} if domain else None
         texting = a2p.summary(r, actor, agency_id, client_id)
         return {"lines": lines, "domain": domain, "texting": texting, "a2p_labels": A2P_LABELS,
+                "shared_sender": sender if sender is not None and sender.shared else None,
                 "a2p_industries": a2p.INDUSTRIES, "a2p_positions": a2p.POSITIONS,
                 "ports": porting.summary(r, actor, agency_id, client_id), "port_labels": PORT_LABELS,
                 "carriers": forwarding.instructions(lines[0]["number"]) if lines else [],

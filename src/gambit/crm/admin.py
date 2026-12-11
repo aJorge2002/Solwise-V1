@@ -72,6 +72,39 @@ def _list(svc: CrmService) -> None:
                 print(f"   agent #{g['id']} {g['name']} [{g['status']}] {', '.join(json.loads(g['allowed_actions']))}")
 
 
+def _shared_domain(svc: CrmService, agency_id: int, domain: str | None, *, off: bool = False) -> int:
+    from gambit.messaging import shared_domain
+    if off:
+        try:
+            shared_domain.turn_off(svc, agency_id)
+        except NotFound:
+            print("No shared domain is set up for this agency.", file=sys.stderr)
+            return 1
+        print("Shared sending turned off. Clients without their own domain cannot email until it is set up again.")
+        return 0
+    from gambit.messaging.config import MessagingConfig
+    from gambit.messaging.runtime import MessagingRuntime
+    config = MessagingConfig.from_env(os.environ)
+    if not config.on:
+        print("Messaging is off here (GAMBIT_MESSAGING_MODE). Nothing was changed.", file=sys.stderr)
+        return 1
+    aws = MessagingRuntime(config, svc, start_worker=False).providers(agency_id).aws
+    if domain:
+        for record in shared_domain.setup(aws, svc, agency_id, domain):
+            print(f"{record['type']} {record['name']} {record['value']}" + (f"  ({record['note']})" if record.get("note") else ""))
+        print("Add these records at the DNS host, then run this again without --domain to check.")
+        return 0
+    try:
+        status = shared_domain.check(aws, svc, agency_id)
+    except NotFound:
+        print("No shared domain is set up for this agency. Run it with --domain first.", file=sys.stderr)
+        return 1
+    with svc._reading() as conn:
+        name = conn.execute("SELECT shared_domain FROM agency_messaging WHERE agency_id = ?", (agency_id,)).fetchone()[0]
+    print(f"Shared domain {name}: {status}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m gambit.crm.admin", description=__doc__.splitlines()[0])
     parser.add_argument("--db", help="crm.db path (default: beside gambit.db, or GAMBIT_CRM_DB_PATH)")
@@ -111,6 +144,11 @@ def main(argv: list[str] | None = None) -> int:
     ret = sub.add_parser("set-retell", help="the agency's Retell API key (stored sealed); env:NAME reads a variable")
     ret.add_argument("--agency", type=int, required=True)
     ret.add_argument("--key", required=True)
+    shd = sub.add_parser("shared-domain", help="the agency's shared sending domain (2026-12-07): --domain sets it up and "
+                                               "prints its DNS records; without --domain, checks whether it is verified")
+    shd.add_argument("--agency", type=int, required=True)
+    shd.add_argument("--domain", default=None, help="e.g. send.solwise.org")
+    shd.add_argument("--off", action="store_true", help="stop shared sending now")
     show = sub.add_parser("show-messaging", help="the agency's messaging settings, secrets masked")
     show.add_argument("--agency", type=int, required=True)
     sus = sub.add_parser("suspend-agency", help="turn off an agency's public pages and sending (members see a notice)")
@@ -176,6 +214,8 @@ def main(argv: list[str] | None = None) -> int:
             sealer = Sealer(os.environ.get(KEY_VAR))
             svc.set_agency_messaging(args.agency, sealer, **values)
             print("Saved. Secrets are stored sealed.")
+        elif args.command == "shared-domain":
+            return _shared_domain(svc, args.agency, args.domain, off=args.off)
         elif args.command == "set-stripe":
             values = {}
             for name in ("key", "webhook_secret"):

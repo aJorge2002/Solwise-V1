@@ -91,6 +91,36 @@ def _stale_reminder(conn: sqlite3.Connection, key: str) -> str | None:
     return None
 
 
+def cap_exempt(row: dict[str, Any]) -> bool:
+    """Replies and appointment reminders (``wf:<run>:<step>:<channel>:<start>``) never wait behind a bulk backlog on
+    the shared domain's daily cap (final review, 2026-12-07); they still count toward it."""
+    key = str(row.get("idempotency_key") or "")
+    return bool(row.get("is_reply")) or (key.startswith("wf:") and len(key.split(":", 4)) == 5)
+
+
+def _held_by_shared_cap(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> bool:
+    """2026-12-07: an email going out through the agency's shared domain. Past the client's daily cap it waits for the
+    next UTC day (queued, with the reason), unless it is a reply or an appointment reminder; otherwise the row is marked
+    ``via = 'shared'`` so it counts."""
+    from gambit.messaging import email_send
+    sender = email_send.sender_for(conn, row["client_id"])
+    if sender is None or not sender.shared:
+        if row.get("via"):
+            conn.execute("UPDATE outbox SET via = '' WHERE id = ?", (row["id"],))
+            row["via"] = ""
+        return False
+    now = utc_naive(msg.now())
+    if not cap_exempt(row) and email_send.shared_sent_today(conn, row["client_id"], now.date().isoformat(),
+                                    other_than=row["id"]) >= email_send.SHARED_DAILY_CAP:
+        tomorrow = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        conn.execute("UPDATE outbox SET status = 'queued', claimed_at = '', send_after = ?, error = ? WHERE id = ?",
+                     (stamp(tomorrow), email_send.SHARED_CAP_REASON, row["id"]))
+        return True
+    conn.execute("UPDATE outbox SET via = 'shared' WHERE id = ?", (row["id"],))
+    row["via"] = "shared"
+    return False
+
+
 def send_one(msg: Any, row: dict[str, Any]) -> None:
     crm = msg.crm
     # review R2: only messages wait for a suspended agency; provider deletions and notices still run
@@ -126,6 +156,8 @@ def send_one(msg: Any, row: dict[str, Any]) -> None:
             stale = _stale_reminder(conn, row["idempotency_key"])
             if stale:
                 _finish(conn, row, "cancelled", stale)
+                return
+            if row["channel"] == "email" and _held_by_shared_cap(conn, row, msg):
                 return
         sender = _sender(row)
         if sender is None:

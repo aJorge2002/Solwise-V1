@@ -132,6 +132,7 @@
 
   <section class="ui-card" aria-labelledby="m-mail">
     <h2 id="m-mail">5. Email domain{% if domain %} <span class="ui-pill{{ ' ui-pill--good' if domain.status == 'verified' else ' ui-pill--bad' if domain.status == 'failed' else ' ui-pill--quiet' }}">{{ {'verified': 'Verified', 'failed': 'Failed', 'pending': 'Waiting for DNS'}[domain.status] }}</span>{% endif %}</h2>
+    {% if shared_sender %}<p>Emails go out now as {{ shared_sender.from_name }} &lt;{{ shared_sender.address }}&gt;. Add your own domain for better delivery.</p>{% endif %}
     {% if domain %}
     <p>Emails go out as {{ domain.from_name or client.name }} &lt;{{ domain.local_part }}@{{ domain.domain }}&gt;.</p>
     {% if domain.status != 'verified' %}

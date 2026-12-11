@@ -70,7 +70,7 @@ Phase 3 ships in parts 3a to 3f (spec section 16). 3a to 3e are live and merged.
   `GIT_INDEX_FILE=<literal path> sh -c 'git read-tree HEAD && git add -A . && git write-tree'`), one fix pass, the
   second full suite, the status line, then ask the owner to commit and deploy.
 - Deploy (pre-deploy gate, as 3b to 3d):
-  - `ssh -i ~/.ssh/lightsail-oregon.pem ubuntu@16.148.95.73`
+  - `ssh -i ~/.ssh/lightsail-oregon.pem ubuntu@35.92.67.206`
   - `cd /opt/solwise/deploy && sudo docker compose exec -T app python -m gambit.backup create --keep 14`
   - on the PC: `git archive --format=tar.gz` the commit, `scp` it to `/tmp/solwise-code.tar.gz`
   - on the server: `sudo tar -xzf /tmp/solwise-code.tar.gz -C /opt/solwise`, then `sudo docker compose up -d --build`

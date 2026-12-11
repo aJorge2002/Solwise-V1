@@ -12,8 +12,9 @@ import sqlite3
 from datetime import timedelta
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
-from typing import Any
+from typing import Any, NamedTuple
 
+from gambit.integrations.http import ProviderError
 from gambit.messaging.numbers import add_usage
 from gambit.messaging.rules import one_line, utc_naive
 
@@ -22,6 +23,32 @@ log = logging.getLogger(__name__)
 EMAIL_OUT_MICRO = 100   # $0.10 per 1,000 emails (Amazon SES)
 THREAD_WINDOW = timedelta(days=14)   # 2026-12-07: a reply within this of their last email stays in their thread
 _RE_PREFIX = re.compile(r"^(?:\s*(?:re|aw|sv)\s*:\s*)+", re.I)
+SHARED_DAILY_CAP = 200   # emails a day per client from the shared domain (2026-12-07); its own domain has no cap
+SHARED_CAP_REASON = (f"shared sending limit reached for today ({SHARED_DAILY_CAP}); add your own domain to send "
+                     "more")
+
+
+class Sender(NamedTuple):
+    from_name: str
+    address: str
+    shared: bool   # True: the agency's shared sending domain (2026-12-07)
+
+
+def sender_for(conn: sqlite3.Connection, client_id: int) -> Sender | None:
+    """Who an email for this client comes from: its own verified domain, else the agency's verified shared domain,
+    else nobody (the send is blocked: "email domain not verified")."""
+    client = conn.execute("SELECT agency_id, name FROM client_accounts WHERE id = ?", (client_id,)).fetchone()
+    if client is None:
+        return None
+    own = conn.execute("SELECT * FROM email_domains WHERE client_id = ? AND status = 'verified'", (client_id,)).fetchone()
+    if own is not None:
+        return Sender(own["from_name"] or client["name"], f"{own['local_part']}@{own['domain']}", False)
+    shared = conn.execute("SELECT shared_domain FROM agency_messaging WHERE agency_id = ? AND shared_status = 'verified' "
+                          "AND shared_domain <> ''", (client["agency_id"],)).fetchone()
+    if shared is None:
+        return None
+    from gambit.messaging.shared_domain import local_part
+    return Sender(client["name"], f"{local_part(client['name'], client_id)}@{shared['shared_domain']}", True)
 
 
 def _mac(secret: str, payload: str) -> str:
@@ -58,6 +85,14 @@ def thread_for(conn: sqlite3.Connection, conversation_id: int, now: str) -> tupl
     return f"Re: {base}"[:300], theirs["email_ref"], " ".join(refs[-10:])
 
 
+def shared_sent_today(conn: sqlite3.Connection, client_id: int, day: str, *, other_than: int = 0) -> int:
+    """Emails this client sent (or is sending) through the shared domain on ``day`` (YYYY-MM-DD, UTC), not counting
+    the outbox row ``other_than`` (the one being decided)."""
+    return conn.execute("SELECT COUNT(*) FROM outbox WHERE client_id = ? AND channel = 'email' AND via = 'shared' AND "
+                        "status IN ('sending', 'sent') AND substr(claimed_at, 1, 10) = ? AND id <> ?",
+                        (client_id, day, other_than)).fetchone()[0]
+
+
 def build(*, from_name: str, from_address: str, to: str, subject: str, body: str, reply_to: str, business: str,
           postal_address: str, unsubscribe_url: str, in_reply_to: str = "", references: str = "") -> EmailMessage:
     mail = EmailMessage()
@@ -80,14 +115,15 @@ def build(*, from_name: str, from_address: str, to: str, subject: str, body: str
 def send_row(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
     message = conn.execute("SELECT subject, body, conversation_id FROM messages WHERE id = ?", (row["message_id"],)).fetchone()
     contact = conn.execute("SELECT email FROM contacts WHERE id = ?", (row["contact_id"],)).fetchone()
-    domain = conn.execute("SELECT * FROM email_domains WHERE client_id = ? AND status = 'verified'",
-                          (row["client_id"],)).fetchone()
+    sender = sender_for(conn, row["client_id"])
     client = conn.execute("SELECT name, address FROM client_accounts WHERE id = ?", (row["client_id"],)).fetchone()
     conv = conn.execute("SELECT id, reply_token FROM conversations WHERE id = ?", (message["conversation_id"],)).fetchone()
-    from_address = f"{domain['local_part']}@{domain['domain']}"
+    if sender is None:
+        raise ProviderError("failed")   # the domain stopped being verified after the send was queued
+    from_address = sender.address
     thread = thread_for(conn, conv["id"], msg.now())
     subject, in_reply_to, references = thread if thread else (message["subject"], "", "")
-    mail = build(from_name=domain["from_name"], from_address=from_address, to=contact["email"], subject=subject,
+    mail = build(from_name=sender.from_name, from_address=from_address, to=contact["email"], subject=subject,
                  body=message["body"], reply_to=f"c{conv['id']}.{conv['reply_token']}@{msg.reply_domain}",
                  business=client["name"], postal_address=client["address"],
                  unsubscribe_url=msg.url("/u/e/" + unsubscribe_token(msg.secret, row["client_id"], row["contact_id"])),

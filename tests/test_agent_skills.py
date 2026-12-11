@@ -42,7 +42,7 @@ INSERT = ("INSERT INTO agent_jobs (agency_id, client_id, run_id, workflow_id, st
 def test_new_file_is_v17_with_listening_jobs(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:   # foreign keys off: no parent rows needed
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 18
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 19
         cols = {r[1] for r in conn.execute("PRAGMA table_info(agent_jobs)")}
         assert {"turn", "listen_until", "channel_in", "actions"} <= cols
         indexes = {r[1] for r in conn.execute("PRAGMA index_list(agent_jobs)")}
@@ -75,7 +75,7 @@ def test_v16_file_moves_to_v17_and_keeps_agent_jobs(tmp_path):
         conn.execute("PRAGMA user_version = 16")
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 18
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 19
         row = conn.execute("SELECT status, body, turn, actions, listen_until, channel_in FROM agent_jobs").fetchone()
         assert row == ("draft", "kept text", 0, "{}", "", "")
         cascades = {(r[2], r[3]): r[6] for r in conn.execute("PRAGMA foreign_key_list(agent_jobs)")}
@@ -924,3 +924,4 @@ def test_history_still_removes_the_customers_last_name():
     text = agents._content({"name": "Valley Plumbing"}, "", "Say hi", "email", [], items, ["Ann", "Lee"], "", "",
                            turn=1, replies=3)
     assert "Customer: This is {first_name} [name] from Valley Plumbing" in text
+
