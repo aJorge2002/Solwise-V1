@@ -34,7 +34,7 @@ def test_new_file_is_v11_with_the_earn_tables(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 19
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 20
         signup_cols = {r[1] for r in conn.execute("PRAGMA table_info(plan_signups)")}
         plan_cols = {r[1] for r in conn.execute("PRAGMA table_info(agency_plans)")}
     assert V11 <= names and V11 <= set(TABLES)

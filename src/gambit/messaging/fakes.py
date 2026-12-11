@@ -77,6 +77,13 @@ class FakeTwilio(_Recorder):
                               "price": None}
         return {"sid": sid, "status": "queued"}
 
+    def send_alert(self, *, to: str, from_: str, body: str) -> dict[str, Any]:
+        self._rec("send_alert", to=to, from_=from_, body=body)
+        sid = _sid("SM")
+        self.messages[sid] = {"sid": sid, "to": to, "from": from_, "body": body, "direction": "outbound-api",
+                              "status": "queued", "price": None}
+        return {"sid": sid, "status": "queued"}
+
     def add_inbound(self, *, from_: str, to: str, body: str, account_sid: str | None = None) -> dict[str, Any]:
         sid = _sid("SM")
         self.messages[sid] = {"sid": sid, "from": from_, "to": to, "body": body, "direction": "inbound", "status": "received",

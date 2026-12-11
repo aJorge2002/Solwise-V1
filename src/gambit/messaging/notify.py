@@ -6,6 +6,7 @@ text; it is blanked once sent."""
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from email.message import EmailMessage
 from email.utils import formataddr
@@ -16,6 +17,8 @@ from gambit.integrations.http import ProviderError
 from gambit.messaging.rules import one_line
 
 CHANNEL = "notify_email"
+TEXT_CHANNEL = "notify_text"   # 2026-12-11: a text to the agency owner's own mobile (agent hand-overs)
+ALERT_NUMBER = re.compile(r"\+1\d{10}")   # US numbers only, as Twilio wants them
 
 
 def queue_notice(conn: sqlite3.Connection, agency_id: int, client_id: int, *, to: str, subject: str, body: str, key: str,
@@ -33,11 +36,38 @@ def queue_notice(conn: sqlite3.Connection, agency_id: int, client_id: int, *, to
                   now, f"notice:{key}", now))
 
 
+def queue_text(conn: sqlite3.Connection, agency_id: int, client_id: int, *, body: str, key: str, now: str,
+               contact_id: int | None = None) -> None:
+    """Text the agency's alert phone (``agency_messaging.alert_phone``) from its alert number; nothing when either is
+    unset. The same ``key`` queues one text however often it is asked."""
+    row = conn.execute("SELECT alert_phone, alert_from FROM agency_messaging WHERE agency_id = ?", (agency_id,)).fetchone()
+    if row is None or not ALERT_NUMBER.fullmatch(row["alert_phone"]) or not ALERT_NUMBER.fullmatch(row["alert_from"]):
+        return
+    from gambit.crm.onboarding import is_sample
+    if is_sample(conn, client_id):
+        return
+    conn.execute("INSERT OR IGNORE INTO outbox (agency_id, client_id, kind, channel, payload, send_after, idempotency_key, "
+                 "created_at) VALUES (?, ?, 'maintenance', ?, ?, ?, ?, ?)",
+                 (agency_id, client_id, TEXT_CHANNEL, json.dumps({"to": row["alert_phone"], "from": row["alert_from"],
+                                                                  "body": one_line(body)[:300], "contact": contact_id}),
+                  now, f"text:{key}", now))
+
+
+def send_text(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
+    payload = json.loads(row["payload"] or "{}")
+    if not payload.get("to") or not payload.get("from"):
+        raise ProviderError("denied")
+    sent = msg.providers(row["agency_id"]).twilio.send_alert(to=payload["to"], from_=payload["from"], body=payload["body"])
+    with msg.crm.transaction() as write:
+        write.execute("UPDATE outbox SET payload = '{}' WHERE id = ?", (row["id"],))
+    return str(sent.get("sid", ""))
+
+
 def forget_contact(conn: sqlite3.Connection, agency_id: int, client_id: int, contact: sqlite3.Row, now: str) -> None:
     """Contact delete hook: notices about this customer that have not gone (or failed) keep nothing about them."""
     conn.execute("UPDATE outbox SET payload = '{}', status = CASE WHEN status = 'queued' THEN 'cancelled' ELSE status END "
-                 "WHERE channel = ? AND client_id = ? AND json_extract(payload, '$.contact') = ?",
-                 (CHANNEL, client_id, contact["id"]))
+                 "WHERE channel IN (?, ?) AND client_id = ? AND json_extract(payload, '$.contact') = ?",
+                 (CHANNEL, TEXT_CHANNEL, client_id, contact["id"]))
 
 
 def send_notice(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
@@ -60,6 +90,7 @@ def send_notice(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
 
 def register(maintenance: dict[str, Any], hooks: list[Any] | None = None) -> None:
     maintenance[CHANNEL] = send_notice
+    maintenance[TEXT_CHANNEL] = send_text
     if hooks is not None and forget_contact not in hooks:
         hooks.append(forget_contact)
 
