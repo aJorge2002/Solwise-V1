@@ -36,7 +36,7 @@ def ROLE_ACTIONS_FOR(row: dict) -> frozenset:   # noqa: N802 - the member's acti
 log = logging.getLogger(__name__)
 ENDPOINTS = ("agency_messaging", "agency_inbox", "agency_conversation", "agency_message_media", "agency_calls",
              "agency_call_recording", "agency_client_usage", "agency_usage", "agency_health", "agency_unmatched_email",
-             "agency_sol_replies", "agency_sol_suggestion", "agency_ai_agents",
+             "agency_sol_replies", "agency_sol_suggestion", "agency_ai_agents", "agency_sol_learn",
              "agency_message_stop", "agency_agents_hub", "agency_agent_page",   # 2026-11-26: Agents as their own section
              "agency_answer", "agency_conversation_assign")   # 2026-11-27: Stage 5 one inbox
 A2P_FIELDS = ("kind", "legal_name", "ein", "business_type", "industry", "street", "city", "region", "postal_code",
@@ -516,6 +516,32 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
             return redirect(url_for("agency_sol_replies", client_id=client_id))
         return pages.client_page("sol_replies.html", client_id,
                                  settings=ai_replies.get_settings(r.crm, actor, agency_id, client_id),
+                                 max_knows=ai_replies.MAX_KNOWS, max_tone=ai_replies.MAX_TONE)
+
+    @app.post("/agency/c/<int:client_id>/sol-replies/learn", endpoint="agency_sol_learn")
+    @pages.guarded
+    def agency_sol_learn(client_id: int) -> Any:
+        """2026-12-11: read the client's website into a draft of "What Sol knows"; nothing is saved until Save."""
+        from gambit.automations import site_learning
+        from gambit.outreach.sources import live_fetcher
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        numbers.require(r, actor, agency_id, client_id)   # owner and admin only, as the settings
+        settings = ai_replies.get_settings(r.crm, actor, agency_id, client_id)
+        website = (request.form.get("website") or "").strip()[:300]
+        learned = None
+        try:
+            learned = site_learning.learn(r.msg, agency_id, client_id, website,
+                                          fetcher_factory=app.config.get("SITE_LEARN_FETCHER") or live_fetcher(),
+                                          existing=settings.get("knows", ""), limit=ai_replies.MAX_KNOWS)
+        except site_learning.NotLearned as stopped:
+            pages.notice(stopped.reason)
+        if learned is not None:
+            settings = {**settings, "knows": learned.sheet}
+            pages.notice(f"Read {len(learned.pages)} page{'s' if len(learned.pages) != 1 else ''} and kept "
+                         f"{learned.kept} checked fact{'s' if learned.kept != 1 else ''}. Read the draft below, "
+                         "change anything, then press Save.")
+        return pages.client_page("sol_replies.html", client_id, settings=settings, learned=learned, website=website,
                                  max_knows=ai_replies.MAX_KNOWS, max_tone=ai_replies.MAX_TONE)
 
     @app.get("/agency/c/<int:client_id>/inbox/<int:conversation_id>/media/<int:message_id>/<int:index>",
