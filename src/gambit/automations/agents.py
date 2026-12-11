@@ -66,6 +66,7 @@ STALE = timedelta(hours=6)
 STUCK = timedelta(minutes=5)
 TICK_JOBS, TICK_SECONDS = 5, 20.0
 OPT_OUT = "Reply STOP to opt out."
+_FAKE_THREAD = re.compile(r"^\s*((re|fwd?|fw)\s*:\s*)+", re.IGNORECASE)
 LABELS = ("Interested", "Not interested", "Has a question", "Wants a call")   # the agent's exclusive contact labels
 DEALS = ("next", "lost")   # what the agent may do with the deal: the next open stage, or Lost (never Won)
 AI = {"type": "ai"}   # a job card's AI step, filled in by ``make_agent``
@@ -157,6 +158,11 @@ How to write:
 9. Never: made-up deadlines, discounts, prices or promises; guilt or pressure; repeating a pitch they already declined.
 10. Never claim to be a person. If asked whether this is a bot or a real person, say plainly it is the business's
     automated assistant and offer a person.
+11. A first message to someone who has never written to the business: a short, honest subject (never "Re:" or
+    "Fwd:", no false urgency); about 60 to 100 words; at most one specific observation about them, and only one the
+    business's facts or their details state, never a guess; one problem they may have and a truthful line on how the
+    business helps; end with one low-pressure question about whether it interests them. Never thank them for an
+    interest they did not show, never act as if you know them, and no generic compliments.
 {reply_script.SCRIPT}
 Rules:
 - Use only what the business told you, its instructions and the links given. Never make up prices, times, promises,
@@ -364,7 +370,9 @@ def run_due(msg: Any, *, limit: int = TICK_JOBS, budget: float = TICK_SECONDS,
             log.warning("Agent job %s failed (%s)", row["id"], type(error).__name__)
             with msg.crm.transaction() as conn:
                 job = conn.execute("SELECT * FROM agent_jobs WHERE id = ?", (row["id"],)).fetchone()
-                if job is not None and job["status"] in ("queued", "working"):
+                if job is not None and job["status"] in ("queued", "working") and \
+                        not (job["status"] == "working" and _blank_draft(conn, job, "the agent ran into a problem",
+                                                                         msg.now())):
                     _close(conn, job, "failed", msg.now(), reason="the agent ran into a problem")
     return done
 
@@ -524,8 +532,23 @@ def _work(msg: Any, job_id: int) -> None:
     except _Skip as skipped:
         with crm.transaction() as conn:
             job = conn.execute("SELECT * FROM agent_jobs WHERE id = ?", (job_id,)).fetchone()
-            if job is not None and job["status"] == "working":
+            if job is not None and job["status"] == "working" and not _blank_draft(conn, job, skipped.reason, now):
                 _close(conn, job, "skipped", now, reason=skipped.reason)
+
+
+KEEP_SKIPPING = ("the automation stopped", "the steps changed", "email not allowed", "text not allowed")
+
+
+def _blank_draft(conn: sqlite3.Connection, job: Mapping[str, Any], reason: str, now: str) -> bool:
+    """2026-12-11: an outreach's first email that Claude could not write (no answer, budget, a held link...) becomes an
+    empty draft the member writes, so the run waits for them instead of moving on. Never invents a message."""
+    from gambit.automations import outreach
+    if any(reason.startswith(k) for k in KEEP_SKIPPING) or not outreach.first_message(conn, job):
+        return False
+    conn.execute("UPDATE agent_jobs SET status = 'draft', approve = 1, body = '', subject = '', reason = ?, "
+                 "updated_at = ? WHERE id = ? AND status = 'working'",
+                 (f"the agent could not write it ({reason}); write it yourself"[:200], now, job["id"]))
+    return True
 
 
 def _run_row(conn: sqlite3.Connection, run_id: int) -> sqlite3.Row | None:
@@ -789,6 +812,8 @@ def _write(msg: Any, engine: Any, job_id: int, now: str) -> None:
                 _hand_over(write, msg, current, actions.hand_over_reason, now)
         return
     message, subject = _check(raw, channel, [booking, review], ai_replies.website_of(client))
+    if not turn:   # 2026-12-11: a first message never pretends to be a reply or a forward
+        subject = _FAKE_THREAD.sub("", subject).strip() or subject
     body = message.replace("{first_name}", first.strip() or "there").strip()
     subject = subject.replace("{first_name}", first.strip() or "there").strip()
     if channel == "sms":
@@ -804,6 +829,8 @@ def _write(msg: Any, engine: Any, job_id: int, now: str) -> None:
         idx = job["step_index"]
         approve = bool(steps[idx].get("approve")) if idx < len(steps) and steps[idx].get("type") in workflows.AI_STEPS \
             else bool(job["approve"])
+        from gambit.automations import outreach   # lazy: outreach imports this module
+        approve = approve or outreach.first_message(write, current)   # 2026-12-11: the member reviews it first
         if approve:
             shown: dict[str, str] = {}   # what Send will also do, for the card (the stage is its display name)
             if actions.label:

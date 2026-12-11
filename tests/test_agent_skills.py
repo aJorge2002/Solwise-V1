@@ -275,10 +275,19 @@ def text_in(w, body, sid="SMin1"):
     sms.handle_inbound(rt, {"AccountSid": "ACfake", "MessageSid": sid, "From": CALLER, "To": NUMBER, "Body": body})
 
 
-def email_in(w, body, key="mail/1"):
+def email_in(w, body, key="mail/1", by_token=True, **headers):
+    """A reply as a mail client sends it: to the conversation's own Reply-To address (2026-12-11: only that wakes an
+    agent; ``by_token=False`` matches by the sender's address alone)."""
     w.msg.reply_domain = "reply.solwise.example"
     mail = EmailMessage()
-    mail["From"], mail["To"], mail["Subject"] = "ann@x.example", "hello@valleyplumbing.example", "Re: drain"
+    to = "hello@valleyplumbing.example"
+    conv = w.rows("SELECT id, reply_token FROM conversations WHERE contact_id = (SELECT id FROM contacts WHERE "
+                  "email = 'ann@x.example')")
+    if by_token and conv:
+        to = f"c{conv[0]['id']}.{conv[0]['reply_token']}@reply.solwise.example"
+    mail["From"], mail["To"], mail["Subject"] = "ann@x.example", to, "Re: drain"
+    for name, value in headers.items():
+        mail[name.replace("_", "-")] = value
     mail["Message-ID"] = f"<{key}@x.example>"
     mail.set_content(body)
     w.aws.objects[(BUCKET, key)] = mail.as_bytes()
@@ -310,6 +319,41 @@ def test_an_email_reply_wakes_the_agent(w):
     email_in(w, "How much is it?")
     (job,) = open_jobs(w)
     assert (job["status"], job["turn"], job["channel_in"]) == ("queued", 1, "email")
+
+
+def test_a_reply_matched_only_by_the_senders_address_is_filed_but_wakes_nothing(w):
+    listening(w)
+    email_in(w, "How much is it?", by_token=False)
+    (job,) = open_jobs(w)
+    assert job["status"] == "listening"
+    assert w.rows("SELECT direction FROM messages WHERE direction = 'in'") == [{"direction": "in"}]
+
+
+def test_the_same_email_announced_twice_wakes_the_agent_once(w):
+    listening(w)
+    email_in(w, "How much is it?")
+    agents_jobs = open_jobs(w)
+    email_in(w, "How much is it?")
+    assert open_jobs(w) == agents_jobs and len(w.rows("SELECT id FROM messages WHERE direction = 'in'")) == 1
+
+
+@pytest.mark.parametrize("headers", [{"Auto_Submitted": "auto-replied"}, {"X_Autoreply": "yes"},
+                                     {"Precedence": "bulk"}])
+def test_an_automatic_reply_is_filed_but_wakes_nothing(w, headers):
+    listening(w)
+    email_in(w, "I am out of the office until Monday.", **headers)
+    (job,) = open_jobs(w)
+    assert job["status"] == "listening"
+
+
+@pytest.mark.parametrize("body", ["Unsubscribe", "STOP", "Remove me."])
+def test_an_email_reply_asking_to_stop_opts_out_and_ends_the_agent(w, body):
+    listening(w)
+    email_in(w, body)
+    assert open_jobs(w) == [] or all(j["status"] == "skipped" for j in open_jobs(w))
+    assert runs(w)[0]["status"] == "stopped"
+    assert w.rows("SELECT status FROM consents WHERE channel = 'email' ORDER BY id DESC LIMIT 1") == [
+        {"status": "opted_out"}]
 
 
 def test_two_quick_replies_are_one_job(w):

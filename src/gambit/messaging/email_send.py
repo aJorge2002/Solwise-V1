@@ -94,7 +94,8 @@ def shared_sent_today(conn: sqlite3.Connection, client_id: int, day: str, *, oth
 
 
 def build(*, from_name: str, from_address: str, to: str, subject: str, body: str, reply_to: str, business: str,
-          postal_address: str, unsubscribe_url: str, in_reply_to: str = "", references: str = "") -> EmailMessage:
+          postal_address: str, unsubscribe_url: str, in_reply_to: str = "", references: str = "",
+          offer: bool = False) -> EmailMessage:
     mail = EmailMessage()
     mail["From"] = formataddr((from_name or business, from_address))
     mail["To"] = to
@@ -107,7 +108,8 @@ def build(*, from_name: str, from_address: str, to: str, subject: str, body: str
         mail["References"] = references
     mail["List-Unsubscribe"] = f"<{unsubscribe_url}>"
     mail["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
-    footer = f"\n\n--\n{business}\n{postal_address}\nTo stop these emails: {unsubscribe_url}\n"
+    notice = f"This is a business offer from {business}.\n" if offer else ""   # 2026-12-11: CAN-SPAM, unsolicited mail
+    footer = f"\n\n--\n{notice}{business}\n{postal_address}\nTo stop these emails: {unsubscribe_url}\n"
     mail.set_content(body.rstrip() + footer)
     return mail
 
@@ -127,7 +129,10 @@ def send_row(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
                  body=message["body"], reply_to=f"c{conv['id']}.{conv['reply_token']}@{msg.reply_domain}",
                  business=client["name"], postal_address=client["address"],
                  unsubscribe_url=msg.url("/u/e/" + unsubscribe_token(msg.secret, row["client_id"], row["contact_id"])),
-                 in_reply_to=in_reply_to, references=references)
+                 in_reply_to=in_reply_to, references=references,
+                 # a first email to someone who never wrote and never opted in is marked as an offer
+                 offer=not row.get("is_reply") and msg.crm._consent_view(conn, row["contact_id"])["consent"]["email"]
+                 != "opted_in")
     provider_id = msg.providers(row["agency_id"], row["client_id"]).aws.send_raw(from_=from_address, to=contact["email"],
                                                                                  raw=mail.as_bytes())
     try:

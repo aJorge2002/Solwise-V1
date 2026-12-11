@@ -62,7 +62,7 @@
       <li class="ui-row">
         <span class="ui-row-picture">{{ icon("i-chat") }}</span>
         <div class="ui-row-text">
-          <p class="ui-row-title" id="ag{{ a.id }}"><a href="{{ url_for('agency_automation', client_id=client.id, workflow_id=a.id) }}">{{ a.name }}</a> <span class="ui-pill{{ ' ui-pill--good' if a.active else ' ui-pill--quiet' }}">{{ 'On' if a.active else 'Off' }}</span></p>
+          <p class="ui-row-title" id="ag{{ a.id }}"><a href="{{ url_for('agency_agent_page', client_id=client.id, workflow_id=a.id) if server_on else url_for('agency_automation', client_id=client.id, workflow_id=a.id) }}">{{ a.name }}</a> <span class="ui-pill{{ ' ui-pill--good' if a.active else ' ui-pill--quiet' }}">{{ 'On' if a.active else 'Off' }}</span></p>
           <p class="ui-row-sub">{% if a.drafts_waiting %}{{ a.drafts_waiting }} {{ 'draft' if a.drafts_waiting == 1 else 'drafts' }} waiting{% else %}Nothing waiting{% endif %}, {{ a.trigger_label|lower }}</p>
           <p class="ui-row-sub">Sent this month: {{ a.sent_this_month }} &middot; Replies this month: {{ a.replies_this_month }} &middot; Handed over this month: {{ a.handed_over_this_month }}</p>
         </div>

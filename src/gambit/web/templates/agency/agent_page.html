@@ -19,6 +19,31 @@
     <p><a href="{{ url_for('agency_automation', client_id=agent_client.id, workflow_id=agent.id) }}">Change its words or rules</a></p>
     {% endif %}
   </section>
+  {% if outreach is not none %}
+  <section class="ui-card" aria-labelledby="ap-out" id="start-outreach">
+    <h2 id="ap-out">Start outreach</h2>
+    {% if outreach.problems %}
+      <ul class="ui-list">{% for text, where in outreach.problems %}<li class="ui-note">{{ text }}
+        {% if where == 'rules' %}<a href="{{ url_for('agency_automation', client_id=agent_client.id, workflow_id=agent.id) }}">Change its rules</a>
+        {% elif where == 'email' %}<a href="{{ url_for('agency_messaging', client_id=agent_client.id) }}">Set up email</a>
+        {% elif where == 'client' %}<a href="{{ url_for('agency_client', client_id=agent_client.id) }}">Add the address</a>{% endif %}</li>{% endfor %}</ul>
+    {% else %}
+    <p class="ui-note">{{ agent.name }} writes a first email for you to review, then answers the replies in that conversation.</p>
+    <form method="post" action="{{ url_for('agency_outreach_start', client_id=agent_client.id, workflow_id=agent.id) }}" class="ui-form ui-fields" data-busy-form>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <p class="ui-note">From: {{ outreach.sender }}</p>
+      <label class="ui-label" for="out-email">Recipient email</label>
+      <input class="ui-field" id="out-email" type="email" name="email" required maxlength="254" autocomplete="off" placeholder="name@example.com">
+      <details><summary>Add their name (optional)</summary>
+        <label class="ui-label" for="out-first">First name</label><input class="ui-field" id="out-first" type="text" name="first_name" maxlength="80">
+        <label class="ui-label" for="out-last">Last name</label><input class="ui-field" id="out-last" type="text" name="last_name" maxlength="80"></details>
+      <button class="ui-button" type="submit"><span>Write the first email</span></button>
+    </form>
+    {% endif %}
+    {% if outreach.recent %}<p class="ui-label">Recent outreach</p>
+    <ul class="ui-list">{% for o in outreach.recent %}<li class="ui-row"><div class="ui-row-text"><p class="ui-row-title"><a href="{{ url_for('agency_outreach', client_id=agent_client.id, workflow_id=agent.id, run_id=o.id) }}">{{ o.email }}</a></p><p class="ui-row-sub">{{ o.status }}</p></div></li>{% endfor %}</ul>{% endif %}
+  </section>
+  {% endif %}
   <section class="ui-card" aria-labelledby="ap-runs">
     <h2 id="ap-runs">What it did</h2>
     <ul class="ui-list">{% for j in agent.jobs %}{% set who = (j.first_name ~ ' ' ~ j.last_name).strip() or 'a customer' %}
