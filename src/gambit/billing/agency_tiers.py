@@ -77,7 +77,7 @@ _MAP: dict[str, tuple[str, ...]] = {
         "agency_book", "agency_pipeline",
     ),
     "ai_answering": ("agency_sol_replies", "agency_sol_suggestion", "agency_sol_learn"),
-    "agents": ("agency_agents", "agency_ai_agents", "agency_agents_hub", "agency_agent_page", "agency_outreach_start", "agency_outreach", "agency_agent_edit",
+    "agents": ("agency_agents", "agency_ai_agents", "agency_agents_hub", "agency_agent_page", "agency_outreach_start", "agency_outreach", "agency_agent_new", "agency_agent_edit",
                "agency_automations", "agency_automation", "agency_email_list"),
     "booking": ("agency_booking",),
     "forms": ("agency_forms",),

@@ -39,6 +39,7 @@ ENDPOINTS = ("agency_messaging", "agency_inbox", "agency_conversation", "agency_
              "agency_sol_replies", "agency_sol_suggestion", "agency_ai_agents", "agency_sol_learn",
              "agency_message_stop", "agency_agents_hub", "agency_agent_page",   # 2026-11-26: Agents as their own section
              "agency_outreach_start", "agency_outreach",   # 2026-12-11: Start outreach from one agent
+             "agency_agent_new",   # 2026-12-11: one page to make an agent
              "agency_answer", "agency_conversation_assign")   # 2026-11-27: Stage 5 one inbox
 A2P_FIELDS = ("kind", "legal_name", "ein", "business_type", "industry", "street", "city", "region", "postal_code",
               "website", "contact_name", "contact_email", "contact_phone", "rep_first_name", "rep_last_name", "rep_email",
@@ -455,19 +456,78 @@ def register_messaging_routes(app: Any, *, pages: AgencyPages, runtime: Callable
         seen = hub.overview(r.crm, actor, agency_id)
         return pages.render("agents_hub.html", hub=seen, cards=agents.CARDS, max_prompt=workflows.MAX_PROMPT)
 
-    @app.get("/agency/agents-hub/<int:client_id>/<int:workflow_id>", endpoint="agency_agent_page")
+    def _agent_fields(f: Any) -> dict[str, Any]:
+        """The one page agent fields from a posted form."""
+        return {"name": f.get("name", ""), "start": f.get("start", ""), "channel": f.get("channel", ""),
+                "prompt": f.get("prompt", ""), "approve": f.get("approve") == "1",
+                "replies": f.get("replies", 0, type=int) or 0}
+
+    def _can_manage() -> bool:
+        actor, agency_id, row, _rows = pages.context()
+        return "workflow.manage" in row.get("can", ROLE_ACTIONS_FOR(row))
+
+    @app.route("/agency/agents-hub/new", methods=["GET", "POST"], endpoint="agency_agent_new")
     @pages.guarded
-    def agency_agent_page(client_id: int, workflow_id: int) -> Any:
-        from gambit.automations import agents, hub, workflows
+    def agency_agent_new() -> Any:
+        """2026-12-11: make an agent on one page: name, business, what starts it, channel, its words (the template's
+        prefilled), asking before each message, replies, and a check list of what the business still lacks."""
+        from gambit.automations import agents, outreach, workflows
         if not workflows.ai_agents_on():
             abort(404)
         r = rt()
         actor, agency_id, _row, _rows = pages.context()
+        if not _can_manage():
+            abort(404)
+        if request.method == "POST":
+            client_id = request.form.get("client", 0, type=int)
+            if client_id not in {int(c["id"]) for c in r.crm.visible_clients(actor, agency_id)}:
+                raise Invalid("Pick the business it works for.")
+            values = _agent_fields(request.form)
+            wf = agents.make_simple(r.crm, actor, agency_id, client_id, **values)
+            pages.notice("Your agent is made. It asks you before each message." if values["approve"] else
+                         "Your agent is made. It is off until you turn it on.")
+            return redirect(url_for("agency_agent_page", client_id=client_id, workflow_id=wf))
+        clients = r.crm.visible_clients(actor, agency_id)
+        checks: dict[int, dict[str, list[tuple[str, str]]]] = {}
+        with r.crm._reading() as conn:
+            for c in clients:
+                checks[int(c["id"])] = {ch: outreach.readiness(conn, int(c["id"]), ch) for ch in ("email", "text")}
+        prompts = {key: agents.CARDS[s["card"]]["prompt"] for key, s in agents.STARTS.items()}
+        chosen = request.args.get("client", 0, type=int)
+        return pages.render("agent_new.html", starts=agents.STARTS, prompts=prompts, checks=checks,
+                            agent_clients=clients, chosen=chosen, max_prompt=workflows.MAX_PROMPT,
+                            max_replies=agents.MAX_REPLIES)
+
+    @app.route("/agency/agents-hub/<int:client_id>/<int:workflow_id>", methods=["GET", "POST"],
+               endpoint="agency_agent_page")
+    @pages.guarded
+    def agency_agent_page(client_id: int, workflow_id: int) -> Any:
+        from gambit.automations import agents, hub, outreach, workflows
+        if not workflows.ai_agents_on():
+            abort(404)
+        r = rt()
+        actor, agency_id, _row, _rows = pages.context()
+        here = url_for("agency_agent_page", client_id=client_id, workflow_id=workflow_id)
+        if request.method == "POST":   # 2026-12-11: change the agent here, never in the automation editor
+            if request.form.get("op") != "save" or not _can_manage():
+                abort(404)
+            stopped = agents.update_simple(r.crm, actor, agency_id, client_id, workflow_id, **_agent_fields(request.form))
+            pages.notice("Saved." + (f" {stopped} waiting {'contact' if stopped == 1 else 'contacts'} stopped because "
+                                     "the channel changed." if stopped else ""))
+            return redirect(here)
         detail = hub.agent_detail(r.crm, actor, agency_id, client_id, workflow_id)
         client = r.crm.get_client(actor, agency_id, client_id)
-        card = agents.card_for(detail["name"], detail.get("trigger", ""), detail["steps"])   # small items: a renamed agent keeps it
-        return pages.render("agent_page.html", agent=detail, agent_client=client, card=card,
-                            triggers=workflows.TRIGGERS, outreach=_outreach_box(r, actor, agency_id, client_id, workflow_id))
+        box = _outreach_box(r, actor, agency_id, client_id, workflow_id)
+        with r.crm._reading() as conn:
+            checks = outreach.readiness(conn, client_id, "email" if detail["channel"] == "email" else "text")
+        if box is not None:   # what blocks outreach first, then the rest of the check list
+            checks = box["problems"] + [c for c in checks if c not in box["problems"]]
+        elif not detail["active"]:
+            checks = [("This agent is off. Turn it on when you are ready.", "agent")] + checks
+        return pages.render("agent_page.html", agent=detail, agent_client=client, here=here,
+                            description=agents.describe(detail["trigger"], detail["steps"]), checks=checks,
+                            starts=agents.STARTS, max_prompt=workflows.MAX_PROMPT, max_replies=agents.MAX_REPLIES,
+                            triggers=workflows.TRIGGERS, outreach=box)
 
     def _outreach_box(r: Any, actor: Actor, agency_id: int, client_id: int, workflow_id: int) -> dict[str, Any] | None:
         """2026-12-11: the Start outreach card: None when this member may not send messages here."""

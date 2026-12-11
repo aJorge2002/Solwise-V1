@@ -309,6 +309,75 @@ def test_a_missing_sending_address_is_explained_with_a_link(env, world):
     assert "Write the first email" not in agent_page
 
 
+def test_readiness_lists_what_the_business_still_lacks(w):
+    with w.crm.transaction() as conn:
+        found = outreach.readiness(conn, w.client, "email")
+        assert [where for _text, where in found] == ["website", "facts"]   # the world has a sender and an address
+        conn.execute("UPDATE client_accounts SET website = '', address = '' WHERE id = ?", (w.client,))
+        conn.execute("DELETE FROM email_domains")
+        conn.execute("DELETE FROM phone_numbers")
+        assert [where for _t, where in outreach.readiness(conn, w.client, "email")] == ["website", "facts", "email", "client"]
+        assert [where for _t, where in outreach.readiness(conn, w.client, "text")] == ["website", "facts", "text"]
+        conn.execute("UPDATE client_accounts SET website = 'valleyplumbing.example' WHERE id = ?", (w.client,))
+        conn.execute("INSERT INTO ai_reply_settings (client_id, agency_id, knows, updated_at) VALUES (?, ?, 'Drains.', 'now') "
+                     "ON CONFLICT(client_id) DO UPDATE SET knows = excluded.knows", (w.client, w.a))
+        assert [where for _t, where in outreach.readiness(conn, w.client, "text")] == ["text"]
+
+
+SALES_WORDS = ("Introduce Solwise to local service businesses: an AI agent that answers leads and texts back missed "
+               "calls. Offer a 15 minute call. Keep it under 120 words.")
+
+
+def test_recreate_the_solwise_sales_agent_from_one_page(env, world):
+    """Done (2026-12-11): Agents, Make an agent, fill one page, Make the agent, Turn on, Start outreach."""
+    client, agency, actor, c, rt = world
+    hub_page = text(client.get("/agency/agents-hub"))
+    assert "/agency/agents-hub/new" in hub_page
+    new = text(client.get(f"/agency/agents-hub/new?client={c}"))
+    assert "Make the agent" in new and "What starts it" in new and "I start it for a list or one person" in new
+    assert agents.CARDS["win_back"]["prompt"] in new   # the template's words are prefilled
+    assert "Still missing" in new and f"/agency/c/{c}/sol-replies" in new   # no facts yet: links to What Sol knows
+    token = csrf_of(client)
+    made = client.post("/agency/agents-hub/new", data={
+        "csrf": token, "client": str(c), "name": "Solwise sales", "start": "list", "channel": "email",
+        "prompt": SALES_WORDS, "approve": "0", "replies": "3"})
+    where = made.headers["Location"]
+    wf = int(where.rstrip("/").rsplit("/", 1)[1])
+    got = workflows.get_workflow(env.svc, actor, agency, c, wf)
+    assert (got["name"], got["trigger"], got["active"]) == ("Solwise sales", "list", 0)
+    assert got["steps"] == [{"type": "ai_email", "prompt": SALES_WORDS, "approve": False, "replies": 3, "listen_days": 3}]
+    page = text(client.get(where))
+    assert ("When you start it for a list or one person, it writes an email and sends it by itself. It answers up to 3 "
+            "replies.") in page
+    assert agents.CARDS["win_back"]["description"] not in page and f"/agency/c/{c}/automations/{wf}" not in page
+    assert "This agent is off" in page and 'id="agent-settings"' in page
+    client.post(f"/agency/c/{c}/ai-agents", data={"csrf": token, "op": "on", "workflow": wf, "back": where})
+    page = text(client.get(where))
+    assert "Write the first email" in page and "hello@valleyplumbing.example" in page
+    # change it in place: fewer replies and asking first, never the automation editor
+    client.post(where, data={"csrf": token, "op": "save", "name": "Solwise sales", "start": "list", "channel": "email",
+                             "prompt": SALES_WORDS, "approve": "1", "replies": "2"})
+    step = workflows.get_workflow(env.svc, actor, agency, c, wf)["steps"][0]
+    assert (step["approve"], step["replies"]) == (True, 2)
+    assert "It answers up to 2 replies." in text(client.get(where))
+
+
+def test_staff_cannot_make_or_change_an_agent(env, world):
+    from test_messaging_web import staff_client
+    client, agency, actor, c, rt = world
+    wf = agents.make_simple(env.svc, actor, agency, c, name="Sales", start="list", channel="email", prompt="Hi.",
+                            approve=True, replies=3)
+    staff = staff_client(env, agency)
+    assert staff.get("/agency/agents-hub/new").status_code == 404
+    staff.get("/agency")
+    with staff.session_transaction() as s:
+        token = s["csrf"]
+    assert staff.post(f"/agency/agents-hub/{c}/{wf}", data={"csrf": token, "op": "save", "name": "x", "start": "list",
+                                                           "channel": "text", "prompt": "y", "replies": "0"}).status_code == 404
+    assert 'id="agent-settings"' not in text(staff.get(f"/agency/agents-hub/{c}/{wf}"))
+    assert workflows.get_workflow(env.svc, actor, agency, c, wf)["name"] == "Sales"
+
+
 def test_another_agencys_outreach_page_is_404(env, world):
     client, agency, actor, c, rt = world
     assert client.get(f"/agency/agents-hub/{c}/999/outreach/1").status_code == 404

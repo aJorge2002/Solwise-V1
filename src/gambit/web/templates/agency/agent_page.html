@@ -1,6 +1,8 @@
 {% extends "agency/_layout.html" %}
 {% from "agency/_agent_drafts.html" import agent_drafts with context %}
-{# One agent (2026-11-26, Agents section): what it does, its words, its rules, its runs, its drafts, its cost. #}
+{% from "agency/_agent_form.html" import agent_fields, checks_list with context %}
+{# One agent (2026-11-26, Agents section): what it does, its words, its rules, its runs, its drafts, its cost.
+   2026-12-11: what it does comes from its own settings, which are changed here (never in the automation editor). #}
 {% block title %}{{ agent.name }} &middot; Agents &middot; Solwise{% endblock %}
 {% block heading %}{{ agent.name }}{% endblock %}
 {% set here = url_for('agency_agent_page', client_id=agent_client.id, workflow_id=agent.id) %}
@@ -8,25 +10,34 @@
 <div class="ui-page">
   <section class="ui-card" aria-labelledby="ap-what">
     <div class="ui-card-head"><h2 id="ap-what">For {{ agent_client.name }}</h2><span class="ui-pill {{ 'ui-pill--good' if agent.active else 'ui-pill--quiet' }}">{{ 'On' if agent.active else 'Off' }}</span></div>
-    {% if card %}<p>{{ card.description }}</p>{% endif %}
-    <p class="ui-note">Starts when: {{ triggers.get(agent.trigger, agent.trigger) }}. Writes a {{ 'text' if agent.channel == 'text' else 'email' }}. {{ 'A person approves each message.' if agent.step.get('approve') else 'It sends by itself.' }} Nothing automatic goes out before 8 am or after 9 pm in the customer's time.</p>
+    <p>{{ description }}</p>
+    <p class="ui-note">Nothing automatic goes out before 8 am or after 9 pm in the customer's time.</p>
     <p class="ui-label">What it is told to say</p>
     <pre class="ui-message">{{ agent.step.get('prompt', '') }}</pre>
     <p class="ui-note">Last 7 days: {{ agent.week.get('sent', 0) }} sent, {{ agent.week.get('skipped', 0) }} skipped.{% if agent.cost_micro is not none %} This month's AI agent cost for {{ agent_client.name }}: {{ agent.cost_micro|money }} (as recorded for the business).{% endif %}</p>
     {% if 'workflow.manage' in can %}
-    <form method="post" action="{{ url_for('agency_ai_agents', client_id=agent_client.id) }}" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="workflow" value="{{ agent.id }}"><input type="hidden" name="back" value="{{ here }}">
+    <form method="post" action="{{ url_for('agency_ai_agents', client_id=agent_client.id) }}" class="ui-form" id="agent-on"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="workflow" value="{{ agent.id }}"><input type="hidden" name="back" value="{{ here }}">
       <button class="ui-button ui-button--soft" type="submit" name="op" value="{{ 'off' if agent.active else 'on' }}"><span>{{ 'Turn off' if agent.active else 'Turn on' }}</span></button></form>
-    <p><a href="{{ url_for('agency_automation', client_id=agent_client.id, workflow_id=agent.id) }}">Change its words or rules</a></p>
+    <details class="ui-more" id="agent-settings"><summary>Change its name, start, channel, words or replies</summary>
+    <form method="post" action="{{ here }}" class="ui-form ui-fields"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="save">
+      {{ agent_fields(starts, max_prompt, max_replies, name=agent.name, start=agent.trigger,
+                      start_locked='' if agent.trigger in starts else triggers.get(agent.trigger, agent.trigger),
+                      channel=agent.channel, prompt=agent.step.get('prompt', ''), approve=agent.step.get('approve'),
+                      replies=agent.step.get('replies', 0)|int) }}
+      <button class="ui-button ui-button--primary" type="submit"><span>Save</span></button>
+    </form>
+    </details>
     {% endif %}
+  </section>
+  <section class="ui-card" aria-labelledby="ap-checks">
+    <h2 id="ap-checks">Still missing</h2>
+    {{ checks_list(checks, agent_client.id, agent.id) }}
   </section>
   {% if outreach is not none %}
   <section class="ui-card" aria-labelledby="ap-out" id="start-outreach">
     <h2 id="ap-out">Start outreach</h2>
     {% if outreach.problems %}
-      <ul class="ui-list">{% for text, where in outreach.problems %}<li class="ui-note">{{ text }}
-        {% if where == 'rules' %}<a href="{{ url_for('agency_automation', client_id=agent_client.id, workflow_id=agent.id) }}">Change its rules</a>
-        {% elif where == 'email' %}<a href="{{ url_for('agency_messaging', client_id=agent_client.id) }}">Set up email</a>
-        {% elif where == 'client' %}<a href="{{ url_for('agency_client', client_id=agent_client.id) }}">Add the address</a>{% endif %}</li>{% endfor %}</ul>
+      <p class="ui-note">Fix what is in Still missing first.</p>
     {% else %}
     <p class="ui-note">{{ agent.name }} writes a first email for you to review, then answers the replies in that conversation.</p>
     <form method="post" action="{{ url_for('agency_outreach_start', client_id=agent_client.id, workflow_id=agent.id) }}" class="ui-form ui-fields" data-busy-form>
