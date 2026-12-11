@@ -35,6 +35,14 @@ class _Recorder:
         return [k for n, k in self.calls if n == name]
 
 
+class FakePush(_Recorder):
+    """ntfy.sh in tests and demo mode: records each push, sends nothing."""
+
+    def send_push(self, *, topic: str, title: str, body: str, link: str = "") -> dict[str, Any]:
+        self._rec("send_push", topic=topic, title=title, body=body, link=link)
+        return {"id": _sid("NT"), "event": "message"}
+
+
 class FakeTwilio(_Recorder):
     def __init__(self, account_sid: str = "ACfake", auth_token: str = "fake-token") -> None:
         super().__init__()

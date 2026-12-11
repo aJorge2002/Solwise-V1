@@ -37,7 +37,7 @@ def test_new_file_is_v8_with_the_hook_tables(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 20
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == store_mod.SCHEMA_VERSION == 21
     assert {"workflow_hooks", "webhook_deliveries"} <= names <= set(TABLES) | {"sqlite_sequence"}
 
 

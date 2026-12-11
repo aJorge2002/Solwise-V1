@@ -15,7 +15,8 @@ from gambit.messaging import backfill, http, worker as worker_mod
 from gambit.messaging.aws import AwsApi
 from gambit.messaging.config import MessagingConfig
 from gambit.messaging.events import EventStore
-from gambit.messaging.fakes import FakeAws, FakeTwilio
+from gambit.messaging.fakes import FakeAws, FakePush, FakeTwilio
+from gambit.messaging.push import PushApi
 from gambit.messaging.rules import utc_naive
 from gambit.integrations.http import ProviderError
 from gambit.messaging.secrets import SealError, Sealer
@@ -68,6 +69,7 @@ class MessagingRuntime:
         self.opener = opener or http.default_opener()
         self.sealer = Sealer(config.key) if config.key else None
         self.fake_twilio, self.fake_aws = (FakeTwilio(), FakeAws()) if not config.live else (None, None)
+        self.fake_push = FakePush() if not config.live else None
         self.msg = MessagingService(crm, self.providers)
         self.msg.url = self.url
         self.msg.reply_domain = config.reply_domain
@@ -136,7 +138,7 @@ class MessagingRuntime:
 
     def providers(self, agency_id: int, client_id: int | None = None) -> Providers:
         if not self.config.live:
-            return Providers(self.fake_twilio, self.fake_aws)
+            return Providers(self.fake_twilio, self.fake_aws, self.fake_push)
         settings = self._agency_settings(agency_id)
         sid, token = settings.get("twilio_sid", ""), settings.get("twilio_token", "")
         if client_id is not None:
@@ -146,7 +148,8 @@ class MessagingRuntime:
             if row and row["subaccount_sid"]:
                 sid, token = row["subaccount_sid"], self.sealer.open(row["subaccount_token"])
         return Providers(TwilioApi(self.opener, sid, token),
-                         AwsApi(self.opener, settings.get("aws_key_id", ""), settings.get("aws_secret", "")))
+                         AwsApi(self.opener, settings.get("aws_key_id", ""), settings.get("aws_secret", "")),
+                         PushApi(self.opener))
 
     def token_for(self, account_sid: str) -> str | None:
         if not account_sid:

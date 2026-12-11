@@ -143,3 +143,58 @@ def test_a_text_registers_as_maintenance():
     channels: dict = {}
     notify.register(channels)
     assert channels[notify.TEXT_CHANNEL] is notify.send_text
+
+
+# 2026-12-11 (owner): or a free ntfy.sh push to the owner's phone
+TOPIC = "solwise-test-topic-1234"
+
+
+def alert_push(w, topic=TOPIC):
+    with w.crm.transaction() as conn:
+        conn.execute("INSERT INTO agency_messaging (agency_id, updated_at) VALUES (?, 'n') ON CONFLICT(agency_id) DO NOTHING",
+                     (w.a,))
+        conn.execute("UPDATE agency_messaging SET alert_push = ? WHERE agency_id = ?", (topic, w.a))
+
+
+def pushes(w):
+    return [dict(r) for r in w.rows("SELECT * FROM outbox WHERE kind = 'maintenance' AND channel = 'notify_push' ORDER BY id")]
+
+
+def test_a_hand_over_pushes_to_the_topic_once_with_little_detail(w):
+    from gambit.messaging import notify
+    alert_push(w)
+    listening(w)
+    reply_turn(w, written(hand_over=True, hand_over_reason="They want a refund"))
+    [row] = pushes(w)
+    payload = json.loads(row["payload"])
+    conv = w.rows("SELECT id FROM conversations")[0]["id"]
+    assert payload["topic"] == TOPIC
+    assert payload["title"] == "Valley Plumbing: a person is needed"
+    assert payload["body"] == "Ann needs a person. Tap to answer."   # first name only: no surname, phone or reason
+    assert payload["link"].endswith(f"/agency/c/{w.client}/inbox/{conv}")
+    with w.crm._reading() as conn:
+        notify.send_push(conn, row, w.msg)
+    [call] = [c for c in w.msg.providers(w.a).push.calls if c[0] == "send_push"]
+    assert call[1]["topic"] == TOPIC and call[1]["link"] == payload["link"]
+    assert w.rows("SELECT payload FROM outbox WHERE id = ?", row["id"])[0]["payload"] == "{}"
+    assert texts(w) == []   # no Twilio numbers: no text queued
+
+
+def test_no_push_without_a_topic(w):
+    listening(w)
+    reply_turn(w, written(hand_over=True, hand_over_reason="They want a refund"))
+    assert pushes(w) == []
+
+
+def test_the_push_header_text_is_plain_ascii():
+    from gambit.messaging.push import _ascii
+    assert _ascii("Café Zoë: a person is needed") == "Caf Zo: a person is needed"
+    assert _ascii("渋谷") == "Solwise"
+
+
+def test_ntfy_is_an_allowed_host_and_registered():
+    from gambit.messaging import http, notify
+    assert http.host_allowed("ntfy.sh") and not http.host_allowed("evil.example")
+    channels: dict = {}
+    notify.register(channels)
+    assert channels[notify.PUSH_CHANNEL] is notify.send_push

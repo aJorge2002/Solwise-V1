@@ -19,6 +19,8 @@ from gambit.messaging.rules import one_line
 CHANNEL = "notify_email"
 TEXT_CHANNEL = "notify_text"   # 2026-12-11: a text to the agency owner's own mobile (agent hand-overs)
 ALERT_NUMBER = re.compile(r"\+1\d{10}")   # US numbers only, as Twilio wants them
+PUSH_CHANNEL = "notify_push"   # 2026-12-11: a free ntfy.sh push to the owner's phone (agent hand-overs)
+PUSH_TOPIC = re.compile(r"[A-Za-z0-9_-]{16,64}")
 
 
 def queue_notice(conn: sqlite3.Connection, agency_id: int, client_id: int, *, to: str, subject: str, body: str, key: str,
@@ -63,11 +65,39 @@ def send_text(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
     return str(sent.get("sid", ""))
 
 
+def queue_push(conn: sqlite3.Connection, agency_id: int, client_id: int, *, title: str, body: str, link: str, key: str,
+               now: str, contact_id: int | None = None) -> None:
+    """Push to the agency's ntfy topic (``agency_messaging.alert_push``); nothing when it is unset. One push per key."""
+    row = conn.execute("SELECT alert_push FROM agency_messaging WHERE agency_id = ?", (agency_id,)).fetchone()
+    if row is None or not PUSH_TOPIC.fullmatch(row["alert_push"]):
+        return
+    from gambit.crm.onboarding import is_sample
+    if is_sample(conn, client_id):
+        return
+    conn.execute("INSERT OR IGNORE INTO outbox (agency_id, client_id, kind, channel, payload, send_after, idempotency_key, "
+                 "created_at) VALUES (?, ?, 'maintenance', ?, ?, ?, ?, ?)",
+                 (agency_id, client_id, PUSH_CHANNEL,
+                  json.dumps({"topic": row["alert_push"], "title": one_line(title)[:120], "body": one_line(body)[:500],
+                              "link": link, "contact": contact_id}), now, f"push:{key}", now))
+
+
+def send_push(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
+    payload = json.loads(row["payload"] or "{}")
+    push = msg.providers(row["agency_id"]).push
+    if push is None or not payload.get("topic"):
+        raise ProviderError("denied")
+    sent = push.send_push(topic=payload["topic"], title=payload.get("title", ""), body=payload.get("body", ""),
+                          link=payload.get("link", ""))
+    with msg.crm.transaction() as write:
+        write.execute("UPDATE outbox SET payload = '{}' WHERE id = ?", (row["id"],))
+    return str(sent.get("id", ""))
+
+
 def forget_contact(conn: sqlite3.Connection, agency_id: int, client_id: int, contact: sqlite3.Row, now: str) -> None:
     """Contact delete hook: notices about this customer that have not gone (or failed) keep nothing about them."""
     conn.execute("UPDATE outbox SET payload = '{}', status = CASE WHEN status = 'queued' THEN 'cancelled' ELSE status END "
-                 "WHERE channel IN (?, ?) AND client_id = ? AND json_extract(payload, '$.contact') = ?",
-                 (CHANNEL, TEXT_CHANNEL, client_id, contact["id"]))
+                 "WHERE channel IN (?, ?, ?) AND client_id = ? AND json_extract(payload, '$.contact') = ?",
+                 (CHANNEL, TEXT_CHANNEL, PUSH_CHANNEL, client_id, contact["id"]))
 
 
 def send_notice(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
@@ -91,6 +121,7 @@ def send_notice(conn: sqlite3.Connection, row: dict[str, Any], msg: Any) -> str:
 def register(maintenance: dict[str, Any], hooks: list[Any] | None = None) -> None:
     maintenance[CHANNEL] = send_notice
     maintenance[TEXT_CHANNEL] = send_text
+    maintenance[PUSH_CHANNEL] = send_push
     if hooks is not None and forget_contact not in hooks:
         hooks.append(forget_contact)
 

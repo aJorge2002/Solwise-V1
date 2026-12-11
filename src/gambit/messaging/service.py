@@ -29,6 +29,7 @@ PAGE = 50
 class Providers:
     twilio: Any
     aws: Any
+    push: Any = None   # 2026-12-11: ntfy.sh phone pushes to the agency's own team
 
 
 class MessagingService:

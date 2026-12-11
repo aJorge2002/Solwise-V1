@@ -18,6 +18,7 @@ from gambit.integrations.http import ProviderError
 ALLOWED_HOSTS = frozenset({
     "api.twilio.com", "messaging.twilio.com", "trusthub.twilio.com", "numbers.twilio.com", "numbers-upload.twilio.com",
     "email.us-west-2.amazonaws.com", "sns.us-west-2.amazonaws.com", "s3.us-west-2.amazonaws.com",
+    "ntfy.sh",   # 2026-12-11: hand-over pushes to the owner's phone
 })
 _BUCKET_HOST = re.compile(r"^[a-z0-9][a-z0-9.\-]{1,61}[a-z0-9]\.s3\.us-west-2\.amazonaws\.com$")
 TIMEOUT = 15

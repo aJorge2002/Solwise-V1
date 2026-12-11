@@ -7,7 +7,7 @@ from contextlib import closing
 from agency_support import Clock, make_service, member, setup_two_agencies
 
 from gambit.crm.access import Actor
-from gambit.messaging.fakes import FakeAws, FakeTwilio
+from gambit.messaging.fakes import FakeAws, FakePush, FakeTwilio
 from gambit.messaging.service import MessagingService, Providers
 
 
@@ -18,8 +18,8 @@ class World:
         self.a, self.b, self.owner, self.owner_b = setup_two_agencies(self.crm)
         self.client = self.crm.create_client(self.owner, self.a, name="Valley Plumbing",
                                              address="1 Main St, Fresno, CA 93721")
-        self.twilio, self.aws = FakeTwilio(), FakeAws()
-        self.msg = MessagingService(self.crm, lambda agency_id, client_id=None: Providers(self.twilio, self.aws))
+        self.twilio, self.aws, self.push = FakeTwilio(), FakeAws(), FakePush()
+        self.msg = MessagingService(self.crm, lambda agency_id, client_id=None: Providers(self.twilio, self.aws, self.push))
 
     def contact(self, **fields) -> int:
         return self.crm.create_contact(self.owner, self.a, self.client, **fields)
