@@ -12,7 +12,7 @@
       <button class="sol-x" type="button" data-sol-close aria-label="Close Sol">&times;</button>
     </header>
     <div class="sol-log" id="sol-log" role="log" aria-live="polite">
-      <p class="sol-msg sol-bot">Hi, I am Sol! Ask about your figures or how Solwise works. I can explain a result, add figures or work out a percentage. Pick one below or type your own.</p>
+      <p class="sol-msg sol-bot">Hi, I am Sol! Ask me anything about Solwise: finding leads, writing and sending outreach, AI answering and agents, booking, invoices, plans and prices. Signed in, I can also explain your own figures. Pick one below or type your own.</p>
     </div>
     {% if nav_user %}
     <div class="sol-consent" id="sol-consent" hidden>
@@ -22,7 +22,7 @@
     </div>
     {% endif %}
     <div class="sol-chips" id="sol-chips">
-      {% if not nav_user %}{% for s in ["What is Solwise?", "How do I upload a file?", "What are the two checks?", "Is my data safe and private?"] %}<button class="sol-chip" type="button" data-sol-ask="{{ s }}" data-sol-kind="guide">{{ s }}</button>{% endfor %}{% endif %}
+      {% if not nav_user %}{% for s in ["How does Solwise find leads?", "What plans are there and what do they cost?", "What are AI agents?", "Is there a free trial, and can I cancel?"] %}{# same as insights/sol_chips.SIGNED_OUT #}<button class="sol-chip" type="button" data-sol-ask="{{ s }}" data-sol-kind="guide">{{ s }}</button>{% endfor %}{% endif %}
     </div>
     <form class="sol-form" id="sol-form" autocomplete="off">
       <label class="sr-only" for="sol-input">Ask Sol a question</label>

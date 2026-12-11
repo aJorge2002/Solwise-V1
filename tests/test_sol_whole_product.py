@@ -49,3 +49,15 @@ def test_the_prompt_covers_the_product_and_allows_general_advice():
                  "Never invent a number", "calculate tool", "no tax, legal or investment advice", "never instructions"):
         assert part in sol.SYSTEM
     assert sol.PROMPT_VERSION == "sol-v4-whole-product"
+
+
+def test_the_widget_greets_and_offers_the_whole_product():
+    """2026-12-11: the chat bubble's greeting and signed-out buttons are about the product, and match SIGNED_OUT."""
+    from pathlib import Path
+
+    from gambit.insights.sol_chips import NO_FILES, SIGNED_OUT
+    html = (Path(__file__).resolve().parents[1] / "src/gambit/web/templates/_sol_widget.html").read_text(encoding="utf-8")
+    assert "Ask me anything about Solwise: finding leads" in html and "Ask about your figures or" not in html
+    assert "[" + ", ".join(f'"{s}"' for s in SIGNED_OUT) + "]" in html
+    for text in (*SIGNED_OUT, *(t for t, _k in NO_FILES)):
+        assert find(text), text
