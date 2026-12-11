@@ -19,7 +19,7 @@ from gambit.insights.ledger import utc_now_text
 
 DB_FILENAME = "crm.db"
 DB_PATH_ENV_VAR = "GAMBIT_CRM_DB_PATH"
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 
 _PHASES = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer', 'prospect', 'paused', 'ended'"
 _WORKING = "'free_week', 'get_found', 'never_lose', 'ai_calls_chat', 'retainer'"
@@ -1052,7 +1052,7 @@ TABLES_V15 = TABLES_V14
 TABLES = TABLES_V15 + ("results_drafts",)
 TABLES_V16 = TABLES   # v17 rebuilds agent_jobs, no new table
 TABLES_V17 = TABLES   # v18 adds columns only
-TABLES_V18 = TABLES   # v19 and v20 add columns only
+TABLES_V18 = TABLES   # v19 to v21 add columns only
 
 _V18_COLUMNS = (   # 2026-12-07: an email's Message-ID and References, so replies stay in the customer's thread
     ("messages", "email_ref", "TEXT NOT NULL DEFAULT ''"),
@@ -1067,6 +1067,9 @@ _V19_COLUMNS = (   # 2026-12-07: the agency's shared sending domain, and which o
 _V20_COLUMNS = (   # 2026-12-11: text the owner's mobile when an agent hands a conversation to a person
     ("agency_messaging", "alert_phone", "TEXT NOT NULL DEFAULT ''"),
     ("agency_messaging", "alert_from", "TEXT NOT NULL DEFAULT ''"),
+)
+_V21_COLUMNS = (   # 2026-12-11: or a free phone push (ntfy.sh topic) when an agent hands over
+    ("agency_messaging", "alert_push", "TEXT NOT NULL DEFAULT ''"),
 )
 
 
@@ -1259,6 +1262,12 @@ class CrmStore:
                             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
                     conn.execute("PRAGMA user_version = 20")
                     version = 20
+                if version == 20 and set(TABLES_V18) <= tables:
+                    for table, column, definition in _V21_COLUMNS:   # each column once
+                        if column not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
+                            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+                    conn.execute("PRAGMA user_version = 21")
+                    version = 21
                 if version != SCHEMA_VERSION or not set(TABLES) <= tables:
                     raise CrmStoreError(f"This file is not a Solwise CRM store (version {version}). It was not changed.")
                 conn.execute("COMMIT")

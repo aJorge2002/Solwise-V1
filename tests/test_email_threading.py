@@ -29,7 +29,7 @@ def _message_columns(conn: sqlite3.Connection) -> set[str]:
 def test_new_store_has_v18_message_columns(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 20
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 21
         assert REF_COLUMNS <= _message_columns(conn)
 
 
@@ -43,7 +43,7 @@ def test_v17_file_upgrades_to_v18(tmp_path):
         conn.execute("PRAGMA user_version = 17")
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 20
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 21
         assert REF_COLUMNS <= _message_columns(conn)
     CrmStore(path)   # opening again changes nothing
 

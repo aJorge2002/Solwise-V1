@@ -24,7 +24,7 @@ def _columns(conn: sqlite3.Connection) -> set[tuple[str, str, str]]:
 def test_new_store_has_v19_columns(tmp_path):
     CrmStore(tmp_path / "crm.db")
     with closing(sqlite3.connect(tmp_path / "crm.db")) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 20
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 21
         assert SHARED_COLUMNS <= _columns(conn)
 
 
@@ -40,7 +40,7 @@ def test_live_v18_file_upgrades_to_v19(tmp_path):
         conn.execute("PRAGMA user_version = 18")   # live crm.db: v18 has the email threading columns
     CrmStore(path)
     with closing(sqlite3.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 20
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 21
         assert SHARED_COLUMNS <= _columns(conn)
         row = conn.execute("SELECT shared_domain, shared_status, shared_records FROM agency_messaging").fetchone()
         assert row == ("", "", "[]")

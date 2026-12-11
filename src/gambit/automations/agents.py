@@ -636,6 +636,10 @@ def _alert_team(conn: sqlite3.Connection, msg: Any, job: Mapping[str, Any], reas
                         contact_id=job["contact_id"])
     notify.queue_text(conn, job["agency_id"], job["client_id"], body=f"Solwise: {who} ({client['name']}) needs a person. "
                       f"{link}", key=f"agent_handover:{job['id']}", now=now, contact_id=job["contact_id"])
+    first = (contact["first_name"] or "").strip() or "A customer"
+    notify.queue_push(conn, job["agency_id"], job["client_id"], title=f"{client['name']}: a person is needed",
+                      body=f"{first} needs a person. Tap to answer.", link=link, key=f"agent_handover:{job['id']}",
+                      now=now, contact_id=job["contact_id"])
 
 
 def _hand_over(conn: sqlite3.Connection, msg: Any, job: Mapping[str, Any], reason: str, now: str, *,

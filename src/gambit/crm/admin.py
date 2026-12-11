@@ -22,7 +22,7 @@ from gambit.crm.access import Actor
 from gambit.crm.errors import Forbidden, Invalid, NotFound, Queued
 from gambit.crm.service import CrmService
 from gambit.crm.store import CrmStore
-from gambit.messaging.notify import ALERT_NUMBER
+from gambit.messaging.notify import ALERT_NUMBER, PUSH_TOPIC
 from gambit.messaging.secrets import KEY_VAR, SealError, Sealer
 
 Call = Callable[[CrmService, Actor, int, dict[str, Any]], Any]
@@ -139,6 +139,8 @@ def main(argv: list[str] | None = None) -> int:
         msg.add_argument(f"--{flag}")
     msg.add_argument("--alert-phone", help="your mobile, e.g. +18055550123: texted when an agent hands over (empty = off)")
     msg.add_argument("--alert-from", help="the agency's own Twilio number the alert texts come from, e.g. +18885550123")
+    msg.add_argument("--alert-push", help="a private ntfy.sh topic (16 to 64 letters, digits, - or _): a free phone push "
+                                         "when an agent hands over (empty = off)")
     stp = sub.add_parser("set-stripe", help="the agency's own Stripe keys for invoices (stored sealed); env:NAME reads a variable")
     stp.add_argument("--agency", type=int, required=True)
     stp.add_argument("--key", default="")
@@ -204,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "set-messaging":
             values = {}
             for name in ("twilio_sid", "twilio_token", "aws_key", "aws_secret", "aws_account", "bucket", "sender_domain",
-                         "sender_email", "primary_profile", "alert_phone", "alert_from"):
+                         "sender_email", "primary_profile", "alert_phone", "alert_from", "alert_push"):
                 raw = getattr(args, name)
                 if raw is None:
                     continue
@@ -215,6 +217,9 @@ def main(argv: list[str] | None = None) -> int:
                         return 1
                 if name in ("alert_phone", "alert_from") and raw and not ALERT_NUMBER.fullmatch(raw):
                     print(f"--{name.replace('_', '-')} must look like +18055550123.", file=sys.stderr)
+                    return 1
+                if name == "alert_push" and raw and not PUSH_TOPIC.fullmatch(raw):
+                    print("--alert-push must be 16 to 64 letters, digits, - or _.", file=sys.stderr)
                     return 1
                 values[name] = raw
             sealer = Sealer(os.environ.get(KEY_VAR))
