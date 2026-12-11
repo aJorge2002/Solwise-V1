@@ -14,7 +14,7 @@ docs/free-week-runbook.md.
 STATE:
 - Live solwise.org runs 62ea363 (R6 chat token refresh, R7 duplicate retainer refund, retainer first payment recorded
   in any event order, deploy/set-email.sh). Check the top of 03 Status.md for anything committed or deployed after that.
-- Server: ssh -i %USERPROFILE%\.ssh\lightsail-oregon.pem ubuntu@16.148.95.73; code /opt/solwise; settings
+- Server: ssh -i %USERPROFILE%\.ssh\lightsail-oregon.pem ubuntu@35.92.67.206; code /opt/solwise; settings
   /opt/solwise/deploy/.env; data /srv/solwise/data. Post-deploy checks: /healthz, key pages, every *.db integrity, logs.
 - Messaging mode is OFF live. Twilio is a trial (owner upgrades later). Retell and the agency's Stripe not set up.
 - Error page alerts (GAMBIT_ERROR_ALERTS_AGENCY) are built; the setting is not in the live .env yet.

@@ -13,7 +13,7 @@ READ FIRST: CLAUDE.md; docs/brain/03 Status.md (top); docs/superpowers/specs/202
 
 STATE:
 - Live solwise.org runs 5c20015 (white label + Sol answers; crm.db v12; GAMBIT_AI_REPLIES=on; Cloudflare rule removing
-  X-Forwarded-Host active). Server: ssh -i %USERPROFILE%\.ssh\lightsail-oregon.pem ubuntu@16.148.95.73; code
+  X-Forwarded-Host active). Server: ssh -i %USERPROFILE%\.ssh\lightsail-oregon.pem ubuntu@35.92.67.206; code
   /opt/solwise; settings /opt/solwise/deploy/.env. Deploy = docs/deploy-lightsail.md part 4 then part 8 (backup inside
   the container first: sudo docker compose exec -T app python -m gambit.backup create --keep 14; checks: /healthz, key
   pages, integrity of every *.db via python in the container, crm.db version, logs). Release branch

@@ -91,7 +91,7 @@ down for the morning and move on.
 1. Full suite green, one review done, its Critical and Important findings fixed (test first), full suite green again.
 2. Push to `origin` and `backup`, PR to `main`, merge (merge commit).
 3. Back up the server, then deploy the merge commit:
-   - `ssh -i ~/.ssh/lightsail-oregon.pem ubuntu@16.148.95.73`
+   - `ssh -i ~/.ssh/lightsail-oregon.pem ubuntu@35.92.67.206`
    - `cd /opt/solwise/deploy && sudo docker compose exec -T app python -m gambit.backup create --keep 14`
    - on the PC: `git archive --format=tar.gz -o <scratchpad>/solwise-code.tar.gz <merge commit>`, `scp` it to
      `/tmp/solwise-code.tar.gz`

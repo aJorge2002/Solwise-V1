@@ -14,7 +14,7 @@ docs/superpowers/specs/2026-11-24-ai-replies-design.md and its ledger .superpowe
 
 STATE:
 - Live solwise.org runs dc36cc9 (easier automations + account templates; crm.db v9). Server: ssh -i
-  %USERPROFILE%\.ssh\lightsail-oregon.pem ubuntu@16.148.95.73; code /opt/solwise; settings /opt/solwise/deploy/.env.
+  %USERPROFILE%\.ssh\lightsail-oregon.pem ubuntu@35.92.67.206; code /opt/solwise; settings /opt/solwise/deploy/.env.
   Deploy = docs/deploy-lightsail.md part 8 (backup inside the container first; checks: /healthz, key pages, integrity
   of every *.db via python in the container (no sqlite3 on the host), crm.db version, logs).
 - Branch feat/white-label (not pushed, not deployed):

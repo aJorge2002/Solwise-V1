@@ -99,7 +99,7 @@ then build 3c, 3d, 3e and 3f.
    (under 10 lines).
 4. Ask the owner once to commit and deploy.
 5. Deploy with the pre-deploy gate (the same commands as 3a used):
-   - `ssh -i ~/.ssh/lightsail-oregon.pem ubuntu@16.148.95.73`
+   - `ssh -i ~/.ssh/lightsail-oregon.pem ubuntu@35.92.67.206`
    - `cd /opt/solwise/deploy && sudo docker compose exec -T app python -m gambit.backup create --keep 14`
    - on the PC: `git archive` the commit, then `scp` it to `/tmp`
    - on the server: `sudo tar -xzf /tmp/solwise-code.tar.gz -C /opt/solwise`, then `sudo docker compose up -d --build`
