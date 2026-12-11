@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solwise demo rundown</title>
+<meta name="claude:search" content="A presenter's briefing for a live product demo of Solwise, a tool that finds local businesses that need a service, proves why with sources, drafts outreach and answers replies. It lists the workflows and scripts to test, model tests with before and after numbers, how it differs from general AI assistants, and the services it runs on. Black and white monograph style with one yellow accent.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#111,#ececea);--mute:light-dark(#555,#a9a9a5);--plane:light-dark(#d8d8d4,#2a2a28);--line:light-dark(#cfcfca,#3a3a37);--acc:#ffe600;--accink:#111}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:.92em;background:var(--plane);padding:1px 5px;border-radius:3px}
+html{scroll-padding-top:72px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
+header{padding:48px 0 0}
+h1{font-weight:500;font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 14px;max-width:16ch}
+h2{font-weight:500;font-size:clamp(26px,3.2vw,36px);line-height:1.1;margin:0 0 8px}
+h3{font-size:18px;margin:26px 0 6px}
+p{max-width:70ch}
+.lede{font-size:19px;max-width:60ch;color:var(--ink)}
+.meta{color:var(--mute);font-size:14px}
+nav.scroll{display:flex;gap:18px;padding:12px 0;border-bottom:1px solid var(--line);white-space:nowrap;font-size:15px}
+nav a{color:var(--ink);text-decoration:none;flex:none}nav a:hover{text-decoration:underline}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}
+section{padding:44px 0;border-bottom:1px solid var(--line)}
+section.plane{background:var(--plane);border:0}
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:40px;align-items:end;padding-bottom:40px}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+.figure{background:var(--plane);padding:24px}
+.figure h3{margin:0 0 4px;font-size:17px}
+.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr) 5.5em;gap:10px;align-items:center;margin:12px 0;font-size:14.5px}
+.bar i{display:block;height:26px;background:var(--ink)}
+.bar.hi i{background:var(--acc);outline:1px solid var(--accink)}
+.bar b{text-align:right;font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:2px;margin-top:22px}
+.kpi{background:var(--bg);padding:16px}
+.kpi strong{display:block;font-size:30px;font-weight:500;line-height:1.1}
+.kpi span{font-size:14px;color:var(--mute)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:32px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:700;font-size:14px}
+td.good{font-weight:700}
+mark{background:var(--acc);color:var(--accink);padding:0 3px}
+ol.flow{list-style:none;padding:0;margin:18px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:2px}
+ol.flow li{background:var(--bg);padding:16px;counter-increment:s}
+section.plane ol.flow li{background:var(--bg)}
+ol.flow li b{display:block;margin-bottom:4px}
+ol.flow li small{color:var(--mute);font-size:14px}
+.check li{margin:8px 0}
+.note{border-left:4px solid var(--acc);padding:6px 0 6px 14px;margin:18px 0;max-width:70ch}
+.copy{font:inherit;font-size:14px;min-height:36px;padding:4px 12px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;border-radius:3px}
+.copy:focus-visible{outline:3px solid var(--acc)}
+pre{background:var(--plane);padding:12px 14px;font-size:14px;margin:6px 0 14px}
+footer{padding:28px 0 48px;color:var(--mute);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}.bar{grid-template-columns:7em minmax(0,1fr) 4.5em}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+<header>
+<div class="hero">
+<div>
+<p class="meta">Demo briefing · 11 December 2026 · live site solwise.org</p>
+<h1>Solwise finds the clients, proves why, and answers them for you</h1>
+<p class="lede">Cost per drafted lead went from <mark>$11.38 to about $0.05</mark> in the last week, every local test run finished, and 7,554 automated tests pass. Today: show three workflows live (lead search, email sends, reply agent), run the checks below first, and keep a saved run open as a backup.</p>
+</div>
+<div class="figure" aria-label="Cost per lead before and after">
+<h3>AI cost per lead, measured on real runs</h3>
+<p class="meta" style="margin:0 0 6px">Bar length on a log scale so the small numbers stay visible</p>
+<div id="bars"></div>
+<p class="meta" style="margin:10px 0 0">Source: outreach focus scorecard, 8 Dec (one run per case, list prices).</p>
+</div>
+</div>
+</header>
+<nav class="scroll" aria-label="Sections">
+<a href="#problem">Problem and solution</a><a href="#workflows">Workflows to test</a><a href="#scripts">Scripts</a><a href="#models">Model tests</a><a href="#different">Versus Claude and Codex</a><a href="#stack">What it runs on</a><a href="#open">Open items</a>
+</nav>
+</div>
+
+<section id="problem"><div class="wrap">
+<h2>The problem, and how Solwise solves it</h2>
+<div class="two">
+<div>
+<h3>The problem</h3>
+<p>Small agencies and freelancers (web design, marketing, cleaning, trades) win work from local businesses, but finding the ones that actually need them is slow. Today it is Google Maps, a spreadsheet and ChatGPT: about 10 to 20 hours a month by hand. The lead tools that exist scrape lists and add shallow "website issue" flags, then send templated mail. Nobody tells you <em>why</em> this business needs you, with proof, and nobody follows up well when they reply.</p>
+</div>
+<div>
+<h3>The solution</h3>
+<ol class="flow" style="grid-template-columns:minmax(0,1fr)">
+<li><b>Find</b><small>Businesses within 25 miles that match what you sell, including ones with no website.</small></li>
+<li><b>Prove</b><small>Reads their site and public listings. Every reason has a source link; lines the source does not support are dropped.</small></li>
+<li><b>Write</b><small>An email, a call opener, a text and two follow ups, from those facts only. Nothing goes out until a person approves.</small></li>
+<li><b>Answer</b><small>When they reply, an agent answers from what the business told it, moves the deal, and hands over to a person when it should.</small></li>
+</ol>
+</div>
+</div>
+</div></section>
+
+<section id="workflows" class="plane"><div class="wrap">
+<h2>Workflows to test, in order</h2>
+<p>Run the checks this morning; rehearse the live three twice. Anything slow on stage for more than 20 seconds: switch to the saved tab.</p>
+<h3>Before the demo (on this laptop)</h3>
+<table class="stack">
+<thead><tr><th>Check</th><th>Command</th><th>Expect</th><th>Last result</th></tr></thead>
+<tbody id="checks"></tbody>
+</table>
+<h3>Live on solwise.org (the demo itself)</h3>
+<ol class="flow" id="live"></ol>
+<div class="note">Safety on stage: open and approve a real lead's draft, but do not press Send on a real business. The live send goes to your own test address from the client inbox.</div>
+<h3>Credit saver for the search</h3>
+<p>Run the exact search you will demo this morning (same business type, town and service). In the demo, start a <strong>new</strong> run with the same inputs, not "Run again". The shared research cache reuses searches for 14 days and business research for 30, so it should say "Reusing recent research" and finish faster for almost nothing. Confirm this once in rehearsal.</p>
+</div></section>
+
+<section id="scripts"><div class="wrap">
+<h2>Every script, and what it is for</h2>
+<div class="two">
+<div>
+<h3>On the laptop (<code>scripts/</code>)</h3>
+<table class="stack"><thead><tr><th>Script</th><th>What it does</th><th>Cost</th></tr></thead><tbody id="local"></tbody></table>
+</div>
+<div>
+<h3>On the server (<code>deploy/</code>)</h3>
+<table class="stack"><thead><tr><th>Script</th><th>What it does</th></tr></thead><tbody id="server"></tbody></table>
+<h3>Admin commands (inside the app container)</h3>
+<table class="stack"><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody id="admin"></tbody></table>
+</div>
+</div>
+</div></section>
+
+<section id="models" class="plane"><div class="wrap">
+<h2>Model tests: every run finished, at a fifth of the cost or less</h2>
+<p>Which model does what today: <strong>Claude Sonnet 5.5</strong> searches for businesses and writes the drafts; <strong>Claude Haiku 5.5</strong> writes the research briefs, finds contact details, scores fit and builds profiles; the email agent and reply bot use Sonnet. Web search runs through Claude's own search tool.</p>
+<div class="kpis" id="kpis"></div>
+<h3>Lead search, before and after (real runs, 8 Dec)</h3>
+<div class="scroll"><table>
+<thead><tr><th>Measure</th><th>Production before the fix</th><th>Baseline</th><th>After (live now)</th></tr></thead>
+<tbody id="score"></tbody></table></div>
+<h3>Haiku versus Sonnet for research briefs</h3>
+<table class="stack"><thead><tr><th>Model</th><th>Facts per local brief</th><th>Cost</th><th>Speed</th><th>Verdict</th></tr></thead>
+<tbody><tr><td>Sonnet 5.5</td><td>11</td><td>$0.12 per brief (all 34 briefs were empty before the search fix)</td><td>Faster</td><td></td></tr>
+<tr><td>Haiku 5.5</td><td class="good">16</td><td class="good">about 40% of Sonnet; ~$0.025 per brief</td><td>Slower</td><td>Chosen for briefs, details, fit, profile</td></tr></tbody></table>
+<p class="meta">Small samples: one run per case. Reliability percentages and competitor parity are not claimed.</p>
+<h3>Where the money goes now</h3>
+<div id="spend"></div>
+<h3>Engineering checks, before and after</h3>
+<table class="stack"><thead><tr><th>Check</th><th>Before</th><th>After</th></tr></thead><tbody id="eng"></tbody></table>
+<h3>Reply agent: today's change (PR #117, not yet live)</h3>
+<p>The email agent's replies read too plain. The new reply script gives it a voice, conversation stages (first reply, a question, hesitation, ready, a no), one small next step, and good / too plain / too pushy examples. Emails may now be 60 to 140 words and get more thinking time; every safety rule stays. <strong>Not yet measured against real Claude.</strong> Run <code>python scripts/try_reply_script.py</code> to read four sample replies and their cost before deciding to deploy.</p>
+</div></section>
+
+<section id="different"><div class="wrap">
+<h2>How it differs from Claude or Codex on their own</h2>
+<p>Solwise is built on Claude, and was built with Claude Code. The model is one part. What a person cannot get by asking a chat assistant is everything around it:</p>
+<table class="stack"><thead><tr><th>Need</th><th>Claude chat or Codex</th><th>Solwise</th></tr></thead><tbody id="diff"></tbody></table>
+<p class="note">The one-line answer: Claude and Codex are general assistants that answer when asked. Solwise is a finished workflow that runs on its own, checks the model's work with code, keeps the records, and sends through real email and phone services.</p>
+</div></section>
+
+<section id="stack" class="plane"><div class="wrap">
+<h2>What it runs on</h2>
+<div class="two" id="stackgrid"></div>
+<p class="meta">Fixed cost: about $13 to $14 a month (server $12, snapshots and backup storage about $1 to $2). Gross margin at list price for a typical $49 customer is about 90% after card fees (estimate).</p>
+</div></section>
+
+<section id="open"><div class="wrap">
+<h2>Open items to know before questions</h2>
+<ul class="check" id="openlist"></ul>
+</div></section>
+
+<div class="wrap"><footer>Sources: docs/audit/2026-12-08-outreach-focus/06_COST_AND_SCORECARD.md, docs/audit/2026-12-08-phase2/REPORT.md, docs/brain/03 Status.md and 02 Decisions.md, today's test run. Prepared 11 Dec 2026.</footer></div>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rows=(id,data,cls)=>{document.getElementById(id).innerHTML=data.map(r=>'<tr>'+r.map((c,i)=>`<td${cls&&cls(i,r)?' class="good"':''}>${c}</td>`).join('')+'</tr>').join('')};
+
+const bars=[["Before (prod)",11.38,""],["Baseline",0.09,""],["After, fresh market",0.053,"hi"],["After, repeat market",0.23,""]];
+const lg=v=>Math.log10(v*100+1),mx=lg(11.38);
+document.getElementById('bars').innerHTML=bars.map(([l,v,c])=>`<div class="bar ${c}"><span>${l}</span><i style="width:${Math.max(4,lg(v)/mx*100)}%"></i><b>$${v.toFixed(v<1?3:2)}</b></div>`).join('');
+
+rows('checks',[
+["Full test suite","<code>python scripts/run_tests.py</code>","0 failed (about 9 minutes, 6 shards)","7,554 passed, 0 failed (today)"],
+["Free engineering benchmark","<code>python scripts/benchmark.py</code>","All groups pass","682 of 682 (8 Dec)"],
+["Accuracy benchmark (financial files)","<code>python scripts/accuracy_benchmark.py</code>","31 of 31","31 of 31"],
+["Reply agent samples","<code>python scripts/try_reply_script.py</code>","Warm, specific, no held messages","Not run yet (needs the Claude key)"],
+["Offline outreach demo","<code>python scripts/outreach_demo.py</code>","Runs with fictional businesses","Backup if Wi-Fi fails"]
+]);
+
+const live=[["0:00 Lead search","Start a 5-lead run first; it takes 2 to 3 minutes."],["0:30 Send the question","From your phone, email the client a question so the agent's answer is ready later."],["0:45 Open a lead","Quoted reason, click the source, fit score."],["3:00 Drafts","Email, call opener, text, two follow ups. Approve, do not Send."],["4:00 Email send","From the client inbox to your test address; show it arrive and thread."],["5:00 Reply agent","Read the agent's answer aloud; show its settings and hand-over rules."],["7:00 Close","About five cents of AI per lead; a person approves every first message."]];
+document.getElementById('live').innerHTML=live.map(([a,b])=>`<li><b>${a}</b><small>${b}</small></li>`).join('');
+
+rows('local',[
+["<code>run_tests.py</code>","Whole test suite in 6 parallel shards, balanced by time","Free"],
+["<code>benchmark.py</code>","Engineering benchmark by group (intelligence, acquisition, improvement, failure, security), with history","Free, offline"],
+["<code>accuracy_benchmark.py</code>","31 hand-keyed financial cases through the real pages","Free"],
+["<code>try_reply_script.py</code>","Four sample email conversations against real Claude","A few cents"],
+["<code>outreach_demo.py</code>","Outreach engine with fictional businesses, no network","Free"],
+["<code>boundary_probes.py</code>, <code>intake_survey.py</code>, <code>ingestion_outcomes.py</code>","Stress and intake checks for uploaded files","Free"],
+["<code>make_pdf_fixtures.py</code>","Makes scanned-page test files","Free"],
+["<code>sol_probe.py</code>","Old throwaway probe for the Sol helper","Small"],
+["<code>run_with_signin.ps1</code>, <code>run_for_phone.ps1</code>, <code>run_live.ps1</code>, <code>connect_supabase.ps1</code>","Start Solwise locally with sign-in, on a phone through a tunnel, or connect Supabase","Free"]
+]);
+rows('server',[
+["<code>set-claude.sh</code>, <code>replace-claude-key.sh</code>","Add or swap the Claude key; Outreach on Sonnet 5.5"],
+["<code>set-email.sh</code>","Store the Amazon SES key for agency email, sealed"],
+["<code>set-agency-stripe.sh</code>","An agency's own Stripe key for invoices"],
+["<code>build-places.sh</code> (weekly)","Rebuild the western US business list from OpenStreetMap"],
+["<code>export-backup.sh</code>, <code>export-offsite.sh</code>, <code>set-backup-export.sh</code>","Nightly encrypted backup copied to Amazon S3, restore-checked"]
+]);
+rows('admin',[
+["<code>gambit.backup create --keep 14</code>","Backup before every deploy"],
+["<code>gambit.billing.admin new-code</code>","Test access code for one email"],
+["<code>gambit.crm.admin set-messaging</code>","Twilio and AWS keys per agency"],
+["<code>gambit.crm.admin shared-domain</code>","New in PR #116: shared sending domain setup and check"]
+]);
+
+const kpis=[["$0.05","AI cost per lead, fresh market (was $11.38)"],["2.4–2.8 min","Wall time for 5 leads (target 15)"],["5 of 5","Leads in the asked area (was 3 of 5)"],["682 / 682","Engineering benchmark (was 603)"],["7,554","Tests passing today, 0 failed"]];
+document.getElementById('kpis').innerHTML=kpis.map(([a,b])=>`<div class="kpi"><strong>${a}</strong><span>${b}</span></div>`).join('');
+
+rows('score',[
+["Runs reaching the asked count","0 of 2 (stopped on budget)","2 of 2 local","3 of 3, including a repeat"],
+["Leads actually in the area","n/a","Fresno 3 of 5","5 of 5 (Fresno and SLO)"],
+["\"5 more in the same market\"","n/a","3 of 5, stopped at $2, 17.9 min","5 of 5, $1.14, 12.3 min"],
+["Sourced reason per lead","0 of 34 briefs had a fact","All leads","All leads; phone numbers no longer count as reasons"],
+["Cost per lead","$11.38 per drafted lead","$0.071–0.090","$0.049–0.055 (repeat market $0.23)"],
+["Wall time, 5 leads","stopped at 3–9 min","5.9 and 2.1 min","2.4, 2.6, 2.8 min"],
+["Bad input refused","n/a","1 of 2 (a typo cost $1.77 for 0 leads)","2 of 2"],
+["Facts per lead (target 3+)","0","median 1–2","median 1–2, target not met"]
+],(i)=>i===3);
+
+const spend=[["Research briefs (Haiku + ~2 searches)",70,"$0.025 each"],["Business searches (Sonnet + up to 6 searches)",25,"$0.07–0.09 a round"],["Drafts (Sonnet)",10,"$0.010 a lead"]];
+document.getElementById('spend').innerHTML=spend.map(([l,v,u])=>`<div class="bar"><span>${l}</span><i style="width:${v}%"></i><b>~${v}%</b></div><p class="meta" style="margin:-8px 0 8px">${u}</p>`).join('');
+
+rows('eng',[
+["Critical acceptance benchmark","603 of 603","682 of 682 (security group widened)"],
+["Full test suite","7,451 passed (8 Dec)","7,554 passed, 0 failed (today, with PR #116)"],
+["Security review","4 Medium issues open","All 4 fixed, no Critical or High; 7 Low left"],
+["Financial accuracy","—","31 of 31 cases, 122 keyed figures"]
+],(i)=>i===2);
+
+rows('diff',[
+["Finding businesses","Gives a list from one search, no memory of what you already found","Searches the area in rounds until the count is met, skips your current clients and anyone already contacted"],
+["Trusting the answer","May sound right without proof","Every reason links its source; code checks the quote is on that page and drops what is not"],
+["Sending","You copy, paste and send yourself","Sends through Gmail, Amazon SES or Twilio, with the postal address, one-click unsubscribe and opt-out records"],
+["Replies","You paste the reply back into a chat","An agent answers inside the thread, labels the contact, moves the deal, and hands over on anger, refunds or anything unsure"],
+["Control","Nothing stops a bad message","A person approves first messages; code checks links, placeholders, length and banned claims before anything sends"],
+["Cost","Pay per chat, no budget per job","Each run has a budget; cheap jobs go to Haiku; research is cached and reused across accounts"],
+["Records","Chat history","CRM: contacts, consent history, deals, invoices, monthly results reports"]
+]);
+
+const stack=[
+["Server","Amazon Lightsail, 2 GB (Oregon), Docker. $12 a month. Nightly backups, weekly snapshots."],
+["Databases","SQLite files on the server: crm.db (agency CRM, messages), outreach.db, outreach_cache.db (shared research), billing, books and others. No separate database server."],
+["Sign-in","Supabase Auth (free tier). Waitlist table in Supabase."],
+["Web and network","Cloudflare (DNS and proxy). solwise.org."],
+["AI","Anthropic Claude: Sonnet 5.5 and Haiku 5.5, with Claude web search. Groq for older financial-analysis features. OpenAI still selectable for outreach."],
+["Business data","OpenStreetMap (own weekly-built list for the western US), Google Places for listings and address lookups (free allowance so far)."],
+["Email","Amazon SES for client email with replies through S3 and SNS; Gmail through Google Workspace for the owner's outreach."],
+["Phone","Twilio numbers, texts and call routing; Retell AI receptionist for calls."],
+["Payments","Stripe: Solwise plans ($49, $97, $197 a month) and each agency's own Stripe for client invoices."],
+["Backups","Encrypted nightly copy to Amazon S3, restore-checked."]
+];
+document.getElementById('stackgrid').innerHTML=stack.map(([a,b])=>`<div><h3>${a}</h3><p style="margin:0">${b}</p></div>`).join('');
+
+const open=["Two PRs are open and not live: #116 shared sending domain (crm.db v19) and #117 reply script. Neither is needed for today's demo.","Search speed: leads are handled one after another; running them in parallel is the real fix (code, not today). A model change does not help: Haiku tested slower.","Facts per lead are still 1 to 2 (target 3), mostly for businesses with no website.","Human-judged quality of drafts and reasons is not measured yet: the founder review of 10 leads is next.","The business list covers the western US only.","Owner plans have no monthly lead cap yet."];
+document.getElementById('openlist').innerHTML=open.map(t=>`<li>${esc(t)}</li>`).join('');
+}
+</script>
+</body>
+</html>

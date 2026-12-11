@@ -1,0 +1,22 @@
+feature,fixed_cost_allocation_usd_month,variable_cost_drivers,cost_per_execution_usd,cost_basis,avg_duration,expected_usage_per_customer_month,est_monthly_cost_per_customer_usd,gross_margin_at_current_pricing,primary_cost_driver,optimization_opportunity,confidence
+Outreach run (Pro),shared $14 infra,Claude search rounds + per-candidate briefs + drafts + Places,1.10 / 2.90 (two live runs); cap 3.00,ai_usage.db + outreach.db runs table,UNKNOWN (wall limit 1200-1800 s),4 (base) / 2 (low) / 12 (high),6.00 base (4 x 1.50) / 2.20 low / 36 high,Agency $97: 94% base; Leads $49: 88% base,Research briefs (77% of all AI spend),Brief only after cheap fit filter; Haiku 5.5 for briefs (eval first),VERIFIED per-run cost; usage ESTIMATED
+Research brief (one lead),allocated in run,Sonnet 5.5 ~44k in / ~1k out + ~2.3 web searches,0.121,73 briefs $8.85,UNKNOWN,~24 per run,in run,in run,Input tokens from search results (44k avg),Haiku 5.5 ~0.03 (est); skip leads failing fit,VERIFIED
+Search round (find candidates),allocated in run,Sonnet 5.5 ~32k in + up to 6 searches,0.123,13 calls $1.60,UNKNOWN,4-8 per run,in run,in run,Web search results as input tokens,Cache candidate lists per area+trade for N days,VERIFIED
+Drafting one outreach email,allocated in run,Sonnet 5.5 ~1.8k in / ~0.7k out (+repair),0.010,43 drafts $0.44,UNKNOWN,~10-40,0.10-0.40,>99%,Output tokens,Bedrock (credit-eligible) or Haiku 5.5,VERIFIED
+One drafted lead (all-in outreach spend / drafts),allocated,All outreach Claude spend,0.265,$11.38 outreach Claude / 43 drafts (Nov-Dec),-,-,-,-,Briefs on candidates that never become drafts,Fit filter before brief,VERIFIED (blended; includes testing)
+Researching 100 businesses,allocated,100 briefs + ~4 search rounds per 30 candidates,~13.70,100 x 0.121 + 13 x 0.123 (est),UNKNOWN,-,-,-,Briefs,As above,ESTIMATED
+Find missing phone/address,allocated,Sonnet 5.5 ~37k in + 3 searches,0.109,4 calls $0.44,UNKNOWN,~2,0.22,>99%,Search input tokens,Places Details Essentials (free tier) instead,VERIFIED
+Agent turn (automation AI step),allocated,Sonnet 5.5 ~2k in / ~130 out,0.0053,7 calls $0.037,UNKNOWN,300 base / 50 low / 1500 high,1.59 base / 0.27 low / 7.95 high,>98%,Thinking + output tokens,Bedrock (credit-eligible) / Haiku 5.5 after eval,VERIFIED unit; usage ESTIMATED
+AI reply to inbound SMS/chat,allocated,Sonnet 5.5 ~2-5k in / <=3k out,0.005-0.04,no live calls; agent turn proxy + code caps,UNKNOWN,included above,included above,>98%,Same,Same,ESTIMATED
+Build automation from description,allocated,Sonnet 5.5 <=3k out,~0.01-0.03,code caps,UNKNOWN,~2,<0.06,>99%,Output,Haiku 5.5,ESTIMATED
+P&L interpretation,allocated,Groq gpt-oss-20b ~3.9k in,0.0004,7 calls,UNKNOWN,~4,<0.01,~100%,-,None needed (already cached),VERIFIED
+Financial / workspace chat question,allocated,Groq 20b,0.0002,5 calls,UNKNOWN,~20,<0.01,~100%,-,None,VERIFIED
+Processing a financial document (PDF read),allocated,Groq 20b up to 24k chars,0.0005,2 calls,UNKNOWN,~2,<0.01,~100%,-,None,VERIFIED
+Upload second check,allocated,Groq 20b,0.0003,46 calls,UNKNOWN,~3,<0.01,~100%,-,None,VERIFIED
+Onboarding brief (anonymous visitor),allocated,Groq 20b,0.0006,8 settled / 5 failed,UNKNOWN,acquisition cost,-,-,-,Already capped 300/day,VERIFIED
+Google listing lookup,allocated,Places Text Search Enterprise,0 (free tier) then 0.035,19 requests total,UNKNOWN,32 base,0 until ~31 customers then 1.12,>98%,Enterprise field mask,Pro mask $0.032 and 5000 free; or Essentials + Details,VERIFIED usage; price VERIFIED
+Sending an email (agency),0,SES,0.0001,price page,-,UNKNOWN,0 to Solwise,-,-,-,VERIFIED (agency pays)
+Sending an SMS segment (agency),0,Twilio,0.0083 + carrier,price page,-,UNKNOWN,0 to Solwise,-,-,-,VERIFIED (agency pays)
+Website creation,-,not implemented,-,no code path found,-,-,-,-,-,-,VERIFIED (absent)
+Business strategy generation,-,Workspace advisor chat (Groq) only; no dedicated strategy generator,0.0003,workspace_chat,-,-,<0.01,-,-,-,INFERRED
+BI dashboard view,shared,SQLite reads only; no AI on page load,~0,code review (no AI on GET routes found),<100 ms in-process,-,~0,-,-,-,INFERRED
