@@ -169,14 +169,32 @@ def test_the_unsubscribe_link_stops_the_agent_at_once_and_blocks_a_new_outreach(
         outreach.start(w.msg, w.owner, w.a, w.client, a, ANN)
 
 
-def test_a_missing_fact_hands_over_and_sends_nothing(w):
+def test_a_missing_fact_hands_over_with_only_the_holding_reply_and_an_alert(w):
+    """Live 2026-12-11: "Speak to a human." was handed over, but the reviewed first email had made the reply job look
+    approve-each, so the customer got no holding reply."""
     a, _b, run = sent_and_listening(w)
+    assert jobs(w)[-1]["approve"] == 0   # the agent sends by itself; only its first email was reviewed
+    deliver(w)
+    email_in(w, "Can you do it for $50?")
+    w.sdk.replies.append(written(message="Zebra words", hand_over=True, hand_over_reason="price not in the facts"))
+    agents.run_due(w.msg)
+    got = page(w, a, run)
+    assert got["status"] == outreach.ATTENTION and "price not in the facts" in got["detail"]
+    keys = [r["idempotency_key"] for r in outbox_rows(w)]
+    assert len(keys) == 2 and keys[1].startswith("agent-hold:")   # the holding reply, never Claude's words
+    assert "Zebra" not in str(w.rows("SELECT body FROM messages"))
+    assert len(w.rows("SELECT id FROM outbox WHERE channel = 'notify_email'")) == 1   # the team is alerted
+
+
+def test_an_approve_each_outreach_agent_still_sends_no_holding_reply(w):
+    a, _b = two_agents(w, approve=True)
+    run = begin(w, a)
+    send(w, a, run, subject="Drain cleaning in Fresno", body="Hi Ann, we clean drains in Fresno. Interested?")
+    assert jobs(w)[-1]["approve"] == 1
     deliver(w)
     email_in(w, "Can you do it for $50?")
     w.sdk.replies.append(written(message="", hand_over=True, hand_over_reason="price not in the facts"))
     agents.run_due(w.msg)
-    got = page(w, a, run)
-    assert got["status"] == outreach.ATTENTION and "price not in the facts" in got["detail"]
     assert len(outbox_rows(w)) == 1
 
 
