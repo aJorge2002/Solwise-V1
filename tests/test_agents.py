@@ -637,3 +637,67 @@ def test_only_the_starting_forms_answers_and_no_custom_fields_go_to_claude(w):
         lines = agents._trigger_lines(conn, run, "form", {}, ["Ann", "Lee"], "")
     text = "\n".join(lines)
     assert "Leaky pipe" in text and "I want a job" not in text and "field:" not in text
+
+
+# ------------------------------------------------------------------ one page agents (2026-12-11)
+SALES = "Introduce Solwise to local service businesses. Offer a short call. Keep it under 120 words."
+
+
+def test_make_simple_makes_the_solwise_sales_agent(w):
+    wf = agents.make_simple(w.crm, w.owner, w.a, w.client, name="Solwise sales", start="list", channel="email",
+                            prompt=SALES, approve=False, replies=3)
+    got = workflows.get_workflow(w.crm, w.owner, w.a, w.client, wf)
+    assert (got["name"], got["trigger"], got["active"]) == ("Solwise sales", "list", 0)   # sends by itself: starts off
+    assert got["steps"] == [{"type": "ai_email", "prompt": SALES, "approve": False, "replies": 3, "listen_days": 3}]
+    assert agents.make_simple(w.crm, w.owner, w.a, w.client, name="Solwise sales", start="list", channel="email",
+                              prompt=SALES, approve=False, replies=3) == wf   # a double press makes one
+    one = agents.make_simple(w.crm, w.owner, w.a, w.client, name="", start="missed_call", channel="text", prompt="",
+                             approve=True, replies=1)
+    got = workflows.get_workflow(w.crm, w.owner, w.a, w.client, one)
+    assert got["name"] == "Missed call follow up" and got["active"] == 1
+    assert got["steps"][0]["prompt"] == agents.CARDS["missed_call"]["prompt"] and got["steps"][0]["replies"] == 1
+    with pytest.raises(Invalid):
+        agents.make_simple(w.crm, w.owner, w.a, w.client, name="x", start="stage", channel="email", prompt="y",
+                           approve=True, replies=0)
+    with pytest.raises(Forbidden):
+        agents.make_simple(w.crm, w.staff(), w.a, w.client, name="x", start="list", channel="email", prompt="y",
+                           approve=True, replies=0)
+
+
+def test_update_simple_changes_the_agent_in_place(w):
+    wf = agents.make_simple(w.crm, w.owner, w.a, w.client, name="Leads", start="form", channel="email", prompt="Hi.",
+                            approve=True, replies=3)
+    agents.update_simple(w.crm, w.owner, w.a, w.client, wf, name="Sales", start="list", channel="text",
+                         prompt="New words.", approve=False, replies=2)
+    got = workflows.get_workflow(w.crm, w.owner, w.a, w.client, wf)
+    assert (got["name"], got["trigger"]) == ("Sales", "list")
+    assert got["steps"] == [{"type": "ai_text", "prompt": "New words.", "approve": False, "replies": 2, "listen_days": 3}]
+    quote = agents.make_agent(w.crm, w.owner, w.a, w.client, "quote_follow_up", "", "", "email", True)
+    agents.update_simple(w.crm, w.owner, w.a, w.client, quote, name="Quotes", start="list", channel="email",
+                         prompt="Nudge.", approve=True, replies=0)
+    got = workflows.get_workflow(w.crm, w.owner, w.a, w.client, quote)
+    assert got["trigger"] == "stage" and [s["type"] for s in got["steps"]] == ["wait", "stop_if_replied", "ai_email"]
+    assert got["steps"][-1]["prompt"] == "Nudge." and got["steps"][-1]["replies"] == 0
+    with pytest.raises(Invalid):
+        agents.update_simple(w.crm, w.owner, w.a, w.client, wf, name="Sales", start="list", channel="email", prompt=" ",
+                             approve=True, replies=0)
+    plain = workflows.add_workflow(w.crm, w.owner, w.a, w.client, name="Plain", trigger="list",
+                                   steps=[{"type": "text", "body": "Hi"}])
+    with pytest.raises(NotFound):
+        agents.update_simple(w.crm, w.owner, w.a, w.client, plain, name="x", start="list", channel="email", prompt="y",
+                             approve=True, replies=0)
+    with pytest.raises(Forbidden):
+        agents.update_simple(w.crm, w.staff(), w.a, w.client, wf, name="x", start="list", channel="email", prompt="y",
+                             approve=True, replies=0)
+
+
+def test_describe_says_what_the_agent_does():
+    assert agents.describe("list", [ai(approve=False) | {"replies": 3}]) == (
+        "When you start it for a list or one person, it writes an email and sends it by itself. It answers up to 3 "
+        "replies.")
+    assert agents.describe("missed_call", [ai("ai_text", approve=True) | {"replies": 1}]) == (
+        "When a call is missed, it writes a text and asks you before sending it. It answers up to 1 reply.")
+    steps = [{"type": "wait", "amount": 2, "unit": "days"}, {"type": "stop_if_replied"}, ai(approve=True)]
+    assert agents.describe("stage", steps) == (
+        "When a deal moves to a stage, it waits 2 days, stops if they already replied, then writes an email and asks you "
+        "before sending it. It does not answer replies.")

@@ -65,11 +65,28 @@ def problems(conn: sqlite3.Connection, agency_id: int, client_id: int, workflow_
     elif int(step.get("replies") or 0) <= 0:
         found.append(("This agent is set to send one message and not answer replies. Let it keep going in its rules.",
                       "rules"))
-    if sender_for(conn, client_id) is None:
-        found.append(("There is no verified address to send email from for this business.", "email"))
-    client = conn.execute("SELECT address FROM client_accounts WHERE id = ?", (client_id,)).fetchone()
-    if client is None or not str(client["address"] or "").strip():
-        found.append(("This business has no postal address, and every email must show one.", "client"))
+    found += [item for item in readiness(conn, client_id, "email") if item[1] in ("email", "client")]
+    return found
+
+
+def readiness(conn: sqlite3.Connection, client_id: int, channel: str) -> list[tuple[str, str]]:
+    """2026-12-11 (one page agents): what this business still lacks for an agent writing on this channel, each as
+    (what is missing, where to fix it: "website" or "client" its details, "facts" What Sol knows, "email" or "text"
+    its messaging set up). [] when nothing is missing."""
+    found: list[tuple[str, str]] = []
+    client = conn.execute("SELECT website, address FROM client_accounts WHERE id = ?", (client_id,)).fetchone()
+    if client is None or not str(client["website"] or "").strip():
+        found.append(("Add the business's website, so the agent can link to it.", "website"))
+    knows = conn.execute("SELECT knows FROM ai_reply_settings WHERE client_id = ?", (client_id,)).fetchone()
+    if knows is None or not str(knows["knows"] or "").strip():
+        found.append(("Tell Sol the business's facts (services, prices, area), so the agent does not guess.", "facts"))
+    if channel == "email":
+        if sender_for(conn, client_id) is None:
+            found.append(("There is no verified address to send email from for this business.", "email"))
+        if client is None or not str(client["address"] or "").strip():
+            found.append(("This business has no postal address, and every email must show one.", "client"))
+    elif conn.execute("SELECT 1 FROM phone_numbers WHERE client_id = ?", (client_id,)).fetchone() is None:
+        found.append(("This business has no texting number yet.", "text"))
     return found
 
 

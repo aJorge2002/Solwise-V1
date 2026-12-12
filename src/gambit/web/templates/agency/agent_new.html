@@ -1,0 +1,32 @@
+{% extends "agency/_layout.html" %}
+{% from "agency/_agent_form.html" import agent_fields, checks_list with context %}
+{# 2026-12-11: make an agent on one page. The check list follows the business and channel picked (agent_form.js). #}
+{% block title %}Make an agent &middot; Agents &middot; Solwise{% endblock %}
+{% block heading %}Make an agent{% endblock %}
+{% block head_extra %}<script src="{{ url_for('static', filename='agent_form.js') }}" defer></script>{% endblock %}
+{% block body %}
+<div class="ui-page">
+  {% if not agent_clients %}
+  <section class="ui-card"><p class="ui-note">Add a business first.</p></section>
+  {% else %}
+  {% set first = chosen if chosen in checks else agent_clients[0].id %}
+  <section class="ui-card" aria-labelledby="an-make">
+    <h2 id="an-make">Your agent</h2>
+    <form method="post" class="ui-form ui-fields" data-agent-form><input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label class="ui-label" for="ag-client">Business</label>
+      <select class="ui-field" id="ag-client" name="client">{% for c in agent_clients %}<option value="{{ c.id }}"{% if c.id == first %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+      {{ agent_fields(starts, max_prompt, max_replies, prompt=prompts['list'], prompts=prompts) }}
+      <p class="ui-note">An agent that sends by itself starts off. Turn it on from its page when you are ready.</p>
+      <button class="ui-button ui-button--primary" type="submit"><span>Make the agent</span></button>
+    </form>
+  </section>
+  <section class="ui-card" aria-labelledby="an-checks">
+    <h2 id="an-checks">Still missing</h2>
+    {% for c in agent_clients %}{% for ch in ('email', 'text') %}
+    <div data-checks="{{ c.id }}-{{ ch }}"{% if not (c.id == first and ch == 'email') %} hidden{% endif %}>
+      {{ checks_list(checks[c.id][ch], c.id, new_tab=True) }}</div>
+    {% endfor %}{% endfor %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

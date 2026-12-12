@@ -29,29 +29,14 @@
           <button class="ui-button ui-button--soft" type="submit" name="op" value="{{ 'off' if a.active else 'on' }}"><span>{{ 'Turn off' if a.active else 'Turn on' }}</span></button></form>
         {% endif %}
       </div></li>{% endfor %}</ul>
-    {% else %}{{ empty("i-spark", "No agents yet. Make one below from a template.") }}{% endif %}
+    {% else %}{{ empty("i-spark", "No agents yet. Make one below.") }}{% endif %}
   </section>
 
   {% if 'workflow.manage' in can %}
   <section class="ui-card" aria-labelledby="hb-make">
     <h2 id="hb-make">Make an agent</h2>
-    <details class="ui-more"><summary>Pick a template and the businesses</summary>
-    <form method="post" class="ui-form ui-fields"><input type="hidden" name="csrf" value="{{ csrf_token }}">
-      <label class="ui-label" for="hb-card">Template</label>
-      <select class="ui-field" id="hb-card" name="card">{% for key, c in cards.items() %}<option value="{{ key }}">{{ c.title }}: {{ c.description }}</option>{% endfor %}</select>
-      <label class="ui-label" for="hb-name">Name (optional)</label>
-      <input class="ui-field" id="hb-name" type="text" name="name" maxlength="80">
-      <label class="ui-label" for="hb-prompt">What it should say (optional; the template's words when empty)</label>
-      <textarea class="ui-field" id="hb-prompt" name="prompt" rows="3" maxlength="{{ max_prompt }}"></textarea>
-      <label class="ui-label" for="hb-channel">Text or email</label>
-      <select class="ui-field" id="hb-channel" name="channel"><option value="text">Text</option><option value="email">Email</option></select>
-      <label class="ui-label"><input type="checkbox" name="approve" value="1" checked> A person approves each message</label>
-      <label class="ui-label"><input type="checkbox" name="keep_going" value="1" checked> Keep the conversation going (up to 3 replies)</label>
-      <fieldset class="ui-choice"><legend class="ui-label">For these businesses</legend>
-        {% for c in clients %}<label><input type="checkbox" name="clients" value="{{ c.id }}"> {{ c.name }}</label>{% endfor %}</fieldset>
-      <button class="ui-button ui-button--primary" type="submit"><span>Make it</span></button>
-    </form>
-    </details>
+    <p class="ui-note">Name it, pick the business, what starts it and what it says, on one page.</p>
+    <p><a class="ui-button ui-button--primary" href="{{ url_for('agency_agent_new') }}"><span>Make an agent</span></a></p>
   </section>
   {% endif %}
 

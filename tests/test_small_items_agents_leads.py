@@ -47,11 +47,13 @@ def test_okay_to_send_has_one_main_send_however_many_drafts(env, world):
         assert main_choices(page) <= 5, url
 
 
-def test_a_renamed_agent_keeps_its_template_description(env, world):
+def test_an_agent_is_described_by_what_it_does_not_its_template(env, world):   # 2026-12-11 (one page agents)
     client, agency, actor, c, rt = world
     wf, _ann, _draft = a_draft(env, world)   # made from the win back template, named "Win back"
     page = text(client.get(f"/agency/agents-hub/{c}/{wf}"))
-    assert agents.CARDS["win_back"]["description"] in page
+    assert agents.CARDS["win_back"]["description"] not in page
+    assert ("When you start it for a list or one person, it writes an email and asks you before sending it. It answers "
+            "up to 3 replies.") in page
     ai = [{"type": "ai_email", "prompt": "x", "approve": True}]
     assert agents.card_for("Anything", "list", ai) is agents.CARDS["win_back"]
     assert agents.card_for("Rebook no shows", "form", ai) is agents.CARDS["no_show"]   # the template's title wins
