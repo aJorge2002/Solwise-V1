@@ -1,0 +1,34 @@
+{# 2026-12-11 (one page agents): the agent fields, shared by Make an agent and the agent page, and the check list. #}
+{% macro checks_list(items, client_id, agent_id=None, new_tab=False) %}
+<ul class="ui-list">{% for text, where in items %}<li class="ui-note">{{ text }}
+  {% set t = ' target="_blank" rel="noopener"'|safe if new_tab else '' %}
+  {% if where == 'website' %}<a href="{{ url_for('agency_client', client_id=client_id) }}"{{ t }}>Add the website</a>
+  {% elif where == 'client' %}<a href="{{ url_for('agency_client', client_id=client_id) }}"{{ t }}>Add the address</a>
+  {% elif where == 'facts' %}<a href="{{ url_for('agency_sol_replies', client_id=client_id) }}"{{ t }}>Add the facts</a>
+  {% elif where == 'email' %}<a href="{{ url_for('agency_messaging', client_id=client_id) }}"{{ t }}>Set up email</a>
+  {% elif where == 'text' %}<a href="{{ url_for('agency_messaging', client_id=client_id) }}"{{ t }}>Set up texting</a>
+  {% elif where == 'rules' %}<a href="#agent-settings">Change its settings</a>
+  {% elif where == 'agent' %}<a href="#agent-on">Turn it on</a>{% endif %}</li>
+{% else %}<li class="ui-note">Nothing missing.</li>{% endfor %}</ul>
+{% endmacro %}
+
+{% macro agent_fields(starts, max_prompt, max_replies, name='', start='list', start_locked='', channel='email', prompt='', approve=True, replies=3, prompts=None) %}
+  <label class="ui-label" for="ag-name">Name</label>
+  <input class="ui-field" id="ag-name" type="text" name="name" maxlength="80" value="{{ name }}" placeholder="Sales agent">
+  {% if start_locked %}
+  <p class="ui-label">What starts it</p><p class="ui-note">{{ start_locked }}</p><input type="hidden" name="start" value="{{ start }}">
+  {% else %}
+  <fieldset class="ui-choice"><legend class="ui-label">What starts it</legend>
+    {% for key, s in starts.items() %}<label><input type="radio" name="start" value="{{ key }}"{% if key == start %} checked{% endif %}{% if prompts %} data-prompt="{{ prompts[key] }}"{% endif %}> {{ s.label }}</label>{% endfor %}</fieldset>
+  {% endif %}
+  <fieldset class="ui-choice"><legend class="ui-label">It writes</legend>
+    <label><input type="radio" name="channel" value="email"{% if channel == 'email' %} checked{% endif %}> Email</label>
+    <label><input type="radio" name="channel" value="text"{% if channel == 'text' %} checked{% endif %}> Text</label></fieldset>
+  <label class="ui-label" for="ag-prompt">What it should say</label>
+  <textarea class="ui-field" id="ag-prompt" name="prompt" rows="6" maxlength="{{ max_prompt }}" required>{{ prompt }}</textarea>
+  <fieldset class="ui-choice"><legend class="ui-label">Before each message</legend>
+    <label><input type="radio" name="approve" value="1"{% if approve %} checked{% endif %}> Ask me first</label>
+    <label><input type="radio" name="approve" value="0"{% if not approve %} checked{% endif %}> Send by itself</label></fieldset>
+  <label class="ui-label" for="ag-replies">Replies it may write</label>
+  <select class="ui-field" id="ag-replies" name="replies">{% for n in range(max_replies + 1) %}<option value="{{ n }}"{% if n == replies %} selected{% endif %}>{{ 'None, only the first message' if n == 0 else n }}</option>{% endfor %}</select>
+{% endmacro %}

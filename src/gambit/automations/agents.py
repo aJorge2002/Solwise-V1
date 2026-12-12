@@ -1130,7 +1130,7 @@ def _quote_stage(conn: sqlite3.Connection, agency_id: int, client_id: int, now: 
 
 
 def make_agent(crm: CrmService, actor: Actor, agency_id: int, client_id: int, card: str, name: str, prompt: str,
-               channel: str, approve: bool, keep_going: bool = True) -> int:
+               channel: str, approve: bool, keep_going: bool = True, replies: int | None = None) -> int:
     """Make the agent: an automation with the card's trigger and steps and an AI step with this prompt (the card's own
     when blank). Starts on when it approves each message, off when it sends by itself (Ruling). Owner and admin
     (``workflow.manage``). A list agent is run for a list from the Automations page. Returns the automation id."""
@@ -1144,7 +1144,8 @@ def make_agent(crm: CrmService, actor: Actor, agency_id: int, client_id: int, ca
     if len(words) > workflows.MAX_PROMPT:
         raise Invalid(f"Keep it to {workflows.MAX_PROMPT} characters or fewer.")
     step = {"type": kind, "prompt": words or chosen["prompt"], "approve": bool(approve),
-            "replies": MAX_REPLIES if keep_going else 0, "listen_days": LISTEN_DAYS}
+            "replies": (MAX_REPLIES if keep_going else 0) if replies is None else min(max(int(replies), 0), MAX_REPLIES),
+            "listen_days": LISTEN_DAYS}
     steps = [dict(step) if s is AI else dict(s) for s in chosen["steps"]]
     title = (name or "").strip()[:80] or chosen["title"]
     with crm.transaction() as conn:
@@ -1234,3 +1235,99 @@ def turn_off(crm: CrmService, actor: Actor, agency_id: int, client_id: int, work
                  target_type="workflow", target_id=workflow_id, summary=f"Turned off ({len(runs)} stopped, {held} held)")
         return {"stopped": len(runs), "held": held}
     return crm._run(actor, agency_id, "workflow.manage", client_id=client_id, apply=go)
+
+
+# ------------------------------------------------------------------ one page agents (2026-12-11)
+# What starts an agent made on the one "Make an agent" page, and the template whose words it starts with.
+STARTS: dict[str, dict[str, str]] = {
+    "form": {"card": "new_leads", "label": "Someone sends a form", "when": "When someone sends a form"},
+    "missed_call": {"card": "missed_call", "label": "A call is missed", "when": "When a call is missed"},
+    "list": {"card": "win_back", "label": "I start it for a list or one person",
+             "when": "When you start it for a list or one person"},
+}
+_WHEN = {"booked": "When an appointment is booked", "completed": "When an appointment is done",
+         "no_show": "When a customer does not show", "stage": "When a deal moves to a stage",
+         "deal_won": "When a deal is won", "webhook": "When another app sends it"}
+
+
+def describe(trigger: str, steps: list[dict[str, Any]]) -> str:
+    """What the agent does, in plain words, from its trigger and steps (never from the template it started from)."""
+    first = _first_ai(steps) or {}
+    when = STARTS[trigger]["when"] if trigger in STARTS else _WHEN.get(trigger, "When it starts")
+    before = []
+    for s in steps:
+        if s is first or s.get("type") in workflows.AI_STEPS:
+            break
+        if s.get("type") == "wait":
+            amount, unit = int(s.get("amount") or 0), str(s.get("unit") or "hours")
+            before.append(f"waits {amount} {unit[:-1] if amount == 1 else unit}")
+        elif s.get("type") == "before_appointment":
+            before.append(f"waits until {int(s.get('hours') or 0)} hours before the appointment")
+        elif s.get("type") == "stop_if_replied":
+            before.append("stops if they already replied")
+    kind = "a text" if first.get("type") == "ai_text" else "an email"
+    how = "asks you before sending it" if first.get("approve") else "sends it by itself"
+    lead = f"{when}, it " + (", ".join(before) + ", then " if before else "") + f"writes {kind} and {how}."
+    replies = int(first.get("replies") or 0)
+    tail = (f" It answers up to {replies} {'reply' if replies == 1 else 'replies'}." if replies
+            else " It does not answer replies.")
+    return lead + tail
+
+
+def _start_of(start: str) -> dict[str, str]:
+    if start not in STARTS:
+        raise Invalid("Pick what starts the agent.")
+    return STARTS[start]
+
+
+def make_simple(crm: CrmService, actor: Actor, agency_id: int, client_id: int, *, name: str, start: str, channel: str,
+                prompt: str, approve: bool, replies: int) -> int:
+    """The one "Make an agent" page: an agent from plain fields. Same rules as ``make_agent`` (``workflow.manage``; an
+    agent that sends by itself starts off). A double press within 60 seconds returns the agent just made."""
+    chosen = CARDS[_start_of(start)["card"]]
+    title = (name or "").strip()[:80] or chosen["title"]
+
+    def recent(conn: sqlite3.Connection, p: Principal) -> int | None:
+        workflows._require_manage(p)
+        since = (datetime.fromisoformat(crm._now().replace("Z", "+00:00")) - timedelta(seconds=60)).isoformat()
+        row = conn.execute("SELECT id FROM workflows WHERE client_id = ? AND name = ? AND trigger = ? AND created_at >= ? "
+                           "ORDER BY id DESC LIMIT 1", (client_id, title, start, since)).fetchone()
+        return int(row[0]) if row is not None else None
+    found = crm._read(actor, agency_id, recent, client_id=client_id)
+    if found is not None:
+        return found
+    return make_agent(crm, actor, agency_id, client_id, chosen["key"], title, prompt, channel, approve, replies=replies)
+
+
+def update_simple(crm: CrmService, actor: Actor, agency_id: int, client_id: int, workflow_id: int, *, name: str,
+                  start: str, channel: str, prompt: str, approve: bool, replies: int) -> int:
+    """Change an agent from its own page: its name, what starts it (only between the one page starts; an agent made
+    with another start keeps it), its channel, words, asking before each message and replies. Other steps are kept.
+    Returns how many waiting contacts stopped because the channel changed (see ``workflows.update_workflow``)."""
+    kind = {"text": "ai_text", "sms": "ai_text", "email": "ai_email"}.get((channel or "").strip().lower())
+    if kind is None:
+        raise Invalid("Pick text or email.")
+    words = (prompt or "").strip()
+    if not words:
+        raise Invalid("Write what it should say.")
+    if len(words) > workflows.MAX_PROMPT:
+        raise Invalid(f"Keep it to {workflows.MAX_PROMPT} characters or fewer.")
+
+    def read(conn: sqlite3.Connection, p: Principal) -> sqlite3.Row:
+        workflows._require_manage(p)
+        wf = conn.execute("SELECT trigger, steps FROM workflows WHERE id = ? AND client_id = ?",
+                          (workflow_id, client_id)).fetchone()
+        if wf is None or _first_ai(json.loads(wf["steps"])) is None:
+            raise NotFound()
+        return wf
+    wf = crm._read(actor, agency_id, read, client_id=client_id)
+    steps = json.loads(wf["steps"])
+    first = _first_ai(steps)
+    idx = steps.index(first)
+    steps[idx] = dict(first) | {"type": kind, "prompt": words, "approve": bool(approve),
+                                "replies": min(max(int(replies), 0), MAX_REPLIES)}
+    values: dict[str, Any] = {"name": (name or "").strip()[:80], "steps": steps}
+    if wf["trigger"] in STARTS and start != wf["trigger"]:
+        _start_of(start)
+        values["trigger"], values["trigger_ref"] = start, None
+    return workflows.update_workflow(crm, actor, agency_id, client_id, workflow_id, **values)
