@@ -19,7 +19,15 @@
 
 {# ---------------------------------------------------------------- A + B: hero and the signature demo #}
 <section class="fx-hero" aria-labelledby="hero-title">
-  <div class="fx-atmos" aria-hidden="true"><span class="fx-glow"></span><span class="fx-blade"></span><span class="fx-grid"></span></div>
+  <div class="fx-atmos" aria-hidden="true"><span class="fx-glow"></span><span class="fx-blade"></span><span class="fx-grid"></span>
+    {# 2026-12-12 (owner): the closing section's S mark and its light sweep, also at the top of the page. #}
+    <div class="fx-hero-art">
+      <svg viewBox="0 0 436 378" preserveAspectRatio="xMidYMid meet">
+        <path class="fx-close-s" d="M158 2H433L380 109H205L90 192L247 257L170 259L30 205V102Z"/><path class="fx-close-s" d="M260 149L406 205V292L297 377H0L58 270H257Z"/>
+        <path class="fx-close-sweep" pathLength="100" d="M158 2H433L380 109H205L90 192L247 257L170 259L30 205V102Z"/><path class="fx-close-sweep fx-close-sweep--b" pathLength="100" d="M260 149L406 205V292L297 377H0L58 270H257Z"/>
+      </svg>
+    </div>
+  </div>
   <div class="fx-wrap fx-hero-copy">
     {# 2026-12-09 (owner): NVIDIA Inception sits at the top of the page. Membership only; the badge file is NVIDIA's, unchanged. #}
     <a class="fx-inc" href="https://www.nvidia.com/en-us/startups/" target="_blank" rel="noopener"><img src="{{ url_for('static', filename='badges/nvidia-inception.svg') }}" alt="NVIDIA Inception Program" width="74" height="32"><span>Member of NVIDIA Inception</span></a>

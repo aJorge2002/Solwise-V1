@@ -176,7 +176,7 @@
     var liveIO = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) { e.target.classList.toggle("is-live", e.isIntersecting && !document.hidden); });
     }, { threshold: 0.15 });
-    document.querySelectorAll("[data-flow], .fx-close").forEach(function (el) { liveIO.observe(el); });
+    document.querySelectorAll("[data-flow], .fx-close, .fx-hero").forEach(function (el) { liveIO.observe(el); });
   }
 
   /* ------------------------------------------------------------ agent tabs */
