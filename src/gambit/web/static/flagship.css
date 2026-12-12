@@ -156,7 +156,7 @@
   @keyframes fx-drift { to { transform: skewX(-23deg) translateX(-6%); opacity: 0.7; } }
 }
 /* 2026-12-12: the S mark at the top right of the hero, behind the copy */
-.fx-hero-art { position: absolute; right: -3%; top: 96px; width: min(470px, 30vw); opacity: 0.9; }
+.fx-hero-art { position: absolute; right: clamp(16px, 3vw, 64px); top: 96px; width: min(440px, 26vw); opacity: 0.9; }
 .fx-hero-art svg { width: 100%; height: auto; display: block; overflow: visible; }
 .fx-kicker { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 28px; color: var(--text-2); font-size: 0.92rem; }
 .fx-kicker-tag { padding: 4px 10px; border: 1px solid var(--line-2); border-radius: 999px; color: var(--cta); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; background: rgba(20, 85, 245, 0.1); }
