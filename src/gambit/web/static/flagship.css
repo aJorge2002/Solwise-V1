@@ -156,7 +156,8 @@
   @keyframes fx-drift { to { transform: skewX(-23deg) translateX(-6%); opacity: 0.7; } }
 }
 /* 2026-12-12: the S mark at the top right of the hero, behind the copy */
-.fx-hero-art { position: absolute; right: clamp(16px, 3vw, 64px); top: 96px; width: min(440px, 26vw); opacity: 0.9; }
+.fx-hero-copy { position: relative; }
+.fx-hero-art { position: absolute; z-index: -1; right: 0; top: 50%; width: min(360px, 22vw); transform: translateY(-61%); opacity: 0.9; pointer-events: none; }
 .fx-hero-art svg { width: 100%; height: auto; display: block; overflow: visible; }
 .fx-kicker { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 28px; color: var(--text-2); font-size: 0.92rem; }
 .fx-kicker-tag { padding: 4px 10px; border: 1px solid var(--line-2); border-radius: 999px; color: var(--cta); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; background: rgba(20, 85, 245, 0.1); }
@@ -582,7 +583,7 @@
   .fx-tabs { display: flex; } .fx-tab { flex: 1; padding: 0 10px; font-size: 0.86rem; }
   .fx-ag-col { padding: 18px 14px 4px; }
   .fx-close-art { width: 90vw; right: -30%; opacity: 0.45; }
-  .fx-hero-art { width: 80vw; right: -32%; top: 120px; opacity: 0.35; }
+  .fx-hero-art { width: 70vw; right: -18%; top: 34%; opacity: 0.3; }
   .fx-foot-grid { grid-template-columns: 1fr 1fr; }
   .fx-inception { flex-direction: column; align-items: flex-start; }
 }
