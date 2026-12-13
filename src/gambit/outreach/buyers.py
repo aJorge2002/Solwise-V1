@@ -122,7 +122,11 @@ def split_place(place: str) -> tuple[str, str]:
     return str(place or "").strip(), ""
 
 
-ANYWHERE_WORDS = {"anywhere", "online", "nationwide", "remote", "everywhere", "usa", "us", "united states", "worldwide"}
+ANYWHERE_WORDS = {"anywhere", "online", "remote", "everywhere", "worldwide"}
+# 2026-12-13 (owner): Nationwide searches every business in Solwise's own business list (the map file), not the web.
+# What that list covers is shown beside the option before a run (``local_places.coverage``).
+NATIONWIDE = "Nationwide"
+NATIONWIDE_WORDS = {"nationwide", "usa", "us", "united states", "all states"}
 
 
 def _list(text: object, limit: int = MAX_PLACES, unique: bool = True) -> tuple[str, ...]:
@@ -149,6 +153,16 @@ class RunInputs:
     @property
     def anywhere(self) -> bool:
         return self.cities[:1] == (ANYWHERE,) and not self.zips
+
+    @property
+    def nationwide(self) -> bool:
+        """Every business of this kind in Solwise's business list: no city, so no 25 mile area check."""
+        return self.cities[:1] == (NATIONWIDE,) and not self.zips
+
+    @property
+    def no_area(self) -> bool:
+        """No fixed area to check a business against (Anywhere or Nationwide)."""
+        return self.anywhere or self.nationwide
 
     def names_city(self, city: str, state: str = "") -> bool:
         """True when ``city`` (with its state, when known) is one of this run's cities. A run city typed with its state
@@ -184,6 +198,7 @@ class RunInputs:
         cities: list[str] = []
         zips = list(_list(form.get("zips")))
         anywhere, states = False, 0
+        nationwide = _text(form, "scope").lower() == "nationwide"
         # 2026-12-12 (Leads): a state after a city ("Escondido, California") stays with that city as "Escondido, CA", so
         # two cities with the same name stay apart; before, the state was dropped
         for field_name in ("cities", "where"):   # round 2: one "Where" field; five digits is a ZIP code, else a city
@@ -192,6 +207,9 @@ class RunInputs:
                 low = place.lower().strip(". ")
                 if field_name == "where" and low in ANYWHERE_WORDS:
                     anywhere, after_city = True, False
+                    continue
+                if field_name == "where" and low in NATIONWIDE_WORDS:
+                    nationwide, after_city = True, False
                     continue
                 if low in US_STATES:   # a state is not a place of its own ("Fresno, CA")
                     if after_city:
@@ -206,6 +224,8 @@ class RunInputs:
                 (cities if after_city else zips).append(place)
         if anywhere:
             cities, zips = [ANYWHERE], []
+        elif nationwide:
+            cities, zips = [NATIONWIDE], []
         cities, zips = tuple(dict.fromkeys(cities))[:MAX_PLACES], tuple(dict.fromkeys(zips))[:MAX_PLACES]
         if any(not _ZIP_RE.match(z) for z in zips):
             raise ValueError("ZIP codes must be five digits, separated by commas.")

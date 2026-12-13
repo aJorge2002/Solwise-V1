@@ -56,7 +56,7 @@ def test_run_lists_businesses_without_a_website_as_call_leads(env):  # noqa: F81
     run = start(store, deps, inputs)
     r = store.run("alice", run)
     assert r["status"] == "done" and r["found"] == 1 and r["held"] == 1
-    assert r["message"].startswith("Only 1 of 5 leads found in the map:")   # no web search set up: says so honestly
+    assert r["message"].startswith("Only 0 of 5 businesses ready to email found, plus 1 to call:")   # 2026-12-13: calls apart
     [p] = store.prospects("alice", run)
     assert p["next_action"] == "Call them" and p["website"] == "" and p["contact_email"] is None
     assert "no website of their own" in p["reason"] and SERVICE in p["reason"]

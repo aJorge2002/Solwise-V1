@@ -86,6 +86,56 @@ def covers(conn: sqlite3.Connection, area: Area) -> bool:
     return row is not None
 
 
+NATIONWIDE_KEY = "nationwide"   # 2026-12-13: the area a Nationwide run searches: every place in the file
+MIN_STATE_PLACES = 100   # a state counts as covered when the file holds at least this many businesses tagged with it
+_coverage_cache: dict[tuple[str, float], dict[str, Any]] = {}
+
+
+def nationwide_area() -> Area:
+    """A box around the whole file; ``fetch_elements`` skips the centre check for it and spreads results over the file."""
+    from gambit.discovery import overpass
+
+    return overpass.Area(NATIONWIDE_KEY, "Nationwide", -90.0, -180.0, 90.0, 180.0)
+
+
+def coverage(path: Path | None) -> dict[str, Any] | None:
+    """What the business list holds, for the line beside Nationwide (2026-12-13): the states with at least
+    ``MIN_STATE_PLACES`` tagged businesses, how many businesses in all, the extract date and its source. None when this
+    server has no file. Read once per file version (about two seconds on the server's file)."""
+    from gambit.outreach.buyers import state_code
+
+    if path is None or not path.is_file():
+        return None
+    key = (str(path), path.stat().st_mtime)
+    if key in _coverage_cache:
+        return _coverage_cache[key]
+    try:
+        conn = _connect(path)
+    except Exception:
+        return None
+    try:
+        meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+        rows = conn.execute("SELECT upper(trim(json_extract(tags, '$.\"addr:state\"'))) AS s, count(*) FROM place"
+                            " GROUP BY s HAVING count(*) >= ?", (MIN_STATE_PLACES,)).fetchall()
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
+    states = sorted({state_code(s) for s, _n in rows if s and state_code(s)})
+    source = str(meta.get("source_url") or "")
+    region = source.rsplit("/", 1)[-1].replace("-latest.osm.pbf", "").replace("-", " ") if source else ""
+    info = {"states": states, "places": int(meta.get("row_count") or 0), "extract_date": str(meta.get("extract_date") or ""),
+            "region": region, "source": "OpenStreetMap"}
+    _coverage_cache.clear()
+    _coverage_cache[key] = info
+    return info
+
+
+def _spread(row: tuple[Any, ...]) -> int:
+    """A fixed order that mixes the whole file, so each Nationwide page holds businesses from every covered state."""
+    return (int(row[1]) * 2654435761 + len(str(row[0]))) % 4294967296
+
+
 def fetch_elements(category: Category, area: Area, *, path: Path, limit: int | None = None) -> list[dict[str, Any]]:
     """The listings Overpass would return for this category and area, nearest the area's centre first, capped the same
     way (``overpass.result_limit``: the caller's ``limit`` when it pages further, else the usual cap)."""
@@ -95,7 +145,7 @@ def fetch_elements(category: Category, area: Area, *, path: Path, limit: int | N
     box = (area.south, area.north, area.west, area.east)
     conn = _connect(path)
     try:
-        if not covers(conn, area):
+        if area.key != NATIONWIDE_KEY and not covers(conn, area):
             raise _error(NOT_COVERED)
         try:
             if category.name_regex:
@@ -121,7 +171,10 @@ def fetch_elements(category: Category, area: Area, *, path: Path, limit: int | N
         conn.close()
     lat0 = area.center_lat if area.center_lat is not None else (area.south + area.north) / 2
     lon0 = area.center_lon if area.center_lon is not None else (area.west + area.east) / 2
-    found.sort(key=lambda row: (overpass.haversine_miles(lat0, lon0, row[2], row[3]), row[4], row[1]))
+    if area.key == NATIONWIDE_KEY:
+        found.sort(key=lambda row: (_spread(row), row[1]))
+    else:
+        found.sort(key=lambda row: (overpass.haversine_miles(lat0, lon0, row[2], row[3]), row[4], row[1]))
     return [_element(row) for row in found[:limit]]
 
 
