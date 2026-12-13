@@ -46,7 +46,7 @@ for n, old in enumerate(prev, 1):
     expect(f"an old link (previous secret {n}) for an address never emailed is refused",
            status("/u/" + make_token("rotation-check", "check@invalid.example", old)), 404)
     db = sqlite3.connect(f"file:{OutreachStore().path}?mode=ro", uri=True)
-    row = db.execute("SELECT owner_id, recipient FROM sends WHERE status = 'sent' ORDER BY id DESC LIMIT 1").fetchone()
+    row = db.execute("SELECT owner_id, recipient FROM sends WHERE status = 'sent' ORDER BY rowid DESC LIMIT 1").fetchone()
     if row:
         expect(f"an old link (previous secret {n}) for an address really emailed opens", status("/u/" + make_token(row[0], row[1], old)), 200)
         expect(f"an old lead audit link (previous secret {n}) is refused", status("/a/" + make_audit_token(row[0], 1, old)), 404)
