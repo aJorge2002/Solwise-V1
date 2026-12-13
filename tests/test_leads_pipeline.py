@@ -31,7 +31,7 @@ def a_run(env, n=1, **lead):
 
 def test_outreach_db_is_v6_with_a_stage_and_again_of(tmp_path):
     store = OutreachStore(tmp_path / "o.db")
-    assert SCHEMA_VERSION == 6
+    assert SCHEMA_VERSION == 7   # 2026-12-13: version 7 adds the call list
     with sqlite3.connect(store.path) as conn:
         assert "stage" in {r[1] for r in conn.execute("PRAGMA table_info(prospects)")}
         assert "again_of" in {r[1] for r in conn.execute("PRAGMA table_info(runs)")}
@@ -43,10 +43,12 @@ def test_a_v5_store_gains_the_columns(tmp_path):
     with sqlite3.connect(path) as conn:   # back to v5: drop the two columns
         conn.execute("ALTER TABLE prospects DROP COLUMN stage")
         conn.execute("ALTER TABLE runs DROP COLUMN again_of")
+        for table in ("call_queue", "call_events", "do_not_call"):   # 2026-12-13: and version 7's call list
+            conn.execute(f"DROP TABLE {table}")
         conn.execute("PRAGMA user_version = 5")
     OutreachStore(path)
     with sqlite3.connect(path) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
         assert "stage" in {r[1] for r in conn.execute("PRAGMA table_info(prospects)")}
 
 

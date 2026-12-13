@@ -46,7 +46,9 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_won",   # 2026-11-26: one product, a won lead becomes a client
              "work_outreach_followup",   # 2026-11-26: follow ups due, sent on the user's press
              "work_outreach_stage", "work_outreach_bulk", "work_outreach_again",   # 2026-11-27: Stage 4 leads pipeline
-             "work_outreach_undo")   # 2026-11-27: Stage 6 Undo instead of confirm
+             "work_outreach_undo",   # 2026-11-27: Stage 6 Undo instead of confirm
+             "work_outreach_calls", "work_outreach_calls_add", "work_outreach_calls_log",   # 2026-12-13: call list
+             "work_outreach_calls_callback", "work_outreach_calls_dnc")
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 SETUP_MAX_AGE_SECONDS = 3600   # 2026-12-13: a Write email press waits this long for the sender details
 
@@ -906,6 +908,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             store().suppress(owner, address, "unsubscribe")
             return page_response(render_template("outreach_unsubscribe.html", page="", done=True))
         return page_response(render_template("outreach_unsubscribe.html", page="", done=False, token=token))
+
+    # ------------------------------------------------------------------ call list (2026-12-13)
+    from gambit.web.call_routes import register_call_routes
+
+    register_call_routes(app, guard=guard, post_guard=post_guard, store=store, framed=framed, flash=flash,
+                         pop_notice=lambda: session.pop("outreach_notice", None))
 
 
 def _brief_note(prospect: dict[str, Any], det: dict[str, Any]) -> str:

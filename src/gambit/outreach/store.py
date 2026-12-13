@@ -21,7 +21,7 @@ from gambit.outreach.qualify import Decision, shown_reason
 
 DB_FILENAME = "outreach.db"
 DB_PATH_ENV_VAR = "GAMBIT_OUTREACH_DB_PATH"
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 DRAFT_STATUSES = ("proposed", "accepted", "rejected", "held", "submitting", "sent", "uncertain", "failed")
 _SCHEMA_V1 = f"""
 CREATE TABLE sender_profiles (
@@ -179,13 +179,47 @@ _V6_CHANGES = """
 ALTER TABLE prospects ADD COLUMN stage TEXT NOT NULL DEFAULT '';
 ALTER TABLE runs ADD COLUMN again_of INTEGER NOT NULL DEFAULT 0;
 """
+# Version 7 (2026-12-13, call list, owner approved): one queue entry per lead per workspace, every logged call kept as
+# its own history event, and "Do not call" held against the normalized phone number (10 digits) for the workspace.
+_V7_CHANGES = """
+CREATE TABLE call_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id TEXT NOT NULL,
+    prospect_id INTEGER NOT NULL,
+    phone TEXT NOT NULL,
+    organization TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done', 'blocked')),
+    callback_at TEXT NOT NULL DEFAULT '',
+    added_at TEXT NOT NULL,
+    UNIQUE (owner_id, prospect_id)
+);
+CREATE INDEX call_queue_phone ON call_queue (owner_id, phone);
+CREATE TABLE call_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id TEXT NOT NULL,
+    queue_id INTEGER NOT NULL,
+    outcome TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    callback_at TEXT NOT NULL DEFAULT '',
+    at TEXT NOT NULL
+);
+CREATE INDEX call_events_queue ON call_events (owner_id, queue_id, id);
+CREATE TABLE do_not_call (
+    owner_id TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (owner_id, phone)
+);
+"""
 _SCHEMA = _SCHEMA_V1.replace("PRAGMA user_version = 1;", _V2_CHANGES + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES + _V6_CHANGES
-                             + f"PRAGMA user_version = {SCHEMA_VERSION};")
-_TABLES = ("sender_profiles", "runs", "prospects", "evidence", "drafts", "sends", "suppressions", "run_events", "places_usage",
-           "followups")
-_V4_TABLES = _TABLES[:-1]
-_V3_TABLES = _TABLES[:-2]
-_V1_TABLES = _TABLES[:-3]
+                             + _V7_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};")
+_V6_TABLES = ("sender_profiles", "runs", "prospects", "evidence", "drafts", "sends", "suppressions", "run_events",
+              "places_usage", "followups")
+_TABLES = (*_V6_TABLES, "call_queue", "call_events", "do_not_call")
+_V4_TABLES = _V6_TABLES[:-1]
+_V3_TABLES = _V6_TABLES[:-2]
+_V1_TABLES = _V6_TABLES[:-3]
 
 
 class OutreachStoreError(Exception):
@@ -225,18 +259,20 @@ class OutreachStore:
             if version == 0 and not tables:
                 conn.executescript("BEGIN;\n" + _SCHEMA + "\nCOMMIT;")
             elif version == 1 and set(_V1_TABLES) <= tables:   # additive, forward only, one transaction
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V2_CHANGES + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES + _V6_CHANGES
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V2_CHANGES + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES + _V6_CHANGES + _V7_CHANGES
                                    + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version == 2 and set(_V3_TABLES) <= tables:
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES + _V6_CHANGES
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES + _V6_CHANGES + _V7_CHANGES
                                    + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version == 3 and set(_V3_TABLES) <= tables:
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V4_CHANGES + _V5_CHANGES + _V6_CHANGES
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V4_CHANGES + _V5_CHANGES + _V6_CHANGES + _V7_CHANGES
                                    + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version == 4 and set(_V4_TABLES) <= tables:
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V5_CHANGES + _V6_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
-            elif version == 5 and set(_TABLES) <= tables:
-                conn.executescript("BEGIN IMMEDIATE;\n" + _V6_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V5_CHANGES + _V6_CHANGES + _V7_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+            elif version == 5 and set(_V6_TABLES) <= tables:
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V6_CHANGES + _V7_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
+            elif version == 6 and set(_V6_TABLES) <= tables:
+                conn.executescript("BEGIN IMMEDIATE;\n" + _V7_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version != SCHEMA_VERSION or not set(_TABLES) <= tables:
                 raise OutreachStoreError(f"This file is not a Solwise outreach store (version {version}). It was not changed.")
 
@@ -740,6 +776,127 @@ class OutreachStore:
         with closing(self._open()) as conn:
             return conn.execute("SELECT 1 FROM suppressions WHERE owner_id = ? AND email = ?",
                                 (_owner(owner_id), email.strip().lower())).fetchone() is not None
+
+    # ------------------------------------------------------------------ call list (2026-12-13, schema 7)
+    def _lead_phones(self, conn: sqlite3.Connection, owner: str, prospect_id: int) -> tuple[str, list[str]] | None:
+        """(business name, its normalized phone numbers) for one of this owner's prospects, or None."""
+        from gambit.outreach.details import normalize_phone
+
+        row = conn.execute("SELECT organization, details FROM prospects WHERE owner_id = ? AND id = ?",
+                           (owner, int(prospect_id))).fetchone()
+        if row is None:
+            return None
+        phones = [normalize_phone(str((c or {}).get("value") or "")) for c in _details(row["details"]).get("phones") or []
+                  if isinstance(c, dict)]
+        return str(row["organization"] or ""), list(dict.fromkeys(p for p in phones if p))
+
+    def call_add(self, owner_id: str, prospect_ids: list[int] | tuple[int, ...]) -> dict[str, int]:
+        """Put leads on the call list: one entry per lead, ever (adding again changes nothing). Refused on the server for a
+        lead with no usable phone, and for a lead any of whose numbers is on this workspace's Do not call list, whatever
+        lead or search that number was marked on. Returns how many were added, already listed, do not call, no phone."""
+        owner, now = _owner(owner_id), self._clock()
+        out = {"added": 0, "already": 0, "do_not_call": 0, "no_phone": 0}
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            blocked = {r[0] for r in conn.execute("SELECT phone FROM do_not_call WHERE owner_id = ?", (owner,))}
+            for pid in dict.fromkeys(int(p) for p in prospect_ids):
+                lead = self._lead_phones(conn, owner, pid)
+                if lead is None or not lead[1]:
+                    out["no_phone"] += 1
+                    continue
+                name, phones = lead
+                if blocked & set(phones):
+                    out["do_not_call"] += 1
+                    continue
+                cur = conn.execute("INSERT OR IGNORE INTO call_queue (owner_id, prospect_id, phone, organization, added_at)"
+                                   " VALUES (?, ?, ?, ?, ?)", (owner, pid, phones[0], name[:200], now))
+                out["added" if cur.rowcount else "already"] += 1
+            conn.execute("COMMIT")
+        return out
+
+    def do_not_call(self, owner_id: str, phone: str, reason: str = "") -> bool:
+        """Mark a number Do not call for the whole workspace. Every listed lead on that number leaves the list (its history
+        is kept). False when the text is not a US phone number."""
+        from gambit.outreach.details import normalize_phone
+
+        owner, number = _owner(owner_id), normalize_phone(phone)
+        if not number:
+            return False
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("INSERT OR IGNORE INTO do_not_call (owner_id, phone, reason, created_at) VALUES (?, ?, ?, ?)",
+                         (owner, number, reason[:80], self._clock()))
+            conn.execute("UPDATE call_queue SET status = 'blocked', callback_at = '' WHERE owner_id = ? AND phone = ?",
+                         (owner, number))
+            conn.execute("COMMIT")
+        return True
+
+    def is_do_not_call(self, owner_id: str, phone: str) -> bool:
+        from gambit.outreach.details import normalize_phone
+
+        number = normalize_phone(phone)
+        with closing(self._open()) as conn:
+            return bool(number) and conn.execute("SELECT 1 FROM do_not_call WHERE owner_id = ? AND phone = ?",
+                                                 (_owner(owner_id), number)).fetchone() is not None
+
+    def call_entry(self, owner_id: str, queue_id: int) -> dict[str, Any] | None:
+        with closing(self._open()) as conn:
+            return _row(conn.execute("SELECT * FROM call_queue WHERE owner_id = ? AND id = ?",
+                                     (_owner(owner_id), int(queue_id))).fetchone())
+
+    def call_log(self, owner_id: str, queue_id: int, outcome: str, note: str = "", callback_at: str = "") -> bool:
+        """One logged call, kept as its own history event. ``callback_at`` (UTC text, or "") becomes the entry's callback;
+        a finished outcome closes the entry; "do_not_call" marks its number for the whole workspace. False when the entry
+        is not this owner's or is no longer open."""
+        from gambit.outreach.calls import CALL_OUTCOMES, FINISHED
+
+        owner = _owner(owner_id)
+        if outcome not in CALL_OUTCOMES:
+            raise ValueError("Pick what happened on the call.")
+        entry = self.call_entry(owner, queue_id)
+        if entry is None or entry["status"] != "open":
+            return False
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("INSERT INTO call_events (owner_id, queue_id, outcome, note, callback_at, at) VALUES (?, ?, ?, ?, ?, ?)",
+                         (owner, entry["id"], outcome, note[:500], callback_at, self._clock()))
+            conn.execute("UPDATE call_queue SET callback_at = ?, status = ? WHERE owner_id = ? AND id = ?",
+                         ("" if outcome in FINISHED else callback_at, "done" if outcome in FINISHED else "open", owner,
+                          entry["id"]))
+            conn.execute("COMMIT")
+        if outcome == "do_not_call":
+            self.do_not_call(owner, entry["phone"], "asked on a call")
+        return True
+
+    def call_set_callback(self, owner_id: str, queue_id: int, callback_at: str) -> bool:
+        """Reschedule (``callback_at`` UTC text) or clear ("") an open entry's callback, noted in its history."""
+        owner = _owner(owner_id)
+        entry = self.call_entry(owner, queue_id)
+        if entry is None or entry["status"] != "open":
+            return False
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("UPDATE call_queue SET callback_at = ? WHERE owner_id = ? AND id = ?", (callback_at, owner, entry["id"]))
+            conn.execute("INSERT INTO call_events (owner_id, queue_id, outcome, callback_at, at) VALUES (?, ?, ?, ?, ?)",
+                         (owner, entry["id"], "callback_moved" if callback_at else "callback_cleared", callback_at,
+                          self._clock()))
+            conn.execute("COMMIT")
+        return True
+
+    def call_list(self, owner_id: str, now: str) -> list[dict[str, Any]]:
+        """Open entries: callbacks due now first (oldest due first), then never called, then callbacks still to come, each
+        with its call history (newest first)."""
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            rows = [dict(r) for r in conn.execute("SELECT * FROM call_queue WHERE owner_id = ? AND status = 'open'", (owner,))]
+            for r in rows:
+                r["history"] = [dict(e) for e in conn.execute(
+                    "SELECT outcome, note, callback_at, at FROM call_events WHERE owner_id = ? AND queue_id = ? ORDER BY id DESC",
+                    (owner, r["id"]))]
+                r["due"] = bool(r["callback_at"]) and r["callback_at"] <= now
+        rank = {True: 0}
+        rows.sort(key=lambda r: (rank.get(r["due"], 2 if r["callback_at"] else 1), r["callback_at"] or r["added_at"], r["id"]))
+        return rows
 
     def delete_owner(self, owner_id: str) -> None:
         owner = _owner(owner_id)
