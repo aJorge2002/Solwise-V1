@@ -9,6 +9,7 @@ the source ran out or a time or work limit was reached."""
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import urllib.parse
 
 import pytest
@@ -186,3 +187,65 @@ def test_the_finished_line_keeps_the_runs_reason_and_reports_calls_apart():
     assert cards.finish_message({**t, "ready_to_email": 20}, 20, False, ready_target=True) == \
         "Found 20 of the 20 businesses ready to email you asked for, plus 6 to call."
     assert cards.finish_message(t, 10, False).startswith("Found 9 of the 10 businesses you asked for")   # paid path as before
+
+
+# ------------------------------------------------------------------ review (2026-12-13): the form, Run again, old searches
+def started(tmp_path, places, monkeypatch, form):
+    """Post the Leads form; the run is recorded, not executed. Returns (client, store, run)."""
+    seen = []
+    monkeypatch.setattr(runs, "execute", lambda owner, run_id, store, deps: seen.append((owner, run_id, store)))
+    monkeypatch.setenv(local_places.DB_VAR, str(places))
+    env = OutEnv(tmp_path)
+    alice = env.signed_in("alice@example.com")
+    response = alice.post("/work/outreach/runs", data={"csrf": OutEnv.csrf(alice), **form})
+    assert response.status_code == 302 and seen, text(alice.get("/work/outreach"))
+    owner, run_id, store = seen[-1]
+    return alice, store, store.run(owner, run_id), seen
+
+
+def test_ticking_nationwide_alone_starts_a_nationwide_search(tmp_path, places, monkeypatch):
+    _, _, run, _ = started(tmp_path, places, monkeypatch, {**FORM, "scope": "nationwide", "where": ""})
+    assert RunInputs.from_dict(run["inputs"]).nationwide
+
+
+def test_the_where_field_is_hidden_while_nationwide_is_ticked(tmp_path, places, monkeypatch):
+    monkeypatch.setenv(local_places.DB_VAR, str(places))
+    html = text(OutEnv(tmp_path).signed_in("alice@example.com").get("/work/outreach"))
+    where = html.split('<div class="or-where">')[1].split("</div>")[0]
+    assert 'id="or-where"' in where and "Separate several with commas." in where
+    css = (Path(__file__).parents[1] / "src/gambit/web/static/outreach.css").read_text(encoding="utf-8")
+    assert '.ui-buyers-find form:has(input[name="scope"]:checked) .or-where { display: none; }' in css
+
+
+def test_run_again_keeps_the_nationwide_scope(tmp_path, places, monkeypatch):
+    alice, store, run, seen = started(tmp_path, places, monkeypatch, {**FORM, "scope": "nationwide", "where": ""})
+    store.update_run(seen[-1][0], run["id"], status="done")
+    alice.post(f"/work/outreach/runs/{run['id']}/again", data={"csrf": OutEnv.csrf(alice)})
+    again = store.run(seen[-1][0], seen[-1][1])
+    assert again["id"] != run["id"] and RunInputs.from_dict(again["inputs"]).nationwide
+
+
+def test_a_search_saved_before_nationwide_stays_local():
+    saved = {"service": "AI receptionist", "cities": ["Fresno, CA"], "zips": [], "buyer_kind": "trades",
+             "extra_words": [], "next_step": "a demo", "count": 5}   # the shape every earlier run was saved in
+    inputs = RunInputs.from_dict(saved)
+    assert inputs.cities == ("Fresno, CA",) and not inputs.nationwide and not inputs.no_area
+    assert not RunInputs.parse({**FORM, "where": "Fresno"}).nationwide   # no box ticked: Local, as before
+
+
+def test_a_free_local_search_returns_leads_to_call_when_it_misses_the_email_target(tmp_path):
+    first = Found(unsited(1, 2, 3, 4) + sited(2))
+    deps = runs.RunDeps(config=OutreachConfig.from_env({"GAMBIT_OUTREACH_MODE": "demo"}), ledger=AiLedger(tmp_path / "ai.db"),
+                        limits=LIMITS, candidates=lambda inputs: first, fetcher_factory=SharedFetcher,
+                        more_candidates=lambda inputs, n, only: Found())
+    store = OutreachStore(tmp_path / "o.db")
+    local = RunInputs.parse({**FORM, "where": "Fresno, CA", "count": "5"})
+    assert not local.no_area
+    run_id = store.create_run("alice", local)
+    runs.execute("alice", run_id, store=store, deps=deps)
+    run = store.run("alice", run_id)
+    assert run["status"] == "done"
+    assert run["message"].startswith("Only 0 of 5 businesses ready to email found, plus 4 to call: the search stopped "
+                                     "because the map has no more businesses of this kind in your area (source exhausted).")
+    to_call = [p for p in store.prospects("alice", run_id) if not p["contact_email"] and (p.get("details") or {}).get("phones")]
+    assert len(to_call) == 4
