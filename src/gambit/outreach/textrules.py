@@ -84,6 +84,21 @@ NEED_IMPLYING = [
     "out of date", "outdated", "aging equipment", "old equipment",
 ]
 
+# 2026-12-12 (buyer intent): phrases that say the buyer asked for help, invited a pitch, or is hiring. No workflow can
+# establish such a request yet (nothing reads a verified request attributable to the buyer), so these are held in every
+# draft, at the copy checks and again right before sending. A quote of their own page is still allowed.
+INTENT_CLAIM_RE = re.compile(
+    r"\b(?:in response to your|responding to your|your invitation|you invited|your (?:request|rfp|rfq|posting|job post)|"
+    r"you (?:requested|asked|posted)|as requested|per your request|you(?: are|'re) (?:looking|seeking|searching|hiring|"
+    r"accepting)|you(?: are|'re) in the market|your search for|you need help)\b", re.I)
+
+
+def intent_claims(text: str) -> list[str]:
+    """The intent claims in ``text`` (curly apostrophes count as straight ones), each once, in order."""
+    found = [m.group(0).lower() for m in INTENT_CLAIM_RE.finditer((text or "").replace("’", "'"))]
+    return list(dict.fromkeys(found))
+
+
 GENERIC_STOP = set(
     """a an the and or but of for to in on at by with from your you we our us i it this that
     is are was be can could would will would like me my their they them as so if about into

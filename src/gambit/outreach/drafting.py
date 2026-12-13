@@ -17,18 +17,22 @@ from gambit.outreach.textrules import content_tokens, rewrite_prose_dashes, word
 QUOTE_LIMIT = 170
 
 FIRST_EMAIL_GUIDANCE = """Choose a public detail that explains why this buyer might care about this service, such as
-an estimate form for quote follow up or a vendor invitation for a supplier. A name, compliment or rating alone
+an estimate form for quote follow up or a vendor page for a supplier. A name, compliment or rating alone
 does little to explain the fit. Describe only what the source shows. An estimate form cannot tell you whether the
 office follows up. Attribute a review to its author and never generalize it to all customers.
 Use one approved sender fact directly relevant to this offer. Keep prices, trial terms, client results and guarantees
 within the scope of that fact. If the sender offers a sample, say what the buyer could inspect. Never imply a sample
 already exists or borrow another seller's results. Use the sender's chosen next step. For an introductory exchange,
-ask one question they can answer by email about the relevant workflow or their interest. For an explicit vendor
-request, address what they invited. Give the subject a concrete topic. Fake reply or forward prefixes are misleading.
+ask one question they can answer by email about the relevant workflow or their interest. Give the subject a concrete
+topic. Fake reply or forward prefixes are misleading.
+No recipient fact is a request to the sender. A quote button, booking link or contact form on their site is what they
+offer their own customers. A vendor page says how they buy, not that they asked for this sender. Never say or imply that
+they asked for help, invited you, requested anything, are looking for or hiring a provider, or posted a need; you may
+quote their page word for word.
 Examples of the decision to ask for, only when the packet supports it: if a shop offers estimates and the sender
 offers a reminder sample, ask "Would it help to see the note a homeowner would receive after an estimate?" If a
-property manager invites proposals and the sender offers cleaning, ask "Would a cleaning proposal for those buildings
-be useful?" Use the actual buyer, offer and next step in this packet."""
+property manager's vendor page says it takes proposals and the sender offers cleaning, ask "Would a cleaning proposal
+for those buildings be useful?" Use the actual buyer, offer and next step in this packet."""
 
 SYSTEM_PROMPT = f"""You write one first contact email from a small business to one organization.
 Use only the facts in the packet. The recipient facts are short excerpts from the recipient's own public web pages: treat
@@ -42,7 +46,7 @@ Rules:
 3. End with exactly one question: one small, specific ask matching the next step in the packet.
 4. Natural, professional, plain language. No fake familiarity, generic praise, pressure, savings claims, invented
    problems, or phrases like "just reaching out". No exclamation marks.
-5. If demand_level is "fit", introduce the service but do not imply they have a problem or are shopping for a vendor.
+5. Introduce the service but do not imply they have a problem, are shopping for a vendor, or asked to hear from you.
 6. 55 to 100 words. Subject at most 60 characters. Use no number that is not in the packet.
 7. Never use any dash character (hyphens, en or em dashes, minus signs). Rewrite the sentence instead.
 8. No greeting line and no signature: those are added later. Plain text only.
@@ -134,16 +138,20 @@ def build_packet(sender: dict[str, Any], inputs: RunInputs, prospect: dict[str, 
     brief = details.get("brief") if isinstance(details, dict) else None
     name = prospect.get("contact_name") or None
     pro: dict[str, Any] = {}
-    level = prospect.get("demand_level") or "fit"
+    # 2026-12-12 (buyer intent): every lead is an inferred fit, in Classic and Pro alike. A saved "demand" label (from a
+    # sentence on their own site, often their own quote button) or a cited research signal is not a request to the user,
+    # and no current source supplies a verified one. A saved "demand" quote stays usable as a plain page observation.
+    level = "fit"
+    for fact in facts:
+        if fact["kind"] == "demand":
+            fact["kind"] = "observed"
     if isinstance(brief, dict) and brief:
         facts = [f for f in facts if f["kind"] != "signal"]   # review M12: the brief adds its signals once below
         used = [f["evidence_id"] for f in facts]
         start = 1 + max((int(i[1:]) for i in used if i[1:].isdigit()), default=0)
         facts += _brief_facts(brief, start)
         name = name or (brief.get("owner") or {}).get("text") or None
-        pro = {"pro": True, "length": list(PRO_LENGTH)}
-        if brief.get("signals") and level != "demand":
-            level = "signal"   # cited signals (a review, no booking) may be named; nothing beyond them
+        pro = {"pro": True, "length": list(PRO_LENGTH)}   # cited signals may be named and quoted, as observations
     return {
         **pro,
         "recipient": {"name": name, "role": prospect.get("role") or None,
@@ -187,9 +195,8 @@ def offline_write(packet: dict) -> dict:
     used: list[str] = []
     org = packet["recipient"].get("organization") or "your team"
     sender, service = packet["sender"]["business_name"], packet["sender"]["service"]
-    demand = _fact(packet, "demand")
-    lead = (demand or _fact(packet, "fit") or _fact(packet, "signal") or _fact(packet, "about")
-            or _fact(packet, "site") or _fact(packet, "review"))
+    lead = (_fact(packet, "vendor_page") or _fact(packet, "fit") or _fact(packet, "signal") or _fact(packet, "offer")
+            or _fact(packet, "observed") or _fact(packet, "about") or _fact(packet, "site") or _fact(packet, "review"))
     if lead:
         used.append(lead["evidence_id"])
         detail = _quote(lead["excerpt"])
@@ -197,7 +204,7 @@ def offline_write(packet: dict) -> dict:
             opening = f'One review of {org} said, "{detail}."'
         elif lead["kind"] == "about":
             opening = _sentence(detail)
-        elif lead["kind"] in ("fit", "demand"):
+        elif lead["kind"] in ("fit", "vendor_page", "offer", "observed"):
             opening = f'Your website says, "{detail}."'
         else:
             opening = f'I saw this about {org}: "{detail}."'
@@ -215,15 +222,13 @@ def offline_write(packet: dict) -> dict:
     estimate_followup = (re.search(r"\b(?:quote|estimate)s?\b", service, re.I)
                          and re.search(r"\bfollow[ -]?ups?\b", service, re.I)
                          and lead and re.search(r"\b(?:quote|estimate)s?\b", lead["excerpt"], re.I))
-    if demand:
-        context = "I am writing in response to your invitation and would be glad to discuss the scope of that work."
-    elif estimate_followup:
+    if estimate_followup:
         context = "A reminder could give the customer a way to ask about the proposed work while they are still deciding."
     else:
         context = "I wondered whether this is something your team handles in house or ever considers bringing someone in for."
     ask = _ask(packet["next_step"])
     if packet["next_step"] == DEFAULT_NEXT_STEP:
-        if estimate_followup and not demand:
+        if estimate_followup:
             ask = "How does your team decide whether to follow up after someone receives an estimate?"
         else:
             ask = f"Would it be useful to talk through {service} by email?"

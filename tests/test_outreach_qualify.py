@@ -60,7 +60,10 @@ def test_qualifies_published_role_inbox():
     assert d.decision == "qualified"
     assert d.contact_email == "vendors@valleypm.example" and d.email_status == "published"
     assert d.contact_name == "Dana Ruiz" and d.role == "Facilities Manager"
-    assert d.demand_level == "demand" and d.site_city == "Fresno"
+    # 2026-12-12 (buyer intent): their vendor page is kept as an observation, never as a request to the user
+    assert d.demand_level == "fit" and d.site_city == "Fresno"
+    assert [e.kind for e in d.evidence if e.kind == "vendor_page"] == ["vendor_page"]
+    assert "not a request to you" in d.reason and "asking for providers" not in d.reason
     assert d.evidence and all(e.url.startswith("fixture://valleypm.example/") and e.excerpt and e.retrieved_at == WHEN
                               for e in d.evidence)
     assert len({e.evidence_id for e in d.evidence}) == len(d.evidence)

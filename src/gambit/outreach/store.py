@@ -17,7 +17,7 @@ from typing import Any
 from gambit.db.connection import default_db_path, resolve_db_path
 from gambit.insights.ledger import utc_now_text
 from gambit.outreach.buyers import RunInputs
-from gambit.outreach.qualify import Decision
+from gambit.outreach.qualify import Decision, shown_reason
 
 DB_FILENAME = "outreach.db"
 DB_PATH_ENV_VAR = "GAMBIT_OUTREACH_DB_PATH"
@@ -460,6 +460,7 @@ class OutreachStore:
             if row:
                 row["evidence"] = self._evidence(conn, owner, prospect_id)
                 row["details"] = _details(row.get("details"))
+                row["reason"] = shown_reason(row.get("reason") or "")
         return row
 
     def set_stage(self, owner_id: str, prospect_id: int, stage: str) -> bool:
@@ -504,6 +505,7 @@ class OutreachStore:
             for r in rows:
                 r["evidence"] = self._evidence(conn, owner, r["id"])
                 r["details"] = _details(r.get("details"))
+                r["reason"] = shown_reason(r.get("reason") or "")
         return rows
 
     def set_prospect_details(self, owner_id: str, prospect_id: int, details_json: str) -> None:
@@ -568,6 +570,7 @@ class OutreachStore:
         out = dict(row)
         out["facts_used"], out["problems"] = json.loads(out["facts_used"]), json.loads(out["problems"])
         out["evidence"] = self._evidence(conn, owner, out["prospect_id"])
+        out["reason"] = shown_reason(out.get("reason") or "")   # 2026-12-12: a saved "asking for providers" reads as a fit
         return out
 
     def draft(self, owner_id: str, draft_id: int) -> dict[str, Any] | None:
