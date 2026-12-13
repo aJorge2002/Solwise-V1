@@ -4,6 +4,7 @@ mailbox, a phone-only business, the booking-versus-chat mismatch and a weak-evid
 
 from __future__ import annotations
 
+import json
 import re
 import urllib.parse
 from pathlib import Path
@@ -266,3 +267,116 @@ def test_agency_tools_still_reachable(env):
     assert "Keyboard:" in html and "data-keys" in html
     board = text(alice.get(f"/work/outreach/runs/{run_id}?view=board"))
     assert "Back to the list" in board
+
+
+# ------------------------------------------------------------------ review fixes (PR 133)
+def _approve_and_draft(store, deps, run_id, inputs):
+    p = store.prospects("alice", run_id)[0]
+    store.set_prospect_decision("alice", p["id"], "approved")
+    p = store.prospect("alice", p["id"])
+    runs.make_draft("alice", run_id, p, store.sender("alice"), inputs, store=store, deps=deps, meter=runs._Meter("alice", deps))
+    return store.prospect("alice", p["id"]), store.drafts("alice", run_id)[0]
+
+
+def _send_problems(store, prospect, draft, inputs):
+    from gambit.outreach.checks import send_problems
+    from gambit.outreach.render import render
+    rendered = render(store.sender("alice"), inputs, prospect, draft["subject"], draft["body"],
+                      unsubscribe_url="https://solwise.test/u/x")
+    return send_problems(store, "alice", prospect, store.sender("alice"), rendered)
+
+
+NOT_OWN_SITE = "The address was not published by the organization on its own site."
+
+
+def test_published_cross_domain_mailbox_passes_the_send_check(tmp_path):
+    """Review 1: the Gmail a business links on its own contact page can be sent once approved."""
+    inputs = service_inputs()
+    store, deps, run_id = run_search(tmp_path, inputs, [Candidate("Summit Roofing", "https://summitroof.example/", "openstreetmap")])
+    prospect, draft = _approve_and_draft(store, deps, run_id, inputs)
+    assert NOT_OWN_SITE not in _send_problems(store, prospect, draft, inputs)
+    # the same address said to come from someone else's page is still refused
+    det = dict(prospect["details"])
+    det["email_from"] = {**det["email_from"], "source_url": "https://directory.example/summit"}
+    store.set_prospect_details("alice", prospect["id"], json.dumps(det))
+    assert NOT_OWN_SITE in _send_problems(store, store.prospect("alice", prospect["id"]), draft, inputs)
+
+
+def test_short_shared_words_do_not_make_a_mailbox_theirs():
+    """Review 2: names must start the same way, not merely share a short word."""
+    ctx = "Email us"
+    assert own_mailbox("a@summitroofinggroup.com", "summitroof.example", "Summit Roofing", ctx)
+    assert not own_mailbox("jane@carecredit.com", "healthcaresmiles.example", "Healthcare Smiles", ctx)
+    assert not own_mailbox("x@valley-insurance.com", "valleyplumbing.example", "Valley Plumbing", ctx)
+    assert not own_mailbox("x@sun.com", "sunrise.example", "Sunrise", ctx)
+
+
+def test_write_email_is_not_offered_or_written_for_an_unsubscribed_address(env):
+    """Review 3: a lead whose address unsubscribed shows no Write email, and pressing it writes nothing."""
+    alice = env.signed_in("alice@test.co")
+    csrf = env.csrf(alice)
+    response = alice.post("/work/outreach/runs", data={"csrf": csrf, **RUN_FORM})
+    run_id = int(re.search(r"/work/outreach/runs/(\d+)", response.headers["Location"]).group(1))
+    store = env.app.config["OUTREACH_STORE"]()
+    owner = store_owner(store, run_id)
+    p = next(p for p in store.prospects(owner, run_id) if p["decision"] == "qualified" and p["contact_email"])
+    store.suppress(owner, p["contact_email"], "unsubscribed")
+    alice.post("/work/outreach/sender", data={"csrf": csrf, **SENDER_FORM})
+    card = text(alice.get(f"/work/outreach/runs/{run_id}"))
+    card = card[card.index(f'id="prospect-{p["id"]}"'):]
+    card = card[:card.index("</article>")]
+
+    assert ">Write email<" not in card and "will not write to it" in card
+    alice.post(f"/work/outreach/prospects/{p['id']}/approve", data={"csrf": csrf})
+    assert not any(d["prospect_id"] == p["id"] for d in store.drafts(owner, run_id))
+
+
+def store_owner(store, run_id):
+    import sqlite3
+    with sqlite3.connect(store.path) as conn:
+        return conn.execute("SELECT owner_id FROM runs WHERE id = ?", (run_id,)).fetchone()[0]
+
+
+def test_an_old_write_email_press_does_not_fire_on_a_later_save(env):
+    """Review 4: Save writes the waiting email only for a recent press on a lead that still exists."""
+    alice = env.signed_in("alice@test.co")
+    csrf = env.csrf(alice)
+    response = alice.post("/work/outreach/runs", data={"csrf": csrf, **RUN_FORM})
+    run_id = int(re.search(r"/work/outreach/runs/(\d+)", response.headers["Location"]).group(1))
+    store = env.app.config["OUTREACH_STORE"]()
+    owner = store_owner(store, run_id)
+    pid = next(p["id"] for p in store.prospects(owner, run_id) if p["decision"] == "qualified" and p["contact_email"])
+    alice.post(f"/work/outreach/prospects/{pid}/approve", data={"csrf": csrf})
+    with alice.session_transaction() as sess:
+        sess["outreach_setup"] = {**sess["outreach_setup"], "at": 1}   # pressed long ago
+    r = alice.post("/work/outreach/sender", data={"csrf": csrf, **SENDER_FORM})
+    assert r.headers["Location"].endswith("/work/outreach") and store.drafts(owner, run_id) == []
+
+
+def test_typed_offer_picks_the_buyer_kind_before_the_saved_profile(env):
+    """Review 5: with Search options left alone, "bookkeeping for restaurants" searches restaurants even when the saved
+    profile says contractors and trades."""
+    alice = env.signed_in("alice@test.co")
+    csrf = env.csrf(alice)
+    store = env.app.config["OUTREACH_STORE"]()
+    owner = "id-alice@test.co"
+    store.save_profile(owner, website="https://mine.example/", business_name="Mine",
+                       profile={"service": "AI receptionist for trades", "buyer_kind": "trades"}, facts=[])
+    store.confirm_profile(owner)
+    page = text(alice.get("/work/outreach"))
+    assert '<option value="trades" selected>' not in page
+    response = alice.post("/work/outreach/runs", data={"csrf": csrf, "service": "bookkeeping for restaurants",
+                                                       "where": "Fresno", "count": "3", "buyer_kind": ""})
+    run_id = int(re.search(r"/work/outreach/runs/(\d+)", response.headers["Location"]).group(1))
+    assert store.run(owner, run_id)["inputs"]["buyer_kind"] == "restaurants"
+    # nothing typed that names a kind: the saved profile is the fallback
+    response = alice.post("/work/outreach/runs", data={"csrf": csrf, "service": "AI receptionist", "where": "Fresno",
+                                                       "count": "3", "buyer_kind": ""})
+    run_id = int(re.search(r"/work/outreach/runs/(\d+)", response.headers["Location"]).group(1))
+    assert store.run(owner, run_id)["inputs"]["buyer_kind"] == "trades"
+
+
+def test_blocked_action_comes_before_write():
+    p = {"id": 1, "contact_email": "a@b.example", "email_status": "published", "decision": "qualified", "details": {}}
+    assert cards.action(p, None, blocked=True)["kind"] == "blocked"
+    assert cards.action(p, None)["kind"] == "write"

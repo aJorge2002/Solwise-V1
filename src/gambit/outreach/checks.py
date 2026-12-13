@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import urllib.parse
 from typing import Any
 
 from gambit.outreach.htmlparse import SINGLE_EMAIL_RE, sentences
@@ -146,8 +147,14 @@ def send_problems(store: Any, owner_id: str, prospect: dict[str, Any], sender: d
         p.append("This prospect is held and not approved.")
     domain = str(prospect.get("domain") or "").lower()
     # 2026-11-26 (Outreach Pro, owner): an address from a cited listing, or one the user typed, need not be on the domain
-    how = str(((prospect.get("details") or {}).get("email_from") or {}).get("how") or "their website")
-    own_rule = how == "their website"
+    came = (prospect.get("details") or {}).get("email_from") or {}
+    how = str(came.get("how") or "their website")
+    # 2026-12-13 (Leads first run, review): a mailbox on another domain that the business linked on its own page (for
+    # example its Gmail) is allowed when that page is on the business's own domain
+    page_host = (urllib.parse.urlsplit(str(came.get("source_url") or "")).hostname or "").lower()
+    domain_of_site = str(prospect.get("domain") or "").lower()
+    own_page = bool(page_host and domain_of_site) and (page_host == domain_of_site or page_host.endswith("." + domain_of_site))
+    own_rule = how == "their website" and not (came.get("other_domain") is True and own_page)
     if prospect.get("email_status") != "published" or not email or not SINGLE_EMAIL_RE.fullmatch(email) \
             or (own_rule and domain and not (email.rsplit("@", 1)[-1] == domain or email.rsplit("@", 1)[-1].endswith("." + domain))):
         p.append("The address was not published by the organization on its own site.")

@@ -70,8 +70,9 @@ def tel(value: str) -> str:
     return re.sub(r"[^\d+]", "", value or "")
 
 
-def action(prospect: dict[str, Any], draft: dict[str, Any] | None) -> dict[str, str]:
-    """{kind, label, href}: the card's one primary action."""
+def action(prospect: dict[str, Any], draft: dict[str, Any] | None, blocked: bool = False) -> dict[str, str]:
+    """{kind, label, href}: the card's one primary action. ``blocked``: the address unsubscribed or was already emailed,
+    so no email is offered for it."""
     det = prospect.get("details") or {}
     if draft is not None:
         if draft.get("status") == "sent":
@@ -80,6 +81,8 @@ def action(prospect: dict[str, Any], draft: dict[str, Any] | None) -> dict[str, 
             return {"kind": "uncertain", "label": "Check if it was sent", "href": ""}
         if prospect.get("contact_email") and draft.get("status") in REVIEWABLE:
             return {"kind": "review", "label": "Review email", "href": ""}
+    if blocked and draft is None:
+        return {"kind": "blocked", "label": "Unsubscribed or already emailed", "href": ""}
     if prospect.get("contact_email") and prospect.get("email_status") == "published" \
             and prospect.get("decision") in ("qualified", "held", "approved") and draft is None:
         return {"kind": "write", "label": "Write email", "href": ""}
@@ -99,7 +102,8 @@ def strong(prospect: dict[str, Any], fit_min: int) -> bool:
     return reason(prospect).get("kind") in ("signal", "need", "vendor_page", "match")
 
 
-def build(prospects: list[dict[str, Any]], drafts: list[dict[str, Any]], fit_min: int) -> tuple[list[dict], list[dict]]:
+def build(prospects: list[dict[str, Any]], drafts: list[dict[str, Any]], fit_min: int,
+          blocked: set[int] | frozenset[int] = frozenset()) -> tuple[list[dict], list[dict]]:
     """(strong cards, weaker cards), each best first: evidence, then an email to write to, then a phone, then fit score.
     A card is a lead (counted, drafted, or with an email to write to); a held business with nothing to act on is not."""
     by_prospect = {d["prospect_id"]: d for d in drafts}
@@ -110,7 +114,7 @@ def build(prospects: list[dict[str, Any]], drafts: list[dict[str, Any]], fit_min
     for p in picked:
         d = by_prospect.get(p["id"])
         cards.append({"prospect": p, "draft": d, "reason": reason(p), "email_source": email_source(p),
-                      "action": action(p, d), "strong": strong(p, fit_min)})
+                      "action": action(p, d, p["id"] in blocked), "strong": strong(p, fit_min)})
     cards.sort(key=lambda c: (not c["strong"], not c["prospect"].get("contact_email"),
                               not (c["prospect"].get("details") or {}).get("phones"),
                               -(c["prospect"].get("fit_score") or 0), c["prospect"]["id"]))

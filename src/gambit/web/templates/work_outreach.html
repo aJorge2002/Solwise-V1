@@ -35,7 +35,7 @@
         <label class="ui-label" for="or-count">How many buyers to find</label>
         <input class="ui-field" id="or-count" name="count" type="number" min="1" max="{{ max_count }}" required value="{{ form.count or 10 }}">
         <label class="ui-label" for="or-kind">Kind of buyer</label>
-        <select class="ui-field" id="or-kind" name="buyer_kind">{% set chosen = form.buyer_kind or profile.buyer_kind %}<option value="">Let Solwise pick from what you sell</option>{% for k in kinds %}<option value="{{ k.key }}"{% if chosen == k.key %} selected{% endif %}>{{ k.label }}</option>{% endfor %}</select>
+        <select class="ui-field" id="or-kind" name="buyer_kind">{% set chosen = form.buyer_kind %}<option value="">Let Solwise pick from what you sell</option>{% for k in kinds %}<option value="{{ k.key }}"{% if chosen == k.key %} selected{% endif %}>{{ k.label }}</option>{% endfor %}</select>
         <label class="ui-label" for="or-words">Words that describe your buyers (optional)</label>
         <input class="ui-field" id="or-words" name="extra_words" maxlength="400" placeholder="HVAC, plumbing, roofing" value="{{ form.extra_words or (profile.extra_words or [])|join(', ') }}">
         <label class="ui-label" for="or-next">What you will offer them first</label>

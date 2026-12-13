@@ -20,7 +20,7 @@ from flask import abort, g, jsonify, make_response, redirect, render_template, r
 
 from gambit.outreach import cards as lead_cards
 from gambit.outreach import pipeline, runs
-from gambit.outreach.buyers import BUYER_KINDS, MAX_COUNT, RunInputs
+from gambit.outreach.buyers import BUYER_KINDS, MAX_COUNT, RunInputs, guess_kind
 from gambit.outreach.checks import copy_problems
 from gambit.outreach.config import OutreachConfig
 from gambit.outreach.drafting import build_packet
@@ -48,6 +48,7 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_stage", "work_outreach_bulk", "work_outreach_again",   # 2026-11-27: Stage 4 leads pipeline
              "work_outreach_undo")   # 2026-11-27: Stage 6 Undo instead of confirm
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
+SETUP_MAX_AGE_SECONDS = 3600   # 2026-12-13: a Write email press waits this long for the sender details
 
 
 def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf: Callable[[], str],
@@ -201,7 +202,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         store().confirm_profile(owner)
         flash("Sender details saved. Only the facts listed there are used in emails.")
         back = session.pop("outreach_setup", None)   # 2026-12-13: write the email that asked for them, then back to it
-        if isinstance(back, dict) and str(back.get("prospect_id", "")).isdigit() and runs.sender_ready(store().sender(owner)):
+        # review: only a recent Write email press, and only while that lead still exists; an old one is dropped
+        if isinstance(back, dict) and str(back.get("prospect_id", "")).isdigit() and runs.sender_ready(store().sender(owner)) \
+                and 0 <= time.time() - float(back.get("at") or 0) <= SETUP_MAX_AGE_SECONDS \
+                and store().prospect(owner, int(back["prospect_id"])) is not None:
             return work_outreach_approve(int(back["prospect_id"]))
         return redirect(url_for("work_outreach"))
 
@@ -250,8 +254,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             prof = {}   # the AI's picks are defaults only after the user pressed Save; until then the visible fields are used
         form = {k: request.form.get(k) for k in ("service", "cities", "zips", "where", "buyer_kind", "extra_words", "next_step", "count")}
         form["service"] = form["service"] or prof.get("service") or ""
-        form["buyer_kind"] = form["buyer_kind"] or prof.get("buyer_kind") or ""
         form["extra_words"] = form["extra_words"] or ", ".join(prof.get("extra_words") or [])
+        # 2026-12-13 (review): left empty, the kind of buyer comes from what they typed first, the saved profile second
+        form["buyer_kind"] = form["buyer_kind"] or guess_kind(form["service"], form["extra_words"] or "") \
+            or prof.get("buyer_kind") or ""
         form["next_step"] = form["next_step"] or prof.get("next_step") or DEFAULT_NEXT_STEP
         try:
             inputs = RunInputs.parse(form)
@@ -330,7 +336,9 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             d["decision"] = (by_id.get(d["prospect_id"]) or {}).get("decision") or ""
         # 2026-12-13 (Leads first run): one results page for every search. Each card has one reason with its source, where
         # its contact came from and one primary action; cards with evidence tied to the offer first, weaker ones folded.
-        good, weaker = lead_cards.build(prospects, drafts, deps_for(owner).fit_min)
+        blocked = {p["id"] for p in prospects if p.get("contact_email") and (   # review: never offer Write email to these
+            store().is_suppressed(owner, p["contact_email"]) or store().contacted(owner, p["contact_email"]))}
+        good, weaker = lead_cards.build(prospects, drafts, deps_for(owner).fit_min, blocked=blocked)
         cards = good + weaker
         by_prospect = {d["prospect_id"]: d for d in drafts}
         for c in cards:
@@ -489,11 +497,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         """Run again: the same search, keeping only businesses no earlier search found (a new search, same checks)."""
         owner = post_guard()
         run = own_run(owner, run_id)
-        inputs = RunInputs.from_dict(run["inputs"])
-        sender = store().sender(owner)
-        if not sender or not sender.get("business_name") or not any(f.get("approved") for f in sender.get("facts", [])):
-            flash("Add your sender details and approve at least one fact about your business (press Save) first.")   # review M7
-            return redirect(url_for("work_outreach"))
+        inputs = RunInputs.from_dict(run["inputs"])   # 2026-12-13 (review): like a new search, no sender details needed
         lead_check = app.extensions.get("agency_lead_check")   # agency tiers (None without the paywall)
         refusal = lead_check(owner, inputs.count, store()) if lead_check is not None else None
         if refusal:
@@ -699,11 +703,15 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             abort(404)
         run = own_run(owner, prospect["run_id"])
         if not runs.sender_ready(store().sender(owner)):   # 2026-12-13: the details every email needs, asked for here
-            session["outreach_setup"] = {"run_id": run["id"], "prospect_id": prospect_id}
+            session["outreach_setup"] = {"run_id": run["id"], "prospect_id": prospect_id, "at": int(time.time())}
             flash("Add your name, business address and one fact about your business, then press Save. "
                   "Solwise writes the email after that; nothing is sent until you press Send.")
             return redirect(url_for("work_outreach") + "#or-sender")
         drafted = any(d["prospect_id"] == prospect_id for d in store().drafts(owner, run["id"]))
+        address = prospect["contact_email"] or ""
+        if not drafted and address and (store().is_suppressed(owner, address) or store().contacted(owner, address)):
+            flash("This address has unsubscribed or you have already emailed it, so no email is written.")   # review
+            return redirect(url_for("work_outreach_run", run_id=run["id"]) + f"#prospect-{prospect_id}")
         if prospect["decision"] == "qualified" and prospect["contact_email"] and not drafted:   # found before the details
             deps = deps_for(owner)
             try:

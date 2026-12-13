@@ -115,8 +115,7 @@ CREDIT_RE = re.compile(r"\b(?:designed|powered|built|hosted|developed|maintained
                        r"\b(?:website|web site|site|web design) by\b", re.I)
 
 
-def _name_tokens(text: str) -> set[str]:
-    return {t for t in re.split(r"[^a-z0-9]+", (text or "").lower()) if len(t) >= 4}
+OWN_NAME_MIN = 5   # characters the mail domain and the site or business name must share from the start
 
 
 def own_mailbox(email: str, domain: str, organization: str, mailto_context: str | None) -> bool:
@@ -128,10 +127,13 @@ def own_mailbox(email: str, domain: str, organization: str, mailto_context: str 
         return False
     if mail_domain in FREE_MAILBOX_DOMAINS:
         return True
-    stem = mail_domain.rsplit(".", 1)[0]
-    site = domain.lower().rsplit(".", 1)[0].replace("-", "")
+    # 2026-12-13 (review): the whole names must start the same way ("summit-roofing-co.com" for summitroof.example or
+    # "Summit Roofing"), never a short word found inside another name ("care" in "healthcaresmiles")
+    mail = re.sub(r"[^a-z0-9]", "", mail_domain.rsplit(".", 1)[0])
+    site = re.sub(r"[^a-z0-9]", "", domain.lower().rsplit(".", 1)[0])
     org = re.sub(r"[^a-z0-9]", "", (organization or "").lower())
-    return any(t in site or (org and t in org) for t in _name_tokens(stem))
+    return any(len(name) >= OWN_NAME_MIN and (mail.startswith(name) or (len(mail) >= OWN_NAME_MIN and name.startswith(mail)))
+               for name in (site, org) if name)
 
 
 def _places(sentence: str, cities: set[str]) -> list[tuple[str, str | None, str]]:

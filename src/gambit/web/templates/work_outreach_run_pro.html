@@ -88,6 +88,8 @@
       <form method="post" action="{{ url_for('work_outreach_resolve', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<input type="hidden" name="outcome" value="sent"><button class="ui-button ui-button--soft" type="submit">It was sent</button></form>
       <form method="post" action="{{ url_for('work_outreach_resolve', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<input type="hidden" name="outcome" value="retry"><button class="ui-button ui-button--soft" type="submit">It was not sent</button></form>
     </div>
+  {% elif act.kind == 'blocked' %}
+    <p class="ui-note">This address has unsubscribed or you have already emailed it, so Solwise will not write to it.</p>
   {% elif act.kind == 'sent' %}
     <p class="ui-note">Email sent. Follow ups wait on Leads when they are due.</p>
   {% else %}

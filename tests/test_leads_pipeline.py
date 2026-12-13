@@ -306,15 +306,17 @@ def test_review_m5_m6_bulk_message_and_move_anchor(env):
     assert response.headers["Location"].endswith(f"#draft-{d0}")
 
 
-def test_review_m7_run_again_checks_the_sender_first(env):
+def test_run_again_needs_no_sender_details_and_drafts_nothing_without_them(env):
+    """Review M7 asked Run again to check the sender first; 2026-12-13 (Leads first run) a search, and so Run again,
+    needs no sender details. Without them it finds businesses and writes no email."""
     client = env.signed_in("a@example.com")
     csrf, first = setup_run(env, client)
     owner, store = owner_of(env, first)
     with sqlite3.connect(store.path) as conn:
         conn.execute("UPDATE sender_profiles SET business_name = '' WHERE owner_id = ?", (owner,))
     response = client.post(f"/work/outreach/runs/{first}/again", data={"csrf": csrf})
-    assert response.headers["Location"].endswith("/work/outreach")
-    assert len(store.runs(owner)) == 1
+    again = int(response.headers["Location"].rsplit("/", 1)[-1])
+    assert len(store.runs(owner)) == 2 and store.drafts(owner, again) == []
 
 
 def test_review_m9_m10_pick_names_its_lead_and_a_smaller_cap(env):
