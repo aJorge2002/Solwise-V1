@@ -166,7 +166,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
     # found by the city name and an address in another state is not a match (inputs.names_city)
     cities = {_norm(split_place(c)[0]) for c in inputs.cities}
     zips = set(inputs.zips)
-    anywhere = inputs.anywhere   # 2026-12-08: no area to check
+    anywhere = inputs.no_area   # 2026-12-08: no area to check (2026-12-13: nor for Nationwide)
     buying_local = set(inputs.kind.role_words) | EXTRA_BUYING_LOCAL
     d = Decision(decision="held", reason="")
 

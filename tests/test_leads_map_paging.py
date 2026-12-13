@@ -135,7 +135,7 @@ def test_a_free_run_keeps_reading_the_map_until_it_has_its_leads(tmp_path):
     store, run_id, pages_asked = paged_run(tmp_path, count=10, total=30)
     run = store.run("alice", run_id)
     prospects = store.prospects("alice", run_id)
-    assert run["status"] == "done" and run["message"].startswith("10 of 10 leads found")
+    assert run["status"] == "done" and run["message"].startswith("10 of 10 businesses ready to email found")
     assert len({p["domain"] for p in prospects}) == len(prospects) == 10   # one per business, none read twice
     assert all(p["contact_email"] for p in prospects)
     assert [n for n, _ in pages_asked] == [1, 2] and pages_asked[0][1] == ("Fresno, CA",)
@@ -153,7 +153,7 @@ def test_a_free_run_stops_at_its_work_limit_and_says_so(tmp_path, monkeypatch):
     store, run_id, pages_asked = paged_run(tmp_path, count=50, total=100)
     run = store.run("alice", run_id)
     assert [n for n, _ in pages_asked] == [1, 2] and len(store.prospects("alice", run_id)) == 12
-    assert "this run's work limit was reached (3 map pages, 12 businesses checked)" in run["message"]
+    assert "this run's work limit was reached (3 map pages, 12 businesses checked; the list has more)" in run["message"]
 
 
 # ------------------------------------------------------------------ a city typed with its state

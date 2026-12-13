@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import secrets
 import time
 import urllib.parse
@@ -18,6 +19,7 @@ from typing import Any
 
 from flask import abort, g, jsonify, make_response, redirect, render_template, request, session, url_for
 
+from gambit.discovery import local_places
 from gambit.outreach import cards as lead_cards
 from gambit.outreach import pipeline, runs
 from gambit.outreach.buyers import BUYER_KINDS, MAX_COUNT, RunInputs, guess_kind
@@ -179,7 +181,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             pending=pending, profile=(sender or {}).get("profile") or {}, demo=config.demo, demo_site=DEMO_SITE, suggested_site=suggested_site,
             gmail=gmail_state(owner), runs=store().runs(owner), kinds=BUYER_KINDS.values(), max_count=MAX_COUNT,
             notice=session.pop("outreach_notice", None), form=session.pop("outreach_form", None) or {},
-            setup=bool(session.get("outreach_setup")))
+            setup=bool(session.get("outreach_setup")),
+            coverage=local_places.coverage(local_places.configured_path(os.environ)))   # 2026-12-13: beside Nationwide
 
     @app.post("/work/outreach/sender", endpoint="work_outreach_sender")
     def work_outreach_sender() -> Any:
@@ -355,7 +358,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             max_rewrite=pipeline.MAX_BULK_REWRITE, gmail=gmail_state(owner), notice=session.pop("outreach_notice", None),
             events=store().events(owner, run_id), tally=tally,
             # review: once a run is done its message uses the same counts as the summary line
-            finish=(lead_cards.finish_message(tally, inputs.count, inputs.anywhere)
+            finish=(lead_cards.finish_message(tally, inputs.count, inputs.anywhere, nationwide=inputs.nationwide,
+                                              ready_target=runs.free_path(deps_for(owner)), run_message=run.get("message") or "")
                     if run["status"] == "done" and run.get("found") else run.get("message") or ""),
             held=[p for p in prospects if p["id"] not in in_cards and p["decision"] != "skipped"],
             skipped=[p for p in prospects if p["id"] not in in_cards and p["decision"] == "skipped"],

@@ -371,7 +371,13 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     stop_reason = ""   # 2026-12-12 (Leads): why a free run stopped short of its count (said in the final message)
     emailable = 0   # 2026-12-08: leads with an email address to send to (the rest are to call)
     leads = 0   # 2026-11-25: businesses you can reach (an email draft or a phone) that need what you sell
-    places = "any location" if inputs.anywhere else ", ".join((*inputs.cities, *inputs.zips))
+    # 2026-12-13 (owner): on the free path (no web search, no research) the target is unique businesses ready to email;
+    # businesses to call are counted apart and never fill the target
+    ready, to_call = 0, 0
+    ready_keys: set[str] = set()   # addresses and their domains already counted, so one business counts once
+    count_ready = free_path(deps)
+    places = ("any location" if inputs.anywhere else "the whole business list (Nationwide)" if inputs.nationwide
+              else ", ".join((*inputs.cities, *inputs.zips)))
     first_place = (inputs.zips or inputs.cities or ("",))[0]
     who = inputs.kind.label.lower() if inputs.buyer_kind != "other" else ", ".join(inputs.extra_words)
     note("step", f"Looking for {inputs.count} {who} in {places} who need {inputs.service}.")
@@ -385,7 +391,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         seen_names, seen_domains = store.known_businesses(owner, run_id)
         note("step", "Businesses your earlier searches found are left out.")
     pro = deps.researcher is not None and ai is not None and ai.provider == "claude"
-    area = deps.area_factory(inputs) if deps.area_factory is not None and not inputs.anywhere else None
+    area = deps.area_factory(inputs) if deps.area_factory is not None and not inputs.no_area else None
     near = area.near if area is not None else None
     radius = getattr(area, "radius", 0)
     if pro:
@@ -451,9 +457,17 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     def out_of_time() -> bool:
         return deps.clock() - started > deps.max_seconds
 
+    def target_met() -> bool:
+        return (ready if count_ready else leads) >= inputs.count
+
+    def progress() -> str:
+        if count_ready:
+            return f"{ready} of {inputs.count} ready to email ({to_call} to call)"
+        return f"{leads} of {inputs.count} leads"
+
     def count_lead(pid: int, fits: bool, emailed: bool) -> bool:
         """A lead counts when it can be reached and needs what is sold. A missing phone is looked up (paid) first."""
-        nonlocal leads
+        nonlocal leads, ready, to_call
         if not (fits or emailed):
             return False
         prospect = store.prospect(owner, pid)
@@ -467,7 +481,18 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         det.lead = True
         store.set_prospect_details(owner, pid, det.to_json())
         leads += 1
-        note("result", f"Lead {leads} of {inputs.count}: {prospect['organization']}.")
+        address = str(prospect.get("contact_email") or "").strip().lower() if emailed else ""
+        keys = {address, str(prospect.get("domain") or "").lower()} - {""}   # not the mail domain: many share gmail.com
+        if address and not keys & ready_keys:
+            ready += 1
+            ready_keys.update(keys)
+        elif not address:
+            to_call += 1
+        if count_ready:
+            note("result", (f"Ready to email {ready} of {inputs.count}" if address else f"To call ({to_call})")
+                 + f": {prospect['organization']}.")
+        else:
+            note("result", f"Lead {leads} of {inputs.count}: {prospect['organization']}.")
         return True
 
     def work(batch: list[Candidate]) -> None:
@@ -475,7 +500,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         sited = [c for c in batch if has_site(c)]
         call_list: list[tuple[Candidate, list, str]] = []
         for n, cand in enumerate(sited, 1):
-            if leads >= inputs.count:
+            if target_met():
                 return
             if out_of_time():
                 status, message = "stopped", "This run reached its time limit. The leads so far are kept."
@@ -536,7 +561,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         call_list += [(c, lead_needs.no_website_needs(c.listing_url or "https://www.openstreetmap.org", inputs.service),
                        "no website of their own") for c in batch if not has_site(c)]
         for cand, found_needs, why in call_list:
-            if leads >= inputs.count:
+            if target_met():
                 return
             if out_of_time():
                 status, message = "stopped", "This run reached its time limit. The leads so far are kept."
@@ -575,7 +600,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         with_site, without = [c for c in batch if has_site(c)], [c for c in batch if not has_site(c)]
         ordered = without + with_site if lead_needs.no_site_first(inputs.service) else with_site + without
         for cand in ordered:
-            if leads >= inputs.count:
+            if target_met():
                 return
             if out_of_time():
                 status, message = "stopped", "This run reached its time limit. The leads so far are kept."
@@ -623,7 +648,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             # listings first. In the eval, about 52 of 61 such businesses were researched (paid) and then held because
             # their location could not be confirmed. Found: its Google address is used for the area check. Not found
             # there: skipped with no paid research.
-            if not domain and not cand.address and deps.places is not None and not inputs.anywhere:
+            if not domain and not cand.address and deps.places is not None and not inputs.no_area:
                 from gambit.outreach.places import locate
                 got, hit = locate(deps.places, cand.name, first_place, owner)
                 if got == "found" and hit:
@@ -655,7 +680,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                 try:
                     raw = meter.call(PURPOSE_BRIEF, MAX_BRIEF_INPUT, MAX_BRIEF_OUTPUT,
                                      lambda: deps.researcher.research(cand.name, cand.website if domain else "",
-                                                                      "anywhere (no fixed area)" if inputs.anywhere
+                                                                      "anywhere (no fixed area)" if inputs.no_area
                                                                       else f"within {radius or 25} miles of {places}",
                                                                       inputs.service, free_gaps),
                                      client=deps.researcher, max_searches=MAX_BRIEF_SEARCHES)
@@ -673,7 +698,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             b: Brief = parse_brief(raw, cand.name, domain)
             # ---- area: the site's own address first, then the brief's and the listing's cited addresses
             distance = d.distance
-            in_area = inputs.anywhere or d.site_city is not None or d.site_zip is not None
+            in_area = inputs.no_area or d.site_city is not None or d.site_zip is not None
             if not in_area:   # review I7: every address is tried before one far address skips the business
                 far = None
                 for addr in [a["value"] for a in b.addresses] + ([cand.address] if cand.address else []):
@@ -806,7 +831,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             note("result", problem)
         batch = fresh(list(listed))
         with_site = sum(1 for c in batch if has_site(c))
-        if not inputs.anywhere:
+        if not inputs.anywhere:   # (Nationwide too: it reads the same list)
             note("result", f"{len(batch)} found on {deps.source_label}: {with_site} with a website, "
                            f"{len(batch) - with_site} without one.")
         rounds, empty_rounds = 0, 0
@@ -816,21 +841,23 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             rounds = 1
         while True:
             (work_pro if pro else work)(batch)
-            if leads >= inputs.count or status != "done":
+            if target_met() or status != "done":
                 break
             if deps.searcher is None:
                 # 2026-12-12 (Leads): no web search, so read further down the map, new businesses only
                 if deps.more_candidates is None or inputs.anywhere:
                     break
                 if not map_more:
-                    stop_reason = "the map has no more businesses of this kind in your area"
+                    stop_reason = ("the business list has no more businesses of this kind (source exhausted)"
+                                   if inputs.nationwide else
+                                   "the map has no more businesses of this kind in your area (source exhausted)")
                     break
                 if map_page + 1 >= MAX_MAP_PAGES:
                     stop_reason = (f"this run's work limit was reached ({MAX_MAP_PAGES} map pages, "
-                                   f"{counts['found']} businesses checked)")
+                                   f"{counts['found']} businesses checked; the list has more)")
                     break
                 map_page += 1
-                note("step", f"{leads} of {inputs.count} leads so far. Looking further down the map...")
+                note("step", f"{progress()} so far. Looking further down the map...")
                 listed = deps.more_candidates(inputs, map_page, map_more)
                 map_more = tuple(getattr(listed, "more", None) or ())
                 for problem in getattr(listed, "problems", None) or []:
@@ -859,6 +886,16 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         elif counts["found"] == 0:
             message = deps.empty_message or ("No businesses matched. Describe your buyers more broadly." if inputs.anywhere else
                                              "No businesses were found for these places. Try other cities, ZIP codes or kinds of buyer.")
+        elif count_ready:   # 2026-12-13: the target is businesses ready to email; calls are reported apart
+            found = f"{ready} of {inputs.count} businesses ready to email found, plus {to_call} to call"
+            if ready >= inputs.count:
+                message = f"{found}."
+            else:
+                more = ("Nationwide covers only the states listed beside it." if inputs.nationwide else
+                        "Add nearby cities or ZIP codes to find the rest.")
+                why = stop_reason or (f"no more businesses were found that need {inputs.service} and can be emailed "
+                                      "(source exhausted)")
+                message = f"Only {found}: the search stopped because {why}. {more}"
         elif leads >= inputs.count and pro:
             # 2026-12-08: say how many can be emailed; a draft without an address is for calling or texting
             message = (f"{leads} of {inputs.count} leads found: {emailable} with an email address, {leads - emailable} to "
@@ -876,10 +913,19 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             if stop_reason:
                 message = (f"Only {leads} of {inputs.count} leads found in {searched}: the search stopped because "
                            f"{stop_reason}. {more}")
+    elif count_ready and status == "stopped" and message.startswith("This run reached its time limit"):
+        message = (f"{ready} of {inputs.count} businesses ready to email found, plus {to_call} to call: the search stopped "
+                   f"because this run's time limit was reached ({deps.max_seconds // 60} minutes, {counts['found']} "
+                   "businesses checked), not because the list ran out. The leads so far are kept.")
     elif leads:
         message += f" {leads} of {inputs.count} leads found so far."
     store.update_run(owner, run_id, status=status, message=message, cost_micro=meter.spent, **counts)
     note("result", ("Done. " if status == "done" else "Stopped. ") + message)
+
+
+def free_path(deps: RunDeps) -> bool:
+    """2026-12-13: no web search and no research, so the target counts businesses ready to email (calls apart)."""
+    return deps.searcher is None and deps.researcher is None
 
 
 def start_background(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> threading.Thread:

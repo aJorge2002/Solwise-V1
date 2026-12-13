@@ -173,7 +173,15 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
         if only is not None and place not in only:
             continue
         try:
-            if place in inputs.zips:
+            if inputs.nationwide:   # 2026-12-13: the whole business list; there is no public map service for this
+                import os
+
+                from gambit.discovery import local_places
+                if local_places.configured_path(os.environ) is None:
+                    out.problems.append("Nationwide search needs Solwise's business list, which this server does not have.")
+                    return out
+                area = local_places.nationwide_area()
+            elif place in inputs.zips:
                 # 2026-11-25: a bare ZIP is not a place name to the free-text lookup ("33418" was never found, so the map
                 # was never searched). The ZIP lookup gives its centre; the area is the circle around it.
                 point = geocoder.resolve_zip(place)
@@ -271,6 +279,8 @@ def search_query(inputs: RunInputs, round_no: int = 0, exclude: list[str] | tupl
     where = f"in or within {radius} miles of {places}" if radius else f"in {places}"
     if inputs.anywhere:   # 2026-12-08: any location, including online companies
         where = "anywhere in the United States, including online and remote companies"
+    elif inputs.nationwide:
+        where = "anywhere in the United States"
     query = f"{kind}{extra} {where} that could buy {inputs.service}"
     if round_no:
         query += ROUND_HINTS[min(round_no, len(ROUND_HINTS) - 1)]
