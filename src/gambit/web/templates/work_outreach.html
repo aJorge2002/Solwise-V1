@@ -84,6 +84,7 @@
   {% if runs %}
   <section class="ui-card" aria-labelledby="or-runs">
     <h2 id="or-runs">Past searches</h2>
+    <p><a class="ui-button ui-button--soft" href="{{ url_for('work_outreach_calls') }}">Call list</a></p>
     <ul class="ui-list or-runs">{% for r in runs %}
       <li class="ui-row"><div class="ui-row-text"><p class="ui-row-title"><a href="{{ url_for('work_outreach_run', run_id=r.id) }}">{{ r.inputs.service }} in {{ (r.inputs.cities + r.inputs.zips)|join(', ') }}</a></p>
         <p class="ui-row-sub">{{ r.created_at[:10] }} &middot; {{ r.status }} &middot; {{ r.drafted }} drafts</p>

@@ -113,7 +113,7 @@ def test_v4_store_upgrades_to_v5(tmp_path):
                                                 + "PRAGMA user_version = 4;"))
     OutreachStore(path)
     with sqlite3.connect(path) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
         assert conn.execute("SELECT COUNT(*) FROM followups").fetchone()[0] == 0
 
 
@@ -212,6 +212,6 @@ def test_review_10_v3_store_upgrades_with_follow_ups(tmp_path):
         conn.executescript(s._SCHEMA_V1.replace("PRAGMA user_version = 1;", s._V2_CHANGES + s._V3_CHANGES + "PRAGMA user_version = 3;"))
     OutreachStore(path)
     with sqlite3.connect(path) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
         cols = {r[1] for r in conn.execute("PRAGMA table_info(drafts)")} | {r[1] for r in conn.execute("PRAGMA table_info(sends)")}
         assert {"followup_1", "followup_2", "thread_id", "rfc_message_id", "from_addr", "call_opener"} <= cols
