@@ -51,22 +51,29 @@ def register_call_routes(app: Any, *, guard: Callable[[], str], post_guard: Call
 
     @app.post("/work/outreach/calls/add", endpoint="work_outreach_calls_add")
     def work_outreach_calls_add() -> Any:
-        """One lead (``prospect_id``) or a whole search's leads to call (``run_id`` with ``all``). The store refuses
-        numbers on the Do not call list either way."""
+        """The leads picked (one or more ``prospect_id``), or a whole search's leads to call (``run_id`` with ``all``).
+        With a ``run_id``, only that search's leads are taken. The store refuses numbers on the Do not call list either
+        way. 2026-12-13 (review): bulk add honors the leads picked, not only "all"."""
         owner = post_guard()
-        ids: list[int] = []
-        pid = str(request.form.get("prospect_id") or "")
+        picked = list(dict.fromkeys(int(v) for v in request.form.getlist("prospect_id") if str(v).isdigit()))
         run_id = str(request.form.get("run_id") or "")
-        if pid.isdigit():
-            ids = [int(pid)]
-        elif run_id.isdigit() and request.form.get("all") == "1":
+        ids: list[int] = []
+        if run_id.isdigit():
             if store().run(owner, int(run_id)) is None:
                 abort(404)
-            ids = [p["id"] for p in store().prospects(owner, int(run_id))
-                   if not p.get("contact_email") and (p.get("details") or {}).get("lead")
-                   and (p.get("details") or {}).get("phones")][:MAX_BULK]
+            in_run = store().prospects(owner, int(run_id))
+            if request.form.get("all") == "1":
+                ids = [p["id"] for p in in_run
+                       if not p.get("contact_email") and (p.get("details") or {}).get("lead")
+                       and (p.get("details") or {}).get("phones")]
+            else:
+                ours = {p["id"] for p in in_run}
+                ids = [i for i in picked if i in ours]
+        else:
+            ids = picked
+        ids = ids[:MAX_BULK]
         if not ids:
-            flash("No leads to call were picked.")
+            flash("No leads to call were picked. Tick Pick for the call list on the leads you want.")
         else:
             flash(_added_message(store().call_add(owner, ids)))
         return back(url_for("work_outreach_calls"))

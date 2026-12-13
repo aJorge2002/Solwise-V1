@@ -10,7 +10,7 @@
   <h1 class="ui-h1">Call list</h1>
   {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   <p class="ui-note" id="calls-summary">{{ entries|length }} to call{% if due %} &middot; <strong>{{ due }} callback{{ '' if due == 1 else 's' }} due now</strong>{% endif %}. Times are {{ zone }}. <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
-  {% if not entries %}<p class="ui-note">Nothing to call yet. On a search's results, use Add to call list on a lead with a phone number.</p>{% endif %}
+  {% if not entries %}<p class="ui-note">Nothing to call yet. On a search's results, use Add to call list on a lead with a phone number, or tick Pick for the call list on several and use Add picked to call list.</p>{% endif %}
   <ol class="ui-leads" id="calls-list">
   {% for e in entries %}
     <li class="ui-lead" id="call-{{ e.id }}">

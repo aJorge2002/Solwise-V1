@@ -182,3 +182,63 @@ def test_the_pages_add_log_and_block_on_the_server(tmp_path):
     assert bob.post(f"/work/outreach/calls/{qid}/log", data={"csrf": csrf_of(bob), "outcome": "booked"}).status_code == 404
     assert "Ace Plumbing" not in text(bob.get("/work/outreach/calls"))
     assert len(store.call_list(owner, "x")[0]["history"]) == 3   # talked, moved, cleared; bob's post changed nothing
+
+
+# ------------------------------------------------------------------ review (2026-12-13)
+def test_bulk_add_takes_only_the_leads_picked_and_still_refuses_a_blocked_number(tmp_path):
+    env = OutEnv(tmp_path)
+    alice = env.signed_in("alice@example.com")
+    store = env.app.config["OUTREACH_STORE"]()
+    owner = "id-alice@example.com"
+    old = store.create_run(owner, INPUTS)
+    blocked_first = add_call_lead(store, owner, old, "Ace Plumbing", "559-555-0101")
+    store.update_run(owner, old, status="done")
+    csrf = csrf_of(alice)
+    store.call_add(owner, [blocked_first])
+    alice.post("/work/outreach/calls/do-not-call", data={"csrf": csrf, "queue_id": str(store.call_list(owner, "x")[0]["id"])})
+    new = store.create_run(owner, INPUTS)   # a new search finds the same number on another listing
+    again = add_call_lead(store, owner, new, "Ace Plumbing & Drain", "(559) 555-0101")
+    b = add_call_lead(store, owner, new, "Bee Electric", "559-555-0102")
+    c = add_call_lead(store, owner, new, "Cee Roofing", "559-555-0103")
+    add_call_lead(store, owner, new, "Dee Glass", "559-555-0104")   # not picked
+    elsewhere = add_call_lead(store, owner, old, "Eff Fencing", "559-555-0105")   # another search: not taken from this one
+    store.update_run(owner, new, status="done")
+    html = text(alice.get(f"/work/outreach/runs/{new}"))
+    assert 'id="or-calls-pick"' in html and "Add picked to call list" in html and html.count('form="or-calls-pick"') == 4
+    form = {"csrf": csrf, "run_id": str(new), "from": "run", "prospect_id": [str(again), str(b), str(c), str(elsewhere)]}
+    assert html.count(">Add to call list</button>") == 4   # one-click add stays on each lead beside the pick box
+    alice.post("/work/outreach/calls/add", data=form)
+    with alice.session_transaction() as sess:
+        assert sess["outreach_notice"] == "2 added to your call list; 1 not added: the number is on your Do not call list."
+    assert sorted(e["organization"] for e in store.call_list(owner, "x")) == ["Bee Electric", "Cee Roofing"]
+    alice.post("/work/outreach/calls/add", data={"csrf": csrf, "run_id": str(new), "from": "run"})   # nothing picked
+    with alice.session_transaction() as sess:
+        assert sess["outreach_notice"].startswith("No leads to call were picked.")
+    alice.post("/work/outreach/calls/add", data={"csrf": csrf, "run_id": str(new), "all": "1", "from": "run"})
+    assert sorted(e["organization"] for e in store.call_list(owner, "x")) == ["Bee Electric", "Cee Roofing", "Dee Glass"]
+    assert not store.is_do_not_call(owner, "5595550102") and store.is_do_not_call(owner, "5595550101")
+
+
+def test_a_version_6_store_with_data_keeps_it_and_upgrades(tmp_path):
+    path = tmp_path / "old.db"
+    before = OutreachStore(path)
+    run = before.create_run("alice", INPUTS)
+    lead = add_call_lead(before, "alice", run, "Ace Plumbing", "559-555-0101")
+    before.update_run("alice", run, status="done", message="Found 1.")
+    with sqlite3.connect(path) as conn:
+        for table in ("call_queue", "call_events", "do_not_call"):
+            conn.execute(f"DROP TABLE {table}")
+        conn.execute("PRAGMA user_version = 6")
+        counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("runs", "prospects")}
+    upgraded = OutreachStore(path)
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("runs", "prospects")} == counts
+    assert upgraded.run("alice", run)["message"] == "Found 1." and upgraded.prospect("alice", lead)["organization"] == "Ace Plumbing"
+    assert upgraded.call_add("alice", [lead])["added"] == 1
+    assert upgraded.do_not_call("alice", "559 555 0101")
+    upgraded.update_run("alice", run, status="done")
+    later = upgraded.create_run("alice", INPUTS)
+    found_again = add_call_lead(upgraded, "alice", later, "Ace Plumbing Inc", "+15595550101")
+    assert upgraded.call_add("alice", [found_again])["do_not_call"] == 1
+    assert OutreachStore(path).is_do_not_call("alice", "5595550101")   # opening it again keeps the block
