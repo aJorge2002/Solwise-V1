@@ -255,7 +255,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         prof = sender.get("profile") or {}
         if not prof.get("confirmed"):
             prof = {}   # the AI's picks are defaults only after the user pressed Save; until then the visible fields are used
-        form = {k: request.form.get(k) for k in ("service", "cities", "zips", "where", "buyer_kind", "extra_words", "next_step", "count")}
+        form = {k: request.form.get(k) for k in ("service", "cities", "zips", "where", "scope", "buyer_kind", "extra_words", "next_step", "count")}
         form["service"] = form["service"] or prof.get("service") or ""
         form["extra_words"] = form["extra_words"] or ", ".join(prof.get("extra_words") or [])
         # 2026-12-13 (review): left empty, the kind of buyer comes from what they typed first, the saved profile second

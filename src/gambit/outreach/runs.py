@@ -885,6 +885,8 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             message = "The web search did not work this time, so nothing was found. Try again in a few minutes."
         elif counts["found"] == 0:
             message = deps.empty_message or ("No businesses matched. Describe your buyers more broadly." if inputs.anywhere else
+                                             "Solwise's business list has no businesses of this kind. Try another kind of "
+                                             "buyer under Search options." if inputs.nationwide else   # 2026-12-13 (review)
                                              "No businesses were found for these places. Try other cities, ZIP codes or kinds of buyer.")
         elif count_ready:   # 2026-12-13: the target is businesses ready to email; calls are reported apart
             found = f"{ready} of {inputs.count} businesses ready to email found, plus {to_call} to call"

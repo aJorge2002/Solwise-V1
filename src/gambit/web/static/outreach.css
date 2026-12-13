@@ -17,7 +17,6 @@
 .or-grow { flex: 1 1 220px; }
 .or-count { flex: 0 0 110px; }
 /* 2026-12-13: the Nationwide option, with what the business list covers under it */
-.or-scope { display: inline-flex; align-items: center; gap: var(--sp-2, 8px); min-height: 44px; font-weight: 600; }
 .or-adjust { font-size: 14px; display: grid; gap: var(--sp-2, 8px); }
 .or-adjust[open] { padding-bottom: var(--sp-2, 8px); }
 .or-adjust label { margin-top: var(--sp-2, 8px); }
