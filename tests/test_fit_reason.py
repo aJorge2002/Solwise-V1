@@ -83,7 +83,7 @@ def test_a_generic_description_stays_weak_and_no_draft_turns_it_into_intent_or_n
     assert "ClickIQ" in draft["body"] and "ClickIQ" in draft["call_opener"]
     assert copy_problems(packet, draft, SENDER, p) == []
     # an AI writer that turns the description into a need or a request is held for an edit, in the email or the opener
-    for bad in ({"body": draft["body"].replace("I wondered", "Your team would benefit from this. I wondered")},
+    for bad in ({"body": draft["body"].replace("\n\nWould", " Your team would benefit from this.\n\nWould")},
                 {"call_opener": "Hi, this is Fieldnote. Since ClickIQ is a reporting platform, you need sources. Fair?"},
                 {"call_opener": "Hi, I saw you're looking for research help for ClickIQ. Can we talk?"}):
         problems = copy_problems(packet, {**draft, **bad}, SENDER, p)

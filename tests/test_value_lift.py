@@ -38,7 +38,10 @@ def test_audit_page_shows_the_brief_and_is_private_by_token(env):
     owner, store = owner_of(env, run_id)
     pid, did = add_lead(store, owner, run_id, email="office@altec.example")
     page = text(client.get(f"/work/outreach/runs/{run_id}"))
-    assert "what we found about Altec Roofing" in page and "/a/" in page
+    assert "Include the link" in page and "/a/" not in page   # 2026-12-13 (Part 4): the link is the user's choice
+    client.post(f"/work/outreach/drafts/{did}/audit-link", data={"csrf": csrf, "include": "1"})
+    page = text(client.get(f"/work/outreach/runs/{run_id}"))
+    assert "what Solwise found about Altec Roofing" in page and "/a/" in page
     secret = env.app.config["OUTREACH_OPTOUT_SECRET"]()
     anon = env.app.test_client()
     audit = anon.get(f"/a/{make_audit_token(owner, pid, secret)}")

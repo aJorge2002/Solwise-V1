@@ -53,3 +53,10 @@
   .ui-buyer-act > form.ui-buyer-side{width:100%}
   .ui-buyer-bar-row .ui-button{flex:1 1 100%;justify-content:center}
 }
+
+/* 2026-12-13 (Part 4): the review panel. Long links wrap instead of widening the page. */
+.ui-buyer-panel .ui-lead-text{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%}
+.ui-buyer-panel .ui-lead-v{overflow-wrap:anywhere}
+.ui-buyer-step{display:grid;gap:var(--ui-space-2)}
+.ui-buyer-step > h4{margin:0}
+.ui-buyer-preview{border-top:1px solid var(--ui-line);padding-top:var(--ui-space-3)}

@@ -51,7 +51,8 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_stage", "work_outreach_bulk", "work_outreach_again",   # 2026-11-27: Stage 4 leads pipeline
              "work_outreach_undo",   # 2026-11-27: Stage 6 Undo instead of confirm
              "work_outreach_calls", "work_outreach_calls_add", "work_outreach_calls_log",   # 2026-12-13: call list
-             "work_outreach_calls_callback", "work_outreach_calls_dnc")
+             "work_outreach_calls_callback", "work_outreach_calls_dnc",
+             "work_outreach_audit_choice")   # 2026-12-13 (Part 4): the link to what Solwise found is the user's choice
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 SETUP_MAX_AGE_SECONDS = 3600   # 2026-12-13: a Write email press waits this long for the sender details
 
@@ -127,11 +128,18 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         return lambda address: f"{root}{url_for('outreach_unsubscribe', token=make_token(owner, address, secret()))}"
 
     def audit_link(owner: str) -> Callable[[dict[str, Any]], str]:
-        """The audit page link for a researched lead, "" for any other prospect (value lift, 2026-11-26)."""
+        """The audit page link for a researched lead, "" for any other prospect (value lift, 2026-11-26).
+
+        2026-12-13 (Part 4): no law or send check needs it (the address, the advertising line and the unsubscribe link
+        are what every email must carry), so it goes in only when the user ticked Include it for that lead."""
         from gambit.outreach.optout import make_audit_token
         root = base_url()
         return lambda p: (f"{root}{url_for('outreach_audit', token=make_audit_token(owner, int(p['id']), secret()))}"
-                          if ((p.get("details") or {}).get("brief") and p.get("id")) else "")
+                          if (offers_audit(p) and (p.get("details") or {}).get("share_audit") and p.get("id")) else "")
+
+    def offers_audit(p: dict[str, Any]) -> bool:
+        """Whether this lead has a research page the user could choose to link to."""
+        return bool((p.get("details") or {}).get("brief"))
 
     def live_url_problem() -> str:
         """Every live email carries an unsubscribe link: it must work and contain no dash (shared by first emails and
@@ -336,6 +344,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         details_of = {p["id"]: p for p in store().prospects(owner, run_id)}
         for d in drafts:
             d["audit_url"] = audit({**details_of.get(d["prospect_id"], {}), "id": d["prospect_id"]})
+            d["offers_audit"] = offers_audit(details_of.get(d["prospect_id"], {}))   # 2026-12-13 (Part 4): the choice
             d["rendered"] = render(sender, inputs, d, d["subject"], d["body"], unsubscribe_url=link(d["contact_email"] or ""),
                                    audit_url=d["audit_url"])
         prospects = store().prospects(owner, run_id)
@@ -383,6 +392,22 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             store().set_draft(owner, draft_id, status="accepted")
         elif draft["problems"]:
             flash("Fix the problems listed on this email (Edit), then it is accepted.")
+        return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
+
+    @app.post("/work/outreach/drafts/<int:draft_id>/audit-link", endpoint="work_outreach_audit_choice")
+    def work_outreach_audit_choice(draft_id: int) -> Any:
+        """Include (``include=1``) or leave out the link to what Solwise found about this lead. Kept on the lead, so the
+        first email and the preview follow it; a sent email is not changed."""
+        owner = post_guard()
+        draft = own_draft(owner, draft_id)
+        prospect = store().prospect(owner, int(draft["prospect_id"]))
+        if prospect is None or not offers_audit(prospect) or draft["status"] in ("sent", "uncertain"):
+            abort(404)
+        det = dict(prospect.get("details") or {})
+        det["share_audit"] = request.form.get("include") == "1"
+        store().set_prospect_details(owner, int(prospect["id"]), json.dumps(det))
+        flash("The email now ends with a link to what Solwise found." if det["share_audit"]
+              else "The link to what Solwise found is left out of the email.")
         return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
 
     @app.post("/work/outreach/drafts/<int:draft_id>/reject", endpoint="work_outreach_reject")

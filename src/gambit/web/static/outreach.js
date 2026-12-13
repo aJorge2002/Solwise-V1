@@ -112,6 +112,20 @@
     if (form && form.hasAttribute('data-picks')) { picks(form); }
   });
 
+  // 2026-12-13 (Part 4): after a press the page comes back to that lead (#draft-N); a lead inside a closed fold (Weaker
+  // matches) opens it, and its email review, so the user sees what changed.
+  function reveal() {
+    var id = decodeURIComponent((window.location.hash || '').slice(1));
+    var target = id && document.getElementById(id);
+    if (!target || !/^draft-\d+$/.test(id)) { return; }
+    for (var el = target.parentElement; el; el = el.parentElement) { if (el.tagName === 'DETAILS') { el.open = true; } }
+    var review = target.closest('.ui-lead') && target.closest('.ui-lead').querySelector('details.ui-lead-msg');
+    if (review) { review.open = true; }
+    target.scrollIntoView({block: 'start'});
+  }
+  reveal();
+  window.addEventListener('hashchange', reveal);
+
   // 2026-11-27 (Stage 6): Undo instead of confirm. The Undo beside "Rejected" leaves after 10 seconds.
   document.querySelectorAll('[data-undo]').forEach(function (form) {
     setTimeout(function () { form.remove(); }, 10000);
