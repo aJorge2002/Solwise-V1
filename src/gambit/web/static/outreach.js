@@ -94,6 +94,24 @@
     event.preventDefault();
   });
 
+  // 2026-12-13 (Part 3): a form marked data-picks counts the boxes ticked for it (form="<its id>") anywhere on the page.
+  // With none ticked its [data-picks-some] parts (or the whole form, with data-picks-hide) are hidden; with some, the
+  // count shows and [data-picks-none] hides. Without scripts everything stays shown, so nothing is out of reach.
+  function picks(form) {
+    var n = document.querySelectorAll('input[type=checkbox][form="' + form.id + '"]:checked').length;
+    form.querySelectorAll('[data-picks-count]').forEach(function (el) { el.textContent = String(n); });
+    form.querySelectorAll('[data-picks-some]').forEach(function (el) { el.hidden = n === 0; });
+    form.querySelectorAll('[data-picks-none]').forEach(function (el) { el.hidden = n > 0; });
+    if (form.hasAttribute('data-picks-hide')) { form.hidden = n === 0; }
+  }
+  document.querySelectorAll('form[data-picks]').forEach(picks);
+  document.addEventListener('change', function (event) {
+    var box = event.target;
+    if (!box || box.type !== 'checkbox' || !box.getAttribute('form')) { return; }
+    var form = document.getElementById(box.getAttribute('form'));
+    if (form && form.hasAttribute('data-picks')) { picks(form); }
+  });
+
   // 2026-11-27 (Stage 6): Undo instead of confirm. The Undo beside "Rejected" leaves after 10 seconds.
   document.querySelectorAll('[data-undo]').forEach(function (form) {
     setTimeout(function () { form.remove(); }, 10000);

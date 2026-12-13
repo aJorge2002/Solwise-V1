@@ -29,11 +29,11 @@
       {% if p.fit_score %}<span class="ui-pill ui-pill--quiet">Fit {{ p.fit_score }}/10</span>{% endif %}
     </div>
   </div>
-  <p class="ui-lead-meta">
+  {% if p.website or (det.distance and det.distance.miles is not none) or b.ratings %}<p class="ui-lead-meta">
     {% if p.website %}<a class="ui-lead-site" href="{{ p.website }}" rel="noopener noreferrer nofollow" target="_blank">{{ p.website.split('//')[-1].split('/')[0].split('?')[0] }}</a>{% endif %}
     {% if det.distance and det.distance.miles is not none %}<span>{{ det.distance.miles }} miles from {{ det.distance.from }}</span>{% endif %}
     {% for r in (b.ratings or [])[:1] %}<span>&#9733; {{ r.stars }}{% if r.reviews %} &middot; {{ r.reviews }} reviews{% endif %} on {{ r.on }}</span>{% endfor %}
-  </p>
+  </p>{% endif %}
   {% if c.reason and c.reason.fit %}{#- 2026-12-13 (owner): how the evidence connects to the offer, then the evidence #}
   <p class="ui-buyer-why"><span class="ui-label">Why they might fit</span> {{ c.reason.fit }}</p>
   {% if c.reason.text or c.reason.url %}<p class="ui-note ui-buyer-seen">{{ c.reason.basis }}{% if c.reason.text %}: {{ c.reason.text }}{% endif %}{{ source(c.reason.url) }}</p>{% endif %}
@@ -79,13 +79,15 @@
         {% if d.audit_url %}<p class="ui-note">The email ends with a link to <a href="{{ d.audit_url }}" target="_blank" rel="noopener">what we found about {{ p.organization }}</a>.</p>{% endif %}
       </div>
     </details>
+    {% if d.status in ('proposed', 'held', 'rejected', 'accepted') %}<label class="ui-check ui-buyer-pick"><input type="checkbox" name="draft" value="{{ d.id }}" form="or-bulk" aria-label="Pick the email to {{ p.organization }}"> Pick</label>{% endif %}
   {% elif act.kind == 'write' %}
     <form method="post" action="{{ url_for('work_outreach_approve', prospect_id=p.id) }}" class="ui-form" data-busy-form>{{ csrf() }}
       <button class="ui-button ui-button--primary" type="submit">Write email</button></form>
     {% if not can_write %}<p class="ui-note">Solwise asks for your name and business address first. Nothing is sent until you press Send.</p>{% endif %}
   {% elif act.kind in ('call', 'form', 'site') %}
     <a class="ui-button ui-button--primary" href="{{ act.href }}"{% if act.kind != 'call' %} rel="noopener noreferrer nofollow" target="_blank"{% endif %}>{{ act.label }}</a>
-    {% if act.kind == 'call' %}<form class="ui-form ui-lead-actions" method="post" action="{{ url_for('work_outreach_calls_add') }}">{{ csrf() }}<input type="hidden" name="prospect_id" value="{{ p.id }}"><input type="hidden" name="run_id" value="{{ p.run_id }}"><input type="hidden" name="from" value="run"><button class="ui-button ui-button--soft" type="submit">Add to call list</button><label class="ui-pill ui-pill--quiet"><input type="checkbox" name="prospect_id" value="{{ p.id }}" form="or-calls-pick" aria-label="Pick {{ p.organization }} for the call list"> Pick for the call list</label></form>{% endif %}
+    {% if act.kind == 'call' %}<form class="ui-form ui-buyer-side" method="post" action="{{ url_for('work_outreach_calls_add') }}">{{ csrf() }}<input type="hidden" name="prospect_id" value="{{ p.id }}"><input type="hidden" name="run_id" value="{{ p.run_id }}"><input type="hidden" name="from" value="run"><button class="ui-button ui-button--soft ui-buyer-light" type="submit">Add to call list</button></form>
+    <label class="ui-check ui-buyer-pick"><input type="checkbox" name="prospect_id" value="{{ p.id }}" form="or-calls-pick" aria-label="Pick {{ p.organization }} for the call list"> Pick</label>{% endif %}
     {% if act.kind == 'site' %}<p class="ui-note">No email, phone or inquiry form was published. Their site may list another way to reach them.</p>{% endif %}
   {% elif act.kind == 'uncertain' %}
     <p class="ui-note">Gmail did not answer in time. Check your Sent folder.</p>
@@ -121,7 +123,6 @@
       <input class="ui-field" id="to-{{ p.id }}" name="email" type="email" maxlength="254" autocomplete="off">
       <button class="ui-button ui-button--soft" type="submit">Add</button>
     </form>{% endif %}
-    {% if d %}<label class="ui-pill ui-pill--quiet"><input type="checkbox" name="draft" value="{{ d.id }}" form="or-bulk" aria-label="Pick {{ p.organization }}"> Pick for a group action</label>{% endif %}
     <details class="ui-lead-more"><summary>Move to</summary>{{ move(p, c.stage, False) }}</details>
     {% if won_ok %}{% if det.client_id and agency and det.client_agency_id == agency.agency_id %}<p class="ui-note">Client: <a href="{{ url_for('agency_client', client_id=det.client_id) }}">open {{ p.organization }}</a></p>
     {% else %}<details class="ui-lead-more"><summary>Won, make them a client</summary>
@@ -158,8 +159,6 @@
     <h2 class="ui-leads-title">Buyers for {{ inputs.service }}{% if inputs.nationwide %} nationwide{% elif inputs.anywhere %}{% elif inputs.cities or inputs.zips %} near {{ (inputs.cities + inputs.zips)|join(', ') }}{% endif %}</h2>
     <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Looking&hellip; {% endif %}<strong>{{ tally.good }} good match{{ '' if tally.good == 1 else 'es' }}</strong>{% if tally.weaker %} &middot; {{ tally.weaker }} weaker{% endif %} &middot; {% if tally.email_found != tally.ready_to_email %}{{ tally.email_found }} email found &middot; {% endif %}{{ tally.ready_to_email }} ready to email &middot; {{ tally.to_call }} to call{% if run.cost_micro %} &middot; <span title="Worked out from the usage the AI provider reported and Solwise's price list, not taken from a bill">AI cost about ${{ '%.2f' % (run.cost_micro / 1000000) }} (estimate)</span>{% endif %}</p>
     {% if finish and run.status != 'running' %}<p class="ui-note" id="or-finish">{{ finish }}</p>{% endif %}
-    {#- 2026-12-13: the call list; the server leaves out numbers on the Do not call list #}
-    <div class="ui-lead-actions" id="or-calls">{% if tally.to_call and run.status != 'running' %}<form class="ui-form ui-lead-actions" id="or-calls-pick" method="post" action="{{ url_for('work_outreach_calls_add') }}">{{ csrf() }}<input type="hidden" name="run_id" value="{{ run.id }}"><input type="hidden" name="from" value="run"><p class="ui-note">Tick Pick for the call list on several leads, then:</p><button class="ui-button ui-button--soft" type="submit">Add picked to call list</button><button class="ui-button ui-button--soft" type="submit" name="all" value="1">Add all {{ tally.to_call }} to call</button></form>{% endif %}</div>
     <p class="ui-note"><a href="{{ url_for('work_outreach_calls') }}">Open your call list</a></p>
     {% if run.again_of %}<p class="ui-note">Run again: businesses your earlier searches found are left out.</p>{% endif %}
 
@@ -190,6 +189,23 @@
       {% endfor %}
       </div>
     {% else %}
+      {#- 2026-12-13 (Part 3): the call list. Pick on several leads to call shows how many are picked and the button that
+          adds them; without scripts both stay shown. The server leaves out numbers on the Do not call list. #}
+      <div class="ui-buyer-bar" id="or-calls">{% if tally.to_call and run.status != 'running' %}<form class="ui-form ui-buyer-bar-row" id="or-calls-pick" method="post" action="{{ url_for('work_outreach_calls_add') }}" data-picks>{{ csrf() }}<input type="hidden" name="run_id" value="{{ run.id }}"><input type="hidden" name="from" value="run">
+        <p class="ui-note" data-picks-none>Tick Pick on leads to call to add several at once.</p>
+        <p class="ui-buyer-picked" data-picks-some aria-live="polite"><strong data-picks-count>0</strong> picked</p>
+        <button class="ui-button ui-button--primary" type="submit" data-picks-some>Add picked to call list</button>
+        <button class="ui-button ui-button--soft" type="submit" name="all" value="1">Add all {{ tally.to_call }} to call</button></form>{% endif %}
+      {% if drafted %}<form id="or-bulk" method="post" action="{{ url_for('work_outreach_bulk', run_id=run.id) }}" class="ui-form ui-buyer-bar-row" data-busy-form data-picks data-picks-hide>{{ csrf() }}
+        <p class="ui-buyer-picked" aria-live="polite"><strong data-picks-count>0</strong> emails picked</p>
+        <button class="ui-button ui-button--soft" type="submit" name="op" value="accept">Accept picked</button>
+        <button class="ui-button ui-button--soft" type="submit" name="op" value="reject">Not a fit</button>
+        <details class="ui-lead-more"><summary>Write them again</summary>
+          <label class="ui-label">What should change? <input class="ui-field" name="instruction" maxlength="160" placeholder="shorter, or mention the reviews"></label>
+          <button class="ui-button ui-button--soft" type="submit" name="op" value="rewrite">Write them again</button>
+          <p class="ui-note">Up to {{ max_rewrite }} at once. Each one is written by the AI writer.</p>
+        </details>
+      </form>{% endif %}</div>
       {% for c in cards %}{{ card(c) }}{% else %}
         {% if run.status != 'running' %}
         <div class="ui-card ui-buyers-empty">
@@ -217,19 +233,7 @@
         </ul>
         <p class="ui-note">{% for s in stage_counts %}{{ s.label }} {{ s.n }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</p>
         {% if run.status != 'running' %}<form method="post" action="{{ url_for('work_outreach_again', run_id=run.id) }}" class="ui-form" data-busy-form>{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Run again</button></form>{% endif %}
-        {% if drafted %}
-        <form id="or-bulk" method="post" action="{{ url_for('work_outreach_bulk', run_id=run.id) }}" class="ui-form ui-lead-foot" data-busy-form>{{ csrf() }}
-          <p class="ui-note">Tick Pick for a group action under More on several leads, then:</p>
-          <button class="ui-button ui-button--soft" type="submit" name="op" value="accept">Accept</button>
-          <button class="ui-button ui-button--soft" type="submit" name="op" value="reject">Reject</button>
-          <details class="ui-lead-more"><summary>Write them again</summary>
-            <label class="ui-label">What should change? <input class="ui-field" name="instruction" maxlength="160" placeholder="shorter, or mention the reviews"></label>
-            <button class="ui-button ui-button--soft" type="submit" name="op" value="rewrite">Write them again</button>
-            <p class="ui-note">Up to {{ max_rewrite }} at once. Each one is written by the AI writer.</p>
-          </details>
-        </form>
-        <p class="ui-note" id="or-keys">Keyboard: j and k move between leads, a accepts, r rejects, e opens the email.</p>
-        {% endif %}
+        {% if drafted %}<p class="ui-note" id="or-keys">Keyboard: j and k move between leads, a accepts, r rejects, e opens the email. Tick Pick on several emails to accept them or write them again together.</p>{% endif %}
       </details>
     </section>
 

@@ -32,3 +32,24 @@
 .or-scope { display: inline-flex; align-items: center; gap: var(--sp-2, 8px); min-height: 44px; font-weight: 600; }
 .or-count { max-width: 8rem; }
 .or-research { border: 0; padding: 0; margin: 0; display: grid; gap: var(--sp-2, 8px); }
+
+/* 2026-12-13 (Part 3): one primary action per card, lighter secondary actions, and a picked bar above the leads. */
+.ui-buyers .ui-leads-list{gap:var(--ui-space-5)}
+.ui-buyer{gap:var(--ui-space-4)}
+.ui-buyer-act{gap:var(--ui-space-3);align-items:center}
+.ui-buyer-act > form.ui-buyer-side{width:auto}
+.ui-buyer-light{background:transparent;border-color:var(--ui-line);font-weight:500}
+.ui-buyer-pick{align-items:center;gap:var(--ui-space-1);min-height:var(--ui-touch);padding:0 var(--ui-space-2);color:var(--ui-muted);cursor:pointer}
+.ui-buyer-pick > input{margin-top:0;width:1.1rem;height:1.1rem}
+.ui-buyer-bar{display:grid;gap:var(--ui-space-2)}
+.ui-buyer-bar-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--ui-space-2) var(--ui-space-3)}
+.ui-buyer-bar-row .ui-note{margin:0}
+.ui-buyer-picked{margin:0;font-weight:600}
+.ui-buyer-bar [hidden],.ui-buyer-bar-row[hidden]{display:none!important}
+.ui-buyer-more > summary{font-size:.92rem}
+.ui-buyer{position:relative}
+.ui-buyer > .ui-anchor{position:absolute;top:0}   /* a jump target, not a row in the card's gap */
+@media (max-width:640px){
+  .ui-buyer-act > form.ui-buyer-side{width:100%}
+  .ui-buyer-bar-row .ui-button{flex:1 1 100%;justify-content:center}
+}
