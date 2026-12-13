@@ -70,7 +70,7 @@ def test_today_find_is_not_the_loudest_button(menv, world):
 def test_leads_start_button_says_what_it_does(menv, world):
     owner, agency, actor, c, rt = world
     html = text(owner.get("/work/outreach"))
-    assert "<span>Find leads</span>" in html and "<span>Go</span>" not in html
+    assert "<span>Find buyers</span>" in html and "<span>Go</span>" not in html   # 2026-12-13 (Leads first run)
 
 
 def test_report_puts_results_before_the_date_picker(menv, world):

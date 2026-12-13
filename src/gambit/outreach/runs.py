@@ -289,11 +289,24 @@ def fill_details_later(owner: str, prospect_id: int, inputs: RunInputs, *, store
     return thread
 
 
+def sender_ready(sender: dict[str, Any] | None) -> bool:
+    """2026-12-13: the details every email needs (a business name and one approved fact) are in place."""
+    sender = sender or {}
+    return bool(sender.get("business_name")) and any(f.get("approved") for f in sender.get("facts", []) or [])
+
+
 def _first_details(pages: list, cand: Candidate, d: Any, needs: list | None = None, service: str = "") -> Details:
     details = free_details(pages, cand)
     found = list(needs or [])
     details.needs = lead_needs.to_dicts(found)
     details.pitch = lead_needs.pitch(found, service)
+    details.match = lead_needs.offer_match(pages, service)   # 2026-12-13: evidence tied to the offer itself
+    details.contact_form = lead_needs.contact_form(pages)
+    email = getattr(d, "contact_email", None)
+    role = next((e for e in getattr(d, "evidence", None) or [] if e.kind == "role" and (e.data or {}).get("email") == email), None)
+    if email and role is not None and not details.email_from:   # where the address was published, and on which domain
+        details.email_from = {"how": "their website", "source_url": role.url,
+                              **({"other_domain": True} if (role.data or {}).get("cross_domain") else {})}
     background = list(getattr(d, "background", None) or [])
     details.background = {"text": " ".join(b.text for b in background),
                           "sources": list(dict.fromkeys(b.url for b in background))}
@@ -342,11 +355,12 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         except Exception:   # the feed never stops a run
             log.info("Outreach event not saved")
 
-    sender = store.sender(owner)
-    if not sender or not sender.get("business_name") or not any(f.get("approved") for f in sender.get("facts", [])):
-        store.update_run(owner, run_id, status="failed", message="Add your sender details and one approved fact first.")
-        note("result", "Stopped: add your sender details and one approved fact first.")
-        return
+    # 2026-12-13 (Leads first run): searching needs no sender details. Emails are written only once the user has them
+    # (here during the run, or later when they press Write email on a lead).
+    sender = store.sender(owner) or {}
+    can_write = sender_ready(sender)
+    if not can_write:
+        note("step", "Emails are written once you add your details. Finding buyers first.")
     started = deps.clock()
     meter = _Meter(owner, deps, inputs.count)
     counts = {"found": 0, "qualified": 0, "held": 0, "skipped": 0, "drafted": 0}
@@ -503,13 +517,13 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             fitting = [x.gap for x in found_needs if x.fits]
             if fitting and key != "skipped":
                 note("result", f"{cand.name} needs what you sell: {fitting[0]}")
-            emailed = False
-            if d.decision == "qualified" and not store.is_suppressed(owner, d.contact_email or "") \
-                    and not store.contacted(owner, d.contact_email or ""):
+            # an address that may be written to (not suppressed, not already contacted); drafted now only with sender details
+            emailed = d.decision == "qualified" and not store.is_suppressed(owner, d.contact_email or "") \
+                and not store.contacted(owner, d.contact_email or "")
+            if emailed and can_write:
                 note("step", f"Drafting email {counts['drafted'] + 1} for {cand.name}...")
                 make_draft(owner, run_id, store.prospect(owner, pid), sender, inputs, store=store, deps=deps, meter=meter, note=note)
                 counts["drafted"] += 1
-                emailed = True
             if key != "skipped":
                 count_lead(pid, fits, emailed)
             store.update_run(owner, run_id, **counts)
@@ -756,9 +770,11 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                 leads += 1
                 emailable += 1 if d.contact_email else 0
                 note("result", f"Lead {leads} of {inputs.count}: {cand.name}.")
-                note("step", f"Writing the email, call opener and text for {cand.name}...")
-                make_draft(owner, run_id, store.prospect(owner, pid), sender, inputs, store=store, deps=deps, meter=meter, note=note)
-                counts["drafted"] += 1
+                if can_write:
+                    note("step", f"Writing the email, call opener and text for {cand.name}...")
+                    make_draft(owner, run_id, store.prospect(owner, pid), sender, inputs, store=store, deps=deps, meter=meter,
+                               note=note)
+                    counts["drafted"] += 1
             store.update_run(owner, run_id, **counts)
 
     try:

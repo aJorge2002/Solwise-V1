@@ -100,9 +100,11 @@ def test_the_board_shows_each_stage_with_counts(env):
     store.set_draft(owner, made[1][1], status="rejected")
     html = text(client.get(f"/work/outreach/runs/{run_id}?view=board"))
     board = html.split('<div class="ui-list ui-board">', 1)[1].split('id="or-feed', 1)[0]
-    for label in ("New (1)", "Emailed (0)", "Replied (0)", "Call booked (1)", "Won (0)", "Not a fit (1)"):
+    # 2026-12-13 (Leads first run): every lead of the search is on the board, the demo leads as well as these three
+    for label in ("Emailed (0)", "Replied (0)", "Call booked (1)", "Won (0)", "Not a fit (1)"):
         assert label in board, label
-    assert board.count(f'action="/work/outreach/prospects/') == 3 and 'name="stage"' in board
+    cards = board.count('action="/work/outreach/prospects/')
+    assert cards >= 3 and f"New ({cards - 2})" in board and 'name="stage"' in board
     assert 'aria-current="page">Board<' in html
     assert main_choices(html) <= 5
 
@@ -112,9 +114,9 @@ def test_the_list_stays_the_default_and_shows_the_stage(env):
     store.set_stage(owner, pid, "replied")
     html = text(client.get(f"/work/outreach/runs/{run_id}"))
     assert 'aria-current="page">List<' in html and "ui-board" not in html
-    card = re.search(rf'<article class="ui-card ui-lead" id="draft-{did}".*?</article>', html, re.S).group(0)
+    card = re.search(rf'<article class="ui-card ui-lead ui-buyer" id="prospect-{pid}".*?</article>', html, re.S).group(0)
     assert ">Replied<" in card and f"/work/outreach/prospects/{pid}/stage" in card
-    assert "New 0" in html and "Replied 1" in html
+    assert "Replied 1" in html
 
 
 def test_the_lead_page_keeps_to_5_main_choices_with_everything_showing(env):
@@ -183,11 +185,13 @@ def test_bulk_write_again_uses_one_instruction_and_a_limit(env, monkeypatch):
 def test_the_bulk_form_sits_inside_the_list(env):
     client, _csrf, run_id, _owner, _store, [(_p, did)] = a_run(env)
     html = text(client.get(f"/work/outreach/runs/{run_id}"))
+    # 2026-12-13 (Leads first run): the group form sits under More tools; each card's pick box points to it by form id
     section = re.search(r'<section id="drafts" class="ui-list ui-leads-list".*?</section>', html, re.S).group(0)
-    assert f'<form id="or-bulk" method="post" action="/work/outreach/runs/{run_id}/bulk"' in section
+    tools = html[html.index("More tools"):]
+    assert f'<form id="or-bulk" method="post" action="/work/outreach/runs/{run_id}/bulk"' in tools
     assert f'name="draft" value="{did}" form="or-bulk"' in section
     for op in ("accept", "reject", "rewrite"):
-        assert f'name="op" value="{op}"' in section
+        assert f'name="op" value="{op}"' in tools
 
 
 # ---------------------------------------------------------------- keyboard

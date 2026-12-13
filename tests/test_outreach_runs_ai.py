@@ -275,7 +275,10 @@ def test_every_prospect_card_has_no_blank_field(env):
     run = run_once(store, deps)
     for p in store.prospects("alice", run):
         d = p["details"]
-        assert set(d) == {"phones", "addresses", "background", "checked", "needs", "pitch", "lead"}, p["organization"]
+        base = {"phones", "addresses", "background", "checked", "needs", "pitch", "lead"}
+        assert base <= set(d), p["organization"]
+        # 2026-12-13 (Leads first run): email source, offer match and contact form are kept only when filled
+        assert set(d) - base <= {"email_from", "match", "contact_form"} and all(d[k] for k in set(d) - base), p["organization"]
         assert (d["phones"] and d["addresses"]) or d["checked"], p["organization"]   # a value or where it was looked for
 
 

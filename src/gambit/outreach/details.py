@@ -55,6 +55,10 @@ class Details:
     email_from: dict[str, Any] = field(default_factory=dict)      # {how, source_url}: where the recipient address came from
     client_id: int = 0                                            # 2026-11-26 (one product): the client a Won made
     client_agency_id: int = 0
+    # 2026-12-13 (Leads first run): the sentence on their own pages that ties them to the offer ({quote, url, terms}),
+    # and their own contact form when there is one ({url}). Kept only when filled.
+    match: dict[str, Any] = field(default_factory=dict)
+    contact_form: dict[str, Any] = field(default_factory=dict)
 
     def missing(self) -> list[str]:
         return [name for name, values in (("phone", self.phones), ("address", self.addresses)) if not values]
@@ -63,7 +67,8 @@ class Details:
         return {"phones": [asdict(c) for c in self.phones], "addresses": [asdict(c) for c in self.addresses],
                 "background": dict(self.background), "checked": list(self.checked), "needs": list(self.needs),
                 "pitch": self.pitch, "lead": self.lead,
-                **{k: dict(v) for k, v in (("brief", self.brief), ("distance", self.distance), ("email_from", self.email_from))
+                **{k: dict(v) for k, v in (("brief", self.brief), ("distance", self.distance), ("email_from", self.email_from),
+                                            ("match", self.match), ("contact_form", self.contact_form))
                    if v},   # 2026-11-26: only when filled, so earlier records keep their shape
                 **({"client_id": self.client_id, "client_agency_id": self.client_agency_id} if self.client_id else {})}
 
@@ -245,4 +250,5 @@ def details_from_json(text: str) -> Details:
                    [n for n in data.get("needs") or [] if isinstance(n, dict)], str(data.get("pitch") or ""),
                    data.get("lead") is True,
                    *(data.get(k) if isinstance(data.get(k), dict) else {} for k in ("brief", "distance", "email_from")),
-                   *(int(data.get(k) or 0) if str(data.get(k) or "0").isdigit() else 0 for k in ("client_id", "client_agency_id")))
+                   *(int(data.get(k) or 0) if str(data.get(k) or "0").isdigit() else 0 for k in ("client_id", "client_agency_id")),
+                   *(data.get(k) if isinstance(data.get(k), dict) else {} for k in ("match", "contact_form")))

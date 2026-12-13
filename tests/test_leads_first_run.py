@@ -1,0 +1,268 @@
+"""Leads first run (2026-12-13): a first-time seller finds and reviews a buyer with no paid API, no sender details up
+front, one reason with its source and one primary action per card. Regression checks for the cross-domain published
+mailbox, a phone-only business, the booking-versus-chat mismatch and a weak-evidence result."""
+
+from __future__ import annotations
+
+import re
+import urllib.parse
+from pathlib import Path
+
+import pytest
+from test_outreach_web import RUN_FORM, SENDER_FORM, OutEnv, text
+
+from gambit.insights.ledger import AiLedger, Limits
+from gambit.outreach import cards, runs
+from gambit.outreach import needs as lead_needs
+from gambit.outreach.buyers import RunInputs, guess_kind
+from gambit.outreach.config import OutreachConfig
+from gambit.outreach.htmlparse import parse
+from gambit.outreach.qualify import own_mailbox
+from gambit.outreach.sources import Candidate
+from gambit.research.safe_fetch import FetchBlocked, FetchedPage
+from gambit.outreach.store import OutreachStore
+
+LIMITS = Limits(user_daily_micro=10_000_000, user_total_micro=10_000_000, user_credits=100, app_daily_micro=10_000_000,
+                app_monthly_micro=10_000_000)
+PAID_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_PLACES_API_KEY", "GROQ_API_KEY", "GAMBIT_OUTREACH_OPENAI_MODEL")
+
+
+# ------------------------------------------------------------------ small sites served from memory
+SITES = {
+    # a roofer that publishes its Gmail mailbox on its own contact page (the cross-domain case from the report)
+    "summitroof.example": {
+        "index.html": "<h1>Summit Roofing</h1><p>Roof repair and replacement in Fresno since 1998.</p>"
+                      "<p>We answer calls 7am to 5pm. After hours, leave a message.</p><a href='contact.html'>Contact</a>",
+        "contact.html": "<h1>Contact Summit Roofing</h1><p>1200 Blackstone Ave, Fresno, CA 93721.</p>"
+                        "<p>Email us: <a href='mailto:summitroofingfresno@gmail.com'>summitroofingfresno@gmail.com</a></p>"
+                        "<p>Call (559) 555-0141.</p>",
+    },
+    # a plumber with a phone and a quote form, and no email anywhere
+    "valleyplumb.example": {
+        "index.html": "<h1>Valley Plumbing</h1><p>Drain cleaning and water heaters.</p><a href='contact.html'>Contact</a>",
+        "contact.html": "<h1>Request a quote</h1><p>Call <a href='tel:5595550177'>(559) 555-0177</a>.</p>"
+                        "<form action='/send'><input name='name'><textarea name='msg'></textarea></form>",
+    },
+    # a site whose builder's credit link is the only other-domain address: never their mailbox
+    "creditonly.example": {
+        "index.html": "<h1>Oak Electric</h1><p>Electrical work.</p><p>Website designed by "
+                      "<a href='mailto:hello@pixelstudio.example'>Pixel Studio</a></p>",
+    },
+    # a warehouse that names the B2B product (labels and barcode scanners)
+    "centralwarehouse.example": {
+        "index.html": "<h1>Central Valley Warehouse Supply</h1><p>We ship 2,000 orders a day and print every shipping label "
+                      "in house.</p><a href='about.html'>About</a>",
+        "about.html": "<h1>About</h1><p>4100 Golden State Blvd, Fresno, CA 93722.</p><p>Our team of 40 runs two shifts. Questions: "
+                      "<a href='mailto:orders@centralwarehouse.example'>orders@centralwarehouse.example</a></p>",
+    },
+}
+
+
+class MemoryFetcher:
+    def __init__(self, start_url: str) -> None:
+        self.host = urllib.parse.urlsplit(start_url).hostname or ""
+
+    def same_site(self, url: str) -> bool:
+        return (urllib.parse.urlsplit(url).hostname or "") == self.host
+
+    def fetch_page(self, url: str) -> FetchedPage:
+        parts = urllib.parse.urlsplit(url)
+        page = SITES.get(parts.hostname or "", {}).get(parts.path.strip("/") or "index.html")
+        if page is None or not self.same_site(url):
+            raise FetchBlocked("not_found", "That page could not be read.")
+        return FetchedPage(url=url, html=f"<html><body>{page}</body></html>")
+
+
+def make_deps(tmp_path: Path, candidates: list[Candidate]) -> runs.RunDeps:
+    config = OutreachConfig.from_env({"GAMBIT_OUTREACH_MODE": "demo"})
+    return runs.RunDeps(config=config, ledger=AiLedger(tmp_path / "ai.db"), limits=LIMITS,
+                        candidates=lambda inputs: list(candidates), fetcher_factory=MemoryFetcher, writer=None)
+
+
+def run_search(tmp_path, inputs, candidates, sender=True):
+    store = OutreachStore(tmp_path / "o.db")
+    if sender:
+        store.save_sender("alice", business_name="Front Desk Co", sender_name="Sam Lee",
+                          postal_address="1 Main Street, Fresno, CA 93721", reply_to="", alternatives={},
+                          facts=[{"id": "S1", "text": "We answer calls for 30 contractors.", "approved": True}])
+    deps = make_deps(tmp_path, candidates)
+    run_id = store.create_run("alice", inputs)
+    runs.execute("alice", run_id, store=store, deps=deps)
+    return store, deps, run_id
+
+
+def service_inputs(**over):
+    base = dict(service="AI receptionist and call answering for home service trades", cities=("Fresno",), zips=(),
+                buyer_kind="trades", extra_words=(), next_step="a free demo", count=5)
+    return RunInputs(**{**base, **over})
+
+
+# ------------------------------------------------------------------ zero paid calls
+@pytest.mark.parametrize("inputs, cand", [
+    (service_inputs(), Candidate("Summit Roofing", "https://summitroof.example/", "openstreetmap")),
+    (service_inputs(service="label printers and barcode scanners for warehouses", buyer_kind="other",
+                    extra_words=("warehouse",), next_step="a sample roll"),
+     Candidate("Central Valley Warehouse Supply", "https://centralwarehouse.example/", "openstreetmap")),
+], ids=["service", "b2b_product"])
+def test_search_makes_zero_paid_calls_with_keys_unset(tmp_path, monkeypatch, inputs, cand):
+    for key in PAID_KEYS:
+        monkeypatch.delenv(key, raising=False)
+    store, deps, run_id = run_search(tmp_path, inputs, [cand])
+    assert deps.writer is None and deps.assessor is None and deps.searcher is None and deps.researcher is None
+    assert deps.places is None and deps.detailer is None
+    run = store.run("alice", run_id)
+    assert run["status"] == "done" and (run["cost_micro"] or 0) == 0
+    assert deps.ledger.latest_request() is None   # no paid call was even reserved
+    p = store.prospects("alice", run_id)[0]
+    assert p["contact_email"] and p["email_status"] == "published"
+    assert cards.reason(p), "a reason tied to the offer, with its source"
+    # Write email (what the card's action does): the free drafter writes it, still with no paid call
+    if not store.drafts("alice", run_id):
+        runs.make_draft("alice", run_id, p, store.sender("alice"), inputs, store=store, deps=deps,
+                        meter=runs._Meter("alice", deps))
+    draft = store.drafts("alice", run_id)[0]
+    assert draft["body"] and draft["status"] in ("proposed", "held")
+    assert deps.ledger.latest_request() is None and (store.run("alice", run_id)["cost_micro"] or 0) == 0
+
+
+def test_live_config_with_no_keys_has_no_paid_client(tmp_path, monkeypatch):
+    """The real app wiring (not demo) with every paid key unset builds no paid client."""
+    for key in PAID_KEYS:
+        monkeypatch.delenv(key, raising=False)
+    env = OutEnv(tmp_path, {"GAMBIT_OUTREACH_MODE": "live"})
+    deps = env.app.config["OUTREACH_DEPS_FOR"]("alice")
+    assert deps.writer is None and deps.assessor is None and deps.searcher is None and deps.researcher is None
+    assert deps.places is None and deps.detailer is None
+
+
+# ------------------------------------------------------------------ cross-domain published mailbox
+def test_published_gmail_on_own_contact_page_is_kept_with_its_source(tmp_path):
+    store, _deps, run_id = run_search(tmp_path, service_inputs(),
+                                      [Candidate("Summit Roofing", "https://summitroof.example/", "openstreetmap")])
+    p = store.prospects("alice", run_id)[0]
+    assert p["contact_email"] == "summitroofingfresno@gmail.com" and p["email_status"] == "published"
+    came = p["details"]["email_from"]
+    assert came["source_url"] == "https://summitroof.example/contact.html" and came.get("other_domain") is True
+    label = cards.email_source(p)
+    assert label.startswith("Published by the business") and "Delivery not checked" in label
+
+
+def test_builder_credit_mailbox_is_never_their_contact(tmp_path):
+    store, _deps, run_id = run_search(tmp_path, service_inputs(),
+                                      [Candidate("Oak Electric", "https://creditonly.example/", "openstreetmap")])
+    assert all(p["contact_email"] in (None, "") for p in store.prospects("alice", run_id))
+    assert not store.drafts("alice", run_id)
+
+
+def test_own_mailbox_rules():
+    ctx = "Email us"
+    assert own_mailbox("summitroofingfresno@gmail.com", "summitroof.example", "Summit Roofing", ctx)
+    assert own_mailbox("office@summit-roofing-co.com", "summitroof.example", "Summit Roofing", ctx)
+    assert not own_mailbox("hello@pixelstudio.example", "creditonly.example", "Oak Electric", "Website designed by")
+    assert not own_mailbox("someone@wix.com", "summitroof.example", "Summit Roofing", ctx)
+    assert not own_mailbox("sales@otherco.example", "summitroof.example", "Summit Roofing", ctx)
+    assert not own_mailbox("summitroofingfresno@gmail.com", "summitroof.example", "Summit Roofing", None)
+
+
+# ------------------------------------------------------------------ phone only
+def test_phone_only_business_gets_call_as_its_primary_action(tmp_path):
+    store, _deps, run_id = run_search(tmp_path, service_inputs(),
+                                      [Candidate("Valley Plumbing", "https://valleyplumb.example/", "openstreetmap",
+                                                 phone="(559) 555-0177")])
+    prospects, drafts = store.prospects("alice", run_id), store.drafts("alice", run_id)
+    p = prospects[0]
+    assert not p["contact_email"] and not drafts
+    assert p["details"]["contact_form"]["url"] == "https://valleyplumb.example/contact.html"
+    act = cards.action(p, None)
+    assert act["kind"] == "call" and act["href"] == "tel:5595550177"
+    p_no_phone = {**p, "details": {**p["details"], "phones": []}}
+    assert cards.action(p_no_phone, None) == {"kind": "form", "label": "Open contact form",
+                                              "href": "https://valleyplumb.example/contact.html"}
+
+
+# ------------------------------------------------------------------ booking versus chat
+def fitting(service):
+    return {key for key, (_gap, _offer, words) in lead_needs.CATALOG.items() if re.search(words, service, re.I)}
+
+
+def test_booking_offer_does_not_sell_chat():
+    fits = fitting("online booking, text follow up and reminders")
+    assert "no_booking" in fits and not fits & {"no_chat", "not_mobile", "not_secure", "no_contact_online"}
+
+
+def test_chat_offer_still_sells_chat():
+    assert "no_chat" in fitting("website chat and an AI receptionist")
+
+
+# ------------------------------------------------------------------ weak evidence
+def test_weak_evidence_goes_to_weaker_matches_with_an_honest_note(tmp_path):
+    weak = {"id": 1, "organization": "Quiet Co", "decision": "qualified", "contact_email": "info@quiet.example",
+            "email_status": "published", "fit_score": None, "details": {"lead": True}, "evidence": []}
+    strong = {"id": 2, "organization": "Summit Roofing", "decision": "qualified", "contact_email": "a@summitroof.example",
+              "email_status": "published", "fit_score": None,
+              "details": {"match": {"quote": "We answer calls 7am to 5pm.", "url": "https://summitroof.example/", "terms": ["recep"]}},
+              "evidence": []}
+    good, weaker = cards.build([weak, strong], [], fit_min=6)
+    assert [c["prospect"]["id"] for c in good] == [2] and [c["prospect"]["id"] for c in weaker] == [1]
+    assert cards.reason(weak) == {} and good[0]["reason"]["url"] == "https://summitroof.example/"
+
+
+def test_offer_match_uses_offer_words_not_buyer_words():
+    pages = [parse("https://w.example/", "<p>We print every shipping label in house.</p><p>Retail stores love us.</p>")]
+    m = lead_needs.offer_match(pages, "label printers for retail stores")
+    assert m["url"] == "https://w.example/" and "label" in m["quote"]
+    assert lead_needs.offer_match([parse("https://w.example/", "<p>Retail stores love us.</p>")],
+                                  "label printers for retail stores") == {}
+
+
+def test_buyer_kind_is_read_from_what_they_sell():
+    assert guess_kind("bookkeeping for restaurants") == "restaurants"
+    assert guess_kind("AI receptionist for home service trades") == "trades"
+    assert guess_kind("label printers for retail stores") == "retail"
+    assert guess_kind("web design") == ""
+
+
+# ------------------------------------------------------------------ the web flow: search, result, review, nothing sent
+@pytest.fixture
+def env(tmp_path):
+    return OutEnv(tmp_path)
+
+
+def test_search_without_sender_then_review_sends_nothing(env):
+    alice = env.signed_in("alice@test.co")
+    csrf = env.csrf(alice)
+    page = text(alice.get("/work/outreach"))
+    assert page.index("Find buyers") < page.index("Your details for emails")
+    assert "What do you sell?" in page and "Search options" in page
+    form = {"csrf": csrf, "service": "commercial window cleaning for property managers", "where": "Fresno", "count": "3",
+            "buyer_kind": "", "extra_words": "", "next_step": ""}
+    response = alice.post("/work/outreach/runs", data=form)
+    assert response.status_code == 302, text(response)[:300]
+    run_id = int(re.search(r"/work/outreach/runs/(\d+)", response.headers["Location"]).group(1))
+    html = text(alice.get(f"/work/outreach/runs/{run_id}"))
+    assert "Why they might fit" in html and "with email" in html
+    assert "Send 0" not in html and "AI cost" not in html
+    pid = int(re.search(r'id="prospect-(\d+)"', html).group(1))
+    assert ">Write email<" in html
+    # Write email asks for sender details, then returns to the lead
+    r = alice.post(f"/work/outreach/prospects/{pid}/approve", data={"csrf": csrf})
+    assert r.headers["Location"].endswith("/work/outreach#or-sender")
+    # Save writes the email that asked for the details and returns to that lead: no second press
+    r = alice.post("/work/outreach/sender", data={"csrf": csrf, **SENDER_FORM})
+    assert r.headers["Location"].endswith(f"/work/outreach/runs/{run_id}#prospect-{pid}")
+    html = text(alice.get(f"/work/outreach/runs/{run_id}"))
+    assert "Review email" in html and "Reviewing sends nothing" in html
+    assert not env.outbox.exists() or list(env.outbox.rglob("*.eml")) == []
+
+
+def test_agency_tools_still_reachable(env):
+    alice = env.signed_in("alice@test.co")
+    csrf = env.csrf(alice)
+    alice.post("/work/outreach/sender", data={"csrf": csrf, **SENDER_FORM})
+    response = alice.post("/work/outreach/runs", data={"csrf": csrf, **RUN_FORM})
+    run_id = int(re.search(r"/work/outreach/runs/(\d+)", response.headers["Location"]).group(1))
+    html = text(alice.get(f"/work/outreach/runs/{run_id}"))
+    assert "More tools" in html and 'id="or-bulk"' in html and "Run again" in html and "Board" in html
+    assert "Keyboard:" in html and "data-keys" in html
+    board = text(alice.get(f"/work/outreach/runs/{run_id}?view=board"))
+    assert "Back to the list" in board

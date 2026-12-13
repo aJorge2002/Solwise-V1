@@ -64,7 +64,7 @@ def test_lead_card_shows_brief_messages_and_add_email(env):
     assert "Fit 9/10" in html and "4.6" in html and "212 reviews" in html and "9.8 miles from 33418" in html
     assert "Called three times and never got a call back" in html and "Mike Alvarez" in html
     assert "Hi Mike, this is Sam." in html and "Open to a call?" in html
-    assert f"/work/outreach/prospects/{pid}/recipient" in html and "Add their email to send" in html
+    assert f"/work/outreach/prospects/{pid}/recipient" in html and "Add their email to write to them" in html
     assert "ui.css" in html
 
 
@@ -165,12 +165,13 @@ def test_review_i2_edit_can_accept_a_pro_draft(env):
     assert d["status"] == "accepted", d["problems"]
 
 
-def test_review_i6_old_runs_without_briefs_keep_their_page(tmp_path):
+def test_review_i6_old_runs_without_briefs_use_the_same_card_page(tmp_path):
+    """2026-12-13 (Leads first run): one results page for every search, with or without research briefs."""
     live = OutEnv(tmp_path, extra_env={**ENV, "GAMBIT_OUTREACH_MODE": "demo"})
     client = live.signed_in("a@example.com")
     csrf, run_id = setup_run(live, client)
     html = text(client.get(f"/work/outreach/runs/{run_id}"))
-    assert "ui-leads-summary" not in html
+    assert "ui-leads-summary" in html and "Why they might fit" in html
 
 
 def test_review_m8_recipient_only_for_leads(env):
