@@ -106,11 +106,13 @@ def test_interrupted_run_marked_on_start(env):
     assert store.run("alice", run)["status"] == "interrupted"
 
 
-def test_run_without_sender_fails_cleanly(env):
+def test_run_without_sender_finds_leads_and_drafts_nothing(env):
+    """2026-12-13 (Leads first run): searching needs no sender details; emails wait until the user adds them."""
     store, deps = env
     run = store.create_run("bob", make_inputs())
     runs.execute("bob", run, store=store, deps=deps)
-    assert store.run("bob", run)["status"] == "failed" and "sender" in store.run("bob", run)["message"].lower()
+    assert store.run("bob", run)["status"] == "done" and store.prospects("bob", run)
+    assert store.drafts("bob", run) == []
 
 
 def test_unreadable_site_is_skipped_not_fatal(env):

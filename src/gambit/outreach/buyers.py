@@ -55,6 +55,32 @@ BUYER_KINDS: dict[str, BuyerKind] = {k.key: k for k in (
     _kind("other", "Other (describe them)", (), _COMMON_ROLES, ""),
 )}
 
+# 2026-12-13 (Leads first run): "What do you sell?" is the only question a first-time seller must answer, so the kind of
+# buyer is read from their own words ("bookkeeping for restaurants", "label printers for retail stores") when they leave
+# Search options alone. Words, not a model: no cost, and "" when nothing clearly names one kind.
+_KIND_WORDS: dict[str, str] = {
+    "property_managers": r"propert(?:y|ies)|apartment|landlord|hoa\b|leasing|building managers?",
+    "restaurants": r"restaurants?|cafes?|caf\u00e9s?|coffee shops?|diners?|bakery|bakeries|bars?\b|food service",
+    "medical_offices": r"dent(?:al|ists?)|doctors?|clinics?|medical|chiropract\w*|physical therap\w*|optometr\w*|patients",
+    "retail": r"retail|stores?\b|shops?\b|boutiques?",
+    "professional_offices": r"law firms?|lawyers?|attorneys?|accountants?|accounting firms?|cpas?\b|insurance agen\w*|"
+                            r"financial advisors?",
+    "trades": r"trades?\b|contractors?|plumb\w*|hvac|electric(?:al|ians?)|roof\w*|landscap\w*|handyman|home services?|"
+              r"garage doors?|pest control|pool service",
+    "gyms": r"gyms?\b|fitness|studios?\b|yoga|pilates|martial arts",
+    "schools": r"schools?\b|preschools?|childcare|daycares?|tutoring centers?",
+}
+
+
+def guess_kind(service: str, extra: str = "") -> str:
+    """The one kind of buyer the words name, or "" when they name none or several equally."""
+    text = f"{service} {extra}"
+    hits = {k: len(re.findall(rf"\b(?:{words})", text, re.I)) for k, words in _KIND_WORDS.items()}
+    best = max(hits.values(), default=0)
+    winners = [k for k, n in hits.items() if n == best and n]
+    return winners[0] if len(winners) == 1 else ""
+
+
 _ZIP_RE = re.compile(r"^\d{5}$")
 # 2026-12-08 (owner: "any sort of business find their ideal clients, such as anyone making a startup"): a run need not
 # be local. "Anywhere" (or online, nationwide, remote) searches the whole web: no map, no Google listings, no area check.
@@ -139,9 +165,10 @@ class RunInputs:
             if states:
                 raise ValueError("A whole state is too wide: add a city or ZIP code in it.")
             raise ValueError("Add at least one city or ZIP code.")
-        kind = _text(form, "buyer_kind")
+        kind = _text(form, "buyer_kind") or guess_kind(service, _text(form, "extra_words"))
         if kind not in BUYER_KINDS:
-            raise ValueError("Pick the kind of buyer.")
+            raise ValueError("Say who buys it, such as restaurants or contractors, or pick a kind of buyer under "
+                             "Search options.")
         extra = _list(form.get("extra_words"))
         if kind == "other" and not extra:
             raise ValueError("For Other, add words that describe the buyers you want.")

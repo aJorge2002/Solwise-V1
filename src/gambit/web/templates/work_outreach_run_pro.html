@@ -1,11 +1,13 @@
 {% extends layout or "base.html" %}
-{# Outreach Pro run page (2026-11-26): lead cards on ui.css, best first. Every value shown has its source link. #}
+{# Leads results (2026-12-13, first run redesign; was the Outreach Pro run page of 2026-11-26). One page for every search.
+   Each card shows one reason the buyer might fit (inferred, never a request) with its source, where its contact came
+   from, and one primary action. Messages, follow ups and agency tools sit behind the actions that need them. #}
 {% macro source(url, label='source') %}{% if url %} <a class="ui-lead-src" href="{{ url }}" rel="noopener noreferrer nofollow" target="_blank">{{ label }}</a>{% endif %}{% endmacro %}
 {% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
-{% block title %}Outreach leads &middot; Solwise{% endblock %}
+{% block title %}Buyers &middot; Solwise{% endblock %}
 {% block heading %}Leads{% endblock %}
 {% block head_extra %}{% if run.status == 'running' %}<noscript><meta http-equiv="refresh" content="4"></noscript>{% endif %}<script src="{{ url_for('static', filename='outreach.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
-{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
 {% block content %}
 <div class="ui-main-body">
   <h1 class="ui-h1">Leads</h1>
@@ -14,131 +16,44 @@
   {{ self.body() }}
 </div>
 {% endblock %}
-{% block body %}
-  <div class="ui-page ui-leads">
-    <p><a href="{{ url_for('work_outreach') }}">&larr; All searches</a></p>
-    <h2 class="ui-leads-title">{{ inputs.service }} &middot; {{ kind_label }} near {{ (inputs.cities + inputs.zips)|join(', ') }}</h2>
-    <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Working&hellip; {% endif %}<strong>{{ leads }} of {{ inputs.count }} leads</strong> &middot; {{ with_email }} with email &middot; {{ to_call }} to call &middot; cost ${{ '%.2f' % (run.cost_micro / 1000000) }}</p>
-    {% if run.message and run.status != 'running' %}<p class="ui-note">{{ run.message }}</p>{% endif %}
-    {% if run.again_of %}<p class="ui-note">Run again: businesses your earlier searches found are left out.</p>{% endif %}
+{% macro move(p, stage, board) %}<form method="post" action="{{ url_for('work_outreach_stage', prospect_id=p.id) }}" class="ui-form ui-lead-actions">{{ csrf() }}{% if board %}<input type="hidden" name="view" value="board">{% endif %}
+  <select class="ui-field" name="stage" aria-label="Stage for {{ p.organization }}">{% for key, label in stages %}<option value="{{ key }}"{% if key == stage %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <button class="ui-button ui-button--soft" type="submit">Move</button></form>{% endmacro %}
+{% macro card(c) %}{% set p = c.prospect %}{% set d = c.draft %}{% set det = p.details or {} %}{% set b = det.brief or {} %}{% set act = c.action %}
+<article class="ui-card ui-lead ui-buyer" id="prospect-{{ p.id }}"{% if d %} data-status="{{ d.status }}"{% endif %} aria-labelledby="name-{{ p.id }}">
+  {% if d %}<span id="draft-{{ d.id }}" class="ui-anchor" data-status="{{ d.status }}"></span>{% endif %}
+  <div class="ui-lead-head">
+    <h3 class="ui-lead-name" id="name-{{ p.id }}">{{ p.organization }}</h3>
+    <div class="ui-lead-tags">
+      {% if d and d.status != 'proposed' %}<span class="ui-pill {% if d.status in ('accepted', 'sent') %}ui-pill--good{% elif d.status in ('held', 'uncertain', 'failed') %}ui-pill--warn{% else %}ui-pill--quiet{% endif %}">{{ {'accepted': 'Accepted', 'rejected': 'Not a fit', 'held': 'Needs a fix', 'sent': 'Sent', 'uncertain': 'Check Gmail', 'failed': 'Not sent'}[d.status] }}</span>{% endif %}
+      {% if p.fit_score %}<span class="ui-pill ui-pill--quiet">Fit {{ p.fit_score }}/10</span>{% endif %}
+    </div>
+  </div>
+  <p class="ui-lead-meta">
+    {% if p.website %}<a class="ui-lead-site" href="{{ p.website }}" rel="noopener noreferrer nofollow" target="_blank">{{ p.website.split('//')[-1].split('/')[0].split('?')[0] }}</a>{% endif %}
+    {% if det.distance and det.distance.miles is not none %}<span>{{ det.distance.miles }} miles from {{ det.distance.from }}</span>{% endif %}
+    {% for r in (b.ratings or [])[:1] %}<span>&#9733; {{ r.stars }}{% if r.reviews %} &middot; {{ r.reviews }} reviews{% endif %} on {{ r.on }}</span>{% endfor %}
+  </p>
+  {% if c.reason %}
+  <p class="ui-buyer-why"><span class="ui-label">Why they might fit</span> {{ c.reason.text }}{{ source(c.reason.url) }}</p>
+  {% else %}
+  <p class="ui-buyer-why ui-note">No clear sign yet that they need {{ inputs.service }}. Look at their site before you reach out.</p>
+  {% endif %}
+  {% if p.contact_email %}<p class="ui-note ui-buyer-contact">{{ p.contact_email }} &middot; {{ c.email_source }}{% if det.email_from and det.email_from.source_url %}{{ source(det.email_from.source_url, 'where') }}{% endif %}</p>{% endif %}
+  {% if d and d.problems %}<ul class="ui-alert">{% for pr in d.problems %}<li>{{ pr }}</li>{% endfor %}</ul>{% endif %}
 
-    {% if run.status != 'running' and with_email %}
-    <section class="ui-card ui-leads-send">
-      <form method="post" action="{{ url_for('work_outreach_send', run_id=run.id) }}" data-busy-form>{{ csrf() }}
-        {% if gmail.mode == 'demo' %}
-        <button class="ui-button ui-button--primary" type="submit"{% if not accepted %} disabled{% endif %}>Save {{ accepted }} accepted to test outbox</button>
-        {% elif gmail.connection and gmail.connection.status == 'ok' %}
-        <button class="ui-button ui-button--primary" type="submit"{% if not accepted %} disabled{% endif %}>Send {{ accepted }} accepted from {{ gmail.connection.account }}</button>
-        {% else %}
-        <p class="ui-note">Connect your Gmail on the <a href="{{ url_for('work_outreach') }}">Outreach page</a> to send.</p>
-        {% endif %}
-      </form>
-    </section>
-    {% endif %}
-
-    {% macro move(p, stage, board) %}<form method="post" action="{{ url_for('work_outreach_stage', prospect_id=p.id) }}" class="ui-form ui-lead-actions">{{ csrf() }}{% if board %}<input type="hidden" name="view" value="board">{% endif %}
-          <select class="ui-field" name="stage" aria-label="Stage for {{ p.organization }}">{% for key, label in stages %}<option value="{{ key }}"{% if key == stage %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-          <button class="ui-button ui-button--soft" type="submit">Move</button></form>{% endmacro %}
-    <section id="drafts" class="ui-list ui-leads-list" aria-label="Leads"{% if view == 'list' %} data-keys{% endif %}>
-      <div class="ui-lead-foot">
-        <ul class="ui-filters" aria-label="View">
-          <li><a href="{{ url_for('work_outreach_run', run_id=run.id) }}"{% if view == 'list' %} aria-current="page"{% endif %}>List</a></li>
-          <li><a href="{{ url_for('work_outreach_run', run_id=run.id, view='board') }}"{% if view == 'board' %} aria-current="page"{% endif %}>Board</a></li>
-        </ul>
-        {% if run.status != 'running' %}<form method="post" action="{{ url_for('work_outreach_again', run_id=run.id) }}" class="ui-form" data-busy-form>{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Run again</button></form>{% endif %}
-      </div>
-      <p class="ui-note">{% for s in stage_counts %}{{ s.label }} {{ s.n }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</p>
-    {% if view == 'board' %}
-      <div class="ui-list ui-board">
-      {% for s in board %}
-        <section class="ui-list" aria-label="{{ s.label }}">
-          <h3 class="ui-label">{{ s.label }} ({{ s.n }})</h3>
-          {% for c in s.cards %}<div class="ui-card" id="prospect-{{ c.prospect.id }}"><p class="ui-row-title">{{ c.prospect.organization }}{% if c.prospect.fit_score %} &middot; Fit {{ c.prospect.fit_score }}/10{% endif %}</p>
-          {{ move(c.prospect, s.key, True) }}</div>{% endfor %}
-        </section>
-      {% endfor %}
-      </div>
-    {% else %}
-      {% if cards|selectattr('draft')|list %}
-      <form id="or-bulk" method="post" action="{{ url_for('work_outreach_bulk', run_id=run.id) }}" class="ui-form ui-lead-foot" data-busy-form>{{ csrf() }}
-        <p class="ui-note">Tick Pick on several leads, then:</p>
-        <button class="ui-button ui-button--soft" type="submit" name="op" value="accept">Accept</button>
-        <button class="ui-button ui-button--soft" type="submit" name="op" value="reject">Reject</button>
-        <details class="ui-lead-more"><summary>Write them again</summary>
-          <label class="ui-label">What should change? <input class="ui-field" name="instruction" maxlength="160" placeholder="shorter, or mention the reviews"></label>
-          <button class="ui-button ui-button--soft" type="submit" name="op" value="rewrite">Write them again</button>
-          <p class="ui-note">Up to {{ max_rewrite }} at once. Each one is written by the AI writer.</p>
-        </details>
-      </form>
-      <p class="ui-note" id="or-keys">Keyboard: j and k move between leads, a accepts, r rejects, e opens the email.</p>
-      {% endif %}
-    {% for c in cards %}{% set p = c.prospect %}{% set d = c.draft %}{% set det = p.details or {} %}{% set b = det.brief or {} %}
-      <article class="ui-card ui-lead" id="{% if d %}draft-{{ d.id }}{% else %}prospect-{{ p.id }}{% endif %}"{% if d %} data-status="{{ d.status }}"{% endif %}>
-        <div class="ui-lead-head">
-          <h3 class="ui-lead-name">{{ p.organization }}</h3>
-          <div class="ui-lead-tags">
-            {% if d %}<label class="ui-pill ui-pill--quiet"><input type="checkbox" name="draft" value="{{ d.id }}" form="or-bulk" aria-label="Pick {{ p.organization }}"> Pick</label>{% endif %}
-            <span class="ui-pill ui-pill--quiet">{{ c.label }}</span>
-            {% if p.fit_score %}<span class="ui-pill {% if p.fit_score >= 8 %}ui-pill--good{% endif %}">Fit {{ p.fit_score }}/10</span>{% endif %}
-            {% if d %}<span class="ui-pill {% if d.status in ('accepted', 'sent') %}ui-pill--good{% elif d.status in ('held', 'uncertain', 'failed') %}ui-pill--warn{% else %}ui-pill--quiet{% endif %}">{{ {'proposed': 'To review', 'accepted': 'Accepted', 'rejected': 'Rejected', 'held': 'Needs a fix', 'sent': ('Saved to test outbox' if gmail.mode == 'demo' else 'Sent'), 'uncertain': 'Not sure it went', 'failed': 'Not sent', 'submitting': 'Sending'}[d.status] }}</span>{% endif %}
-          </div>
-        </div>
-        <p class="ui-lead-meta">
-          {% for r in (b.ratings or [])[:1] %}<span>&#9733; {{ r.stars }}{% if r.reviews %} &middot; {{ r.reviews }} reviews{% endif %} on {{ r.on }}</span>{% endfor %}
-          {% if det.distance and det.distance.miles is not none %}<span>{{ det.distance.miles }} miles from {{ det.distance.from }}</span>{% endif %}
-          {% if b.what %}<span>{{ b.what.text }}</span>{% endif %}
-          {% if p.website %}<a class="ui-lead-site" href="{{ p.website }}" rel="noopener noreferrer nofollow" target="_blank">{{ p.website.split('//')[-1].split('/')[0].split('?')[0] }}</a>{% endif %}
-        </p>
-        {% set fitting = (det.needs or [])|selectattr('fits')|list %}
-        {% if b.signals or fitting %}
-        <div class="ui-lead-why"><p class="ui-label">Why they need you</p>
-          <ul>
-          {% for s in b.signals or [] %}<li>&ldquo;{{ s.quote }}&rdquo;{{ source(s.source_url) }}<br><span class="ui-note">{{ s.text }}</span></li>{% endfor %}
-          {% for n in fitting %}<li>{{ n.gap }}{{ source(n.source_url, 'seen here') }}</li>{% endfor %}
-          </ul>
-        </div>
-        {% endif %}
-        <p class="ui-lead-contact">
-          {% for ph in det.phones or [] %}<a class="ui-button ui-button--soft ui-lead-call" href="tel:{{ ph.value|replace('(', '')|replace(')', '')|replace(' ', '')|replace('-', '') }}" aria-label="Call {{ ph.value }}">Call {{ ph.value }}</a>{% else %}<span class="ui-note">No phone traced to a source</span>{% endfor %}
-          {% if p.contact_email %}<span class="ui-lead-mail">{{ p.contact_email }} <span class="ui-note">({% if det.email_from and det.email_from.how == 'typed' %}you added it{% elif det.email_from and det.email_from.how != 'their website' %}from {{ det.email_from.how }}{% else %}their website{% endif %})</span></span>{% endif %}
-        </p>
-        {% if det.email_from and det.email_from.how not in ('their website', 'typed') %}<p class="ui-note">This address comes from a listing ({{ det.email_from.how }}), not their own website. Check it before you accept.</p>{% endif %}
-        {% if d %}
-        {% if d.problems %}<ul class="ui-alert">{% for pr in d.problems %}<li>{{ pr }}</li>{% endfor %}</ul>{% endif %}
-        <div class="ui-lead-msgs">
-        <details class="ui-lead-msg"><summary>Email<span class="ui-lead-peek">{{ d.rendered.subject }}</span></summary>
-          <p class="ui-lead-subject"><strong>{{ d.rendered.subject }}</strong></p>
-          <pre class="ui-lead-text" id="email-{{ d.id }}">{{ d.body }}</pre>
-          {% if d.audit_url %}<p class="ui-note">The email ends with a link to <a href="{{ d.audit_url }}" target="_blank" rel="noopener">what we found about {{ p.organization }}</a>, a private page with the cited research.</p>{% endif %}
-          <button class="ui-button ui-button--soft ui-lead-copy" type="button" data-copy="email-{{ d.id }}">Copy</button>
-        </details>
-        {% if d.call_opener %}<details class="ui-lead-msg"><summary>Call opener</summary>
-          <pre class="ui-lead-text" id="call-{{ d.id }}">{{ d.call_opener }}</pre>
-          <button class="ui-button ui-button--soft ui-lead-copy" type="button" data-copy="call-{{ d.id }}">Copy</button>
-        </details>{% endif %}
-        {% if d.followup_1 %}<details class="ui-lead-msg"><summary>Follow ups (day 3 and day 7)</summary>
-          <pre class="ui-lead-text">{{ d.followup_1 }}</pre>{% if d.followup_2 %}<pre class="ui-lead-text">{{ d.followup_2 }}</pre>{% endif %}
-          <p class="ui-note">After you send the email, these wait on Leads under Follow ups due. Each needs your Send.</p>
-        </details>{% endif %}
-        {% if d.text_message %}<details class="ui-lead-msg"><summary>Text</summary>
-          <pre class="ui-lead-text" id="text-{{ d.id }}">{{ d.text_message }}</pre>
-          <button class="ui-button ui-button--soft ui-lead-copy" type="button" data-copy="text-{{ d.id }}">Copy</button>
-        </details>{% endif %}
-        </div>
-        {% if not p.contact_email %}
-        <form method="post" action="{{ url_for('work_outreach_recipient', prospect_id=p.id) }}" class="ui-form ui-lead-add">{{ csrf() }}
-          <label class="ui-label" for="to-{{ p.id }}">Add their email to send</label>
-          <input class="ui-field" id="to-{{ p.id }}" name="email" type="email" maxlength="254" autocomplete="off">
-          <button class="ui-button ui-button--soft" type="submit">Add</button>
-        </form>
-        {% endif %}
-        {% endif %}
-        <div class="ui-lead-foot">
-        {% if d %}
-        {% if d.status in ('proposed', 'accepted', 'held', 'rejected', 'failed') %}
+  <div class="ui-buyer-act">
+  {% if act.kind == 'review' %}
+    <details class="ui-lead-msg ui-buyer-review"{% if d.status == 'held' %} open{% endif %}>
+      <summary class="ui-button ui-button--primary ui-buyer-sum">Review email</summary>
+      <div class="ui-buyer-panel">
+        <p class="ui-lead-subject"><strong>{{ d.rendered.subject }}</strong></p>
+        <pre class="ui-lead-text" id="email-{{ d.id }}">{{ d.rendered.text }}</pre>
+        <p class="ui-note">This is the whole email as it would go out, with your address and the unsubscribe line. Reviewing sends nothing. Accept it, then press Send when you are ready.</p>
         <div class="ui-lead-actions">
-          {% if p.contact_email and d.status in ('proposed', 'rejected') and not d.problems %}<form method="post" action="{{ url_for('work_outreach_accept', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--primary" type="submit">Accept</button></form>{% endif %}
-          {% if d.status != 'rejected' %}<form method="post" action="{{ url_for('work_outreach_reject', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Reject</button></form>{% endif %}
+          {% if d.status in ('proposed', 'rejected') and not d.problems %}<form method="post" action="{{ url_for('work_outreach_accept', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--primary" type="submit">Accept</button></form>{% endif %}
+          {% if d.status != 'rejected' %}<form method="post" action="{{ url_for('work_outreach_reject', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Not a fit</button></form>{% endif %}
+          <button class="ui-button ui-button--soft ui-lead-copy" type="button" data-copy="email-{{ d.id }}">Copy</button>
         </div>
         <details class="ui-lead-more"{% if d.status == 'held' %} open{% endif %}><summary>Edit</summary>
           <form method="post" action="{{ url_for('work_outreach_edit', draft_id=d.id) }}" class="ui-form ui-fields">{{ csrf() }}
@@ -154,48 +69,168 @@
             <button class="ui-button ui-button--soft" type="submit">Write it again</button>
           </form>
         </details>{% endif %}
-        {% elif d.status == 'uncertain' %}
-        <p class="ui-note">Gmail did not answer in time. Check your Sent folder.</p>
-        <div class="ui-lead-actions">
-          <form method="post" action="{{ url_for('work_outreach_resolve', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<input type="hidden" name="outcome" value="sent"><button class="ui-button ui-button--soft" type="submit">It was sent</button></form>
-          <form method="post" action="{{ url_for('work_outreach_resolve', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<input type="hidden" name="outcome" value="retry"><button class="ui-button ui-button--soft" type="submit">It was not sent</button></form>
-        </div>
+        {% if d.followup_1 %}<details class="ui-lead-more"><summary>Follow ups (day 3 and day 7)</summary>
+          <pre class="ui-lead-text">{{ d.followup_1 }}</pre>{% if d.followup_2 %}<pre class="ui-lead-text">{{ d.followup_2 }}</pre>{% endif %}
+          <p class="ui-note">After you send the email, these wait on Leads under Follow ups due. Each needs your Send.</p>
+        </details>{% endif %}
+        {% if d.audit_url %}<p class="ui-note">The email ends with a link to <a href="{{ d.audit_url }}" target="_blank" rel="noopener">what we found about {{ p.organization }}</a>.</p>{% endif %}
+      </div>
+    </details>
+  {% elif act.kind == 'write' %}
+    <form method="post" action="{{ url_for('work_outreach_approve', prospect_id=p.id) }}" class="ui-form" data-busy-form>{{ csrf() }}
+      <button class="ui-button ui-button--primary" type="submit">Write email</button></form>
+    {% if not can_write %}<p class="ui-note">Solwise asks for your name and business address first. Nothing is sent until you press Send.</p>{% endif %}
+  {% elif act.kind in ('call', 'form', 'site') %}
+    <a class="ui-button ui-button--primary" href="{{ act.href }}"{% if act.kind != 'call' %} rel="noopener noreferrer nofollow" target="_blank"{% endif %}>{{ act.label }}</a>
+    {% if act.kind == 'site' %}<p class="ui-note">No email, phone or inquiry form was published. Their site may list another way to reach them.</p>{% endif %}
+  {% elif act.kind == 'uncertain' %}
+    <p class="ui-note">Gmail did not answer in time. Check your Sent folder.</p>
+    <div class="ui-lead-actions">
+      <form method="post" action="{{ url_for('work_outreach_resolve', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<input type="hidden" name="outcome" value="sent"><button class="ui-button ui-button--soft" type="submit">It was sent</button></form>
+      <form method="post" action="{{ url_for('work_outreach_resolve', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<input type="hidden" name="outcome" value="retry"><button class="ui-button ui-button--soft" type="submit">It was not sent</button></form>
+    </div>
+  {% elif act.kind == 'blocked' %}
+    <p class="ui-note">This address has unsubscribed or you have already emailed it, so Solwise will not write to it.</p>
+  {% elif act.kind == 'sent' %}
+    <p class="ui-note">Email sent. Follow ups wait on Leads when they are due.</p>
+  {% else %}
+    <form method="post" action="{{ url_for('work_outreach_recipient', prospect_id=p.id) }}" class="ui-form ui-lead-add">{{ csrf() }}
+      <label class="ui-label" for="to-{{ p.id }}">No email or phone was published. Add their email if you have it</label>
+      <input class="ui-field" id="to-{{ p.id }}" name="email" type="email" maxlength="254" autocomplete="off">
+      <button class="ui-button ui-button--soft" type="submit">Add</button>
+    </form>
+  {% endif %}
+  </div>
+
+  <details class="ui-lead-more ui-buyer-more"><summary>More</summary>
+    {% if d and d.call_opener %}<details class="ui-lead-more"><summary>What to say on a call</summary>
+      <pre class="ui-lead-text" id="call-{{ d.id }}">{{ d.call_opener }}</pre>
+      <button class="ui-button ui-button--soft ui-lead-copy" type="button" data-copy="call-{{ d.id }}">Copy</button></details>{% endif %}
+    {% if d and d.text_message %}<details class="ui-lead-more"><summary>Text message</summary>
+      <pre class="ui-lead-text" id="text-{{ d.id }}">{{ d.text_message }}</pre>
+      <button class="ui-button ui-button--soft ui-lead-copy" type="button" data-copy="text-{{ d.id }}">Copy</button></details>{% endif %}
+    {% if act.kind != 'call' and det.phones %}<p>{% for ph in det.phones %}<a class="ui-button ui-button--soft" href="tel:{{ ph.value|replace('(', '')|replace(')', '')|replace(' ', '')|replace('-', '') }}">Call {{ ph.value }}</a> {% endfor %}</p>{% endif %}
+    {% if act.kind != 'form' and det.contact_form and det.contact_form.url %}<p><a href="{{ det.contact_form.url }}" rel="noopener noreferrer nofollow" target="_blank">Their contact form</a></p>{% endif %}
+    {% if not p.contact_email and act.kind != 'add' %}
+    <form method="post" action="{{ url_for('work_outreach_recipient', prospect_id=p.id) }}" class="ui-form ui-lead-add">{{ csrf() }}
+      <label class="ui-label" for="to-{{ p.id }}">Add their email to write to them</label>
+      <input class="ui-field" id="to-{{ p.id }}" name="email" type="email" maxlength="254" autocomplete="off">
+      <button class="ui-button ui-button--soft" type="submit">Add</button>
+    </form>{% endif %}
+    {% if d %}<label class="ui-pill ui-pill--quiet"><input type="checkbox" name="draft" value="{{ d.id }}" form="or-bulk" aria-label="Pick {{ p.organization }}"> Pick for a group action</label>{% endif %}
+    <details class="ui-lead-more"><summary>Move to</summary>{{ move(p, c.stage, False) }}</details>
+    {% if won_ok %}{% if det.client_id and agency and det.client_agency_id == agency.agency_id %}<p class="ui-note">Client: <a href="{{ url_for('agency_client', client_id=det.client_id) }}">open {{ p.organization }}</a></p>
+    {% else %}<details class="ui-lead-more"><summary>Won, make them a client</summary>
+      <p class="ui-note">Makes {{ p.organization }} a client with its website, phone and address, adds the person with the email and phone above, and keeps this research as a note.</p>
+      <form method="post" action="{{ url_for('work_outreach_won', prospect_id=p.id) }}" class="ui-form ui-fields" data-busy-form>{{ csrf() }}
+        {% if money_ok %}<label class="ui-label" for="mo{{ p.id }}">Monthly price in USD (optional: makes their pay link)</label>
+        <input class="ui-field" id="mo{{ p.id }}" name="monthly" inputmode="decimal" maxlength="14" placeholder="300">{% endif %}
+        <button class="ui-button ui-button--primary" type="submit"><span>Yes, make the client</span></button></form>
+    </details>{% endif %}{% endif %}
+    <details class="ui-lead-more"><summary>Details and sources</summary>
+      <dl class="ui-lead-facts">
+        {% if b.what %}<div class="ui-lead-fact"><dt class="ui-lead-k">What they do</dt><dd class="ui-lead-v">{{ b.what.text }}{{ source(b.what.source_url) }}</dd></div>{% endif %}
+        {% for s in (b.signals or [])[1:] %}<div class="ui-lead-fact"><dt class="ui-lead-k">Also seen</dt><dd class="ui-lead-v">&ldquo;{{ s.quote }}&rdquo;{{ source(s.source_url) }}</dd></div>{% endfor %}
+        {% for n in (det.needs or [])|selectattr('fits') %}<div class="ui-lead-fact"><dt class="ui-lead-k">On their site</dt><dd class="ui-lead-v">{{ n.gap }}{{ source(n.source_url, 'seen here') }}</dd></div>{% endfor %}
+        {% if b.owner %}<div class="ui-lead-fact"><dt class="ui-lead-k">Owner</dt><dd class="ui-lead-v">{{ b.owner.text }}{{ source(b.owner.source_url) }}</dd></div>{% endif %}
+        {% if b.since %}<div class="ui-lead-fact"><dt class="ui-lead-k">In business since</dt><dd class="ui-lead-v">{{ b.since.text }}{{ source(b.since.source_url) }}</dd></div>{% endif %}
+        {% if b.hours %}<div class="ui-lead-fact"><dt class="ui-lead-k">Hours</dt><dd class="ui-lead-v">{{ b.hours.text }}{{ source(b.hours.source_url) }}</dd></div>{% endif %}
+        {% for ph in det.phones or [] %}<div class="ui-lead-fact"><dt class="ui-lead-k">Phone</dt><dd class="ui-lead-v">{{ ph.value }}{% if ph.label %} ({{ ph.label }}){% endif %}{{ source(ph.source_url) }}</dd></div>{% endfor %}
+        {% if p.contact_email %}<div class="ui-lead-fact"><dt class="ui-lead-k">Email</dt><dd class="ui-lead-v">{{ p.contact_email }}{% if det.email_from %}{{ source(det.email_from.source_url) }}{% endif %}</dd></div>{% endif %}
+        {% for a in det.addresses or [] %}<div class="ui-lead-fact"><dt class="ui-lead-k">Address</dt><dd class="ui-lead-v">{{ a.value }}{{ source(a.source_url) }}</dd></div>{% endfor %}
+        {% if det.background and det.background.text %}<div class="ui-lead-fact"><dt class="ui-lead-k">Background</dt><dd class="ui-lead-v">{{ det.background.text }}{% for u in det.background.sources or [] %}{{ source(u) }}{% endfor %}</dd></div>{% endif %}
+        {% for missing in ('phone', 'address') %}{% if not (det.phones if missing == 'phone' else det.addresses) and det.checked %}<div class="ui-lead-fact"><dt class="ui-lead-k">{{ missing|capitalize }}</dt><dd class="ui-lead-v">{% if 'web search' in det.checked or p.decision != 'held' %}Not published (checked: {{ det.checked|join(', ') }}){% else %}Not found yet (checked: {{ det.checked|join(', ') }}). Approve it to search the web.{% endif %}</dd></div>{% endif %}{% endfor %}
+      </dl>
+      {% if p.evidence %}<p class="ui-label">What Solwise read</p>
+      <ul class="ui-lead-evidence">{% for e in p.evidence if e.excerpt %}<li>&ldquo;{{ e.excerpt }}&rdquo; <a href="{{ e.url }}" rel="noopener noreferrer nofollow" target="_blank">{{ e.url }}</a> <span class="ui-note">Retrieved {{ (e.retrieved_at or '')[:10] }}</span></li>{% endfor %}</ul>{% endif %}
+      <p class="ui-note">{{ p.reason }}</p>
+    </details>
+  </details>
+</article>
+{% endmacro %}
+{% block body %}
+  <div class="ui-page ui-leads ui-buyers">
+    <p><a href="{{ url_for('work_outreach') }}">&larr; New search</a></p>
+    <h2 class="ui-leads-title">Buyers for {{ inputs.service }}{% if inputs.cities or inputs.zips %} near {{ (inputs.cities + inputs.zips)|join(', ') }}{% endif %}</h2>
+    <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Looking&hellip; {% endif %}<strong>{{ tally.good }} good match{{ '' if tally.good == 1 else 'es' }}</strong>{% if tally.weaker %} &middot; {{ tally.weaker }} weaker{% endif %} &middot; {% if tally.email_found != tally.ready_to_email %}{{ tally.email_found }} email found &middot; {% endif %}{{ tally.ready_to_email }} ready to email &middot; {{ tally.to_call }} to call{% if run.cost_micro %} &middot; AI cost ${{ '%.2f' % (run.cost_micro / 1000000) }}{% endif %}</p>
+    {% if finish and run.status != 'running' %}<p class="ui-note" id="or-finish">{{ finish }}</p>{% endif %}
+    {% if run.again_of %}<p class="ui-note">Run again: businesses your earlier searches found are left out.</p>{% endif %}
+
+    {% if accepted %}
+    <section class="ui-card ui-leads-send">
+      <form method="post" action="{{ url_for('work_outreach_send', run_id=run.id) }}" data-busy-form>{{ csrf() }}
+        {% if gmail.mode == 'demo' %}
+        <button class="ui-button ui-button--primary" type="submit">Save {{ accepted }} accepted to test outbox</button>
+        {% elif gmail.connection and gmail.connection.status == 'ok' %}
+        <button class="ui-button ui-button--primary" type="submit">Send {{ accepted }} accepted from {{ gmail.connection.account }}</button>
+        {% else %}
+        <p class="ui-note">{{ accepted }} accepted. Connect your Gmail on the <a href="{{ url_for('work_outreach') }}#or-send-from">Leads page</a> to send them.</p>
         {% endif %}
-        {% endif %}
-        <details class="ui-lead-more"><summary>Move to</summary>{{ move(p, c.stage, False) }}</details>
-        {% if won_ok %}{% if det.client_id and agency and det.client_agency_id == agency.agency_id %}<p class="ui-note">Client: <a href="{{ url_for('agency_client', client_id=det.client_id) }}">open {{ p.organization }}</a></p>
-        {% else %}<details class="ui-lead-more"><summary>Won, make them a client</summary>
-          <p class="ui-note">Makes {{ p.organization }} a client with its website, phone and address, adds the person with the email and phone above, and keeps this research as a note.</p>
-          <form method="post" action="{{ url_for('work_outreach_won', prospect_id=p.id) }}" class="ui-form ui-fields" data-busy-form>{{ csrf() }}
-            {% if money_ok %}<label class="ui-label" for="mo{{ p.id }}">Monthly price in USD (optional: makes their pay link)</label>
-            <input class="ui-field" id="mo{{ p.id }}" name="monthly" inputmode="decimal" maxlength="14" placeholder="300">{% endif %}
-            <button class="ui-button ui-button--primary" type="submit"><span>Yes, make the client</span></button></form>
-        </details>{% endif %}{% endif %}
-        <details class="ui-lead-more"><summary>Details and sources</summary>
-          <dl class="ui-lead-facts">
-            {% if b.what %}<div class="ui-lead-fact"><dt class="ui-lead-k">What they do</dt><dd class="ui-lead-v">{{ b.what.text }}{{ source(b.what.source_url) }}</dd></div>{% endif %}
-            {% if b.owner %}<div class="ui-lead-fact"><dt class="ui-lead-k">Owner</dt><dd class="ui-lead-v">{{ b.owner.text }}{{ source(b.owner.source_url) }}</dd></div>{% endif %}
-            {% if b.since %}<div class="ui-lead-fact"><dt class="ui-lead-k">Since</dt><dd class="ui-lead-v">{{ b.since.text }}{{ source(b.since.source_url) }}</dd></div>{% endif %}
-            {% if b.hours %}<div class="ui-lead-fact"><dt class="ui-lead-k">Hours</dt><dd class="ui-lead-v">{{ b.hours.text }}{{ source(b.hours.source_url) }}</dd></div>{% endif %}
-            {% for r in (b.ratings or [])[:1] %}<div class="ui-lead-fact"><dt class="ui-lead-k">Rating</dt><dd class="ui-lead-v">{{ r.stars }} stars{% if r.reviews %}, {{ r.reviews }} reviews{% endif %} on {{ r.on }}{{ source(r.source_url) }}</dd></div>{% endfor %}
-            {% for ph in det.phones or [] %}<div class="ui-lead-fact"><dt class="ui-lead-k">Phone</dt><dd class="ui-lead-v">{{ ph.value }}{% if ph.label %} ({{ ph.label }}){% endif %}{{ source(ph.source_url) }}</dd></div>{% endfor %}
-            {% if p.contact_email %}<div class="ui-lead-fact"><dt class="ui-lead-k">Email</dt><dd class="ui-lead-v">{{ p.contact_email }}{% if det.email_from %}{{ source(det.email_from.source_url) }}{% endif %}</dd></div>{% endif %}
-            {% for a in det.addresses or [] %}<div class="ui-lead-fact"><dt class="ui-lead-k">Address</dt><dd class="ui-lead-v">{{ a.value }}{{ source(a.source_url) }}</dd></div>{% endfor %}
-          </dl>
-        </details>
-        </div>
-      </article>
-    {% else %}
-      {% if run.status != 'running' %}<p class="ui-empty">No leads in this search yet.</p>{% endif %}
-    {% endfor %}
+      </form>
+    </section>
     {% endif %}
+
+    <section id="drafts" class="ui-list ui-leads-list" aria-label="Buyers"{% if view == 'list' %} data-keys{% endif %}>
+    {% if view == 'board' %}
+      <p><a href="{{ url_for('work_outreach_run', run_id=run.id) }}">Back to the list</a></p>
+      <div class="ui-list ui-board">
+      {% for s in board %}
+        <section class="ui-list" aria-label="{{ s.label }}">
+          <h3 class="ui-label">{{ s.label }} ({{ s.n }})</h3>
+          {% for c in s.cards %}<div class="ui-card"><p class="ui-row-title">{{ c.prospect.organization }}{% if c.prospect.fit_score %} &middot; Fit {{ c.prospect.fit_score }}/10{% endif %}</p>
+          {{ move(c.prospect, s.key, True) }}</div>{% endfor %}
+        </section>
+      {% endfor %}
+      </div>
+    {% else %}
+      {% for c in cards %}{{ card(c) }}{% else %}
+        {% if run.status != 'running' %}
+        <div class="ui-card ui-buyers-empty">
+          <h3>No strong matches yet</h3>
+          <p>{% if weaker %}Solwise found {{ weaker|length }} business{{ '' if weaker|length == 1 else 'es' }} you could contact, but none showed a clear sign of needing {{ inputs.service }}. They are below if you want to look.{% else %}Nothing found here showed a clear sign of needing {{ inputs.service }}.{% endif %}</p>
+          <p class="ui-note">Try describing what you sell in other words, another nearby city, or a different kind of buyer under Search options.</p>
+          <p><a class="ui-button ui-button--soft" href="{{ url_for('work_outreach') }}">Change the search</a></p>
+        </div>
+        {% endif %}
+      {% endfor %}
+      {% if weaker %}
+      <details class="ui-card ui-lead-fold"{% if not cards %} open{% endif %}><summary>Weaker matches ({{ weaker|length }})</summary>
+        <p class="ui-note">Reachable, but nothing on their pages ties them to {{ inputs.service }} yet.</p>
+        {% for c in weaker %}{{ card(c) }}{% endfor %}
+      </details>
+      {% endif %}
+    {% endif %}
+    </section>
+
+    <section class="ui-card" aria-labelledby="or-tools-title">
+      <details class="ui-lead-fold"><summary id="or-tools-title">More tools</summary>
+        <ul class="ui-filters" aria-label="View">
+          <li><a href="{{ url_for('work_outreach_run', run_id=run.id) }}"{% if view == 'list' %} aria-current="page"{% endif %}>List</a></li>
+          <li><a href="{{ url_for('work_outreach_run', run_id=run.id, view='board') }}"{% if view == 'board' %} aria-current="page"{% endif %}>Board</a></li>
+        </ul>
+        <p class="ui-note">{% for s in stage_counts %}{{ s.label }} {{ s.n }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</p>
+        {% if run.status != 'running' %}<form method="post" action="{{ url_for('work_outreach_again', run_id=run.id) }}" class="ui-form" data-busy-form>{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Run again</button></form>{% endif %}
+        {% if drafted %}
+        <form id="or-bulk" method="post" action="{{ url_for('work_outreach_bulk', run_id=run.id) }}" class="ui-form ui-lead-foot" data-busy-form>{{ csrf() }}
+          <p class="ui-note">Tick Pick for a group action under More on several leads, then:</p>
+          <button class="ui-button ui-button--soft" type="submit" name="op" value="accept">Accept</button>
+          <button class="ui-button ui-button--soft" type="submit" name="op" value="reject">Reject</button>
+          <details class="ui-lead-more"><summary>Write them again</summary>
+            <label class="ui-label">What should change? <input class="ui-field" name="instruction" maxlength="160" placeholder="shorter, or mention the reviews"></label>
+            <button class="ui-button ui-button--soft" type="submit" name="op" value="rewrite">Write them again</button>
+            <p class="ui-note">Up to {{ max_rewrite }} at once. Each one is written by the AI writer.</p>
+          </details>
+        </form>
+        <p class="ui-note" id="or-keys">Keyboard: j and k move between leads, a accepts, r rejects, e opens the email.</p>
+        {% endif %}
+      </details>
     </section>
 
     {% if held %}
     <section class="ui-card">
       <details class="ui-lead-fold"><summary>Held for you ({{ held|length }})</summary>
         <ul class="ui-list">{% for p in held %}
-          <li class="ui-row" id="prospect-{{ p.id }}"><div class="ui-row-text"><p class="ui-row-title">{{ p.organization }}{% if p.fit_score %} &middot; Fit {{ p.fit_score }}/10{% endif %}</p><p class="ui-row-sub">{{ p.reason }}</p></div>
+          <li class="ui-row" id="prospect-{{ p.id }}"><div class="ui-row-text"><p class="ui-row-title">{{ p.organization }}{% if p.fit_score %} &middot; Fit {{ p.fit_score }}/10{% endif %}</p><p class="ui-row-sub">{{ p.reason }}</p>{% set hd = p.details or {} %}{% if hd.checked and not hd.phones %}<p class="ui-row-sub">Phone: {% if 'web search' in hd.checked %}Not published (checked: {{ hd.checked|join(', ') }}){% else %}Not found yet (checked: {{ hd.checked|join(', ') }}). Approve it to search the web.{% endif %}</p>{% endif %}</div>
           {% if p.decision == 'held' and p.contact_email and p.email_status == 'published' %}<form method="post" action="{{ url_for('work_outreach_approve', prospect_id=p.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Approve and write</button></form>{% endif %}</li>
         {% endfor %}</ul>
       </details>
@@ -211,7 +246,7 @@
     {% endif %}
 
     <section class="ui-card" aria-labelledby="or-feed-title">
-      <details class="ui-lead-fold"{% if run.status == 'running' %} open{% endif %}><summary id="or-feed-title">{% if run.status == 'running' %}What the agent is doing{% else %}How this search went{% endif %}</summary>
+      <details class="ui-lead-fold"{% if run.status == 'running' %} open{% endif %}><summary id="or-feed-title">{% if run.status == 'running' %}What Solwise is doing{% else %}How this search went{% endif %}</summary>
         <ol id="or-feed" class="ui-lead-feed" aria-live="polite" data-url="{{ url_for('work_outreach_events', run_id=run.id) }}" data-status="{{ run.status }}" data-after="{{ events[-1].seq if events else 0 }}">
           {% for e in events %}<li class="or-ev or-ev-{{ e.kind }}">{{ e.text }}</li>{% endfor %}
         </ol>
