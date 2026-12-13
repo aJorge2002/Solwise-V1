@@ -27,7 +27,8 @@ INTENTS = ("request", "ambiguous", "advertisement", "none")
 AVAILABILITY = ("open", "closed", "unknown")
 
 # A source's own status field, folded to lower case with "_" for spaces and dashes.
-SOURCE_OPEN = frozenset({"open", "active", "accepting", "accepting_responses", "accepting_proposals", "live"})
+# Review of PR #132 (R2): "live" or "published" says the listing can be seen, not that it is still open, so neither is here.
+SOURCE_OPEN = frozenset({"open", "active", "accepting", "accepting_responses", "accepting_proposals"})
 SOURCE_CLOSED = frozenset({"closed", "filled", "expired", "cancelled", "canceled", "archived", "awarded", "withdrawn",
                            "completed", "hired", "inactive"})
 SOURCE_REMOVED = frozenset({"removed", "deleted", "dead", "taken_down"})

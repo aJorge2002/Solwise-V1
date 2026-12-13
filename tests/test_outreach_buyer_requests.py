@@ -157,3 +157,10 @@ def test_record_needs_its_source_facts():
     assert unknown_author.author == "" and unknown_author.posted_at == ""
     with pytest.raises(dataclasses.FrozenInstanceError):
         GENUINE_OPEN.text = "changed"  # type: ignore[misc]
+
+
+@pytest.mark.parametrize("status", ["live", "published", "Live"])
+def test_a_visible_listing_status_is_not_open(status):
+    # Review of PR #132 (R2): a listing that can be seen is not thereby still open
+    availability = read_availability(record(source_status=status))
+    assert availability.status == "unknown"
