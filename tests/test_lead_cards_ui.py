@@ -97,7 +97,11 @@ def test_card_at_rest_is_calm_and_every_fact_keeps_its_source(env):
     meta = re.search(r'<p class="ui-lead-meta">.*?</p>', card, re.S).group(0)
     assert "4.6" in meta and "212 reviews on Yelp" in meta and "9.8 miles from 33418" in meta and "source" not in meta
     why = re.search(r'<p class="ui-buyer-why">.*?</p>', card, re.S).group(0)
-    assert "Called three times and never got a call back" in why and 'class="ui-lead-src"' in why
+    # 2026-12-13 (owner): the reason says how it connects to the offer; the quote and its source sit under it
+    assert "Calls go unanswered." in why
+    seen = re.search(r'<p class="ui-note ui-buyer-seen">.*?</p>', card, re.S).group(0)
+    assert "reading:" in seen and "Called three times and never got a call back" in seen
+    assert 'class="ui-lead-src"' in seen
     contact = re.search(r'<p class="ui-note ui-buyer-contact">.*?</p>', card, re.S).group(0)
     assert "mike@sunrise.example" in contact and "Published on yelp.com, not their own site" in contact
     facts = card[card.index("<summary>Details and sources</summary>"):]
