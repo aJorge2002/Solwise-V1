@@ -10,6 +10,9 @@ import re
 import urllib.parse
 from typing import Any
 
+from gambit.outreach.buyers import BUYER_KINDS
+from gambit.outreach.qualify import EXTRA_BUYING_LOCAL, GENERAL_INBOX_REASON, UNCERTAIN_LOCAL, UNSUITABLE_LOCAL
+
 REVIEWABLE = ("proposed", "accepted", "held", "rejected", "failed")
 
 
@@ -95,9 +98,40 @@ def tel(value: str) -> str:
     return re.sub(r"[^\d+]", "", value or "")
 
 
-def action(prospect: dict[str, Any], draft: dict[str, Any] | None, blocked: bool = False) -> dict[str, str]:
+# addresses that belong to a role or the business as a whole, not to one person
+ROLE_LOCAL = frozenset(UNCERTAIN_LOCAL | EXTRA_BUYING_LOCAL | UNSUITABLE_LOCAL
+                       | {w for k in BUYER_KINDS.values() for w in k.role_words}
+                       | {"contactus", "hi", "service", "services", "estimates", "quotes", "orders", "vendors", "suppliers"})
+DEFAULT_FIT_MIN = 6   # the same bar as runs.DEFAULT_FIT_MIN
+
+
+def address_group(prospect: dict[str, Any]) -> str:
+    """"named" for a person's address (a published name, or a local part that is not a role word), else "business"."""
+    local = str(prospect.get("contact_email") or "").split("@")[0].lower()
+    return "named" if prospect.get("contact_name") or (local and local not in ROLE_LOCAL) else "business"
+
+
+def email_group(prospect: dict[str, Any], fit_min: int = DEFAULT_FIT_MIN, blocked: bool = False) -> str:
+    """2026-12-13 (owner): THE rule for "ready to email", used by the search's stopping counter, the cards, the tally
+    and the finished message alike. Returns "named" (a person's address), "business" (an eligible business inbox) or ""
+    (not ready: no address, unsubscribed or already emailed, or not eligible).
+
+    An address counts when the business published it itself and it passed the contact checks in qualify.py (designated
+    inboxes such as billing@ or careers@ never get this far unless the page says they are for vendors): a qualified or
+    approved lead's address, or a general inquiry inbox (info@, contact@...) when the business meets the fit bar."""
+    if blocked or not prospect.get("contact_email") or prospect.get("email_status") != "published":
+        return ""
+    decision = prospect.get("decision")
+    general = str(prospect.get("reason") or "").startswith(GENERAL_INBOX_REASON)
+    if decision in ("qualified", "approved") or (decision == "held" and general and strong(prospect, fit_min)):
+        return address_group(prospect)
+    return ""
+
+
+def action(prospect: dict[str, Any], draft: dict[str, Any] | None, blocked: bool = False,
+           fit_min: int = DEFAULT_FIT_MIN) -> dict[str, str]:
     """{kind, label, href}: the card's one primary action. ``blocked``: the address unsubscribed or was already emailed,
-    so no email is offered for it."""
+    so no email is offered for it. "Write email" only for an address ``email_group`` counts as ready."""
     det = prospect.get("details") or {}
     if draft is not None:
         if draft.get("status") == "sent":
@@ -108,8 +142,7 @@ def action(prospect: dict[str, Any], draft: dict[str, Any] | None, blocked: bool
             return {"kind": "review", "label": "Review email", "href": ""}
     if blocked and draft is None:
         return {"kind": "blocked", "label": "Unsubscribed or already emailed", "href": ""}
-    if prospect.get("contact_email") and prospect.get("email_status") == "published" \
-            and prospect.get("decision") in ("qualified", "held", "approved") and draft is None:
+    if draft is None and email_group(prospect, fit_min, blocked):
         return {"kind": "write", "label": "Write email", "href": ""}
     phones = det.get("phones") or []
     if phones:
@@ -141,10 +174,19 @@ def tally(good: list[dict], weaker: list[dict]) -> dict[str, int]:
     """2026-12-13 (review): the one set of counts the summary line and the finished run's message both use. An address
     found is not the same as one the user can email: unsubscribed, already emailed or sent ones are not ready."""
     cards = good + weaker
+    ready = [c for c in cards if c["action"]["kind"] in READY_TO_EMAIL]
     return {"good": len(good), "weaker": len(weaker), "total": len(cards),
             "email_found": sum(1 for c in cards if c["prospect"].get("contact_email")),
-            "ready_to_email": sum(1 for c in cards if c["action"]["kind"] in READY_TO_EMAIL),
+            "ready_to_email": len(ready),
+            "named": sum(1 for c in ready if address_group(c["prospect"]) == "named"),
+            "business": sum(1 for c in ready if address_group(c["prospect"]) == "business"),
             "to_call": sum(1 for c in cards if c["action"]["kind"] == "call")}
+
+
+def ready_breakdown(named: int, business: int) -> str:
+    """The two kinds of email-ready lead, said apart (2026-12-13, owner)."""
+    return (f"Ready to email: {named} named contact{'' if named == 1 else 's'} and {business} business "
+            f"inbox{'' if business == 1 else 'es'}.")
 
 
 def finish_message(t: dict[str, int], asked: int, anywhere: bool, *, ready_target: bool = False, nationwide: bool = False,
@@ -157,6 +199,8 @@ def finish_message(t: dict[str, int], asked: int, anywhere: bool, *, ready_targe
     if ready_target:
         ready, calls = t["ready_to_email"], t["to_call"]
         found = f"{ready} of the {asked} businesses ready to email you asked for, plus {calls} to call."
+        if ready and "named" in t:   # 2026-12-13 (owner): named contacts and business inboxes said apart
+            found += " " + ready_breakdown(t["named"], t["business"])
         if ready >= asked:
             return f"Found {found}"
         why = re.search(r"the search stopped because [^.]+\.", run_message or "")
@@ -184,7 +228,7 @@ def build(prospects: list[dict[str, Any]], drafts: list[dict[str, Any]], fit_min
     for p in picked:
         d = by_prospect.get(p["id"])
         cards.append({"prospect": p, "draft": d, "reason": reason(p), "email_source": email_source(p),
-                      "action": action(p, d, p["id"] in blocked), "strong": strong(p, fit_min)})
+                      "action": action(p, d, p["id"] in blocked, fit_min), "strong": strong(p, fit_min)})
     cards.sort(key=lambda c: (not c["strong"], not c["prospect"].get("contact_email"),
                               not (c["prospect"].get("details") or {}).get("phones"),
                               -(c["prospect"].get("fit_score") or 0), c["prospect"]["id"]))

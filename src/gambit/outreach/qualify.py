@@ -20,6 +20,14 @@ UNSUITABLE_LOCAL = {"reservations", "reservation", "booking", "bookings", "group
                     "legal", "abuse", "webmaster", "postmaster", "residents", "applications", "employment"}
 UNCERTAIN_LOCAL = {"info", "contact", "mail", "general", "inquiries", "enquiries", "team", "us"}
 EXTRA_BUYING_LOCAL = {"hello"}
+# 2026-12-13 (owner): a general inquiry address the business published itself (info@, contact@ and similar) can be
+# written to; cards.email_group counts it toward the email-ready target when the business fits. The reason below marks
+# it, so the counter and the cards read the same thing.
+GENERAL_INBOX_REASON = "general inbox"
+# a designated inbox (billing@, careers@, support@...) is for something else, unless the page offering it says it is
+# for vendors or businesses proposing services
+VENDOR_INBOX_RE = re.compile(r"\b(?:vendors?|suppliers?|service providers?|solicitations?|business (?:proposals?|"
+                             r"opportunit(?:y|ies))|partnership (?:inquiries|enquiries|requests|proposals?))\b", re.I)
 
 ADDR_RE = re.compile(r"([A-Z][a-z]+(?: [A-Z][a-z]+){0,2}),\s*([A-Z]{2})\.?(?:\s+(\d{5}))?\b")
 ZIP_RE = re.compile(r"\b(\d{5})\b")
@@ -237,7 +245,9 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
             context = next((b.heading + ". " + b.text for b in pg.blocks if email in b.text), "")
             local = email.split("@")[0].lower()
             named = _name_title(context) != (None, None)
-            if local in UNSUITABLE_LOCAL:
+            if local in UNSUITABLE_LOCAL and VENDOR_INBOX_RE.search(context):
+                buying.append((email, pg.url, context))   # the page says this inbox is for vendors and proposals
+            elif local in UNSUITABLE_LOCAL:
                 unsuitable.append((email, pg.url, context))
             elif local in buying_local or (local not in UNCERTAIN_LOCAL and named):
                 buying.append((email, pg.url, context))
@@ -303,7 +313,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
         d.demand_level = "fit"
         evidence("role", eurl, context, email=d.contact_email, cross_domain=d.contact_email in crossed)
         observations()
-        d.reason = f"general inbox {d.contact_email} may not reach the right person"
+        d.reason = f"{GENERAL_INBOX_REASON} {d.contact_email} may not reach the right person"
         d.next_action = "Approve it if you are happy to write to this inbox"
         return d
     d.reason = "no published email (contact form or phone only)" if form_only else "no published email on their site"

@@ -143,7 +143,8 @@ def test_pro_run_stops_at_the_count(tmp_path):
     store, deps, researcher, writer, run = make(tmp_path, count=1)
     runs.execute("alice", run, store=store, deps=deps)
     assert len(store.drafts("alice", run)) == 1 and store.run("alice", run)["status"] == "done"
-    assert store.run("alice", run)["message"] == "1 of 1 businesses ready to email found, plus 0 to call."
+    assert store.run("alice", run)["message"] == ("1 of 1 businesses ready to email found, plus 0 to call. "
+                                                     "Ready to email: 0 named contacts and 1 business inbox.")
 
 
 def test_pro_run_trade_searches_then_widens(tmp_path):

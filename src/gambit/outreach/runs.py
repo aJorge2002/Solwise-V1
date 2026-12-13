@@ -33,6 +33,7 @@ from gambit.outreach import needs as lead_needs
 from gambit.outreach.brief import Brief, add_page_sources, parse_brief
 from gambit.outreach.brief import page_text as source_text
 from gambit.outreach.cache import business_key
+from gambit.outreach.cards import email_group, ready_breakdown
 from gambit.outreach.htmlparse import parse as parse_html
 from gambit.outreach.details import Contact, format_phone, normalize_phone
 from gambit.outreach.qualify import ADDR_RE, Decision, EvidenceItem, qualify
@@ -377,6 +378,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     # 2026-12-13 (owner): on the free path (no web search, no research) the target is unique businesses ready to email;
     # businesses to call are counted apart and never fill the target
     ready, to_call = 0, 0
+    by_group = {"named": 0, "business": 0}   # 2026-12-13 (owner): the email-ready count, said apart
     ready_keys: set[str] = set()   # addresses and their domains already counted, so one business counts once
     # 2026-12-13 (owner): every search, free or paid, counts businesses ready to email; calls are reported apart
     count_ready = True
@@ -469,7 +471,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             return f"{ready} of {inputs.count} ready to email ({to_call} to call)"
         return f"{leads} of {inputs.count} leads"
 
-    def tally_ready(email: Any, domain: Any) -> str:
+    def tally_ready(email: Any, domain: Any, group: str = "named") -> str:
         """2026-12-13 (owner): one counting rule for free and paid searches. A lead with an email address counts once
         toward the target (by address or its own site, not the mail domain: many share gmail.com); one without is to
         call. Returns the address ('' for a lead to call)."""
@@ -478,14 +480,17 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         keys = {address, str(domain or "").lower()} - {""}
         if address and not keys & ready_keys:
             ready += 1
+            by_group[group if group in by_group else "named"] += 1
             ready_keys.update(keys)
         elif not address:
             to_call += 1
         return address
 
-    def count_lead(pid: int, fits: bool, emailed: bool) -> bool:
-        """A lead counts when it can be reached and needs what is sold. A missing phone is looked up (paid) first."""
+    def count_lead(pid: int, fits: bool, group: str) -> bool:
+        """A lead counts when it can be reached and needs what is sold. A missing phone is looked up (paid) first.
+        ``group``: cards.email_group of the stored lead ("" when it is not ready to email)."""
         nonlocal leads, ready, to_call
+        emailed = bool(group)
         if not (fits or emailed):
             return False
         prospect = store.prospect(owner, pid)
@@ -499,7 +504,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         det.lead = True
         store.set_prospect_details(owner, pid, det.to_json())
         leads += 1
-        address = tally_ready(prospect.get("contact_email") if emailed else "", prospect.get("domain"))
+        address = tally_ready(prospect.get("contact_email") if emailed else "", prospect.get("domain"), group)
         if count_ready:
             note("result", (f"Ready to email {ready} of {inputs.count}" if address else f"To call ({to_call})")
                  + f": {prospect['organization']}.")
@@ -566,7 +571,10 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                 make_draft(owner, run_id, store.prospect(owner, pid), sender, inputs, store=store, deps=deps, meter=meter, note=note)
                 counts["drafted"] += 1
             if key != "skipped":
-                count_lead(pid, fits, emailed)
+                # 2026-12-13 (owner): the same rule as the cards; an eligible general inbox counts, drafted or not
+                blocked = bool(d.contact_email) and (store.is_suppressed(owner, d.contact_email)
+                                                     or store.contacted(owner, d.contact_email))
+                count_lead(pid, fits, email_group(store.prospect(owner, pid), deps.fit_min, blocked))
             store.update_run(owner, run_id, **counts)
 
         # Businesses with no website: the clearest need there is, and nothing to read.
@@ -594,7 +602,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             counts["found"] += 1
             counts["held"] += 1
             note("result", f"{cand.name}: call lead. {d.reason[:1].upper() + d.reason[1:]}")
-            count_lead(pid, True, False)
+            count_lead(pid, True, "")
             store.update_run(owner, run_id, **counts)
 
     def place_of(address: str) -> tuple[str, str, str]:
@@ -810,7 +818,8 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             if is_lead:
                 leads += 1
                 emailable += 1 if d.contact_email else 0
-                tally_ready(d.contact_email, domain)   # 2026-12-13 (owner): the same rule as a free search
+                group = email_group(store.prospect(owner, pid), deps.fit_min) if d.contact_email else ""
+                tally_ready(d.contact_email if group else "", domain, group)   # 2026-12-13 (owner): the same rule as a free search
                 note("result", (f"Ready to email {ready} of {inputs.count}" if d.contact_email else f"To call ({to_call})")
                      + f": {cand.name}.")
                 if can_write:
@@ -947,6 +956,8 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                    "businesses checked), not because the list ran out. The leads so far are kept.")
     elif leads:
         message += f" {leads} of {inputs.count} leads found so far."
+    if count_ready and ready and "businesses ready to email found" in message:
+        message += " " + ready_breakdown(by_group["named"], by_group["business"])
     store.update_run(owner, run_id, status=status, message=message, cost_micro=meter.spent, **counts)
     note("result", ("Done. " if status == "done" else "Stopped. ") + message)
 
