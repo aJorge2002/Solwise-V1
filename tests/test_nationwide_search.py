@@ -250,3 +250,9 @@ def test_a_free_local_search_returns_leads_to_call_when_it_misses_the_email_targ
                                      "because the map has no more businesses of this kind in your area (source exhausted).")
     to_call = [p for p in store.prospects("alice", run_id) if not p["contact_email"] and (p.get("details") or {}).get("phones")]
     assert len(to_call) == 4
+
+
+def test_an_empty_nationwide_run_does_not_talk_about_places(tmp_path):
+    store, run = free_run(tmp_path, [], count=3)
+    assert run["message"] == ("Solwise's business list has no businesses of this kind. Try another kind of buyer under "
+                              "Search options.")
