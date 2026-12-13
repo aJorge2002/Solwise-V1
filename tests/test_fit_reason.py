@@ -43,3 +43,82 @@ def test_facts_readings_and_requests_keep_their_own_labels():
     assert ask["basis"] == "They ask" and "invite vendors" in ask["fit"]
     assert words["basis"] == "Their words" and words["text"] == "“we need a better CRM”"
     assert cards.reason(lead()) == {}
+
+
+# 2026-12-13 (owner review of Part 2): the reason a lead qualifies is the reason the email and the call opener give.
+from gambit.outreach.buyers import RunInputs   # noqa: E402
+from gambit.outreach.checks import copy_problems   # noqa: E402
+from gambit.outreach.drafting import build_packet, offline_write   # noqa: E402
+from gambit.outreach.textrules import intent_claims, need_claims   # noqa: E402
+
+INPUTS = RunInputs("research with sources for agencies", ("Baton Rouge",), (), "property_managers", (),
+                   "a short email exchange", 5)
+SENDER = {"business_name": "Fieldnote Research", "sender_name": "Sam Lee", "postal_address": "1 Main Street, Fresno, CA 93721",
+          "facts": [{"id": "S1", "text": "We write research with sources for agencies.", "approved": True}]}
+
+
+def pro(p):
+    """A researched lead as the store gives it back (an organization, a brief with an about line)."""
+    p["organization"] = "Click Here Digital"
+    p["details"]["brief"].setdefault("what", {"text": "A digital marketing agency in Baton Rouge."})
+    return p
+
+
+def opened_with(packet, draft):
+    """The recipient fact the draft leads with."""
+    return next(u for u in draft["facts_used"] if u.startswith("R"))
+
+
+def test_a_generic_description_stays_weak_and_no_draft_turns_it_into_intent_or_need():
+    p = pro(lead(signals=[{"text": "", "quote": DESCRIBES, "source_url": SRC}]))
+    assert not cards.strong(p, fit_min=7)
+    packet = build_packet(SENDER, INPUTS, p)
+    assert packet["match"] == "weak"
+    lead_fact = next(f for f in packet["recipient_facts"] if f["evidence_id"] == packet["lead_fact"])
+    assert lead_fact["excerpt"].startswith("ClickIQ is Click Here")   # the email leads with what the card showed
+    draft = offline_write(packet)
+    assert opened_with(packet, draft) == packet["lead_fact"]
+    spoken = " ".join(draft[k] for k in ("subject", "body", "call_opener", "text_message", "follow_up_1", "follow_up_2"))
+    assert intent_claims(spoken) == [] and need_claims(spoken) == []
+    assert "ClickIQ" in draft["body"] and "ClickIQ" in draft["call_opener"]
+    assert copy_problems(packet, draft, SENDER, p) == []
+    # an AI writer that turns the description into a need or a request is held for an edit, in the email or the opener
+    for bad in ({"body": draft["body"].replace("I wondered", "Your team would benefit from this. I wondered")},
+                {"call_opener": "Hi, this is Fieldnote. Since ClickIQ is a reporting platform, you need sources. Fair?"},
+                {"call_opener": "Hi, I saw you're looking for research help for ClickIQ. Can we talk?"}):
+        problems = copy_problems(packet, {**draft, **bad}, SENDER, p)
+        assert any("Nothing shows they" in x for x in problems), bad
+
+
+def test_the_email_and_call_opener_lead_with_the_cards_own_evidence():
+    cases = {
+        "signal": lead(signals=[{"text": "they sell reporting, so sourced research could feed it", "quote": DESCRIBES,
+                                 "source_url": SRC}]),
+        "need": lead(needs=[{"fits": True, "gap": "No way to book a job online. Every booking needs a phone call.",
+                             "source_url": SRC}]),
+        "match": lead(match={"quote": "Our reports are built on research with sources.", "url": SRC}),
+        "vendor_page": lead(evidence=[{"evidence_id": "R1", "kind": "vendor_page", "url": SRC,
+                                       "excerpt": "Vendors: send us your proposal for research services."}]),
+    }
+    for kind, p in cases.items():
+        p = pro(p)
+        assert cards.reason(p)["kind"] == kind
+        packet = build_packet(SENDER, INPUTS, p)
+        assert packet["match"] == "strong" and packet["lead_fact"], kind
+        draft = offline_write(packet)
+        assert opened_with(packet, draft) == packet["lead_fact"], kind
+        assert copy_problems(packet, draft, SENDER, p) == [], (kind, copy_problems(packet, draft, SENDER, p))
+    need = build_packet(SENDER, INPUTS, pro(cases["need"]))
+    draft = offline_write(need)
+    assert "I noticed no way to book a job online" in draft["body"] and "phone call" not in draft["body"]
+    assert "no way to book a job online" in draft["call_opener"] and '"' not in draft["call_opener"]
+
+
+def test_a_draft_that_leaves_out_the_cards_evidence_is_held():
+    p = pro(lead(signals=[{"text": "they sell reporting, so sourced research could feed it", "quote": DESCRIBES,
+                           "source_url": SRC}]))
+    packet = build_packet(SENDER, INPUTS, p)
+    draft = offline_write(packet)
+    other = next(f["evidence_id"] for f in packet["recipient_facts"] if f["evidence_id"] != packet["lead_fact"])
+    problems = copy_problems(packet, {**draft, "facts_used": [other, "S1"]}, SENDER, p)
+    assert any("the lead was chosen for" in x for x in problems)

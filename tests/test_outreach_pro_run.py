@@ -84,7 +84,8 @@ class FakeWriter:
     def write(self, packet, repair_notes=None, previous=None, instruction=""):
         self.packets.append(packet)
         org = packet["recipient"]["organization"]
-        fact = packet["recipient_facts"][-1]
+        fact = next((f for f in packet["recipient_facts"] if f["evidence_id"] == packet.get("lead_fact")),
+                    packet["recipient_facts"][-1])   # the card's evidence, as the prompt asks
         body = (f"I read this about {org}: {fact['excerpt']}. We help local trade businesses answer every call and book "
                 f"the job while the crew keeps working, and the setup takes very little of your time. Your customers would "
                 f"reach a friendly voice instead of voicemail, and you would get a short note about each call right away. "

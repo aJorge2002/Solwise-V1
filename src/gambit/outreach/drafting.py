@@ -29,6 +29,10 @@ No recipient fact is a request to the sender. A quote button, booking link or co
 offer their own customers. A vendor page says how they buy, not that they asked for this sender. Never say or imply that
 they asked for help, invited you, requested anything, are looking for or hiring a provider, or posted a need; you may
 quote their page word for word.
+The recipient fact named by lead_fact is why this lead was chosen: open with it in the email, the call opener and the
+text, and list its id in facts_used. A fact of kind "gap" is what the sender saw when checking their website, not their
+words: say it as something you noticed, never in quotes. When match is "weak", that fact only describes what they do:
+state it as what you saw, and never say or suggest that they need, lack, want or would benefit from the service.
 Examples of the decision to ask for, only when the packet supports it: if a shop offers estimates and the sender
 offers a reminder sample, ask "Would it help to see the note a homeowner would receive after an estimate?" If a
 property manager's vendor page says it takes proposals and the sender offers cleaning, ask "Would a cleaning proposal
@@ -152,8 +156,14 @@ def build_packet(sender: dict[str, Any], inputs: RunInputs, prospect: dict[str, 
         facts += _brief_facts(brief, start)
         name = name or (brief.get("owner") or {}).get("text") or None
         pro = {"pro": True, "length": list(PRO_LENGTH)}   # cited signals may be named and quoted, as observations
+    lead_id, strength = _lead_fact(prospect, facts)
     return {
         **pro,
+        # 2026-12-13 (owner review of Part 2): the evidence behind the lead card's "Why they might fit" is the fact the
+        # email and the call opener lead with, so the reason a lead qualifies is the reason given to contact them. A
+        # "weak" match only describes the business: it may be stated as seen, never as a need for the offer.
+        "lead_fact": lead_id,
+        "match": strength,
         "recipient": {"name": name, "role": prospect.get("role") or None,
                       "organization": prospect.get("organization")},
         "buyer_kind": inputs.kind.label,
@@ -167,8 +177,54 @@ def build_packet(sender: dict[str, Any], inputs: RunInputs, prospect: dict[str, 
     }
 
 
+def _your(text: str) -> str:
+    """A checked gap is written about the business ("Their website ..."); in a message to them it is theirs."""
+    return re.sub(r"\b([Tt])heir\b", lambda m: "Your" if m.group(1) == "T" else "your", text)
+
+
+def _lead_fact(prospect: dict[str, Any], facts: list[dict[str, Any]]) -> tuple[str | None, str]:
+    """(the id of the recipient fact behind the card's reason, "strong" or "weak"). Adds that fact to ``facts`` when the
+    packet would not otherwise carry it (a gap Solwise checked on their site, or their own words naming the offer)."""
+    from gambit.outreach import cards   # cards is pure; imported here to keep the packet module's imports small
+
+    why = cards.reason(prospect)
+    if not why:
+        return None, "weak"
+    strength = "weak" if why["kind"] == "fact" else "strong"
+    quote = _norm(why.get("text") or "")
+    if why["kind"] == "need":
+        excerpt, kind = _your(re.split(r"(?<=[.!?])\s+", why["fit"].strip())[0]), "gap"
+    elif why["kind"] == "match":
+        excerpt, kind = (prospect.get("details") or {}).get("match", {}).get("quote", ""), "match"
+    else:
+        found = next((f for f in facts if quote and _norm(f["excerpt"]).startswith(quote[:60])), None)
+        if found:
+            return found["evidence_id"], strength
+        excerpt, kind = (why.get("text") or "").strip("“”"), "signal"
+    if not excerpt:
+        return None, strength
+    used = [f["evidence_id"] for f in facts]
+    fid = f"R{1 + max((int(i[1:]) for i in used if i[1:].isdigit()), default=0)}"
+    facts.append({"evidence_id": fid, "kind": kind, "excerpt": str(excerpt)[:QUOTE_LIMIT * 2]})
+    return fid, strength
+
+
+def _norm(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", str(text or "").lower().replace("…", "")))
+
+
 def _fact(packet: dict, kind: str) -> dict | None:
     return next((f for f in packet["recipient_facts"] if f["kind"] == kind), None)
+
+
+def _lead(packet: dict) -> dict | None:
+    """The fact to open with: the card's own evidence, else the first fact by kind as before."""
+    if packet.get("lead_fact"):
+        found = next((f for f in packet["recipient_facts"] if f["evidence_id"] == packet["lead_fact"]), None)
+        if found:
+            return found
+    return (_fact(packet, "vendor_page") or _fact(packet, "fit") or _fact(packet, "signal") or _fact(packet, "offer")
+            or _fact(packet, "observed") or _fact(packet, "about") or _fact(packet, "site") or _fact(packet, "review"))
 
 
 def _sentence(text: str) -> str:
@@ -195,8 +251,7 @@ def offline_write(packet: dict) -> dict:
     used: list[str] = []
     org = packet["recipient"].get("organization") or "your team"
     sender, service = packet["sender"]["business_name"], packet["sender"]["service"]
-    lead = (_fact(packet, "vendor_page") or _fact(packet, "fit") or _fact(packet, "signal") or _fact(packet, "offer")
-            or _fact(packet, "observed") or _fact(packet, "about") or _fact(packet, "site") or _fact(packet, "review"))
+    lead = _lead(packet)
     if lead:
         used.append(lead["evidence_id"])
         detail = _quote(lead["excerpt"])
@@ -204,7 +259,9 @@ def offline_write(packet: dict) -> dict:
             opening = f'One review of {org} said, "{detail}."'
         elif lead["kind"] == "about":
             opening = _sentence(detail)
-        elif lead["kind"] in ("fit", "vendor_page", "offer", "observed"):
+        elif lead["kind"] == "gap":   # Solwise's own check of their site, said as such, never quoted as their words
+            opening = f"When I looked at the {org} website, I noticed {detail[:1].lower() + detail[1:]}."
+        elif lead["kind"] in ("fit", "vendor_page", "offer", "observed", "match"):
             opening = f'Your website says, "{detail}."'
         else:
             opening = f'I saw this about {org}: "{detail}."'
@@ -244,7 +301,8 @@ def offline_write(packet: dict) -> dict:
     out = {"subject": subject, "body": body, "facts_used": used}
     if packet.get("pro"):
         step = packet["next_step"].strip().rstrip(".?")
-        hook = f"I saw this about {org}: {_quote(lead['excerpt'])}. " if lead else ""
+        hook = ("" if not lead else f"{opening} " if lead["kind"] == "gap"
+                else f"I saw this about {org}: {_quote(lead['excerpt'])}. ")
         if packet["next_step"] == DEFAULT_NEXT_STEP:   # an email exchange is no ask for a call or a text
             call_ask = f"Is {service} something your team handles in house today?"
             text_ask = "Would it help if I sent a few details by email?"
