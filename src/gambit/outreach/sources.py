@@ -24,7 +24,8 @@ from gambit.research.safe_fetch import FetchBlocked, FetchedPage
 FOLLOW_RE = re.compile(r"contact|about|vendor|supplier|propert|portfolio|location|team|staff|our ?people|facilit|work with us",
                        re.I)
 MAX_PAGES = 3
-MAX_OSM_PER_CITY = 40
+MAP_PAGE_SIZE = 60      # 2026-12-12 (Leads): listings asked for per place per page (page n asks for the nearest (n+1) x 60)
+MAX_MAP_PAGES = 10      # the most map pages one run reads per place (600 listings), its bounded work limit
 ZIP_RADIUS_MILES = 5   # a ZIP code run searches the map within this many miles of the ZIP's centre (one of RADIUS_CHOICES)
 PRO_RADIUS_MILES = 25  # 2026-11-26 (Outreach Pro, owner): a pro run searches 25 miles around each ZIP or city
 log = logging.getLogger(__name__)
@@ -142,6 +143,8 @@ class Found(list):
         super().__init__(items or [])
         self.problems: list[str] = list(problems or [])
         self.uncovered: list[str] = []   # places outside the business list's coverage (said so, never "none found")
+        # 2026-12-12 (Leads): places whose map listings may hold more businesses (the last page came back full)
+        self.more: list[str] = []
 
 
 MAP_RETRY_CODES = ("service_busy", "timeout", "rate_limited", "unreachable")
@@ -149,10 +152,15 @@ MAP_RETRY_CODES = ("service_busy", "timeout", "rate_limited", "unreachable")
 
 def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., Any] | None = None,
                    pause: Callable[[float], None] = time.sleep, radius: int = ZIP_RADIUS_MILES,
-                   endpoints: tuple[str, ...] = ()) -> Found:
+                   endpoints: tuple[str, ...] = (), page: int = 0, only: tuple[str, ...] | None = None) -> Found:
     """OpenStreetMap listings of the buyer kind in each of the user's cities and ZIP codes. Listings with a website come
     first; since 2026-11-25 (owner) listings without one are kept too: a business with no website is a lead, not noise.
-    A busy map service is asked once more after a short pause; a place that still fails is named in ``problems``."""
+    A busy map service is asked once more after a short pause; a place that still fails is named in ``problems``.
+
+    2026-12-12 (Leads): a city search used to stop at the map's usual 10 listings. Page ``page`` asks each place for its
+    nearest ``(page + 1) * MAP_PAGE_SIZE`` listings (nearest first, the same order every time, so each page holds the one
+    before it; the run leaves out the businesses it has already seen). ``only`` limits a later page to the places named
+    in the last page's ``more``: a place whose page came back short has nothing further."""
     from gambit.discovery import overpass
 
     kind: BuyerKind = inputs.kind
@@ -160,7 +168,10 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
     if not kind.osm_filters:
         return out
     category = overpass.Category(key=f"outreach_{kind.key}", label=kind.label, industry=kind.label, filters=kind.osm_filters)
+    limit = (max(0, page) + 1) * MAP_PAGE_SIZE
     for place in (*inputs.cities, *inputs.zips):
+        if only is not None and place not in only:
+            continue
         try:
             if place in inputs.zips:
                 # 2026-11-25: a bare ZIP is not a place name to the free-text lookup ("33418" was never found, so the map
@@ -185,7 +196,7 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
         tries = [{"endpoint": e} for e in endpoints] if endpoints else [{}, {}]
         for attempt, where in enumerate(tries, start=1):
             try:
-                elements = overpass.fetch_elements(category, area, **kwargs, **where)
+                elements = overpass.fetch_elements(category, area, **kwargs, **where, limit=limit)
                 break
             except overpass.DiscoveryError as error:
                 log.info("Outreach map search failed for a place (%s)", error.code)
@@ -201,14 +212,16 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
                 out.problems.append(f"The map service did not answer for {place} ({error.code.replace('_', ' ')}).")
         if elements is None:
             continue
+        if len(elements) >= limit:   # a full page: the map may hold more for this place
+            out.more.append(place)
         if area.radius_m:
-            elements, _ = overpass.nearest_within(elements, area, limit=500)
+            elements, _ = overpass.nearest_within(elements, area, limit=limit)
         records, _ = overpass.elements_to_records(elements, category)
         phones = osm_phones(elements)
         records = sorted(records, key=lambda r: not r.get("website"))
         out += [Candidate(r["name"], r.get("website") or "", "openstreetmap", phone=phones.get(r["external_id"], ""),
                           address=r.get("location") or "")
-                for r in records][:MAX_OSM_PER_CITY]
+                for r in records]
     return out
 
 

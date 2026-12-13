@@ -101,7 +101,8 @@ def test_finished_message_says_how_many_leads_can_be_emailed(tmp_path):
 
 def test_a_state_after_a_city_is_not_a_place_of_its_own():
     inputs = RunInputs.parse({**FORM, "where": "Fresno, CA, Clovis, California, 93611"})
-    assert inputs.cities == ("Fresno", "Clovis") and inputs.zips == ("93611",)
+    # 2026-12-12: the state stays with its city ("Fresno, CA"), so cities with the same name stay apart
+    assert inputs.cities == ("Fresno, CA", "Clovis, CA") and inputs.zips == ("93611",)
     with pytest.raises(ValueError, match="whole state"):
         RunInputs.parse({**FORM, "where": "CA"})
 
