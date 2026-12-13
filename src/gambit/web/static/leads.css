@@ -25,3 +25,8 @@
   .ui-buyers-go,.ui-buyer-act .ui-button{width:100%;justify-content:center}
   .ui-buyer{padding:var(--ui-space-4)}
 }
+
+/* 2026-12-13 (review): the Leads form links leads.css, not outreach.css. Nationwide needs no place, so Where hides. */
+.or-where { display: contents; }
+.ui-buyers-find form:has(input[name="scope"]:checked) .or-where { display: none; }   /* Nationwide: no place to type */
+.or-scope { display: inline-flex; align-items: center; gap: var(--sp-2, 8px); min-height: 44px; font-weight: 600; }
