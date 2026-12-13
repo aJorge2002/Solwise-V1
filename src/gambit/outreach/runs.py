@@ -219,7 +219,9 @@ def _judge(cand: Candidate, domain: str, pages: list, inputs: RunInputs, sender:
         d.evidence.append(EvidenceItem(f"R{len(d.evidence) + 1}", "fit", r.url, r.quote, when, {"reason": r.text}))
     d.background = fit.background
     d.fit_score = fit.score
-    d.fit_reason = next((r.text for r in fit.reasons if r.text), "")
+    # 2026-12-12 (buyer intent, as Pro's review I4): the reason shown is the verified quote, never the AI's own words,
+    # which could claim they are asking for providers when the page only shows what they sell
+    d.fit_reason = next((f'"{r.quote}"' for r in fit.reasons if r.quote), "")
     contact_ok = bool(d.contact_email) and d.email_status == "published"
     in_area = d.site_city is not None or d.site_zip is not None   # set only once the area check passed (else skipped/held)
     if contact_ok and in_area and d.decision in ("qualified", "held"):

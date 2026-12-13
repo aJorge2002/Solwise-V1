@@ -10,10 +10,12 @@ from typing import Any
 
 from gambit.outreach.htmlparse import SINGLE_EMAIL_RE, sentences
 from gambit.outreach.render import Rendered
-from gambit.outreach.textrules import BANNED_PHRASES, NEED_IMPLYING, content_tokens, find_dashes, word_count
+from gambit.outreach.textrules import BANNED_PHRASES, NEED_IMPLYING, content_tokens, find_dashes, intent_claims, word_count
 
 NUMBER_WORDS = {"two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "dozen", "hundred", "thousand"}
 SENDABLE_DECISIONS = ("qualified", "approved")
+INTENT_PROBLEM = ("Nothing shows they asked to hear from you, so do not say they did ({phrase!r}). Quote their page "
+                  "instead.")
 
 
 def send_key(owner_id: str, recipient: str) -> str:
@@ -71,10 +73,12 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
     for phrase in BANNED_PHRASES:
         if phrase in low:
             p.append(f"Remove the phrase {phrase!r}.")
-    if packet.get("demand_level") == "fit":
+    if packet.get("demand_level") == "fit":   # 2026-12-12: every packet, Classic and Pro (see drafting.build_packet)
         for phrase in NEED_IMPLYING:
             if phrase in low:
                 p.append(f"They have not asked for this, so do not imply a problem ({phrase!r}).")
+    for phrase in intent_claims(subject + " " + body + spoken_extra):
+        p.append(INTENT_PROBLEM.format(phrase=phrase))
     low_words, high_words = (packet.get("length") or [55, 100])[:2]
     wc = word_count(body)
     if not low_words <= wc <= high_words:
@@ -125,6 +129,10 @@ def send_problems(store: Any, owner_id: str, prospect: dict[str, Any], sender: d
     """Problems that hold or block a send, rechecked right before sending."""
     p: list[str] = []
     sender = sender or {}
+    # 2026-12-12 (buyer intent): a draft written or accepted before the intent rules ("in response to your invitation")
+    # is held here, with the same words the copy checks use, so Edit fixes it the usual way
+    for phrase in intent_claims(rendered.subject + "\n" + rendered.text):
+        p.append(INTENT_PROBLEM.format(phrase=phrase))
     for field in rendered.identity_dash_fields:
         p.append(f"Your {field} contains a dash. Add a version without dashes in your sender details.")
     if not rendered.identity_dash_fields and find_dashes(rendered.subject + "\n" + rendered.text):

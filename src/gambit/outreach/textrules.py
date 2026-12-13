@@ -84,6 +84,30 @@ NEED_IMPLYING = [
     "out of date", "outdated", "aging equipment", "old equipment",
 ]
 
+# 2026-12-12 (buyer intent): phrases that say the buyer asked for help, invited a pitch, or is hiring. No workflow can
+# establish such a request yet (nothing reads a verified request attributable to the buyer), so these are held in every
+# draft, at the copy checks and again right before sending. A quote of their own page is still allowed.
+# Review of PR #132 (F1): the claim may also come with a word or two before the verb ("you're currently hiring"), in
+# another tense ("you were looking", "you've asked"), about their team ("your office is looking for"), or as a pretend
+# reply ("thanks for reaching out", "your inquiry"), which makes a first email look like an answer.
+_CLAIM_SUBJECT = r"(?:you|your (?:team|office|company|business|firm|shop|organization|practice))"
+_CLAIM_AUX = r"(?:'re|'s|'ve been|\s+(?:are|is|were|was|have been|has been|had been))"
+INTENT_CLAIM_RE = re.compile(
+    r"\b(?:in response to your|responding to your|your invitation|you invited|"
+    r"your (?:request|rfp|rfq|posting|job post(?:ing)?|inquiry|enquiry)|"
+    r"you(?:'ve|\s+have|\s+had)?\s+(?:requested|asked|posted|reached out|contacted|inquired|enquired|got in touch)|"
+    r"(?:thanks|thank you) for (?:reaching out|getting in touch|contacting|your (?:interest|inquiry|enquiry|message|"
+    r"note|email))|as requested|per your request|"
+    + _CLAIM_SUBJECT + _CLAIM_AUX + r"(?:\s+\w+){0,2}?\s+(?:looking|seeking|searching|hiring|accepting|in the market)|"
+    r"your search for|you need (?:help|someone|a provider|a vendor|a contractor))\b", re.I)
+
+
+def intent_claims(text: str) -> list[str]:
+    """The intent claims in ``text`` (curly apostrophes count as straight ones), each once, in order."""
+    found = [m.group(0).lower() for m in INTENT_CLAIM_RE.finditer((text or "").replace("’", "'"))]
+    return list(dict.fromkeys(found))
+
+
 GENERIC_STOP = set(
     """a an the and or but of for to in on at by with from your you we our us i it this that
     is are was be can could would will would like me my their they them as so if about into
