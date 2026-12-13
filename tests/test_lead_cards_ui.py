@@ -19,20 +19,26 @@ def run_page(env, **lead):
 
 
 def card_of(html, did):
-    return re.search(rf'<article class="ui-card ui-lead" id="draft-{did}".*?</article>', html, re.S).group(0)
+    """2026-12-13 (Leads first run): cards are keyed by lead; the draft id is an anchor inside its card."""
+    return re.search(rf'<article class="ui-card ui-lead ui-buyer" id="prospect-\d+"(?:(?!</article>).)*?id="draft-{did}".*?</article>',
+                     html, re.S).group(0)
 
 
-def test_messages_sit_in_one_box_and_actions_in_one_footer(env):
+def test_one_primary_action_and_messages_behind_it(env):
+    """2026-12-13 (Leads first run): one primary action per card. The email, its review actions, the call opener and the
+    text sit behind the actions that need them; same routes and fields as before."""
     _c, _r, pid, did, html = run_page(env, name="Sunrise Roofing", email="mike@sunrise.example")
     card = card_of(html, did)
-    msgs = card[card.index('class="ui-lead-msgs"'):card.index('class="ui-lead-foot"')]
-    assert "<summary>Email<span" in msgs and "<summary>Call opener</summary>" in msgs and "<summary>Text</summary>" in msgs
-    foot = card[card.index('class="ui-lead-foot"'):]
-    for words in (">Accept</button>", ">Reject</button>", "<summary>Edit</summary>", "<summary>Write it again</summary>"):
-        assert words in foot, words
-    assert card.index('class="ui-lead-why"') < card.index('class="ui-lead-msgs"')
-    # same routes and fields
-    assert f"/work/outreach/drafts/{did}/accept" in foot and 'name="subject"' in foot and 'name="body"' in foot
+    assert card.count("ui-button--primary") == 1 + card.count('ui-button--primary" type="submit">Accept') \
+        + card.count("Save and accept") + card.count("Yes, make the client")
+    review = card[card.index('<summary class="ui-button ui-button--primary ui-buyer-sum">Review email</summary>'):card.index("ui-buyer-more")]
+    for words in (">Accept</button>", ">Not a fit</button>", "<summary>Edit</summary>", "<summary>Write it again</summary>",
+                  "Reviewing sends nothing"):
+        assert words in review, words
+    assert f"/work/outreach/drafts/{did}/accept" in review and 'name="subject"' in review and 'name="body"' in review
+    more = card[card.index("ui-buyer-more"):]
+    assert "<summary>What to say on a call</summary>" in more and "<summary>Text message</summary>" in more
+    assert card.index('class="ui-buyer-why"') < card.index("Review email")
 
 
 def test_copy_buttons_are_small_and_quiet(env):
@@ -82,18 +88,19 @@ def test_lead_card_rules_exist():
 
 
 def test_card_at_rest_is_calm_and_every_fact_keeps_its_source(env):
-    """Owner 2026-11-26: "it's just a lot". At rest: name, fit and status, one quiet line, why, call buttons, the email
-    subject, actions. One tap deeper: message bodies and Details and sources (address, owner, phones, email)."""
+    """Owner 2026-11-26: "it's just a lot". 2026-12-13: at rest a card shows who, one reason with its source, where the
+    email came from and one action. One tap deeper: messages, and Details and sources (owner, phones, email)."""
     _c, _r, _pid, did, html = run_page(env, name="Sunrise Roofing", email="mike@sunrise.example")
     card = card_of(html, did)
     head = card[:card.index('class="ui-lead-meta"')]
-    assert "Fit 9/10" in head and "To review" in head and "reviews" not in head
+    assert "Fit 9/10" in head and "reviews" not in head
     meta = re.search(r'<p class="ui-lead-meta">.*?</p>', card, re.S).group(0)
     assert "4.6" in meta and "212 reviews on Yelp" in meta and "9.8 miles from 33418" in meta and "source" not in meta
-    contact = re.search(r'<p class="ui-lead-contact">.*?</p>', card, re.S).group(0)
-    assert ">Call (561) 747-1990</a>" in contact and "source" not in contact
-    assert re.search(r'<details class="ui-lead-msg"><summary>Email<span class="ui-lead-peek">Calls for Altec</span></summary>', card)
+    why = re.search(r'<p class="ui-buyer-why">.*?</p>', card, re.S).group(0)
+    assert "Called three times and never got a call back" in why and 'class="ui-lead-src"' in why
+    contact = re.search(r'<p class="ui-note ui-buyer-contact">.*?</p>', card, re.S).group(0)
+    assert "mike@sunrise.example" in contact and "Published on yelp.com, not their own site" in contact
     facts = card[card.index("<summary>Details and sources</summary>"):]
-    for fact in ("Owner", "Mike Alvarez", "Rating", "Phone", "(561) 747-1990", "Email", "mike@sunrise.example"):
+    for fact in ("Owner", "Mike Alvarez", "Phone", "(561) 747-1990", "Email", "mike@sunrise.example"):
         assert fact in facts, fact
-    assert facts.count('class="ui-lead-src"') >= 4
+    assert facts.count('class="ui-lead-src"') >= 3

@@ -62,6 +62,9 @@ class Page:
     viewport: bool = False                                   # a <meta name="viewport"> (built for phones)
     embeds: list[str] = field(default_factory=list)         # script and iframe src addresses (chat, booking widgets)
     has_form: bool = False
+    # 2026-12-13 (Leads first run, review): what each form on the page is for: "inquiry" (a message, quote or service
+    # request), "newsletter", "search" or "other". Only an inquiry form is offered as "Open contact form".
+    forms: list[str] = field(default_factory=list)
 
     @property
     def text(self) -> str:
@@ -92,6 +95,8 @@ class _Parser(HTMLParser):
         self.viewport = False
         self.embeds: list[str] = []
         self.has_form = False
+        self.form_records: list[dict[str, Any]] = []
+        self.form_open: dict[str, Any] | None = None
 
     def _flush_line(self):
         t = re.sub(r"\s+", " ", self.line).strip()
@@ -113,6 +118,14 @@ class _Parser(HTMLParser):
             self.embeds.append(str(a["src"]).strip()[:300])
         if tag == "form":
             self.has_form = True
+            if len(self.form_records) < 20:
+                self.form_open = {"types": [], "words": _form_words(a)}
+                self.form_records.append(self.form_open)
+        elif self.form_open is not None and tag in ("input", "textarea", "select", "button", "label"):
+            if tag in ("input", "textarea", "select"):
+                self.form_open["types"].append("textarea" if tag == "textarea" else "select" if tag == "select"
+                                               else (a.get("type") or "text").strip().lower())
+            self.form_open["words"] += " " + _form_words(a)
         if tag not in VOID:
             self.stack.append((tag, hidden))
             if hidden:
@@ -145,6 +158,8 @@ class _Parser(HTMLParser):
                 self.cur_link = {"href": urllib.parse.urljoin(self.base, href), "text": ""}
 
     def handle_endtag(self, tag):
+        if tag == "form":
+            self.form_open = None
         if tag in VOID:
             return
         if tag == "script":
@@ -219,7 +234,36 @@ def parse(url: str, html: str) -> Page:
         except ValueError:   # a broken block is ignored
             continue
     return Page(url=url, title=p.title.strip(), blocks=blocks, links=p.links, emails=emails, mail_context=p.mail_context,
-                phones=p.tels[:10], jsonld=jsonld, viewport=p.viewport, embeds=p.embeds, has_form=p.has_form)
+                phones=p.tels[:10], jsonld=jsonld, viewport=p.viewport, embeds=p.embeds, has_form=p.has_form,
+                forms=[form_kind(r["types"], r["words"]) for r in p.form_records])
+
+
+# 2026-12-13 (review): telling a contact or quote form from a newsletter signup or a search box, from the form's own
+# fields and their names, placeholders and labels. Words, not a model.
+_INQUIRY_WORDS = re.compile(r"messag|comment|question|detail|describ|project|quote|estimate|request|inquir|enquir|"
+                            r"how can we help|appointment|booking|schedul|service needed|your needs", re.I)
+_NEWSLETTER_WORDS = re.compile(r"subscri|newsletter|mailing list|sign ?up|signup|updates|join our list|e-?news", re.I)
+_PHONE_WORDS = re.compile(r"\bphone\b|\btel\b|telephone|mobile", re.I)
+_UNSEEN_TYPES = {"hidden", "submit", "button", "image", "reset", "checkbox", "radio"}
+
+
+def _form_words(a: dict[str, Any]) -> str:
+    return " ".join(str(a.get(k) or "") for k in ("name", "id", "class", "placeholder", "aria-label", "value", "action",
+                                                   "for", "title"))[:400]
+
+
+def form_kind(types: list[str], words: str) -> str:
+    """inquiry, newsletter, search or other."""
+    seen = [t for t in types if t not in _UNSEEN_TYPES]
+    if "search" in seen or re.search(r"(?:^|\s)(?:q|s|search|query)(?:\s|$)", words.lower()) and len(seen) <= 1:
+        return "search"
+    if "textarea" in seen or _INQUIRY_WORDS.search(words):
+        return "inquiry"
+    if _NEWSLETTER_WORDS.search(words) or (seen and all(t == "email" for t in seen)):
+        return "newsletter"
+    if "tel" in seen or _PHONE_WORDS.search(words) or len(seen) >= 3:
+        return "inquiry"
+    return "other"
 
 
 def sentences(text: str) -> list[str]:

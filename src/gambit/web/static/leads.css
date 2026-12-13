@@ -1,0 +1,27 @@
+/* Leads (2026-12-13, first run): kept out of ui.css, which is at its 30 KiB budget. a roomier search, one reason and one primary action per buyer card (existing tokens only). */
+.ui-buyers-find{gap:var(--ui-space-4);padding:var(--ui-space-6)}
+.ui-buyers-find .ui-fields{gap:var(--ui-space-2)}
+.ui-buyers-q{font-size:1.15rem;font-weight:650;margin-top:var(--ui-space-3)}
+.ui-buyers-field{font-size:1.05rem;min-height:calc(var(--ui-touch) + 8px)}
+.ui-buyers-go{justify-self:start;margin-top:var(--ui-space-4);min-width:12rem}
+.ui-buyers .ui-leads-list{gap:var(--ui-space-4)}
+.ui-buyer{padding:var(--ui-space-5);gap:var(--ui-space-3)}
+.ui-buyer-why{margin:0;padding:var(--ui-space-3) var(--ui-space-4);border-radius:var(--ui-radius);
+  background:color-mix(in srgb, var(--ui-brand) 9%, transparent);border-left:3px solid color-mix(in srgb, var(--ui-brand) 55%, transparent);line-height:1.5}
+.ui-buyer-why .ui-label{display:block;margin-bottom:var(--ui-space-1);font-size:.8rem;letter-spacing:.02em}
+.ui-buyer-contact{margin:0;overflow-wrap:anywhere}
+.ui-buyer-act{display:flex;flex-wrap:wrap;gap:var(--ui-space-2);align-items:flex-start}
+.ui-buyer-act > form, .ui-buyer-review{width:100%}
+.ui-buyer-review > .ui-buyer-sum{display:inline-flex;list-style:none;cursor:pointer}
+.ui-buyer-review > .ui-buyer-sum::-webkit-details-marker{display:none}
+.ui-buyer-review[open] > .ui-buyer-sum{margin-bottom:var(--ui-space-3)}
+.ui-buyer-panel{display:grid;gap:var(--ui-space-3);padding:var(--ui-space-4);border:1px solid var(--ui-line);border-radius:var(--ui-radius)}
+.ui-buyer-more{color:var(--ui-muted)}
+.ui-buyer-more[open]{color:inherit}
+.ui-buyers-empty{gap:var(--ui-space-3);padding:var(--ui-space-5)}
+.ui-anchor{display:block;height:0;overflow:hidden}
+@media (max-width:640px){
+  .ui-buyers-find{padding:var(--ui-space-4)}
+  .ui-buyers-go,.ui-buyer-act .ui-button{width:100%;justify-content:center}
+  .ui-buyer{padding:var(--ui-space-4)}
+}

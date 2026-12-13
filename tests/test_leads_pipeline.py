@@ -100,9 +100,11 @@ def test_the_board_shows_each_stage_with_counts(env):
     store.set_draft(owner, made[1][1], status="rejected")
     html = text(client.get(f"/work/outreach/runs/{run_id}?view=board"))
     board = html.split('<div class="ui-list ui-board">', 1)[1].split('id="or-feed', 1)[0]
-    for label in ("New (1)", "Emailed (0)", "Replied (0)", "Call booked (1)", "Won (0)", "Not a fit (1)"):
+    # 2026-12-13 (Leads first run): every lead of the search is on the board, the demo leads as well as these three
+    for label in ("Emailed (0)", "Replied (0)", "Call booked (1)", "Won (0)", "Not a fit (1)"):
         assert label in board, label
-    assert board.count(f'action="/work/outreach/prospects/') == 3 and 'name="stage"' in board
+    cards = board.count('action="/work/outreach/prospects/')
+    assert cards >= 3 and f"New ({cards - 2})" in board and 'name="stage"' in board
     assert 'aria-current="page">Board<' in html
     assert main_choices(html) <= 5
 
@@ -112,9 +114,9 @@ def test_the_list_stays_the_default_and_shows_the_stage(env):
     store.set_stage(owner, pid, "replied")
     html = text(client.get(f"/work/outreach/runs/{run_id}"))
     assert 'aria-current="page">List<' in html and "ui-board" not in html
-    card = re.search(rf'<article class="ui-card ui-lead" id="draft-{did}".*?</article>', html, re.S).group(0)
+    card = re.search(rf'<article class="ui-card ui-lead ui-buyer" id="prospect-{pid}".*?</article>', html, re.S).group(0)
     assert ">Replied<" in card and f"/work/outreach/prospects/{pid}/stage" in card
-    assert "New 0" in html and "Replied 1" in html
+    assert "Replied 1" in html
 
 
 def test_the_lead_page_keeps_to_5_main_choices_with_everything_showing(env):
@@ -183,11 +185,13 @@ def test_bulk_write_again_uses_one_instruction_and_a_limit(env, monkeypatch):
 def test_the_bulk_form_sits_inside_the_list(env):
     client, _csrf, run_id, _owner, _store, [(_p, did)] = a_run(env)
     html = text(client.get(f"/work/outreach/runs/{run_id}"))
+    # 2026-12-13 (Leads first run): the group form sits under More tools; each card's pick box points to it by form id
     section = re.search(r'<section id="drafts" class="ui-list ui-leads-list".*?</section>', html, re.S).group(0)
-    assert f'<form id="or-bulk" method="post" action="/work/outreach/runs/{run_id}/bulk"' in section
+    tools = html[html.index("More tools"):]
+    assert f'<form id="or-bulk" method="post" action="/work/outreach/runs/{run_id}/bulk"' in tools
     assert f'name="draft" value="{did}" form="or-bulk"' in section
     for op in ("accept", "reject", "rewrite"):
-        assert f'name="op" value="{op}"' in section
+        assert f'name="op" value="{op}"' in tools
 
 
 # ---------------------------------------------------------------- keyboard
@@ -302,15 +306,17 @@ def test_review_m5_m6_bulk_message_and_move_anchor(env):
     assert response.headers["Location"].endswith(f"#draft-{d0}")
 
 
-def test_review_m7_run_again_checks_the_sender_first(env):
+def test_run_again_needs_no_sender_details_and_drafts_nothing_without_them(env):
+    """Review M7 asked Run again to check the sender first; 2026-12-13 (Leads first run) a search, and so Run again,
+    needs no sender details. Without them it finds businesses and writes no email."""
     client = env.signed_in("a@example.com")
     csrf, first = setup_run(env, client)
     owner, store = owner_of(env, first)
     with sqlite3.connect(store.path) as conn:
         conn.execute("UPDATE sender_profiles SET business_name = '' WHERE owner_id = ?", (owner,))
     response = client.post(f"/work/outreach/runs/{first}/again", data={"csrf": csrf})
-    assert response.headers["Location"].endswith("/work/outreach")
-    assert len(store.runs(owner)) == 1
+    again = int(response.headers["Location"].rsplit("/", 1)[-1])
+    assert len(store.runs(owner)) == 2 and store.drafts(owner, again) == []
 
 
 def test_review_m9_m10_pick_names_its_lead_and_a_smaller_cap(env):

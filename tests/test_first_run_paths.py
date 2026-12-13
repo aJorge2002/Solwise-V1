@@ -28,7 +28,7 @@ def test_sign_up_to_first_email_drafted_in_six_presses(env):
     walk.link("Find leads")
     assert walk.url == "/work/outreach"
     walk.submit("Save", **{k: v for k, v in SENDER_FORM.items() if k != "reply_to"})
-    walk.submit("Find leads", where="Fresno, Clovis", service="commercial window cleaning",
+    walk.submit("Find buyers", where="Fresno, Clovis", service="commercial window cleaning",
                 buyer_kind="property_managers", count="3")
     presses += walk.presses
     assert walk.url.startswith("/work/outreach/runs/")

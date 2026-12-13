@@ -110,11 +110,15 @@ def test_page_is_no_store(env):
     assert alice.get("/work/outreach").headers["Cache-Control"] == "no-store"
 
 
-def test_run_requires_sender_details(env):
+def test_search_needs_no_sender_details(env):
+    """2026-12-13 (Leads first run): finding buyers needs no sender details; Write email asks for them, and the run
+    drafts nothing without them."""
     alice = env.signed_in("alice@test.co")
     csrf = env.csrf(alice)
-    alice.post("/work/outreach/runs", data={"csrf": csrf, **RUN_FORM})
-    assert "sender details" in text(alice.get("/work/outreach")).lower()
+    response = alice.post("/work/outreach/runs", data={"csrf": csrf, **RUN_FORM})
+    run_id = int(re.search(r"/work/outreach/runs/(\d+)", response.headers["Location"]).group(1))
+    page = text(alice.get(f"/work/outreach/runs/{run_id}"))
+    assert draft_ids(page) == [] and ">Write email<" in page
 
 
 def test_count_out_of_range_rejected(env):
@@ -172,7 +176,7 @@ def test_held_prospect_can_be_approved_and_drafted(env):
     alice = env.signed_in("alice@test.co")
     csrf, run_id = setup_run(env, alice, count="25")
     page = text(alice.get(f"/work/outreach/runs/{run_id}"))
-    pid = int(re.search(r'id="prospect-(\d+)"><strong>Cedar Court Apartments', page, re.S).group(1))
+    pid = int(re.search(r'id="prospect-(\d+)">(?:(?!id="prospect-).)*?Cedar Court Apartments', page, re.S).group(1))
     alice.post(f"/work/outreach/prospects/{pid}/approve", data={"csrf": csrf})
     page = text(alice.get(f"/work/outreach/runs/{run_id}"))
     assert len(draft_ids(page)) == 4 and "info@cedarcourt.example" in page.split('id="drafts"', 1)[1]
@@ -324,8 +328,8 @@ def test_ai_picked_service_is_only_a_default_after_save(env):
     csrf = env.csrf(alice)
     alice.post("/work/outreach/website", data={"csrf": csrf, "website": "fixture://clearview.example/"})
     page = text(alice.get("/work/outreach"))
-    # R20 (one product, 2026-11-26): old words '<details class="or-adjust" open>', new '<details class="ui-more or-adjust" open>'
-    assert '<details class="ui-more or-adjust" open>' in page                      # shown until confirmed
+    # 2026-12-13 (Leads first run): what was read from the site fills "What do you sell?", marked as editable
+    assert "Filled in from your website" in page
     store = env.app.config["OUTREACH_STORE"]()
     assert store.sender("id-alice@test.co")["profile"]["confirmed"] is False
     alice.post("/work/outreach/sender", data={"csrf": csrf, "business_name": "Clear View Analytics", "sender_name": "Sam",
@@ -382,9 +386,8 @@ def test_run_page_shows_call_leads_with_what_they_need_and_what_to_offer(env, mo
     client = env.signed_in("alice@example.com")
     _, run_id = setup_run(env, client, service="AI receptionist that answers calls and books jobs", count="12")
     page = text(client.get(f"/work/outreach/runs/{run_id}"))
-    assert re.search(r"To call: \d+ that need what you sell", page) and re.search(r"Leads \d+ of 12", page)
-    calls = page[page.index('id="or-calls"'):]
-    assert "Blackwell Air Conditioning Repair" in calls and "(561) 555-0142" in calls
-    assert "No website of their own" in calls and "matches what you sell" in calls
-    assert "Offer AI receptionist that answers calls and books jobs: they have no website." in calls
-    assert "What they need" in page[:page.index('id="or-calls"')]   # the read websites show their gaps too
+    # 2026-12-13 (Leads first run): a call lead is a card like any other, its gap as the reason and Call as its action
+    card = page[page.index("Blackwell Air Conditioning Repair"):]
+    card = card[:card.index("</article>")]
+    assert "No website of their own" in card and 'href="tel:5615550142"' in card and "Call (561) 555-0142" in card
+    assert "Offer AI receptionist that answers calls and books jobs: they have no website." in card

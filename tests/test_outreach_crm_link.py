@@ -120,7 +120,7 @@ def test_a_failed_approve_leaves_the_lead_held_so_it_can_be_retried(env, monkeyp
     csrf, run_id = setup_run(plain, client, count="25")
     owner, store = owner_of(plain, run_id)
     page = text(client.get(f"/work/outreach/runs/{run_id}"))
-    pid = int(re.search(r'id="prospect-(\d+)"><strong>Cedar Court Apartments', page, re.S).group(1))   # held, info@
+    pid = int(re.search(r'id="prospect-(\d+)">(?:(?!id="prospect-).)*?Cedar Court Apartments', page, re.S).group(1))   # held, info@
     real = runs.make_draft
 
     def broken(*args, **kwargs):
