@@ -131,7 +131,7 @@ def test_pro_run_researches_counts_and_drafts_every_lead(tmp_path):
     assert set(drafts) == {"Altec Roofing", "Jupiter Plumbing"}               # a draft for every lead, email or not
     assert drafts["Altec Roofing"]["status"] == "proposed" and drafts["Altec Roofing"]["call_opener"]
     assert drafts["Jupiter Plumbing"]["text_message"].startswith("Hi, Clearview")
-    assert writer.packets[0]["pro"] is True and writer.packets[0]["demand_level"] == "signal"
+    assert writer.packets[0]["pro"] is True and writer.packets[0]["demand_level"] == "fit"   # 2026-12-12: a cited signal is an observation
     r = store.run("alice", run)
     assert r["status"] == "done" and "2 of 5" in r["message"]
     assert deps.ledger.usage_for("alice").spent_total_micro > 0

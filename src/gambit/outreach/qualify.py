@@ -24,8 +24,19 @@ EXTRA_BUYING_LOCAL = {"hello"}
 ADDR_RE = re.compile(r"([A-Z][a-z]+(?: [A-Z][a-z]+){0,2}),\s*([A-Z]{2})\.?(?:\s+(\d{5}))?\b")
 ZIP_RE = re.compile(r"\b(\d{5})\b")
 HQ_RE = re.compile(r"headquarter|corporate office|head office|\bhq\b|main office|mailing address|p\.?\s?o\.? box", re.I)
-DEMAND_RE = re.compile(r"\b(seeking|accepting|invit\w*|request\w*|solicit\w*|bids?\b|proposals?|quotes?\b|rfp|rfq)", re.I)
-DEMAND_TARGET_RE = re.compile(r"vendor|provider|contractor|supplier|proposal|\bbids?\b|quote|partner", re.I)
+# 2026-12-12 (buyer intent): a page sentence is never a request to the user. Two kinds of sentence are kept as plain
+# observations instead. A vendor page (buying side: "we are accepting proposals from service providers") says how the
+# organization buys; it has no date, no status and no match to the user's offer, so it is not a verified request. A call
+# to action (selling side: "request a free quote", "book now") is what the organization offers its own customers.
+VENDOR_PAGE_RE = re.compile(
+    r"\b(?:rfps?|rfqs?|requests? for (?:proposals?|qualifications?|bids?)|bid opportunit\w*|"
+    r"(?:accepting|seeking|inviting|soliciting|invites?|welcomes?)\s+(?:\w+\s+){0,3}?(?:proposals?|bids?|vendors?|suppliers?|"
+    r"subcontractors?|(?:service )?providers?)\b|(?:vendor|supplier|subcontractor) (?:registration|applications?|"
+    r"opportunit\w*|information)|become an? (?:approved )?(?:vendor|supplier|subcontractor))", re.I)
+CALL_TO_ACTION_RE = re.compile(
+    r"\b(?:(?:request|get|ask for|schedule|book|claim)\s+(?:a |an |your |our )?(?:free |no obligation |same day )?"
+    r"(?:quote|estimate|appointment|consultation|service call|inspection)s?|free (?:quote|estimate|consultation|inspection)s?|"
+    r"book (?:now|online|today)|call (?:us )?(?:now|today)|contact us (?:today|now|for))", re.I)
 PORTAL_RE = re.compile(r"portal|register as a (vendor|supplier)|supplier registration|vendor registration", re.I)
 NO_EMAIL_RE = re.compile(r"(do not|does not|don't|cannot|will not) accept[^.]{0,60}(email|e mail)|"
                          r"not accept[^.]{0,40}solicitations by email|only through (our|the) portal", re.I)
@@ -50,7 +61,7 @@ class EvidenceItem:
 class Decision:
     decision: str      # qualified | held | skipped
     reason: str
-    demand_level: str | None = None   # demand | fit
+    demand_level: str | None = None   # "fit" (inferred). 2026-12-12: no longer "demand"; older rows may say so
     site_city: str | None = None
     site_zip: str | None = None
     contact_name: str | None = None
@@ -64,6 +75,18 @@ class Decision:
     background: list = field(default_factory=list)   # 2026-11-23: the fit check's background sentences (FitReason)
     distance: tuple[float, str] | None = None         # 2026-11-26: (miles, run place) when placed by the 25 mile area
     no_email: bool = False                            # 2026-11-26 review C1: they refuse email or want their portal
+
+
+LEGACY_DEMAND_REASON = "in your area, asking for providers, contact published on their site"
+
+
+def shown_reason(reason: str) -> str:
+    """2026-12-12: a reason saved before the buyer intent fix, read for display. "Asking for providers" came from a sentence
+    on their own site (often their own quote button), never from a request to the user, so it is shown as a fit."""
+    text = str(reason or "")
+    if text == LEGACY_DEMAND_REASON:
+        return "in your area and a fit, contact published on their site"
+    return text.replace("asking for providers", "a fit")
 
 
 def _norm(text: str) -> str:
@@ -137,13 +160,24 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
                                 hit = True
                         (in_area if hit else out_area).append((city, z, s, pg.url))
 
-    # ---- demand ----
-    demand: tuple[str, str] | None = None
+    # ---- observations about how they buy and what they sell (never a request to the user) ----
+    vendor_page: tuple[str, str] | None = None
+    offer: tuple[str, str] | None = None
     for pg in pages:
         for block in pg.blocks:
             for s in sentences(block.text):
-                if not INJECTION_RE.search(s) and DEMAND_RE.search(s) and DEMAND_TARGET_RE.search(s):
-                    demand = demand or (s, pg.url)
+                if INJECTION_RE.search(s):
+                    continue
+                if CALL_TO_ACTION_RE.search(s):   # a seller's own button wins: it is about their customers
+                    offer = offer or (s, pg.url)
+                elif VENDOR_PAGE_RE.search(s):
+                    vendor_page = vendor_page or (s, pg.url)
+
+    def observations() -> None:
+        if vendor_page:
+            evidence("vendor_page", vendor_page[1], vendor_page[0])
+        if offer:
+            evidence("offer", offer[1], offer[0])
 
     # ---- contacts published on the organization's own site ----
     buying, unsuitable, uncertain = [], [], []
@@ -204,13 +238,10 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
         d.contact_name, d.role = _name_title(context)
         d.role = d.role or "published business contact"
         evidence("role", eurl, context, email=d.contact_email, contact_name=d.contact_name, title=d.role)
-        if demand:
-            d.demand_level = "demand"
-            evidence("demand", demand[1], demand[0])
-            d.reason = "in your area, asking for providers, contact published on their site"
-        else:
-            d.demand_level = "fit"
-            d.reason = "in your area and a fit, contact published on their site"
+        observations()
+        d.demand_level = "fit"   # inferred: nothing on their own pages is a request to the user
+        d.reason = ("in your area and a fit, their site has a vendor page (not a request to you), contact published on "
+                    "their site" if vendor_page else "in your area and a fit, contact published on their site")
         d.decision = "qualified"
         d.next_action = inputs.next_step
         return d
@@ -223,10 +254,9 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
     if uncertain:
         email, eurl, context = uncertain[0]
         d.contact_email, d.email_status = email.lower(), "published"
-        d.demand_level = "demand" if demand else "fit"
+        d.demand_level = "fit"
         evidence("role", eurl, context, email=d.contact_email)
-        if demand:
-            evidence("demand", demand[1], demand[0])
+        observations()
         d.reason = f"general inbox {d.contact_email} may not reach the right person"
         d.next_action = "Approve it if you are happy to write to this inbox"
         return d
