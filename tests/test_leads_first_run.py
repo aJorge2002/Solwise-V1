@@ -466,5 +466,7 @@ def test_finished_run_page_shows_one_set_of_counts(env):
     ready = int(re.search(r"(\d+) ready to email", summary).group(1))
     assert found == ready + 1
     finish = re.search(r'<p class="ui-note" id="or-finish">(.*?)</p>', html, re.S).group(1)
-    assert f"Found {good + weaker} of the 10 businesses you asked for: {good} good match" in finish
+    # 2026-12-13: the free path counts businesses ready to email toward the 10; calls are reported apart
+    calls = int(re.search(r"(\d+) to call", summary).group(1)) if "to call" in summary else 0
+    assert f"Found {ready} of the 10 businesses ready to email you asked for, plus {calls} to call." in finish
     assert "Only" not in finish and "leads found" not in finish

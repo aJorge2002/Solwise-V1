@@ -28,9 +28,12 @@
              aria-describedby="or-service-help" value="{{ form.service or profile.service or '' }}">
       <p class="ui-note" id="or-service-help">{% if profile.service and not form.service %}Filled in from your website. Change it if it is not quite right. {% endif %}A product or a service both work. Saying who it is for helps.</p>
       <label class="ui-label ui-buyers-q" for="or-where">Where are your buyers?</label>
-      <input class="ui-field ui-buyers-field" id="or-where" name="where" maxlength="400" required placeholder="A city or ZIP code, for example Fresno or 93721"
+      <input class="ui-field ui-buyers-field" id="or-where" name="where" maxlength="400" placeholder="A city or ZIP code, for example Fresno or 93721"
              aria-describedby="or-where-help" value="{{ form.where or '' }}">
       <p class="ui-note" id="or-where-help">Solwise looks 25 miles around each place. Separate several with commas.</p>
+      {#- 2026-12-13 (owner): Nationwide reads Solwise's whole business list; what it covers is shown before the run #}
+      <label class="or-scope"><input type="checkbox" name="scope" value="nationwide" aria-describedby="or-scope-help"{% if not coverage %} disabled{% elif form.scope == 'nationwide' %} checked{% endif %}> Nationwide instead</label>
+      <p class="ui-note" id="or-scope-help">{% if coverage %}Searches Solwise's whole business list, which covers only {{ coverage.states|join(", ") }}: {{ "{:,}".format(coverage.places) }} places from {{ coverage.source }} (extract {{ coverage.extract_date }}). Businesses in other states are not in it yet.{% else %}Not available here: this server has no business list.{% endif %}</p>
       <details class="ui-more or-adjust"{% if form.buyer_kind or form.extra_words %} open{% endif %}><summary>Search options</summary>
         <label class="ui-label" for="or-count">How many buyers to find</label>
         <input class="ui-field" id="or-count" name="count" type="number" min="1" max="{{ max_count }}" required value="{{ form.count or 10 }}">

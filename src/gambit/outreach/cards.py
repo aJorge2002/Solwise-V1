@@ -118,8 +118,22 @@ def tally(good: list[dict], weaker: list[dict]) -> dict[str, int]:
             "to_call": sum(1 for c in cards if c["action"]["kind"] == "call")}
 
 
-def finish_message(t: dict[str, int], asked: int, anywhere: bool) -> str:
-    """What a finished run found, in the same numbers as the summary line."""
+def finish_message(t: dict[str, int], asked: int, anywhere: bool, *, ready_target: bool = False, nationwide: bool = False,
+                   run_message: str = "") -> str:
+    """What a finished run found, in the same numbers as the summary line.
+
+    2026-12-13 (owner): with ``ready_target`` (the free path) the count asked for is businesses ready to email; those to
+    call are reported apart, and the run's own reason for stopping short (source exhausted, or a time or work limit) is
+    kept."""
+    if ready_target:
+        ready, calls = t["ready_to_email"], t["to_call"]
+        found = f"{ready} of the {asked} businesses ready to email you asked for, plus {calls} to call."
+        if ready >= asked:
+            return f"Found {found}"
+        why = re.search(r"the search stopped because [^.]+\.", run_message or "")
+        more = ("Nationwide covers only the states listed beside it." if nationwide else
+                "Describe your buyers more broadly to find more." if anywhere else "Add nearby cities or ZIP codes to find more.")
+        return " ".join(x for x in (f"Found {found}", why.group(0)[0].upper() + why.group(0)[1:] if why else "", more) if x)
     matches = f"{t['good']} good match{'' if t['good'] == 1 else 'es'}"
     found = (f"Found {t['total']} of the {asked} businesses you asked for: {matches} and {t['weaker']} weaker."
              if t["weaker"] else f"Found {t['total']} of the {asked} businesses you asked for: {matches}.")
