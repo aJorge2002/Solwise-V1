@@ -220,3 +220,8 @@
 - 2026-12-09: **Agency plans: 3-day free trial (card up front, was 14 days) and refunds within 7 days of a payment; support contact adrian@solwise.org (owner).** Live in PR #106 (merge `b931e6e`): Stripe `trial_period_days`, pricing, homepage and terms. Why: owner's choice before the VC and customer event.
 - 2026-12-11: **Agents and Sol answers learn from the team's own sent replies (closest 3 past pairs as examples, person-sent only, redacted, per client), read from `messages` with no new table; Sol help answers about the whole product and may give marked general business advice.** Why: owner asked agents to learn from email responses and Sol to "answer much more"; reusing stored messages avoids a crm.db v20 bump before the demo.
 - 2026-12-11: **Releases go through `scripts/release.py` (full suite on the exact commit, backup, deploy, checks, rollback line).** Why: owner asked for scripts for repetitive actions; the same steps were done by hand every deploy.
+
+## 2026-12-13: Nationwide search and the call list (owner)
+- Nationwide reads the whole business list (the map file, western US only); its coverage is shown beside the option before a search. Why: be honest about what "Nationwide" covers.
+- On free searches the requested count is unique email-ready businesses; leads to call are reported apart. Applies to Local too. Why: callable leads were filling the target.
+- Call list: one entry per lead per workspace, each call a separate history event; Do not call is stored per normalized phone number per workspace and enforced in the store for every add. Each lead keeps a one-click Add to call list beside Pick / Add picked. Why: owner's spec and review.
