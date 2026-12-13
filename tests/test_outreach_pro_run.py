@@ -133,7 +133,8 @@ def test_pro_run_researches_counts_and_drafts_every_lead(tmp_path):
     assert drafts["Jupiter Plumbing"]["text_message"].startswith("Hi, Clearview")
     assert writer.packets[0]["pro"] is True and writer.packets[0]["demand_level"] == "fit"   # 2026-12-12: a cited signal is an observation
     r = store.run("alice", run)
-    assert r["status"] == "done" and "2 of 5" in r["message"]
+    # 2026-12-13 (owner): a paid search counts businesses ready to email too; the one to call is reported apart
+    assert r["status"] == "done" and r["message"].startswith("Only 1 of 5 businesses ready to email found, plus 1 to call")
     assert deps.ledger.usage_for("alice").spent_total_micro > 0
 
 
@@ -141,7 +142,7 @@ def test_pro_run_stops_at_the_count(tmp_path):
     store, deps, researcher, writer, run = make(tmp_path, count=1)
     runs.execute("alice", run, store=store, deps=deps)
     assert len(store.drafts("alice", run)) == 1 and store.run("alice", run)["status"] == "done"
-    assert "1 of 1 leads found: 1 with an email address" in store.run("alice", run)["message"]
+    assert store.run("alice", run)["message"] == "1 of 1 businesses ready to email found, plus 0 to call."
 
 
 def test_pro_run_trade_searches_then_widens(tmp_path):
@@ -223,3 +224,51 @@ def test_a_service_the_free_checks_cannot_judge_still_gets_briefs(tmp_path):
     store, deps, researcher, writer, run = make(tmp_path, service="Bookkeeping")
     runs.execute("alice", run, store=store, deps=deps)
     assert "Altec Roofing" in researcher.asked and researcher.asked[0] == "Altec Roofing"   # order unchanged too
+
+
+# ---------------------------------------------------------------- 2026-12-13 (owner): one counting rule, approved budget
+def test_a_paid_search_for_3_counts_1_ready_to_email_and_2_to_call(tmp_path, monkeypatch):
+    juno = "https://www.bbb.org/juno-drains"
+    monkeypatch.setattr(__import__(__name__), "CANDS", CANDS + [Candidate("Juno Drains", "", "claude_search", listing_url=juno)])
+    monkeypatch.setitem(BRIEFS, "Juno Drains", ("\n".join([
+        f"PHONE: (561) 555-0177 | SOURCE: {juno}", f"ADDRESS: 200 Center Street, Jupiter, FL 33458 | SOURCE: {juno}",
+        f"SIGNAL: No website | QUOTE: Juno Drains has no website listed | SOURCE: {juno}", "FIT: 8"]),
+        [{"url": juno, "cited_text": "Juno Drains (561) 555-0177 200 Center Street, Jupiter, FL 33458. "
+                                     "Juno Drains has no website listed."}]))
+    store, deps, researcher, writer, run = make(tmp_path, count=3)
+    runs.execute("alice", run, store=store, deps=deps)
+    r = store.run("alice", run)
+    leads = [p for p in store.prospects("alice", run) if p["details"].get("lead")]
+    assert sorted(bool(p["contact_email"]) for p in leads) == [False, False, True]
+    assert r["status"] == "done" and r["message"].startswith(
+        "Only 1 of 3 businesses ready to email found, plus 2 to call: the search stopped because no more businesses "
+        "were found")
+    assert "(source exhausted)" in r["message"]
+
+
+def test_a_paid_search_stops_at_the_amount_approved_and_never_starts_work_past_it(tmp_path):
+    from dataclasses import replace
+    store, deps, researcher, writer, first = make(tmp_path, count=5)
+    store.update_run("alice", first, status="done")
+    budget = 200_000   # $0.20: a brief's worst case fits once; after it, the next worst case would pass the amount
+    inputs = replace(RunInputs.from_dict(store.run("alice", first)["inputs"]), research_budget=budget)
+    run = store.create_run("alice", inputs)
+    runs.execute("alice", run, store=store, deps=runs.for_search(deps, inputs))
+    r = store.run("alice", run)
+    assert r["status"] == "stopped" and "paid research reached the $0.20 you approved" in r["message"]
+    assert "not because the list ran out" in r["message"] and 0 < r["cost_micro"] <= budget
+    assert len(researcher.asked) == 1   # it stopped before a call whose worst case could pass the amount
+
+
+def test_spend_at_most_is_checked_before_the_call_not_after():
+    calls = []
+
+    class Deps:   # what _Meter reads
+        research_budget = 1_000_000
+        config = OutreachConfig.from_env({**ENV, "GAMBIT_OUTREACH_MODE": "live", "GAMBIT_OUTREACH_RUN_MAX_USD": "6.00"})
+    meter = runs._Meter("alice", Deps(), leads=20)
+    assert meter.cap == 1_000_000
+    meter.spent = 999_000   # $0.001 left: the worst case of any paid call is more
+    with pytest.raises(runs.BudgetStop):
+        meter.call(runs.PURPOSE_FIT, 2000, 500, lambda: calls.append("ran") or ({}, 1, 1))
+    assert calls == []   # the work never started

@@ -15,6 +15,7 @@ import secrets
 import time
 import urllib.parse
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from flask import abort, g, jsonify, make_response, redirect, render_template, request, session, url_for
@@ -22,7 +23,7 @@ from flask import abort, g, jsonify, make_response, redirect, render_template, r
 from gambit.discovery import local_places
 from gambit.outreach import cards as lead_cards
 from gambit.outreach import pipeline, runs
-from gambit.outreach.buyers import BUYER_KINDS, MAX_COUNT, RunInputs, guess_kind
+from gambit.outreach.buyers import BUYER_KINDS, MAX_COUNT, MAX_RESEARCH_DOLLARS, RunInputs, guess_kind
 from gambit.outreach.checks import copy_problems
 from gambit.outreach.config import OutreachConfig
 from gambit.outreach.drafting import build_packet
@@ -184,7 +185,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             gmail=gmail_state(owner), runs=store().runs(owner), kinds=BUYER_KINDS.values(), max_count=MAX_COUNT,
             notice=session.pop("outreach_notice", None), form=session.pop("outreach_form", None) or {},
             setup=bool(session.get("outreach_setup")),
-            coverage=local_places.coverage(local_places.configured_path(os.environ)))   # 2026-12-13: beside Nationwide
+            coverage=local_places.coverage(local_places.configured_path(os.environ)),
+            research_offered=runs.offers_research(deps_for(owner)), max_research=MAX_RESEARCH_DOLLARS)   # 2026-12-13: beside Nationwide
 
     @app.post("/work/outreach/sender", endpoint="work_outreach_sender")
     def work_outreach_sender() -> Any:
@@ -257,7 +259,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         prof = sender.get("profile") or {}
         if not prof.get("confirmed"):
             prof = {}   # the AI's picks are defaults only after the user pressed Save; until then the visible fields are used
-        form = {k: request.form.get(k) for k in ("service", "cities", "zips", "where", "scope", "buyer_kind", "extra_words", "next_step", "count")}
+        form = {k: request.form.get(k) for k in ("service", "cities", "zips", "where", "scope", "buyer_kind", "extra_words", "next_step", "count",
+                                          "research", "budget")}
         form["service"] = form["service"] or prof.get("service") or ""
         form["extra_words"] = form["extra_words"] or ", ".join(prof.get("extra_words") or [])
         # 2026-12-13 (review): left empty, the kind of buyer comes from what they typed first, the saved profile second
@@ -281,7 +284,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         except RunActive:
             flash("A run is already in progress. Wait for it to finish.")
             return redirect(url_for("work_outreach"))
-        deps = deps_for(owner)
+        # 2026-12-13 (owner): Find buyers is free (no paid provider) unless this search's paid research was approved
+        deps = runs.for_search(deps_for(owner), inputs)
         deps.known_clients = agency_clients()   # 2026-12-08 (integration): never research or pitch a current client
         runner(owner, run_id, store(), deps)
         return redirect(url_for("work_outreach_run", run_id=run_id))
@@ -361,7 +365,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             events=store().events(owner, run_id), tally=tally,
             # review: once a run is done its message uses the same counts as the summary line
             finish=(lead_cards.finish_message(tally, inputs.count, inputs.anywhere, nationwide=inputs.nationwide,
-                                              ready_target=runs.free_path(deps_for(owner)), run_message=run.get("message") or "")
+                                              ready_target=True, run_message=run.get("message") or "")
                     if run["status"] == "done" and run.get("found") else run.get("message") or ""),
             held=[p for p in prospects if p["id"] not in in_cards and p["decision"] != "skipped"],
             skipped=[p for p in prospects if p["id"] not in in_cards and p["decision"] == "skipped"],
@@ -505,7 +509,9 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         """Run again: the same search, keeping only businesses no earlier search found (a new search, same checks)."""
         owner = post_guard()
         run = own_run(owner, run_id)
-        inputs = RunInputs.from_dict(run["inputs"])   # 2026-12-13 (review): like a new search, no sender details needed
+        # 2026-12-13 (review): like a new search, no sender details needed. (owner): Run again is always free; paid
+        # research is chosen again on the form, never repeated silently
+        inputs = replace(RunInputs.from_dict(run["inputs"]), research_budget=0)
         lead_check = app.extensions.get("agency_lead_check")   # agency tiers (None without the paywall)
         refusal = lead_check(owner, inputs.count, store()) if lead_check is not None else None
         if refusal:
@@ -516,7 +522,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         except RunActive:
             flash("A run is already in progress. Wait for it to finish.")
             return redirect(url_for("work_outreach"))
-        runner(owner, again, store(), deps_for(owner))
+        runner(owner, again, store(), runs.for_search(deps_for(owner), inputs))   # 2026-12-13 (owner): free
         return redirect(url_for("work_outreach_run", run_id=again))
 
     @app.post("/work/outreach/drafts/<int:draft_id>/edit", endpoint="work_outreach_edit")
