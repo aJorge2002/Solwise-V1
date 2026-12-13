@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from gambit.outreach.buyers import RunInputs
 from gambit.outreach.checks import copy_problems
 from gambit.outreach.drafting import build_packet, offline_write
@@ -175,3 +177,35 @@ def test_intent_claims_ignore_plain_quotes_and_catch_curly_apostrophes():
     assert intent_claims('Your page says "We are accepting proposals from local providers."') == []
     assert intent_claims("Since you’re hiring a receptionist, here is our offer.") == ["you're hiring"]
     assert intent_claims("Thanks for your request.") == ["your request"]
+
+
+@pytest.mark.parametrize("text", [
+    "I saw you're currently hiring a bookkeeper.",
+    "I saw you are actively looking for help.",
+    "Your team is looking for a cleaner.",
+    "Your office has been searching for a new vendor.",
+    "You were looking for someone last spring.",
+    "You've asked about pricing before.",
+    "You have requested a quote.",
+    "Thanks for reaching out.",
+    "Thank you for getting in touch.",
+    "You reached out last week.",
+    "Following up on your inquiry.",
+    "Your job posting says you want help.",
+    "Since you need someone for this.",
+])
+def test_intent_claims_catch_other_wordings(text):
+    # Review of PR #132 (F1): words between "you're" and the verb, other tenses, their team, and pretend replies
+    assert intent_claims(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Your team handles estimates in house today.",
+    "Your website says, \"Request a free estimate.\"",
+    "You can reply to this email with a yes or no.",
+    "We are looking for two more local clients this season.",
+    "Would it be useful to talk through spreadsheet cleanup by email?",
+    "Your shop has been open since 1998.",
+])
+def test_intent_claims_leave_plain_wording_alone(text):
+    assert intent_claims(text) == []
