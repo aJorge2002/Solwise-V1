@@ -24,6 +24,9 @@ EFFORT_VAR = "GAMBIT_OUTREACH_OPENAI_EFFORT"   # how much a GPT-5 model thinks f
 EFFORTS = ("none", "minimal", "low", "medium", "high", "off")
 DEFAULT_EFFORT = "low"
 SECRET_VAR = "GAMBIT_OUTREACH_OPTOUT_SECRET"
+# 2026-12-13: the secrets used before the last rotation, comma separated. Unsubscribe links signed with one still work for
+# an address the business really emailed; nothing new is signed with them, and lead audit links never use them.
+PREVIOUS_SECRET_VAR = "GAMBIT_OUTREACH_OPTOUT_SECRET_PREVIOUS"
 OUTBOX_VAR = "GAMBIT_OUTREACH_OUTBOX_DIR"
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 DEFAULT_RUN_MAX_USD = "1.00"   # 2026-11-22: each prospect now gets one AI fit check
@@ -80,6 +83,7 @@ class OutreachConfig:
     optout_secret: str | None
     outbox_dir: Path
     fixtures_dir: Path = FIXTURES_DIR
+    optout_previous: tuple[str, ...] = ()   # secrets from before the last rotation (PREVIOUS_SECRET_VAR)
 
     @property
     def demo(self) -> bool:
@@ -153,4 +157,6 @@ class OutreachConfig:
         except ValueError as error:
             raise OutreachConfigError(str(error)) from None
         outbox = Path(get(OUTBOX_VAR)) if get(OUTBOX_VAR) else default_db_path().with_name("outreach_outbox")
-        return cls(mode=mode, ai=ai, run_max_micro=run_max, optout_secret=get(SECRET_VAR) or None, outbox_dir=outbox)
+        current = get(SECRET_VAR) or None
+        previous = tuple(dict.fromkeys(s.strip() for s in get(PREVIOUS_SECRET_VAR).split(",") if s.strip() and s.strip() != current))
+        return cls(mode=mode, ai=ai, run_max_micro=run_max, optout_secret=current, outbox_dir=outbox, optout_previous=previous)

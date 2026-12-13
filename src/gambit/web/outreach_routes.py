@@ -24,7 +24,7 @@ from gambit.outreach.buyers import BUYER_KINDS, MAX_COUNT, RunInputs, guess_kind
 from gambit.outreach.checks import copy_problems
 from gambit.outreach.config import OutreachConfig
 from gambit.outreach.drafting import build_packet
-from gambit.outreach.optout import make_token, read_token
+from gambit.outreach.optout import make_token, read_token_rotated
 from gambit.outreach.render import render
 from gambit.outreach.sending import adapter_for, resolve_uncertain, send_accepted
 from gambit.outreach.openai_client import MAX_ANALYSIS_TOKENS
@@ -893,10 +893,15 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     # ------------------------------------------------------------------ public unsubscribe
     @app.route("/u/<token>", methods=["GET", "POST"], endpoint="outreach_unsubscribe")
     def outreach_unsubscribe(token: str) -> Any:
-        found = read_token(token[:400], secret())
+        # 2026-12-13 (secret rotation): a link signed before the secret changed still works, but only for an address this
+        # business really emailed, so the old secret cannot be used to unsubscribe anyone else. A link that does not
+        # work says how to stop the emails instead of a bare "not found".
+        found = read_token_rotated(token[:400], secret(), tuple(app.config.get("OUTREACH_OPTOUT_PREVIOUS", lambda: ())()))
+        if found is not None and not found[2] and not store().contacted(found[0], found[1]):
+            found = None
         if found is None:
-            abort(404)
-        owner, address = found
+            return page_response(render_template("outreach_unsubscribe.html", page="", done=False, broken=True)), 404
+        owner, address, _current = found
         if request.method == "POST":
             store().suppress(owner, address, "unsubscribe")
             return page_response(render_template("outreach_unsubscribe.html", page="", done=True))

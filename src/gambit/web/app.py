@@ -1620,6 +1620,7 @@ def create_app(
     app.config["OUTREACH_STORE"] = outreach_store
     app.config["OUTREACH_DEPS_FOR"] = outreach_deps
     app.config["OUTREACH_OPTOUT_SECRET"] = outreach_secret
+    app.config["OUTREACH_OPTOUT_PREVIOUS"] = lambda: outreach_config.optout_previous
     register_outreach_routes(
         app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403,
         require_same_origin=_require_same_origin, store=outreach_store, config=outreach_config, deps_for=outreach_deps,
