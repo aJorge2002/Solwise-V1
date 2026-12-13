@@ -36,7 +36,7 @@ from gambit.outreach.cache import business_key
 from gambit.outreach.htmlparse import parse as parse_html
 from gambit.outreach.details import Contact, format_phone, normalize_phone
 from gambit.outreach.qualify import ADDR_RE, Decision, EvidenceItem, qualify
-from gambit.outreach.sources import (Candidate, collect_pages, dedupe, domain_of, has_site, name_key, search_query,
+from gambit.outreach.sources import (MAX_MAP_PAGES, Candidate, collect_pages, dedupe, domain_of, has_site, name_key, search_query,
                                      trade_words)
 from gambit.outreach.store import OutreachStore
 from gambit.research.safe_fetch import FetchBlocked
@@ -95,6 +95,9 @@ class RunDeps:
     cache: Any = None                    # 2026-12-08: cache.ResearchCache shared research, or None (always pay)
     # 2026-12-08 (integration): the agency's current clients (name keys, website domains), left out of every run
     known_clients: tuple[frozenset[str], frozenset[str]] = (frozenset(), frozenset())
+    # 2026-12-12 (Leads): the next map page, (inputs, page, places with more) -> sources.Found, or None (no paging). A run
+    # with no web search reads further down the map until it has its leads, the map has no more, or MAX_MAP_PAGES.
+    more_candidates: Callable[[RunInputs, int, tuple[str, ...]], Any] | None = None
 
 
 class _Meter:
@@ -365,6 +368,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     meter = _Meter(owner, deps, inputs.count)
     counts = {"found": 0, "qualified": 0, "held": 0, "skipped": 0, "drafted": 0}
     status, message = "done", ""
+    stop_reason = ""   # 2026-12-12 (Leads): why a free run stopped short of its count (said in the final message)
     emailable = 0   # 2026-12-08: leads with an email address to send to (the rest are to call)
     leads = 0   # 2026-11-25: businesses you can reach (an email draft or a phone) that need what you sell
     places = "any location" if inputs.anywhere else ", ".join((*inputs.cities, *inputs.zips))
@@ -674,7 +678,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                 far = None
                 for addr in [a["value"] for a in b.addresses] + ([cand.address] if cand.address else []):
                     city, state, zip_code = place_of(addr)
-                    if zip_code in inputs.zips or city.lower() in {c.lower() for c in inputs.cities}:
+                    if zip_code in inputs.zips or inputs.names_city(city, state):
                         in_area, distance = True, None
                     elif near is not None and (city or zip_code):
                         found = near(city, state, zip_code)
@@ -797,6 +801,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             except Exception as error:   # the add on never stops a run
                 log.info("Outreach Google listings failed (%s)", getattr(error, "code", type(error).__name__))
                 note("result", "Google listings did not answer this time; carrying on with the map and web search.")
+        map_more = tuple(getattr(listed, "more", None) or ())   # places whose map page came back full
         for problem in getattr(listed, "problems", None) or []:
             note("result", problem)
         batch = fresh(list(listed))
@@ -805,13 +810,35 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             note("result", f"{len(batch)} found on {deps.source_label}: {with_site} with a website, "
                            f"{len(batch) - with_site} without one.")
         rounds, empty_rounds = 0, 0
+        map_page = 0
         if deps.searcher is not None and len(batch) < SEARCH_WHEN_FEWER_THAN * inputs.count:
             batch += search_round(0)
             rounds = 1
         while True:
             (work_pro if pro else work)(batch)
-            if leads >= inputs.count or status != "done" or deps.searcher is None \
-                    or rounds >= (PRO_MAX_ROUNDS if pro else MAX_SEARCH_ROUNDS):
+            if leads >= inputs.count or status != "done":
+                break
+            if deps.searcher is None:
+                # 2026-12-12 (Leads): no web search, so read further down the map, new businesses only
+                if deps.more_candidates is None or inputs.anywhere:
+                    break
+                if not map_more:
+                    stop_reason = "the map has no more businesses of this kind in your area"
+                    break
+                if map_page + 1 >= MAX_MAP_PAGES:
+                    stop_reason = (f"this run's work limit was reached ({MAX_MAP_PAGES} map pages, "
+                                   f"{counts['found']} businesses checked)")
+                    break
+                map_page += 1
+                note("step", f"{leads} of {inputs.count} leads so far. Looking further down the map...")
+                listed = deps.more_candidates(inputs, map_page, map_more)
+                map_more = tuple(getattr(listed, "more", None) or ())
+                for problem in getattr(listed, "problems", None) or []:
+                    note("result", problem)
+                batch = fresh(list(listed))
+                note("result", f"{len(batch)} more found on {deps.source_label}.")
+                continue
+            if rounds >= (PRO_MAX_ROUNDS if pro else MAX_SEARCH_ROUNDS):
                 break
             note("step", f"{leads} of {inputs.count} leads so far. Asking {ai_name} to look further...")
             batch = search_round(rounds)
@@ -846,6 +873,9 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                     else "Add nearby cities or ZIP codes to find the rest.")
             message = (f"Only {leads} of {inputs.count} leads found in {searched}: no more businesses were found "
                        f"that need {inputs.service} and can be reached. {more}")
+            if stop_reason:
+                message = (f"Only {leads} of {inputs.count} leads found in {searched}: the search stopped because "
+                           f"{stop_reason}. {more}")
     elif leads:
         message += f" {leads} of {inputs.count} leads found so far."
     store.update_run(owner, run_id, status=status, message=message, cost_micro=meter.spent, **counts)

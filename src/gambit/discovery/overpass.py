@@ -41,6 +41,7 @@ COPYRIGHT_URL = "https://www.openstreetmap.org/copyright"
 
 MAX_RESULTS = 10
 RADIUS_CHOICES = (5, 10, 25, 50)  # miles offered for a ZIP search
+MAX_PAGED_RESULTS = 600  # 2026-12-12 (Leads): the most a paging run asks one search for (10 pages of 60)
 RADIUS_QUERY_LIMIT = 60  # a radius search asks for more, because many in the box fall outside the circle
 _METERS_PER_MILE = 1609.344
 _EARTH_RADIUS_MILES = 3958.7613
@@ -284,7 +285,15 @@ def inside_circle(elements: list[dict[str, Any]], area: Area) -> list[tuple[dict
     return inside
 
 
-def build_query(category: Category, area: Area) -> str:
+def result_limit(area: Area, limit: int | None = None) -> int:
+    """How many listings one search returns: ``limit`` when a caller pages further (2026-12-12, Leads), else the usual
+    cap (``RADIUS_QUERY_LIMIT`` for a radius search, ``MAX_RESULTS`` otherwise)."""
+    if limit is not None:
+        return max(1, min(int(limit), MAX_PAGED_RESULTS))
+    return RADIUS_QUERY_LIMIT if area.radius_m else MAX_RESULTS
+
+
+def build_query(category: Category, area: Area, limit: int | None = None) -> str:
     """The approved template, filled only with values from the fixed category and area lists, or with the
     strict pattern ``clean_name_query`` made (nothing else typed reaches the query)."""
     box = f"({area.south},{area.west},{area.north},{area.east})"
@@ -295,7 +304,7 @@ def build_query(category: Category, area: Area) -> str:
     return (
         f"[out:json][timeout:{QUERY_TIMEOUT_SECONDS}][maxsize:{MAX_QUERY_MAXSIZE}];\n"
         f"(\n{lines}\n);\n"
-        f"out body center {RADIUS_QUERY_LIMIT if area.radius_m else MAX_RESULTS};"
+        f"out body center {result_limit(area, limit)};"
     )
 
 
@@ -306,8 +315,10 @@ def fetch_elements(
     opener: Callable[..., Any] | None = None,
     endpoint: str = ENDPOINT,
     environ: Mapping[str, str] | None = None,
+    limit: int | None = None,
 ) -> list[dict[str, Any]]:
-    """Run one search and return its raw elements, in Overpass's shape.
+    """Run one search and return its raw elements, in Overpass's shape. ``limit`` (2026-12-12, Leads): how many of the
+    nearest listings to return, for a run that pages further than the usual cap.
 
     2026-11-28 (owner approved): when ``GAMBIT_PLACES_DB`` names Solwise's own business list file (the server), the
     search is answered from that file (``local_places``) and no public server is asked: the public Overpass servers now
@@ -323,9 +334,9 @@ def fetch_elements(
 
         path = local_places.configured_path(os.environ if environ is None else environ)
         if path is not None:
-            return local_places.fetch_elements(category, area, path=path)
+            return local_places.fetch_elements(category, area, path=path, limit=limit)
         opener = urllib.request.urlopen
-    body = urllib.parse.urlencode({"data": build_query(category, area)}).encode("ascii")
+    body = urllib.parse.urlencode({"data": build_query(category, area, limit)}).encode("ascii")
     request = urllib.request.Request(
         endpoint,
         data=body,

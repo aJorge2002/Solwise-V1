@@ -98,12 +98,38 @@ US_STATES = {s.lower() for s in (
     "new jersey", "new mexico", "new york", "north carolina", "north dakota", "ohio", "oklahoma", "oregon",
     "pennsylvania", "rhode island", "south carolina", "south dakota", "tennessee", "texas", "utah", "vermont",
     "virginia", "washington", "west virginia", "wisconsin", "wyoming"}
+_CODES = ("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR "
+          "PA RI SC SD TN TX UT VT VA WA WV WI WY").split()
+_NAMES = ("alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware", "florida", "georgia",
+          "hawaii", "idaho", "illinois", "indiana", "iowa", "kansas", "kentucky", "louisiana", "maine", "maryland",
+          "massachusetts", "michigan", "minnesota", "mississippi", "missouri", "montana", "nebraska", "nevada",
+          "new hampshire", "new jersey", "new mexico", "new york", "north carolina", "north dakota", "ohio", "oklahoma",
+          "oregon", "pennsylvania", "rhode island", "south carolina", "south dakota", "tennessee", "texas", "utah", "vermont",
+          "virginia", "washington", "west virginia", "wisconsin", "wyoming")
+STATE_CODES = {**{c.lower(): c for c in (*_CODES, "DC")}, **dict(zip(_NAMES, _CODES))}
+
+
+def state_code(text: str) -> str:
+    """"California", "ca" or "CA." -> "CA"; anything else -> ""."""
+    return STATE_CODES.get(re.sub(r"\s+", " ", str(text or "")).lower().strip(". "), "")
+
+
+def split_place(place: str) -> tuple[str, str]:
+    """A run place as (city, state code): "Escondido, CA" -> ("Escondido", "CA"); "Escondido" -> ("Escondido", "")."""
+    head, sep, tail = str(place or "").rpartition(",")
+    if sep and state_code(tail):
+        return head.strip(), state_code(tail)
+    return str(place or "").strip(), ""
+
+
 ANYWHERE_WORDS = {"anywhere", "online", "nationwide", "remote", "everywhere", "usa", "us", "united states", "worldwide"}
 
 
-def _list(text: object, limit: int = MAX_PLACES) -> tuple[str, ...]:
-    items = [re.sub(r"\s+", " ", part).strip() for part in str(text or "")[:MAX_FIELD * 2].split(",")]
-    return tuple(dict.fromkeys(i for i in items if i))[:limit]
+def _list(text: object, limit: int = MAX_PLACES, unique: bool = True) -> tuple[str, ...]:
+    """Comma separated items. ``unique=False`` (2026-12-12) keeps repeats, for places: "Elk Grove, California,
+    Roseville, California" needs its second "California"."""
+    items = [i for i in (re.sub(r"\s+", " ", part).strip() for part in str(text or "")[:MAX_FIELD * 2].split(",")) if i]
+    return tuple(dict.fromkeys(items) if unique else items)[:limit]
 
 
 def _text(form: Mapping[str, object], name: str) -> str:
@@ -124,6 +150,18 @@ class RunInputs:
     def anywhere(self) -> bool:
         return self.cities[:1] == (ANYWHERE,) and not self.zips
 
+    def names_city(self, city: str, state: str = "") -> bool:
+        """True when ``city`` (with its state, when known) is one of this run's cities. A run city typed with its state
+        ("Escondido, CA") matches "Escondido" alone or "Escondido, CA", never "Escondido" in another state."""
+        name, code = re.sub(r"\s+", " ", str(city or "")).strip().lower(), state_code(state)
+        if not name:
+            return False
+        for place in self.cities:
+            run_name, run_code = split_place(place)
+            if run_name.lower() == name and (not run_code or not code or run_code == code):
+                return True
+        return False
+
     @property
     def kind(self) -> BuyerKind:
         return BUYER_KINDS[self.buyer_kind]
@@ -143,19 +181,29 @@ class RunInputs:
         service = _text(form, "service")
         if not service:
             raise ValueError("Say which service you offer.")
-        cities = list(_list(form.get("cities")))
+        cities: list[str] = []
         zips = list(_list(form.get("zips")))
         anywhere, states = False, 0
-        for place in _list(form.get("where")):   # round 2: one "Where" field; five digits is a ZIP code, anything else a city
-            if place.lower().strip(". ") in ANYWHERE_WORDS:
-                anywhere = True
-                continue
-            if place.lower().strip(". ") in US_STATES:   # a state after a city ("Fresno, CA") is not a place of its own
-                states += 1
-                continue
-            if place.isdigit() and not _ZIP_RE.match(place):   # 2026-12-08: "9340" is a mistyped ZIP, not a city
-                raise ValueError(f"{place} is not a ZIP code: ZIP codes have five digits.")
-            (zips if _ZIP_RE.match(place) else cities).append(place)
+        # 2026-12-12 (Leads): a state after a city ("Escondido, California") stays with that city as "Escondido, CA", so
+        # two cities with the same name stay apart; before, the state was dropped
+        for field_name in ("cities", "where"):   # round 2: one "Where" field; five digits is a ZIP code, else a city
+            after_city = False
+            for place in _list(form.get(field_name), limit=MAX_PLACES * 2, unique=False):   # a state may follow each
+                low = place.lower().strip(". ")
+                if field_name == "where" and low in ANYWHERE_WORDS:
+                    anywhere, after_city = True, False
+                    continue
+                if low in US_STATES:   # a state is not a place of its own ("Fresno, CA")
+                    if after_city:
+                        cities[-1] = f"{cities[-1]}, {state_code(low)}"
+                    else:
+                        states += 1
+                    after_city = False
+                    continue
+                if place.isdigit() and not _ZIP_RE.match(place):   # 2026-12-08: "9340" is a mistyped ZIP, not a city
+                    raise ValueError(f"{place} is not a ZIP code: ZIP codes have five digits.")
+                after_city = not _ZIP_RE.match(place)
+                (cities if after_city else zips).append(place)
         if anywhere:
             cities, zips = [ANYWHERE], []
         cities, zips = tuple(dict.fromkeys(cities))[:MAX_PLACES], tuple(dict.fromkeys(zips))[:MAX_PLACES]

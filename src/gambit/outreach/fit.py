@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from gambit.outreach.buyers import RunInputs
+from gambit.outreach.buyers import RunInputs, split_place
 from gambit.outreach.htmlparse import INJECTION_RE, Page, clean_excerpt
 from gambit.outreach.profile import norm, page_sentences
 from gambit.outreach.qualify import HQ_RE
@@ -109,7 +109,8 @@ def validate_fit(raw: dict[str, Any], pages: list[Page], inputs: RunInputs) -> F
         if page is not None and text and not INJECTION_RE.search(text):
             background.append(FitReason(text, clean_excerpt(quote.strip(), 400), page.url))
     loc = str(raw.get("location_quote") or "").strip()
-    city = next((c for c in inputs.cities if _names_city(c, loc)), next((z for z in inputs.zips if re.search(rf"\b{z}\b", loc)), ""))
+    city = next((n for n in (split_place(c)[0] for c in inputs.cities) if _names_city(n, loc)),
+                next((z for z in inputs.zips if re.search(rf"\b{z}\b", loc)), ""))
     loc_page = _page_with(loc, pages) if loc and city and not HQ_RE.search(loc) else None   # a headquarters line never counts
     if loc_page is not None and _under_hq_heading(loc, loc_page):
         loc_page = None

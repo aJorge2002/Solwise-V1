@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from gambit.outreach.buyers import RunInputs
+from gambit.outreach.buyers import RunInputs, split_place
 from gambit.outreach.htmlparse import INJECTION_RE, SINGLE_EMAIL_RE, Page, clean_excerpt, sentences
 
 UNSUITABLE_LOCAL = {"reservations", "reservation", "booking", "bookings", "groups", "events", "careers", "jobs", "hr",
@@ -162,7 +162,9 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
             near: Callable[[str, str, str], tuple[float, str] | None] | None = None) -> Decision:
     """``area_confirmed``: (city, verbatim address quote, page url) from a checked AI location quote (round 2).
     ``near`` (2026-11-26, Outreach Pro): (city, state, zip) -> (miles, run place) when within the run's 25 miles."""
-    cities = {_norm(c) for c in inputs.cities}
+    # 2026-12-12 (Leads): a run city may carry its state ("Escondido, CA"); a page names the city alone, so mentions are
+    # found by the city name and an address in another state is not a match (inputs.names_city)
+    cities = {_norm(split_place(c)[0]) for c in inputs.cities}
     zips = set(inputs.zips)
     anywhere = inputs.anywhere   # 2026-12-08: no area to check
     buying_local = set(inputs.kind.role_words) | EXTRA_BUYING_LOCAL
@@ -190,7 +192,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
                         hq += [c or z or "" for c, z, _ in places]
                         continue
                     for city, z, state in places:
-                        hit = anywhere or (z is not None and z in zips) or (bool(city) and _norm(city) in cities)
+                        hit = anywhere or (z is not None and z in zips) or (bool(city) and inputs.names_city(city, state))
                         if not hit and near is not None:
                             far = near(city, state, z or "")
                             if far is not None:

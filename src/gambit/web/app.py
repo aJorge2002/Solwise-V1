@@ -1575,10 +1575,13 @@ def create_app(
         if cfg.demo:
             candidates = lambda inputs: outreach_sources.fixture_candidates(cfg.fixtures_dir, inputs)  # noqa: E731
             fetcher = outreach_sources.fixture_fetcher(cfg.fixtures_dir)
+            more_candidates = None
         else:
             radius = (outreach_sources.PRO_RADIUS_MILES if cfg.openai is not None and cfg.openai.provider == "claude"
                       else outreach_sources.ZIP_RADIUS_MILES)   # review I6: classic runs keep 5 miles
             candidates = lambda inputs: outreach_sources.osm_candidates(inputs, geocoder=state.geocoder, radius=radius)  # noqa: E731
+            more_candidates = lambda inputs, page, only: outreach_sources.osm_candidates(  # noqa: E731
+                inputs, geocoder=state.geocoder, radius=radius, page=page, only=only)
             fetcher = outreach_sources.live_fetcher()
         # 2026-11-26 (Outreach Pro): live Claude runs research each lead, measure 25 miles, and (with the owner's key)
         # read Google listings first
@@ -1594,6 +1597,7 @@ def create_app(
         return outreach_runs.RunDeps(config=cfg, ledger=ai_ledger(), limits=ai_limits, candidates=candidates,
                                      fetcher_factory=fetcher, writer=openai, searcher=openai if not cfg.demo else None,
                                      researcher=researcher, area_factory=area_factory, places=places,
+                                     more_candidates=more_candidates,
                                      assessor=openai, detailer=detailer, fit_min=outreach_fit_min(),
                                      source_label="demo businesses" if cfg.demo else "OpenStreetMap",
                                      cache=None if cfg.demo else research_cache(),

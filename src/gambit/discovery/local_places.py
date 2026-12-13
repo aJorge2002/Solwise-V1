@@ -86,12 +86,12 @@ def covers(conn: sqlite3.Connection, area: Area) -> bool:
     return row is not None
 
 
-def fetch_elements(category: Category, area: Area, *, path: Path) -> list[dict[str, Any]]:
+def fetch_elements(category: Category, area: Area, *, path: Path, limit: int | None = None) -> list[dict[str, Any]]:
     """The listings Overpass would return for this category and area, nearest the area's centre first, capped the same
-    way (``RADIUS_QUERY_LIMIT`` for a radius search, ``MAX_RESULTS`` otherwise)."""
+    way (``overpass.result_limit``: the caller's ``limit`` when it pages further, else the usual cap)."""
     from gambit.discovery import overpass
 
-    limit = overpass.RADIUS_QUERY_LIMIT if area.radius_m else overpass.MAX_RESULTS
+    limit = overpass.result_limit(area, limit)
     box = (area.south, area.north, area.west, area.east)
     conn = _connect(path)
     try:
