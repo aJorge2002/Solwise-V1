@@ -213,7 +213,8 @@ def test_the_where_field_is_hidden_while_nationwide_is_ticked(tmp_path, places, 
     html = text(OutEnv(tmp_path).signed_in("alice@example.com").get("/work/outreach"))
     where = html.split('<div class="or-where">')[1].split("</div>")[0]
     assert 'id="or-where"' in where and "Separate several with commas." in where
-    css = (Path(__file__).parents[1] / "src/gambit/web/static/outreach.css").read_text(encoding="utf-8")
+    assert "/static/leads.css" in html   # the stylesheet this page really links (outreach.css is not loaded here)
+    css = (Path(__file__).parents[1] / "src/gambit/web/static/leads.css").read_text(encoding="utf-8")
     assert '.ui-buyers-find form:has(input[name="scope"]:checked) .or-where { display: none; }' in css
 
 
