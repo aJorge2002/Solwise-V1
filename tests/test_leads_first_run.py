@@ -49,6 +49,22 @@ SITES = {
         "index.html": "<h1>Oak Electric</h1><p>Electrical work.</p><p>Website designed by "
                       "<a href='mailto:hello@pixelstudio.example'>Pixel Studio</a></p>",
     },
+    # 2026-12-13 review: a roofer with a quote request form and nothing else to reach it by
+    "quoteform.example": {
+        "index.html": "<h1>Ridge Roofing</h1><p>Roof repair in Fresno, CA 93721.</p><a href='contact.html'>Contact us</a>",
+        "contact.html": "<h1>Request a quote</h1><form action='/q'><input name='name' placeholder='Your name'>"
+                      "<input name='email' type='email'><textarea name='details' placeholder='Describe the job'></textarea>"
+                      "<button>Send</button></form>",
+    },
+    # ... and one whose only form is a newsletter signup
+    "newsonly.example": {
+        "index.html": "<h1>Oakline Roofing</h1><p>Roof repair in Fresno, CA 93721.</p>"
+                      "<form class='newsletter' action='/subscribe'><input type='email' name='email' placeholder='Your email'>"
+                      "<button>Subscribe</button></form><a href='contact.html'>Contact</a>",
+        "contact.html": "<h1>Contact</h1><p>Visit us at 300 Fulton St, Fresno, CA 93721.</p>"
+                        "<form class='signup' action='/subscribe'><input name='first_name'><input name='last_name'>"
+                        "<input type='email' name='email' placeholder='Join our newsletter'></form>",
+    },
     # a warehouse that names the B2B product (labels and barcode scanners)
     "centralwarehouse.example": {
         "index.html": "<h1>Central Valley Warehouse Supply</h1><p>We ship 2,000 orders a day and print every shipping label "
@@ -241,7 +257,7 @@ def test_search_without_sender_then_review_sends_nothing(env):
     assert response.status_code == 302, text(response)[:300]
     run_id = int(re.search(r"/work/outreach/runs/(\d+)", response.headers["Location"]).group(1))
     html = text(alice.get(f"/work/outreach/runs/{run_id}"))
-    assert "Why they might fit" in html and "with email" in html
+    assert "Why they might fit" in html and "ready to email" in html
     assert "Send 0" not in html and "AI cost" not in html
     pid = int(re.search(r'id="prospect-(\d+)"', html).group(1))
     assert ">Write email<" in html
@@ -380,3 +396,75 @@ def test_blocked_action_comes_before_write():
     p = {"id": 1, "contact_email": "a@b.example", "email_status": "published", "decision": "qualified", "details": {}}
     assert cards.action(p, None, blocked=True)["kind"] == "blocked"
     assert cards.action(p, None)["kind"] == "write"
+
+
+# ------------------------------------------------------------------ review fixes, round 2 (PR 133)
+def test_quote_request_form_is_offered_as_the_contact_form(tmp_path):
+    store, _deps, run_id = run_search(tmp_path, service_inputs(),
+                                      [Candidate("Ridge Roofing", "https://quoteform.example/", "openstreetmap")])
+    p = store.prospects("alice", run_id)[0]
+    assert p["details"]["contact_form"] == {"url": "https://quoteform.example/contact.html"}
+    assert cards.action(p, None) == {"kind": "form", "label": "Open contact form", "href": "https://quoteform.example/contact.html"}
+
+
+def test_newsletter_only_site_gets_visit_website_not_a_contact_form(tmp_path):
+    store, _deps, run_id = run_search(tmp_path, service_inputs(),
+                                      [Candidate("Oakline Roofing", "https://newsonly.example/", "openstreetmap")])
+    p = store.prospects("alice", run_id)[0]
+    assert not p["details"].get("contact_form")
+    assert cards.action(p, None) == {"kind": "site", "label": "Visit website", "href": "https://newsonly.example/"}
+
+
+def test_form_kinds():
+    def kinds(html):
+        return parse("https://x.example/", html).forms
+    assert kinds("<form><input type='email' name='email'><button>Subscribe</button></form>") == ["newsletter"]
+    assert kinds("<form class='newsletter'><input name='first_name'><input name='last_name'><input type='email' name='email'></form>") == ["newsletter"]
+    assert kinds("<form action='/search'><input name='q'></form>") == ["search"]
+    assert kinds("<form><input name='name'><input type='email' name='email'><textarea name='message'></textarea></form>") == ["inquiry"]
+    assert kinds("<form id='service-request'><input name='name'><input name='email'></form>") == ["inquiry"]
+    assert kinds("<form><input name='name'><input type='tel' name='phone'></form>") == ["inquiry"]
+
+
+def test_mixed_run_counts_match_in_summary_and_finish_message():
+    """A strong lead with an email to review, a strong lead whose address unsubscribed, a phone-only lead and a weak
+    lead with an email to write: email found is 3, ready to email is 2, and the message uses the same numbers."""
+    def lead(i, **over):
+        return {"id": i, "organization": f"Biz {i}", "decision": "qualified", "contact_email": None, "email_status": None,
+                "fit_score": None, "evidence": [], **over}
+    match = {"quote": "We need this.", "url": "https://a.example/", "terms": ["need"]}
+    prospects = [
+        lead(1, contact_email="a@a.example", email_status="published", details={"lead": True, "match": match}),
+        lead(2, contact_email="b@b.example", email_status="published", details={"lead": True, "match": match}),
+        lead(3, details={"lead": True, "match": match, "phones": [{"value": "(559) 555-0100"}]}),
+        lead(4, contact_email="d@d.example", email_status="published", details={"lead": True}),
+    ]
+    drafts = [{"id": 10, "prospect_id": 1, "status": "proposed"}]
+    good, weaker = cards.build(prospects, drafts, fit_min=6, blocked={2})
+    t = cards.tally(good, weaker)
+    assert t == {"good": 3, "weaker": 1, "total": 4, "email_found": 3, "ready_to_email": 2, "to_call": 1}
+    assert cards.finish_message(t, 10, False) == ("Found 4 of the 10 businesses you asked for: 3 good matches and 1 weaker. "
+                                                  "Add nearby cities or ZIP codes to find more.")
+    assert cards.finish_message({**t, "total": 10}, 10, False).startswith("Found 10 of the 10")
+
+
+def test_finished_run_page_shows_one_set_of_counts(env):
+    """On a finished run the summary line and the message under it agree, and a blocked address is found but not ready."""
+    alice = env.signed_in("alice@test.co")
+    csrf = env.csrf(alice)
+    response = alice.post("/work/outreach/runs", data={"csrf": csrf, **RUN_FORM, "count": "10"})
+    run_id = int(re.search(r"/work/outreach/runs/(\d+)", response.headers["Location"]).group(1))
+    store = env.app.config["OUTREACH_STORE"]()
+    owner = store_owner(store, run_id)
+    p = next(p for p in store.prospects(owner, run_id) if p["decision"] == "qualified" and p["contact_email"])
+    store.suppress(owner, p["contact_email"], "unsubscribed")
+    html = text(alice.get(f"/work/outreach/runs/{run_id}"))
+    summary = re.search(r'<p class="ui-leads-summary" id="or-counts">(.*?)</p>', html, re.S).group(1)
+    good = int(re.search(r"(\d+) good match", summary).group(1))
+    weaker = int((re.search(r"(\d+) weaker", summary) or re.match("()", "0")).group(1) or 0)
+    found = int(re.search(r"(\d+) email found", summary).group(1))
+    ready = int(re.search(r"(\d+) ready to email", summary).group(1))
+    assert found == ready + 1
+    finish = re.search(r'<p class="ui-note" id="or-finish">(.*?)</p>', html, re.S).group(1)
+    assert f"Found {good + weaker} of the 10 businesses you asked for: {good} good match" in finish
+    assert "Only" not in finish and "leads found" not in finish

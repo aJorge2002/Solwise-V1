@@ -92,6 +92,9 @@ def action(prospect: dict[str, Any], draft: dict[str, Any] | None, blocked: bool
     form = (det.get("contact_form") or {}).get("url") or ""
     if form.startswith(("http://", "https://")):
         return {"kind": "form", "label": "Open contact form", "href": form}
+    site = str(prospect.get("website") or "")
+    if site.startswith(("http://", "https://")):   # no inquiry form (a newsletter signup is not one): their site itself
+        return {"kind": "site", "label": "Visit website", "href": site}
     return {"kind": "add", "label": "Add their email", "href": ""}
 
 
@@ -100,6 +103,30 @@ def strong(prospect: dict[str, Any], fit_min: int) -> bool:
     if (prospect.get("fit_score") or 0) >= fit_min:
         return True
     return reason(prospect).get("kind") in ("signal", "need", "vendor_page", "match")
+
+
+READY_TO_EMAIL = ("review", "write")   # an email the user can review or have written now
+
+
+def tally(good: list[dict], weaker: list[dict]) -> dict[str, int]:
+    """2026-12-13 (review): the one set of counts the summary line and the finished run's message both use. An address
+    found is not the same as one the user can email: unsubscribed, already emailed or sent ones are not ready."""
+    cards = good + weaker
+    return {"good": len(good), "weaker": len(weaker), "total": len(cards),
+            "email_found": sum(1 for c in cards if c["prospect"].get("contact_email")),
+            "ready_to_email": sum(1 for c in cards if c["action"]["kind"] in READY_TO_EMAIL),
+            "to_call": sum(1 for c in cards if c["action"]["kind"] == "call")}
+
+
+def finish_message(t: dict[str, int], asked: int, anywhere: bool) -> str:
+    """What a finished run found, in the same numbers as the summary line."""
+    matches = f"{t['good']} good match{'' if t['good'] == 1 else 'es'}"
+    found = (f"Found {t['total']} of the {asked} businesses you asked for: {matches} and {t['weaker']} weaker."
+             if t["weaker"] else f"Found {t['total']} of the {asked} businesses you asked for: {matches}.")
+    if t["total"] >= asked:
+        return found
+    more = "Describe your buyers more broadly to find more." if anywhere else "Add nearby cities or ZIP codes to find more."
+    return f"{found} {more}"
 
 
 def build(prospects: list[dict[str, Any]], drafts: list[dict[str, Any]], fit_min: int,

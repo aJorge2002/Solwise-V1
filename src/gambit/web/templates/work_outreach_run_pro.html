@@ -80,8 +80,9 @@
     <form method="post" action="{{ url_for('work_outreach_approve', prospect_id=p.id) }}" class="ui-form" data-busy-form>{{ csrf() }}
       <button class="ui-button ui-button--primary" type="submit">Write email</button></form>
     {% if not can_write %}<p class="ui-note">Solwise asks for your name and business address first. Nothing is sent until you press Send.</p>{% endif %}
-  {% elif act.kind in ('call', 'form') %}
-    <a class="ui-button ui-button--primary" href="{{ act.href }}"{% if act.kind == 'form' %} rel="noopener noreferrer nofollow" target="_blank"{% endif %}>{{ act.label }}</a>
+  {% elif act.kind in ('call', 'form', 'site') %}
+    <a class="ui-button ui-button--primary" href="{{ act.href }}"{% if act.kind != 'call' %} rel="noopener noreferrer nofollow" target="_blank"{% endif %}>{{ act.label }}</a>
+    {% if act.kind == 'site' %}<p class="ui-note">No email, phone or inquiry form was published. Their site may list another way to reach them.</p>{% endif %}
   {% elif act.kind == 'uncertain' %}
     <p class="ui-note">Gmail did not answer in time. Check your Sent folder.</p>
     <div class="ui-lead-actions">
@@ -151,8 +152,8 @@
   <div class="ui-page ui-leads ui-buyers">
     <p><a href="{{ url_for('work_outreach') }}">&larr; New search</a></p>
     <h2 class="ui-leads-title">Buyers for {{ inputs.service }}{% if inputs.cities or inputs.zips %} near {{ (inputs.cities + inputs.zips)|join(', ') }}{% endif %}</h2>
-    <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Looking&hellip; {% endif %}<strong>{{ leads }} good match{{ '' if leads == 1 else 'es' }}</strong> &middot; {{ with_email }} with email &middot; {{ to_call }} to call{% if run.cost_micro %} &middot; AI cost ${{ '%.2f' % (run.cost_micro / 1000000) }}{% endif %}</p>
-    {% if run.message and run.status != 'running' %}<p class="ui-note">{{ run.message }}</p>{% endif %}
+    <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Looking&hellip; {% endif %}<strong>{{ tally.good }} good match{{ '' if tally.good == 1 else 'es' }}</strong>{% if tally.weaker %} &middot; {{ tally.weaker }} weaker{% endif %} &middot; {% if tally.email_found != tally.ready_to_email %}{{ tally.email_found }} email found &middot; {% endif %}{{ tally.ready_to_email }} ready to email &middot; {{ tally.to_call }} to call{% if run.cost_micro %} &middot; AI cost ${{ '%.2f' % (run.cost_micro / 1000000) }}{% endif %}</p>
+    {% if finish and run.status != 'running' %}<p class="ui-note" id="or-finish">{{ finish }}</p>{% endif %}
     {% if run.again_of %}<p class="ui-note">Run again: businesses your earlier searches found are left out.</p>{% endif %}
 
     {% if accepted %}

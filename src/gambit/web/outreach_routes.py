@@ -345,6 +345,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             c["stage"] = pipeline.stage_of(c["prospect"], c["draft"])
             c["label"] = pipeline.LABEL[c["stage"]]
         in_cards = {c["prospect"]["id"] for c in cards}
+        tally = lead_cards.tally(good, weaker)
         stage_counts = pipeline.counts([c["stage"] for c in cards])   # Stage 4: the board and the counts line
         board = [{**s, "cards": [c for c in cards if c["stage"] == s["key"]]} for s in stage_counts]
         return framed(
@@ -352,9 +353,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             kind_label=inputs.kind.label, view="board" if request.args.get("view") == "board" else "list",
             undo=undo_now(run_id), stage_counts=stage_counts, board=board, stages=pipeline.STAGES,
             max_rewrite=pipeline.MAX_BULK_REWRITE, gmail=gmail_state(owner), notice=session.pop("outreach_notice", None),
-            events=store().events(owner, run_id), leads=len(good),
-            with_email=sum(1 for c in cards if c["prospect"].get("contact_email")),
-            to_call=sum(1 for c in cards if c["action"]["kind"] == "call"),
+            events=store().events(owner, run_id), tally=tally,
+            # review: once a run is done its message uses the same counts as the summary line
+            finish=(lead_cards.finish_message(tally, inputs.count, inputs.anywhere)
+                    if run["status"] == "done" and run.get("found") else run.get("message") or ""),
             held=[p for p in prospects if p["id"] not in in_cards and p["decision"] != "skipped"],
             skipped=[p for p in prospects if p["id"] not in in_cards and p["decision"] == "skipped"],
             accepted=sum(1 for d in drafts if d["status"] == "accepted"), drafted=len(by_prospect),

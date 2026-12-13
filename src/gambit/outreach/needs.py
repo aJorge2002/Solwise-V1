@@ -182,8 +182,8 @@ def offer_match(pages: list[Page], service: str) -> dict[str, object]:
 
 
 def contact_form(pages: list[Page]) -> dict[str, str]:
-    """{url}: their own page with a form for contact, a quote or a booking, or {} when there is none."""
-    for page in pages:
-        if page.has_form and (_FORM_PAGE_RE.search(page.url) or _FORM_PAGE_RE.search(page.text[:2000])):
-            return {"url": page.url}
-    return {}
+    """{url}: their own page with a form for business inquiries, quotes or service requests, or {} when there is none.
+    A newsletter signup or a search box is not one (review, 2026-12-13). A contact or quote page is preferred."""
+    with_form = [page for page in pages if "inquiry" in page.forms]
+    with_form.sort(key=lambda page: not _FORM_PAGE_RE.search(page.url))
+    return {"url": with_form[0].url} if with_form else {}
