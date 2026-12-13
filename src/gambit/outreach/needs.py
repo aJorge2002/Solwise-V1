@@ -11,7 +11,7 @@ import re
 import urllib.parse
 from dataclasses import asdict, dataclass
 
-from gambit.outreach.htmlparse import Page
+from gambit.outreach.htmlparse import INJECTION_RE, Page, sentences
 
 # A website that would not open for one of these reasons is broken for visitors too. Robots rules, non HTML answers and
 # addresses this app refuses on principle say nothing about the business, so they are not a need.
@@ -37,30 +37,32 @@ class Need:
     fits: bool = False   # matches the service the user sells
 
 
-# key -> (gap, offer, words in the user's service that make this need theirs to sell)
+# key -> (gap, offer, words in the user's service that make this need theirs to sell). 2026-12-13: "text follow up and
+# reminders" is not website chat, so a bare "text" no longer makes the chat or contact gaps theirs to sell; "text us",
+# "text back" and "texting" still do.
 CATALOG: dict[str, tuple[str, str, str]] = {
     "no_website": ("No website of their own. Customers can only find a listing and a phone number.",
                    "A website that shows up on Google, with tap to call and a way to book or ask for a quote",
-                   r"web|site|seo|google|online|receptionist|call|answer|book|lead|market"),
+                   r"web|site|seo|google|online (?:presence|marketing|reputation|listing)|receptionist|call|answer|book|lead|market"),
     "site_down": ("Their website would not open ({why}). Customers who look them up hit a dead end.",
                   "Fix or rebuild the website so customers can reach them",
-                  r"web|site|seo|google|online|receptionist|call|answer|book|lead|market"),
+                  r"web|site|seo|google|online (?:presence|marketing|reputation|listing)|receptionist|call|answer|book|lead|market"),
     "not_secure": ("Their website is not secure (no https), so browsers warn visitors away.",
-                   "Move the website to https", r"web|site|seo|google|online|secur"),
-    "not_mobile": ("Their website is not built for phones.", "A phone friendly website", r"web|site|seo|google|online|mobile"),
+                   "Move the website to https", r"web|site|seo|google|online (?:presence|marketing|reputation|listing)|secur"),
+    "not_mobile": ("Their website is not built for phones.", "A phone friendly website", r"web|site|seo|google|online (?:presence|marketing|reputation|listing)|mobile"),
     "no_booking": ("No way to book a job, an appointment or a quote online. Every booking needs a phone call.",
                    "Online booking, or an AI receptionist that answers calls and books jobs",
                    r"book|schedul|appointment|receptionist|call|answer|job|quote|lead"),
     "no_chat": ("No chat or text us on the website. Visitors after hours have no one to ask.",
                 "Website chat and text replies that answer leads day and night",
-                r"chat|text|sms|receptionist|answer|lead|message|call"),
+                r"chat|text (?:us|back|chat)|texting|sms|receptionist|answer|lead|message|call"),
     "no_contact_online": ("No email or contact form published. The only way in is a phone call.",
                           "A contact form and texting, so leads are not lost to voicemail",
-                          r"form|lead|text|sms|chat|receptionist|answer|call|email"),
+                          r"form|lead|text (?:us|back)|texting|sms|chat|receptionist|answer|call|email"),
 }
 
 
-WEB_SERVICE_RE = re.compile(r"web|site|seo|google|online", re.I)
+WEB_SERVICE_RE = re.compile(r"web|site|seo|google|online (?:presence|marketing|reputation|listing)", re.I)
 
 
 def no_site_first(service: str) -> bool:
@@ -137,3 +139,51 @@ def pitch(needs: list[Need], service: str) -> str:
 
 def to_dicts(needs: list[Need]) -> list[dict[str, object]]:
     return [asdict(n) for n in needs]
+
+
+# 2026-12-13 (Leads first run): evidence tied to the offer itself, for any product or service. The sentence on the
+# buyer's own pages that names the most of the offer's own words is kept with its page, as an inferred fit ("their site
+# mentions ..."), never as a request. Words every business uses ("service", "office", "home") do not count.
+GENERIC_OFFER_WORDS = frozenset("""
+service services home business businesses company companies setup help helps helping solution solutions local small
+best quality professional customer customers client clients office offices front team work works working online
+support system systems make making provide provides providing offer offers offering plus more other from with your
+their that this they them free easy fast simple management manage managing based full complete custom""".split())
+_WORD_RE = re.compile(r"[a-z][a-z0-9]{3,}")
+_FORM_PAGE_RE = re.compile(r"contact|quote|estimate|request|reach|get in touch|book|schedul|appointment", re.I)
+MATCH_QUOTE_LIMIT = 220
+
+
+def offer_words(service: str) -> list[str]:
+    """The offer's own words, as five letter stems ("printers" and "printing" both give "print"). The words after "for"
+    name the buyer ("label printers for retail stores"), not the offer, so they are left out."""
+    offer = re.split(r"\bfor\b", (service or "").lower(), maxsplit=1)[0] or (service or "").lower()
+    words = [w for w in _WORD_RE.findall(offer) if w not in GENERIC_OFFER_WORDS]
+    return list(dict.fromkeys(w[:5] for w in words))
+
+
+def offer_match(pages: list[Page], service: str) -> dict[str, object]:
+    """{quote, url, terms}: the sentence on their own pages naming the most offer words, or {} when none does."""
+    stems = offer_words(service)
+    if not stems:
+        return {}
+    best: tuple[int, str, str, list[str]] | None = None
+    for page in pages:
+        for block in page.blocks:
+            for sentence in sentences(block.text):
+                if len(sentence) > 400 or INJECTION_RE.search(sentence):
+                    continue
+                found = [st for st in stems if re.search(rf"\b{re.escape(st)}", sentence, re.I)]
+                if found and (best is None or len(found) > best[0]):
+                    best = (len(found), sentence, page.url, found)
+    if best is None:
+        return {}
+    return {"quote": best[1][:MATCH_QUOTE_LIMIT], "url": best[2], "terms": best[3]}
+
+
+def contact_form(pages: list[Page]) -> dict[str, str]:
+    """{url}: their own page with a form for contact, a quote or a booking, or {} when there is none."""
+    for page in pages:
+        if page.has_form and (_FORM_PAGE_RE.search(page.url) or _FORM_PAGE_RE.search(page.text[:2000])):
+            return {"url": page.url}
+    return {}

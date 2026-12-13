@@ -98,6 +98,42 @@ def _same_org(email: str, domain: str) -> bool:
     return d == domain or d.endswith("." + domain)
 
 
+# 2026-12-13 (Leads first-run review): many small businesses publish a mailbox on another domain (a Gmail address, or an
+# older company domain) as a mailto link on their own site, and every one of them used to be dropped. Such an address is
+# kept only when the business itself links it on its own page, it is not a web platform's or a site builder's address,
+# it is not in a "website by" credit, and it is a common mailbox provider or carries the business's own name. It counts as
+# published by the business; nobody has checked that it delivers.
+FREE_MAILBOX_DOMAINS = frozenset({
+    "gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "rocketmail.com", "outlook.com", "hotmail.com", "live.com",
+    "msn.com", "aol.com", "icloud.com", "me.com", "mac.com", "comcast.net", "att.net", "sbcglobal.net", "verizon.net",
+    "cox.net", "charter.net", "frontier.com", "earthlink.net", "protonmail.com", "proton.me", "zoho.com", "gmx.com",
+    "mail.com", "pacbell.net", "bellsouth.net"})
+PLATFORM_MAIL_RE = re.compile(r"(?:^|\.)(?:wix|wixpress|squarespace|godaddy|secureserver|wordpress|weebly|shopify|sentry|"
+                              r"example|mailchimp|hubspot|duda|jimdo|yola|webflow|cloudflare|google|facebook|yelp|angi|"
+                              r"homeadvisor|thumbtack)\.", re.I)
+CREDIT_RE = re.compile(r"\b(?:designed|powered|built|hosted|developed|maintained|managed|created) by\b|"
+                       r"\b(?:website|web site|site|web design) by\b", re.I)
+
+
+def _name_tokens(text: str) -> set[str]:
+    return {t for t in re.split(r"[^a-z0-9]+", (text or "").lower()) if len(t) >= 4}
+
+
+def own_mailbox(email: str, domain: str, organization: str, mailto_context: str | None) -> bool:
+    """A mailbox on a different domain that the business itself publishes (see FREE_MAILBOX_DOMAINS above)."""
+    if mailto_context is None or CREDIT_RE.search(mailto_context):
+        return False   # only a mailto link the business placed on its own page, never a footer credit
+    mail_domain = email.rsplit("@", 1)[-1].lower()
+    if PLATFORM_MAIL_RE.search("." + mail_domain):
+        return False
+    if mail_domain in FREE_MAILBOX_DOMAINS:
+        return True
+    stem = mail_domain.rsplit(".", 1)[0]
+    site = domain.lower().rsplit(".", 1)[0].replace("-", "")
+    org = re.sub(r"[^a-z0-9]", "", (organization or "").lower())
+    return any(t in site or (org and t in org) for t in _name_tokens(stem))
+
+
 def _places(sentence: str, cities: set[str]) -> list[tuple[str, str | None, str]]:
     """(city, zip, state) triples: 'City, ST 12345' addresses plus bare mentions of the user's own cities."""
     found = [(m.group(1), m.group(3), m.group(2)) for m in ADDR_RE.finditer(sentence)]
@@ -181,10 +217,15 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
 
     # ---- contacts published on the organization's own site ----
     buying, unsuitable, uncertain = [], [], []
+    crossed: set[str] = set()   # published by the business on its own page, on another mail domain
+    # only when the business publishes no address on its own domain: its own domain always wins
+    own_domain_mail = any(_same_org(email, domain) for pg in pages for email, _heading in pg.emails)
     for pg in pages:
         for email, _heading in pg.emails:
             if not _same_org(email, domain):
-                continue
+                if own_domain_mail or not own_mailbox(email, domain, org, pg.mail_context.get(email.lower())):
+                    continue
+                crossed.add(email.lower())
             lines = [ln for b in pg.blocks for ln in b.lines if email in ln]
             if not SINGLE_EMAIL_RE.fullmatch(email) or any(INJECTION_RE.search(ln) for ln in lines) \
                     or INJECTION_RE.search(pg.mail_context.get(email.lower(), "")):
@@ -237,7 +278,8 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
         d.contact_email, d.email_status = email.lower(), "published"
         d.contact_name, d.role = _name_title(context)
         d.role = d.role or "published business contact"
-        evidence("role", eurl, context, email=d.contact_email, contact_name=d.contact_name, title=d.role)
+        evidence("role", eurl, context, email=d.contact_email, contact_name=d.contact_name, title=d.role,
+                 cross_domain=d.contact_email in crossed)
         observations()
         d.demand_level = "fit"   # inferred: nothing on their own pages is a request to the user
         d.reason = ("in your area and a fit, their site has a vendor page (not a request to you), contact published on "
@@ -255,7 +297,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
         email, eurl, context = uncertain[0]
         d.contact_email, d.email_status = email.lower(), "published"
         d.demand_level = "fit"
-        evidence("role", eurl, context, email=d.contact_email)
+        evidence("role", eurl, context, email=d.contact_email, cross_domain=d.contact_email in crossed)
         observations()
         d.reason = f"general inbox {d.contact_email} may not reach the right person"
         d.next_action = "Approve it if you are happy to write to this inbox"
