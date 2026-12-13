@@ -35,6 +35,19 @@ def read_audit_token(token: str, secret: str) -> tuple[str, int] | None:
     return (owner, int(pid)) if kind == "audit" and owner and pid.isdigit() else None
 
 
+def read_token_rotated(token: str, secret: str, previous: tuple[str, ...] = ()) -> tuple[str, str, bool] | None:
+    """2026-12-13 (secret rotation): (owner, email, signed with the current secret). A link from an email sent before the
+    secret changed still reads, signed with a ``previous`` secret; the caller decides what such a link may do."""
+    found = read_token(token, secret)
+    if found is not None:
+        return (*found, True)
+    for old in previous:
+        found = read_token(token, old) if old and old != secret else None
+        if found is not None:
+            return (*found, False)
+    return None
+
+
 def read_token(token: str, secret: str) -> tuple[str, str] | None:
     try:
         payload, mac = token.split(".", 1)

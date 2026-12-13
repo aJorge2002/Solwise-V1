@@ -3,7 +3,11 @@
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    {% if done %}
+    {% if broken %}
+    <h1>This unsubscribe link does not work</h1>
+    <p class="lead">It may be old or incomplete. To stop these emails, reply to the email you received with the word
+      unsubscribe. The business that sent it will remove you.</p>
+    {% elif done %}
     <h1>You are unsubscribed</h1>
     <p class="lead">That business will not email this address again through Solwise.</p>
     {% else %}
