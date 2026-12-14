@@ -364,6 +364,20 @@ class OutreachStore:
             rows = conn.execute("SELECT * FROM runs WHERE owner_id = ? ORDER BY id DESC LIMIT 50", (_owner(owner_id),)).fetchall()
         return [self._run_dict(r) for r in rows]  # type: ignore[misc]
 
+    def reserve_run_spend(self, owner_id: str, run_id: int, amount: int, budget: int) -> bool:
+        """2026-12-14 (owner): take ``amount`` from a paid search's approved budget in one atomic step, or refuse when
+        less is left. Two actions at once (or a bulk Write them again) can never both spend the same remainder."""
+        with closing(self._open()) as conn:
+            cur = conn.execute("UPDATE runs SET cost_micro = cost_micro + ? WHERE owner_id = ? AND id = ? "
+                               "AND cost_micro + ? <= ?", (int(amount), _owner(owner_id), run_id, int(amount), int(budget)))
+            return cur.rowcount == 1
+
+    def adjust_run_spend(self, owner_id: str, run_id: int, delta: int) -> None:
+        """Settle a reservation: give back what a call did not cost (``delta`` below zero) or add what it did."""
+        with closing(self._open()) as conn:
+            conn.execute("UPDATE runs SET cost_micro = MAX(0, cost_micro + ?) WHERE owner_id = ? AND id = ?",
+                         (int(delta), _owner(owner_id), run_id))
+
     def update_run(self, owner_id: str, run_id: int, **fields: Any) -> None:
         allowed = {"status", "message", "found", "qualified", "held", "skipped", "drafted", "cost_micro"}
         if not fields or not set(fields) <= allowed:

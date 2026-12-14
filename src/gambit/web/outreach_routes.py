@@ -627,20 +627,33 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         from gambit.outreach import claude_client
         from gambit.outreach.checks import protected_spans
         from gambit.outreach.drafting import PRO_PROMPT, offline_repair
-        deps = deps_for(owner)
-        if deps.writer is None or config.openai is None or config.openai.provider != "claude":   # review M9
-            return "Writing again needs the AI writer, which is not set up on this server."
+        from gambit.outreach.drafting import offline_write
         run = own_run(owner, draft["run_id"])
+        deps = runs.for_run(deps_for(owner), run)   # 2026-12-14 (owner): a free search's lead is written again for free
         inputs = RunInputs.from_dict(run["inputs"])
         sender = store().sender(owner) or {}
         prospect = store().prospect(owner, draft["prospect_id"]) or {}
         packet = build_packet(sender, inputs, prospect)
+        if deps.writer is None:   # the free writer: the same checks, no instruction followed
+            new = offline_write(packet)
+            problems = copy_problems(packet, new, sender, prospect)
+            if problems:
+                new = offline_repair(new, protected_spans(sender, prospect))
+                problems = copy_problems(packet, new, sender, prospect)
+            save_rewrite(owner, draft, new, problems, instruction)
+            if instruction:
+                return ("Written again by the free writer from what Solwise found. It cannot follow an instruction: "
+                        "edit the text yourself, or search again with paid AI research.")
+            return "fix" if problems else "ok"
+        if config.openai is None or config.openai.provider != "claude":   # review M9
+            return "Writing again needs the AI writer, which is not set up on this server."
         if not packet.get("pro"):
             return "Write it again works on leads with a research brief."
         est = (len(PRO_PROMPT) + len(str(packet)) + len(instruction)) // 3 + 400
+        meter = runs.run_meter(owner, deps, store(), run)
         try:
-            new = runs._Meter(owner, deps).call(runs.PURPOSE_WRITE, est, claude_client.MAX_WRITE_TOKENS,
-                                                lambda: deps.writer.write(packet, instruction=instruction))
+            new = meter.call(runs.PURPOSE_WRITE, est, claude_client.MAX_WRITE_TOKENS,
+                             lambda: deps.writer.write(packet, instruction=instruction))
         except runs.BudgetStop as stop:
             return str(stop)
         except Exception as error:   # the provider's own text is never shown
@@ -650,11 +663,14 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if problems:
             new = offline_repair(new, protected_spans(sender, prospect))
             problems = copy_problems(packet, new, sender, prospect)
+        save_rewrite(owner, draft, new, problems, instruction)
+        return "fix" if problems else "ok"
+
+    def save_rewrite(owner: str, draft: dict[str, Any], new: dict[str, Any], problems: list[str], instruction: str) -> None:
         store().set_draft(owner, draft["id"], status="held" if problems else "proposed", subject=new["subject"], body=new["body"],
                           call_opener=str(new.get("call_opener") or ""), text_message=str(new.get("text_message") or ""),
                           followup_1=str(new.get("follow_up_1") or ""), followup_2=str(new.get("follow_up_2") or ""),
                           facts_used=list(new.get("facts_used") or []), problems=problems, instruction=instruction)
-        return "fix" if problems else "ok"
 
     @app.post("/work/outreach/prospects/<int:prospect_id>/won", endpoint="work_outreach_won")
     def work_outreach_won(prospect_id: int) -> Any:
@@ -752,10 +768,11 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             flash("This address has unsubscribed or you have already emailed it, so no email is written.")   # review
             return redirect(url_for("work_outreach_run", run_id=run["id"]) + f"#prospect-{prospect_id}")
         if prospect["decision"] == "qualified" and prospect["contact_email"] and not drafted:   # found before the details
-            deps = deps_for(owner)
+            deps = runs.for_run(deps_for(owner), run)   # 2026-12-14 (owner): free search, free writer
+            meter = runs.run_meter(owner, deps, store(), run)
             try:
                 runs.make_draft(owner, run["id"], prospect, store().sender(owner) or {}, RunInputs.from_dict(run["inputs"]),
-                                store=store(), deps=deps, meter=runs._Meter(owner, deps))
+                                store=store(), deps=deps, meter=meter)
             except runs.BudgetStop as stop:
                 flash(str(stop))
             except Exception as error:   # noqa: BLE001 - the lead stays as it was
@@ -765,12 +782,16 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if prospect["decision"] == "held" and prospect["contact_email"] and prospect["email_status"] == "published" \
                 and not drafted:
             store().set_prospect_decision(owner, prospect_id, "approved")
-            deps = deps_for(owner)
+            deps = runs.for_run(deps_for(owner), run)   # 2026-12-14 (owner): free search, free writer, no paid lookup
+            meter = runs.run_meter(owner, deps, store(), run)
             try:
                 runs.make_draft(owner, run["id"], store().prospect(owner, prospect_id), store().sender(owner) or {},
-                                RunInputs.from_dict(run["inputs"]), store=store(), deps=deps, meter=runs._Meter(owner, deps))
-                # 2026-11-23: the approved lead's missing phone or address is looked up in the background (it can take minutes)
-                runs.fill_details_later(owner, prospect_id, RunInputs.from_dict(run["inputs"]), store=store(), deps=deps)
+                                RunInputs.from_dict(run["inputs"]), store=store(), deps=deps, meter=meter)
+                # 2026-11-23: the approved lead's missing phone or address is looked up in the background (it can take
+                # minutes); 2026-12-14 (owner): only on a paid search with budget left, since the lookup is paid
+                if deps.research_budget > 0:
+                    runs.fill_details_later(owner, prospect_id, RunInputs.from_dict(run["inputs"]), store=store(),
+                                            deps=runs.for_run(deps_for(owner), store().run(owner, run["id"]) or run))
             except runs.BudgetStop as stop:
                 store().set_prospect_decision(owner, prospect_id, "held")   # 2026-12-08 (review L6): can be approved again
                 flash(str(stop))
