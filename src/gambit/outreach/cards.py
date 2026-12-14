@@ -106,9 +106,11 @@ DEFAULT_FIT_MIN = 6   # the same bar as runs.DEFAULT_FIT_MIN
 
 
 def address_group(prospect: dict[str, Any]) -> str:
-    """"named" for a person's address (a published name, or a local part that is not a role word), else "business"."""
+    """"named" for a person's address: the business published a person's name with it, and it is not a role inbox.
+    Anything else is "business" (2026-12-13 benchmark: most addresses that are not role words are still the business's
+    own, such as its name at a free mail service, so a local part alone never makes a named contact)."""
     local = str(prospect.get("contact_email") or "").split("@")[0].lower()
-    return "named" if prospect.get("contact_name") or (local and local not in ROLE_LOCAL) else "business"
+    return "named" if prospect.get("contact_name") and local not in ROLE_LOCAL else "business"
 
 
 def email_group(prospect: dict[str, Any], fit_min: int = DEFAULT_FIT_MIN, blocked: bool = False) -> str:

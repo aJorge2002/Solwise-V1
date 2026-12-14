@@ -442,8 +442,8 @@ def test_mixed_run_counts_match_in_summary_and_finish_message():
     drafts = [{"id": 10, "prospect_id": 1, "status": "proposed"}]
     good, weaker = cards.build(prospects, drafts, fit_min=6, blocked={2})
     t = cards.tally(good, weaker)
-    assert t == {"good": 3, "weaker": 1, "total": 4, "email_found": 3, "ready_to_email": 2, "named": 2,
-                 "business": 0, "to_call": 1}
+    assert t == {"good": 3, "weaker": 1, "total": 4, "email_found": 3, "ready_to_email": 2, "named": 0,
+                 "business": 2, "to_call": 1}
     assert cards.finish_message(t, 10, False) == ("Found 4 of the 10 businesses you asked for: 3 good matches and 1 weaker. "
                                                   "Add nearby cities or ZIP codes to find more.")
     assert cards.finish_message({**t, "total": 10}, 10, False).startswith("Found 10 of the 10")

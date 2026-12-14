@@ -23,7 +23,8 @@ MAIL = {
     "careers": "<p>Join our crew: <a href='mailto:careers@careers.example'>careers@careers.example</a></p>",
     "vendor": "<h2>Vendors and service providers</h2><p>Send proposals to "
               "<a href='mailto:billing@vendor.example'>billing@vendor.example</a></p>",
-    "named": "<p>Owner Maria Lopez: <a href='mailto:maria@named.example'>maria@named.example</a></p>",
+    "named": "<p>Maria Lopez, Owner: <a href='mailto:maria@named.example'>maria@named.example</a></p>",
+    "gmail": "<p>Email us: <a href='mailto:gmailplumbing@gmail.com'>gmailplumbing@gmail.com</a></p>",
 }
 
 
@@ -80,6 +81,12 @@ def test_a_named_contact_and_a_business_inbox_are_said_apart(tmp_path):
     assert the_run["message"] == ("2 of 2 businesses ready to email found, plus 0 to call. Ready to email: 1 named "
                                   "contact and 1 business inbox.")
     assert (tally["named"], tally["business"]) == (1, 1)
+
+
+def test_an_address_without_a_published_name_is_a_business_inbox(tmp_path):
+    """The business's own name at a free mail service is not a person's address."""
+    _, prospects, tally, _ = run(tmp_path, [site("gmail")], count=1)
+    assert cards.email_group(prospects["Gmail Plumbing"]) == "business" and tally["business"] == 1
 
 
 def test_billing_and_careers_inboxes_do_not_count(tmp_path):
