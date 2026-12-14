@@ -14,7 +14,7 @@ from gambit.outreach.checks import copy_problems
 from gambit.outreach.drafting import build_packet
 from gambit.outreach.store import OutreachStore
 from test_outreach_claude_client import ENV
-from test_outreach_pro_web import add_lead, owner_of
+from test_outreach_pro_web import add_lead, owner_of, paid_search
 from test_outreach_web import OutEnv, setup_run, text
 
 FU1 = "I wanted to make sure my note reached Altec Roofing. Your Yelp reviewers mention missed calls, and we answer every call so none slip away. Would a short call next week work for you?"
@@ -138,6 +138,7 @@ def test_review_2_3_edit_checks_and_rewrite_replaces_follow_ups(env, monkeypatch
     csrf, run_id = setup_run(env, client)
     owner, store = owner_of(env, run_id)
     pid, did = add_lead(store, owner, run_id, email="office@altec.example")
+    paid_search(store, run_id)   # 2026-12-14: writing again pays only on a search with paid research approved
     store.set_draft(owner, did, status="proposed", followup_1="Bad!", followup_2=FU2)
     d = store.draft(owner, did)
     client.post(f"/work/outreach/drafts/{did}/edit", data={"csrf": csrf, "subject": d["subject"], "body": d["body"]})
