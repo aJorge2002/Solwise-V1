@@ -7,7 +7,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-from test_outreach_pro_web import add_lead, env, owner_of  # noqa: F401  (fixture)
+from test_outreach_pro_web import add_lead, env, owner_of, paid_search  # noqa: F401  (fixture)
 from test_outreach_web import OutEnv, setup_run, text
 from ui_helpers import main_choices
 
@@ -178,6 +178,7 @@ def test_bulk_write_again_uses_one_instruction_and_a_limit(env, monkeypatch):
                 "text_message": "Hi, Sam here. Open to a short call?"}, 900, 300
     monkeypatch.setattr(ClaudeClient, "write", fake_write)
     client, csrf, run_id, owner, store, made = a_run(env, n=2)
+    paid_search(store, run_id)   # 2026-12-14: writing again pays only on a search with paid research approved
     client.post(f"/work/outreach/runs/{run_id}/bulk",
                 data={"csrf": csrf, "op": "rewrite", "instruction": " shorter ", "draft": [d for _, d in made]})
     assert calls == ["shorter", "shorter"]

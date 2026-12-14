@@ -105,8 +105,10 @@ class RunDeps:
 class _Meter:
     """Per run spending: the run cap here, the user's and the app's limits in the ledger."""
 
-    def __init__(self, owner: str, deps: RunDeps, leads: int = 0) -> None:
-        self.owner, self.deps, self.spent = owner, deps, 0
+    def __init__(self, owner: str, deps: RunDeps, leads: int = 0, *, run: tuple[Any, int, int] | None = None) -> None:
+        """``run``: (store, run_id, approved budget) of a paid search; each call then reserves its worst case on that
+        search first, atomically, so concurrent actions share one budget (2026-12-14, owner)."""
+        self.owner, self.deps, self.spent, self.run = owner, deps, 0, run
         configured = deps.config.run_max_micro
         self.cap = max(configured, min(leads * PER_LEAD_BUDGET_MICRO, max(configured, RAISED_RUN_CAP_MICRO)))
         if getattr(deps, "research_budget", 0) > 0:   # 2026-12-13 (owner): never more than the user approved for this search
@@ -123,10 +125,15 @@ class _Meter:
         worst = pricing.cost_micro(est_input, max_output) + max_searches * search_fee
         if self.spent + worst > self.cap:
             raise BudgetStop("This run used its spending budget. The drafts so far are kept.")
+        if self.run is not None:
+            store, run_id, budget = self.run
+            if not store.reserve_run_spend(self.owner, run_id, worst, budget):
+                raise BudgetStop("The paid AI research you approved for this search is used up. Nothing more was spent.")
         try:
             reservation = self.deps.ledger.reserve(self.owner, provider=cfg.provider or PROVIDER, model=model, purpose=purpose,
                                                    max_cost_micro=worst, limits=self.deps.limits, credits=0)
         except BudgetExceeded:
+            self._settle_run(worst, 0)
             raise BudgetStop("Your AI budget is used up for now. The drafts so far are kept.") from None
         try:
             result, inp, out = fn()
@@ -136,13 +143,20 @@ class _Meter:
             billed = code in ("timeout", "unexpected", "truncated", "refused", "malformed")
             self.deps.ledger.fail(reservation, error_code=str(code), charge_micro=worst if billed else 0)
             self.spent += worst if billed else 0
+            self._settle_run(worst, worst if billed else 0)
             raise
         searches = int(getattr(client, "last_searches", 0) or 0)
         cost = pricing.cost_micro(inp, out) + searches * search_fee if inp or out else worst
         self.deps.ledger.settle(reservation, input_tokens=inp or est_input, output_tokens=out or max_output,
                                 tokens_reported=bool(inp or out), cost_micro=cost)
         self.spent += cost
+        self._settle_run(worst, cost)
         return result
+
+    def _settle_run(self, reserved: int, cost: int) -> None:
+        if self.run is not None and cost != reserved:
+            store, run_id, _budget = self.run
+            store.adjust_run_spend(self.owner, run_id, cost - reserved)
 
 
 def _limit(deps: RunDeps, openai_max: int, claude_max: int) -> int:
@@ -288,7 +302,9 @@ def fill_details_later(owner: str, prospect_id: int, inputs: RunInputs, *, store
         try:
             prospect = store.prospect(owner, prospect_id)
             if prospect is not None:
-                fill_details(owner, prospect, inputs, store=store, deps=deps, meter=_Meter(owner, deps))
+                meter = _Meter(owner, deps, run=(store, prospect["run_id"], inputs.research_budget)
+                               if deps.research_budget > 0 else None)
+                fill_details(owner, prospect, inputs, store=store, deps=deps, meter=meter)
         except Exception as error:   # a background lookup never surfaces as an error page; the card says where it looked
             log.info("Outreach details lookup after approve failed (%s)", type(error).__name__)
     thread = threading.Thread(target=work, name="outreach-details", daemon=True)
@@ -369,7 +385,8 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     if not can_write:
         note("step", "Emails are written once you add your details. Finding buyers first.")
     started = deps.clock()
-    meter = _Meter(owner, deps, inputs.count)
+    paid_search = getattr(deps, "research_budget", 0) > 0
+    meter = _Meter(owner, deps, inputs.count, run=(store, run_id, deps.research_budget) if paid_search else None)
     counts = {"found": 0, "qualified": 0, "held": 0, "skipped": 0, "drafted": 0}
     status, message = "done", ""
     stop_reason = ""   # 2026-12-12 (Leads): why a free run stopped short of its count (said in the final message)
@@ -958,7 +975,8 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         message += f" {leads} of {inputs.count} leads found so far."
     if count_ready and ready and "businesses ready to email found" in message:
         message += " " + ready_breakdown(by_group["named"], by_group["business"])
-    store.update_run(owner, run_id, status=status, message=message, cost_micro=meter.spent, **counts)
+    spend = {} if meter.run is not None else {"cost_micro": meter.spent}   # a paid search counted its spend as it went
+    store.update_run(owner, run_id, status=status, message=message, **spend, **counts)
     note("result", ("Done. " if status == "done" else "Stopped. ") + message)
 
 
@@ -978,6 +996,22 @@ def for_search(deps: RunDeps, inputs: RunInputs) -> RunDeps:
     if inputs.research_budget > 0:
         return replace(deps, research_budget=inputs.research_budget)
     return replace(deps, **{part: None for part in PAID_PARTS})
+
+
+def for_run(deps: RunDeps, run: dict[str, Any]) -> RunDeps:
+    """2026-12-14 (owner): what an action on one search's lead (Write email, Approve, Write it again) may use. A lead
+    from a free search is written by the free writer with no paid lookup; a paid search keeps only what is left of the
+    budget the user approved for it. Old searches saved before the choice existed have no approved budget: free."""
+    inputs = RunInputs.from_dict(run.get("inputs") or {})
+    left = max(0, inputs.research_budget - int(run.get("cost_micro") or 0))
+    return for_search(deps, replace(inputs, research_budget=left))
+
+
+def run_meter(owner: str, deps: RunDeps, store: OutreachStore, run: dict[str, Any]) -> _Meter:
+    """The meter for an action on a search's lead: on a paid search every call is reserved against what is left of
+    the approved budget, atomically, and counted on the search as it happens (2026-12-14, owner)."""
+    approved = RunInputs.from_dict(run.get("inputs") or {}).research_budget
+    return _Meter(owner, deps, run=(store, run["id"], approved) if deps.research_budget > 0 else None)
 
 
 def offers_research(deps: RunDeps) -> bool:

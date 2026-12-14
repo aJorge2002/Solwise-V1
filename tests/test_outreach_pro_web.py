@@ -33,6 +33,13 @@ def owner_of(env, run_id):
         return conn.execute("SELECT owner_id FROM runs WHERE id = ?", (run_id,)).fetchone()[0], store
 
 
+def paid_search(store, run_id, budget=2_000_000):
+    """2026-12-14 (owner): the run started with paid AI research and this budget approved, so writing again may pay."""
+    with sqlite3.connect(store.path) as conn:
+        inputs = json.loads(conn.execute("SELECT inputs FROM runs WHERE id = ?", (run_id,)).fetchone()[0])
+        conn.execute("UPDATE runs SET inputs = ? WHERE id = ?", (json.dumps({**inputs, "research_budget": budget}), run_id))
+
+
 def add_lead(store, owner, run_id, name="Altec Roofing", email=None, how="their website"):
     d = Decision(decision="qualified" if email else "held", reason="fit 9/10: Calls go unanswered",
                  next_action="a short call" if email else "Call them", contact_email=email,
@@ -112,6 +119,7 @@ def test_write_it_again_uses_the_instruction(env, monkeypatch):
     csrf, run_id = setup_run(env, client)
     owner, store = owner_of(env, run_id)
     pid, did = add_lead(store, owner, run_id, email="office@altec.example")
+    paid_search(store, run_id)
     client.post(f"/work/outreach/drafts/{did}/rewrite", data={"csrf": csrf, "instruction": "  mention   the reviews  "})
     d = store.draft(owner, did)
     assert seen == {"instruction": "mention the reviews", "pro": True}
