@@ -188,13 +188,15 @@ def test_bulk_write_again_uses_one_instruction_and_a_limit(env, monkeypatch):
 def test_the_bulk_form_sits_inside_the_list(env):
     client, _csrf, run_id, _owner, _store, [(_p, did)] = a_run(env)
     html = text(client.get(f"/work/outreach/runs/{run_id}"))
-    # 2026-12-13 (Leads first run): the group form sits under More tools; each card's pick box points to it by form id
+    # 2026-12-13 (Part 3): the group form sits at the top of the list, shown once an email is picked (data-picks-hide);
+    # each card's Pick box beside Review email points to it by form id
     section = re.search(r'<section id="drafts" class="ui-list ui-leads-list".*?</section>', html, re.S).group(0)
-    tools = html[html.index("More tools"):]
-    assert f'<form id="or-bulk" method="post" action="/work/outreach/runs/{run_id}/bulk"' in tools
+    bulk = re.search(r'<form id="or-bulk".*?</form>', section, re.S).group(0)
+    assert f'action="/work/outreach/runs/{run_id}/bulk"' in bulk and "data-picks data-picks-hide" in bulk
     assert f'name="draft" value="{did}" form="or-bulk"' in section
+    assert section.index('id="or-bulk"') < section.index('<article')
     for op in ("accept", "reject", "rewrite"):
-        assert f'name="op" value="{op}"' in tools
+        assert f'name="op" value="{op}"' in bulk
 
 
 # ---------------------------------------------------------------- keyboard
@@ -324,5 +326,5 @@ def test_run_again_needs_no_sender_details_and_drafts_nothing_without_them(env):
 
 def test_review_m9_m10_pick_names_its_lead_and_a_smaller_cap(env):
     client, _csrf, run_id, _owner, _store, [(_p, did)] = a_run(env)
-    assert 'aria-label="Pick Biz 0"' in text(client.get(f"/work/outreach/runs/{run_id}"))
+    assert 'aria-label="Pick the email to Biz 0"' in text(client.get(f"/work/outreach/runs/{run_id}"))
     assert pipeline.MAX_BULK_REWRITE == 5
