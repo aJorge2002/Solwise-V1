@@ -86,7 +86,7 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
     lead_fact = packet.get("lead_fact")   # 2026-12-13: the card's evidence is the reason the email gives
     if lead_fact and lead_fact not in [str(u) for u in draft.get("facts_used", [])]:
         p.append(f"Open with the detail the lead was chosen for ({lead_fact}).")
-    low_words, high_words = (packet.get("length") or [55, 100])[:2]
+    low_words, high_words = (packet.get("length") or [40, 100])[:2]
     wc = word_count(body)
     if not low_words <= wc <= high_words:
         p.append(f"Keep the email between {low_words} and {high_words} words (it has {wc}).")

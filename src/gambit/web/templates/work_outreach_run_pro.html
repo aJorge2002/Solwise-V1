@@ -50,33 +50,58 @@
     <details class="ui-lead-msg ui-buyer-review"{% if d.status == 'held' %} open{% endif %}>
       <summary class="ui-button ui-button--primary ui-buyer-sum">Review email</summary>
       <div class="ui-buyer-panel">
-        <p class="ui-lead-subject"><strong>{{ d.rendered.subject }}</strong></p>
-        <pre class="ui-lead-text" id="email-{{ d.id }}">{{ d.rendered.text }}</pre>
-        <p class="ui-note">This is the whole email as it would go out, with your address and the unsubscribe line. Reviewing sends nothing. Accept it, then press Send when you are ready.</p>
-        <div class="ui-lead-actions">
-          {% if d.status in ('proposed', 'rejected') and not d.problems %}<form method="post" action="{{ url_for('work_outreach_accept', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--primary" type="submit">Accept</button></form>{% endif %}
-          {% if d.status != 'rejected' %}<form method="post" action="{{ url_for('work_outreach_reject', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Not a fit</button></form>{% endif %}
-          <button class="ui-button ui-button--soft ui-lead-copy" type="button" data-copy="email-{{ d.id }}">Copy</button>
+        {#- 2026-12-13 (Part 4): the message first, then exactly what the recipient gets, then the approval. Editing,
+            approving and sending stay apart: Accept sends nothing; Send is its own button above the leads. #}
+        <div class="ui-buyer-step" role="group" aria-labelledby="msg-{{ d.id }}">
+          <h4 class="ui-label" id="msg-{{ d.id }}">Your message</h4>
+          <p class="ui-lead-subject"><strong>{{ d.subject }}</strong></p>
+          <pre class="ui-lead-text" id="body-{{ d.id }}">{{ d.body }}</pre>
+          <div class="ui-lead-actions">
+            <button class="ui-button ui-button--soft ui-lead-copy ui-buyer-light" type="button" data-copy="body-{{ d.id }}">Copy message only</button>
+          </div>
+          <details class="ui-lead-more"{% if d.status == 'held' %} open{% endif %}><summary>Edit</summary>
+            <form method="post" action="{{ url_for('work_outreach_edit', draft_id=d.id) }}" class="ui-form ui-fields">{{ csrf() }}
+              <label class="ui-label">Subject <input class="ui-field" name="subject" maxlength="120" value="{{ d.subject }}"></label>
+              <label class="ui-label">Message <textarea class="ui-field" name="body" rows="8" maxlength="2000">{{ d.body }}</textarea></label>
+              <button class="ui-button ui-button--primary" type="submit">Save and accept</button>
+              <p class="ui-note">Your edit is checked again before it is accepted. Saving sends nothing.</p>
+            </form>
+          </details>
+          {% if b %}<details class="ui-lead-more"><summary>Write it again</summary>
+            <form method="post" action="{{ url_for('work_outreach_rewrite', draft_id=d.id) }}" class="ui-form ui-fields" data-busy-form>{{ csrf() }}
+              <label class="ui-label">What should change? <input class="ui-field" name="instruction" maxlength="160" placeholder="shorter, or mention the reviews"></label>
+              <button class="ui-button ui-button--soft" type="submit">Write it again</button>
+            </form>
+          </details>{% endif %}
         </div>
-        <details class="ui-lead-more"{% if d.status == 'held' %} open{% endif %}><summary>Edit</summary>
-          <form method="post" action="{{ url_for('work_outreach_edit', draft_id=d.id) }}" class="ui-form ui-fields">{{ csrf() }}
-            <label class="ui-label">Subject <input class="ui-field" name="subject" maxlength="120" value="{{ d.subject }}"></label>
-            <label class="ui-label">Message <textarea class="ui-field" name="body" rows="8" maxlength="2000">{{ d.body }}</textarea></label>
-            <button class="ui-button ui-button--primary" type="submit">Save and accept</button>
-            <p class="ui-note">Your edit is checked again before it is accepted.</p>
-          </form>
+        {% if d.offers_audit and d.status not in ('sent', 'uncertain') %}<form method="post" action="{{ url_for('work_outreach_audit_choice', draft_id=d.id) }}" class="ui-form ui-buyer-step">{{ csrf() }}
+          {% if d.audit_url %}<p class="ui-note">The email ends with a link to <a href="{{ d.audit_url }}" target="_blank" rel="noopener">what Solwise found about {{ p.organization }}</a>. It is optional.</p>
+          <input type="hidden" name="include" value="0"><button class="ui-button ui-button--soft ui-buyer-light" type="submit">Leave the link out</button>
+          {% else %}<p class="ui-note">Optional: end the email with a link to a page of what Solwise found about {{ p.organization }}, with its sources.</p>
+          <input type="hidden" name="include" value="1"><button class="ui-button ui-button--soft ui-buyer-light" type="submit">Include the link</button>{% endif %}
+        </form>{% endif %}
+        <details class="ui-lead-more ui-buyer-preview"><summary>Preview full email</summary>
+          <p class="ui-note">Exactly what they receive, with your name, business address, the advertising line and the unsubscribe link.</p>
+          <dl class="ui-lead-facts">
+            <div class="ui-lead-fact"><dt class="ui-lead-k">To</dt><dd class="ui-lead-v">{{ d.rendered.to }}</dd></div>
+            <div class="ui-lead-fact"><dt class="ui-lead-k">From</dt><dd class="ui-lead-v">{{ d.rendered.from_name }}{% if d.rendered.reply_to %} (replies to {{ d.rendered.reply_to }}){% endif %}</dd></div>
+            <div class="ui-lead-fact"><dt class="ui-lead-k">Subject</dt><dd class="ui-lead-v">{{ d.rendered.subject }}</dd></div>
+          </dl>
+          <pre class="ui-lead-text" id="email-{{ d.id }}">{{ d.rendered.text }}</pre>
+          <button class="ui-button ui-button--soft ui-lead-copy ui-buyer-light" type="button" data-copy="email-{{ d.id }}">Copy full email text</button>
         </details>
-        {% if b %}<details class="ui-lead-more"><summary>Write it again</summary>
-          <form method="post" action="{{ url_for('work_outreach_rewrite', draft_id=d.id) }}" class="ui-form ui-fields" data-busy-form>{{ csrf() }}
-            <label class="ui-label">What should change? <input class="ui-field" name="instruction" maxlength="160" placeholder="shorter, or mention the reviews"></label>
-            <button class="ui-button ui-button--soft" type="submit">Write it again</button>
-          </form>
-        </details>{% endif %}
+        <div class="ui-buyer-step" role="group" aria-labelledby="ok-{{ d.id }}">
+          <h4 class="ui-label" id="ok-{{ d.id }}">Approve</h4>
+          <div class="ui-lead-actions">
+            {% if d.status in ('proposed', 'rejected') and not d.problems %}<form method="post" action="{{ url_for('work_outreach_accept', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--primary" type="submit">Accept</button></form>{% endif %}
+            {% if d.status != 'rejected' %}<form method="post" action="{{ url_for('work_outreach_reject', draft_id=d.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Not a fit</button></form>{% endif %}
+          </div>
+          <p class="ui-note">{% if d.status == 'accepted' %}Accepted. It goes out only when you press Send above the leads.{% else %}Reviewing sends nothing, and neither does Accept: accepted emails go out only when you press Send above the leads.{% endif %}</p>
+        </div>
         {% if d.followup_1 %}<details class="ui-lead-more"><summary>Follow ups (day 3 and day 7)</summary>
           <pre class="ui-lead-text">{{ d.followup_1 }}</pre>{% if d.followup_2 %}<pre class="ui-lead-text">{{ d.followup_2 }}</pre>{% endif %}
           <p class="ui-note">After you send the email, these wait on Leads under Follow ups due. Each needs your Send.</p>
         </details>{% endif %}
-        {% if d.audit_url %}<p class="ui-note">The email ends with a link to <a href="{{ d.audit_url }}" target="_blank" rel="noopener">what we found about {{ p.organization }}</a>.</p>{% endif %}
       </div>
     </details>
     {% if d.status in ('proposed', 'held', 'rejected', 'accepted') %}<label class="ui-check ui-buyer-pick"><input type="checkbox" name="draft" value="{{ d.id }}" form="or-bulk" aria-label="Pick the email to {{ p.organization }}"> Pick</label>{% endif %}
@@ -157,7 +182,7 @@
   <div class="ui-page ui-leads ui-buyers">
     <p><a href="{{ url_for('work_outreach') }}">&larr; New search</a></p>
     <h2 class="ui-leads-title">Buyers for {{ inputs.service }}{% if inputs.nationwide %} nationwide{% elif inputs.anywhere %}{% elif inputs.cities or inputs.zips %} near {{ (inputs.cities + inputs.zips)|join(', ') }}{% endif %}</h2>
-    <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Looking&hellip; {% endif %}<strong>{{ tally.good }} good match{{ '' if tally.good == 1 else 'es' }}</strong>{% if tally.weaker %} &middot; {{ tally.weaker }} weaker{% endif %} &middot; {% if tally.email_found != tally.ready_to_email %}{{ tally.email_found }} email found &middot; {% endif %}{{ tally.ready_to_email }} ready to email &middot; {{ tally.to_call }} to call{% if run.cost_micro %} &middot; <span title="Worked out from the usage the AI provider reported and Solwise's price list, not taken from a bill">AI cost about ${{ '%.2f' % (run.cost_micro / 1000000) }} (estimate)</span>{% endif %}</p>
+    <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Looking&hellip; {% endif %}<strong>{{ tally.good }} good match{{ '' if tally.good == 1 else 'es' }}</strong>{% if tally.weaker %} &middot; {{ tally.weaker }} weaker{% endif %} &middot; {% if tally.email_found != tally.ready_to_email %}{{ tally.email_found }} email found &middot; {% endif %}{{ tally.ready_to_email }} ready to email{% if tally.ready_to_email %} ({{ tally.named }} named contact{{ '' if tally.named == 1 else 's' }}, {{ tally.business }} business inbox{{ '' if tally.business == 1 else 'es' }}){% endif %} &middot; {{ tally.to_call }} to call{% if run.cost_micro %} &middot; <span title="Worked out from the usage the AI provider reported and Solwise's price list, not taken from a bill">AI cost about ${{ '%.2f' % (run.cost_micro / 1000000) }} (estimate)</span>{% endif %}</p>
     {% if finish and run.status != 'running' %}<p class="ui-note" id="or-finish">{{ finish }}</p>{% endif %}
     <p class="ui-note"><a href="{{ url_for('work_outreach_calls') }}">Open your call list</a></p>
     {% if run.again_of %}<p class="ui-note">Run again: businesses your earlier searches found are left out.</p>{% endif %}

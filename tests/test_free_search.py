@@ -61,7 +61,8 @@ def test_a_search_with_paid_keys_set_up_still_uses_no_paid_provider(tmp_path):
     # the screenshot case: 3 asked, 1 ready to email and 2 to call, and why it stopped
     assert run["message"] == ("Only 1 of 3 businesses ready to email found, plus 2 to call: the search stopped because "
                               "the business list has no more businesses of this kind (source exhausted). Nationwide "
-                              "covers only the states listed beside it.")
+                              "covers only the states listed beside it. Ready to email: 0 named contacts and 1 business "
+                              "inbox.")
 
 
 def test_paid_research_needs_its_own_choice_and_a_budget():

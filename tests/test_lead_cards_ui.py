@@ -44,7 +44,9 @@ def test_one_primary_action_and_messages_behind_it(env):
 def test_copy_buttons_are_small_and_quiet(env):
     _c, _r, _pid, did, html = run_page(env, email="mike@altec.example")
     card = card_of(html, did)
-    assert card.count('class="ui-button ui-button--soft ui-lead-copy"') == 3
+    # 2026-12-13 (Part 4): message only and full email (lighter), then the call opener and the text
+    assert card.count('class="ui-button ui-button--soft ui-lead-copy ui-buyer-light"') == 2
+    assert card.count('class="ui-button ui-button--soft ui-lead-copy"') == 2
 
 
 def test_website_shows_as_a_short_link(env):
