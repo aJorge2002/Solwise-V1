@@ -650,7 +650,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if not packet.get("pro"):
             return "Write it again works on leads with a research brief."
         est = (len(PRO_PROMPT) + len(str(packet)) + len(instruction)) // 3 + 400
-        meter = runs._Meter(owner, deps)
+        meter = runs.run_meter(owner, deps, store(), run)
         try:
             new = meter.call(runs.PURPOSE_WRITE, est, claude_client.MAX_WRITE_TOKENS,
                              lambda: deps.writer.write(packet, instruction=instruction))
@@ -659,8 +659,6 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         except Exception as error:   # the provider's own text is never shown
             log.info("Outreach rewrite failed (%s)", getattr(error, "code", type(error).__name__))
             return "The email could not be written again just now. Nothing was changed."
-        finally:
-            runs.add_spend(store(), owner, run["id"], meter.spent)
         problems = copy_problems(packet, new, sender, prospect)
         if problems:
             new = offline_repair(new, protected_spans(sender, prospect))
@@ -771,7 +769,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             return redirect(url_for("work_outreach_run", run_id=run["id"]) + f"#prospect-{prospect_id}")
         if prospect["decision"] == "qualified" and prospect["contact_email"] and not drafted:   # found before the details
             deps = runs.for_run(deps_for(owner), run)   # 2026-12-14 (owner): free search, free writer
-            meter = runs._Meter(owner, deps)
+            meter = runs.run_meter(owner, deps, store(), run)
             try:
                 runs.make_draft(owner, run["id"], prospect, store().sender(owner) or {}, RunInputs.from_dict(run["inputs"]),
                                 store=store(), deps=deps, meter=meter)
@@ -780,22 +778,18 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             except Exception as error:   # noqa: BLE001 - the lead stays as it was
                 log.warning("Write email failed (%s)", type(error).__name__)
                 flash("The email could not be written this time. Try Write email again.")
-            finally:
-                runs.add_spend(store(), owner, run["id"], meter.spent)
             return redirect(url_for("work_outreach_run", run_id=run["id"]) + f"#prospect-{prospect_id}")
         if prospect["decision"] == "held" and prospect["contact_email"] and prospect["email_status"] == "published" \
                 and not drafted:
             store().set_prospect_decision(owner, prospect_id, "approved")
             deps = runs.for_run(deps_for(owner), run)   # 2026-12-14 (owner): free search, free writer, no paid lookup
-            meter = runs._Meter(owner, deps)
+            meter = runs.run_meter(owner, deps, store(), run)
             try:
                 runs.make_draft(owner, run["id"], store().prospect(owner, prospect_id), store().sender(owner) or {},
                                 RunInputs.from_dict(run["inputs"]), store=store(), deps=deps, meter=meter)
                 # 2026-11-23: the approved lead's missing phone or address is looked up in the background (it can take
                 # minutes); 2026-12-14 (owner): only on a paid search with budget left, since the lookup is paid
                 if deps.research_budget > 0:
-                    runs.add_spend(store(), owner, run["id"], meter.spent)
-                    meter.spent = 0
                     runs.fill_details_later(owner, prospect_id, RunInputs.from_dict(run["inputs"]), store=store(),
                                             deps=runs.for_run(deps_for(owner), store().run(owner, run["id"]) or run))
             except runs.BudgetStop as stop:
@@ -805,8 +799,6 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                 log.warning("Approve and draft failed (%s)", type(error).__name__)
                 store().set_prospect_decision(owner, prospect_id, "held")
                 flash("The email could not be written this time. The lead is still held; try Approve again.")
-            finally:
-                runs.add_spend(store(), owner, run["id"], meter.spent)
         return redirect(url_for("work_outreach_run", run_id=run["id"]) + f"#prospect-{prospect_id}")
 
     # ------------------------------------------------------------------ send
