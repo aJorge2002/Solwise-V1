@@ -126,6 +126,7 @@ ANYWHERE_WORDS = {"anywhere", "online", "remote", "everywhere", "worldwide"}
 # 2026-12-13 (owner): Nationwide searches every business in Solwise's own business list (the map file), not the web.
 # What that list covers is shown beside the option before a run (``local_places.coverage``).
 NATIONWIDE = "Nationwide"
+MAX_RESEARCH_DOLLARS = 6   # 2026-12-13: the most one search's paid research may spend (the run cap, RAISED_RUN_CAP_MICRO)
 NATIONWIDE_WORDS = {"nationwide", "usa", "us", "united states", "all states"}
 
 
@@ -149,6 +150,9 @@ class RunInputs:
     extra_words: tuple[str, ...]
     next_step: str
     count: int
+    # 2026-12-13 (owner): paid AI research the user approved for this search, in micro-dollars; 0 is a free search
+    # (the map and the businesses' own websites only). Older saved searches have none, so they stay free.
+    research_budget: int = 0
 
     @property
     def anywhere(self) -> bool:
@@ -182,12 +186,14 @@ class RunInputs:
 
     def as_dict(self) -> dict[str, object]:
         return {"service": self.service, "cities": list(self.cities), "zips": list(self.zips), "buyer_kind": self.buyer_kind,
-                "extra_words": list(self.extra_words), "next_step": self.next_step, "count": self.count}
+                "extra_words": list(self.extra_words), "next_step": self.next_step, "count": self.count,
+                **({"research_budget": self.research_budget} if self.research_budget else {})}
 
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> RunInputs:
         return cls(str(data["service"]), tuple(data["cities"]), tuple(data["zips"]), str(data["buyer_kind"]),  # type: ignore[arg-type]
-                   tuple(data["extra_words"]), str(data["next_step"]), int(data["count"]))  # type: ignore[arg-type]
+                   tuple(data["extra_words"]), str(data["next_step"]), int(data["count"]),  # type: ignore[arg-type]
+                   int(data.get("research_budget") or 0))  # type: ignore[arg-type]
 
     @classmethod
     def parse(cls, form: Mapping[str, object]) -> RunInputs:
@@ -245,5 +251,11 @@ class RunInputs:
             raise ValueError("Say what next step you want, such as a short call.")
         raw = str(form.get("count") or "").strip()
         if not raw.isdigit() or not 1 <= int(raw) <= MAX_COUNT:
-            raise ValueError(f"Choose between 1 and {MAX_COUNT} emails.")
-        return cls(service, cities, zips, kind, extra, next_step, int(raw))
+            raise ValueError(f"Choose between 1 and {MAX_COUNT} businesses ready to email.")
+        budget = 0
+        if _text(form, "research") == "1":   # 2026-12-13 (owner): paid research only when chosen, with its cap
+            dollars = str(form.get("budget") or "").strip()
+            if not dollars.isdigit() or not 1 <= int(dollars) <= MAX_RESEARCH_DOLLARS:
+                raise ValueError(f"Say how much paid research may spend: 1 to {MAX_RESEARCH_DOLLARS} US dollars.")
+            budget = int(dollars) * 1_000_000
+        return cls(service, cities, zips, kind, extra, next_step, int(raw), budget)

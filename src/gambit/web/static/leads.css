@@ -30,3 +30,5 @@
 .or-where { display: contents; }
 .ui-buyers-find form:has(input[name="scope"]:checked) .or-where { display: none; }   /* Nationwide: no place to type */
 .or-scope { display: inline-flex; align-items: center; gap: var(--sp-2, 8px); min-height: 44px; font-weight: 600; }
+.or-count { max-width: 8rem; }
+.or-research { border: 0; padding: 0; margin: 0; display: grid; gap: var(--sp-2, 8px); }

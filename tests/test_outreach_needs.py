@@ -175,8 +175,11 @@ def test_run_searches_again_until_the_requested_leads_are_found(env):  # noqa: F
     run = start(store, deps, inputs)
     r = store.run("alice", run)
     leads = [p for p in store.prospects("alice", run) if p["details"].get("lead")]
-    assert len(leads) == 5 and r["message"].startswith("5 of 5 leads found")
-    assert len(deps.searcher.queries) == 2   # the first search (map short), then one more round
+    # 2026-12-13 (owner): the count is businesses ready to email. These can only be called, so it searches on past
+    # 5 leads to call (more rounds) and says so, instead of stopping at 5 phone-only leads
+    assert len(leads) > 5 and not any(p["contact_email"] for p in leads)
+    assert r["message"].startswith(f"Only 0 of 5 businesses ready to email found, plus {len(leads)} to call")
+    assert len(deps.searcher.queries) > 2   # the first search (map short), then more rounds
     assert "Already found, do not list again: map roofer" in deps.searcher.queries[1]
     assert "towns next to these places" in deps.searcher.queries[1]
 

@@ -37,15 +37,24 @@
       {#- 2026-12-13 (owner): Nationwide reads Solwise's whole business list; what it covers is shown before the run #}
       <label class="or-scope"><input type="checkbox" name="scope" value="nationwide" aria-describedby="or-scope-help"{% if not coverage %} disabled{% elif form.scope == 'nationwide' %} checked{% endif %}> Nationwide instead</label>
       <p class="ui-note" id="or-scope-help">{% if coverage %}Searches Solwise's whole business list, which covers only {{ coverage.states|join(", ") }}: {{ "{:,}".format(coverage.places) }} places from {{ coverage.source }} (extract {{ coverage.extract_date }}). Businesses in other states are not in it yet.{% else %}Not available here: this server has no business list.{% endif %}</p>
-      <details class="ui-more or-adjust"{% if form.buyer_kind or form.extra_words %} open{% endif %}><summary>Search options</summary>
-        <label class="ui-label" for="or-count">How many buyers to find</label>
-        <input class="ui-field" id="or-count" name="count" type="number" min="1" max="{{ max_count }}" required value="{{ form.count or 10 }}">
+      {#- 2026-12-13 (owner): the count is businesses ready to email, said before the search; calls are listed apart #}
+      <label class="ui-label ui-buyers-q" for="or-count">How many businesses ready to email?</label>
+      <input class="ui-field or-count" id="or-count" name="count" type="number" min="1" max="{{ max_count }}" required value="{{ form.count or 10 }}" aria-describedby="or-count-help">
+      <p class="ui-note" id="or-count-help">Solwise keeps looking until it has this many businesses with an email address you can use, or the list runs out. Businesses you can only call are listed apart, ready for your call list. Searching is free: the map and each business's own website, no paid AI.</p>
+      <details class="ui-more or-adjust"{% if form.buyer_kind or form.extra_words or form.research %} open{% endif %}><summary>Search options</summary>
         <label class="ui-label" for="or-kind">Kind of buyer</label>
         <select class="ui-field" id="or-kind" name="buyer_kind">{% set chosen = form.buyer_kind %}<option value="">Let Solwise pick from what you sell</option>{% for k in kinds %}<option value="{{ k.key }}"{% if chosen == k.key %} selected{% endif %}>{{ k.label }}</option>{% endfor %}</select>
         <label class="ui-label" for="or-words">Words that describe your buyers (optional)</label>
         <input class="ui-field" id="or-words" name="extra_words" maxlength="400" placeholder="HVAC, plumbing, roofing" value="{{ form.extra_words or (profile.extra_words or [])|join(', ') }}">
         <label class="ui-label" for="or-next">What you will offer them first</label>
         <input class="ui-field" id="or-next" name="next_step" maxlength="200" placeholder="a short call next week" value="{{ form.next_step or profile.next_step or '' }}">
+        {% if research_offered %}{#- 2026-12-13 (owner): paid research is its own choice, with the most it may spend #}
+        <fieldset class="or-research"><legend class="ui-label">Paid AI research (optional)</legend>
+          <label class="or-scope"><input type="checkbox" name="research" value="1"{% if form.research == '1' %} checked{% endif %} aria-describedby="or-research-help"> Also research each business with AI</label>
+          <label class="ui-label" for="or-budget">Spend at most (US dollars)</label>
+          <input class="ui-field or-count" id="or-budget" name="budget" type="number" min="1" max="{{ max_research }}" value="{{ form.budget or 1 }}">
+          <p class="ui-note" id="or-research-help">Searches the web and reads more about each business. It stops when it reaches this amount, and it is shown on the results. Run again is always free.</p>
+        </fieldset>{% endif %}
       </details>
       <button class="ui-button ui-button--primary ui-buyers-go" type="submit"><span>Find buyers</span></button>
     </form>

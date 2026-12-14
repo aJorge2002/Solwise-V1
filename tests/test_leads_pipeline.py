@@ -105,7 +105,8 @@ def test_the_board_shows_each_stage_with_counts(env):
     # 2026-12-13 (Leads first run): every lead of the search is on the board, the demo leads as well as these three
     for label in ("Emailed (0)", "Replied (0)", "Call booked (1)", "Won (0)", "Not a fit (1)"):
         assert label in board, label
-    cards = board.count('action="/work/outreach/prospects/')
+    # 2026-12-13: count leads, not prospect forms (a free search's card may also offer Write email)
+    cards = len(set(re.findall(r'action="/work/outreach/prospects/(\d+)/stage"', board)))
     assert cards >= 3 and f"New ({cards - 2})" in board and 'name="stage"' in board
     assert 'aria-current="page">Board<' in html
     assert main_choices(html) <= 5

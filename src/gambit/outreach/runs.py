@@ -98,6 +98,7 @@ class RunDeps:
     # 2026-12-12 (Leads): the next map page, (inputs, page, places with more) -> sources.Found, or None (no paging). A run
     # with no web search reads further down the map until it has its leads, the map has no more, or MAX_MAP_PAGES.
     more_candidates: Callable[[RunInputs, int, tuple[str, ...]], Any] | None = None
+    research_budget: int = 0   # 2026-12-13: the user's approved spend for this search (caps _Meter); 0 = no cap set here
 
 
 class _Meter:
@@ -107,6 +108,8 @@ class _Meter:
         self.owner, self.deps, self.spent = owner, deps, 0
         configured = deps.config.run_max_micro
         self.cap = max(configured, min(leads * PER_LEAD_BUDGET_MICRO, max(configured, RAISED_RUN_CAP_MICRO)))
+        if getattr(deps, "research_budget", 0) > 0:   # 2026-12-13 (owner): never more than the user approved for this search
+            self.cap = min(self.cap, deps.research_budget)
 
     def call(self, purpose: str, est_input: int, max_output: int, fn: Callable[[], tuple[Any, int, int]], *,
              client: Any = None, max_searches: int = 0) -> Any:
@@ -375,7 +378,8 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     # businesses to call are counted apart and never fill the target
     ready, to_call = 0, 0
     ready_keys: set[str] = set()   # addresses and their domains already counted, so one business counts once
-    count_ready = free_path(deps)
+    # 2026-12-13 (owner): every search, free or paid, counts businesses ready to email; calls are reported apart
+    count_ready = True
     places = ("any location" if inputs.anywhere else "the whole business list (Nationwide)" if inputs.nationwide
               else ", ".join((*inputs.cities, *inputs.zips)))
     first_place = (inputs.zips or inputs.cities or ("",))[0]
@@ -465,6 +469,20 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             return f"{ready} of {inputs.count} ready to email ({to_call} to call)"
         return f"{leads} of {inputs.count} leads"
 
+    def tally_ready(email: Any, domain: Any) -> str:
+        """2026-12-13 (owner): one counting rule for free and paid searches. A lead with an email address counts once
+        toward the target (by address or its own site, not the mail domain: many share gmail.com); one without is to
+        call. Returns the address ('' for a lead to call)."""
+        nonlocal ready, to_call
+        address = str(email or "").strip().lower()
+        keys = {address, str(domain or "").lower()} - {""}
+        if address and not keys & ready_keys:
+            ready += 1
+            ready_keys.update(keys)
+        elif not address:
+            to_call += 1
+        return address
+
     def count_lead(pid: int, fits: bool, emailed: bool) -> bool:
         """A lead counts when it can be reached and needs what is sold. A missing phone is looked up (paid) first."""
         nonlocal leads, ready, to_call
@@ -481,13 +499,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         det.lead = True
         store.set_prospect_details(owner, pid, det.to_json())
         leads += 1
-        address = str(prospect.get("contact_email") or "").strip().lower() if emailed else ""
-        keys = {address, str(prospect.get("domain") or "").lower()} - {""}   # not the mail domain: many share gmail.com
-        if address and not keys & ready_keys:
-            ready += 1
-            ready_keys.update(keys)
-        elif not address:
-            to_call += 1
+        address = tally_ready(prospect.get("contact_email") if emailed else "", prospect.get("domain"))
         if count_ready:
             note("result", (f"Ready to email {ready} of {inputs.count}" if address else f"To call ({to_call})")
                  + f": {prospect['organization']}.")
@@ -798,7 +810,9 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             if is_lead:
                 leads += 1
                 emailable += 1 if d.contact_email else 0
-                note("result", f"Lead {leads} of {inputs.count}: {cand.name}.")
+                tally_ready(d.contact_email, domain)   # 2026-12-13 (owner): the same rule as a free search
+                note("result", (f"Ready to email {ready} of {inputs.count}" if d.contact_email else f"To call ({to_call})")
+                     + f": {cand.name}.")
                 if can_write:
                     note("step", f"Writing the email, call opener and text for {cand.name}...")
                     make_draft(owner, run_id, store.prospect(owner, pid), sender, inputs, store=store, deps=deps, meter=meter,
@@ -895,7 +909,12 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             else:
                 more = ("Nationwide covers only the states listed beside it." if inputs.nationwide else
                         "Add nearby cities or ZIP codes to find the rest.")
-                why = stop_reason or (f"no more businesses were found that need {inputs.service} and can be emailed "
+                where = ""
+                if searches_done:   # 2026-12-13: a paid search says which searches it used, as before
+                    ok = searches_done - searches_failed
+                    where = (f" in {'' if inputs.anywhere else 'the map and '}{ok} web search{'es' if ok != 1 else ''}"
+                             + (f" ({searches_failed} more did not work)" if searches_failed else ""))
+                why = stop_reason or (f"no more businesses were found{where} that need {inputs.service} and can be emailed "
                                       "(source exhausted)")
                 message = f"Only {found}: the search stopped because {why}. {more}"
         elif leads >= inputs.count and pro:
@@ -915,6 +934,13 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             if stop_reason:
                 message = (f"Only {leads} of {inputs.count} leads found in {searched}: the search stopped because "
                            f"{stop_reason}. {more}")
+    elif count_ready and status == "stopped" and message.startswith("This run used its spending budget"):
+        # 2026-12-13 (owner): a spend limit, said as one: the user's approved amount, or this run's own budget
+        limit = (f"paid research reached the ${deps.research_budget / 1_000_000:.2f} you approved" if deps.research_budget
+                 else f"this run's AI spending budget (${meter.cap / 1_000_000:.2f}) was reached")
+        message = (f"{ready} of {inputs.count} businesses ready to email found, plus {to_call} to call: the search stopped "
+                   f"because {limit} (${meter.spent / 1_000_000:.2f} spent), not because the list ran out. The leads so "
+                   "far are kept.")
     elif count_ready and status == "stopped" and message.startswith("This run reached its time limit"):
         message = (f"{ready} of {inputs.count} businesses ready to email found, plus {to_call} to call: the search stopped "
                    f"because this run's time limit was reached ({deps.max_seconds // 60} minutes, {counts['found']} "
@@ -926,8 +952,26 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
 
 
 def free_path(deps: RunDeps) -> bool:
-    """2026-12-13: no web search and no research, so the target counts businesses ready to email (calls apart)."""
+    """2026-12-13: no web search and no research (calls apart)."""
     return deps.searcher is None and deps.researcher is None
+
+
+PAID_PARTS = ("searcher", "researcher", "assessor", "detailer", "places", "writer")
+
+
+def for_search(deps: RunDeps, inputs: RunInputs) -> RunDeps:
+    """2026-12-13 (owner): the dependencies one search may use. A free search (no research budget approved) gets no
+    paid provider at all, even on a server with paid keys: no AI web search, research, fit check, details search,
+    Google listings or AI writing (emails are written by the free writer). A paid search keeps them, capped by its
+    budget in ``_Meter``."""
+    if inputs.research_budget > 0:
+        return replace(deps, research_budget=inputs.research_budget)
+    return replace(deps, **{part: None for part in PAID_PARTS})
+
+
+def offers_research(deps: RunDeps) -> bool:
+    """Whether this server can do paid research at all (shown as a separate choice on the form)."""
+    return deps.researcher is not None
 
 
 def start_background(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) -> threading.Thread:

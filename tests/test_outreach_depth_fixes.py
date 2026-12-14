@@ -96,7 +96,7 @@ def test_finished_message_says_how_many_leads_can_be_emailed(tmp_path):
     store, deps, researcher, writer, run = make(tmp_path, count=2)
     runs.execute("alice", run, store=store, deps=deps)
     message = store.run("alice", run)["message"]
-    assert message.startswith("2 of 2 leads found: 1 with an email address, 1 to call.")
+    assert message.startswith("Only 1 of 2 businesses ready to email found, plus 1 to call")   # 2026-12-13: one rule
 
 
 def test_a_state_after_a_city_is_not_a_place_of_its_own():
