@@ -11,12 +11,13 @@ from typing import Any
 
 from gambit.outreach.htmlparse import SINGLE_EMAIL_RE, sentences
 from gambit.outreach.render import Rendered
-from gambit.outreach.textrules import BANNED_PHRASES, NEED_IMPLYING, content_tokens, find_dashes, intent_claims, word_count
+from gambit.outreach.textrules import BANNED_PHRASES, NEED_IMPLYING, content_tokens, find_dashes, intent_claims, need_claims, word_count
 
 NUMBER_WORDS = {"two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "dozen", "hundred", "thousand"}
 SENDABLE_DECISIONS = ("qualified", "approved")
 INTENT_PROBLEM = ("Nothing shows they asked to hear from you, so do not say they did ({phrase!r}). Quote their page "
                   "instead.")
+NEED_PROBLEM = ("Nothing shows they need this, so describe what you saw and ask instead of concluding it ({phrase!r}).")
 
 
 def send_key(owner_id: str, recipient: str) -> str:
@@ -80,6 +81,11 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
                 p.append(f"They have not asked for this, so do not imply a problem ({phrase!r}).")
     for phrase in intent_claims(subject + " " + body + spoken_extra):
         p.append(INTENT_PROBLEM.format(phrase=phrase))
+    for phrase in need_claims(subject + " " + body + spoken_extra):
+        p.append(NEED_PROBLEM.format(phrase=phrase))
+    lead_fact = packet.get("lead_fact")   # 2026-12-13: the card's evidence is the reason the email gives
+    if lead_fact and lead_fact not in [str(u) for u in draft.get("facts_used", [])]:
+        p.append(f"Open with the detail the lead was chosen for ({lead_fact}).")
     low_words, high_words = (packet.get("length") or [55, 100])[:2]
     wc = word_count(body)
     if not low_words <= wc <= high_words:

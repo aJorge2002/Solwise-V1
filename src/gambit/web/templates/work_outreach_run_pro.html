@@ -34,8 +34,11 @@
     {% if det.distance and det.distance.miles is not none %}<span>{{ det.distance.miles }} miles from {{ det.distance.from }}</span>{% endif %}
     {% for r in (b.ratings or [])[:1] %}<span>&#9733; {{ r.stars }}{% if r.reviews %} &middot; {{ r.reviews }} reviews{% endif %} on {{ r.on }}</span>{% endfor %}
   </p>
-  {% if c.reason %}
-  <p class="ui-buyer-why"><span class="ui-label">Why they might fit</span> {{ c.reason.text }}{{ source(c.reason.url) }}</p>
+  {% if c.reason and c.reason.fit %}{#- 2026-12-13 (owner): how the evidence connects to the offer, then the evidence #}
+  <p class="ui-buyer-why"><span class="ui-label">Why they might fit</span> {{ c.reason.fit }}</p>
+  {% if c.reason.text or c.reason.url %}<p class="ui-note ui-buyer-seen">{{ c.reason.basis }}{% if c.reason.text %}: {{ c.reason.text }}{% endif %}{{ source(c.reason.url) }}</p>{% endif %}
+  {% elif c.reason %}
+  <p class="ui-buyer-why ui-note">What Solwise saw: {{ c.reason.text }}{{ source(c.reason.url) }} It describes the business, not a need for {{ inputs.service }}, so this is a weaker match.</p>
   {% else %}
   <p class="ui-buyer-why ui-note">No clear sign yet that they need {{ inputs.service }}. Look at their site before you reach out.</p>
   {% endif %}

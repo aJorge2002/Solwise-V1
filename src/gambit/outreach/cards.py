@@ -18,29 +18,54 @@ def _quote(text: str, limit: int = 200) -> str:
     return text if len(text) <= limit else text[: limit - 1].rsplit(" ", 1)[0] + "…"
 
 
+def _sentence(text: str) -> str:
+    text = " ".join(str(text or "").split()).rstrip(".")
+    return (text[:1].upper() + text[1:] + ".") if text else ""
+
+
 def reason(prospect: dict[str, Any]) -> dict[str, str]:
-    """{text, url, kind}: the one strongest reason this buyer might fit, or {} when there is no evidence for it.
+    """The one strongest reason this buyer might fit, or {} when there is no evidence for it.
+
+    2026-12-13 (owner): {fit, basis, text, url, kind}. ``fit`` says how the evidence connects to the offer; ``basis``
+    says what kind of evidence it is, kept apart: "Checked" or "Seen" (a fact Solwise observed), "Solwise's
+    reading" (inferred from a quote), "They ask" or "Their words" (the business's own request); ``text`` is the observed words, ``url`` their
+    source. Evidence that only describes what the business does has no ``fit`` and kind "fact": a weaker match.
     Order: a cited research signal, a gap on their site that the offer fixes, a page inviting vendors, their own words
     naming the offer, then an AI fit quote from their pages."""
     det = prospect.get("details") or {}
     brief = det.get("brief") or {}
+    fact: dict[str, str] = {}
     for s in brief.get("signals") or []:
-        if s.get("quote"):
-            return {"text": f"“{_quote(s['quote'])}”", "url": s.get("source_url") or "", "kind": "signal"}
+        if not s.get("quote"):
+            continue
+        quote = {"text": f"“{_quote(s['quote'])}”", "url": s.get("source_url") or ""}
+        why = _sentence(s.get("text") or "")
+        if why and _norm_words(why) != _norm_words(s["quote"]):   # the research said how it connects to the offer
+            return {**quote, "fit": why, "basis": "Solwise's reading", "kind": "signal"}
+        fact = fact or {**quote, "fit": "", "basis": "Seen", "kind": "fact"}
     for n in det.get("needs") or []:
         if n.get("fits") and n.get("gap"):
-            return {"text": n["gap"], "url": n.get("source_url") or "", "kind": "need"}
-    for e in prospect.get("evidence") or []:   # they invite vendors in general: still an inferred fit for this offer
+            return {"text": "", "url": n.get("source_url") or "", "fit": _sentence(n["gap"]), "basis": "Checked",
+                    "kind": "need"}
+    for e in prospect.get("evidence") or []:   # they invite vendors in general: an explicit request, not this offer
         if e.get("kind") == "vendor_page" and e.get("excerpt"):
-            return {"text": f"Their site invites vendors: “{_quote(e['excerpt'])}”", "url": e.get("url") or "",
-                    "kind": "vendor_page"}
+            return {"text": f"“{_quote(e['excerpt'])}”", "url": e.get("url") or "", "kind": "vendor_page",
+                    "fit": "They invite vendors to offer their services, so a short pitch is welcome.", "basis": "They ask"}
     match = det.get("match") or {}
     if match.get("quote"):
-        return {"text": f"Their site says “{_quote(match['quote'])}”", "url": match.get("url") or "", "kind": "match"}
+        return {"text": f"“{_quote(match['quote'])}”", "url": match.get("url") or "", "kind": "match",
+                "fit": "Their own words name the kind of service you sell.", "basis": "Their words"}
+    if fact:
+        return fact
     for e in prospect.get("evidence") or []:
         if e.get("kind") == "fit" and e.get("excerpt"):
-            return {"text": f"“{_quote(e['excerpt'])}”", "url": e.get("url") or "", "kind": "fit"}
+            return {"text": f"“{_quote(e['excerpt'])}”", "url": e.get("url") or "", "kind": "fit", "fit": "",
+                    "basis": "Seen"}
     return {}
+
+
+def _norm_words(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", str(text or "").lower()))
 
 
 def email_source(prospect: dict[str, Any]) -> str:
@@ -99,10 +124,14 @@ def action(prospect: dict[str, Any], draft: dict[str, Any] | None, blocked: bool
 
 
 def strong(prospect: dict[str, Any], fit_min: int) -> bool:
-    """Evidence tied to the offer: a reason from their own pages or research, or an AI fit score at or above the bar."""
+    """Evidence tied to the offer: a reason from their own pages or research, or an AI fit score at or above the bar.
+    2026-12-13 (owner): evidence that only describes what the business does is a weaker match, whatever the score."""
+    kind = reason(prospect).get("kind")
+    if kind == "fact":
+        return False
     if (prospect.get("fit_score") or 0) >= fit_min:
         return True
-    return reason(prospect).get("kind") in ("signal", "need", "vendor_page", "match")
+    return kind in ("signal", "need", "vendor_page", "match")
 
 
 READY_TO_EMAIL = ("review", "write")   # an email the user can review or have written now

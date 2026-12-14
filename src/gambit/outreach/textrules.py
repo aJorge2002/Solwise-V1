@@ -102,6 +102,22 @@ INTENT_CLAIM_RE = re.compile(
     r"your search for|you need (?:help|someone|a provider|a vendor|a contractor))\b", re.I)
 
 
+# 2026-12-13 (owner review of Part 2): phrases that say the buyer needs, lacks or would gain from the offer. Public
+# evidence shows what a business does or what its site has, never that it needs the sender's service, so a draft may
+# describe the evidence and ask, but not draw this conclusion for them.
+NEED_CLAIM_RE = re.compile(
+    r"\b(?:you(?:'d|'ll|\s+would|\s+will|\s+could|\s+might)?\s+(?:really\s+)?(?:need|benefit|gain)|"
+    r"(?:your|their) (?:need|needs) (?:for|a|an|better|more)|you(?:'re|\s+are) (?:missing|lacking)|you lack|"
+    r"(?:your|the) team (?:needs|would benefit)|struggl\w*|pain points?|could (?:really )?use (?:a|an|some|better)|"
+    r"would (?:really )?benefit)\b", re.I)
+
+
+def need_claims(text: str) -> list[str]:
+    """The need claims in ``text``, each once, in order."""
+    found = [m.group(0).lower() for m in NEED_CLAIM_RE.finditer((text or "").replace("’", "'"))]
+    return list(dict.fromkeys(found))
+
+
 def intent_claims(text: str) -> list[str]:
     """The intent claims in ``text`` (curly apostrophes count as straight ones), each once, in order."""
     found = [m.group(0).lower() for m in INTENT_CLAIM_RE.finditer((text or "").replace("’", "'"))]
