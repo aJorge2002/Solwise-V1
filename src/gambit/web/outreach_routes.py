@@ -52,9 +52,19 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_undo",   # 2026-11-27: Stage 6 Undo instead of confirm
              "work_outreach_calls", "work_outreach_calls_add", "work_outreach_calls_log",   # 2026-12-13: call list
              "work_outreach_calls_callback", "work_outreach_calls_dnc",
-             "work_outreach_audit_choice")   # 2026-12-13 (Part 4): the link to what Solwise found is the user's choice
+             "work_outreach_audit_choice",   # 2026-12-13 (Part 4): the link to what Solwise found is the user's choice
+             "work_outreach_proposal_preview", "work_outreach_proposal_draft")   # 2026-12-17: fixture preview
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 SETUP_MAX_AGE_SECONDS = 3600   # 2026-12-13: a Write email press waits this long for the sender details
+PREVIEW_DB_FILENAME = "proposal_preview.db"   # 2026-12-17: proposal request preview drafts, beside outreach.db
+
+
+def delete_preview_owner(main: OutreachStore, owner: str) -> None:
+    """Delete one owner's proposal preview drafts (part of Delete all data, 2026-12-17). Other owners' rows stay; a
+    preview store that was never created is not created here."""
+    path = main.path.with_name(PREVIEW_DB_FILENAME)
+    if path.exists():
+        OutreachStore(path).delete_owner(owner)
 
 
 def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf: Callable[[], str],
@@ -195,6 +205,88 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             setup=bool(session.get("outreach_setup")),
             coverage=local_places.coverage(local_places.configured_path(os.environ)),
             research_offered=runs.offers_research(deps_for(owner)), max_research=MAX_RESEARCH_DOLLARS)   # 2026-12-13: beside Nationwide
+
+    # ------------------------------------------------------------------ proposal request preview (2026-12-17)
+    # Private and clearly labelled: two replayed fixture requests (SOS, Kepler), never fetched or checked live. Drafts
+    # go to their own store beside outreach.db (proposal_preview.db), so they never join the Leads list, and no route
+    # here can accept, schedule or send one. Drafting uses the existing free offline writer only (no AI call).
+    preview_stores: dict[str, OutreachStore] = {}
+
+    def preview_store() -> OutreachStore:
+        path = str(store().path.with_name(PREVIEW_DB_FILENAME))
+        if path not in preview_stores:
+            preview_stores[path] = OutreachStore(path)
+        return preview_stores[path]
+
+    def preview_draft(owner: str, key: str) -> dict[str, Any] | None:
+        """This owner's preview draft for ``key``: the newest run whose service names it ("preview:<key>")."""
+        pstore = preview_store()
+        for run in pstore.runs(owner):
+            if run["inputs"].get("extra_words") == [f"preview:{key}"]:
+                drafts = pstore.drafts(owner, run["id"])
+                if drafts:
+                    return drafts[-1]
+        return None
+
+    @app.get("/work/outreach/proposal-preview", endpoint="work_outreach_proposal_preview")
+    def work_outreach_proposal_preview() -> Any:
+        from gambit.outreach.proposal_fixtures import PREVIEW, REPLAY_DATE
+        from gambit.outreach.proposal_requests import lead_card, qualify
+        owner = guard()
+        ensure_csrf()
+        items = []
+        for request_ in PREVIEW:
+            result = qualify(request_, REPLAY_DATE)
+            items.append({"key": request_.key, "card": lead_card(request_), "status": result.status,
+                          "may_draft": result.may_draft, "open_label": result.open_label,
+                          "instruction": request_.direct_proposals.excerpt,
+                          "instruction_url": request_.direct_proposals.url or request_.contact_evidence_url,
+                          "problems": [c.reason for c in result.problems()], "notes": list(request_.notes),
+                          "draft": preview_draft(owner, request_.key)})
+        return framed("work_outreach_proposal_preview.html", page="work", items=items,
+                      has_sender=store().sender(owner) is not None, notice=session.pop("outreach_notice", None))
+
+    @app.post("/work/outreach/proposal-preview/<key>/draft", endpoint="work_outreach_proposal_draft")
+    def work_outreach_proposal_draft(key: str) -> Any:
+        from gambit.outreach.buyers import ANYWHERE
+        from gambit.outreach.proposal_fixtures import PREVIEW, PREVIEW_OFFERS, REPLAY_DATE
+        from gambit.outreach.proposal_requests import designated_emails, qualify
+        from gambit.outreach.qualify import Decision, EvidenceItem
+        owner = post_guard()
+        request_ = next((r for r in PREVIEW if r.key == key), None)
+        if request_ is None:
+            abort(404)
+        back = redirect(url_for("work_outreach_proposal_preview"), 303)
+        if not qualify(request_, REPLAY_DATE).may_draft or not designated_emails(request_):
+            log.info("Proposal preview: drafting refused for a request that needs review")
+            flash(f"{request_.buyer} needs review, so it cannot be drafted. Nothing was saved or sent.")
+            return work_outreach_proposal_preview(), 409   # the page itself, with the reason
+        sender = store().sender(owner)
+        if sender is None:
+            flash("Save your sender details on Leads first, then draft. Nothing was saved or sent.")
+            return back
+        if preview_draft(owner, key) is not None:
+            flash("A draft for this request is already waiting for your review.")
+            return back
+        pstore = preview_store()
+        service, quote = PREVIEW_OFFERS[key]
+        inputs = RunInputs(service=service, cities=(ANYWHERE,), zips=(),
+                           buyer_kind="other", extra_words=(f"preview:{key}",),
+                           next_step="a short call to confirm the scope", count=1)
+        email_ = designated_emails(request_)[0]
+        decision = Decision("qualified", f"Published request: {request_.deliverable}", demand_level="fit",
+                            contact_email=email_, email_status="published", next_action="Email them",
+                            evidence=[EvidenceItem("R1", "request", request_.direct_proposals.url or request_.source_url,
+                                                   quote, f"{REPLAY_DATE.isoformat()}T00:00:00Z")])
+        deps = replace(deps_for(owner), writer=None)   # the free offline writer only: no AI call, nothing metered
+        run_id = pstore.create_run(owner, inputs)
+        pid = pstore.add_prospect(owner, run_id, request_.buyer, email_.split("@", 1)[1], request_.source_url,
+                                  "published_request", decision)
+        runs.make_draft(owner, run_id, pstore.prospect(owner, pid), sender, inputs, store=pstore, deps=deps,
+                        meter=runs._Meter(owner, deps))
+        pstore.update_run(owner, run_id, status="done", qualified=1, drafted=1)
+        flash("Draft saved for your review. Nothing was sent or queued.")
+        return back
 
     @app.post("/work/outreach/sender", endpoint="work_outreach_sender")
     def work_outreach_sender() -> Any:

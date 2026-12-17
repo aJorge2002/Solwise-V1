@@ -224,7 +224,8 @@ def _lead(packet: dict) -> dict | None:
         found = next((f for f in packet["recipient_facts"] if f["evidence_id"] == packet["lead_fact"]), None)
         if found:
             return found
-    return (_fact(packet, "vendor_page") or _fact(packet, "fit") or _fact(packet, "signal") or _fact(packet, "offer")
+    return (_fact(packet, "request") or _fact(packet, "vendor_page") or _fact(packet, "fit") or _fact(packet, "signal")
+            or _fact(packet, "offer")
             or _fact(packet, "observed") or _fact(packet, "about") or _fact(packet, "site") or _fact(packet, "review"))
 
 
@@ -256,7 +257,10 @@ def offline_write(packet: dict) -> dict:
     if lead:
         used.append(lead["evidence_id"])
         detail = _quote(lead["excerpt"])
-        if lead["kind"] == "review":
+        if lead["kind"] == "request":   # 2026-12-17: a buyer's posted request (proposal preview); quoted as posted.
+            # Not "Your request ...": the intent rule holds that, since it reads as if they asked this sender.
+            opening = f'The posted request for proposals says, "{detail}."'
+        elif lead["kind"] == "review":
             opening = f'One review of {org} said, "{detail}."'
         elif lead["kind"] == "about":
             opening = _sentence(detail)

@@ -126,7 +126,7 @@ from gambit.outreach import runs as outreach_runs
 from gambit.outreach import sources as outreach_sources
 from gambit.outreach.config import OutreachConfig, OutreachConfigError
 from gambit.outreach.store import OutreachStore
-from gambit.web.outreach_routes import ENDPOINTS as OUTREACH_ENDPOINTS, register_outreach_routes
+from gambit.web.outreach_routes import ENDPOINTS as OUTREACH_ENDPOINTS, delete_preview_owner, register_outreach_routes
 from gambit.web.agency_routes import ENDPOINTS as AGENCY_ENDPOINTS, register_agency_routes
 from gambit.web.hooks_routes import register_hook_routes
 from gambit.web.messaging_routes import ENDPOINTS as MESSAGING_PAGE_ENDPOINTS, register_messaging_routes
@@ -1490,6 +1490,7 @@ def create_app(
                                      lambda owner: DraftStore().delete_owner(owner),
                                      lambda owner: app.extensions["report_store"]().delete_owner(owner),
                                      lambda owner: outreach_store().delete_owner(owner),
+                                     lambda owner: delete_preview_owner(outreach_store(), owner),   # 2026-12-17
                                      *([state.billing.store.forget_user] if state.billing is not None else [])]
         + ([lambda owner: calendars().delete_owner(owner)] if integrations.key else []),
     )
