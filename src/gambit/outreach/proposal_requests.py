@@ -128,6 +128,7 @@ class ProposalRequest:
     reference: str = ""
     notes: tuple[str, ...] = field(default=())
     paid_requirements: tuple[str, ...] = ()
+    budget_text: str = ""   # 2026-12-17 (Phase 2): a budget as posted, in the buyer's words, when not an amount
 
 
 @dataclass(frozen=True)
@@ -204,7 +205,7 @@ def lead_card(request: ProposalRequest) -> dict[str, object]:
     if request.budget_max is not None:
         budget = f"Up to {request.budget_currency} {request.budget_max:,}".replace("  ", " ")
     else:
-        budget = NOT_LISTED
+        budget = request.budget_text or NOT_LISTED
     designated = designated_emails(request)
     return {
         "buyer": request.buyer,

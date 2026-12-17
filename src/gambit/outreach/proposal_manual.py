@@ -1,0 +1,232 @@
+"""One manually entered proposal request per owner (Phase 2, 2026-12-17).
+
+A signed-in user types in one real public request they found: buyer, source link, scope, the budget as posted, the
+deadline as published, the public proposal email and the buyer's exact submission instruction. Nothing is fetched:
+Solwise never opens the source. The user opens it themselves and confirms, against the posting, the deadline, that the
+instruction names the email for proposals, and the remote, project and individual-applicant terms. Each confirmation is
+saved with its time as user-confirmed evidence; changing the request means starting over, which clears them.
+
+``to_request`` turns the saved entry into the existing ``ProposalRequest`` so the existing checks decide (``qualify``):
+a missing, ambiguous or expired deadline, an instruction that does not name the entered email, an unconfirmed fact or
+a paid second service keeps the request out of drafting. The store (``proposal_manual.db`` beside ``outreach.db``)
+keeps one row per owner; every query filters by owner, and ``delete_owner`` is part of Delete all data.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import secrets
+import sqlite3
+from contextlib import closing
+from dataclasses import replace
+from datetime import date, datetime, time, timezone
+from typing import Any, Mapping
+from urllib.parse import urlsplit
+
+from gambit.outreach.proposal_requests import NOT_LISTED, Deadline, Evidence, ProposalRequest, Qualification, qualify
+
+__all__ = ["CONFIRMATIONS", "MANUAL_DB_FILENAME", "ManualRequestStore", "TIME_ZONES", "assess", "parse_form",
+           "to_request", "today"]
+
+MANUAL_DB_FILENAME = "proposal_manual.db"
+# What the user confirms against the posting, in the order shown. Each is saved with its time when ticked.
+CONFIRMATIONS = {
+    "deadline": "The deadline above matches the posting.",
+    "email": "The buyer's submission instruction names this email for proposals.",
+    "remote": "The posting says the work can be done fully remotely.",
+    "project": "The posting describes a defined project (not a job opening).",
+    "solo": "The posting says an individual consultant may apply.",
+}
+# Published time zones as UTC offsets, so the deadline check can read them. "" means none was published.
+_OFFSETS = (*range(-12, -9), -9.5, *range(-9, -3), -3.5, *range(-3, 4), 3.5, 4, 4.5, 5, 5.5, 5.75, 6, 6.5,
+            *range(7, 10), 9.5, 10, 10.5, *range(11, 15))   # the UTC offsets in use
+
+
+def _zone(offset: float) -> str:
+    if offset == 0:
+        return "UTC"
+    hours, minutes = int(abs(offset)), round(abs(offset) % 1 * 60)
+    return f"UTC{'+' if offset > 0 else '-'}{hours}{f':{minutes:02d}' if minutes else ''}"
+
+
+TIME_ZONES: tuple[tuple[str, str], ...] = (("", "Not stated"),) + tuple((f"{o:g}", _zone(o)) for o in _OFFSETS)
+_EMAIL = re.compile(r"^[^@\s<>\"']+@[^@\s<>\"']+\.[A-Za-z]{2,}$")
+_LIMITS = {"buyer": 200, "source_url": 500, "scope": 300, "budget": 120, "deadline_text": 200, "email": 254,
+           "instruction": 600, "quote": 300, "paid": 300}
+
+
+def today() -> date:
+    """The date the checks use: today in UTC (the deadline check then covers every time zone)."""
+    return datetime.now(timezone.utc).date()
+
+
+def _clean(value: Any, limit: int) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def parse_form(form: Mapping[str, Any]) -> tuple[dict[str, str], list[str]]:
+    """The entered fields, cleaned, and what is wrong with them (empty when they can be saved)."""
+    f = {name: _clean(form.get(name), limit) for name, limit in _LIMITS.items()}
+    f["deadline_date"] = _clean(form.get("deadline_date"), 10)
+    f["deadline_time"] = _clean(form.get("deadline_time"), 5)
+    f["deadline_tz"] = _clean(form.get("deadline_tz"), 6)
+    errors = []
+    if not f["buyer"]:
+        errors.append("Enter the buyer's name.")
+    parts = urlsplit(f["source_url"]) if f["source_url"] else None
+    if parts is None or parts.scheme not in ("http", "https") or not parts.hostname:
+        errors.append("Enter the public link to the request, starting with https://.")
+    if not f["scope"]:
+        errors.append("Enter what the buyer needs (the scope).")
+    if f["email"] and not _EMAIL.match(f["email"]):
+        errors.append("The proposal email does not look like an email address.")
+    if f["deadline_date"]:
+        try:
+            date.fromisoformat(f["deadline_date"])
+        except ValueError:
+            errors.append("Enter the deadline date as shown in the date box.")
+    if f["deadline_time"]:
+        try:
+            time.fromisoformat(f["deadline_time"])
+        except ValueError:
+            errors.append("Enter the deadline time as shown in the time box.")
+        if not f["deadline_date"]:
+            errors.append("A deadline time needs a deadline date.")
+    if f["deadline_tz"] not in {value for value, _ in TIME_ZONES}:
+        errors.append("Choose the published time zone from the list.")
+    return f, errors
+
+
+def _deadline(f: Mapping[str, str]) -> Deadline | None:
+    if not f.get("deadline_date"):
+        return None
+    tz = f.get("deadline_tz") or ""
+    label = dict(TIME_ZONES).get(tz, "") if tz else ""
+    times = (time.fromisoformat(f["deadline_time"]),) if f.get("deadline_time") else ()
+    return Deadline(date.fromisoformat(f["deadline_date"]), times, label, float(tz) if tz else None,
+                    f.get("deadline_text") or "")
+
+
+def to_request(entry: Mapping[str, Any]) -> ProposalRequest:
+    """The saved entry as the existing ``ProposalRequest``. A fact counts as confirmed only when the user ticked it."""
+    f, confirmed = entry["fields"], entry.get("confirmed") or {}
+    src = f["source_url"]
+
+    def ev(name: str, excerpt: str = "") -> Evidence:
+        if name in confirmed:
+            return Evidence("confirmed", excerpt, src, f"Confirmed by you against the posting at {confirmed[name]}.")
+        return Evidence("not_stated", excerpt, src)
+
+    return ProposalRequest(
+        key=f"manual-{entry['id']}", buyer=f["buyer"], deliverable=f["scope"], source_url=src,
+        proposal_emails=(f["email"],) if f.get("email") else (), contact_evidence_url=src,
+        deadline=_deadline(f),
+        remote=ev("remote"), project_based=ev("project"),
+        direct_proposals=ev("email", f.get("instruction") or ""), solo_eligibility=ev("solo"),
+        budget_text=f.get("budget") or "",
+        paid_requirements=(f["paid"],) if f.get("paid") else (),
+    )
+
+
+def assess(entry: Mapping[str, Any], on: date) -> dict[str, Any]:
+    """The existing checks for the entry on ``on``, plus the user's own confirmations, in plain words."""
+    request = to_request(entry)
+    result: Qualification = qualify(request, on)
+    f, confirmed = entry["fields"], entry.get("confirmed") or {}
+    reasons = []
+    if request.deadline is not None and "deadline" not in confirmed:
+        reasons.append("Confirm the deadline against the posting.")
+    for check in result.problems():
+        if check.name == "open_on_replay_date" and check.result == "fail":
+            reasons.append("The deadline has passed.")
+        elif check.name == "open_on_replay_date" and request.deadline is not None:
+            reasons.append("The deadline is today in some time zones, so it may already have closed.")
+        elif check.name == "deadline_clear" and request.deadline is not None:
+            reasons.append(check.reason)
+        elif check.name == "open_on_replay_date":
+            reasons.append("No deadline is listed.")
+        elif check.name == "direct_proposals" and "email" not in confirmed:
+            reasons.append("Confirm that the buyer's submission instruction names this email for proposals.")
+        elif check.name == "contact_evidence":
+            if not f.get("email"):
+                reasons.append("No proposal email is listed.")
+            elif not f.get("instruction"):
+                reasons.append("Paste the buyer's exact submission instruction that names the email.")
+            elif f["email"].lower() not in f["instruction"].lower():
+                reasons.append(f"The submission instruction you entered does not name {f['email']}.")
+            elif "email" in confirmed:
+                reasons.append(check.reason)   # e.g. a marketplace listing is not permission to email
+        elif check.name in ("fully_remote", "project_based", "solo_eligible"):
+            key = {"fully_remote": "remote", "project_based": "project", "solo_eligible": "solo"}[check.name]
+            reasons.append("Confirm: " + CONFIRMATIONS[key][0].lower() + CONFIRMATIONS[key][1:])
+        elif check.name == "response_free":
+            reasons.append("Responding requires paying a second service, so this request is excluded.")
+        elif check.name != "deadline_clear":
+            reasons.append(check.reason)
+    may_draft = result.may_draft and "deadline" in confirmed
+    when = f"{on.strftime('%b')} {on.day}, {on.year}"
+    opened = next(c for c in result.checks if c.name == "open_on_replay_date").result
+    open_label = {"pass": f"Open on {when} in every time zone (from the deadline you entered; not checked live)",
+                  "fail": f"Closed by {when}"}.get(opened, "")
+    return {"request": request, "status": result.status, "may_draft": may_draft, "reasons": reasons,
+            "open_label": open_label,
+            # what the checks read (date, time, zone), apart from the buyer's own words, so both can be compared
+            "deadline": replace(request.deadline, text="").shown() if request.deadline is not None else NOT_LISTED,
+            "deadline_words": f.get("deadline_text") or "",
+            "budget": request.budget_text or NOT_LISTED}
+
+
+class ManualRequestStore:
+    """One manually entered request per owner, with the user's confirmations. Nothing else is kept here."""
+
+    def __init__(self, path: str | os.PathLike[str]) -> None:
+        self.path = path
+        with closing(self._open()) as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS manual_requests (owner_id TEXT PRIMARY KEY "
+                         "CHECK (length(owner_id) > 0), request_id TEXT NOT NULL, fields TEXT NOT NULL, "
+                         "confirmed TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL)")
+
+    def _open(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path, timeout=15, isolation_level=None, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA secure_delete = ON")
+        return conn
+
+    @staticmethod
+    def _owner(owner: str) -> str:
+        if not isinstance(owner, str) or not owner:
+            raise ValueError("An owner id is required.")
+        return owner
+
+    def get(self, owner: str) -> dict[str, Any] | None:
+        with closing(self._open()) as conn:
+            row = conn.execute("SELECT * FROM manual_requests WHERE owner_id = ?", (self._owner(owner),)).fetchone()
+        if row is None:
+            return None
+        return {"id": row["request_id"], "fields": json.loads(row["fields"]),
+                "confirmed": json.loads(row["confirmed"] or "{}"), "created_at": row["created_at"]}
+
+    def add(self, owner: str, fields: Mapping[str, str]) -> bool:
+        """Save the owner's one request. False (nothing changed) when they already have one."""
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with closing(self._open()) as conn:
+            cur = conn.execute("INSERT OR IGNORE INTO manual_requests (owner_id, request_id, fields, created_at) "
+                               "VALUES (?, ?, ?, ?)",
+                               (self._owner(owner), secrets.token_hex(6), json.dumps(dict(fields)), now))
+        return cur.rowcount == 1
+
+    def confirm(self, owner: str, ticked: set[str]) -> None:
+        """Record exactly the ticked confirmations, each with the time it was first confirmed."""
+        entry = self.get(owner)
+        if entry is None:
+            return
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        kept = {name: entry["confirmed"].get(name) or now for name in CONFIRMATIONS if name in ticked}
+        with closing(self._open()) as conn:
+            conn.execute("UPDATE manual_requests SET confirmed = ? WHERE owner_id = ?", (json.dumps(kept), owner))
+
+    def delete_owner(self, owner: str) -> None:
+        with closing(self._open()) as conn:
+            conn.execute("DELETE FROM manual_requests WHERE owner_id = ?", (self._owner(owner),))

@@ -10,7 +10,7 @@
 {% block content %}
 <div class="ui-main-body">
   <h1 class="ui-h1">Proposal request preview</h1>
-  <p class="ui-note" role="note" id="preview-label"><strong>Fixture preview, private to you.</strong> These are two published requests saved on Dec 15, 2026 and replayed here. They are not checked live, are not in your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
+  <p class="ui-note" role="note" id="preview-label"><strong>Fixture preview, private to you.</strong> These are two published requests saved on Dec 15, 2026 and replayed here. They are not checked live, are not in your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach_proposal_request') }}">Add a real request</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
   {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   <ol class="ui-leads" id="preview-list">
   {% for item in items %}{% set c = item.card %}
