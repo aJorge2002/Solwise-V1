@@ -337,15 +337,25 @@ class OutreachStore:
             conn.execute("COMMIT")
 
     # ------------------------------------------------------------------ runs
-    def create_run(self, owner_id: str, inputs: RunInputs, *, again_of: int = 0) -> int:
+    def create_run(self, owner_id: str, inputs: RunInputs, *, again_of: int = 0, status: str = "running",
+                   check: Callable[[sqlite3.Connection, int], None] | None = None) -> int:
+        """A new run. Only a ``running`` run is refused while another is in progress. ``check`` (2026-12-17) runs in
+        the same transaction after the insert; when it raises, nothing is saved."""
         owner = _owner(owner_id)
         with closing(self._open()) as conn:
             conn.execute("BEGIN IMMEDIATE")
-            if conn.execute("SELECT 1 FROM runs WHERE owner_id = ? AND status = 'running'", (owner,)).fetchone():
+            if status == "running" and conn.execute("SELECT 1 FROM runs WHERE owner_id = ? AND status = 'running'",
+                                                    (owner,)).fetchone():
                 conn.execute("ROLLBACK")
                 raise RunActive("A run is already in progress.")
-            cur = conn.execute("INSERT INTO runs (owner_id, inputs, created_at, again_of) VALUES (?, ?, ?, ?)",
-                               (owner, json.dumps(inputs.as_dict()), self._clock(), int(again_of or 0)))
+            try:
+                cur = conn.execute("INSERT INTO runs (owner_id, inputs, status, created_at, again_of) VALUES (?, ?, ?, ?, ?)",
+                                   (owner, json.dumps(inputs.as_dict()), status, self._clock(), int(again_of or 0)))
+                if check is not None:
+                    check(conn, int(cur.lastrowid))
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
             conn.execute("COMMIT")
             return int(cur.lastrowid)
 
@@ -464,8 +474,9 @@ class OutreachStore:
 
     # ------------------------------------------------------------------ prospects
     def add_prospect(self, owner_id: str, run_id: int, organization: str, domain: str, website: str, source: str,
-                     d: Decision) -> int | None:
-        """None when this owner already has a prospect with the same published email."""
+                     d: Decision, *, check: Callable[[sqlite3.Connection, int], None] | None = None) -> int | None:
+        """None when this owner already has a prospect with the same published email. ``check`` (2026-12-17) runs in the
+        same transaction after the prospect and its evidence are inserted; when it raises, nothing is saved."""
         owner, now = _owner(owner_id), self._clock()
         email = d.contact_email.lower() if d.contact_email else None
         with closing(self._open()) as conn:
@@ -482,10 +493,16 @@ class OutreachStore:
                 conn.execute("ROLLBACK")
                 return None
             pid = int(cur.lastrowid)
-            for e in d.evidence:
-                conn.execute("INSERT INTO evidence (owner_id, prospect_id, evidence_id, kind, url, excerpt, retrieved_at, data) "
-                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                             (owner, pid, e.evidence_id, e.kind, e.url, e.excerpt, e.retrieved_at, json.dumps(e.data)))
+            try:
+                for e in d.evidence:
+                    conn.execute("INSERT INTO evidence (owner_id, prospect_id, evidence_id, kind, url, excerpt, retrieved_at, "
+                                 "data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                 (owner, pid, e.evidence_id, e.kind, e.url, e.excerpt, e.retrieved_at, json.dumps(e.data)))
+                if check is not None:
+                    check(conn, pid)
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
             conn.execute("COMMIT")
             return pid
 
@@ -602,14 +619,24 @@ class OutreachStore:
     # ------------------------------------------------------------------ drafts
     def add_draft(self, owner_id: str, run_id: int, prospect_id: int, subject: str, body: str, facts_used: list[str],
                   status: str, problems: list[str], call_opener: str = "", text_message: str = "",
-                  followup_1: str = "", followup_2: str = "") -> int:
+                  followup_1: str = "", followup_2: str = "",
+                  check: Callable[[sqlite3.Connection, int], None] | None = None) -> int:
+        """``check`` (2026-12-17) runs in the same transaction after the insert; when it raises, nothing is saved."""
         now = self._clock()
         with closing(self._open()) as conn:
-            cur = conn.execute("INSERT INTO drafts (owner_id, run_id, prospect_id, subject, body, facts_used, status, problems, "
-                               "created_at, updated_at, call_opener, text_message, followup_1, followup_2) "
-                               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                               (_owner(owner_id), run_id, prospect_id, subject, body, json.dumps(facts_used), status,
-                                json.dumps(problems), now, now, call_opener, text_message, followup_1, followup_2))
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                cur = conn.execute("INSERT INTO drafts (owner_id, run_id, prospect_id, subject, body, facts_used, status, "
+                                   "problems, created_at, updated_at, call_opener, text_message, followup_1, followup_2) "
+                                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                   (_owner(owner_id), run_id, prospect_id, subject, body, json.dumps(facts_used), status,
+                                    json.dumps(problems), now, now, call_opener, text_message, followup_1, followup_2))
+                if check is not None:
+                    check(conn, int(cur.lastrowid))
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+            conn.execute("COMMIT")
             return int(cur.lastrowid)
 
     _DRAFT_SELECT = ("SELECT d.*, p.organization, p.domain, p.website, p.source, p.contact_name, p.role, p.contact_email, "

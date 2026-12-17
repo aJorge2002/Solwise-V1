@@ -10,12 +10,17 @@ from __future__ import annotations
 
 import html as htmllib
 import re
+import sqlite3
+import threading
+from contextlib import closing
 
 import pytest
 from test_outreach_web import SENDER_FORM, OutEnv, text
 from test_proposal_requests import outbound_blocked
 
+from gambit.outreach import runs
 from gambit.outreach.proposal_fixtures import KEPLER, SOS
+from gambit.outreach.review_drafts import ReviewDraftStore
 from gambit.outreach.store import OutreachStore
 
 PAGE = "/work/outreach/proposal-preview"
@@ -184,3 +189,202 @@ def test_the_sos_draft_attributes_the_quote_to_the_request_and_keeps_it_as_poste
     assert not env.outbox.exists() or not any(env.outbox.rglob("*"))
     shown = htmllib.unescape(section(text(client.get(PAGE)), "sos"))
     assert f'The posted request for proposals says, "{SOS_QUOTE}."' in shown
+
+
+# ------------------------------------------------------------------ concurrency helpers (review_drafts, 2026-12-17)
+class Clock:
+    """The claim clock, moved by hand (no sleeps)."""
+
+    def __init__(self, now=1_000_000.0):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    fake = Clock()
+    monkeypatch.setattr(ReviewDraftStore, "seconds", fake)
+    return fake
+
+
+def claims(preview):
+    """The draft claims in the preview database, as (owner, request key) pairs."""
+    with closing(sqlite3.connect(preview.path)) as conn:
+        return {tuple(r) for r in conn.execute("SELECT owner_id, request_key FROM review_claims")}
+
+
+def claim_rows(preview):
+    with closing(sqlite3.connect(preview.path)) as conn:
+        conn.row_factory = sqlite3.Row
+        return [dict(r) for r in conn.execute("SELECT * FROM review_claims")]
+
+
+def owner_rows(preview, owner):
+    """Every row this owner has in the preview database, by table (empty tables left out)."""
+    with closing(sqlite3.connect(preview.path)) as conn:
+        tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+        found = {t: conn.execute(f"SELECT COUNT(*) FROM {t} WHERE owner_id = ?", (owner,)).fetchone()[0]
+                 for t in tables if "owner_id" in [c[1] for c in conn.execute(f"PRAGMA table_info({t})")]}
+    return {t: n for t, n in found.items() if n}
+
+
+def twin(env, client):
+    """A second browser for the same signed-in owner (the same session cookie), so two presses can overlap."""
+    other = env.app.test_client()
+    name = env.app.config["SESSION_COOKIE_NAME"]
+    other.set_cookie(name, client.get_cookie(name).value)
+    return other
+
+
+def start_held_press(monkeypatch, client, url, csrf, *, fail_late=False):
+    """Start one Draft for review press in a thread and hold it inside the draft writer: it has claimed the request
+    and written its run and prospect, and is still alive. Later writer calls run normally. Returns ``finish``, which
+    lets the held press go on (or fail, with ``fail_late``) and returns its response."""
+    entered, release, calls, result = threading.Event(), threading.Event(), [], {}
+    real = runs.make_draft
+
+    def held(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            entered.set()
+            if not release.wait(10):
+                raise RuntimeError("the test never let the held press go on")
+            if fail_late:
+                raise RuntimeError("the old press failed late (test)")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(runs, "make_draft", held)
+    worker = threading.Thread(target=lambda: result.setdefault("response", client.post(url, data={"csrf": csrf})))
+    worker.start()
+
+    def finish():
+        release.set()
+        worker.join(10)
+        assert not worker.is_alive(), "the held press never finished"
+        return result["response"]
+
+    if not entered.wait(10):
+        finish()
+        raise AssertionError("the press never reached the draft writer")
+    return finish
+
+
+def press_twice_at_once(env, monkeypatch, client, url, csrf):
+    """Two Draft for review presses for the same owner and request, overlapping deterministically: the first is held
+    inside the draft writer (after it has claimed the request) while the second runs start to finish. Returns both
+    responses and the second browser."""
+    other = twin(env, client)
+    finish = start_held_press(monkeypatch, client, url, csrf)
+    try:
+        second = other.post(url, data={"csrf": csrf})
+    finally:
+        first = finish()
+    return first, second, other
+
+
+def fail_once(monkeypatch):
+    """The draft writer fails on its first call only (a save that breaks part way)."""
+    real, calls = runs.make_draft, []
+
+    def flaky(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("disk full (test)")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(runs, "make_draft", flaky)
+
+
+def test_two_presses_at_once_save_one_sos_draft(env, monkeypatch):
+    client, csrf = ready(env)
+    _main, preview = stores(env)
+    with outbound_blocked() as calls:
+        first, second, other = press_twice_at_once(env, monkeypatch, client, f"{PAGE}/sos/draft", csrf)
+        assert first.status_code == 303 and second.status_code == 303
+        assert "A draft for this request is already waiting for your review." in text(other.get(PAGE))
+        assert "Draft saved for your review. Nothing was sent or queued." in text(client.get(PAGE))
+    [owner] = {r["owner_id"] for r in _all_runs(preview)}
+    [run] = preview.runs(owner)
+    assert len(preview.drafts(owner, run["id"])) == 1
+    assert claims(preview) == {(owner, "sos")}
+    assert calls == []
+    assert not env.outbox.exists() or not any(env.outbox.rglob("*"))   # the outbox is empty
+
+
+def test_a_failed_sos_save_leaves_it_draftable(env, monkeypatch):
+    client, csrf = ready(env)
+    _main, preview = stores(env)
+    fail_once(monkeypatch)
+    with outbound_blocked() as calls:
+        assert client.post(f"{PAGE}/sos/draft", data={"csrf": csrf}).status_code == 303
+        assert "The draft could not be saved." in text(client.get(PAGE))
+        assert _all_runs(preview) == [] and claims(preview) == set()
+        assert client.post(f"{PAGE}/sos/draft", data={"csrf": csrf}).status_code == 303
+    [owner] = {r["owner_id"] for r in _all_runs(preview)}
+    [run] = preview.runs(owner)
+    assert len(preview.drafts(owner, run["id"])) == 1
+    assert calls == []
+
+
+def test_a_sos_takeover_while_the_first_press_is_alive_saves_one_draft(env, monkeypatch, clock):
+    client, csrf = ready(env)
+    _main, preview = stores(env)
+    with outbound_blocked() as calls:
+        finish = start_held_press(monkeypatch, client, f"{PAGE}/sos/draft", csrf)
+        try:
+            [stale] = claim_rows(preview)
+            clock.now += ReviewDraftStore.STALE_SECONDS + 1
+            other = twin(env, client)
+            assert other.post(f"{PAGE}/sos/draft", data={"csrf": csrf}).status_code == 303
+        finally:
+            first = finish()
+        assert first.status_code == 303
+        assert "Draft saved for your review. Nothing was sent or queued." in text(other.get(PAGE))
+        assert "This request changed while the draft was being saved" in text(client.get(PAGE))
+    [owner] = {r["owner_id"] for r in _all_runs(preview)}
+    [run] = preview.runs(owner)
+    [draft] = preview.drafts(owner, run["id"])
+    [claim] = claim_rows(preview)
+    assert claim["token"] != stale["token"] and claim["draft_id"] == draft["id"]
+    assert calls == []
+    assert not env.outbox.exists() or not any(env.outbox.rglob("*"))
+
+
+def test_a_stale_sos_press_that_fails_after_a_takeover_leaves_the_new_draft(env, monkeypatch, clock):
+    client, csrf = ready(env)
+    _main, preview = stores(env)
+    with outbound_blocked() as calls:
+        finish = start_held_press(monkeypatch, client, f"{PAGE}/sos/draft", csrf, fail_late=True)
+        try:
+            clock.now += ReviewDraftStore.STALE_SECONDS + 1
+            other = twin(env, client)
+            assert other.post(f"{PAGE}/sos/draft", data={"csrf": csrf}).status_code == 303
+            [saved] = claim_rows(preview)
+        finally:
+            first = finish()
+        assert first.status_code == 303
+        assert "The draft could not be saved." in text(client.get(PAGE))
+    [owner] = {r["owner_id"] for r in _all_runs(preview)}
+    [run] = preview.runs(owner)
+    [draft] = preview.drafts(owner, run["id"])
+    assert claim_rows(preview) == [saved] and saved["draft_id"] == draft["id"]
+    assert calls == []
+
+
+def test_delete_all_data_during_a_sos_save_leaves_nothing(env, monkeypatch, clock):
+    client, csrf = ready(env)
+    _main, preview = stores(env)
+    with outbound_blocked() as calls:
+        finish = start_held_press(monkeypatch, client, f"{PAGE}/sos/draft", csrf)
+        try:
+            [held] = _all_runs(preview)
+            clock.now += 1
+            other = twin(env, client)
+            other.post("/account/delete-data", data={"csrf": env.csrf(other), "confirm": "DELETE"})
+        finally:
+            finish()
+    assert owner_rows(preview, held["owner_id"]) == {}   # no run, prospect, evidence, draft or claim came back
+    assert calls == []
+    assert not env.outbox.exists() or not any(env.outbox.rglob("*"))

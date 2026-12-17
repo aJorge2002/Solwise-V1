@@ -61,10 +61,12 @@ PREVIEW_DB_FILENAME = "proposal_preview.db"   # 2026-12-17: proposal request pre
 
 def delete_preview_owner(main: OutreachStore, owner: str) -> None:
     """Delete one owner's proposal preview drafts (part of Delete all data, 2026-12-17). Other owners' rows stay; a
-    preview store that was never created is not created here."""
+    preview store that was never created is not created here. The drafts and their claims go in one transaction that
+    also stops a press already under way (review_drafts)."""
+    from gambit.outreach.review_drafts import ReviewDraftStore
     path = main.path.with_name(PREVIEW_DB_FILENAME)
     if path.exists():
-        OutreachStore(path).delete_owner(owner)
+        ReviewDraftStore(path).delete_owner(owner)
 
 
 def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf: Callable[[], str],
@@ -210,12 +212,13 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     # Private and clearly labelled: two replayed fixture requests (SOS, Kepler), never fetched or checked live. Drafts
     # go to their own store beside outreach.db (proposal_preview.db), so they never join the Leads list, and no route
     # here can accept, schedule or send one. Drafting uses the existing free offline writer only (no AI call).
-    preview_stores: dict[str, OutreachStore] = {}
+    preview_stores: dict[str, Any] = {}
 
-    def preview_store() -> OutreachStore:
+    def preview_store() -> Any:
+        from gambit.outreach.review_drafts import ReviewDraftStore
         path = str(store().path.with_name(PREVIEW_DB_FILENAME))
         if path not in preview_stores:
-            preview_stores[path] = OutreachStore(path)
+            preview_stores[path] = ReviewDraftStore(path)
         return preview_stores[path]
 
     def preview_draft(owner: str, key: str) -> dict[str, Any] | None:
@@ -227,6 +230,38 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                 if drafts:
                     return drafts[-1]
         return None
+
+    def draft_once(owner: str, key: str, started: float, save: Callable[[Any], None]) -> None:
+        """The preview's draft path (review_drafts): claim (owner, key) with a token, then write through the claim, so
+        every row checks it in the database. A press that finds the claim held, or a draft already saved, gets the
+        normal "already waiting" result. A press whose data was deleted, or whose claim was taken over, saves nothing.
+        A save that fails removes what it wrote and releases its own claim, so the request can be drafted again; it
+        never touches a newer press's claim."""
+        from gambit.outreach.review_drafts import ClaimLost
+        pstore = preview_store()
+        try:
+            token = pstore.claim(owner, key, started)
+        except ClaimLost:
+            flash("This request was removed, so nothing was drafted. Nothing was saved or sent.")
+            return
+        if token is None or preview_draft(owner, key) is not None:
+            if token is not None:
+                pstore.abandon(owner, key, token)
+            flash("A draft for this request is already waiting for your review.")
+            return
+        try:
+            save(pstore.claimed(owner, key, token))
+        except ClaimLost:
+            log.info("Proposal draft: the press lost its claim (taken over or deleted), so it saved nothing")
+            pstore.abandon(owner, key, token)
+            flash("This request changed while the draft was being saved, so this press saved nothing. Nothing was sent.")
+            return
+        except Exception:
+            log.exception("Proposal draft: the save failed, so the request can be drafted again")
+            pstore.abandon(owner, key, token)
+            flash("The draft could not be saved. Nothing was sent; try Draft for review again.")
+            return
+        flash("Draft saved for your review. Nothing was sent or queued.")
 
     @app.get("/work/outreach/proposal-preview", endpoint="work_outreach_proposal_preview")
     def work_outreach_proposal_preview() -> Any:
@@ -253,6 +288,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         from gambit.outreach.proposal_requests import designated_emails, qualify
         from gambit.outreach.qualify import Decision, EvidenceItem
         owner = post_guard()
+        started = preview_store().seconds()   # before anything is read: a deletion after this stops the press
         request_ = next((r for r in PREVIEW if r.key == key), None)
         if request_ is None:
             abort(404)
@@ -265,10 +301,6 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if sender is None:
             flash("Save your sender details on Leads first, then draft. Nothing was saved or sent.")
             return back
-        if preview_draft(owner, key) is not None:
-            flash("A draft for this request is already waiting for your review.")
-            return back
-        pstore = preview_store()
         service, quote = PREVIEW_OFFERS[key]
         inputs = RunInputs(service=service, cities=(ANYWHERE,), zips=(),
                            buyer_kind="other", extra_words=(f"preview:{key}",),
@@ -279,13 +311,18 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                             evidence=[EvidenceItem("R1", "request", request_.direct_proposals.url or request_.source_url,
                                                    quote, f"{REPLAY_DATE.isoformat()}T00:00:00Z")])
         deps = replace(deps_for(owner), writer=None)   # the free offline writer only: no AI call, nothing metered
-        run_id = pstore.create_run(owner, inputs)
-        pid = pstore.add_prospect(owner, run_id, request_.buyer, email_.split("@", 1)[1], request_.source_url,
-                                  "published_request", decision)
-        runs.make_draft(owner, run_id, pstore.prospect(owner, pid), sender, inputs, store=pstore, deps=deps,
-                        meter=runs._Meter(owner, deps))
-        pstore.update_run(owner, run_id, status="done", qualified=1, drafted=1)
-        flash("Draft saved for your review. Nothing was sent or queued.")
+
+        def save(pstore: Any) -> None:   # the store as this press's claim sees it (draft_once cleans up)
+            run_id = pstore.create_run(owner, inputs)
+            pid = pstore.add_prospect(owner, run_id, request_.buyer, email_.split("@", 1)[1], request_.source_url,
+                                      "published_request", decision)
+            if pid is None:
+                raise RuntimeError("This owner already has a prospect with that proposal email.")
+            runs.make_draft(owner, run_id, pstore.prospect(owner, pid), sender, inputs, store=pstore, deps=deps,
+                            meter=runs._Meter(owner, deps))
+            pstore.update_run(owner, run_id, status="done", qualified=1, drafted=1)
+
+        draft_once(owner, key, started, save)
         return back
 
     @app.post("/work/outreach/sender", endpoint="work_outreach_sender")
