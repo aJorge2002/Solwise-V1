@@ -56,7 +56,10 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_proposal_preview", "work_outreach_proposal_draft",   # 2026-12-17: fixture preview
              "work_outreach_proposal_request", "work_outreach_proposal_request_save",   # 2026-12-17: Phase 2, one
              "work_outreach_proposal_request_confirm", "work_outreach_proposal_request_draft",   # manually entered
-             "work_outreach_proposal_request_remove", "work_outreach_proposal_request_stale")   # request
+             "work_outreach_proposal_request_remove", "work_outreach_proposal_request_stale",   # request
+             "work_outreach_resume", "work_outreach_resume_save", "work_outreach_resume_approve",   # 2026-12-18:
+             "work_outreach_resume_reject", "work_outreach_resume_delete", "work_outreach_resume_fact_remove",   # résumé
+             "work_outreach_resume_upload", "work_outreach_resume_replace")
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 SETUP_MAX_AGE_SECONDS = 3600   # 2026-12-13: a Write email press waits this long for the sender details
 PREVIEW_DB_FILENAME = "proposal_preview.db"   # 2026-12-17: proposal request preview drafts, beside outreach.db
@@ -65,9 +68,15 @@ PREVIEW_DB_FILENAME = "proposal_preview.db"   # 2026-12-17: proposal request pre
 def delete_preview_owner(main: OutreachStore, owner: str) -> None:
     """Delete one owner's proposal preview drafts and their manually entered request (part of Delete all data,
     2026-12-17). Other owners' rows stay; a store that was never created is not created here. The request goes first,
-    then the drafts with their claims in one transaction that also stops a press already under way (review_drafts)."""
+    then the drafts with their claims in one transaction that also stops a press already under way (review_drafts).
+    The pasted résumé and its excerpts go too (2026-12-18); facts approved from it are sender facts, deleted with the
+    sender details by the main store."""
     from gambit.outreach.proposal_manual import MANUAL_DB_FILENAME, ManualRequestStore
+    from gambit.outreach.resume_reader import RESUME_DB_FILENAME, ResumeStore
     from gambit.outreach.review_drafts import ReviewDraftStore
+    resume = main.path.with_name(RESUME_DB_FILENAME)
+    if resume.exists():
+        ResumeStore(resume).delete_owner(owner)
     manual = main.path.with_name(MANUAL_DB_FILENAME)
     if manual.exists():
         ManualRequestStore(manual).delete_owner(owner)
@@ -208,6 +217,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         due = store().due_followups(owner, store()._clock())   # 2026-11-26: follow ups due now
         return framed(
             "work_outreach.html", page="work", sender=sender, due=due, open_followups=store().open_followups(owner), facts_text=facts_text, suggested=bool(suggested and not sender),
+            resume_facts=[f["text"] for f in (sender or {}).get("facts", []) if f.get("source") == "resume"],
             pending=pending, profile=(sender or {}).get("profile") or {}, demo=config.demo, demo_site=DEMO_SITE, suggested_site=suggested_site,
             gmail=gmail_state(owner), runs=store().runs(owner), kinds=BUYER_KINDS.values(), max_count=MAX_COUNT,
             notice=session.pop("outreach_notice", None), form=session.pop("outreach_form", None) or {},
@@ -488,6 +498,211 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         flash("The request and its draft were removed. Nothing was sent.")
         return redirect(url_for("work_outreach_proposal_request"), 303)
 
+    # ------------------------------------------------------------------ résumé reader (2026-12-18)
+    # A pasted résumé (no upload, fetch or AI call), its short experience bullets as exact excerpts, and the user's
+    # decision on each. Only Approve adds an excerpt to the sender facts, once; pending and rejected excerpts never
+    # reach the draft writer. Every form names the résumé it was shown for, so a stale tab changes nothing.
+    resume_stores: dict[str, Any] = {}
+
+    def resume_store() -> Any:
+        from gambit.outreach.resume_reader import RESUME_DB_FILENAME, ResumeStore
+        path = str(store().path.with_name(RESUME_DB_FILENAME))
+        if path not in resume_stores:
+            resume_stores[path] = ResumeStore(path)
+        return resume_stores[path]
+
+    def resume_view(owner: str, form: dict[str, Any] | None = None, errors: list[str] | None = None,
+                    review: dict[str, Any] | None = None) -> Any:
+        from gambit.outreach.resume_reader import MAX_RESUME_CHARS
+        from gambit.outreach.resume_upload import MAX_UPLOAD_BYTES
+        ensure_csrf()
+        sender = store().sender(owner)
+        return framed("work_outreach_resume.html", page="work", resume=resume_store().get(owner),
+                      facts=[f for f in (sender or {}).get("facts", []) if f.get("source") == "resume"],
+                      has_sender=sender is not None, form=form or {}, errors=errors or [], review=review,
+                      max_chars=MAX_RESUME_CHARS, max_mb=MAX_UPLOAD_BYTES // (1024 * 1024),
+                      notice=session.pop("outreach_notice", None))
+
+    RESUME_STALE = ("This résumé changed in another tab or window, so nothing was saved. Reload the page and check "
+                    "the excerpt shown before you try again.")
+
+    def resume_stale(owner: str) -> Any:
+        log.info("Résumé reader: a press for a résumé or excerpt that is no longer shown changed nothing")
+        flash(RESUME_STALE)
+        return resume_view(owner), 409
+
+    @app.get("/work/outreach/resume", endpoint="work_outreach_resume")
+    def work_outreach_resume() -> Any:
+        return resume_view(guard())
+
+    @app.post("/work/outreach/resume", endpoint="work_outreach_resume_save")
+    def work_outreach_resume_save() -> Any:
+        from gambit.outreach.resume_reader import MAX_RESUME_CHARS
+        owner = post_guard()
+        body = str(request.form.get("resume") or "")
+        problem = resume_text_problem(body)
+        if problem:
+            return resume_view(owner, {"resume": body[:MAX_RESUME_CHARS]}, [problem]), 400
+        if not resume_store().add(owner, body):
+            flash("You already have a résumé here. Delete it first to paste a different one. Nothing was changed.")
+        else:
+            flash("Résumé saved. Nothing is approved until you press Approve on an excerpt.")
+        return redirect(url_for("work_outreach_resume"), 303)
+
+    def resume_text_problem(body: str) -> str | None:
+        from gambit.outreach.resume_reader import MAX_RESUME_CHARS
+        if not body.strip():
+            return "Paste the text of your résumé."
+        if len(body) > MAX_RESUME_CHARS:
+            return f"Paste up to {MAX_RESUME_CHARS:,} characters."
+        return None
+
+    @app.post("/work/outreach/resume/upload", endpoint="work_outreach_resume_upload")
+    def work_outreach_resume_upload() -> Any:
+        """Read a PDF or .docx on this computer and show its text for review. Nothing is saved here: the file is read
+        into memory, its text extracted, and the bytes dropped; Save (or Replace) on the review form stores the text."""
+        from gambit.outreach.resume_reader import MAX_RESUME_CHARS
+        from gambit.outreach.resume_upload import MAX_UPLOAD_BYTES, UploadRefused, read_upload
+        owner = post_guard()
+        upload = request.files.get("file")
+        filename = str(getattr(upload, "filename", "") or "")
+        try:
+            data = upload.stream.read(MAX_UPLOAD_BYTES + 1) if upload else b""
+        finally:
+            if upload:
+                upload.close()
+        try:
+            text = read_upload(filename, data, MAX_RESUME_CHARS)
+        except UploadRefused as refused:
+            log.info("Résumé reader: an upload was not read (%s)", refused.code)
+            unchanged = " Your saved résumé was not changed." if resume_store().get(owner) else ""
+            return resume_view(owner, errors=[refused.message + unchanged]), 400
+        finally:
+            del data
+        name = filename.replace("\\", "/").rsplit("/", 1)[-1][:80] or "your file"
+        return resume_view(owner, review={"text": text, "filename": name})
+
+    @app.post("/work/outreach/resume/<resume_id>/replace", endpoint="work_outreach_resume_replace")
+    def work_outreach_resume_replace(resume_id: str) -> Any:
+        owner = post_guard()
+        current = resume_store().get(owner)
+        if current is None or current["id"] != resume_id:
+            return resume_stale(owner)
+        body = str(request.form.get("resume") or "")
+        problem = resume_text_problem(body)
+        if problem:
+            return resume_view(owner, errors=[problem], review={"text": body, "filename": "your text"}), 400
+        if request.form.get("confirm") != "yes":
+            flash("Tick the box to confirm. Your résumé was not changed.")
+            return resume_view(owner, review={"text": body, "filename": "your text"}), 400
+        if not resume_store().replace(owner, resume_id, body):
+            return resume_stale(owner)
+        flash("Résumé replaced. Nothing is approved until you press Approve on an excerpt. Approved excerpts from "
+              "before stay as sender facts.")
+        return redirect(url_for("work_outreach_resume"), 303)
+
+    @app.post("/work/outreach/resume/<resume_id>/excerpts/<excerpt_id>/approve", endpoint="work_outreach_resume_approve")
+    def work_outreach_resume_approve(resume_id: str, excerpt_id: str) -> Any:
+        owner = post_guard()
+        found = resume_store().excerpt(owner, resume_id, excerpt_id)
+        if found is None:
+            return resume_stale(owner)
+        outcome: dict[str, str] = {}
+
+        def add_once(facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            # One fact per excerpt: approving it again, or an excerpt already typed in word for word, adds nothing.
+            if any(f.get("excerpt_id") == excerpt_id or f.get("text") == found["text"] for f in facts):
+                outcome["result"] = "exists"
+                return facts
+            if len(facts) >= MAX_FACTS:
+                outcome["result"] = "full"
+                return facts
+            used = {int(f["id"][1:]) for f in facts if str(f.get("id", "")).startswith("S") and f["id"][1:].isdigit()}
+            outcome["result"] = "added"
+            return [*facts, {"id": f"S{max(used, default=0) + 1}", "text": found["text"], "approved": True,
+                             "source": "resume", "excerpt_id": excerpt_id}]
+
+        if store().edit_sender_facts(owner, add_once) is None:
+            flash("Save your sender details on Leads first, then approve an excerpt. Nothing was saved.")
+            return redirect(url_for("work_outreach_resume"), 303)
+        if outcome["result"] == "full":
+            flash(f"You already have {MAX_FACTS} sender facts. Remove one first. Nothing was saved.")
+            return redirect(url_for("work_outreach_resume"), 303)
+        resume_store().decide(owner, resume_id, excerpt_id, "approved")
+        flash("Approved and saved as a sender fact, exactly as pasted. Nothing was sent." if outcome["result"] == "added"
+              else "That excerpt is already one of your sender facts, so nothing was added.")
+        return redirect(url_for("work_outreach_resume"), 303)
+
+    @app.post("/work/outreach/resume/<resume_id>/excerpts/<excerpt_id>/reject", endpoint="work_outreach_resume_reject")
+    def work_outreach_resume_reject(resume_id: str, excerpt_id: str) -> Any:
+        owner = post_guard()
+        found = resume_store().excerpt(owner, resume_id, excerpt_id)
+        if found is None or found["status"] == "approved":   # an approved excerpt is removed as a fact, below
+            return resume_stale(owner)
+        resume_store().decide(owner, resume_id, excerpt_id, "rejected")
+        flash("Rejected. It will not be used in any email.")
+        return redirect(url_for("work_outreach_resume"), 303)
+
+    @app.post("/work/outreach/resume/<resume_id>/delete", endpoint="work_outreach_resume_delete")
+    def work_outreach_resume_delete(resume_id: str) -> Any:
+        owner = post_guard()
+        current = resume_store().get(owner)
+        if current is None or current["id"] != resume_id:
+            return resume_stale(owner)
+        if request.form.get("confirm") != "yes":
+            flash("Tick the box to confirm. Nothing was deleted.")
+            return resume_view(owner), 400
+        if not resume_store().delete(owner, resume_id):
+            return resume_stale(owner)
+        flash("The résumé and its pending and rejected excerpts were deleted. Approved excerpts stay as sender facts "
+              "until you remove them.")
+        return redirect(url_for("work_outreach_resume"), 303)
+
+    @app.post("/work/outreach/resume/facts/<fact_id>/remove", endpoint="work_outreach_resume_fact_remove")
+    def work_outreach_resume_fact_remove(fact_id: str) -> Any:
+        owner = post_guard()
+        removed: dict[str, Any] = {}
+
+        def drop(facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            keep = []
+            for f in facts:
+                if f.get("id") == fact_id and f.get("source") == "resume" and not removed:
+                    removed.update(f)
+                else:
+                    keep.append(f)
+            return keep
+
+        store().edit_sender_facts(owner, drop)
+        if not removed:   # only a fact approved from the résumé is removed here; typed facts are edited on Leads
+            return resume_stale(owner)
+        current = resume_store().get(owner)
+        if current and removed.get("excerpt_id"):
+            resume_store().decide(owner, current["id"], removed["excerpt_id"], "pending")
+        flash("Removed. Future drafts will not use it; drafts already saved keep their text. Nothing was sent.")
+        return redirect(url_for("work_outreach_resume"), 303)
+
+    def sender_facts_from_form(owner: str, lines: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """The facts to save from the Leads form's lines, and the résumé facts the form no longer holds (2026-12-18).
+        The owner's stored facts are the source of truth: a line that still reads as a stored résumé-derived fact
+        (compared with the form's own spacing rule) keeps that stored fact whole: its exact text, id, origin and
+        excerpt link, so the dash rewrite still leaves it alone and the résumé page can still remove it. Every other
+        line is an ordinary typed fact, approved because the user typed or kept it. A résumé fact that was edited or
+        deleted is returned as dropped: what is saved in its place is a typed fact with no résumé origin."""
+        stored = [f for f in ((store().sender(owner) or {}).get("facts") or [])
+                  if isinstance(f, dict) and f.get("source") == "resume" and f.get("approved")]
+        unused = list(stored)
+        kept: list[dict[str, Any]] = []
+        for line in lines:
+            match = next((f for f in unused if " ".join(str(f.get("text") or "").split())[:240] == line), None)
+            if match is not None:
+                unused.remove(match)
+                kept.append(match)
+            else:
+                kept.append({"text": line, "approved": True})
+        taken = {str(f.get("id")) for f in kept if "id" in f}
+        numbers = iter(n for n in range(1, len(kept) + len(taken) + 2) if f"S{n}" not in taken)
+        return [f if "id" in f else {"id": f"S{next(numbers)}", **f} for f in kept], unused
+
     @app.post("/work/outreach/sender", endpoint="work_outreach_sender")
     def work_outreach_sender() -> Any:
         owner = post_guard()
@@ -502,10 +717,14 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             alt = field(f"{key}_alt")
             if alt and field(key):
                 alternatives[field(key)] = alt
+        kept, dropped = sender_facts_from_form(owner, lines)
         store().save_sender(owner, business_name=field("business_name"), sender_name=field("sender_name"),
                             postal_address=field("postal_address", 300), reply_to=field("reply_to", 254),
-                            facts=[{"id": f"S{i + 1}", "text": t, "approved": True} for i, t in enumerate(lines)],
-                            alternatives=alternatives)
+                            facts=kept, alternatives=alternatives)
+        current = resume_store().get(owner) if dropped else None
+        for fact in dropped:   # edited or deleted here: its excerpt goes back to Not reviewed, to approve again
+            if current and fact.get("excerpt_id"):
+                resume_store().decide(owner, current["id"], fact["excerpt_id"], "pending")
         store().confirm_profile(owner)
         flash("Sender details saved. Only the facts listed there are used in emails.")
         back = session.pop("outreach_setup", None)   # 2026-12-13: write the email that asked for them, then back to it
