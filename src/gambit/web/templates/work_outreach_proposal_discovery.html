@@ -1,0 +1,52 @@
+{% extends layout or "base.html" %}
+{# Verified proposal requests to choose from (Phase 3, 2026-12-18). Private to the signed-in owner and never in Leads.
+   The list is a hand-kept file of requests verified against the buyers' postings; Solwise never opens the links.
+   Take into review copies one request into the Phase 2 page and confirms nothing. Nothing here drafts or sends. #}
+{% block title %}Verified proposal requests &middot; Solwise{% endblock %}
+{% block heading %}Verified proposal requests{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
+{% block content %}
+<div class="ui-main-body">
+  <h1 class="ui-h1">Verified proposal requests</h1>
+  <p class="ui-note" role="note" id="discovery-label"><strong>Private to you.</strong> Public requests that were checked by hand against each buyer's own posting. Solwise does not open the links or check them live, so open the source before you rely on a detail. Taking one into review confirms nothing for you, it is not added to your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach_proposal_request') }}">Your request in review</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
+  {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  {% if catalog.unreadable %}<div class="ui-notice" role="alert" id="discovery-unreadable"><p>The list of verified requests could not be read.</p></div>{% endif %}
+  {% if catalog.skipped %}<p class="ui-note" id="discovery-skipped">{{ catalog.skipped }} record{{ 's' if catalog.skipped != 1 }} in the file could not be shown: each needs a deadline with its cutoff time and time zone, a proposal email named in the buyer's instruction, no paid second service, and the buyer's words for remote work and individual applicants.</p>{% endif %}
+
+  {% if not items and not catalog.unreadable %}<p id="discovery-empty">No verified requests are listed.</p>{% endif %}
+  {% for item in items %}{% set r = item.request %}{% set f = r.fields %}
+  <section class="ui-lead" id="discovery-{{ r.key }}" aria-label="{{ f.buyer }}">
+    <h2 class="ui-h3">{{ f.buyer }}
+      {% if in_review == f.source_url %}<span class="pill pill-muted">In your review</span>
+      {% elif item.open %}<span class="pill pill-muted">Open</span>{% else %}<span class="pill pill-muted">Closed</span>{% endif %}</h2>
+    <dl>
+      <div><dt>Scope</dt><dd>{{ f.scope }}</dd></div>
+      <div><dt>Source</dt><dd><a href="{{ f.source_url }}" rel="noopener noreferrer" target="_blank">{{ f.source_url }}</a></dd></div>
+      <div><dt>Budget</dt><dd>{{ item.budget }}</dd></div>
+      <div><dt>Deadline</dt><dd>{{ item.deadline }}{% if item.deadline_words %} <span class="ui-note">(the posting says: <q>{{ item.deadline_words }}</q>)</span>{% endif %}{% if item.open_label %} <span class="ui-note">{{ item.open_label }}</span>{% endif %}</dd></div>
+      <div><dt>Proposal email</dt><dd>{{ f.email }}</dd></div>
+      <div><dt>Submission instruction</dt><dd><q>{{ f.instruction }}</q></dd></div>
+      {% if r.subject %}<div><dt>Required subject</dt><dd><strong>{{ r.subject.text }}</strong> <span class="ui-note">(the posting says: <q>{{ r.subject.instruction }}</q>, <a href="{{ r.subject.source }}" rel="noopener noreferrer" target="_blank">source</a>)</span></dd></div>{% endif %}
+      {% for name, label in evidence_labels.items() if r.evidence[name] %}
+      <div><dt>{{ label }}</dt><dd><q>{{ r.evidence[name] }}</q></dd></div>
+      {% endfor %}
+    </dl>
+    {% if r.terms %}
+    <div class="preview-review" id="discovery-terms-{{ r.key }}" aria-label="Contract terms in the posting">
+      <h3 class="ui-h3">Contract terms in the posting</h3>
+      <ul>{% for term in r.terms %}<li><q>{{ term.text }}</q> <a class="ui-note" href="{{ term.source }}" rel="noopener noreferrer" target="_blank">source</a></li>{% endfor %}</ul>
+      <p class="ui-note">The buyer's words. Showing these terms does not confirm that you meet them.</p>
+    </div>
+    {% endif %}
+    <p class="ui-note">Verified against the posting on {{ r.verified_on }}.</p>
+    {% if item.open and in_review != f.source_url %}
+    <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_discovery_take', key=r.key) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="version" value="{{ r.version }}">
+      <button class="ui-button ui-button--primary" type="submit">Take into review</button>
+      <span class="ui-note">You then confirm each detail against the posting before any draft.</span>
+    </form>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

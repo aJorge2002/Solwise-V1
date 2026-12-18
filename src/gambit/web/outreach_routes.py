@@ -59,7 +59,8 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_proposal_request_remove", "work_outreach_proposal_request_stale",   # request
              "work_outreach_resume", "work_outreach_resume_save", "work_outreach_resume_approve",   # 2026-12-18:
              "work_outreach_resume_reject", "work_outreach_resume_delete", "work_outreach_resume_fact_remove",   # résumé
-             "work_outreach_resume_upload", "work_outreach_resume_replace")
+             "work_outreach_resume_upload", "work_outreach_resume_replace",
+             "work_outreach_proposal_discovery", "work_outreach_proposal_discovery_take")   # 2026-12-18: Phase 3
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 SETUP_MAX_AGE_SECONDS = 3600   # 2026-12-13: a Write email press waits this long for the sender details
 PREVIEW_DB_FILENAME = "proposal_preview.db"   # 2026-12-17: proposal request preview drafts, beside outreach.db
@@ -254,7 +255,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         gets the normal "already waiting" result. A press whose request was deleted, or whose claim was taken over,
         saves nothing. A save that fails removes what it wrote and releases its own claim, so the request can be
         drafted again; it never touches a newer press's claim."""
-        from gambit.outreach.proposal_manual import QuoteNotKept
+        from gambit.outreach.proposal_manual import QuoteNotKept, SubjectNotKept
         from gambit.outreach.review_drafts import ClaimLost
         pstore = preview_store()
         try:
@@ -279,6 +280,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             pstore.abandon(owner, key, token)
             flash("The draft could not show your quote exactly as posted, so nothing was saved or sent. Start over and "
                   "enter a shorter exact excerpt from the posting.")
+            return
+        except SubjectNotKept:
+            log.info("Proposal draft: the draft did not use the buyer's required subject exactly, so it saved nothing")
+            pstore.abandon(owner, key, token)
+            flash("The draft could not use the buyer's required subject exactly as written, so nothing was saved or "
+                  "sent.")
             return
         except Exception:
             log.exception("Proposal draft: the save failed, so the request can be drafted again")
@@ -330,14 +337,17 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         return back
 
     def save_review_draft(pstore: Any, owner: str, sender: dict[str, Any], request_: Any, key: str, service: str,
-                          quote: str, seen_at: str, keep_quote: bool = False, write: Any = None) -> None:
+                          quote: str, seen_at: str, keep_quote: bool = False, write: Any = None,
+                          keep_subject: str = "") -> None:
         """One draft for human review in the preview store, never in Leads: the free offline writer only (no AI call,
         nothing metered), saved as proposed or held; nothing is queued, scheduled or sent. A quote, when given, is
         the buyer's own words from the request and is attributed to the posted request. ``pstore`` is the store as
         this press's claim sees it: every row is written only while the claim holds (draft_once cleans up).
         With ``keep_quote`` (a manually entered request, 2026-12-17) the draft is written only if its text carries
         the quote exactly as entered; otherwise QuoteNotKept is raised before the draft row, so nothing is kept.
-        ``write`` (manual requests only) replaces the general free writer; the copy checks still decide the status."""
+        ``write`` (manual requests only) replaces the general free writer; the copy checks still decide the status.
+        With ``keep_subject`` (a buyer's required subject, 2026-12-18) the draft is written only if its subject is
+        exactly that text; otherwise SubjectNotKept is raised before the draft row, so nothing is kept."""
         from gambit.outreach.buyers import ANYWHERE
         from gambit.outreach.proposal_requests import designated_emails
         from gambit.outreach.qualify import Decision, EvidenceItem
@@ -358,25 +368,29 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if pid is None:
             raise RuntimeError("This owner already has a prospect with that proposal email.")
         runs.make_draft(owner, run_id, pstore.prospect(owner, pid), sender, inputs,
-                        store=_KeepsQuote(pstore, quote) if keep_quote and quote else pstore, deps=deps,
+                        store=(_KeepsQuote(pstore, quote if keep_quote else "", keep_subject)
+                               if (keep_quote and quote) or keep_subject else pstore), deps=deps,
                         meter=runs._Meter(owner, deps), **({"write": write} if write else {}))
         pstore.update_run(owner, run_id, status="done", qualified=1, drafted=1)
 
     class _KeepsQuote:
         """The claimed store, except that a draft whose body does not carry ``quote`` intact (in quotation
-        marks, exactly as entered) is refused before it is written. Everything else passes through."""
+        marks, exactly as entered), or whose subject is not ``subject`` exactly, is refused before it is written.
+        Either may be empty (not checked). Everything else passes through."""
 
-        def __init__(self, inner: Any, quote: str) -> None:
-            self._inner, self._quote = inner, quote
+        def __init__(self, inner: Any, quote: str, subject: str = "") -> None:
+            self._inner, self._quote, self._subject = inner, quote, subject
 
         def __getattr__(self, name: str) -> Any:
             return getattr(self._inner, name)
 
         def add_draft(self, owner: str, run_id: int, prospect_id: int, subject: str, body: str, *args: Any,
                       **kwargs: Any) -> Any:
-            from gambit.outreach.proposal_manual import QuoteNotKept, quoted
-            if quoted(self._quote) not in body:
+            from gambit.outreach.proposal_manual import QuoteNotKept, SubjectNotKept, quoted
+            if self._quote and quoted(self._quote) not in body:
                 raise QuoteNotKept()
+            if self._subject and subject != self._subject:
+                raise SubjectNotKept()
             return self._inner.add_draft(owner, run_id, prospect_id, subject, body, *args, **kwargs)
 
     # ------------------------------------------------------------------ one manually entered request (2026-12-17)
@@ -477,13 +491,15 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             return back
         key = view["request"].key   # "manual-<request_id>": Start over of this request fences this press (draft_once)
         scope = entry["fields"]["scope"]
+        subject = entry["fields"].get("subject") or ""   # the buyer's required subject, from the verified list
         draft_once(owner, key, started,
                    lambda claimed: save_review_draft(claimed, owner, sender, view["request"], key,
                                                      scope[:1].lower() + scope[1:],
                                                      entry["fields"].get("quote") or "", entry["created_at"],
-                                                     keep_quote=True,
+                                                     keep_quote=True, keep_subject=subject,
                                                      write=lambda packet: manual_write(
-                                                         packet, buyer=entry["fields"]["buyer"], scope=scope)))
+                                                         packet, buyer=entry["fields"]["buyer"], scope=scope,
+                                                         subject=subject)))
         return back
 
     @app.post("/work/outreach/proposal-request/<request_id>/remove", endpoint="work_outreach_proposal_request_remove")
@@ -702,6 +718,52 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         taken = {str(f.get("id")) for f in kept if "id" in f}
         numbers = iter(n for n in range(1, len(kept) + len(taken) + 2) if f"S{n}" not in taken)
         return [f if "id" in f else {"id": f"S{next(numbers)}", **f} for f in kept], unused
+
+    # ------------------------------------------------------------------ verified requests to choose from (2026-12-18)
+    # Phase 3: a hand-kept file of requests verified against the buyers' postings (proposal_discovery.json beside
+    # outreach.db). The list is read only; Take into review copies one record into the owner's Phase 2 request and
+    # confirms nothing, so every Phase 2 confirmation and check still applies. Nothing here fetches, drafts or sends.
+    def discovery_catalog() -> Any:
+        from gambit.outreach.proposal_discovery import DISCOVERY_FILENAME, load
+        return load(store().path.with_name(DISCOVERY_FILENAME))
+
+    def discovery_view(owner: str) -> Any:
+        from gambit.outreach.proposal_discovery import EVIDENCE, view
+        from gambit.outreach.proposal_manual import today
+        ensure_csrf()
+        catalog = discovery_catalog()
+        mine = manual_store().get(owner)
+        on = today()
+        return framed("work_outreach_proposal_discovery.html", page="work", catalog=catalog, evidence_labels=EVIDENCE,
+                      items=[view(r, on) for r in catalog.requests],
+                      in_review=mine["fields"].get("source_url") if mine else None,
+                      notice=session.pop("outreach_notice", None))
+
+    @app.get("/work/outreach/proposal-discovery", endpoint="work_outreach_proposal_discovery")
+    def work_outreach_proposal_discovery() -> Any:
+        return discovery_view(guard())
+
+    @app.post("/work/outreach/proposal-discovery/<key>/take", endpoint="work_outreach_proposal_discovery_take")
+    def work_outreach_proposal_discovery_take(key: str) -> Any:
+        from gambit.outreach.proposal_discovery import is_open
+        from gambit.outreach.proposal_manual import today
+        owner = post_guard()
+        found = discovery_catalog().find(key)
+        if found is None or request.form.get("version") != found.version:
+            log.info("Proposal discovery: a take for a record that changed or left the list took nothing")
+            flash("This request changed or left the list since the page was loaded, so nothing was taken. Check the "
+                  "request shown before you try again.")
+            return discovery_view(owner), 409
+        if not is_open(found, today()):
+            flash(f"{found.fields['buyer']} is closed, so it cannot be taken into review. Nothing was saved.")
+            return discovery_view(owner), 409
+        if not manual_store().add(owner, found.handoff()):
+            flash("You already have a request in review. Start over there to take a different one. Nothing was "
+                  "changed.")
+        else:
+            flash("Taken into review. Open the source and confirm each detail against the posting yourself: nothing "
+                  "was confirmed for you, and nothing was sent.")
+        return redirect(url_for("work_outreach_proposal_request"), 303)
 
     @app.post("/work/outreach/sender", endpoint="work_outreach_sender")
     def work_outreach_sender() -> Any:

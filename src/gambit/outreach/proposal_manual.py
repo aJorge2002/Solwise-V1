@@ -44,8 +44,8 @@ from gambit.outreach.textrules import content_tokens, word_count
 from gambit.outreach.proposal_requests import (NOT_LISTED, Deadline, Evidence, ProposalRequest, Qualification,
                                                names_address, qualify)
 
-__all__ = ["CONFIRMATIONS", "MANUAL_DB_FILENAME", "ManualRequestStore", "QuoteNotKept", "TIME_ZONES", "assess",
-           "parse_form", "quoted", "quote_problem", "to_request", "today"]
+__all__ = ["CONFIRMATIONS", "MANUAL_DB_FILENAME", "ManualRequestStore", "QuoteNotKept", "SubjectNotKept", "TIME_ZONES",
+           "assess", "parse_form", "quoted", "quote_problem", "subject_problems", "to_request", "today"]
 
 MANUAL_DB_FILENAME = "proposal_manual.db"
 # What the user confirms against the posting, in the order shown. Each is saved with its time when ticked.
@@ -79,6 +79,24 @@ _LIMITS = {"buyer": 200, "source_url": 500, "scope": 300, "budget": 120, "deadli
 
 class QuoteNotKept(Exception):
     """The draft text did not carry the confirmed quote intact, so nothing was saved."""
+
+
+class SubjectNotKept(Exception):
+    """The draft's subject was not the buyer's required subject exactly as written, so nothing was saved."""
+
+
+def subject_problems(subject: str) -> list[str]:
+    """What the existing copy checks say about ``subject`` alone (2026-12-18): the checks are run on a minimal draft
+    with this subject and with a plain one, and only the problems the subject adds are kept, so the reasons are the
+    checks' own words. A number in the subject is left to the draft's own check, which knows the posting's facts."""
+    from gambit.outreach.checks import copy_problems
+    packet: dict[str, Any] = {"recipient_facts": [], "sender": {"facts": []}, "recipient": {}}
+
+    def found(text: str) -> list[str]:
+        return copy_problems(packet, {"subject": text, "body": "?"}, {}, {})
+
+    plain = set(found("Proposal"))
+    return [p for p in dict.fromkeys(found(subject)) if p not in plain and not p.startswith("The number ")]
 
 
 def quoted(quote: str) -> str:
@@ -120,12 +138,13 @@ def _work(scope: str) -> str:
     return work[:1].lower() + work[1:] if work[1:2].islower() else work
 
 
-def manual_write(packet: dict[str, Any], *, buyer: str, scope: str) -> dict[str, Any]:
+def manual_write(packet: dict[str, Any], *, buyer: str, scope: str, subject: str = "") -> dict[str, Any]:
     """The free offline draft for a manually entered request, used only by the Phase 2 flow in place of the general
     writer (2026-12-17). It never states the buyer's scope as the sender's service ("We offer <scope>"): it says
     what the posted request seeks, quotes the confirmed quote verbatim and attributed to the posted request, and adds
     the sender's approved fact only as written. The draft then goes through the usual copy checks (runs.make_draft):
-    without a verified buyer detail and an approved sender fact it is saved as held, with the reason."""
+    without a verified buyer detail and an approved sender fact it is saved as held, with the reason. A buyer's
+    required ``subject`` is used exactly as written; without one the short fallback is used (2026-12-18)."""
     org = packet["recipient"].get("organization") or buyer
     # Only the confirmed quote is a verified detail about the buyer. Without one, the scope (the user's own words) is
     # described but not cited as evidence, so the copy checks hold the draft and ask for a quote, as before.
@@ -148,7 +167,7 @@ def manual_write(packet: dict[str, Any], *, buyer: str, scope: str) -> dict[str,
     ask = drafting._ask(packet["next_step"])
     if word_count(body + " " + ask) < (packet.get("length") or [40])[0]:
         body += " I would follow the submission instructions in the posting."
-    return {"subject": manual_subject(org), "body": body + "\n\n" + ask, "facts_used": used}
+    return {"subject": subject or manual_subject(org), "body": body + "\n\n" + ask, "facts_used": used}
 
 
 def today() -> date:
@@ -274,6 +293,11 @@ def assess(entry: Mapping[str, Any], on: date) -> dict[str, Any]:
     if request.deadline is not None and not f.get("deadline_time"):
         held.append("No submission cutoff time is entered. Solwise does not assume one: start over and enter the time "
                     "the posting gives.")
+    # The buyer's required subject is used exactly as written (2026-12-18): one the copy checks would refuse or
+    # rewrite holds the request with the checks' own reasons; it is never shortened or let through.
+    for problem in subject_problems(f["subject"]) if f.get("subject") else ():
+        held.append(f"The buyer's required subject fails a copy check: {problem} Solwise does not change the buyer's "
+                    "subject, so check the posting.")
     if f.get("quote") and (problem := quote_problem(f["quote"])):
         held.append(problem + " Start over to change it.")
     elif f.get("quote") and "quote" not in confirmed:
@@ -283,7 +307,10 @@ def assess(entry: Mapping[str, Any], on: date) -> dict[str, Any]:
     may_draft = result.may_draft and "deadline" in confirmed and not held
     when = f"{on.strftime('%b')} {on.day}, {on.year}"
     opened = next(c for c in result.checks if c.name == "open_on_replay_date").result
-    open_label = {"pass": f"Open on {when} in every time zone (from the deadline you entered; not checked live)",
+    # Where the deadline came from (2026-12-18): a request taken from the verified list was not typed in by the user.
+    origin = ("the deadline verified on the list" if f.get("added_from") == "verified_list"
+              else "the deadline you entered")
+    open_label = {"pass": f"Open on {when} in every time zone (from {origin}; not checked live)",
                   "fail": f"Closed by {when}"}.get(opened, "")
     return {"request": request, "status": status, "may_draft": may_draft, "reasons": reasons,
             "open_label": open_label,
