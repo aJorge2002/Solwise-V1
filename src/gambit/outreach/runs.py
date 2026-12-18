@@ -173,12 +173,15 @@ def _thought(note: Callable[[str, str], None], client: Any) -> None:
 
 
 def make_draft(owner: str, run_id: int, prospect: dict[str, Any], sender: dict[str, Any], inputs: RunInputs, *,
-               store: OutreachStore, deps: RunDeps, meter: _Meter, note: Callable[[str, str], None] | None = None) -> int:
+               store: OutreachStore, deps: RunDeps, meter: _Meter, note: Callable[[str, str], None] | None = None,
+               write: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> int:
     """Write, check and save one draft for a qualified (or approved) prospect. Returns the draft id. A draft that still
     fails the copy checks after one repair is saved as held with its problems."""
     note = note or (lambda kind, text: None)
     packet = build_packet(sender, inputs, prospect)
-    if deps.writer is None:
+    if write is not None:   # 2026-12-17: a manual proposal draft's own free writer (proposal_manual.manual_write)
+        draft = write(packet)
+    elif deps.writer is None:
         draft = offline_write(packet)
     else:
         prompt = PRO_PROMPT if packet.get("pro") else SYSTEM_PROMPT

@@ -53,17 +53,24 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_calls", "work_outreach_calls_add", "work_outreach_calls_log",   # 2026-12-13: call list
              "work_outreach_calls_callback", "work_outreach_calls_dnc",
              "work_outreach_audit_choice",   # 2026-12-13 (Part 4): the link to what Solwise found is the user's choice
-             "work_outreach_proposal_preview", "work_outreach_proposal_draft")   # 2026-12-17: fixture preview
+             "work_outreach_proposal_preview", "work_outreach_proposal_draft",   # 2026-12-17: fixture preview
+             "work_outreach_proposal_request", "work_outreach_proposal_request_save",   # 2026-12-17: Phase 2, one
+             "work_outreach_proposal_request_confirm", "work_outreach_proposal_request_draft",   # manually entered
+             "work_outreach_proposal_request_remove", "work_outreach_proposal_request_stale")   # request
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 SETUP_MAX_AGE_SECONDS = 3600   # 2026-12-13: a Write email press waits this long for the sender details
 PREVIEW_DB_FILENAME = "proposal_preview.db"   # 2026-12-17: proposal request preview drafts, beside outreach.db
 
 
 def delete_preview_owner(main: OutreachStore, owner: str) -> None:
-    """Delete one owner's proposal preview drafts (part of Delete all data, 2026-12-17). Other owners' rows stay; a
-    preview store that was never created is not created here. The drafts and their claims go in one transaction that
-    also stops a press already under way (review_drafts)."""
+    """Delete one owner's proposal preview drafts and their manually entered request (part of Delete all data,
+    2026-12-17). Other owners' rows stay; a store that was never created is not created here. The request goes first,
+    then the drafts with their claims in one transaction that also stops a press already under way (review_drafts)."""
+    from gambit.outreach.proposal_manual import MANUAL_DB_FILENAME, ManualRequestStore
     from gambit.outreach.review_drafts import ReviewDraftStore
+    manual = main.path.with_name(MANUAL_DB_FILENAME)
+    if manual.exists():
+        ManualRequestStore(manual).delete_owner(owner)
     path = main.path.with_name(PREVIEW_DB_FILENAME)
     if path.exists():
         ReviewDraftStore(path).delete_owner(owner)
@@ -232,11 +239,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         return None
 
     def draft_once(owner: str, key: str, started: float, save: Callable[[Any], None]) -> None:
-        """The preview's draft path (review_drafts): claim (owner, key) with a token, then write through the claim, so
-        every row checks it in the database. A press that finds the claim held, or a draft already saved, gets the
-        normal "already waiting" result. A press whose data was deleted, or whose claim was taken over, saves nothing.
-        A save that fails removes what it wrote and releases its own claim, so the request can be drafted again; it
-        never touches a newer press's claim."""
+        """The one draft path for both routes (review_drafts): claim (owner, key) with a token, then write through the
+        claim, so every row checks it in the database. A press that finds the claim held, or a draft already saved,
+        gets the normal "already waiting" result. A press whose request was deleted, or whose claim was taken over,
+        saves nothing. A save that fails removes what it wrote and releases its own claim, so the request can be
+        drafted again; it never touches a newer press's claim."""
+        from gambit.outreach.proposal_manual import QuoteNotKept
         from gambit.outreach.review_drafts import ClaimLost
         pstore = preview_store()
         try:
@@ -255,6 +263,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             log.info("Proposal draft: the press lost its claim (taken over or deleted), so it saved nothing")
             pstore.abandon(owner, key, token)
             flash("This request changed while the draft was being saved, so this press saved nothing. Nothing was sent.")
+            return
+        except QuoteNotKept:
+            log.info("Proposal draft: the draft did not carry the quote intact, so it saved nothing")
+            pstore.abandon(owner, key, token)
+            flash("The draft could not show your quote exactly as posted, so nothing was saved or sent. Start over and "
+                  "enter a shorter exact excerpt from the posting.")
             return
         except Exception:
             log.exception("Proposal draft: the save failed, so the request can be drafted again")
@@ -283,10 +297,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
 
     @app.post("/work/outreach/proposal-preview/<key>/draft", endpoint="work_outreach_proposal_draft")
     def work_outreach_proposal_draft(key: str) -> Any:
-        from gambit.outreach.buyers import ANYWHERE
         from gambit.outreach.proposal_fixtures import PREVIEW, PREVIEW_OFFERS, REPLAY_DATE
         from gambit.outreach.proposal_requests import designated_emails, qualify
-        from gambit.outreach.qualify import Decision, EvidenceItem
         owner = post_guard()
         started = preview_store().seconds()   # before anything is read: a deletion after this stops the press
         request_ = next((r for r in PREVIEW if r.key == key), None)
@@ -302,28 +314,179 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             flash("Save your sender details on Leads first, then draft. Nothing was saved or sent.")
             return back
         service, quote = PREVIEW_OFFERS[key]
+        draft_once(owner, key, started,
+                   lambda claimed: save_review_draft(claimed, owner, sender, request_, key, service, quote,
+                                                     f"{REPLAY_DATE.isoformat()}T00:00:00Z"))
+        return back
+
+    def save_review_draft(pstore: Any, owner: str, sender: dict[str, Any], request_: Any, key: str, service: str,
+                          quote: str, seen_at: str, keep_quote: bool = False, write: Any = None) -> None:
+        """One draft for human review in the preview store, never in Leads: the free offline writer only (no AI call,
+        nothing metered), saved as proposed or held; nothing is queued, scheduled or sent. A quote, when given, is
+        the buyer's own words from the request and is attributed to the posted request. ``pstore`` is the store as
+        this press's claim sees it: every row is written only while the claim holds (draft_once cleans up).
+        With ``keep_quote`` (a manually entered request, 2026-12-17) the draft is written only if its text carries
+        the quote exactly as entered; otherwise QuoteNotKept is raised before the draft row, so nothing is kept.
+        ``write`` (manual requests only) replaces the general free writer; the copy checks still decide the status."""
+        from gambit.outreach.buyers import ANYWHERE
+        from gambit.outreach.proposal_requests import designated_emails
+        from gambit.outreach.qualify import Decision, EvidenceItem
         inputs = RunInputs(service=service, cities=(ANYWHERE,), zips=(),
                            buyer_kind="other", extra_words=(f"preview:{key}",),
                            next_step="a short call to confirm the scope", count=1)
         email_ = designated_emails(request_)[0]
+        source = request_.direct_proposals.url or request_.source_url
+        evidence = ([EvidenceItem("R1", "request", source, quote, seen_at)] if quote
+                    else [EvidenceItem("R1", "request_link", source, request_.deliverable, seen_at)])
         decision = Decision("qualified", f"Published request: {request_.deliverable}", demand_level="fit",
                             contact_email=email_, email_status="published", next_action="Email them",
-                            evidence=[EvidenceItem("R1", "request", request_.direct_proposals.url or request_.source_url,
-                                                   quote, f"{REPLAY_DATE.isoformat()}T00:00:00Z")])
+                            evidence=evidence)
         deps = replace(deps_for(owner), writer=None)   # the free offline writer only: no AI call, nothing metered
+        run_id = pstore.create_run(owner, inputs)
+        pid = pstore.add_prospect(owner, run_id, request_.buyer, email_.split("@", 1)[1], request_.source_url,
+                                  "published_request", decision)
+        if pid is None:
+            raise RuntimeError("This owner already has a prospect with that proposal email.")
+        runs.make_draft(owner, run_id, pstore.prospect(owner, pid), sender, inputs,
+                        store=_KeepsQuote(pstore, quote) if keep_quote and quote else pstore, deps=deps,
+                        meter=runs._Meter(owner, deps), **({"write": write} if write else {}))
+        pstore.update_run(owner, run_id, status="done", qualified=1, drafted=1)
 
-        def save(pstore: Any) -> None:   # the store as this press's claim sees it (draft_once cleans up)
-            run_id = pstore.create_run(owner, inputs)
-            pid = pstore.add_prospect(owner, run_id, request_.buyer, email_.split("@", 1)[1], request_.source_url,
-                                      "published_request", decision)
-            if pid is None:
-                raise RuntimeError("This owner already has a prospect with that proposal email.")
-            runs.make_draft(owner, run_id, pstore.prospect(owner, pid), sender, inputs, store=pstore, deps=deps,
-                            meter=runs._Meter(owner, deps))
-            pstore.update_run(owner, run_id, status="done", qualified=1, drafted=1)
+    class _KeepsQuote:
+        """The claimed store, except that a draft whose body does not carry ``quote`` intact (in quotation
+        marks, exactly as entered) is refused before it is written. Everything else passes through."""
 
-        draft_once(owner, key, started, save)
+        def __init__(self, inner: Any, quote: str) -> None:
+            self._inner, self._quote = inner, quote
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._inner, name)
+
+        def add_draft(self, owner: str, run_id: int, prospect_id: int, subject: str, body: str, *args: Any,
+                      **kwargs: Any) -> Any:
+            from gambit.outreach.proposal_manual import QuoteNotKept, quoted
+            if quoted(self._quote) not in body:
+                raise QuoteNotKept()
+            return self._inner.add_draft(owner, run_id, prospect_id, subject, body, *args, **kwargs)
+
+    # ------------------------------------------------------------------ one manually entered request (2026-12-17)
+    # Phase 2: the signed-in user types in one real public request. Solwise never fetches the source; the user opens it
+    # and confirms the deadline and proposal email (and the remote, project and individual terms) against the posting,
+    # saved with the time as user-confirmed evidence. The existing checks decide; only a qualifying request offers
+    # Draft for review, which saves one draft to the preview store (never Leads). No route here approves, queues or sends.
+    manual_stores: dict[str, Any] = {}
+
+    def manual_store() -> Any:
+        from gambit.outreach.proposal_manual import MANUAL_DB_FILENAME, ManualRequestStore
+        path = str(store().path.with_name(MANUAL_DB_FILENAME))
+        if path not in manual_stores:
+            manual_stores[path] = ManualRequestStore(path)
+        return manual_stores[path]
+
+    def manual_view(owner: str, form: dict[str, Any] | None = None, errors: list[str] | None = None) -> Any:
+        from gambit.outreach.proposal_manual import CONFIRMATIONS, TIME_ZONES, assess, today
+        ensure_csrf()
+        entry = manual_store().get(owner)
+        view = assess(entry, today()) if entry else None
+        draft = preview_draft(owner, view["request"].key) if view else None
+        return framed("work_outreach_proposal_request.html", page="work", entry=entry, view=view, draft=draft,
+                      confirmations=CONFIRMATIONS, time_zones=TIME_ZONES, form=form or {}, errors=errors or [],
+                      has_sender=store().sender(owner) is not None, notice=session.pop("outreach_notice", None))
+
+    @app.get("/work/outreach/proposal-request", endpoint="work_outreach_proposal_request")
+    def work_outreach_proposal_request() -> Any:
+        return manual_view(guard())
+
+    @app.post("/work/outreach/proposal-request", endpoint="work_outreach_proposal_request_save")
+    def work_outreach_proposal_request_save() -> Any:
+        from gambit.outreach.proposal_manual import parse_form
+        owner = post_guard()
+        fields, errors = parse_form(request.form)
+        if errors:
+            return manual_view(owner, fields, errors), 400
+        if not manual_store().add(owner, fields):
+            flash("You already have a request here. Start over to enter a different one. Nothing was changed.")
+        else:
+            flash("Request saved. Open the source and confirm the details against the posting.")
+        return redirect(url_for("work_outreach_proposal_request"), 303)
+
+    # Each form names the request it was shown for (review, 2026-12-17): a press from a stale tab, made after that
+    # request was replaced or removed, changes nothing. Its confirmations never reach a request the user did not see.
+    STALE_REQUEST = ("This request changed in another tab or window, so nothing was saved or sent. Reload the page "
+                     "and check the request shown before you try again.")
+
+    def stale_request(owner: str) -> Any:
+        log.info("Manual proposal request: a press for a request that is no longer shown changed nothing")
+        flash(STALE_REQUEST)
+        return manual_view(owner), 409
+
+    def shown_request(owner: str, request_id: str) -> dict[str, Any] | None:
+        """The owner's request, only when it is the one this form was shown for."""
+        entry = manual_store().get(owner)
+        return entry if entry is not None and request_id and entry["id"] == request_id else None
+
+    @app.post("/work/outreach/proposal-request/confirm", endpoint="work_outreach_proposal_request_stale")
+    @app.post("/work/outreach/proposal-request/draft", endpoint="work_outreach_proposal_request_stale")
+    @app.post("/work/outreach/proposal-request/remove", endpoint="work_outreach_proposal_request_stale")
+    def work_outreach_proposal_request_stale() -> Any:
+        """A form that does not name its request (a page from before this check): refused, nothing changes."""
+        return stale_request(post_guard())
+
+    @app.post("/work/outreach/proposal-request/<request_id>/confirm", endpoint="work_outreach_proposal_request_confirm")
+    def work_outreach_proposal_request_confirm(request_id: str) -> Any:
+        from gambit.outreach.proposal_manual import CONFIRMATIONS
+        owner = post_guard()
+        entry = shown_request(owner, request_id)
+        if entry is None:
+            return stale_request(owner)
+        names = {name for name in CONFIRMATIONS if request.form.get(name) == "yes"}
+        if not entry["fields"].get("quote"):
+            names.discard("quote")   # nothing to confirm without a quote
+        if not manual_store().confirm(owner, request_id, names):   # replaced since it was read: nothing saved
+            return stale_request(owner)
+        flash("Your confirmations are saved. Nothing was sent.")
+        return redirect(url_for("work_outreach_proposal_request"), 303)
+
+    @app.post("/work/outreach/proposal-request/<request_id>/draft", endpoint="work_outreach_proposal_request_draft")
+    def work_outreach_proposal_request_draft(request_id: str) -> Any:
+        from gambit.outreach.proposal_manual import assess, manual_write, today
+        owner = post_guard()
+        started = preview_store().seconds()   # before the request is read: Start over after this stops the press
+        entry = shown_request(owner, request_id)
+        if entry is None:
+            return stale_request(owner)
+        view = assess(entry, today())
+        back = redirect(url_for("work_outreach_proposal_request"), 303)
+        if not view["may_draft"]:
+            log.info("Manual proposal request: drafting refused for a request that needs review")
+            flash(f"{entry['fields']['buyer']} needs review, so it cannot be drafted. Nothing was saved or sent.")
+            return manual_view(owner), 409
+        sender = store().sender(owner)
+        if sender is None:
+            flash("Save your sender details on Leads first, then draft. Nothing was saved or sent.")
+            return back
+        key = view["request"].key   # "manual-<request_id>": Start over of this request fences this press (draft_once)
+        scope = entry["fields"]["scope"]
+        draft_once(owner, key, started,
+                   lambda claimed: save_review_draft(claimed, owner, sender, view["request"], key,
+                                                     scope[:1].lower() + scope[1:],
+                                                     entry["fields"].get("quote") or "", entry["created_at"],
+                                                     keep_quote=True,
+                                                     write=lambda packet: manual_write(
+                                                         packet, buyer=entry["fields"]["buyer"], scope=scope)))
         return back
+
+    @app.post("/work/outreach/proposal-request/<request_id>/remove", endpoint="work_outreach_proposal_request_remove")
+    def work_outreach_proposal_request_remove(request_id: str) -> Any:
+        owner = post_guard()
+        # Only the request this form was shown for, matched on owner and request id: a stale Start over never removes
+        # a newer request. Then its draft, claim and any save under way, in one transaction that also stops a press
+        # that began before this one (review_drafts).
+        if shown_request(owner, request_id) is None or not manual_store().delete(owner, request_id):
+            return stale_request(owner)
+        preview_store().forget(owner, f"manual-{request_id}")
+        flash("The request and its draft were removed. Nothing was sent.")
+        return redirect(url_for("work_outreach_proposal_request"), 303)
 
     @app.post("/work/outreach/sender", endpoint="work_outreach_sender")
     def work_outreach_sender() -> Any:

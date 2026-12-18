@@ -1,0 +1,89 @@
+{% extends layout or "base.html" %}
+{# One manually entered proposal request (Phase 2, 2026-12-17). Private to the signed-in owner and never in Leads.
+   Solwise never opens the source: the user does, and confirms the deadline and proposal email against the posting.
+   Draft for review uses the free offline writer; nothing here approves, queues or sends. #}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
+{% block title %}Add a proposal request &middot; Solwise{% endblock %}
+{% block heading %}Add a proposal request{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
+{% block content %}
+<div class="ui-main-body">
+  <h1 class="ui-h1">Add a proposal request</h1>
+  <p class="ui-note" role="note" id="manual-label"><strong>Private to you.</strong> Enter one public request you found. Solwise does not open the link or check it live, it is not added to your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
+  {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  {% if errors %}<div class="ui-notice" role="alert" id="manual-errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul><p>Nothing was saved.</p></div>{% endif %}
+
+  {% if not entry %}
+  <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_save') }}" id="manual-form">{{ csrf() }}
+    <p><label for="m-buyer">Buyer name</label><br><input class="ui-input" id="m-buyer" name="buyer" required maxlength="200" value="{{ form.buyer or '' }}"></p>
+    <p><label for="m-source">Public link to the request</label><br><input class="ui-input" id="m-source" name="source_url" type="url" required maxlength="500" placeholder="https://" value="{{ form.source_url or '' }}"></p>
+    <p><label for="m-scope">What the buyer needs (scope)</label><br><input class="ui-input" id="m-scope" name="scope" required maxlength="300" value="{{ form.scope or '' }}"></p>
+    <p><label for="m-budget">Budget as posted <span class="ui-note">(leave blank if none is listed)</span></label><br><input class="ui-input" id="m-budget" name="budget" maxlength="120" value="{{ form.budget or '' }}"></p>
+    <fieldset>
+      <legend>Deadline as published <span class="ui-note">(leave blank if none is listed)</span></legend>
+      <p><label for="m-date">Date</label> <input class="ui-input" id="m-date" name="deadline_date" type="date" value="{{ form.deadline_date or '' }}">
+         <label for="m-time">Time, if stated</label> <input class="ui-input" id="m-time" name="deadline_time" type="time" value="{{ form.deadline_time or '' }}">
+         <label for="m-tz">Time zone, if stated</label> <select class="ui-input" id="m-tz" name="deadline_tz">{% for value, label in time_zones %}<option value="{{ value }}"{% if (form.deadline_tz or '') == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></p>
+      <p><label for="m-dtext">The deadline in the buyer's words <span class="ui-note">(optional)</span></label><br><input class="ui-input" id="m-dtext" name="deadline_text" maxlength="200" value="{{ form.deadline_text or '' }}"></p>
+    </fieldset>
+    <p><label for="m-email">Public proposal email</label><br><input class="ui-input" id="m-email" name="email" type="email" maxlength="254" value="{{ form.email or '' }}"></p>
+    <p><label for="m-instruction">The buyer's exact submission instruction naming that email</label><br><textarea class="ui-input" id="m-instruction" name="instruction" rows="3" maxlength="600">{{ form.instruction or '' }}</textarea></p>
+    <p><label for="m-quote">Words from the posting to quote in the draft <span class="ui-note">(optional: one sentence exactly as posted, ending with its period, up to 170 characters)</span></label><br><textarea class="ui-input" id="m-quote" name="quote" rows="2" maxlength="2000">{{ form.quote or '' }}</textarea></p>
+    <p><label for="m-paid">If responding requires paying for another service (a tender portal, bid credits, a membership), paste the buyer's words <span class="ui-note">(optional)</span></label><br><input class="ui-input" id="m-paid" name="paid" maxlength="300" value="{{ form.paid or '' }}"></p>
+    <button class="ui-button ui-button--primary" type="submit">Save and review</button>
+  </form>
+  {% else %}{% set f = entry.fields %}{% set c = entry.confirmed %}
+  <section class="ui-lead" id="manual-review" aria-label="Review the request">
+    <h2 class="ui-h3">{{ f.buyer }} <span class="pill pill-muted" id="manual-status">{{ 'Qualifies' if view.may_draft else 'Needs review' }}</span></h2>
+    <dl>
+      <div><dt>Scope</dt><dd>{{ f.scope }}</dd></div>
+      <div><dt>Source</dt><dd><a id="manual-source" href="{{ f.source_url }}" rel="noopener noreferrer" target="_blank">{{ f.source_url }}</a> <span class="ui-note">Open it and compare.</span></dd></div>
+      <div><dt>Budget</dt><dd>{{ view.budget }}</dd></div>
+      <div><dt>Deadline</dt><dd>{{ view.deadline }}{% if view.deadline_words %} <span class="ui-note">(the posting says: <q>{{ view.deadline_words }}</q>)</span>{% endif %}{% if view.open_label %} <span class="ui-note">{{ view.open_label }}</span>{% endif %}{% if c.deadline %} <span class="ui-note">Confirmed by you {{ c.deadline }}</span>{% endif %}</dd></div>
+      <div><dt>Proposal email</dt><dd>{{ f.email or 'Not listed' }}{% if c.email %} <span class="ui-note">Confirmed by you {{ c.email }}</span>{% endif %}</dd></div>
+      <div><dt>Submission instruction</dt><dd><q>{{ f.instruction or 'Not listed' }}</q></dd></div>
+      {% if f.quote %}<div><dt>Quote for the draft</dt><dd><q id="manual-quote">{{ f.quote }}</q>{% if c.quote %} <span class="ui-note">Confirmed by you {{ c.quote }}</span>{% endif %}</dd></div>{% endif %}
+      {% if f.paid %}<div><dt>Paid service required</dt><dd><q>{{ f.paid }}</q></dd></div>{% endif %}
+    </dl>
+
+    <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_confirm', request_id=entry.id) }}" id="manual-confirm">{{ csrf() }}
+      <fieldset><legend>Confirm against the posting</legend>
+      {% for name, label in confirmations.items() if name != 'quote' or f.quote %}
+        <p><label><input type="checkbox" name="{{ name }}" value="yes"{% if c[name] %} checked{% endif %}> {{ label }}</label></p>
+      {% endfor %}
+      </fieldset>
+      <button class="ui-button" type="submit">Save confirmations</button>
+    </form>
+
+    {% if draft %}
+    <section class="preview-draft" aria-label="Draft for review" id="manual-draft">
+      <h3 class="ui-h3">Draft for your review <span class="pill pill-muted">Not sent</span></h3>
+      <p class="ui-note">To {{ f.email }}. Saved for your review only: it is not in your Leads list and nothing here sends it.</p>
+      {% if draft.status == 'held' %}<p class="ui-note" id="manual-draft-held"><strong>Held by the copy checks:</strong> {{ draft.problems|join(' ') }}{% if not f.quote %} Start over and add words from the posting to quote.{% endif %}</p>{% endif %}
+      <p><strong>Subject:</strong> {{ draft.subject }}</p>
+      <pre class="ui-lead-text" id="manual-draft-body">{{ draft.body }}</pre>
+    </section>
+    {% elif view.may_draft %}
+      {% if has_sender %}
+      <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_draft', request_id=entry.id) }}" id="manual-draft-form">{{ csrf() }}
+        <button class="ui-button ui-button--primary" type="submit">Draft for review</button>
+        <span class="ui-note">Uses the free offline writer. Nothing is sent or queued.</span>
+      </form>
+      {% else %}
+      <p class="ui-note">Save your sender details on <a href="{{ url_for('work_outreach') }}">Leads</a> first, then come back to draft.</p>
+      {% endif %}
+    {% else %}
+    <div class="preview-review" id="manual-reasons">
+      <p><strong>Drafting is unavailable: this request needs review.</strong></p>
+      <ul>{% for reason in view.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+
+    <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_remove', request_id=entry.id) }}" id="manual-remove">{{ csrf() }}
+      <button class="ui-button" type="submit">Start over</button>
+      <span class="ui-note">Removes this request and its draft. Nothing is sent.</span>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
