@@ -1,0 +1,55 @@
+{% extends layout or "base.html" %}
+{# Proposal request preview (2026-12-17). Private, labelled fixture data: two replayed published requests (SOS, Kepler),
+   never fetched or checked live. Draft for review uses the free offline writer and saves to its own preview store, so
+   nothing joins the Leads list and nothing here can accept, schedule or send. Only the address the buyer's own submission
+   instruction names is shown as the proposal email. #}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
+{% block title %}Proposal request preview (fixture data) &middot; Solwise{% endblock %}
+{% block heading %}Proposal request preview{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
+{% block content %}
+<div class="ui-main-body">
+  <h1 class="ui-h1">Proposal request preview</h1>
+  <p class="ui-note" role="note" id="preview-label"><strong>Fixture preview, private to you.</strong> These are two published requests saved on Dec 15, 2026 and replayed here. They are not checked live, are not in your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
+  {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  <ol class="ui-leads" id="preview-list">
+  {% for item in items %}{% set c = item.card %}
+    <li class="ui-lead" id="request-{{ item.key }}">
+      <h2 class="ui-h3">{{ c.buyer }} <span class="pill pill-muted">{{ 'Qualifies' if item.may_draft else 'Needs review' }}</span></h2>
+      <dl>
+        <div><dt>Scope</dt><dd>{{ c.deliverable }}</dd></div>
+        <div><dt>Source</dt><dd><a href="{{ c.request_link }}" rel="noopener noreferrer" target="_blank">{{ c.request_link }}</a></dd></div>
+        <div><dt>Budget</dt><dd>{{ c.budget }}{% if c.quote_instructions %} <span class="ui-note">(They ask for: {{ c.quote_instructions }})</span>{% endif %}</dd></div>
+        <div><dt>Deadline</dt><dd>{{ c.deadline }} <span class="ui-note">{{ item.open_label }}</span></dd></div>
+        <div><dt>Proposal email instruction</dt><dd><q class="preview-instruction">{{ item.instruction or 'Not listed' }}</q>{% if item.instruction_url %} <a href="{{ item.instruction_url }}" rel="noopener noreferrer" target="_blank">source</a>{% endif %}</dd></div>
+        <div><dt>Proposal email</dt><dd>{{ c.proposal_email }}</dd></div>
+        {% if c.solo_requirements %}<div><dt>Requirements</dt><dd>{{ c.solo_requirements|join('; ') }}</dd></div>{% endif %}
+      </dl>
+      {% for note in item.notes %}<p class="ui-note">{{ note }}</p>{% endfor %}
+      {% if item.draft %}
+      <section class="preview-draft" aria-label="Draft for review">
+        <h3 class="ui-h3">Draft for your review <span class="pill pill-muted">Not sent</span></h3>
+        <p class="ui-note">To {{ c.proposal_email }}. Saved for your review only: it is not in your Leads list and nothing here sends it.</p>
+        <p><strong>Subject:</strong> {{ item.draft.subject }}</p>
+        <pre class="ui-lead-text" id="draft-body-{{ item.key }}">{{ item.draft.body }}</pre>
+      </section>
+      {% elif item.may_draft %}
+      {% if has_sender %}
+      <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_draft', key=item.key) }}">{{ csrf() }}
+        <button class="ui-button ui-button--primary" type="submit">Draft for review</button>
+        <span class="ui-note">Uses the free offline writer. Nothing is sent or queued.</span>
+      </form>
+      {% else %}
+      <p class="ui-note">Save your sender details on <a href="{{ url_for('work_outreach') }}">Leads</a> first, then come back to draft.</p>
+      {% endif %}
+      {% else %}
+      <div class="preview-review" id="review-{{ item.key }}">
+        <p><strong>Drafting is unavailable: this request needs review.</strong></p>
+        <ul>{% for reason in item.problems %}<li>{{ reason }}</li>{% endfor %}</ul>
+      </div>
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ol>
+</div>
+{% endblock %}

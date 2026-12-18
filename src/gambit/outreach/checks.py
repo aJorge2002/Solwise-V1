@@ -30,7 +30,16 @@ def protected_spans(sender: dict[str, Any], prospect: dict[str, Any]) -> list[st
     spans = [sender.get("business_name", ""), sender.get("sender_name", ""), sender.get("postal_address", ""),
              prospect.get("contact_name") or "", prospect.get("organization") or "",
              str((brief.get("owner") or {}).get("text") or "")]   # review M13: the brief's owner name is a name
+    # 2026-12-17 (proposal preview): words joined by a dash inside a posted request's own text ("federation-wide") are
+    # quoted as posted, so the dash rule neither flags nor rewrites them. Only "request" evidence carries this; business
+    # leads have none, so their drafts are unchanged.
+    for e in prospect.get("evidence") or []:
+        if isinstance(e, dict) and e.get("kind") == "request":
+            spans += _REQUEST_DASHED.findall(str(e.get("excerpt") or ""))
     return [s for s in spans if s]
+
+
+_REQUEST_DASHED = re.compile(r"\w+(?:[" + re.escape("-\u2010\u2011\u2013\u2014") + r"]\w+)+")
 
 
 def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: dict[str, Any]) -> list[str]:
