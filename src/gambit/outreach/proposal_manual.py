@@ -22,7 +22,8 @@ Two further rules apply only here, not to the Phase 1 fixtures (2026-12-17, revi
   its text carries the quote intact (``QuoteNotKept`` otherwise, which saves nothing); nothing is cut short.
 
 The store (``proposal_manual.db`` beside ``outreach.db``)
-keeps one row per owner; every query filters by owner, and ``delete_owner`` is part of Delete all data.
+keeps one row per owner; every query filters by owner, and ``delete_owner`` is part of Delete all data. Confirm and
+Start over also match the request id the page was shown for, so a stale tab never changes a newer request.
 """
 
 from __future__ import annotations
@@ -280,15 +281,26 @@ class ManualRequestStore:
                                (self._owner(owner), secrets.token_hex(6), json.dumps(dict(fields)), now))
         return cur.rowcount == 1
 
-    def confirm(self, owner: str, ticked: set[str]) -> None:
-        """Record exactly the ticked confirmations, each with the time it was first confirmed."""
+    def confirm(self, owner: str, request_id: str, ticked: set[str]) -> bool:
+        """Record exactly the ticked confirmations on the request ``request_id``, each with the time it was first
+        confirmed. False (nothing changed) when the owner's request is no longer that one: a confirmation made against
+        one posting never lands on another."""
         entry = self.get(owner)
-        if entry is None:
-            return
+        if entry is None or entry["id"] != request_id:
+            return False
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         kept = {name: entry["confirmed"].get(name) or now for name in CONFIRMATIONS if name in ticked}
         with closing(self._open()) as conn:
-            conn.execute("UPDATE manual_requests SET confirmed = ? WHERE owner_id = ?", (json.dumps(kept), owner))
+            cur = conn.execute("UPDATE manual_requests SET confirmed = ? WHERE owner_id = ? AND request_id = ?",
+                               (json.dumps(kept), self._owner(owner), request_id))
+        return cur.rowcount == 1
+
+    def delete(self, owner: str, request_id: str) -> bool:
+        """Remove the owner's request only if it is still ``request_id`` (Start over). False when it is not."""
+        with closing(self._open()) as conn:
+            cur = conn.execute("DELETE FROM manual_requests WHERE owner_id = ? AND request_id = ?",
+                               (self._owner(owner), request_id))
+        return cur.rowcount == 1
 
     def delete_owner(self, owner: str) -> None:
         with closing(self._open()) as conn:

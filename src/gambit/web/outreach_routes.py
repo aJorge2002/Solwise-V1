@@ -56,7 +56,7 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_proposal_preview", "work_outreach_proposal_draft",   # 2026-12-17: fixture preview
              "work_outreach_proposal_request", "work_outreach_proposal_request_save",   # 2026-12-17: Phase 2, one
              "work_outreach_proposal_request_confirm", "work_outreach_proposal_request_draft",   # manually entered
-             "work_outreach_proposal_request_remove")   # request
+             "work_outreach_proposal_request_remove", "work_outreach_proposal_request_stale")   # request
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 SETUP_MAX_AGE_SECONDS = 3600   # 2026-12-13: a Write email press waits this long for the sender details
 PREVIEW_DB_FILENAME = "proposal_preview.db"   # 2026-12-17: proposal request preview drafts, beside outreach.db
@@ -409,27 +409,51 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             flash("Request saved. Open the source and confirm the details against the posting.")
         return redirect(url_for("work_outreach_proposal_request"), 303)
 
-    @app.post("/work/outreach/proposal-request/confirm", endpoint="work_outreach_proposal_request_confirm")
-    def work_outreach_proposal_request_confirm() -> Any:
+    # Each form names the request it was shown for (review, 2026-12-17): a press from a stale tab, made after that
+    # request was replaced or removed, changes nothing. Its confirmations never reach a request the user did not see.
+    STALE_REQUEST = ("This request changed in another tab or window, so nothing was saved or sent. Reload the page "
+                     "and check the request shown before you try again.")
+
+    def stale_request(owner: str) -> Any:
+        log.info("Manual proposal request: a press for a request that is no longer shown changed nothing")
+        flash(STALE_REQUEST)
+        return manual_view(owner), 409
+
+    def shown_request(owner: str, request_id: str) -> dict[str, Any] | None:
+        """The owner's request, only when it is the one this form was shown for."""
+        entry = manual_store().get(owner)
+        return entry if entry is not None and request_id and entry["id"] == request_id else None
+
+    @app.post("/work/outreach/proposal-request/confirm", endpoint="work_outreach_proposal_request_stale")
+    @app.post("/work/outreach/proposal-request/draft", endpoint="work_outreach_proposal_request_stale")
+    @app.post("/work/outreach/proposal-request/remove", endpoint="work_outreach_proposal_request_stale")
+    def work_outreach_proposal_request_stale() -> Any:
+        """A form that does not name its request (a page from before this check): refused, nothing changes."""
+        return stale_request(post_guard())
+
+    @app.post("/work/outreach/proposal-request/<request_id>/confirm", endpoint="work_outreach_proposal_request_confirm")
+    def work_outreach_proposal_request_confirm(request_id: str) -> Any:
         from gambit.outreach.proposal_manual import CONFIRMATIONS
         owner = post_guard()
-        if manual_store().get(owner) is None:
-            abort(404)
+        entry = shown_request(owner, request_id)
+        if entry is None:
+            return stale_request(owner)
         names = {name for name in CONFIRMATIONS if request.form.get(name) == "yes"}
-        if not manual_store().get(owner)["fields"].get("quote"):
+        if not entry["fields"].get("quote"):
             names.discard("quote")   # nothing to confirm without a quote
-        manual_store().confirm(owner, names)
+        if not manual_store().confirm(owner, request_id, names):   # replaced since it was read: nothing saved
+            return stale_request(owner)
         flash("Your confirmations are saved. Nothing was sent.")
         return redirect(url_for("work_outreach_proposal_request"), 303)
 
-    @app.post("/work/outreach/proposal-request/draft", endpoint="work_outreach_proposal_request_draft")
-    def work_outreach_proposal_request_draft() -> Any:
+    @app.post("/work/outreach/proposal-request/<request_id>/draft", endpoint="work_outreach_proposal_request_draft")
+    def work_outreach_proposal_request_draft(request_id: str) -> Any:
         from gambit.outreach.proposal_manual import assess, today
         owner = post_guard()
         started = preview_store().seconds()   # before the request is read: Start over after this stops the press
-        entry = manual_store().get(owner)
+        entry = shown_request(owner, request_id)
         if entry is None:
-            abort(404)
+            return stale_request(owner)
         view = assess(entry, today())
         back = redirect(url_for("work_outreach_proposal_request"), 303)
         if not view["may_draft"]:
@@ -440,7 +464,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if sender is None:
             flash("Save your sender details on Leads first, then draft. Nothing was saved or sent.")
             return back
-        key = view["request"].key
+        key = view["request"].key   # "manual-<request_id>": Start over of this request fences this press (draft_once)
         scope = entry["fields"]["scope"]
         draft_once(owner, key, started,
                    lambda claimed: save_review_draft(claimed, owner, sender, view["request"], key,
@@ -449,15 +473,15 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                                                      keep_quote=True))
         return back
 
-    @app.post("/work/outreach/proposal-request/remove", endpoint="work_outreach_proposal_request_remove")
-    def work_outreach_proposal_request_remove() -> Any:
+    @app.post("/work/outreach/proposal-request/<request_id>/remove", endpoint="work_outreach_proposal_request_remove")
+    def work_outreach_proposal_request_remove(request_id: str) -> Any:
         owner = post_guard()
-        entry = manual_store().get(owner)
-        if entry is not None:
-            # The request first (a later press finds nothing to draft), then its draft, claim and any save under way,
-            # in one transaction that also stops a press that began before this one (review_drafts).
-            manual_store().delete_owner(owner)
-            preview_store().forget(owner, f"manual-{entry['id']}")
+        # Only the request this form was shown for, matched on owner and request id: a stale Start over never removes
+        # a newer request. Then its draft, claim and any save under way, in one transaction that also stops a press
+        # that began before this one (review_drafts).
+        if shown_request(owner, request_id) is None or not manual_store().delete(owner, request_id):
+            return stale_request(owner)
+        preview_store().forget(owner, f"manual-{request_id}")
         flash("The request and its draft were removed. Nothing was sent.")
         return redirect(url_for("work_outreach_proposal_request"), 303)
 

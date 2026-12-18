@@ -46,7 +46,7 @@
       {% if f.paid %}<div><dt>Paid service required</dt><dd><q>{{ f.paid }}</q></dd></div>{% endif %}
     </dl>
 
-    <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_confirm') }}" id="manual-confirm">{{ csrf() }}
+    <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_confirm', request_id=entry.id) }}" id="manual-confirm">{{ csrf() }}
       <fieldset><legend>Confirm against the posting</legend>
       {% for name, label in confirmations.items() if name != 'quote' or f.quote %}
         <p><label><input type="checkbox" name="{{ name }}" value="yes"{% if c[name] %} checked{% endif %}> {{ label }}</label></p>
@@ -65,7 +65,7 @@
     </section>
     {% elif view.may_draft %}
       {% if has_sender %}
-      <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_draft') }}" id="manual-draft-form">{{ csrf() }}
+      <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_draft', request_id=entry.id) }}" id="manual-draft-form">{{ csrf() }}
         <button class="ui-button ui-button--primary" type="submit">Draft for review</button>
         <span class="ui-note">Uses the free offline writer. Nothing is sent or queued.</span>
       </form>
@@ -79,7 +79,7 @@
     </div>
     {% endif %}
 
-    <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_remove') }}" id="manual-remove">{{ csrf() }}
+    <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_remove', request_id=entry.id) }}" id="manual-remove">{{ csrf() }}
       <button class="ui-button" type="submit">Start over</button>
       <span class="ui-note">Removes this request and its draft. Nothing is sent.</span>
     </form>
