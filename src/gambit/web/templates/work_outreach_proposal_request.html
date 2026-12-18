@@ -9,7 +9,7 @@
 {% block content %}
 <div class="ui-main-body">
   <h1 class="ui-h1">Add a proposal request</h1>
-  <p class="ui-note" role="note" id="manual-label"><strong>Private to you.</strong> Enter one public request you found. Solwise does not open the link or check it live, it is not added to your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach_proposal_discovery') }}">Choose a verified request</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
+  <p class="ui-note" role="note" id="manual-label"><strong>Private to you.</strong> Enter one public request you found. Solwise does not open the link or check it live, it is not added to your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach_proposal_discovery') }}">Choose a verified request</a> &middot; <a href="{{ url_for('work_outreach_resume') }}">Facts from your résumé</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
   {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   {% if errors %}<div class="ui-notice" role="alert" id="manual-errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul><p>Nothing was saved.</p></div>{% endif %}
 
