@@ -244,6 +244,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         gets the normal "already waiting" result. A press whose request was deleted, or whose claim was taken over,
         saves nothing. A save that fails removes what it wrote and releases its own claim, so the request can be
         drafted again; it never touches a newer press's claim."""
+        from gambit.outreach.proposal_manual import QuoteNotKept
         from gambit.outreach.review_drafts import ClaimLost
         pstore = preview_store()
         try:
@@ -262,6 +263,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             log.info("Proposal draft: the press lost its claim (taken over or deleted), so it saved nothing")
             pstore.abandon(owner, key, token)
             flash("This request changed while the draft was being saved, so this press saved nothing. Nothing was sent.")
+            return
+        except QuoteNotKept:
+            log.info("Proposal draft: the draft did not carry the quote intact, so it saved nothing")
+            pstore.abandon(owner, key, token)
+            flash("The draft could not show your quote exactly as posted, so nothing was saved or sent. Start over and "
+                  "enter a shorter exact excerpt from the posting.")
             return
         except Exception:
             log.exception("Proposal draft: the save failed, so the request can be drafted again")
@@ -313,11 +320,13 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         return back
 
     def save_review_draft(pstore: Any, owner: str, sender: dict[str, Any], request_: Any, key: str, service: str,
-                          quote: str, seen_at: str) -> None:
+                          quote: str, seen_at: str, keep_quote: bool = False) -> None:
         """One draft for human review in the preview store, never in Leads: the free offline writer only (no AI call,
         nothing metered), saved as proposed or held; nothing is queued, scheduled or sent. A quote, when given, is
         the buyer's own words from the request and is attributed to the posted request. ``pstore`` is the store as
-        this press's claim sees it: every row is written only while the claim holds (draft_once cleans up)."""
+        this press's claim sees it: every row is written only while the claim holds (draft_once cleans up).
+        With ``keep_quote`` (a manually entered request, 2026-12-17) the draft is written only if its text carries
+        the quote exactly as entered; otherwise QuoteNotKept is raised before the draft row, so nothing is kept."""
         from gambit.outreach.buyers import ANYWHERE
         from gambit.outreach.proposal_requests import designated_emails
         from gambit.outreach.qualify import Decision, EvidenceItem
@@ -337,9 +346,27 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                                   "published_request", decision)
         if pid is None:
             raise RuntimeError("This owner already has a prospect with that proposal email.")
-        runs.make_draft(owner, run_id, pstore.prospect(owner, pid), sender, inputs, store=pstore, deps=deps,
+        runs.make_draft(owner, run_id, pstore.prospect(owner, pid), sender, inputs,
+                        store=_KeepsQuote(pstore, quote) if keep_quote and quote else pstore, deps=deps,
                         meter=runs._Meter(owner, deps))
         pstore.update_run(owner, run_id, status="done", qualified=1, drafted=1)
+
+    class _KeepsQuote:
+        """The claimed store, except that a draft whose body does not carry ``quote`` intact (in quotation
+        marks, exactly as entered) is refused before it is written. Everything else passes through."""
+
+        def __init__(self, inner: Any, quote: str) -> None:
+            self._inner, self._quote = inner, quote
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._inner, name)
+
+        def add_draft(self, owner: str, run_id: int, prospect_id: int, subject: str, body: str, *args: Any,
+                      **kwargs: Any) -> Any:
+            from gambit.outreach.proposal_manual import QuoteNotKept, quoted
+            if quoted(self._quote) not in body:
+                raise QuoteNotKept()
+            return self._inner.add_draft(owner, run_id, prospect_id, subject, body, *args, **kwargs)
 
     # ------------------------------------------------------------------ one manually entered request (2026-12-17)
     # Phase 2: the signed-in user types in one real public request. Solwise never fetches the source; the user opens it
@@ -388,7 +415,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         owner = post_guard()
         if manual_store().get(owner) is None:
             abort(404)
-        manual_store().confirm(owner, {name for name in CONFIRMATIONS if request.form.get(name) == "yes"})
+        names = {name for name in CONFIRMATIONS if request.form.get(name) == "yes"}
+        if not manual_store().get(owner)["fields"].get("quote"):
+            names.discard("quote")   # nothing to confirm without a quote
+        manual_store().confirm(owner, names)
         flash("Your confirmations are saved. Nothing was sent.")
         return redirect(url_for("work_outreach_proposal_request"), 303)
 
@@ -415,7 +445,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         draft_once(owner, key, started,
                    lambda claimed: save_review_draft(claimed, owner, sender, view["request"], key,
                                                      scope[:1].lower() + scope[1:],
-                                                     entry["fields"].get("quote") or "", entry["created_at"]))
+                                                     entry["fields"].get("quote") or "", entry["created_at"],
+                                                     keep_quote=True))
         return back
 
     @app.post("/work/outreach/proposal-request/remove", endpoint="work_outreach_proposal_request_remove")

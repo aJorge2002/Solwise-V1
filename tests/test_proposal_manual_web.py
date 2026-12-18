@@ -27,7 +27,7 @@ from gambit.outreach.store import OutreachStore
 
 PAGE = "/work/outreach/proposal-request"
 EMAIL = "proposals@northwind-test.example"
-QUOTE = "We are seeking an independent evaluator for our three-year literacy programme"
+QUOTE = "We are seeking an independent evaluator for our three-year literacy programme, starting in 2099."
 REQUEST = {
     "buyer": "Northwind Test Foundation",
     "source_url": "https://northwind-test.example/rfp/evaluation",
@@ -40,7 +40,7 @@ REQUEST = {
     "quote": QUOTE,
     "paid": "",
 }
-ALL_CONFIRMED = {name: "yes" for name in ("deadline", "email", "remote", "project", "solo", "free")}
+ALL_CONFIRMED = {name: "yes" for name in ("deadline", "email", "remote", "project", "solo", "free", "quote")}
 
 
 @pytest.fixture
@@ -131,11 +131,11 @@ def test_the_normal_path_confirms_and_drafts_one_response_for_review(env):
     assert all(v.endswith("UTC") for v in entry["confirmed"].values())
     assert draft["status"] == "proposed"                                # waiting for human review
     opening = draft["body"].split("\n", 1)[0]
-    assert opening.startswith(f'The posted request for proposals says, "{QUOTE}."')   # attributed, kept as posted
+    assert opening.startswith(f'The posted request for proposals says, "{QUOTE}"')   # attributed, kept as posted
     assert "three-year" in draft["body"] and "Your website" not in draft["body"]
     assert preview.prospect(owner, draft["prospect_id"])["contact_email"] == EMAIL
     assert "Draft saved for your review. Nothing was sent or queued." in shown and "Not sent" in shown
-    assert f'The posted request for proposals says, "{QUOTE}."' in shown
+    assert f'The posted request for proposals says, "{QUOTE}"' in shown
     assert "Draft for review</button>" not in shown
     for word in ("Approve", "Queue", "Send now", ">Send<"):
         assert word not in shown
@@ -279,6 +279,142 @@ def test_a_paid_requirement_excludes_the_request_even_when_free_is_ticked(env):
     assert "Needs review" in html and "so this request is excluded" in html
     assert response.status_code == 409 and all_drafts(preview) == []
     nothing_sent(env, calls)
+
+
+LONG_QUOTE = ("The consultant will review the federation-wide monitoring framework, interview programme staff in four "
+              "regions, and recommend practical, low-cost changes that the board can adopt within one budget cycle.")
+
+
+@pytest.mark.parametrize("quote,error", [
+    (LONG_QUOTE, "The quote is longer than the draft can show intact (170 characters). Enter a shorter exact excerpt"),
+    ("We need an evaluator. The work is remote.", "The draft can show one sentence intact. Enter a shorter exact excerpt"),
+    ("We need an independent evaluator", "End the quote where the posting's sentence ends, with its period"),
+], ids=["long", "two-sentences", "no-closing-period"])
+def test_a_quote_the_draft_cannot_show_intact_is_refused_not_cut(env, quote, error):
+    """2026-12-17 (review): a quote the free writer would cut or change is never saved; the user is asked for a
+    shorter exact excerpt instead, and the entered words are kept in the form, uncut."""
+    client, csrf = ready(env)
+    _main, preview, _manual = stores(env)
+    response = client.post(PAGE, data={"csrf": csrf, **REQUEST, "quote": quote})
+    html = htmllib.unescape(text(response))
+    assert response.status_code == 400 and error in html
+    assert quote in html                                                # shown back whole, never shortened
+    assert _owner(env) == "nobody"                                      # nothing saved
+    assert all_drafts(preview) == []
+
+
+def _owner(env):
+    with closing(sqlite3.connect(env.app.config["OUTREACH_STORE"]().path.with_name("proposal_manual.db"))) as conn:
+        row = conn.execute("SELECT owner_id FROM manual_requests").fetchone()
+    return row[0] if row else "nobody"
+
+
+def test_a_confirmed_quote_is_kept_verbatim_in_the_draft(env):
+    """Punctuation, parentheses, numbers and hyphenated words come through exactly as entered."""
+    quote = "Applicants must deliver a cross-country, mixed-methods review (two phases) by 30 June 2099."
+    client, csrf = ready(env)
+    _main, preview, _manual = stores(env)
+    with outbound_blocked() as calls:
+        enter(client, csrf, quote=quote)
+        html = page(client)
+        assert "Qualifies" in html and quote in html                     # shown for comparison against the posting
+        assert client.post(f"{PAGE}/draft", data={"csrf": csrf}).status_code == 303
+    [draft] = all_drafts(preview)
+    assert f'The posted request for proposals says, "{quote}"' in draft["body"]
+    assert f'"{quote}."' not in draft["body"]                            # nothing added after the posted period
+    nothing_sent(env, calls)
+
+
+def test_a_quote_must_be_confirmed_against_the_posting(env):
+    client, csrf = ready(env)
+    _main, preview, _manual = stores(env)
+    with outbound_blocked() as calls:
+        enter(client, csrf, confirm={k: v for k, v in ALL_CONFIRMED.items() if k != "quote"})
+        html = page(client)
+        response = client.post(f"{PAGE}/draft", data={"csrf": csrf})
+    assert "Needs review" in html
+    assert "Confirm: the quote above appears in the posting exactly as entered, including its punctuation." in html
+    assert response.status_code == 409 and all_drafts(preview) == []
+    nothing_sent(env, calls)
+
+
+def test_without_a_quote_there_is_no_quote_box_to_tick(env):
+    client, csrf = ready(env)
+    _main, _preview, manual = stores(env)
+    enter(client, csrf, quote="")                                       # ALL_CONFIRMED still posts quote=yes
+    html = page(client)
+    assert "The quote above appears in the posting" not in html and "Qualifies" in html
+    assert "quote" not in manual.get(_owner(env))["confirmed"]
+
+
+def test_a_draft_that_would_change_the_quote_saves_nothing_and_can_be_retried(env):
+    """If the writer's text does not carry the confirmed quote intact, no draft is kept and the user is asked for a
+    shorter exact excerpt; the claim is released, so a later press can still draft."""
+    from unittest import mock
+
+    from gambit.outreach import runs
+    real = runs.offline_write
+
+    def altered(packet):
+        draft = real(packet)
+        return {**draft, "body": draft["body"].replace("three-year", "three year")}
+
+    client, csrf = ready(env)
+    _main, preview, _manual = stores(env)
+    with outbound_blocked() as calls:
+        enter(client, csrf)
+        with mock.patch.object(runs, "offline_write", altered):
+            assert client.post(f"{PAGE}/draft", data={"csrf": csrf}).status_code == 303
+        html = page(client)
+        assert "could not show your quote exactly as posted, so nothing was saved or sent" in html
+        assert all_drafts(preview) == [] and preview.runs(_owner(env)) == []
+        assert client.post(f"{PAGE}/draft", data={"csrf": csrf}).status_code == 303   # retry with the real writer
+    [draft] = all_drafts(preview)
+    assert f'"{QUOTE}"' in draft["body"]
+    nothing_sent(env, calls)
+
+
+@pytest.mark.parametrize("changes,reason", [
+    ({"deadline_tz": ""}, "No time zone is entered for the deadline. Solwise does not assume one"),
+    ({"deadline_time": ""}, "No submission cutoff time is entered. Solwise does not assume one"),
+    ({"deadline_time": "", "deadline_tz": ""}, "No time zone is entered for the deadline."),
+], ids=["no-time-zone", "no-cutoff-time", "date-only"])
+def test_a_deadline_without_its_time_zone_or_cutoff_needs_review(env, changes, reason):
+    """2026-12-17 (review): a manually entered deadline needs the posting's time zone and cutoff time; neither is
+    inferred, even when the date is far off."""
+    client, csrf = ready(env)
+    _main, preview, _manual = stores(env)
+    with outbound_blocked() as calls:
+        enter(client, csrf, **changes)
+        html = page(client)
+        response = client.post(f"{PAGE}/draft", data={"csrf": csrf})
+    assert "Needs review" in html and reason in html
+    assert "Draft for review</button>" not in html
+    assert response.status_code == 409 and all_drafts(preview) == []
+    nothing_sent(env, calls)
+
+
+def test_a_deadline_with_its_time_zone_and_cutoff_qualifies(env):
+    client, csrf = ready(env)
+    _main, preview, _manual = stores(env)
+    with outbound_blocked() as calls:
+        enter(client, csrf, deadline_date="2099-06-30", deadline_time="23:59", deadline_tz="-5",
+              deadline_text="June 30, 2099 at 11:59 PM EST")
+        html = page(client)
+        assert "Qualifies" in html and "UTC-5" in html and "No time zone" not in html
+        assert client.post(f"{PAGE}/draft", data={"csrf": csrf}).status_code == 303
+    assert len(all_drafts(preview)) == 1
+    nothing_sent(env, calls)
+
+
+def test_the_phase_1_fixtures_keep_their_deadline_reading():
+    """The time zone and cutoff rule is for manually entered requests only: the SOS fixture, published as a date with
+    no time or zone, still qualifies on its replay date."""
+    from gambit.outreach.proposal_fixtures import PREVIEW, REPLAY_DATE
+    from gambit.outreach.proposal_requests import qualify
+    sos = next(r for r in PREVIEW if r.key == "sos")
+    assert sos.deadline.times == () and sos.deadline.utc_offset_hours is None
+    assert qualify(sos, REPLAY_DATE).may_draft
 
 
 def test_a_marketplace_listing_is_not_permission_to_email(env):

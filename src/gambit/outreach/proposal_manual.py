@@ -11,7 +11,17 @@ starting over, which clears them.
 a missing, ambiguous or expired deadline, an instruction that does not name the entered email, an unconfirmed fact or
 a paid second service keeps the request out of drafting. A blank paid-service field is not evidence that responding is
 free: that needs its own confirmation, and a paid requirement the user pasted excludes the request even when it is
-ticked (2026-12-17, review). The store (``proposal_manual.db`` beside ``outreach.db``)
+ticked (2026-12-17, review).
+
+Two further rules apply only here, not to the Phase 1 fixtures (2026-12-17, review):
+
+- A deadline qualifies only with the time zone the posting states and its submission cutoff time. Neither is ever
+  assumed: a date alone, or a time without a zone, needs review.
+- An optional quote must be one the free offline writer shows exactly as entered (``quote_problem`` asks the writer's
+  own ``_quote``, which is left unchanged), and the user confirms it against the posting. The draft is saved only if
+  its text carries the quote intact (``QuoteNotKept`` otherwise, which saves nothing); nothing is cut short.
+
+The store (``proposal_manual.db`` beside ``outreach.db``)
 keeps one row per owner; every query filters by owner, and ``delete_owner`` is part of Delete all data.
 """
 
@@ -28,11 +38,12 @@ from datetime import date, datetime, time, timezone
 from typing import Any, Mapping
 from urllib.parse import urlsplit
 
+from gambit.outreach import drafting
 from gambit.outreach.proposal_requests import (NOT_LISTED, Deadline, Evidence, ProposalRequest, Qualification,
                                                names_address, qualify)
 
-__all__ = ["CONFIRMATIONS", "MANUAL_DB_FILENAME", "ManualRequestStore", "TIME_ZONES", "assess", "parse_form",
-           "to_request", "today"]
+__all__ = ["CONFIRMATIONS", "MANUAL_DB_FILENAME", "ManualRequestStore", "QuoteNotKept", "TIME_ZONES", "assess",
+           "parse_form", "quoted", "quote_problem", "to_request", "today"]
 
 MANUAL_DB_FILENAME = "proposal_manual.db"
 # What the user confirms against the posting, in the order shown. Each is saved with its time when ticked.
@@ -44,6 +55,7 @@ CONFIRMATIONS = {
     "solo": "The posting says an individual consultant may apply.",
     "free": "The posting lets you respond without paying for another service (a tender portal, bid credits, a "
             "membership).",
+    "quote": "The quote above appears in the posting exactly as entered, including its punctuation.",   # only with a quote
 }
 # Published time zones as UTC offsets, so the deadline check can read them. "" means none was published.
 _OFFSETS = (*range(-12, -9), -9.5, *range(-9, -3), -3.5, *range(-3, 4), 3.5, 4, 4.5, 5, 5.5, 5.75, 6, 6.5,
@@ -60,7 +72,31 @@ def _zone(offset: float) -> str:
 TIME_ZONES: tuple[tuple[str, str], ...] = (("", "Not stated"),) + tuple((f"{o:g}", _zone(o)) for o in _OFFSETS)
 _EMAIL = re.compile(r"^[^@\s<>\"']+@[^@\s<>\"']+\.[A-Za-z]{2,}$")
 _LIMITS = {"buyer": 200, "source_url": 500, "scope": 300, "budget": 120, "deadline_text": 200, "email": 254,
-           "instruction": 600, "quote": 300, "paid": 300}
+           "instruction": 600, "quote": 2000, "paid": 300}   # the quote is checked, never cut (quote_problem)
+
+
+class QuoteNotKept(Exception):
+    """The draft text did not carry the confirmed quote intact, so nothing was saved."""
+
+
+def quoted(quote: str) -> str:
+    """The quote as the draft must show it: in quotation marks, exactly as entered."""
+    return f'"{quote}"'
+
+
+def quote_problem(quote: str) -> str | None:
+    """Why the free offline writer cannot show ``quote`` exactly as entered, or None when it can. The writer quotes the
+    first sentence, cut near ``QUOTE_LIMIT`` characters, and closes it with one period; this asks that same function
+    rather than repeating it, so a quote is accepted only when nothing would be cut or added."""
+    if not quote or drafting._quote(quote) + "." == quote:
+        return None
+    if len(quote) > drafting.QUOTE_LIMIT + 1:
+        return (f"The quote is longer than the draft can show intact ({drafting.QUOTE_LIMIT} characters). Enter a "
+                "shorter exact excerpt from the posting.")
+    if len(re.split(r"(?<=[.!?])\s+", quote)) > 1:   # the writer's own sentence split: it quotes only the first
+        return "The draft can show one sentence intact. Enter a shorter exact excerpt from the posting: one sentence."
+    return ("End the quote where the posting's sentence ends, with its period, so the draft shows it exactly as "
+            "posted.")
 
 
 def today() -> date:
@@ -102,6 +138,8 @@ def parse_form(form: Mapping[str, Any]) -> tuple[dict[str, str], list[str]]:
             errors.append("A deadline time needs a deadline date.")
     if f["deadline_tz"] not in {value for value, _ in TIME_ZONES}:
         errors.append("Choose the published time zone from the list.")
+    if f["quote"] and (problem := quote_problem(f["quote"])):
+        errors.append(problem)
     return f, errors
 
 
@@ -171,13 +209,26 @@ def assess(entry: Mapping[str, Any], on: date) -> dict[str, Any]:
             reasons.append("Responding requires paying a second service, so this request is excluded.")
         elif check.name != "deadline_clear":
             reasons.append(check.reason)
-    # The checks pass "free to respond" when no paid requirement was entered; a blank field is not evidence, so the
-    # user must confirm it against the posting. A paid requirement they entered still excludes the request (above).
-    free_confirmed = "free" in confirmed or bool(request.paid_requirements)
-    if not free_confirmed:
-        reasons.append("Confirm: " + CONFIRMATIONS["free"][0].lower() + CONFIRMATIONS["free"][1:])
-    status = "needs_review" if result.status == "qualified" and not free_confirmed else result.status
-    may_draft = result.may_draft and "deadline" in confirmed and "free" in confirmed
+    # Needs review here even where the shared checks pass (2026-12-17, review). The checks pass "free to respond" when
+    # no paid requirement was entered; a blank field is not evidence, so the user confirms it (a paid requirement they
+    # entered still excludes the request, above). A deadline needs its published time zone and cutoff time, never
+    # assumed. A quote must be one the writer shows intact, confirmed against the posting.
+    held = []
+    if "free" not in confirmed and not request.paid_requirements:
+        held.append("Confirm: " + CONFIRMATIONS["free"][0].lower() + CONFIRMATIONS["free"][1:])
+    if request.deadline is not None and not f.get("deadline_tz"):
+        held.append("No time zone is entered for the deadline. Solwise does not assume one: start over and choose the "
+                    "time zone the posting states.")
+    if request.deadline is not None and not f.get("deadline_time"):
+        held.append("No submission cutoff time is entered. Solwise does not assume one: start over and enter the time "
+                    "the posting gives.")
+    if f.get("quote") and (problem := quote_problem(f["quote"])):
+        held.append(problem + " Start over to change it.")
+    elif f.get("quote") and "quote" not in confirmed:
+        held.append("Confirm: " + CONFIRMATIONS["quote"][0].lower() + CONFIRMATIONS["quote"][1:])
+    reasons += held
+    status = "needs_review" if result.status == "qualified" and held else result.status
+    may_draft = result.may_draft and "deadline" in confirmed and not held
     when = f"{on.strftime('%b')} {on.day}, {on.year}"
     opened = next(c for c in result.checks if c.name == "open_on_replay_date").result
     open_label = {"pass": f"Open on {when} in every time zone (from the deadline you entered; not checked live)",

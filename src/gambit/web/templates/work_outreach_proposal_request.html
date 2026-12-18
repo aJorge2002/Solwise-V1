@@ -28,7 +28,7 @@
     </fieldset>
     <p><label for="m-email">Public proposal email</label><br><input class="ui-input" id="m-email" name="email" type="email" maxlength="254" value="{{ form.email or '' }}"></p>
     <p><label for="m-instruction">The buyer's exact submission instruction naming that email</label><br><textarea class="ui-input" id="m-instruction" name="instruction" rows="3" maxlength="600">{{ form.instruction or '' }}</textarea></p>
-    <p><label for="m-quote">Words from the posting to quote in the draft <span class="ui-note">(optional, exactly as posted)</span></label><br><textarea class="ui-input" id="m-quote" name="quote" rows="2" maxlength="300">{{ form.quote or '' }}</textarea></p>
+    <p><label for="m-quote">Words from the posting to quote in the draft <span class="ui-note">(optional: one sentence exactly as posted, ending with its period, up to 170 characters)</span></label><br><textarea class="ui-input" id="m-quote" name="quote" rows="2" maxlength="2000">{{ form.quote or '' }}</textarea></p>
     <p><label for="m-paid">If responding requires paying for another service (a tender portal, bid credits, a membership), paste the buyer's words <span class="ui-note">(optional)</span></label><br><input class="ui-input" id="m-paid" name="paid" maxlength="300" value="{{ form.paid or '' }}"></p>
     <button class="ui-button ui-button--primary" type="submit">Save and review</button>
   </form>
@@ -42,12 +42,13 @@
       <div><dt>Deadline</dt><dd>{{ view.deadline }}{% if view.deadline_words %} <span class="ui-note">(the posting says: <q>{{ view.deadline_words }}</q>)</span>{% endif %}{% if view.open_label %} <span class="ui-note">{{ view.open_label }}</span>{% endif %}{% if c.deadline %} <span class="ui-note">Confirmed by you {{ c.deadline }}</span>{% endif %}</dd></div>
       <div><dt>Proposal email</dt><dd>{{ f.email or 'Not listed' }}{% if c.email %} <span class="ui-note">Confirmed by you {{ c.email }}</span>{% endif %}</dd></div>
       <div><dt>Submission instruction</dt><dd><q>{{ f.instruction or 'Not listed' }}</q></dd></div>
+      {% if f.quote %}<div><dt>Quote for the draft</dt><dd><q id="manual-quote">{{ f.quote }}</q>{% if c.quote %} <span class="ui-note">Confirmed by you {{ c.quote }}</span>{% endif %}</dd></div>{% endif %}
       {% if f.paid %}<div><dt>Paid service required</dt><dd><q>{{ f.paid }}</q></dd></div>{% endif %}
     </dl>
 
     <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_confirm') }}" id="manual-confirm">{{ csrf() }}
       <fieldset><legend>Confirm against the posting</legend>
-      {% for name, label in confirmations.items() %}
+      {% for name, label in confirmations.items() if name != 'quote' or f.quote %}
         <p><label><input type="checkbox" name="{{ name }}" value="yes"{% if c[name] %} checked{% endif %}> {{ label }}</label></p>
       {% endfor %}
       </fieldset>
