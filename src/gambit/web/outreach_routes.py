@@ -58,7 +58,8 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_proposal_request_confirm", "work_outreach_proposal_request_draft",   # manually entered
              "work_outreach_proposal_request_remove", "work_outreach_proposal_request_stale",   # request
              "work_outreach_resume", "work_outreach_resume_save", "work_outreach_resume_approve",   # 2026-12-18:
-             "work_outreach_resume_reject", "work_outreach_resume_delete", "work_outreach_resume_fact_remove")   # résumé
+             "work_outreach_resume_reject", "work_outreach_resume_delete", "work_outreach_resume_fact_remove",   # résumé
+             "work_outreach_resume_upload", "work_outreach_resume_replace")
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 SETUP_MAX_AGE_SECONDS = 3600   # 2026-12-13: a Write email press waits this long for the sender details
 PREVIEW_DB_FILENAME = "proposal_preview.db"   # 2026-12-17: proposal request preview drafts, beside outreach.db
@@ -510,12 +511,16 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             resume_stores[path] = ResumeStore(path)
         return resume_stores[path]
 
-    def resume_view(owner: str, form: dict[str, Any] | None = None, errors: list[str] | None = None) -> Any:
+    def resume_view(owner: str, form: dict[str, Any] | None = None, errors: list[str] | None = None,
+                    review: dict[str, Any] | None = None) -> Any:
+        from gambit.outreach.resume_reader import MAX_RESUME_CHARS
+        from gambit.outreach.resume_upload import MAX_UPLOAD_BYTES
         ensure_csrf()
         sender = store().sender(owner)
         return framed("work_outreach_resume.html", page="work", resume=resume_store().get(owner),
                       facts=[f for f in (sender or {}).get("facts", []) if f.get("source") == "resume"],
-                      has_sender=sender is not None, form=form or {}, errors=errors or [],
+                      has_sender=sender is not None, form=form or {}, errors=errors or [], review=review,
+                      max_chars=MAX_RESUME_CHARS, max_mb=MAX_UPLOAD_BYTES // (1024 * 1024),
                       notice=session.pop("outreach_notice", None))
 
     RESUME_STALE = ("This résumé changed in another tab or window, so nothing was saved. Reload the page and check "
@@ -535,15 +540,65 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         from gambit.outreach.resume_reader import MAX_RESUME_CHARS
         owner = post_guard()
         body = str(request.form.get("resume") or "")
-        if not body.strip():
-            return resume_view(owner, {"resume": body}, ["Paste the text of your résumé."]), 400
-        if len(body) > MAX_RESUME_CHARS:
-            return resume_view(owner, {"resume": body[:MAX_RESUME_CHARS]},
-                               [f"Paste up to {MAX_RESUME_CHARS:,} characters."]), 400
+        problem = resume_text_problem(body)
+        if problem:
+            return resume_view(owner, {"resume": body[:MAX_RESUME_CHARS]}, [problem]), 400
         if not resume_store().add(owner, body):
             flash("You already have a résumé here. Delete it first to paste a different one. Nothing was changed.")
         else:
             flash("Résumé saved. Nothing is approved until you press Approve on an excerpt.")
+        return redirect(url_for("work_outreach_resume"), 303)
+
+    def resume_text_problem(body: str) -> str | None:
+        from gambit.outreach.resume_reader import MAX_RESUME_CHARS
+        if not body.strip():
+            return "Paste the text of your résumé."
+        if len(body) > MAX_RESUME_CHARS:
+            return f"Paste up to {MAX_RESUME_CHARS:,} characters."
+        return None
+
+    @app.post("/work/outreach/resume/upload", endpoint="work_outreach_resume_upload")
+    def work_outreach_resume_upload() -> Any:
+        """Read a PDF or .docx on this computer and show its text for review. Nothing is saved here: the file is read
+        into memory, its text extracted, and the bytes dropped; Save (or Replace) on the review form stores the text."""
+        from gambit.outreach.resume_reader import MAX_RESUME_CHARS
+        from gambit.outreach.resume_upload import MAX_UPLOAD_BYTES, UploadRefused, read_upload
+        owner = post_guard()
+        upload = request.files.get("file")
+        filename = str(getattr(upload, "filename", "") or "")
+        try:
+            data = upload.stream.read(MAX_UPLOAD_BYTES + 1) if upload else b""
+        finally:
+            if upload:
+                upload.close()
+        try:
+            text = read_upload(filename, data, MAX_RESUME_CHARS)
+        except UploadRefused as refused:
+            log.info("Résumé reader: an upload was not read (%s)", refused.code)
+            unchanged = " Your saved résumé was not changed." if resume_store().get(owner) else ""
+            return resume_view(owner, errors=[refused.message + unchanged]), 400
+        finally:
+            del data
+        name = filename.replace("\\", "/").rsplit("/", 1)[-1][:80] or "your file"
+        return resume_view(owner, review={"text": text, "filename": name})
+
+    @app.post("/work/outreach/resume/<resume_id>/replace", endpoint="work_outreach_resume_replace")
+    def work_outreach_resume_replace(resume_id: str) -> Any:
+        owner = post_guard()
+        current = resume_store().get(owner)
+        if current is None or current["id"] != resume_id:
+            return resume_stale(owner)
+        body = str(request.form.get("resume") or "")
+        problem = resume_text_problem(body)
+        if problem:
+            return resume_view(owner, errors=[problem], review={"text": body, "filename": "your text"}), 400
+        if request.form.get("confirm") != "yes":
+            flash("Tick the box to confirm. Your résumé was not changed.")
+            return resume_view(owner, review={"text": body, "filename": "your text"}), 400
+        if not resume_store().replace(owner, resume_id, body):
+            return resume_stale(owner)
+        flash("Résumé replaced. Nothing is approved until you press Approve on an excerpt. Approved excerpts from "
+              "before stay as sender facts.")
         return redirect(url_for("work_outreach_resume"), 303)
 
     @app.post("/work/outreach/resume/<resume_id>/excerpts/<excerpt_id>/approve", endpoint="work_outreach_resume_approve")

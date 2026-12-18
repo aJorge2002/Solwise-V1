@@ -1,6 +1,7 @@
 {% extends layout or "base.html" %}
-{# The first résumé reader (2026-12-18). Private to the signed-in owner. Paste only: nothing is uploaded, fetched or
-   sent to an AI. Each excerpt is the exact text of the paste; only Approve adds one to the sender facts. #}
+{# The résumé reader (2026-12-18). Private to the signed-in owner. Paste text, or upload a PDF or .docx whose text is read
+   on this computer and shown for review before anything is saved. Nothing is fetched or sent to an AI. Each excerpt is the
+   exact text that was saved; only Approve adds one to the sender facts. #}
 {% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
 {% block title %}Facts from your résumé &middot; Solwise{% endblock %}
 {% block heading %}Facts from your résumé{% endblock %}
@@ -8,15 +9,40 @@
 {% block content %}
 <div class="ui-main-body">
   <h1 class="ui-h1">Facts from your résumé</h1>
-  <p class="ui-note" role="note" id="resume-label"><strong>Private to you.</strong> Paste your résumé as text. Solwise marks short experience bullets on this computer and shows each one exactly as you pasted it. Nothing is approved until you press Approve, and only approved excerpts can appear in an email. Uploading a PDF or Word file comes later. <a href="{{ url_for('work_outreach_proposal_request') }}">Your proposal request</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
+  <p class="ui-note" role="note" id="resume-label"><strong>Private to you.</strong> Paste your résumé as text, or upload a PDF or Word .docx file. Solwise reads the file on this computer and shows you its text to check before anything is saved. Only the text you save is stored. It then marks short experience bullets and shows each one exactly as saved. Nothing is approved until you press Approve, and only approved excerpts can appear in an email. <a href="{{ url_for('work_outreach_proposal_request') }}">Your proposal request</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
   {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   {% if errors %}<div class="ui-notice" role="alert" id="resume-errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul><p>Nothing was saved.</p></div>{% endif %}
   {% if not has_sender %}<p class="ui-note" id="resume-sender">Save your sender details on <a href="{{ url_for('work_outreach') }}">Leads</a> before you approve an excerpt.</p>{% endif %}
 
-  {% if not resume %}
+{% if review %}
+  <section class="ui-lead" id="resume-review" aria-label="Check the text before saving">
+    <h2 class="ui-h3">Check the text from {{ review.filename }}</h2>
+    <p class="ui-note">Nothing is saved yet. Solwise stores only the text below, and only when you save it. Check that this is your résumé and correct anything that was read wrongly. Excerpts are taken from exactly the text you save, and none is approved until you press Approve.</p>
+    {% if not resume %}
+    <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_save') }}" id="resume-review-form">{{ csrf() }}
+      <p><label for="r-review">Text read from your file</label><br><textarea class="ui-input" id="r-review" name="resume" rows="16" maxlength="{{ max_chars }}" required>{{ review.text }}</textarea></p>
+      <button class="ui-button ui-button--primary" type="submit">Save this text and find excerpts</button>
+    </form>
+    {% else %}
+    <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_replace', resume_id=resume.id) }}" id="resume-review-form">{{ csrf() }}
+      <p><label for="r-review">Text read from your file</label><br><textarea class="ui-input" id="r-review" name="resume" rows="16" maxlength="{{ max_chars }}" required>{{ review.text }}</textarea></p>
+      <p>Replacing removes your current résumé text and its pending and rejected excerpts. Approved excerpts stay as sender facts.</p>
+      <label><input type="checkbox" name="confirm" value="yes" required> Replace my current résumé with this text.</label>
+      <button class="ui-button ui-button--primary" type="submit">Replace my résumé</button>
+    </form>
+    {% endif %}
+    <p><a href="{{ url_for('work_outreach_resume') }}">Cancel and keep {{ 'my current résumé' if resume else 'nothing' }}</a></p>
+  </section>
+  {% elif not resume %}
   <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_save') }}" id="resume-form">{{ csrf() }}
-    <p><label for="r-text">Your résumé, as text</label><br><textarea class="ui-input" id="r-text" name="resume" rows="14" maxlength="20000" required>{{ form.resume or '' }}</textarea></p>
+    <p><label for="r-text">Your résumé, as text</label><br><textarea class="ui-input" id="r-text" name="resume" rows="14" maxlength="{{ max_chars }}" required>{{ form.resume or '' }}</textarea></p>
     <button class="ui-button ui-button--primary" type="submit">Find excerpts</button>
+  </form>
+  {% set upload_label = 'Or upload a PDF or Word .docx file' %}
+  <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_upload') }}" enctype="multipart/form-data" id="resume-upload">{{ csrf() }}
+    <p><label for="r-file">{{ upload_label }}</label><br><input class="ui-input" id="r-file" type="file" name="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></p>
+    <p class="ui-note">A PDF or Word .docx file, up to {{ max_mb }} MB and 20 pages. Scanned PDFs and older .doc files cannot be read: paste the text instead. You will see the text before anything is saved.</p>
+    <button class="ui-button" type="submit">Read the file</button>
   </form>
   {% else %}
   <section class="ui-lead" id="resume-excerpts" aria-label="Excerpts to review">
@@ -45,6 +71,22 @@
     <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_delete', resume_id=resume.id) }}">{{ csrf() }}
       <label><input type="checkbox" name="confirm" value="yes" required> I understand what is removed and what stays.</label>
       <button class="ui-button" type="submit">Delete the résumé</button>
+    </form>
+  </section>
+
+  <section class="ui-lead" id="resume-replace" aria-label="Replace the résumé">
+    <h2 class="ui-h3">Replace the résumé</h2>
+    <p class="ui-note">Upload a file or paste new text. You will check it first; replacing removes the current text and its pending and rejected excerpts, and approved excerpts stay as sender facts.</p>
+    {% set upload_label = 'A new PDF or Word .docx file' %}
+  <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_upload') }}" enctype="multipart/form-data" id="resume-upload">{{ csrf() }}
+    <p><label for="r-file">{{ upload_label }}</label><br><input class="ui-input" id="r-file" type="file" name="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></p>
+    <p class="ui-note">A PDF or Word .docx file, up to {{ max_mb }} MB and 20 pages. Scanned PDFs and older .doc files cannot be read: paste the text instead. You will see the text before anything is saved.</p>
+    <button class="ui-button" type="submit">Read the file</button>
+  </form>
+    <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_replace', resume_id=resume.id) }}" id="resume-replace-paste">{{ csrf() }}
+      <p><label for="r-replace">Or paste new text</label><br><textarea class="ui-input" id="r-replace" name="resume" rows="8" maxlength="{{ max_chars }}" required></textarea></p>
+      <label><input type="checkbox" name="confirm" value="yes" required> Replace my current résumé with this text.</label>
+      <button class="ui-button" type="submit">Replace my résumé</button>
     </form>
   </section>
   {% endif %}

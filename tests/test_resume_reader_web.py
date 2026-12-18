@@ -153,7 +153,7 @@ def test_pasting_shows_each_exact_excerpt_beside_its_source_context(env):
     assert "Spanish (conversational)." in html                            # shown in the pasted text, not offered
     assert html.count(">Approve</button>") == 3
     assert "Private to you." in html and "Nothing is approved until you press Approve" in html
-    assert "PDF" in html and "later" in html                              # paste only for now
+    assert "upload a PDF or Word .docx file" in html                       # paste or upload (2026-12-18)
     assert facts(env) == []                                               # pasting approves nothing
 
 

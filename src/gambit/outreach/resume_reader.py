@@ -1,8 +1,8 @@
 """The first résumé reader (2026-12-18): a pasted résumé, its experience bullets as exact excerpts, and the user's
 decision on each.
 
-Nothing is fetched, uploaded or sent to an AI: the user pastes text (PDF and Word uploads come later), and
-``find_excerpts`` marks short bullet lines locally. An excerpt is always the exact characters of the paste
+Nothing is fetched or sent to an AI: the user pastes text, or uploads a PDF or Word file whose text is read on this
+computer and shown for review first (resume_upload.py), and ``find_excerpts`` marks short bullet lines locally. An excerpt is always the exact characters of the paste
 (``text[start:end]``), wording and punctuation unchanged, shown beside the lines around it so the user can check it.
 
 Only an explicit Approve turns an excerpt into a sender fact (the route adds it to the existing sender facts, once:
@@ -131,6 +131,27 @@ class ResumeStore:
             conn.executemany("INSERT INTO excerpts (owner_id, resume_id, excerpt_id, position, start, end, text, context) "
                              "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                              [(owner, resume_id, e.id, i, e.start, e.end, e.text, e.context) for i, e in enumerate(found)])
+            conn.execute("COMMIT")
+        return True
+
+    def replace(self, owner: str, resume_id: str, text: str) -> bool:
+        """Swap the owner's résumé ``resume_id`` for ``text`` in one transaction (2026-12-18, uploads): the old text and
+        every one of its excerpt rows go, the new text's excerpts start pending. False (nothing changed) when
+        ``resume_id`` is no longer the owner's résumé. Sender facts approved from the old one are not touched."""
+        new_id = secrets.token_hex(6)
+        found = find_excerpts(text)
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            cur = conn.execute("DELETE FROM resumes WHERE owner_id = ? AND resume_id = ?", (self._owner(owner), resume_id))
+            if cur.rowcount != 1:
+                conn.execute("ROLLBACK")
+                return False
+            conn.execute("DELETE FROM excerpts WHERE owner_id = ? AND resume_id = ?", (owner, resume_id))
+            conn.execute("INSERT INTO resumes (owner_id, resume_id, text, created_at) VALUES (?, ?, ?, ?)",
+                         (owner, new_id, text, self._now()))
+            conn.executemany("INSERT INTO excerpts (owner_id, resume_id, excerpt_id, position, start, end, text, context) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                             [(owner, new_id, e.id, i, e.start, e.end, e.text, e.context) for i, e in enumerate(found)])
             conn.execute("COMMIT")
         return True
 
