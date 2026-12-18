@@ -3,12 +3,15 @@
 A signed-in user types in one real public request they found: buyer, source link, scope, the budget as posted, the
 deadline as published, the public proposal email and the buyer's exact submission instruction. Nothing is fetched:
 Solwise never opens the source. The user opens it themselves and confirms, against the posting, the deadline, that the
-instruction names the email for proposals, and the remote, project and individual-applicant terms. Each confirmation is
-saved with its time as user-confirmed evidence; changing the request means starting over, which clears them.
+instruction names the email for proposals, the remote, project and individual-applicant terms, and that responding needs
+no paid second service. Each confirmation is saved with its time as user-confirmed evidence; changing the request means
+starting over, which clears them.
 
 ``to_request`` turns the saved entry into the existing ``ProposalRequest`` so the existing checks decide (``qualify``):
 a missing, ambiguous or expired deadline, an instruction that does not name the entered email, an unconfirmed fact or
-a paid second service keeps the request out of drafting. The store (``proposal_manual.db`` beside ``outreach.db``)
+a paid second service keeps the request out of drafting. A blank paid-service field is not evidence that responding is
+free: that needs its own confirmation, and a paid requirement the user pasted excludes the request even when it is
+ticked (2026-12-17, review). The store (``proposal_manual.db`` beside ``outreach.db``)
 keeps one row per owner; every query filters by owner, and ``delete_owner`` is part of Delete all data.
 """
 
@@ -25,7 +28,8 @@ from datetime import date, datetime, time, timezone
 from typing import Any, Mapping
 from urllib.parse import urlsplit
 
-from gambit.outreach.proposal_requests import NOT_LISTED, Deadline, Evidence, ProposalRequest, Qualification, qualify
+from gambit.outreach.proposal_requests import (NOT_LISTED, Deadline, Evidence, ProposalRequest, Qualification,
+                                               names_address, qualify)
 
 __all__ = ["CONFIRMATIONS", "MANUAL_DB_FILENAME", "ManualRequestStore", "TIME_ZONES", "assess", "parse_form",
            "to_request", "today"]
@@ -38,6 +42,8 @@ CONFIRMATIONS = {
     "remote": "The posting says the work can be done fully remotely.",
     "project": "The posting describes a defined project (not a job opening).",
     "solo": "The posting says an individual consultant may apply.",
+    "free": "The posting lets you respond without paying for another service (a tender portal, bid credits, a "
+            "membership).",
 }
 # Published time zones as UTC offsets, so the deadline check can read them. "" means none was published.
 _OFFSETS = (*range(-12, -9), -9.5, *range(-9, -3), -3.5, *range(-3, 4), 3.5, 4, 4.5, 5, 5.5, 5.75, 6, 6.5,
@@ -154,7 +160,7 @@ def assess(entry: Mapping[str, Any], on: date) -> dict[str, Any]:
                 reasons.append("No proposal email is listed.")
             elif not f.get("instruction"):
                 reasons.append("Paste the buyer's exact submission instruction that names the email.")
-            elif f["email"].lower() not in f["instruction"].lower():
+            elif not names_address(f["instruction"].lower(), f["email"].lower()):
                 reasons.append(f"The submission instruction you entered does not name {f['email']}.")
             elif "email" in confirmed:
                 reasons.append(check.reason)   # e.g. a marketplace listing is not permission to email
@@ -165,12 +171,18 @@ def assess(entry: Mapping[str, Any], on: date) -> dict[str, Any]:
             reasons.append("Responding requires paying a second service, so this request is excluded.")
         elif check.name != "deadline_clear":
             reasons.append(check.reason)
-    may_draft = result.may_draft and "deadline" in confirmed
+    # The checks pass "free to respond" when no paid requirement was entered; a blank field is not evidence, so the
+    # user must confirm it against the posting. A paid requirement they entered still excludes the request (above).
+    free_confirmed = "free" in confirmed or bool(request.paid_requirements)
+    if not free_confirmed:
+        reasons.append("Confirm: " + CONFIRMATIONS["free"][0].lower() + CONFIRMATIONS["free"][1:])
+    status = "needs_review" if result.status == "qualified" and not free_confirmed else result.status
+    may_draft = result.may_draft and "deadline" in confirmed and "free" in confirmed
     when = f"{on.strftime('%b')} {on.day}, {on.year}"
     opened = next(c for c in result.checks if c.name == "open_on_replay_date").result
     open_label = {"pass": f"Open on {when} in every time zone (from the deadline you entered; not checked live)",
                   "fail": f"Closed by {when}"}.get(opened, "")
-    return {"request": request, "status": result.status, "may_draft": may_draft, "reasons": reasons,
+    return {"request": request, "status": status, "may_draft": may_draft, "reasons": reasons,
             "open_label": open_label,
             # what the checks read (date, time, zone), apart from the buyer's own words, so both can be compared
             "deadline": replace(request.deadline, text="").shown() if request.deadline is not None else NOT_LISTED,

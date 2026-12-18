@@ -322,3 +322,39 @@ def test_the_sos_draft_is_for_review_only_and_nothing_is_sent_or_queued(flow):
     assert store.due_followups(OWNER, "2099-01-01T00:00:00") == []   # no follow up scheduled
     assert store.call_list(OWNER, "2099-01-01T00:00:00") == []       # nothing added to the call list
     assert flow["calls"] == [] and flow["deps"].ledger.latest_request() is None
+
+
+def _named(address, instruction):
+    """SOS with ``address`` as its published email and ``instruction`` as the buyer's submission words."""
+    return dataclasses.replace(BY_KEY["sos"], proposal_emails=(address,),
+                               direct_proposals=dataclasses.replace(BY_KEY["sos"].direct_proposals, excerpt=instruction))
+
+
+@pytest.mark.parametrize("address,instruction", [
+    ("info@buyer.example", "Email your proposal to grantsinfo@buyer.example."),        # a longer local part
+    ("bids@buyer.example", "Email your proposal to bids@buyer.example.org only."),    # a longer domain
+    ("bids@buyer.example", "Email your proposal to bids@buyer.example-mail.org."),
+    ("bids@buyer.example", "Email your proposal to old.bids@buyer.example."),
+    ("bids@buyer.example", "Email your proposal to bids@buyer.example@relay.example."),
+], ids=["local-part", "domain", "hyphenated-domain", "dotted-local-part", "second-at"])
+def test_an_address_inside_a_longer_one_is_not_designated(address, instruction):
+    """2026-12-17 (review): the instruction must name the complete address; a substring of another address does not
+    count, so the request needs review."""
+    request = _named(address, instruction)
+    assert designated_emails(request) == ()
+    assert not qualify(request, REPLAY_DATE).may_draft
+
+
+@pytest.mark.parametrize("instruction", [
+    "Email your proposal to bids@buyer.example.",
+    "Email your proposal to bids@buyer.example, with your CV.",
+    "Email your proposal to bids@buyer.example; no other channel.",
+    "Proposals go to (bids@buyer.example) by the deadline!",
+    "Send it to <bids@buyer.example>?",
+    "Email: BIDS@Buyer.Example",
+    "Submit to mailto:bids@buyer.example before noon.",
+], ids=["period", "comma", "semicolon", "parentheses", "angle-brackets", "case", "mailto"])
+def test_a_complete_address_followed_by_punctuation_is_designated(instruction):
+    request = _named("bids@buyer.example", instruction)
+    assert designated_emails(request) == ("bids@buyer.example",)
+    assert qualify(request, REPLAY_DATE).may_draft

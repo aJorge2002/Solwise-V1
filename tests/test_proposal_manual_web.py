@@ -40,7 +40,7 @@ REQUEST = {
     "quote": QUOTE,
     "paid": "",
 }
-ALL_CONFIRMED = {name: "yes" for name in ("deadline", "email", "remote", "project", "solo")}
+ALL_CONFIRMED = {name: "yes" for name in ("deadline", "email", "remote", "project", "solo", "free")}
 
 
 @pytest.fixture
@@ -215,6 +215,70 @@ def test_a_paid_second_service_is_excluded(env):
     assert "Needs review" in html
     assert "Responding requires paying a second service, so this request is excluded." in html
     assert client.post(f"{PAGE}/draft", data={"csrf": csrf}).status_code == 409
+
+
+@pytest.mark.parametrize("email,instruction", [
+    ("info@northwind-test.example", "Send your proposal to grantsinfo@northwind-test.example."),
+    ("bids@northwind-test.example", "Send your proposal to bids@northwind-test.example.org only."),
+], ids=["longer-local-part", "longer-domain"])
+def test_an_email_inside_a_longer_address_needs_review_and_cannot_be_drafted(env, email, instruction):
+    """2026-12-17 (review): the instruction must name the complete address, even when the user ticks the email box."""
+    client, csrf = ready(env)
+    _main, preview, _manual = stores(env)
+    with outbound_blocked() as calls:
+        enter(client, csrf, email=email, instruction=instruction)
+        html = page(client)
+        response = client.post(f"{PAGE}/draft", data={"csrf": csrf})
+    assert "Needs review" in html and f"The submission instruction you entered does not name {email}." in html
+    assert "Draft for review</button>" not in html
+    assert response.status_code == 409 and all_drafts(preview) == []
+    nothing_sent(env, calls)
+
+
+def test_a_complete_email_followed_by_punctuation_qualifies(env):
+    client, csrf = ready(env)
+    _main, preview, _manual = stores(env)
+    with outbound_blocked() as calls:
+        enter(client, csrf, instruction=f"Proposals: email {EMAIL.upper()}, attaching your CV.")
+        assert "Qualifies" in page(client)
+        assert client.post(f"{PAGE}/draft", data={"csrf": csrf}).status_code == 303
+    assert len(all_drafts(preview)) == 1
+    nothing_sent(env, calls)
+
+
+def test_a_blank_paid_service_field_needs_its_own_confirmation(env):
+    """2026-12-17 (review): a blank paid-service field is not evidence that responding is free. Without the tick the
+    request needs review and the draft POST refuses it; with the tick it qualifies."""
+    client, csrf = ready(env)
+    _main, preview, manual = stores(env)
+    with outbound_blocked() as calls:
+        enter(client, csrf, confirm={k: v for k, v in ALL_CONFIRMED.items() if k != "free"})
+        html = page(client)
+        response = client.post(f"{PAGE}/draft", data={"csrf": csrf})
+        assert "Needs review" in html
+        assert ("Confirm: the posting lets you respond without paying for another service (a tender portal, bid "
+                "credits, a membership).") in html
+        assert "Draft for review</button>" not in html
+        assert response.status_code == 409 and all_drafts(preview) == []
+        assert client.post(f"{PAGE}/confirm", data={"csrf": csrf, **ALL_CONFIRMED}).status_code == 303
+        assert "Qualifies" in page(client)
+        assert client.post(f"{PAGE}/draft", data={"csrf": csrf}).status_code == 303
+    [owner] = {d["owner_id"] for d in all_drafts(preview)}
+    assert "free" in manual.get(owner)["confirmed"]                      # saved with its time, like the others
+    assert len(all_drafts(preview)) == 1
+    nothing_sent(env, calls)
+
+
+def test_a_paid_requirement_excludes_the_request_even_when_free_is_ticked(env):
+    client, csrf = ready(env)
+    _main, preview, _manual = stores(env)
+    with outbound_blocked() as calls:
+        enter(client, csrf, paid="Bidders must buy a tender portal subscription to submit.")   # every box ticked
+        html = page(client)
+        response = client.post(f"{PAGE}/draft", data={"csrf": csrf})
+    assert "Needs review" in html and "so this request is excluded" in html
+    assert response.status_code == 409 and all_drafts(preview) == []
+    nothing_sent(env, calls)
 
 
 def test_a_marketplace_listing_is_not_permission_to_email(env):

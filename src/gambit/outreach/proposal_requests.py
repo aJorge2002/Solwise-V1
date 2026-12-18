@@ -28,11 +28,12 @@ the live page.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 
 __all__ = ["CHECKS", "Check", "Deadline", "Evidence", "NOT_LISTED", "ProposalRequest", "Qualification",
-           "designated_emails", "lead_card", "qualify"]
+           "designated_emails", "lead_card", "names_address", "qualify"]
 
 NOT_LISTED = "Not listed"
 UNLISTED_BUDGET = NOT_LISTED
@@ -187,16 +188,23 @@ def _from_marketplace(url: str) -> bool:
 def designated_emails(request: ProposalRequest) -> tuple[str, ...]:
     """The published emails the buyer's own submission instruction names for proposals, in published order.
 
-    Needs a confirmed ``direct_proposals`` excerpt that contains the exact address (case ignored), with a source link
-    that is not a freelance marketplace listing. Anything else (an inbox listed only elsewhere, a marketplace listing, the
-    request link alone) designates nothing."""
+    Needs a confirmed ``direct_proposals`` excerpt that names the complete address (case ignored), with a source link
+    that is not a freelance marketplace listing. The address must stand on its own: one inside a longer local part
+    ("grantsinfo@...") or domain ("...example.org") does not count; sentence punctuation after it does (2026-12-17).
+    Anything else (an inbox listed only elsewhere, a marketplace listing, the request link alone) designates nothing."""
     instruction = request.direct_proposals
     source = instruction.url.strip() or request.contact_evidence_url.strip()
     if (instruction.state != "confirmed" or not source or not request.contact_evidence_url.strip()
             or _from_marketplace(source) or _from_marketplace(request.contact_evidence_url)):
         return ()
     words = instruction.excerpt.lower()
-    return tuple(e for e in request.proposal_emails if "@" in e and e.strip().lower() in words)
+    return tuple(e for e in request.proposal_emails if "@" in e and names_address(words, e.strip().lower()))
+
+
+def names_address(words: str, address: str) -> bool:
+    """True when ``words`` contain ``address`` as a whole address: not preceded by a local-part character and not
+    followed by more of an address (a letter, digit, hyphen, or a dot that continues the domain)."""
+    return re.search(r"(?<![\w.+%'-])" + re.escape(address) + r"(?![\w-]|\.[\w-]|@)", words) is not None
 
 
 def lead_card(request: ProposalRequest) -> dict[str, object]:
