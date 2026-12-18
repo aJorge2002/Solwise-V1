@@ -1,0 +1,63 @@
+{% extends layout or "base.html" %}
+{# The first résumé reader (2026-12-18). Private to the signed-in owner. Paste only: nothing is uploaded, fetched or
+   sent to an AI. Each excerpt is the exact text of the paste; only Approve adds one to the sender facts. #}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
+{% block title %}Facts from your résumé &middot; Solwise{% endblock %}
+{% block heading %}Facts from your résumé{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
+{% block content %}
+<div class="ui-main-body">
+  <h1 class="ui-h1">Facts from your résumé</h1>
+  <p class="ui-note" role="note" id="resume-label"><strong>Private to you.</strong> Paste your résumé as text. Solwise marks short experience bullets on this computer and shows each one exactly as you pasted it. Nothing is approved until you press Approve, and only approved excerpts can appear in an email. Uploading a PDF or Word file comes later. <a href="{{ url_for('work_outreach_proposal_request') }}">Your proposal request</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
+  {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  {% if errors %}<div class="ui-notice" role="alert" id="resume-errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul><p>Nothing was saved.</p></div>{% endif %}
+  {% if not has_sender %}<p class="ui-note" id="resume-sender">Save your sender details on <a href="{{ url_for('work_outreach') }}">Leads</a> before you approve an excerpt.</p>{% endif %}
+
+  {% if not resume %}
+  <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_save') }}" id="resume-form">{{ csrf() }}
+    <p><label for="r-text">Your résumé, as text</label><br><textarea class="ui-input" id="r-text" name="resume" rows="14" maxlength="20000" required>{{ form.resume or '' }}</textarea></p>
+    <button class="ui-button ui-button--primary" type="submit">Find excerpts</button>
+  </form>
+  {% else %}
+  <section class="ui-lead" id="resume-excerpts" aria-label="Excerpts to review">
+    <h2 class="ui-h3">Excerpts to review</h2>
+    {% if not resume.excerpts %}<p>No short bullet lines were found. Lines that start with a bullet mark (such as - or •) and have at least three words are offered.</p>{% endif %}
+    {% for e in resume.excerpts %}
+    <div class="preview-review" id="excerpt-{{ e.id }}">
+      <p><q class="resume-excerpt">{{ e.text }}</q> <span class="pill pill-muted">{{ {'pending': 'Not reviewed', 'approved': 'Approved', 'rejected': 'Rejected'}[e.status] }}</span></p>
+      <p class="ui-note">From your paste:</p>
+      <pre class="ui-lead-text">{{ e.context }}</pre>
+      {% if e.status != 'approved' %}
+      <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_approve', resume_id=resume.id, excerpt_id=e.id) }}" style="display:inline">{{ csrf() }}<button class="ui-button ui-button--primary" type="submit">Approve</button></form>
+      {% endif %}
+      {% if e.status == 'pending' %}
+      <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_reject', resume_id=resume.id, excerpt_id=e.id) }}" style="display:inline">{{ csrf() }}<button class="ui-button" type="submit">Reject</button></form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </section>
+
+  <details class="ui-lead" id="resume-pasted"><summary>Your pasted text</summary><pre class="ui-lead-text">{{ resume.text }}</pre></details>
+
+  <section class="ui-lead" id="resume-delete" aria-label="Delete the résumé">
+    <h2 class="ui-h3">Delete the résumé</h2>
+    <p>Deleting the résumé removes the pasted text and its pending and rejected excerpts. Approved excerpts stay as sender facts, so remove each one below if you no longer want it used. Drafts already saved keep their text.</p>
+    <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_delete', resume_id=resume.id) }}">{{ csrf() }}
+      <label><input type="checkbox" name="confirm" value="yes" required> I understand what is removed and what stays.</label>
+      <button class="ui-button" type="submit">Delete the résumé</button>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="ui-lead" id="resume-facts" aria-label="Sender facts from your résumé">
+    <h2 class="ui-h3">Sender facts from your résumé</h2>
+    {% if facts %}
+    <ul>{% for f in facts %}
+      <li><q>{{ f.text }}</q>
+        <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_fact_remove', fact_id=f.id) }}" style="display:inline">{{ csrf() }}<button class="ui-button" type="submit">Remove</button></form>
+        <span class="ui-note">Removing it stops future drafts from using it. Drafts already saved keep their text.</span></li>
+    {% endfor %}</ul>
+    {% else %}<p class="ui-note">None yet. Approve an excerpt to add it.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

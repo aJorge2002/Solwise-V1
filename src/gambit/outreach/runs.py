@@ -20,7 +20,7 @@ from typing import Any
 
 from gambit.insights.ledger import AiLedger, BudgetExceeded, Limits
 from gambit.outreach.buyers import RunInputs
-from gambit.outreach.checks import copy_problems, protected_spans
+from gambit.outreach.checks import copy_problems, protected_spans, verbatim_facts
 from gambit.outreach.config import OutreachConfig
 from gambit.outreach.drafting import PRO_PROMPT, SYSTEM_PROMPT, Writer, build_packet, offline_repair, offline_write
 from gambit.outreach.fit import FIT_PROMPT, validate_fit
@@ -190,7 +190,8 @@ def make_draft(owner: str, run_id: int, prospect: dict[str, Any], sender: dict[s
         _thought(note, deps.writer)
     problems = copy_problems(packet, draft, sender, prospect)
     if problems:
-        repaired = offline_repair(draft, protected_spans(sender, prospect))
+        # 2026-12-18: an approved résumé excerpt is never rewritten; the checks below still decide the status
+        repaired = offline_repair(draft, protected_spans(sender, prospect) + verbatim_facts(sender or {}))
         if copy_problems(packet, repaired, sender, prospect) and deps.writer is not None:
             note("step", "Rewriting the draft once to fix: " + problems[0])
             est += (len(str(draft)) + len(str(problems))) // 3 + 400

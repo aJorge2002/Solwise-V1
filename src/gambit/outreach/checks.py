@@ -39,6 +39,13 @@ def protected_spans(sender: dict[str, Any], prospect: dict[str, Any]) -> list[st
     return [s for s in spans if s]
 
 
+def verbatim_facts(sender: dict[str, Any]) -> list[str]:
+    """Approved sender facts taken from the user's pasted résumé (2026-12-18). The automatic dash rewrite leaves them
+    exactly as pasted; the copy checks still read them, so a dash in one still holds the draft for the user's edit."""
+    return [str(f.get("text") or "") for f in (sender.get("facts") or [])
+            if isinstance(f, dict) and f.get("approved") and f.get("source") == "resume" and f.get("text")]
+
+
 _REQUEST_DASHED = re.compile(r"\w+(?:[" + re.escape("-\u2010\u2011\u2013\u2014") + r"]\w+)+")
 
 

@@ -134,6 +134,7 @@
       <label class="ui-label" for="or-facts">Facts about your business (one per line; only these are used in emails)</label>
       <textarea class="ui-field" id="or-facts" name="facts" rows="4" maxlength="1500">{{ facts_text }}</textarea>
       {% if suggested %}<p class="ui-note">Filled in from your setup answers. Check it, then save.</p>{% endif %}
+      {% if resume_facts %}<p class="ui-note" id="or-resume-facts">{{ resume_facts|length }} of these lines {{ 'is an excerpt' if resume_facts|length == 1 else 'are excerpts' }} you approved from your <a href="{{ url_for('work_outreach_resume') }}">résumé</a>. Leave {{ 'it' if resume_facts|length == 1 else 'them' }} as {{ 'it is' if resume_facts|length == 1 else 'they are' }} to keep {{ 'it' if resume_facts|length == 1 else 'them' }} quoted exactly. If you change or delete one here, saving turns it into an ordinary typed fact (or removes it): it loses its résumé origin and its exact-text protection, and its excerpt goes back to Not reviewed on the résumé page.</p>{% endif %}
       <button class="ui-button ui-button--primary" type="submit"><span>Save</span></button>
     </form>
     </details>

@@ -326,6 +326,23 @@ class OutreachStore:
                 (_owner(owner_id), business_name, sender_name, postal_address, reply_to, json.dumps(facts), json.dumps(alternatives),
                  self._clock()))
 
+    def edit_sender_facts(self, owner_id: str, change: Any) -> list[dict[str, Any]] | None:
+        """Read, change and save the sender's facts in one transaction (2026-12-18, résumé reader), so two presses
+        never lose each other's fact. ``change`` gets the saved list and returns the list to keep. None (nothing
+        changed) when the owner has no sender details yet; every other sender field is left as it was."""
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT facts FROM sender_profiles WHERE owner_id = ?", (owner,)).fetchone()
+            if row is None:
+                conn.execute("ROLLBACK")
+                return None
+            facts = change(json.loads(row[0] or "[]"))
+            conn.execute("UPDATE sender_profiles SET facts = ?, updated_at = ? WHERE owner_id = ?",
+                         (json.dumps(facts), self._clock(), owner))
+            conn.execute("COMMIT")
+        return facts
+
     def confirm_profile(self, owner_id: str) -> None:
         owner = _owner(owner_id)
         with closing(self._open()) as conn:
