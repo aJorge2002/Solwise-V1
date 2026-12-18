@@ -40,6 +40,7 @@ from typing import Any, Mapping
 from urllib.parse import urlsplit
 
 from gambit.outreach import drafting
+from gambit.outreach.textrules import content_tokens, word_count
 from gambit.outreach.proposal_requests import (NOT_LISTED, Deadline, Evidence, ProposalRequest, Qualification,
                                                names_address, qualify)
 
@@ -98,6 +99,56 @@ def quote_problem(quote: str) -> str | None:
         return "The draft can show one sentence intact. Enter a shorter exact excerpt from the posting: one sentence."
     return ("End the quote where the posting's sentence ends, with its period, so the draft shows it exactly as "
             "posted.")
+
+
+SUBJECT_LIMIT = 60   # the copy checks' own limit for a subject
+FALLBACK_SUBJECT = "Proposal for the posted request"
+
+
+def manual_subject(buyer: str) -> str:
+    """A short, complete subject for a manual proposal draft (2026-12-17, AWID scratch review): "Proposal for <buyer>".
+    The scope never goes in the subject, because a long one could only be cut mid-phrase; a buyer name too long for
+    the limit gives a complete fallback instead of a cut one."""
+    subject = f"Proposal for {' '.join(buyer.split())}"
+    return subject if len(subject) <= SUBJECT_LIMIT else FALLBACK_SUBJECT
+
+
+def _work(scope: str) -> str:
+    """The entered scope as a phrase inside a sentence: its trailing period dropped and its first letter lowered,
+    unless the first word is an acronym or a name written in capitals ("AFM hub ...")."""
+    work = " ".join(scope.split()).rstrip(".")
+    return work[:1].lower() + work[1:] if work[1:2].islower() else work
+
+
+def manual_write(packet: dict[str, Any], *, buyer: str, scope: str) -> dict[str, Any]:
+    """The free offline draft for a manually entered request, used only by the Phase 2 flow in place of the general
+    writer (2026-12-17). It never states the buyer's scope as the sender's service ("We offer <scope>"): it says
+    what the posted request seeks, quotes the confirmed quote verbatim and attributed to the posted request, and adds
+    the sender's approved fact only as written. The draft then goes through the usual copy checks (runs.make_draft):
+    without a verified buyer detail and an approved sender fact it is saved as held, with the reason."""
+    org = packet["recipient"].get("organization") or buyer
+    # Only the confirmed quote is a verified detail about the buyer. Without one, the scope (the user's own words) is
+    # described but not cited as evidence, so the copy checks hold the draft and ask for a quote, as before.
+    lead = next((f for f in packet["recipient_facts"] if f["kind"] == "request"), None)
+    used = [lead["evidence_id"]] if lead else []
+    work = _work(scope)
+    if lead:   # the confirmed quote, exactly as entered (it ends with its period)
+        opening = f'The posted request for proposals says, "{lead["excerpt"].strip()}"'
+        seeking = f"I would like to send a proposal for the work it describes: {work}."
+    else:
+        opening, seeking = f"{org} has posted a request for proposals for this work: {work}.", ""
+    connect = f"I am with {packet['sender']['business_name']}." if packet["sender"]["business_name"] else ""
+    scope_terms = content_tokens(scope)
+    fact = max(packet["sender"]["facts"], default=None,
+               key=lambda item: len(scope_terms & content_tokens(item["text"])))
+    proof = drafting._sentence(fact["text"]) if fact else ""
+    if fact:
+        used.append(fact["id"])
+    body = " ".join(x for x in (opening, seeking, connect, proof) if x)
+    ask = drafting._ask(packet["next_step"])
+    if word_count(body + " " + ask) < (packet.get("length") or [40])[0]:
+        body += " I would follow the submission instructions in the posting."
+    return {"subject": manual_subject(org), "body": body + "\n\n" + ask, "facts_used": used}
 
 
 def today() -> date:

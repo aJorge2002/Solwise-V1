@@ -11,6 +11,7 @@ data folder, outbound adapters blocked and counted; no network, no source fetch 
 from __future__ import annotations
 
 import html as htmllib
+import json
 import re
 import sqlite3
 from contextlib import closing
@@ -364,23 +365,96 @@ def test_without_a_quote_there_is_no_quote_box_to_tick(env):
     assert "quote" not in manual.get(_owner(env))["confirmed"]
 
 
+LONG_SCOPE = ("Coordinate and facilitate the Northwind regional learning series for community literacy partners, "
+              "including eight virtual sessions, guest speakers and a final learnings report")
+
+
+def test_a_long_scope_gives_a_complete_subject_and_a_natural_opening(env):
+    """2026-12-17 (AWID scratch review): a long scope that begins with a verb gave a subject cut mid phrase and "We
+    offer coordinate and facilitate ...". The manual draft now has a short complete subject, quotes the confirmed
+    quote verbatim and attributed, says what the request seeks, and makes no claim about the sender's services."""
+    client, csrf = ready(env)
+    _main, preview, _manual = stores(env)
+    with outbound_blocked() as calls:
+        enter(client, csrf, scope=LONG_SCOPE)
+        assert client.post(act(env, "draft"), data={"csrf": csrf}).status_code == 303
+        shown = htmllib.unescape(page(client))
+    [draft] = all_drafts(preview)
+    assert draft["subject"] == f"Proposal for {REQUEST['buyer']}"      # complete, never a cut phrase
+    first, ask = draft["body"].split("\n\n")
+    assert first == (f'The posted request for proposals says, "{QUOTE}" I would like to send a proposal for the work '
+                     "it describes: coordinate and facilitate the Northwind regional learning series for community "
+                     "literacy partners, including eight virtual sessions, guest speakers and a final learnings report. "
+                     "I am with Clear View Windows. We clean windows for 40 office buildings in the Central Valley.")
+    assert ask == "Would a short call to confirm the scope work for you?"
+    for claim in ("We offer", "We do", "we provide", "our experience"):    # the scope is never the sender's claim
+        assert claim not in draft["body"]
+    assert draft["status"] == "proposed" and json.loads(draft["problems"]) == []    # the copy checks ran and passed
+    assert f"<strong>Subject:</strong> {draft['subject']}" in shown and "Not sent" in shown
+    nothing_sent(env, calls)
+
+
+def test_without_an_approved_sender_fact_the_manual_draft_stays_held(env):
+    client = env.signed_in("solo@test.co")
+    csrf = env.csrf(client)
+    client.post("/work/outreach/sender", data={"csrf": csrf, **SENDER_FORM, "facts": ""})
+    _main, preview, _manual = stores(env)
+    with outbound_blocked() as calls:
+        enter(client, csrf, scope=LONG_SCOPE)
+        assert client.post(act(env, "draft"), data={"csrf": csrf}).status_code == 303
+        html = htmllib.unescape(page(client))
+    [draft] = all_drafts(preview)
+    assert draft["status"] == "held"
+    assert json.loads(draft["problems"]) == ["Use one verified detail about them and one approved fact about you."]
+    assert "Held by the copy checks:</strong> Use one verified detail about them and one approved fact about you." in html
+    assert f'"{QUOTE}"' in draft["body"] and draft["subject"] == f"Proposal for {REQUEST['buyer']}"
+    nothing_sent(env, calls)
+
+
+def test_the_copy_checks_still_hold_a_manual_draft_that_breaks_a_rule(env):
+    """The manual writer goes through the same copy checks: a scope with a banned phrase keeps the draft held."""
+    client, csrf = ready(env)
+    _main, preview, _manual = stores(env)
+    with outbound_blocked() as calls:
+        enter(client, csrf, scope="Run an amazing literacy evaluation for partners")
+        assert client.post(act(env, "draft"), data={"csrf": csrf}).status_code == 303
+    [draft] = all_drafts(preview)
+    assert draft["status"] == "held" and "Remove the phrase 'amazing'." in json.loads(draft["problems"])
+    nothing_sent(env, calls)
+
+
+def test_manual_subjects_and_scope_phrases_stay_complete():
+    from gambit.outreach.proposal_manual import FALLBACK_SUBJECT, manual_subject, manual_write
+    assert manual_subject("AWID") == "Proposal for AWID"
+    long_buyer = "The Northwind Regional Community Literacy and Learning Partnership Test Trust"
+    assert manual_subject(long_buyer) == FALLBACK_SUBJECT == "Proposal for the posted request"
+    packet = {"recipient": {"organization": "Northwind Test"}, "next_step": "a short call to confirm the scope",
+              "recipient_facts": [{"evidence_id": "R1", "kind": "request", "excerpt": "We fund literacy hubs."}],
+              "sender": {"business_name": "Fictional Studio", "service": "x", "facts": []}}
+    acronym = manual_write(packet, buyer="Northwind Test", scope="AFM hub facilitation.")
+    assert "the work it describes: AFM hub facilitation." in acronym["body"]   # an acronym keeps its capitals
+    verb = manual_write(packet, buyer="Northwind Test", scope="Facilitate hub sessions")
+    assert "the work it describes: facilitate hub sessions." in verb["body"] and verb["facts_used"] == ["R1"]
+
+
 def test_a_draft_that_would_change_the_quote_saves_nothing_and_can_be_retried(env):
     """If the writer's text does not carry the confirmed quote intact, no draft is kept and the user is asked for a
     shorter exact excerpt; the claim is released, so a later press can still draft."""
     from unittest import mock
 
-    from gambit.outreach import runs
-    real = runs.offline_write
+    from gambit.outreach import proposal_manual
+    real = proposal_manual.manual_write
 
-    def altered(packet):
-        draft = real(packet)
+    def altered(packet, **kwargs):
+        draft = real(packet, **kwargs)
         return {**draft, "body": draft["body"].replace("three-year", "three year")}
+
 
     client, csrf = ready(env)
     _main, preview, _manual = stores(env)
     with outbound_blocked() as calls:
         enter(client, csrf)
-        with mock.patch.object(runs, "offline_write", altered):
+        with mock.patch.object(proposal_manual, "manual_write", altered):
             assert client.post(act(env, "draft"), data={"csrf": csrf}).status_code == 303
         html = page(client)
         assert "could not show your quote exactly as posted, so nothing was saved or sent" in html

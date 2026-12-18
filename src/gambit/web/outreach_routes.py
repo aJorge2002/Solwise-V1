@@ -320,13 +320,14 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         return back
 
     def save_review_draft(pstore: Any, owner: str, sender: dict[str, Any], request_: Any, key: str, service: str,
-                          quote: str, seen_at: str, keep_quote: bool = False) -> None:
+                          quote: str, seen_at: str, keep_quote: bool = False, write: Any = None) -> None:
         """One draft for human review in the preview store, never in Leads: the free offline writer only (no AI call,
         nothing metered), saved as proposed or held; nothing is queued, scheduled or sent. A quote, when given, is
         the buyer's own words from the request and is attributed to the posted request. ``pstore`` is the store as
         this press's claim sees it: every row is written only while the claim holds (draft_once cleans up).
         With ``keep_quote`` (a manually entered request, 2026-12-17) the draft is written only if its text carries
-        the quote exactly as entered; otherwise QuoteNotKept is raised before the draft row, so nothing is kept."""
+        the quote exactly as entered; otherwise QuoteNotKept is raised before the draft row, so nothing is kept.
+        ``write`` (manual requests only) replaces the general free writer; the copy checks still decide the status."""
         from gambit.outreach.buyers import ANYWHERE
         from gambit.outreach.proposal_requests import designated_emails
         from gambit.outreach.qualify import Decision, EvidenceItem
@@ -348,7 +349,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             raise RuntimeError("This owner already has a prospect with that proposal email.")
         runs.make_draft(owner, run_id, pstore.prospect(owner, pid), sender, inputs,
                         store=_KeepsQuote(pstore, quote) if keep_quote and quote else pstore, deps=deps,
-                        meter=runs._Meter(owner, deps))
+                        meter=runs._Meter(owner, deps), **({"write": write} if write else {}))
         pstore.update_run(owner, run_id, status="done", qualified=1, drafted=1)
 
     class _KeepsQuote:
@@ -448,7 +449,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
 
     @app.post("/work/outreach/proposal-request/<request_id>/draft", endpoint="work_outreach_proposal_request_draft")
     def work_outreach_proposal_request_draft(request_id: str) -> Any:
-        from gambit.outreach.proposal_manual import assess, today
+        from gambit.outreach.proposal_manual import assess, manual_write, today
         owner = post_guard()
         started = preview_store().seconds()   # before the request is read: Start over after this stops the press
         entry = shown_request(owner, request_id)
@@ -470,7 +471,9 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                    lambda claimed: save_review_draft(claimed, owner, sender, view["request"], key,
                                                      scope[:1].lower() + scope[1:],
                                                      entry["fields"].get("quote") or "", entry["created_at"],
-                                                     keep_quote=True))
+                                                     keep_quote=True,
+                                                     write=lambda packet: manual_write(
+                                                         packet, buyer=entry["fields"]["buyer"], scope=scope)))
         return back
 
     @app.post("/work/outreach/proposal-request/<request_id>/remove", endpoint="work_outreach_proposal_request_remove")
