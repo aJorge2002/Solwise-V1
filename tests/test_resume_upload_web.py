@@ -234,3 +234,77 @@ def test_an_excerpt_from_a_word_file_without_dashes_passes_the_copy_checks(env):
     assert client.post(excerpt_url(env, RETREATS, "approve"), data={"csrf": csrf}).status_code == 303
     draft = maple_draft(env, client, csrf)
     assert RETREATS in draft["body"] and draft["status"] == "proposed"
+
+
+# ------------------------------------------------------------- filled-circle bullets and nonbreaking spaces (2026-12-18)
+CIRCLE, NBSP = files.FILLED_CIRCLE, files.NBSP
+TUTORING = "Ran weekly literacy tutoring for 30 adult learners at a public library."
+GUIDE = "Wrote a volunteer training guide with three short modules."
+SURVEY = "Designed an intake survey for a fictional\u00a0community literacy program."   # internal NBSP kept
+
+
+@pytest.mark.parametrize("line, excerpt", [
+    (f"{CIRCLE} {TUTORING}", TUTORING),                 # the filled circle
+    (f"\u2022{NBSP}{GUIDE}", GUIDE),                    # a standard bullet, then a nonbreaking space
+    (f"{CIRCLE}{NBSP}{SURVEY}", SURVEY),                # both, with a nonbreaking space inside the text too
+    (f"  {CIRCLE}{NBSP}{NBSP}{TUTORING}", TUTORING),    # indented, two nonbreaking spaces
+], ids=["circle", "bullet-nbsp", "circle-nbsp", "indented"])
+def test_filled_circle_and_nonbreaking_space_bullets_give_the_exact_slice(line, excerpt):
+    from gambit.outreach.resume_reader import find_excerpts
+    body = f"Volunteer work\r\n{line}\r\n"
+    [found] = find_excerpts(body)
+    assert found.text == excerpt == body[found.start:found.end]
+    assert "Volunteer work" in found.context
+
+
+def test_the_older_bullet_formats_and_limits_still_hold():
+    from gambit.outreach.resume_reader import find_excerpts
+    body = "\n".join(["- Led a fictional evaluation of a reading program.", "* Ran four fictional focus groups.",
+                      "1. Wrote a fictional final report.", f"{CIRCLE}{NBSP}Too short.", f"{CIRCLE} " + "word " * 60,
+                      f"{CIRCLE}No space after the mark here at all."])
+    assert [e.text for e in find_excerpts(body)] == ["Led a fictional evaluation of a reading program.",
+                                                      "Ran four fictional focus groups.", "Wrote a fictional final report."]
+
+
+def test_a_pasted_resume_with_filled_circles_and_nonbreaking_spaces_keeps_its_spacing(env):
+    client, csrf = ready(env)
+    body = f"Volunteer work\n{CIRCLE}{NBSP}{SURVEY}\n\u2022{NBSP}{GUIDE}\n"
+    paste(client, csrf, body)
+    saved = resumes(env).get(OWNER)
+    assert [e["text"] for e in saved["excerpts"]] == [SURVEY, GUIDE]
+    assert NBSP in saved["excerpts"][0]["text"]                                   # internal spacing preserved
+    assert all(e["status"] == "pending" for e in saved["excerpts"])
+
+
+def test_a_filled_circle_pdf_goes_through_review_and_save_with_exact_unapproved_excerpts(env):
+    client, csrf = ready(env)
+    data = files.filled_circle_pdf(("JORDAN ELLIS, Independent Program Evaluator, Fresno, CA", "Volunteer work",
+                                    f"{CIRCLE}{NBSP}{TUTORING}", f"{CIRCLE} {GUIDE}"))
+    with outbound_blocked() as calls:
+        response = upload(client, csrf, data, "jordan-circles.pdf")
+        assert response.status_code == 200 and resumes(env).get(OWNER) is None
+        reviewed = reviewed_text(response)
+        assert f"{CIRCLE} {TUTORING}" in reviewed                                 # the PDF reader turns NBSP into a space
+        save_reviewed(client, csrf, reviewed)
+    saved = resumes(env).get(OWNER)
+    assert saved["text"] == reviewed
+    assert [e["text"] for e in saved["excerpts"]] == [TUTORING, GUIDE]
+    assert all(reviewed[e["start"]:e["end"]] == e["text"] for e in saved["excerpts"])
+    assert all(e["status"] == "pending" for e in saved["excerpts"])
+    assert facts(env) == [] and all_drafts(stores(env)[1]) == []
+    assert client.post(excerpt_url(env, TUTORING, "approve"), data={"csrf": csrf}).status_code == 303
+    assert [f["text"] for f in facts(env)] == [TUTORING]                         # only after the explicit approval
+    nothing_sent(env, calls)
+
+
+def test_a_saved_resume_is_not_reread_until_the_user_replaces_it(env):
+    client, csrf = ready(env)
+    store = resumes(env)
+    # A résumé saved before this change: its excerpt rows were found then and stay exactly as stored.
+    assert store.add(OWNER, f"Volunteer work\n{CIRCLE} {TUTORING}\n")
+    with store._open() as conn:
+        conn.execute("DELETE FROM excerpts WHERE owner_id = ?", (OWNER,))
+    before = store.get(OWNER)
+    assert before["excerpts"] == []
+    page(client)
+    assert store.get(OWNER) == before                                             # viewing the page changes nothing

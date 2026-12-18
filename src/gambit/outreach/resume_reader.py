@@ -33,7 +33,9 @@ MAX_RESUME_CHARS = 20_000
 MAX_EXCERPT_CHARS = 240   # the sender fact limit: an excerpt is offered only when it fits whole
 MIN_EXCERPT_WORDS = 3
 # A bullet line: optional indent, a bullet mark (or "1." / "1)"), a space, then the excerpt up to the line's end.
-_BULLET = re.compile(r"^[ \t]*(?:[-*•‣◦·–—]|\d{1,2}[.)])[ \t]+(?P<body>\S[^\r\n]*?)[ \t]*\r?$", re.M)
+# 2026-12-18: PDFs exported from word processors often use the filled circle U+25CF and a nonbreaking space U+00A0
+# after the mark. The mark and that spacing only locate the excerpt; the excerpt is still the exact slice after them.
+_BULLET = re.compile(r"^[ \t]*(?:[-*•‣◦·–—\u25cf]|\d{1,2}[.)])[ \t\u00a0]+(?P<body>\S[^\r\n]*?)[ \t]*\r?$", re.M)
 
 
 @dataclass(frozen=True)

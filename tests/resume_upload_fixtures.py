@@ -15,12 +15,23 @@ LINES = (
 )
 
 
+FILLED_CIRCLE = "\u25cf"   # ●, the bullet many word processors export to PDF
+NBSP = "\u00a0"
+_CIRCLE_BYTE = b"\x80"       # in filled_circle_pdf's font, byte 0x80 is the glyph for ●
+
+
 def _escape(line: str) -> bytes:
-    raw = line.encode("cp1252")   # WinAnsiEncoding: the en dash is byte 0x96
+    # WinAnsiEncoding: the en dash is byte 0x96 and the nonbreaking space 0xA0; ● uses filled_circle_pdf's byte 0x80
+    raw = _CIRCLE_BYTE.join(part.encode("cp1252") for part in line.split(FILLED_CIRCLE))
     return raw.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
 
 
-def text_pdf(lines: tuple[str, ...] = LINES) -> bytes:
+def filled_circle_pdf(lines: tuple[str, ...]) -> bytes:
+    """Like ``text_pdf``, with a font whose byte 0x80 draws ● (glyph H18533 in the Adobe glyph list)."""
+    return text_pdf(lines, encoding=b"<< /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [128 /H18533] >>")
+
+
+def text_pdf(lines: tuple[str, ...] = LINES, encoding: bytes = b"/WinAnsiEncoding") -> bytes:
     """A one-page PDF whose text layer is ``lines``, one per row, in Helvetica with WinAnsiEncoding."""
     body = b"BT /F1 10 Tf 40 780 Td 14 TL " + b" ".join(b"(" + _escape(line) + b") '" for line in lines) + b" ET"
     objects = [
@@ -28,7 +39,7 @@ def text_pdf(lines: tuple[str, ...] = LINES) -> bytes:
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
         b"<< /Length " + str(len(body)).encode() + b" >>\nstream\n" + body + b"\nendstream",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding " + encoding + b" >>",
     ]
     out = io.BytesIO()
     out.write(b"%PDF-1.4\n")
