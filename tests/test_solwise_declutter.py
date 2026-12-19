@@ -169,7 +169,8 @@ def test_the_sidebar_offers_only_the_one_flow_when_signed_in(tmp_path):
     member = AuthEnv(tmp_path).signed_in("member@test.co")
     labels = sidebar_labels(member.get("/workspace").get_data(as_text=True))
     # 2026-11-27 one shell: the agency frame's sidebar, with the workspace places for someone without an agency
-    assert labels == ["Your results", "Reports", "Explore", "Assistant", "Plans", "Tasks", "Calendar", "Leads", "Help", "Account"]
+    assert labels == ["Your results", "Reports", "Explore", "Assistant", "Plans", "Tasks", "Calendar", "Leads",
+                      "Business profile", "Help", "Account"]   # 2026-12-19: Business profile beside Leads
 
 
 

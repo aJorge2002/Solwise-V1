@@ -1,0 +1,88 @@
+{% extends layout or "base.html" %}
+{# One service (2026-12-19): what it is, the facts that support it, and any setting that differs from the business
+   default. "Use the business default" keeps the setting inherited (stored as no value). #}
+{% from "_profile_ui.html" import csrf, rev, nav, errors_box with context %}
+{% set s = service or {} %}
+{% block title %}{{ 'Edit ' ~ s.name if service else 'Add a service' }} &middot; Solwise{% endblock %}
+{% block heading %}{{ 'Edit service' if service else 'Add a service' }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
+{% block content %}{{ self.body() }}{% endblock %}
+{% block body %}
+{% if not layout %}<div class="ui-main-body">
+  <h1 class="ui-h1">{{ 'Edit service' if service else 'Add a service' }}</h1>{% endif %}
+{% set f = form %}
+{% set p = profile or bp.blank_profile() %}
+{% macro val(name, saved) %}{{ (f[name] if f is not none and name in f else saved) or '' }}{% endmacro %}
+{% macro listed(name, saved) %}{% set v = f[name] if f is not none and name in f else saved %}{{ v|join(', ') if v is iterable and v is not string else (v or '') }}{% endmacro %}
+{% macro has(name, value, saved) %}{% set v = (f.get(name) if f is not none else saved) %}{% if v is not none and ((v is string and v == value) or (v is not string and value in v)) %} checked{% endif %}{% endmacro %}
+{% macro inherits(name, saved_value) %}{% if (f is not none and f.get('inherit_' ~ name)) or (f is none and saved_value is none) %} checked{% endif %}{% endmacro %}
+<div class="bp">
+  {{ nav('') }}
+  {{ errors_box(errors) }}
+  <form class="bp-form" method="post" action="{{ url_for('work_outreach_profile_service_save') }}" data-guard id="service-form">{{ csrf() }}{{ rev(revision) }}
+    <input type="hidden" name="service_id" value="{{ s.id or '' }}"><input type="hidden" name="facts_sent" value="1">
+    <fieldset>
+      <legend>The service</legend>
+      <div class="bp-field"><label for="v-name">Name</label><input class="ui-field" id="v-name" name="name" maxlength="120" required value="{{ val('name', s.name) }}" placeholder="Website design" aria-describedby="v-name-hint">
+        <p class="bp-hint" id="v-name-hint">This name goes into searches and into drafts as the service you offer.</p></div>
+      <div class="bp-field"><label for="v-desc">Plain description</label><textarea class="ui-field" id="v-desc" name="description" maxlength="600" rows="3" aria-describedby="v-desc-hint">{{ val('description', s.description) }}</textarea>
+        <p class="bp-hint" id="v-desc-hint">Say what you deliver and, if you know, for whom. Customer suggestions are worked out from these words.</p></div>
+      <div class="bp-two">
+        <div class="bp-field"><label for="v-spec">Specialties</label><input class="ui-field" id="v-spec" name="specialties" maxlength="400" value="{{ listed('specialties', s.specialties) }}" placeholder="Rooftop units, chillers"></div>
+        <div class="bp-field"><label for="v-kw">Other words buyers use for it</label><input class="ui-field" id="v-kw" name="keywords" maxlength="400" value="{{ listed('keywords', s.keywords) }}" placeholder="HVAC, air conditioning"></div>
+        <div class="bp-field"><label for="v-inc">Included work</label><textarea class="ui-field" id="v-inc" name="included" maxlength="400" rows="2">{{ val('included', s.included) }}</textarea></div>
+        <div class="bp-field"><label for="v-exc">Work you do not do</label><textarea class="ui-field" id="v-exc" name="excluded" maxlength="400" rows="2">{{ val('excluded', s.excluded) }}</textarea></div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Supporting facts for this service</legend>
+      {% set approved = facts|selectattr('approved')|list %}
+      {% if not facts %}<p class="bp-hint">No facts yet. <a href="{{ url_for('work_outreach_profile_facts') }}">Add or approve facts</a>: one fact can support several services.</p>{% endif %}
+      <div class="bp-checks" role="group" aria-label="Facts that support this service">
+        {% for fact in facts %}<label><input type="checkbox" name="facts" value="{{ fact.id }}"{{ has('facts', fact.id, s.facts or []) }}> <span>{{ fact.text|truncate(90) }} {% if not fact.approved %}<span class="bp-tag bp-tag--warn">Not approved</span>{% endif %}</span></label>{% endfor %}
+      </div>
+      <p class="bp-hint">Only approved facts are ever used in a draft, exactly as approved.</p>
+    </fieldset>
+
+    <details class="bp-more" id="service-settings"{% if service and (s.delivery is not none or s.areas is not none or s.sizes is not none or s.value_min is not none or s.value_max is not none or s.engagement or s.exclude_words) %} open{% endif %}>
+      <summary>Settings that differ from your business defaults</summary>
+      <div class="bp-form">
+      <fieldset>
+        <legend>Delivery</legend>
+        <label class="ui-check"><input type="checkbox" name="inherit_delivery" value="1"{{ inherits('delivery', s.delivery if service else none) }}> Use the business default ({{ p.delivery|labels(bp.DELIVERY)|join(', ') or 'not set' }})</label>
+        <div class="bp-checks" role="group" aria-label="Delivery for this service">{% for k, v in bp.DELIVERY.items() %}<label><input type="checkbox" name="service_delivery" value="{{ k }}"{{ has('service_delivery', k, s.delivery or []) }}> {{ v }}</label>{% endfor %}</div>
+      </fieldset>
+      <fieldset>
+        <legend>Service area</legend>
+        <label class="ui-check"><input type="checkbox" name="inherit_areas" value="1"{{ inherits('areas', s.areas if service else none) }}> Use the business default ({{ p.areas|join(', ') or 'not set' }})</label>
+        <div class="bp-field"><label for="v-areas">Cities or ZIP codes for this service</label><input class="ui-field" id="v-areas" name="service_areas" maxlength="400" value="{{ listed('service_areas', s.areas or []) }}"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Customer size</legend>
+        <label class="ui-check"><input type="checkbox" name="inherit_sizes" value="1"{{ inherits('sizes', s.sizes if service else none) }}> Use the business default ({{ p.customers.sizes|labels(bp.BUYER_SIZES)|join(', ') or 'any size' }})</label>
+        <div class="bp-checks" role="group" aria-label="Customer sizes for this service">{% for k, v in bp.BUYER_SIZES.items() %}<label><input type="checkbox" name="service_sizes" value="{{ k }}"{{ has('service_sizes', k, s.sizes or []) }}> {{ v }}</label>{% endfor %}</div>
+      </fieldset>
+      <fieldset>
+        <legend>Projects</legend>
+        <label class="ui-check"><input type="checkbox" name="inherit_value" value="1"{% if (f is not none and f.get('inherit_value')) or (f is none and s.value_min is none and s.value_max is none) %} checked{% endif %}> Use the business project values</label>
+        <div class="bp-two">
+          <div class="bp-field"><label for="v-vmin">Smallest project ({{ p.customers.currency }})</label><input class="ui-field" id="v-vmin" name="service_value_min" inputmode="numeric" maxlength="12" value="{{ val('service_value_min', s.value_min) }}"></div>
+          <div class="bp-field"><label for="v-vmax">Largest project ({{ p.customers.currency }})</label><input class="ui-field" id="v-vmax" name="service_value_max" inputmode="numeric" maxlength="12" value="{{ val('service_value_max', s.value_max) }}"></div>
+          <div class="bp-field"><label for="v-eng">Kind of work</label><select class="ui-field" id="v-eng" name="engagement"><option value="">Business default</option>{% for k, v in [('one_off', 'One-off projects'), ('recurring', 'Recurring work'), ('both', 'Both')] %}<option value="{{ k }}"{% if (f.engagement if f is not none else s.engagement) == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+          <div class="bp-field"><label for="v-price">Pricing notes (private)</label><input class="ui-field" id="v-price" name="pricing" maxlength="200" value="{{ val('pricing', s.pricing) }}" placeholder="Monthly plans from $400"></div>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Leave out for this service</legend>
+        <div class="bp-field"><label for="v-xw">Extra words that rule a posted project out</label><input class="ui-field" id="v-xw" name="service_exclude_words" maxlength="400" value="{{ listed('service_exclude_words', s.exclude_words or []) }}"></div>
+        <div class="bp-field"><label for="v-cap">Capacity for this service (optional)</label><input class="ui-field" id="v-cap" name="service_capacity" maxlength="200" value="{{ val('service_capacity', s.capacity) }}"></div>
+      </fieldset>
+      </div>
+    </details>
+    <div class="bp-submit"><button class="ui-button ui-button--primary" type="submit">{{ 'Save service' if service else 'Add service and see customers' }}</button><a href="{{ url_for('work_outreach_profile') }}">Cancel</a><span class="bp-dirty" data-dirty aria-live="polite"></span></div>
+  </form>
+</div>
+{% if not layout %}</div>{% endif %}
+{% endblock %}

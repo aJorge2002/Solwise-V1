@@ -1,0 +1,60 @@
+{% extends layout or "base.html" %}
+{# Suggestions from the owner's own website (2026-12-19). Read on the owner's press only; nothing on this page is saved
+   until Save ticked. Every suggestion shows the words and page it came from; facts are saved Not approved. #}
+{% from "_profile_ui.html" import csrf, rev, nav with context %}
+{% block title %}From your website &middot; Solwise{% endblock %}
+{% block heading %}From your website{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
+{% block content %}{{ self.body() }}{% endblock %}
+{% block body %}
+{% if not layout %}<div class="ui-main-body">
+  <h1 class="ui-h1">From your website</h1>{% endif %}
+<div class="bp">
+  {{ nav('overview') }}
+  <p class="bp-lede">Solwise read {{ found.pages|length }} page{{ '' if found.pages|length == 1 else 's' }} of <strong>{{ website }}</strong> and found the suggestions below in your site's own words. <strong>Nothing is saved yet.</strong> Tick what is right, then press Save ticked.</p>
+  <details class="bp-more"><summary>Pages read</summary><ul class="bp-plain bp-small">{% for u in found.pages %}<li>{{ u }}</li>{% endfor %}</ul></details>
+
+  {% if found.empty %}
+  <div class="bp-empty" id="site-empty"><p><strong>No suggestions found.</strong> The pages did not name a service Solwise recognises or a sentence that reads like a supporting fact. Add services and facts yourself instead.</p>
+    <p><a class="ui-button" href="{{ url_for('work_outreach_profile') }}">Back to your profile</a></p></div>
+  {% else %}
+  <form method="post" action="{{ url_for('work_outreach_profile_website_save') }}" id="site-form">{{ csrf() }}{{ rev(revision) }}
+    {% if found.services %}
+    <section class="bp-section" aria-labelledby="site-services" id="site-services-sec">
+      <h2 id="site-services">Services</h2>
+      <p class="bp-hint">Each becomes a new service you can edit. Nothing is added to the services you already have.</p>
+      <ul class="bp-list">{% for s in found.services %}
+        <li class="bp-row"><label class="ui-check bp-grow"><input type="checkbox" name="service" value="{{ s.text }}"> <span><strong>{{ s.text }}</strong>{% if s.family and s.family != s.text %} <span class="bp-tag">{{ s.family }}</span>{% endif %}<span class="bp-hint">From {{ s.url }}: <q>{{ s.quote|truncate(160) }}</q></span></span></label></li>
+      {% endfor %}</ul>
+    </section>
+    {% endif %}
+    {% if found.specialties %}
+    <section class="bp-section" aria-labelledby="site-spec" id="site-spec-sec">
+      <h2 id="site-spec">Specialties</h2>
+      {% if active %}
+      <div class="bp-field"><label for="site-target">Add ticked specialties to</label><select class="ui-field" id="site-target" name="specialty_service">{% for s in active %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
+      {% else %}<p class="bp-hint">Add a service first to keep specialties with it.</p>{% endif %}
+      <ul class="bp-list">{% for s in found.specialties %}
+        <li class="bp-row"><label class="ui-check bp-grow"><input type="checkbox" name="specialty" value="{{ s.text }}"{% if not active %} disabled{% endif %}> <span>{{ s.text }}<span class="bp-hint">From {{ s.url }}</span></span></label></li>
+      {% endfor %}</ul>
+    </section>
+    {% endif %}
+    {% if found.facts %}
+    <section class="bp-section" aria-labelledby="site-facts" id="site-facts-sec">
+      <h2 id="site-facts">Possible supporting facts</h2>
+      <p class="bp-hint">Quoted word for word from your site. Ticked facts are saved <strong>Not approved</strong>: outreach uses one only after you read and approve it on Supporting facts. Solwise does not check licences, certificates or numbers.</p>
+      <ul class="bp-list">{% for s in found.facts %}
+        <li class="bp-row"><label class="ui-check bp-grow"><input type="checkbox" name="fact" value="{{ s.text }}"> <span><q>{{ s.text }}</q><span class="bp-hint">From {{ s.url }}</span></span></label></li>
+      {% endfor %}</ul>
+    </section>
+    {% endif %}
+    <div class="bp-submit">
+      <button class="ui-button ui-button--primary" type="submit">Save ticked</button>
+      <a class="ui-button" href="{{ url_for('work_outreach_profile') }}">Cancel</a>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% if not layout %}</div>{% endif %}
+{% endblock %}

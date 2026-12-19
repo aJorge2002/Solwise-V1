@@ -7,7 +7,7 @@
 {% block title %}Buyers &middot; Solwise{% endblock %}
 {% block heading %}Leads{% endblock %}
 {% block head_extra %}{% if run.status == 'running' %}<noscript><meta http-equiv="refresh" content="4"></noscript>{% endif %}<script src="{{ url_for('static', filename='outreach.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
-{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
+{% block head_last %}{% if profile_search %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}">{% endif %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
 {% block content %}
 <div class="ui-main-body">
   <h1 class="ui-h1">Leads</h1>
@@ -19,6 +19,17 @@
 {% macro move(p, stage, board) %}<form method="post" action="{{ url_for('work_outreach_stage', prospect_id=p.id) }}" class="ui-form ui-lead-actions">{{ csrf() }}{% if board %}<input type="hidden" name="view" value="board">{% endif %}
   <select class="ui-field" name="stage" aria-label="Stage for {{ p.organization }}">{% for key, label in stages %}<option value="{{ key }}"{% if key == stage %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
   <button class="ui-button ui-button--soft" type="submit">Move</button></form>{% endmacro %}
+{% macro profile_reason(p) %}
+  {% set context = explanations.get(p.id) if explanations else none %}
+  {% if context %}
+    {% if context.size_review %}<strong>Needs review: size unknown</strong>{% endif %}
+    <details class="ui-note"><summary>Why this matches</summary>
+      <ul>{% for line in context.why %}<li>{{ line }}</li>{% endfor %}</ul>
+      <strong>What needs checking</strong>
+      <ul>{% for line in context.check %}<li>{{ line }}</li>{% endfor %}</ul>
+    </details>
+  {% endif %}
+{% endmacro %}
 {% macro card(c) %}{% set p = c.prospect %}{% set d = c.draft %}{% set det = p.details or {} %}{% set b = det.brief or {} %}{% set act = c.action %}
 <article class="ui-card ui-lead ui-buyer" id="prospect-{{ p.id }}"{% if d %} data-status="{{ d.status }}"{% endif %} aria-labelledby="name-{{ p.id }}">
   {% if d %}<span id="draft-{{ d.id }}" class="ui-anchor" data-status="{{ d.status }}"></span>{% endif %}
@@ -34,6 +45,7 @@
     {% if det.distance and det.distance.miles is not none %}<span>{{ det.distance.miles }} miles from {{ det.distance.from }}</span>{% endif %}
     {% for r in (b.ratings or [])[:1] %}<span>&#9733; {{ r.stars }}{% if r.reviews %} &middot; {{ r.reviews }} reviews{% endif %} on {{ r.on }}</span>{% endfor %}
   </p>{% endif %}
+  {{ profile_reason(p) }}
   {% if c.reason and c.reason.fit %}{#- 2026-12-13 (owner): how the evidence connects to the offer, then the evidence #}
   <p class="ui-buyer-why"><span class="ui-label">Why they might fit</span> {{ c.reason.fit }}</p>
   {% if c.reason.text or c.reason.url %}<p class="ui-note ui-buyer-seen">{{ c.reason.basis }}{% if c.reason.text %}: {{ c.reason.text }}{% endif %}{{ source(c.reason.url) }}</p>{% endif %}
@@ -185,6 +197,7 @@
     <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Looking&hellip; {% endif %}<strong>{{ tally.good }} good match{{ '' if tally.good == 1 else 'es' }}</strong>{% if tally.weaker %} &middot; {{ tally.weaker }} weaker{% endif %} &middot; {% if tally.email_found != tally.ready_to_email %}{{ tally.email_found }} email found &middot; {% endif %}{{ tally.ready_to_email }} ready to email{% if tally.ready_to_email %} ({{ tally.named }} named contact{{ '' if tally.named == 1 else 's' }}, {{ tally.business }} business inbox{{ '' if tally.business == 1 else 'es' }}){% endif %} &middot; {{ tally.to_call }} to call{% if run.cost_micro %} &middot; <span title="Worked out from the usage the AI provider reported and Solwise's price list, not taken from a bill">AI cost about ${{ '%.2f' % (run.cost_micro / 1000000) }} (estimate)</span>{% endif %}</p>
     {% if finish and run.status != 'running' %}<p class="ui-note" id="or-finish">{{ finish }}</p>{% endif %}
     <p class="ui-note"><a href="{{ url_for('work_outreach_calls') }}">Open your call list</a></p>
+    {% if profile_search %}<p class="ui-note" id="or-profile-search">Searched from your business profile for {{ profile_search.config.services|map(attribute='service')|join(', ') }}. <a href="{{ url_for('work_outreach_profile_results', run_id=run.id) }}">Why each business was found, and what still needs checking</a></p>{% endif %}
     {% if run.again_of %}<p class="ui-note">Run again: businesses your earlier searches found are left out.</p>{% endif %}
 
     {% if accepted %}
@@ -266,7 +279,7 @@
     <section class="ui-card">
       <details class="ui-lead-fold"><summary>Held for you ({{ held|length }})</summary>
         <ul class="ui-list">{% for p in held %}
-          <li class="ui-row" id="prospect-{{ p.id }}"><div class="ui-row-text"><p class="ui-row-title">{{ p.organization }}{% if p.fit_score %} &middot; Fit {{ p.fit_score }}/10{% endif %}</p><p class="ui-row-sub">{{ p.reason }}</p>{% set hd = p.details or {} %}{% if hd.checked and not hd.phones %}<p class="ui-row-sub">Phone: {% if 'web search' in hd.checked %}Not published (checked: {{ hd.checked|join(', ') }}){% else %}Not found yet (checked: {{ hd.checked|join(', ') }}). Approve it to search the web.{% endif %}</p>{% endif %}</div>
+          <li class="ui-row" id="prospect-{{ p.id }}"><div class="ui-row-text"><p class="ui-row-title">{{ p.organization }}{% if p.fit_score %} &middot; Fit {{ p.fit_score }}/10{% endif %}</p><p class="ui-row-sub">{{ p.reason }}</p>{{ profile_reason(p) }}{% set hd = p.details or {} %}{% if hd.checked and not hd.phones %}<p class="ui-row-sub">Phone: {% if 'web search' in hd.checked %}Not published (checked: {{ hd.checked|join(', ') }}){% else %}Not found yet (checked: {{ hd.checked|join(', ') }}). Approve it to search the web.{% endif %}</p>{% endif %}</div>
           {% if p.decision == 'held' and p.contact_email and p.email_status == 'published' %}<form method="post" action="{{ url_for('work_outreach_approve', prospect_id=p.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Approve and write</button></form>{% endif %}</li>
         {% endfor %}</ul>
       </details>

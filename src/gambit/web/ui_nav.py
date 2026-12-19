@@ -206,6 +206,7 @@ def sidebar(can: Collection[str], features: Features, client: Mapping | None) ->
         mine.append(NavItem("client_more", "More for this client", "i-more", "agency_client_more", cid))
         groups.append(Group(str(client["name"]), tuple(mine)))
     first = [NavItem("today", "Today", "i-home", "agency", {}), NavItem("leads", "Leads", "i-find", "work_outreach", {}),
+             NavItem("profile", "Business profile", "i-store", "work_outreach_profile", {}),   # 2026-12-19: beside Leads
              NavItem("clients", "Clients", "i-clients", "agency", {}, "#today-clients")]
     if features.messaging and "message.read" in can:   # Stage 5: Answer across every business
         first.append(NavItem("answer", "Inbox", "i-chat", "agency_answer", {}))   # 2026-12-09: the place is the Inbox; "Answer" stays the reply button
@@ -230,7 +231,7 @@ def sidebar(can: Collection[str], features: Features, client: Mapping | None) ->
 
 
 # Prefixes, most specific first: the first one an endpoint starts with names its place (review: one ordered list)
-_SIDE_HERE = (("work_outreach", "leads"), ("work_calendar", "calendar"), ("work_event", "calendar"),
+_SIDE_HERE = (("work_outreach_profile", "profile"), ("work_outreach", "leads"), ("work_calendar", "calendar"), ("work_event", "calendar"),
               ("work_connect", "calendar"), ("work_disconnect", "calendar"), ("work_task", "tasks"),
               ("work_plan", "plans"), ("work_build", "plans"), ("work_compare", "plans"), ("work_idea", "plans"),
               ("work_", "assistant"), ("agency_answer", "answer"), ("agency_results", "client_reports"), ("agency_agents_hub", "agents"), ("agency_agent_page", "agents"), ("agency_outreach", "agents"),

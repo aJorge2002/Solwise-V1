@@ -1,0 +1,130 @@
+{% extends layout or "base.html" %}
+{# Business profile editor (2026-12-19): the business-level defaults every service uses unless it sets its own. Each
+   setting that can rule an opportunity out says whether it is required or preferred. #}
+{% from "_profile_ui.html" import csrf, rev, nav, errors_box with context %}
+{% block title %}Your business &middot; Solwise{% endblock %}
+{% block heading %}Your business{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
+{% block content %}{{ self.body() }}{% endblock %}
+{% block body %}
+{% if not layout %}<div class="ui-main-body">
+  <h1 class="ui-h1">Your business</h1>{% endif %}
+{% set p = profile or bp.blank_profile() %}
+{% set c = p.customers %}
+{% set f = form %}
+{% macro val(name, saved) %}{{ (f[name] if f is not none and name in f else saved) or '' }}{% endmacro %}
+{% macro listed(name, saved) %}{% set v = f[name] if f is not none and name in f else saved %}{{ v|join(', ') if v is iterable and v is not string else (v or '') }}{% endmacro %}
+{% macro has(name, value, saved) %}{% set v = (f.get(name) if f is not none else saved) %}{% if v is not none and ((v is string and v == value) or (v is not string and value in v)) %} checked{% endif %}{% endmacro %}
+{% macro picked(name, value, saved) %}{% set v = f[name] if f is not none and name in f else saved %}{% if v == value %} selected{% endif %}{% endmacro %}
+<div class="bp">
+  {{ nav('business') }}
+  {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  {{ errors_box(errors) }}
+  <p class="bp-lede">These are the defaults for every service. A service can set its own delivery, area, customer sizes and project values; anything it leaves alone uses what you set here.</p>
+  <form class="bp-form" method="post" action="{{ url_for('work_outreach_profile_save') }}" data-guard id="profile-form">{{ csrf() }}{{ rev(revision) }}
+    <input type="hidden" name="delivery_sent" value="1"><input type="hidden" name="types_sent" value="1"><input type="hidden" name="sizes_sent" value="1"><input type="hidden" name="engagements_sent" value="1"><input type="hidden" name="exclude_sent" value="1">
+    <fieldset id="sec-about">
+      <legend>About your business</legend>
+      <div class="bp-field"><label for="p-about">What your business does</label>
+        <textarea class="ui-field" id="p-about" name="about" maxlength="600" rows="3">{{ val('about', p.about) }}</textarea>
+        <p class="bp-hint">Private. It helps suggest customers; it is never used as a claim in an email.</p></div>
+      <div class="bp-two">
+        <div class="bp-field"><label for="p-industry">Industry</label><input class="ui-field" id="p-industry" name="industry" maxlength="120" value="{{ val('industry', p.industry) }}" placeholder="Building services"></div>
+        <div class="bp-field"><label for="p-website">Website <span class="bp-hint">(optional)</span></label><input class="ui-field" id="p-website" name="website" maxlength="200" inputmode="url" autocomplete="url" value="{{ val('website', sender.website or '') }}" placeholder="example.com" aria-describedby="p-website-hint">
+          <p class="bp-hint" id="p-website-hint">Saved with your sender details. Solwise reads it only when you press Read my website on your profile.</p></div>
+        <div class="bp-field"><label for="p-location">Where the business is based</label><input class="ui-field" id="p-location" name="location" maxlength="120" value="{{ val('location', p.location) }}" placeholder="Fresno, CA"></div>
+        <div class="bp-field"><label for="p-type">Kind of provider</label>
+          <select class="ui-field" id="p-type" name="provider_type"><option value="">Not given</option>{% for k, v in bp.PROVIDER_TYPES.items() %}<option value="{{ k }}"{{ picked('provider_type', k, p.provider_type) }}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="bp-field"><label for="p-other">If other, describe it</label><input class="ui-field" id="p-other" name="provider_other" maxlength="120" value="{{ val('provider_other', p.provider_other) }}"></div>
+        <div class="bp-field"><label for="p-team">Team size</label>
+          <select class="ui-field" id="p-team" name="team_size" aria-describedby="p-team-hint"><option value="">Not given</option>{% for k, v in bp.TEAM_SIZES.items() %}<option value="{{ k }}"{{ picked('team_size', k, p.team_size) }}>{{ v }}</option>{% endfor %}</select>
+          <p class="bp-hint" id="p-team-hint">Kept apart from the kind of provider: a sole proprietor may work with subcontractors.</p></div>
+      </div>
+      <p class="bp-hint">Business name, your name and postal address are your <a href="{{ url_for('work_outreach') }}#sender">sender details</a>: edit them there.</p>
+    </fieldset>
+
+    <fieldset id="sec-where">
+      <legend>How and where you work</legend>
+      <div class="bp-field"><span class="bp-label" id="p-delivery">Delivery</span>
+        <div class="bp-checks" role="group" aria-labelledby="p-delivery">{% for k, v in bp.DELIVERY.items() %}<label><input type="checkbox" name="delivery" value="{{ k }}"{{ has('delivery', k, p.delivery) }}> {{ v }}</label>{% endfor %}</div>
+        <p class="bp-hint">Remote only: posted projects that ask for on-site work are excluded. On site only: remote projects are held for you to check.</p></div>
+      <div class="bp-two">
+        <div class="bp-field"><label for="p-areas">Cities or ZIP codes you serve</label><input class="ui-field" id="p-areas" name="areas" maxlength="400" value="{{ listed('areas', p.areas) }}" placeholder="Fresno, CA, Clovis, CA">
+          <p class="bp-hint">Up to 10, separated by commas.</p></div>
+        <div class="bp-field"><label for="p-arule">Service area is</label>
+          <select class="ui-field" id="p-arule" name="area_rule" aria-describedby="p-arule-hint">{% for k, v in bp.RULES.items() %}<option value="{{ k }}"{{ picked('area_rule', k, p.area_rule) }}>{{ v }}</option>{% endfor %}</select>
+          <p class="bp-hint" id="p-arule-hint">Required: a posted project whose place cannot be matched to your area is held for review, and never drafted until you check it.</p></div>
+        <div class="bp-field"><label for="p-reach">How far you reach</label>
+          <select class="ui-field" id="p-reach" name="reach"><option value="">Not given</option>{% for k, v in bp.REACH.items() %}<option value="{{ k }}"{{ picked('reach', k, p.reach) }}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="bp-field"><label for="p-travel">Travel</label><input class="ui-field" id="p-travel" name="travel" maxlength="200" value="{{ val('travel', p.travel) }}" placeholder="Up to 60 miles for maintenance contracts"></div>
+      </div>
+    </fieldset>
+
+    <fieldset id="sec-customers">
+      <legend>Ideal customers</legend>
+      <div class="bp-field"><span class="bp-label" id="p-types">Customer types</span>
+        <div class="bp-checks" role="group" aria-labelledby="p-types">{% for k, v in bp.CUSTOMER_TYPES.items() %}<label><input type="checkbox" name="customer_types" value="{{ k }}"{{ has('customer_types', k, c.types) }}> {{ v }}</label>{% endfor %}</div>
+        <p class="bp-hint">Households can be chosen, but Solwise does not build lists of households to contact.</p></div>
+      <div class="bp-field"><label for="p-custom">Other customer types, in your words</label><input class="ui-field" id="p-custom" name="custom_categories" maxlength="400" value="{{ listed('custom_categories', c.custom) }}" placeholder="Solar installers, wineries" aria-describedby="p-custom-hint">
+        <p class="bp-hint" id="p-custom-hint">Kept with your profile and shown with each search. The business list cannot search these yet; choose searchable types on each service's Customers page.</p></div>
+      <div class="bp-field"><span class="bp-label" id="p-sizes">Customer size (employees)</span>
+        <div class="bp-checks" role="group" aria-labelledby="p-sizes">{% for k, v in bp.BUYER_SIZES.items() %}<label><input type="checkbox" name="sizes" value="{{ k }}"{{ has('sizes', k, c.sizes) }}> {{ v }}</label>{% endfor %}</div></div>
+      <div class="bp-field"><label for="p-srule">Size is</label>
+        <select class="ui-field" id="p-srule" name="size_rule" aria-describedby="p-srule-hint">{% for k, v in bp.SIZE_RULES.items() %}<option value="{{ k }}"{{ picked('size_rule', k, c.size_rule) }}>{{ v }}</option>{% endfor %}</select>
+        <p class="bp-hint" id="p-srule-hint">Most business listings do not publish employee counts. Solwise never guesses a size from reviews, websites or locations.</p></div>
+      <div class="bp-field"><span class="bp-label" id="p-eng">Kinds of work</span>
+        <div class="bp-checks" role="group" aria-labelledby="p-eng">{% for k, v in bp.ENGAGEMENTS.items() %}<label><input type="checkbox" name="engagements" value="{{ k }}"{{ has('engagements', k, c.engagements) }}> {{ v }}</label>{% endfor %}</div></div>
+      <div class="bp-field"><label for="p-opp">Opportunities</label>
+        <select class="ui-field" id="p-opp" name="opportunities">{% for k, v in bp.OPPORTUNITIES.items() %}<option value="{{ k }}"{{ picked('opportunities', k, c.opportunities) }}>{{ v }}</option>{% endfor %}</select></div>
+      <div class="bp-two">
+        <div class="bp-field"><label for="p-vmin">Smallest project</label><input class="ui-field" id="p-vmin" name="value_min" inputmode="numeric" maxlength="12" value="{{ val('value_min', c.value_min) }}" placeholder="3000"></div>
+        <div class="bp-field"><label for="p-vmax">Largest project</label><input class="ui-field" id="p-vmax" name="value_max" inputmode="numeric" maxlength="12" value="{{ val('value_max', c.value_max) }}"></div>
+        <div class="bp-field"><label for="p-cur">Currency</label><select class="ui-field" id="p-cur" name="currency">{% for k in bp.CURRENCIES %}<option{{ picked('currency', k, c.currency) }}>{{ k }}</option>{% endfor %}</select></div>
+        <div class="bp-field"><label for="p-brule">Smallest project is</label>
+          <select class="ui-field" id="p-brule" name="budget_rule" aria-describedby="p-brule-hint"><option value="preferred"{{ picked('budget_rule', 'preferred', c.budget_rule) }}>Preferred</option><option value="required"{{ picked('budget_rule', 'required', c.budget_rule) }}>Required, with a published budget</option></select></div>
+      </div>
+      <p class="bp-hint" id="p-brule-hint">Preferred: a project with no published budget still shows. Required: a published budget below it is excluded, and one with no budget is held for review. Amounts are never converted between currencies.</p>
+    </fieldset>
+
+    <fieldset id="sec-exclude">
+      <legend>What to leave out</legend>
+      <div class="bp-field"><label for="p-xwords">Words that rule a posted project out</label><input class="ui-field" id="p-xwords" name="exclude_words" maxlength="400" value="{{ listed('exclude_words', c.exclude_words) }}" placeholder="residential, homeowner"></div>
+      <div class="bp-field"><label for="p-xorgs">Organizations to leave out</label><input class="ui-field" id="p-xorgs" name="exclude_orgs" maxlength="600" value="{{ listed('exclude_orgs', c.exclude_orgs) }}" placeholder="Current clients, competitors"></div>
+      <details class="bp-more"{% if c.exclude_categories %} open{% endif %}><summary>Customer types to exclude ({{ c.exclude_categories|length }})</summary>
+        <input class="ui-field bp-filter" type="search" data-filter="x-catalog" placeholder="Filter customer types" aria-label="Filter customer types" hidden>
+        <span class="bp-hint" id="x-catalog-count" aria-live="polite"></span>
+        <div class="bp-checks" id="x-catalog" role="group" aria-label="Excluded customer types">
+          {% for cat in rec.all_categories() %}<label data-name="{{ cat.label|lower }}"><input type="checkbox" name="exclude_categories" value="{{ cat.key }}"{{ has('exclude_categories', cat.key, c.exclude_categories) }}> {{ cat.label }}</label>{% endfor %}
+        </div>
+        <p class="bp-hint">An excluded type is never suggested or searched, for any service.</p>
+      </details>
+    </fieldset>
+
+    <fieldset id="sec-capacity">
+      <legend>Capacity (optional)</legend>
+      <p class="bp-hint">Only what you choose to share. Solwise never promises availability or capacity in an email.</p>
+      <div class="bp-two">
+        <div class="bp-field"><label for="p-avail">Availability</label><select class="ui-field" id="p-avail" name="available">{% for k, v in bp.AVAILABILITY.items() %}<option value="{{ k }}"{{ picked('available', k, p.capacity.available) }}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="bp-field"><label for="p-avon">Available from</label><input class="ui-field" id="p-avon" type="date" name="available_on" value="{{ val('available_on', p.capacity.available_on) }}"></div>
+        <div class="bp-field"><label for="p-proj">More projects you can take</label><input class="ui-field" id="p-proj" name="cap_projects" maxlength="200" value="{{ val('cap_projects', p.capacity.projects) }}"></div>
+        <div class="bp-field"><label for="p-dur">Preferred project length</label><input class="ui-field" id="p-dur" name="cap_duration" maxlength="200" value="{{ val('cap_duration', p.capacity.duration) }}"></div>
+        <div class="bp-field"><label for="p-min">Smallest engagement you take on</label><input class="ui-field" id="p-min" name="cap_minimum" maxlength="200" value="{{ val('cap_minimum', p.capacity.minimum) }}"></div>
+        <div class="bp-field"><label for="p-cnotes">Other notes</label><input class="ui-field" id="p-cnotes" name="cap_notes" maxlength="200" value="{{ val('cap_notes', p.capacity.notes) }}"></div>
+      </div>
+    </fieldset>
+    <div class="bp-submit"><button class="ui-button ui-button--primary" type="submit">Save business profile</button><a href="{{ url_for('work_outreach_profile') }}">Cancel</a><span class="bp-dirty" data-dirty aria-live="polite"></span></div>
+  </form>
+
+  {% if profile %}
+  <details class="ui-confirm" id="profile-delete"><summary>Remove business profile</summary>
+    <form class="ui-form" method="post" action="{{ url_for('work_outreach_profile_delete') }}">{{ csrf() }}
+      <p>This removes the profile, its services and customer choices. Your sender details, approved facts, searches and drafts stay.</p>
+      <label for="p-del">Type delete to confirm</label><input class="ui-field" id="p-del" name="confirm" autocomplete="off">
+      <button class="ui-button ui-button--danger" type="submit">Remove profile</button>
+    </form>
+  </details>
+  {% endif %}
+</div>
+{% if not layout %}</div>{% endif %}
+{% endblock %}

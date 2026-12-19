@@ -13,7 +13,7 @@ import re
 import time
 import urllib.parse
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +41,15 @@ class Candidate:
     listing_url: str = ""   # 2026-11-25: the listing page a web search found it on (used when it has no website)
     rating: str = ""        # 2026-11-26: Google listing stars and review count (Places add on), else empty
     reviews: int = 0
+    # 2026-12-19 (business profiles): why a profile search found it: category keys, "custom:<term>" for a business-name
+    # match on the owner's own customer type, "place:<place>" for the place it was found around
+    categories: tuple[str, ...] = ()
+
+
+def name_matches(term: str, name: str) -> bool:
+    """2026-12-19: whether a business name holds one of the owner's own customer-type terms (singular or plural)."""
+    from gambit.outreach.buyer_recommend import name_pattern
+    return bool(re.search(r"\b" + name_pattern(term) + r"\b", name or "", re.I))
 
 
 def domain_of(url: str) -> str:
@@ -60,15 +69,24 @@ def dedupe(candidates: list[Candidate]) -> list[Candidate]:
     out: list[Candidate] = []
     for c in candidates:
         d, n = domain_of(c.website), name_key(c.name)
-        if not n or (d and d in seen):
+        if not n:
+            continue
+        if d and d in seen:
+            i = next((j for j, o in enumerate(out) if domain_of(o.website) == d), None)
+            if i is not None and c.categories:   # 2026-12-19: the same business found twice keeps both reasons
+                out[i] = replace(out[i], categories=tuple(dict.fromkeys((*out[i].categories, *c.categories))))
             continue
         if n in by_name:
             i = by_name[n]
+            reasons = tuple(dict.fromkeys((*out[i].categories, *c.categories)))
             if d and not out[i].website:   # the same business, now with its website
                 # phone and address keep the source they came from (details.free_details names it on the card)
                 keep = out[i] if (out[i].phone or out[i].address) else c
-                out[i] = Candidate(out[i].name, c.website, keep.source, keep.phone, keep.address, keep.listing_url)
+                out[i] = Candidate(out[i].name, c.website, keep.source, keep.phone, keep.address, keep.listing_url,
+                                   categories=reasons)
                 seen.add(d)
+            elif reasons != out[i].categories:
+                out[i] = replace(out[i], categories=reasons)
             continue
         by_name[n] = len(out)
         if d:
@@ -80,6 +98,19 @@ def dedupe(candidates: list[Candidate]) -> list[Candidate]:
 # ---------------------------------------------------------------- demo fixtures
 def fixture_candidates(fixtures_dir: Path, inputs: RunInputs) -> list[Candidate]:
     rows = json.loads((fixtures_dir / "candidates.json").read_text(encoding="utf-8"))
+    if inputs.categories or inputs.plan:   # 2026-12-19 (business profiles): fixture kinds are category keys
+        out = []
+        for place in (inputs.cities + inputs.zips) if inputs.plan else ("",):
+            keys, terms = inputs.plan_for(place) if inputs.plan else (inputs.categories, ())
+            for r in rows:
+                if excluded_org(r["name"], inputs.exclude_orgs):
+                    continue
+                why = [k for k in keys if k in r.get("kinds", [])]
+                why += [f"custom:{t}" for t in terms if name_matches(t, r["name"])]
+                if why:
+                    out.append(Candidate(r["name"], r["website"], "fixture",
+                                         categories=tuple(why + ([f"place:{place}"] if place else []))))
+        return dedupe(out)
     return [Candidate(r["name"], r["website"], "fixture") for r in rows if inputs.buyer_kind in r.get("kinds", [])
             or inputs.buyer_kind == "other"]
 
@@ -165,10 +196,11 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
 
     kind: BuyerKind = inputs.kind
     out = Found()
-    if not kind.osm_filters:
+    if not kind.osm_filters and not inputs.name_terms:
         return out
     category = overpass.Category(key=f"outreach_{kind.key}", label=kind.label, industry=kind.label, filters=kind.osm_filters)
     limit = (max(0, page) + 1) * MAP_PAGE_SIZE
+    from gambit.outreach.buyer_recommend import name_pattern, osm_filters
     for place in (*inputs.cities, *inputs.zips):
         if only is not None and place not in only:
             continue
@@ -198,39 +230,84 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
             out.problems.append(f"{place} could not be found on the map.")
             continue
         kwargs: dict[str, Any] = {"opener": opener} if opener else {}
-        elements = None
-        # 2026-11-28: with ``endpoints`` (the free client report) a busy instance hands over to the next at once; without
-        # them, the main instance is asked once more after a short pause, as before.
-        tries = [{"endpoint": e} for e in endpoints] if endpoints else [{}, {}]
-        for attempt, where in enumerate(tries, start=1):
-            try:
-                elements = overpass.fetch_elements(category, area, **kwargs, **where, limit=limit)
+        # 2026-12-19 (refinement): with a plan, each place searches the categories of the services whose area it is,
+        # and one search by business name for the owner's own customer types there
+        keys, terms = inputs.plan_for(place) if inputs.plan else (inputs.categories, ())
+        searches: list[tuple[Any, tuple[str, ...], tuple[str, ...]]] = []
+        filters = osm_filters(keys) if inputs.plan else category.filters
+        if filters:
+            searches.append((category if not inputs.plan else overpass.Category(
+                key=f"outreach_profile_{'_'.join(sorted(keys))[:60]}", label=kind.label, industry=kind.label,
+                filters=filters), keys, ()))
+        if terms:
+            searches.append((overpass.Category(key=f"outreach_names_{'_'.join(sorted(terms))[:60]}", label=kind.label,
+                                               industry=kind.label, filters=(),
+                                               name_regex="|".join(name_pattern(x) for x in terms)), (), terms))
+        covered = True
+        for search, search_keys, search_terms in searches:
+            if not covered:
                 break
-            except overpass.DiscoveryError as error:
-                log.info("Outreach map search failed for a place (%s)", error.code)
-                if error.code == "not_covered":
-                    out.uncovered.append(place)
-                    out.problems.append(f"{place} is outside the area Solwise's business list covers (the western "
-                                        "United States) for now.")
+            elements = None
+            # 2026-11-28: with ``endpoints`` (the free client report) a busy instance hands over to the next at once;
+            # without them, the main instance is asked once more after a short pause, as before.
+            tries = [{"endpoint": e} for e in endpoints] if endpoints else [{}, {}]
+            for attempt, where in enumerate(tries, start=1):
+                try:
+                    elements = overpass.fetch_elements(search, area, **kwargs, **where, limit=limit)
                     break
-                if attempt < len(tries) and error.code in MAP_RETRY_CODES:
-                    if not endpoints:
-                        pause(5)
+                except overpass.DiscoveryError as error:
+                    log.info("Outreach map search failed for a place (%s)", error.code)
+                    if error.code == "not_covered":
+                        out.uncovered.append(place)
+                        out.problems.append(f"{place} is outside the area Solwise's business list covers (the western "
+                                            "United States) for now.")
+                        covered = False
+                        break
+                    if attempt < len(tries) and error.code in MAP_RETRY_CODES:
+                        if not endpoints:
+                            pause(5)
+                        continue
+                    out.problems.append(f"The map service did not answer for {place} ({error.code.replace('_', ' ')}).")
+            if elements is None:
+                continue
+            if len(elements) >= limit and place not in out.more:   # a full page: the map may hold more for this place
+                out.more.append(place)
+            if area.radius_m:
+                elements, _ = overpass.nearest_within(elements, area, limit=limit)
+            records, _ = overpass.elements_to_records(elements, search)
+            phones = osm_phones(elements)
+            records = sorted(records, key=lambda r: not r.get("website"))
+            found_as = profile_categories(elements, search_keys) if search_keys else {}
+            for r in records:
+                if excluded_org(r["name"], inputs.exclude_orgs):
                     continue
-                out.problems.append(f"The map service did not answer for {place} ({error.code.replace('_', ' ')}).")
-        if elements is None:
-            continue
-        if len(elements) >= limit:   # a full page: the map may hold more for this place
-            out.more.append(place)
-        if area.radius_m:
-            elements, _ = overpass.nearest_within(elements, area, limit=limit)
-        records, _ = overpass.elements_to_records(elements, category)
-        phones = osm_phones(elements)
-        records = sorted(records, key=lambda r: not r.get("website"))
-        out += [Candidate(r["name"], r.get("website") or "", "openstreetmap", phone=phones.get(r["external_id"], ""),
-                          address=r.get("location") or "")
-                for r in records]
+                why = list(found_as.get(r["external_id"], ()))
+                why += [f"custom:{x}" for x in search_terms if name_matches(x, r["name"])]
+                if search_terms and not why:   # the name search's pattern is looser than a whole-word match
+                    continue
+                if inputs.plan:
+                    why.append(f"place:{place}")
+                out.append(Candidate(r["name"], r.get("website") or "", "openstreetmap",
+                                     phone=phones.get(r["external_id"], ""), address=r.get("location") or "",
+                                     categories=tuple(why)))
     return out
+
+
+def profile_categories(elements: list[dict[str, Any]], keys: tuple[str, ...]) -> dict[str, list[str]]:
+    """2026-12-19 (business profiles): which chosen customer categories each map listing is, from its own tags."""
+    from gambit.outreach.buyer_recommend import categories_for_tags
+    out = {}
+    for e in elements:
+        tags = e.get("tags") if isinstance(e, dict) else None
+        if isinstance(tags, dict):
+            out[f"{e.get('type')}/{e.get('id')}"] = categories_for_tags(tags, keys)
+    return out
+
+
+def excluded_org(name: str, excluded: tuple[str, ...]) -> bool:
+    """2026-12-19: an organization the profile excludes, by its name (case and spacing ignored, whole words)."""
+    low = " " + " ".join(re.findall(r"[a-z0-9]+", str(name or "").lower())) + " "
+    return any(f" {' '.join(re.findall(r'[a-z0-9]+', x.lower()))} " in low for x in excluded if x.strip())
 
 
 def osm_phones(elements: list[dict[str, Any]]) -> dict[str, str]:

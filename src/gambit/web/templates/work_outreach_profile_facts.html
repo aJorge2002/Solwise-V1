@@ -1,0 +1,70 @@
+{% extends layout or "base.html" %}
+{# Supporting facts (2026-12-19): the sender facts, shown with what each one is. A fact typed here starts Not approved;
+   new wording is never approved; résumé excerpts stay exactly as written. Nothing is independently verified. #}
+{% from "_profile_ui.html" import csrf, nav with context %}
+{% block title %}Supporting facts &middot; Solwise{% endblock %}
+{% block heading %}Supporting facts{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
+{% block content %}{{ self.body() }}{% endblock %}
+{% block body %}
+{% if not layout %}<div class="ui-main-body">
+  <h1 class="ui-h1">Supporting facts</h1>{% endif %}
+<div class="bp">
+  {{ nav('facts') }}
+  {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  <p class="bp-lede">Only approved facts can appear in outreach, word for word.</p>
+  <p class="bp-hint">Not independently verified. Check every claim yourself. Editing a fact removes approval.</p>
+  <section class="bp-section" aria-labelledby="facts-title" id="facts">
+    <div class="bp-head"><h2 id="facts-title">Your facts ({{ facts|length }} of {{ max_facts }})</h2><a class="ui-button" href="{{ url_for('work_outreach_resume') }}">Add from your résumé</a></div>
+    {% if not facts %}<div class="bp-empty"><p><strong>No facts yet.</strong> Add one below, or approve excerpts from your résumé.</p></div>{% endif %}
+    <ul class="bp-list">
+    {% for f in facts %}
+      <li class="bp-row" id="fact-{{ f.id }}">
+        <div class="bp-grow">
+          <span>{% if f.resume %}<q>{{ f.text }}</q>{% else %}{{ f.text }}{% endif %}</span>
+          <span class="bp-actions">
+            {% if f.approved %}<span class="bp-tag bp-tag--good">Approved</span>{% else %}<span class="bp-tag bp-tag--warn">Not approved</span>{% endif %}
+            <span class="bp-tag">{{ 'Résumé excerpt, exact' if f.resume else 'Typed by you' }}</span>
+            {% if f.unverified_claim %}<span class="bp-tag">Not independently verified</span>{% endif %}
+            {% set uses = services|selectattr('status', 'equalto', 'active')|selectattr('facts')|list %}
+            {% set used_by = [] %}{% for s in uses %}{% if f.id in s.facts %}{% set _ = used_by.append(s.name) %}{% endif %}{% endfor %}
+            {% if used_by %}<span class="bp-hint">Supports {{ used_by|join(', ') }}</span>{% endif %}
+          </span>
+        </div>
+        <div class="bp-actions">
+          <form method="post" action="{{ url_for('work_outreach_profile_fact_approve') }}">{{ csrf() }}<input type="hidden" name="fact_id" value="{{ f.id }}"><input type="hidden" name="text" value="{{ f.text }}">
+            {% if f.approved %}<input type="hidden" name="action" value="unapprove"><button class="ui-button ui-button--soft" type="submit">Stop using<span class="ui-sr"> this fact</span></button>
+            {% else %}<button class="ui-button ui-button--primary" type="submit">Approve<span class="ui-sr"> this fact</span></button>{% endif %}
+          </form>
+          {% if not f.resume %}
+          <details class="bp-more"><summary>Edit<span class="ui-sr"> this fact</span></summary>
+            <form class="bp-form" method="post" action="{{ url_for('work_outreach_profile_fact_edit') }}">{{ csrf() }}<input type="hidden" name="fact_id" value="{{ f.id }}">
+              <label for="fe-{{ f.id }}">New wording</label><textarea class="ui-field" id="fe-{{ f.id }}" name="text" maxlength="240" rows="2">{{ f.text }}</textarea>
+              <p class="bp-hint">Saving new wording makes it Not approved until you approve it again.</p>
+              <button class="ui-button" type="submit">Save wording</button>
+            </form>
+          </details>
+          {% endif %}
+        </div>
+      </li>
+    {% endfor %}
+    </ul>
+  </section>
+
+  {% if facts|length < max_facts %}
+  <section class="bp-section" aria-labelledby="add-title" id="fact-add">
+    <h2 id="add-title">Add a business fact</h2>
+    <form class="bp-form" method="post" action="{{ url_for('work_outreach_profile_fact_add') }}" data-guard>{{ csrf() }}
+      <div class="bp-field"><label for="fa-text">The fact, as you want it said</label>
+        <textarea class="ui-field" id="fa-text" name="text" maxlength="240" rows="2" required aria-describedby="fa-hint"></textarea>
+        <p class="bp-hint" id="fa-hint">For example: "Maintained rooftop HVAC units for 40 commercial buildings since 2015." Keep it true and specific. It is saved Not approved.</p></div>
+      <div class="bp-submit"><button class="ui-button" type="submit">Save fact</button><span class="bp-dirty" data-dirty aria-live="polite"></span></div>
+    </form>
+  </section>
+  {% else %}
+  <p class="bp-hint">You have the most facts a profile holds ({{ max_facts }}). Remove one in your <a href="{{ url_for('work_outreach') }}#sender">sender details</a> to add another.</p>
+  {% endif %}
+</div>
+{% if not layout %}</div>{% endif %}
+{% endblock %}

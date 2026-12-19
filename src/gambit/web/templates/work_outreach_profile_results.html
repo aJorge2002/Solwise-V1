@@ -1,0 +1,37 @@
+{% extends layout or "base.html" %}
+{# Why each business from a profile search was shown (2026-12-19), from the settings that search saved. Category-level
+   reasons only: never a claim that a business needs the service. #}
+{% from "_profile_ui.html" import nav with context %}
+{% block title %}Why these businesses &middot; Solwise{% endblock %}
+{% block heading %}Why these businesses{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}">{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
+{% block content %}{{ self.body() }}{% endblock %}
+{% block body %}
+{% if not layout %}<div class="ui-main-body">
+  <h1 class="ui-h1">Why these businesses</h1>{% endif %}
+<div class="bp">
+  {{ nav('find') }}
+  <p class="bp-lede">Search of {{ search.created_at|profile_when }} for {{ configs|map(attribute='service')|join(', ') }}. <a href="{{ url_for('work_outreach_run', run_id=run.id) }}">Open the search in Leads</a> to review drafts.</p>
+  {% if changed %}<div class="bp-callout bp-callout--warn" id="results-changed"><p>Your profile changed after this search. These reasons use the settings the search ran with; a new search uses your current profile.</p></div>{% endif %}
+  {% if not rows %}
+  <div class="bp-empty"><p>{% if run.status == 'running' %}The search is still running. This page shows each business once it is found.{% else %}This search found no businesses. Its live feed in Leads says why (for example a place outside the business list, or no more businesses of these types).{% endif %}</p></div>
+  {% endif %}
+  <ul class="bp-list">
+  {% for r in rows %}
+    <li class="bp-row">
+      <div class="bp-grow"><strong>{{ r.p.organization }}</strong>
+        {% if r.p.website %}<span class="bp-hint">{{ r.p.website }}</span>{% endif %}
+        <div class="bp-split bp-small">
+          <div><strong>Why this matches</strong><ul class="bp-reasons">{% for w in r.why %}<li>{{ w }}</li>{% else %}<li>Found by this search's customer types.</li>{% endfor %}</ul></div>
+          <div><strong>What needs checking</strong><ul class="bp-reasons">{% for w in r.check %}<li>{{ w }}</li>{% endfor %}{% if r.p.decision in ('held', 'skipped') and r.p.reason %}<li>{{ r.p.reason[:1]|upper }}{{ r.p.reason[1:] }}.</li>{% endif %}</ul></div>
+        </div>
+      </div>
+      {% if r.size_review %}<span class="bp-tag bp-tag--warn">Needs review: size unknown</span>
+      {% else %}<span class="bp-tag{% if r.p.decision in ('qualified', 'approved') %} bp-tag--good{% elif r.p.decision == 'held' %} bp-tag--warn{% endif %}">{{ {'qualified': 'Potential match', 'approved': 'Approved', 'held': 'Needs review', 'skipped': 'Not a fit'}.get(r.p.decision, r.p.decision) }}</span>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+</div>
+{% if not layout %}</div>{% endif %}
+{% endblock %}
