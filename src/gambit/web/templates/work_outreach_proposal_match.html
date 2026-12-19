@@ -6,10 +6,13 @@
 {% block title %}Find proposal matches &middot; Solwise{% endblock %}
 {% block heading %}Find proposal matches{% endblock %}
 {% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
-{% block content %}
+{# 2026-12-19: the agency frame shows the block named body (it adds the heading, the notice and the ui-main-body
+   wrapper itself); other layouts show content. Before this the page was blank in the frame but for its heading. #}
+{% block content %}{{ self.body() }}{% endblock %}
+{% block body %}
 <section class="ui-card" id="match-start">
   <p>Private to you. Matches use only your approved sender facts{% if caps.service %} and your confirmed service ({{ caps.service }}){% endif %}. Saved requests are searched first, then curated sources, then the wider web while fewer than {{ target }} requests qualify. Nothing is sent. <a href="{{ url_for('work_outreach_proposal_request') }}">Your request in review</a> · <a href="{{ url_for('work_outreach_resume') }}">Your résumé facts</a></p>
-  {% if notice %}<p class="ui-notice" role="status">{{ notice }}</p>{% endif %}
+  {% if notice and not layout %}<p class="ui-notice" role="status">{{ notice }}</p>{% endif %}
   <p id="match-capabilities">{{ caps.facts|length }} approved fact{{ '' if caps.facts|length == 1 else 's' }} will be used.{% if not caps %} Approve a résumé excerpt or add a sender fact on Leads first.{% endif %}</p>
   <form method="post" action="{{ url_for('work_outreach_proposal_match_search') }}">{{ csrf() }}
     <button class="ui-button" type="submit"{% if not caps %} disabled{% endif %}>Find matches</button>

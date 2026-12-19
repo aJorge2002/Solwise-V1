@@ -7,11 +7,14 @@
 {% block title %}Add a proposal request &middot; Solwise{% endblock %}
 {% block heading %}Add a proposal request{% endblock %}
 {% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
-{% block content %}
-<div class="ui-main-body">
-  <h1 class="ui-h1">Add a proposal request</h1>
+{# 2026-12-19: the agency frame shows the block named body (it adds the heading, the notice and the ui-main-body
+   wrapper itself); other layouts show content. Before this the page was blank in the frame but for its heading. #}
+{% block content %}{{ self.body() }}{% endblock %}
+{% block body %}
+{% if not layout %}<div class="ui-main-body">
+  <h1 class="ui-h1">Add a proposal request</h1>{% endif %}
   <p class="ui-note" role="note" id="manual-label"><strong>Private to you.</strong> Enter one public request you found. Solwise does not open the link or check it live, it is not added to your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach_proposal_discovery') }}">Choose a verified request</a> &middot; <a href="{{ url_for('work_outreach_proposal_match') }}">Find matches</a> &middot; <a href="{{ url_for('work_outreach_resume') }}">Facts from your résumé</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
-  {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   {% if errors %}<div class="ui-notice" role="alert" id="manual-errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul><p>Nothing was saved.</p></div>{% endif %}
 
   {% if not entry %}
@@ -112,5 +115,5 @@
     </form>
   </section>
   {% endif %}
-</div>
+{% if not layout %}</div>{% endif %}
 {% endblock %}

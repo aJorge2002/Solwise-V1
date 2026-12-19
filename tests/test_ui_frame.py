@@ -441,3 +441,27 @@ def test_archived_client_has_no_set_up_count(menv, world):
         html = get(owner, url)
         assert tab_name(html, "Set up") == "Set up", url
         assert not [n for n in parse(html).descendants() if "ui-tab-count" in n.classes], url
+
+
+# 2026-12-19: these pages put their body in the block named content, which the agency frame never shows, so an agency
+# member saw only the heading (the owner's report on the résumé page). Each now shows its body once, with one heading.
+@pytest.mark.parametrize("path, marker, heading", [
+    ("/work/outreach/resume", 'id="resume-form"', "Facts from your résumé"),
+    ("/work/outreach/proposal-request", 'id="manual-form"', "Add a proposal request"),
+    ("/work/outreach/proposal-discovery", 'id="discovery-label"', "Verified proposal requests"),
+    ("/work/outreach/proposal-preview", 'id="preview-label"', "Proposal request preview"),
+    ("/work/outreach/proposal-match", 'id="match-start"', None),
+    ("/work/outreach/calls", 'id="calls-summary"', "Call list"),
+])
+def test_outreach_pages_show_their_body_inside_the_agency_frame(menv, world, path, marker, heading):
+    client = world[0]
+    html = get(client, path)
+    assert 'class="ui-topbar ui-frame"' in html                     # inside the agency frame
+    [main] = [n for n in parse(html).descendants() if n.tag == "main"]
+    assert marker in html and html.index(marker) > html.index('<main id="main"')
+    assert count_h1(html) == 1
+    if heading:
+        [h1] = [n for n in main.descendants() if n.tag == "h1"]
+        assert plain_text(h1) == heading
+    assert html.count('class="ui-main-body"') == 1
+    assert len(ids_of(html)) == len(set(ids_of(html))), "an id is used twice"

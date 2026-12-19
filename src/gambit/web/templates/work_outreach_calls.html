@@ -5,10 +5,13 @@
 {% block title %}Call list &middot; Solwise{% endblock %}
 {% block heading %}Call list{% endblock %}
 {% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
-{% block content %}
-<div class="ui-main-body">
-  <h1 class="ui-h1">Call list</h1>
-  {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+{# 2026-12-19: the agency frame shows the block named body (it adds the heading, the notice and the ui-main-body
+   wrapper itself); other layouts show content. Before this the page was blank in the frame but for its heading. #}
+{% block content %}{{ self.body() }}{% endblock %}
+{% block body %}
+{% if not layout %}<div class="ui-main-body">
+  <h1 class="ui-h1">Call list</h1>{% endif %}
+  {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   <p class="ui-note" id="calls-summary">{{ entries|length }} to call{% if due %} &middot; <strong>{{ due }} callback{{ '' if due == 1 else 's' }} due now</strong>{% endif %}. Times are {{ zone }}. <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
   {% if not entries %}<p class="ui-note">Nothing to call yet. On a search's results, use Add to call list on a lead with a phone number, or tick Pick for the call list on several and use Add picked to call list.</p>{% endif %}
   <ol class="ui-leads" id="calls-list">
@@ -39,5 +42,5 @@
     <input class="ui-field" id="dnc-phone" name="phone" type="tel" maxlength="40" required placeholder="(559) 555-0101">
     <button class="ui-button ui-button--soft" type="submit">Do not call this number</button>
   </form>
-</div>
+{% if not layout %}</div>{% endif %}
 {% endblock %}
