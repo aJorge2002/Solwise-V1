@@ -21,6 +21,12 @@ Two further rules apply only here, not to the Phase 1 fixtures (2026-12-17, revi
   own ``_quote``, which is left unchanged), and the user confirms it against the posting. The draft is saved only if
   its text carries the quote intact (``QuoteNotKept`` otherwise, which saves nothing); nothing is cut short.
 
+A request taken from the verified list also carries its reviewer context and the buyer's words for each fact
+(``proposal_context``, 2026-12-18). An unresolved eligibility caveat keeps that confirmation from counting: the user's
+tick is saved, but the request stays held until the list records the buyer's own words, so an inferred fact never
+passes as stated. Once a recheck date arrives, drafting waits for the user's recheck confirmation made on or after it.
+A carried context that cannot be read holds the request; requests without one are unchanged.
+
 The store (``proposal_manual.db`` beside ``outreach.db``)
 keeps one row per owner; every query filters by owner, and ``delete_owner`` is part of Delete all data. Confirm and
 Start over also match the request id the page was shown for, so a stale tab never changes a newer request.
@@ -39,13 +45,15 @@ from datetime import date, datetime, time, timezone
 from typing import Any, Mapping
 from urllib.parse import urlsplit
 
-from gambit.outreach import drafting
+from gambit.outreach import drafting, proposal_context
+from gambit.outreach.proposal_context import CONTEXT_KEY, EMPTY, EVIDENCE_KEY, Context
 from gambit.outreach.textrules import content_tokens, word_count
 from gambit.outreach.proposal_requests import (NOT_LISTED, Deadline, Evidence, ProposalRequest, Qualification,
                                                names_address, qualify)
 
 __all__ = ["CONFIRMATIONS", "MANUAL_DB_FILENAME", "ManualRequestStore", "QuoteNotKept", "SubjectNotKept", "TIME_ZONES",
-           "assess", "parse_form", "quoted", "quote_problem", "subject_problems", "to_request", "today"]
+           "assess", "carried_context", "parse_form", "quoted", "quote_problem", "recheck_due", "subject_problems",
+           "to_request", "today"]
 
 MANUAL_DB_FILENAME = "proposal_manual.db"
 # What the user confirms against the posting, in the order shown. Each is saved with its time when ticked.
@@ -58,6 +66,8 @@ CONFIRMATIONS = {
     "free": "The posting lets you respond without paying for another service (a tender portal, bid credits, a "
             "membership).",
     "quote": "The quote above appears in the posting exactly as entered, including its punctuation.",   # only with a quote
+    # only once a recheck date on a request from the verified list has arrived (2026-12-18)
+    "recheck": "I opened the source again on or after the recheck date and reviewed this request against it.",
 }
 # Published time zones as UTC offsets, so the deadline check can read them. "" means none was published.
 _OFFSETS = (*range(-12, -9), -9.5, *range(-9, -3), -3.5, *range(-3, 4), 3.5, 4, 4.5, 5, 5.5, 5.75, 6, 6.5,
@@ -245,8 +255,31 @@ def to_request(entry: Mapping[str, Any]) -> ProposalRequest:
     )
 
 
-def assess(entry: Mapping[str, Any], on: date) -> dict[str, Any]:
-    """The existing checks for the entry on ``on``, plus the user's own confirmations, in plain words."""
+def carried_context(fields: Mapping[str, Any]) -> Context | None:
+    """The reviewer context carried from the verified list: EMPTY when there is none (a request typed in by hand, or
+    one taken before contexts were carried), None when it cannot be read."""
+    return proposal_context.parse(fields.get(CONTEXT_KEY))
+
+
+def recheck_due(entry: Mapping[str, Any], on: date) -> bool:
+    """True when the request carries a recheck date that has arrived on ``on``."""
+    context = carried_context(entry["fields"])
+    return bool(context and context.recheck and context.recheck.due(on))
+
+
+def _evidence(fields: Mapping[str, Any]) -> dict[str, str]:
+    """The buyer's words for each fact, carried from the verified list (only text values are kept)."""
+    raw = fields.get(EVIDENCE_KEY)
+    return {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, str) and v} if isinstance(raw, dict) else {}
+
+
+LIST_CHANGED = "The verified list changed since you took this request. Start over and take it again."
+
+
+def assess(entry: Mapping[str, Any], on: date, list_changed: bool = False) -> dict[str, Any]:
+    """The existing checks for the entry on ``on``, plus the user's own confirmations, in plain words.
+    ``list_changed`` is True when the verified-list record it was taken from is no longer the same (the caller
+    compares it with the current list): the request is then held."""
     request = to_request(entry)
     result: Qualification = qualify(request, on)
     f, confirmed = entry["fields"], entry.get("confirmed") or {}
@@ -302,6 +335,28 @@ def assess(entry: Mapping[str, Any], on: date) -> dict[str, Any]:
         held.append(problem + " Start over to change it.")
     elif f.get("quote") and "quote" not in confirmed:
         held.append("Confirm: " + CONFIRMATIONS["quote"][0].lower() + CONFIRMATIONS["quote"][1:])
+    # The reviewer context carried from the verified list (2026-12-18). It is the reviewer's reading, not the buyer's
+    # words: an unresolved caveat keeps its fact from counting even when ticked, and a due recheck needs the user's
+    # renewed review, made on or after its date. A context that cannot be read holds the request rather than vanish.
+    if list_changed:
+        held.append(LIST_CHANGED)
+    context = carried_context(f)
+    if context is None:
+        held.append("The reviewer notes carried from the verified list could not be read, so this request is held. "
+                    "Start over and take it from the list again.")
+        context = EMPTY
+    for caveat in context.unresolved():
+        fact = CONFIRMATIONS[caveat.applies_to]
+        held.append(f"Not established: {fact[0].lower() + fact[1:]} The verified list's reviewer notes say: "
+                    f"{caveat.note} That is the reviewer's reading, not the buyer's words, so your tick does not settle "
+                    "it. Drafting stays held until the list records the buyer's own words; then Start over and "
+                    "take it again.")
+    recheck = context.recheck
+    due = bool(recheck and recheck.due(on))
+    if recheck and due and not proposal_context.rechecked(confirmed.get("recheck"), recheck):
+        when_due = f"{recheck.on.strftime('%b')} {recheck.on.day}, {recheck.on.year}"
+        held.append(f"A recheck was due on {when_due}: {recheck.reason} Open the source again, review this request "
+                    "against it, then tick the recheck confirmation.")
     reasons += held
     status = "needs_review" if result.status == "qualified" and held else result.status
     may_draft = result.may_draft and "deadline" in confirmed and not held
@@ -317,7 +372,8 @@ def assess(entry: Mapping[str, Any], on: date) -> dict[str, Any]:
             # what the checks read (date, time, zone), apart from the buyer's own words, so both can be compared
             "deadline": replace(request.deadline, text="").shown() if request.deadline is not None else NOT_LISTED,
             "deadline_words": f.get("deadline_text") or "",
-            "budget": request.budget_text or NOT_LISTED}
+            "budget": request.budget_text or NOT_LISTED,
+            "context": context, "recheck_due": due, "evidence": _evidence(f)}
 
 
 class ManualRequestStore:

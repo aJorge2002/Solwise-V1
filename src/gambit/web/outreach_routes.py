@@ -408,13 +408,15 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         return manual_stores[path]
 
     def manual_view(owner: str, form: dict[str, Any] | None = None, errors: list[str] | None = None) -> Any:
+        from gambit.outreach.proposal_context import TARGETS
+        from gambit.outreach.proposal_discovery import EVIDENCE
         from gambit.outreach.proposal_manual import CONFIRMATIONS, TIME_ZONES, assess, today
         ensure_csrf()
         entry = manual_store().get(owner)
-        view = assess(entry, today()) if entry else None
+        view = assess(entry, today(), list_changed(entry)) if entry else None
         draft = preview_draft(owner, view["request"].key) if view else None
         return framed("work_outreach_proposal_request.html", page="work", entry=entry, view=view, draft=draft,
-                      confirmations=CONFIRMATIONS, time_zones=TIME_ZONES, form=form or {}, errors=errors or [],
+                      confirmations=CONFIRMATIONS, context_targets=TARGETS, evidence_labels=EVIDENCE, time_zones=TIME_ZONES, form=form or {}, errors=errors or [],
                       has_sender=store().sender(owner) is not None, notice=session.pop("outreach_notice", None))
 
     @app.get("/work/outreach/proposal-request", endpoint="work_outreach_proposal_request")
@@ -439,6 +441,13 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     STALE_REQUEST = ("This request changed in another tab or window, so nothing was saved or sent. Reload the page "
                      "and check the request shown before you try again.")
 
+    def list_changed(entry: dict[str, Any]) -> bool:
+        """True when the request was taken from the verified list and that record is no longer the same
+        (2026-12-18). Requests typed in by hand, or saved before the record identity was kept, never read the list."""
+        from gambit.outreach.proposal_discovery import changed_since_taken, taken_from_list
+        fields = entry["fields"]
+        return taken_from_list(fields) and changed_since_taken(fields, discovery_catalog())
+
     def stale_request(owner: str) -> Any:
         log.info("Manual proposal request: a press for a request that is no longer shown changed nothing")
         flash(STALE_REQUEST)
@@ -458,7 +467,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
 
     @app.post("/work/outreach/proposal-request/<request_id>/confirm", endpoint="work_outreach_proposal_request_confirm")
     def work_outreach_proposal_request_confirm(request_id: str) -> Any:
-        from gambit.outreach.proposal_manual import CONFIRMATIONS
+        from gambit.outreach.proposal_manual import CONFIRMATIONS, recheck_due, today
         owner = post_guard()
         entry = shown_request(owner, request_id)
         if entry is None:
@@ -466,6 +475,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         names = {name for name in CONFIRMATIONS if request.form.get(name) == "yes"}
         if not entry["fields"].get("quote"):
             names.discard("quote")   # nothing to confirm without a quote
+        if not recheck_due(entry, today()):
+            names.discard("recheck")   # a recheck counts only once its date has arrived (2026-12-18)
         if not manual_store().confirm(owner, request_id, names):   # replaced since it was read: nothing saved
             return stale_request(owner)
         flash("Your confirmations are saved. Nothing was sent.")
@@ -479,7 +490,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         entry = shown_request(owner, request_id)
         if entry is None:
             return stale_request(owner)
-        view = assess(entry, today())
+        view = assess(entry, today(), list_changed(entry))   # the list is read again here, not trusted from the page
         back = redirect(url_for("work_outreach_proposal_request"), 303)
         if not view["may_draft"]:
             log.info("Manual proposal request: drafting refused for a request that needs review")
@@ -728,6 +739,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         return load(store().path.with_name(DISCOVERY_FILENAME))
 
     def discovery_view(owner: str) -> Any:
+        from gambit.outreach.proposal_context import TARGETS
         from gambit.outreach.proposal_discovery import EVIDENCE, view
         from gambit.outreach.proposal_manual import today
         ensure_csrf()
@@ -735,6 +747,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         mine = manual_store().get(owner)
         on = today()
         return framed("work_outreach_proposal_discovery.html", page="work", catalog=catalog, evidence_labels=EVIDENCE,
+                      context_targets=TARGETS,
                       items=[view(r, on) for r in catalog.requests],
                       in_review=mine["fields"].get("source_url") if mine else None,
                       notice=session.pop("outreach_notice", None))

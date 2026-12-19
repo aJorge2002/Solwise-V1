@@ -1,0 +1,66 @@
+{# Reviewer context for a verified proposal request (2026-12-18), shared by the discovery list and the Phase 2 review.
+   Only the buyer's own words are in quotation marks (<q>); the reviewer's notes, readings and reasons never are. #}
+{% macro when(d) %}{{ d.strftime('%b') }} {{ d.day }}, {{ d.year }}{% endmacro %}
+{% macro source(url) %}<a class="ui-note" href="{{ url }}" rel="noopener noreferrer" target="_blank">source</a>{% endmacro %}
+
+{% macro caveat(c, targets) %}
+<li class="context-caveat" data-status="{{ 'resolved' if c.resolved else 'unresolved' }}" data-applies-to="{{ c.applies_to }}">
+  <strong>{{ 'Resolved caveat' if c.resolved else 'Unresolved caveat' }}, {{ targets[c.applies_to] }}:</strong>
+  <span class="context-reviewer">Reviewer's reading, not the buyer's words: {{ c.note }}</span>
+  {% if c.buyer_words %}<span class="context-buyer">The posting says: <q>{{ c.buyer_words }}</q> {{ source(c.source) }}</span>{% endif %}
+  {% if not c.resolved %}<span class="ui-note">Not established. Ticking the box beside it does not settle it, and drafting stays held.</span>{% endif %}
+</li>
+{% endmacro %}
+
+{% macro location(x) %}
+<li class="context-location" data-kind="{{ x.kind }}">
+  <strong>{{ 'Location restriction (the buyer requires it)' if x.kind == 'restriction' else 'Location preference (the buyer prefers it; not a requirement)' }}:</strong>
+  <span class="context-buyer">The posting says: <q>{{ x.buyer_words }}</q> {{ source(x.source) }}</span>
+  {% if x.note %}<span class="context-reviewer">Reviewer note: {{ x.note }}</span>{% endif %}
+</li>
+{% endmacro %}
+
+{% macro note(n, targets) %}
+<li class="context-note"><strong>Reviewer note{% if n.applies_to in targets %}, {{ targets[n.applies_to] }}{% endif %}:</strong> <span class="context-reviewer">{{ n.text }}</span></li>
+{% endmacro %}
+
+{% macro recheck(r, due) %}
+<li class="context-recheck" data-due="{{ 'yes' if due else 'no' }}">
+  <strong>{{ 'Recheck due since' if due else 'Recheck scheduled for' }} {{ when(r.on) }}:</strong>
+  <span class="context-reviewer">{{ r.reason }}</span> {{ source(r.source) }}
+  {% if due %}<span class="ui-note">Review the request against the source again before drafting.</span>{% else %}<span class="ui-note">From that date, drafting waits for your renewed review.</span>{% endif %}
+</li>
+{% endmacro %}
+
+{# The whole context, for a card on the verified list. #}
+{% macro full(ctx, targets, due, id) %}
+{% if ctx %}
+<div class="preview-review" id="{{ id }}" aria-label="Reviewer notes">
+  <h3 class="ui-h3">Reviewer notes</h3>
+  <p class="ui-note">Written by the person who verified this request against the posting. Only words in quotation marks are the buyer's own.</p>
+  <ul>
+    {% for x in ctx.locations %}{{ location(x) }}{% endfor %}
+    {% for c in ctx.caveats %}{{ caveat(c, targets) }}{% endfor %}
+    {% for n in ctx.notes %}{{ note(n, targets) }}{% endfor %}
+    {% if ctx.recheck %}{{ recheck(ctx.recheck, due) }}{% endif %}
+  </ul>
+</div>
+{% endif %}
+{% endmacro %}
+
+{# What sits beside one confirmation on the review page: the buyer's words for that fact, then the reviewer context. #}
+{% macro beside(ctx, name, targets, evidence, labels, source_url, due) %}
+{% set items = ctx.beside(name) %}
+{% set words = [] %}
+{% if evidence.get(name) %}{% set _ = words.append((labels.get(name, ''), evidence[name])) %}{% endif %}
+{% if name == 'remote' and evidence.get('geography') %}{% set _ = words.append((labels.get('geography', ''), evidence['geography'])) %}{% endif %}
+{% if words or items.caveats or items.locations or items.notes or (name == 'recheck' and ctx.recheck) %}
+<ul class="context-beside" id="context-{{ name }}">
+  {% for label, text in words %}<li class="context-evidence"><strong>{{ label }}, the posting says:</strong> <q>{{ text }}</q> {{ source(source_url) }}</li>{% endfor %}
+  {% for x in items.locations %}{{ location(x) }}{% endfor %}
+  {% for c in items.caveats %}{{ caveat(c, targets) }}{% endfor %}
+  {% for n in items.notes %}{{ note(n, targets) }}{% endfor %}
+  {% if name == 'recheck' and ctx.recheck %}{{ recheck(ctx.recheck, due) }}{% endif %}
+</ul>
+{% endif %}
+{% endmacro %}
