@@ -21,6 +21,7 @@
 <section class="ui-card" id="match-stages" aria-label="Search stages">
   <h2 class="ui-h2">Last search, {{ last.checked_at }}</h2>
   <p>{{ last.qualifying }} qualifying of the {{ last.target }} looked for.</p>
+  {% if last.ranking %}<p class="ui-note" id="match-ranking" data-method="{{ last.ranking.method }}">{{ last.ranking.note }} Ranking only orders results within Qualifies, Needs review and Blocked; it never changes a check.</p>{% endif %}
   <ul>
     {% for s in last.stages %}
     <li data-stage="{{ s.name }}" data-status="{{ s.status }}"><strong>{{ s.label }}:</strong>
@@ -36,10 +37,16 @@
     <h3 class="ui-h3">{{ m.buyer }}: {{ m.scope }}</h3>
     <p><strong>{{ {'qualifying': 'Qualifies on the checks', 'needs_review': 'Needs review', 'blocked': 'Blocked'}[m.status] }}</strong> · found in {{ m.source_name or m.stage }} · <a href="{{ m.source_url }}" rel="noopener noreferrer" target="_blank">source</a></p>
     <div class="match-fit"><h4>Skill fit</h4>
+      {% if not m.reasons and not m.service_terms %}<p class="ui-note">No approved fact shares words with this request.</p>{% endif %}
       <ul>
         {% for r in m.reasons %}<li>Your approved fact, exactly as approved: <span class="match-fact">{{ r.text }}</span> <span class="ui-note">(shared: {{ r.shared|join(', ') }})</span></li>{% endfor %}
         {% if m.service_terms %}<li>Your confirmed service shares: {{ m.service_terms|join(', ') }}</li>{% endif %}
       </ul>
+      {% if m.support %}<p class="match-meaning-head">Close in meaning (local model, a ranking signal only):</p>
+      <ul class="match-meaning">
+        {% for f in m.support %}<li>Your approved fact{% if f.source == 'resume' %} from your résumé{% endif %}, exactly as approved: <span class="match-fact">{{ f.text }}</span> <span class="ui-note">(similarity {{ '%.2f'|format(f.similarity) }})</span></li>{% endfor %}
+      </ul>{% endif %}
+      {% if m.duplicates %}<p class="ui-note match-duplicates">This may be the same request listed elsewhere: {{ m.duplicates|join('; ') }}. Both are kept; check the postings.</p>{% endif %}
     </div>
     <div class="match-eligibility"><h4>Eligibility (separate from fit)</h4>
       {% if m.blockers %}<ul class="match-blockers">{% for b in m.blockers %}<li>Blocked: {{ b }}</li>{% endfor %}</ul>{% endif %}
@@ -47,6 +54,8 @@
       {% if not m.blockers and not m.review %}<p>Nothing blocks it on the checks; you still confirm each detail against the posting.</p>{% endif %}
       <ul class="match-evidence">
         {% if m.deadline_text %}<li>Deadline, the posting says: <q>{{ m.deadline_text }}</q></li>{% endif %}
+        {% if m.subject %}<li class="match-subject">Required subject, {% if m.subject_spacing %}as the posting displays it (the same words and punctuation; spacing as shown on the page){% else %}used exactly as written{% endif %}: <strong>{{ m.subject }}</strong> (the posting says: <q>{{ m.subject_instruction }}</q>)</li>
+        {% elif m.subject_instruction %}<li class="match-subject">The posting asks for a specific subject that could not be read exactly, so this cannot be drafted until reviewed: <q>{{ m.subject_instruction }}</q></li>{% endif %}
         {% for name, e in m.evidence.items() %}<li>{{ name }}, the posting says: <q>{{ e.text }}</q> <a class="ui-note" href="{{ e.source }}" rel="noopener noreferrer" target="_blank">source</a>{% if e.checked_at %} <span class="ui-note">read {{ e.checked_at }}</span>{% endif %}</li>{% endfor %}
       </ul>
     </div>

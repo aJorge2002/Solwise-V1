@@ -23,6 +23,20 @@ The search (``find_matches``) runs the stages in order and stops once ``target``
 (``DEFAULT_TARGET``, five, or ``GAMBIT_PROPOSAL_MATCH_TARGET``). A stage that is unavailable (no provider configured)
 or fails is reported with its reason, and the results of earlier stages are kept. Results are deduplicated by buyer
 and posting identity across stages.
+
+Ranking and duplicates (2026-12-19)
+- Results are always grouped by eligibility first (qualifying, Needs review, blocked); a score only orders results
+  inside a group and never changes a status, ticks a confirmation, approves an excerpt or starts a draft.
+- Inside a group: meaning first when the local semantic model ran (``proposal_semantic``: the request's own words
+  against this owner's approved facts, nothing else), then shared words (``fit``), then buyer and key, so ties are
+  stable. A request that shares no words is kept only when its meaning is close (``KEEP_SIMILARITY``). When the model
+  is missing, off or fails, ranking is by shared words alone and ``Outcome.ranking`` says why.
+- Identity is the buyer with the canonical posting address (query kept, tracking parameters, fragment and "www."
+  dropped), so two postings that differ only by "?job_id=" stay two. At the same address a buyer name spelled a little
+  differently (RapidFuzz, ``BUYER_SAME_POSTING``) is the same posting; at different addresses requests are never
+  merged, only flagged as possible duplicates when buyer and title are close and the deadline date is the same.
+- Shared words tolerate small spelling differences in long words (``SPELLING_RATIO``). Emails, deadlines, subjects
+  and eligibility wording are never compared loosely: the eligibility checks read them exactly as before.
 """
 
 from __future__ import annotations
@@ -32,20 +46,35 @@ import json
 import os
 import re
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from gambit.outreach.proposal_context import EMPTY, Context
 from gambit.outreach.proposal_manual import to_request
 from gambit.outreach.proposal_requests import names_address, qualify
+from gambit.outreach import proposal_semantic as semantic
 from gambit.outreach.textrules import content_tokens
 
-__all__ = ["DEFAULT_TARGET", "Capabilities", "Candidate", "Fact", "Match", "Outcome", "StageReport",
-           "StageUnavailable", "eligibility", "find_matches", "fit", "identity", "target_count"]
+try:   # optional: without it, buyer names and words are compared exactly (2026-12-19)
+    from rapidfuzz import fuzz as _fuzz
+except ImportError:   # pragma: no cover - exercised by monkeypatching in the tests
+    _fuzz = None
+
+__all__ = ["BUYER_SAME_POSTING", "DEFAULT_TARGET", "DUPLICATE_BUYER", "DUPLICATE_TITLE", "SPELLING_RATIO", "Capabilities",
+           "Candidate", "Fact", "Match", "Outcome", "Ranking", "StageReport", "StageFailed", "StageResult",
+           "StageUnavailable", "canonical_url", "cited_facts", "eligibility", "find_matches", "fit", "identity", "possible_duplicate",
+           "request_text", "same_posting", "target_count"]
 
 DEFAULT_TARGET = 5
+# RapidFuzz thresholds (0-100), kept high on purpose: similar names alone never make two requests one.
+BUYER_SAME_POSTING = 90   # same canonical address: buyer names this close are one posting ("Fund" vs "Fund, Inc.")
+DUPLICATE_BUYER = 92      # different addresses: flagged (never merged) when buyer, title and deadline date all agree
+DUPLICATE_TITLE = 95      # character similarity of the titles' words: "5-year" and "five-year" are close, while
+                          # "strategic plan" and "fundraising plan" (88) or "mentoring" and "tutoring" (92) are not
+SPELLING_RATIO = 90       # a word of SPELLING_MIN_LENGTH letters or more spelled this close counts as shared
+SPELLING_MIN_LENGTH = 7
 # Words that say nothing about a skill or deliverable: shared alone, they never make a match.
 GENERIC = frozenset("""
 consultant consultants consulting consultancy services service work works working project projects nonprofit nonprofits
@@ -140,15 +169,59 @@ class Candidate:
         return str(self.fields.get("buyer") or "")
 
 
+_TRACKING = re.compile(r"^(utm_\w+|fbclid|gclid|mc_cid|mc_eid)$", re.I)
+
+
+def canonical_url(url: str) -> str:
+    """The posting address for identity: host without "www.", path without a trailing slash, the query kept (sorted,
+    tracking parameters dropped), no scheme or fragment. "" when it is not a web address."""
+    parts = urlsplit(str(url or "").strip())
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return ""
+    query = urlencode(sorted((k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not _TRACKING.match(k)))
+    return f"{parts.hostname.lower().removeprefix('www.')}{parts.path.rstrip('/')}" + (f"?{query}" if query else "")
+
+
+def _buyer_key(c: Candidate) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", c.buyer.lower()))
+
+
+def _close(a: str, b: str, threshold: int) -> bool:
+    return a == b or (_fuzz is not None and bool(a) and bool(b) and _fuzz.token_set_ratio(a, b) >= threshold)
+
+
 def identity(c: Candidate) -> str:
-    """Buyer and posting identity, for deduplication across stages: the buyer's name with the posting address (host and
-    path), or with the proposal email and deadline date when no address is known."""
-    buyer = " ".join(re.findall(r"[a-z0-9]+", c.buyer.lower()))
-    url = str(c.fields.get("source_url") or "")
-    parts = urlsplit(url) if url else None
-    where = (f"{(parts.hostname or '').removeprefix('www.')}{parts.path.rstrip('/')}" if parts and parts.hostname
-             else f"{str(c.fields.get('email') or '').lower()}|{c.fields.get('deadline_date') or ''}")
-    return f"{buyer}|{where}"
+    """Buyer and posting identity: the buyer's name with the canonical posting address, or with the proposal email and
+    deadline date when no address is known."""
+    where = canonical_url(str(c.fields.get("source_url") or "")) or \
+        f"{str(c.fields.get('email') or '').lower()}|{c.fields.get('deadline_date') or ''}"
+    return f"{_buyer_key(c)}|{where}"
+
+
+def same_posting(a: Candidate, b: Candidate) -> bool:
+    """True when ``a`` and ``b`` are one posting: the same canonical address and the same buyer, allowing a small
+    spelling difference in the buyer's name. Without an address, the exact identity decides."""
+    ua, ub = canonical_url(str(a.fields.get("source_url") or "")), canonical_url(str(b.fields.get("source_url") or ""))
+    if ua or ub:
+        return ua == ub and _close(_buyer_key(a), _buyer_key(b), BUYER_SAME_POSTING)
+    return identity(a) == identity(b)
+
+
+def possible_duplicate(a: Candidate, b: Candidate) -> bool:
+    """True when two requests at different addresses look like one posting listed twice: buyer and title close and
+    the same deadline date. Shown to the user only; the two are never merged."""
+    day = str(a.fields.get("deadline_date") or "")
+    if _fuzz is None or not day or day != str(b.fields.get("deadline_date") or "") or same_posting(a, b):
+        return False
+    title_a, title_b = (" ".join(re.findall(r"[a-z0-9]+", str(c.fields.get("scope") or "").lower())) for c in (a, b))
+    return (_close(_buyer_key(a), _buyer_key(b), DUPLICATE_BUYER) and bool(title_a)
+            and (title_a == title_b or _fuzz.ratio(title_a, title_b) >= DUPLICATE_TITLE))
+
+
+def request_text(c: Candidate) -> str:
+    """The request's own words for semantic ranking: the title first, then the buyer's quote and project wording."""
+    parts = [c.fields.get("scope"), c.fields.get("quote"), getattr(c.evidence.get("project"), "text", "")]
+    return semantic.clip(" ".join(dict.fromkeys(str(x) for x in parts if x)), semantic.MAX_REQUEST_CHARS)
 
 
 def version_of(payload: Any) -> str:
@@ -187,8 +260,10 @@ def fit(c: Candidate, caps: Capabilities) -> tuple[int, list[Reason], tuple[str,
     reasons: list[Reason] = []
     score = 0
     for f in caps.facts:
+        fact_terms = _terms(f.text)
         both_phrases = sorted(phrases & _phrases(f.text))
-        both_terms = sorted((terms & _terms(f.text)) - {w for p in both_phrases for w in p.split()})
+        both_terms = sorted((terms & fact_terms) - {w for p in both_phrases for w in p.split()})
+        both_terms += _spelled(fact_terms - terms, terms - fact_terms)
         if both_phrases or both_terms:
             reasons.append(Reason(f, tuple(both_phrases + both_terms)))
             score += 3 * len(both_phrases) + len(both_terms)
@@ -196,6 +271,20 @@ def fit(c: Candidate, caps: Capabilities) -> tuple[int, list[Reason], tuple[str,
     score += 2 * len(service)
     reasons.sort(key=lambda r: -len(r.shared))
     return score, reasons, service
+
+
+def _spelled(fact_terms: set[str], request_terms: set[str]) -> list[str]:
+    """Approved-fact words the request writes slightly differently ("facilitation" / "facilitaton", "facilitated" /
+    "facilitate"), each shown with the request's own spelling. Long words only, same first letter, RapidFuzz ratio from SPELLING_RATIO."""
+    if _fuzz is None:
+        return []
+    out = []
+    for word in sorted(w for w in fact_terms if len(w) >= SPELLING_MIN_LENGTH):
+        near = sorted(r for r in request_terms if len(r) >= SPELLING_MIN_LENGTH and r[0] == word[0]
+                      and _fuzz.ratio(word, r) >= SPELLING_RATIO)
+        if near:
+            out.append(f"{word} (the posting writes {near[0]})")
+    return out
 
 
 @dataclass(frozen=True)
@@ -256,6 +345,18 @@ class StageUnavailable(Exception):
     """A stage that cannot run here (for example no search provider is configured); its message says why."""
 
 
+class StageFailed(RuntimeError):
+    """A stage that ran but could read nothing; its message names each source and why (2026-12-18), shown as is."""
+
+
+class StageResult(list):
+    """A stage's candidates with per-source notes (what was read, refused or unreadable), shown beside the stage."""
+
+    def __init__(self, items: Iterable[Candidate] = (), notes: Iterable[str] = ()):
+        super().__init__(items)
+        self.notes = [n for n in notes if n]
+
+
 @dataclass(frozen=True)
 class StageReport:
     name: str
@@ -274,6 +375,17 @@ class Match:
     service_terms: tuple[str, ...]
     eligibility: Eligibility
     stage: str
+    semantic: float | None = None                      # best similarity with an approved fact, when the model ran
+    support: tuple[tuple[ApprovedFact, float], ...] = ()   # approved facts from SUPPORT_SIMILARITY up, closest first
+    duplicates: tuple[str, ...] = ()                   # other results that may be the same posting listed twice
+
+
+@dataclass(frozen=True)
+class Ranking:
+    method: str                       # "semantic" (meaning, then shared words) or "words" (shared words only)
+    note: str                         # what ran, or why semantic ranking did not
+    model: str = ""
+    revision: str = ""
 
 
 @dataclass
@@ -282,6 +394,7 @@ class Outcome:
     stages: list[StageReport] = field(default_factory=list)
     target: int = DEFAULT_TARGET
     no_capabilities: bool = False
+    ranking: Ranking = field(default_factory=lambda: Ranking("words", "Ranked by shared words."))
 
     @property
     def qualifying(self) -> int:
@@ -291,46 +404,91 @@ class Outcome:
 Stage = tuple[str, str, Callable[[Capabilities, date], Iterable[Candidate]]]
 
 
-def find_matches(caps: Capabilities, stages: list[Stage], *, on: date, target: int | None = None) -> Outcome:
-    """Run ``stages`` in order until ``target`` qualifying matches are found. Only candidates that share a skill or
-    deliverable term with the approved capabilities are kept; eligibility is read first and decides the order."""
+def find_matches(caps: Capabilities, stages: list[Stage], *, on: date, target: int | None = None,
+                 encoder: semantic.Encoder | None = None, encoder_note: str = "") -> Outcome:
+    """Run ``stages`` in order until ``target`` qualifying matches are found. A candidate is kept when it shares a
+    skill or deliverable term with the approved capabilities, or, when ``encoder`` is given, when its meaning is close
+    to an approved fact (``KEEP_SIMILARITY``). Eligibility is read first and decides the order; within a status,
+    meaning then shared words order the results. ``encoder_note`` says why no encoder was given."""
     out = Outcome(target=target or target_count())
     if not caps:
         out.no_capabilities = True
         out.stages = [StageReport(name, label, "skipped", note="No approved facts or confirmed service to match.")
                       for name, label, _ in stages]
         return out
-    seen: dict[str, str] = {}   # identity -> the origin of the copy kept
+    facts = caps.facts[:semantic.MAX_FACTS]
+    if encoder is not None and not facts:
+        encoder, encoder_note = None, "there are no approved facts to compare by meaning, only a confirmed service"
+    budget = semantic.MAX_CANDIDATES
+    unranked = 0
+    kept: list[Candidate] = []   # every candidate taken from a stage, one per posting, for deduplication
     for name, label, run in stages:
         if out.qualifying >= out.target:
             out.stages.append(StageReport(name, label, "skipped",
                                           note=f"Already {out.qualifying} qualifying matches (target {out.target})."))
             continue
         try:
-            found = list(run(caps, on))
+            result = run(caps, on)
+            found = list(result)
         except StageUnavailable as stop:
             out.stages.append(StageReport(name, label, "unavailable", note=str(stop)))
+            continue
+        except StageFailed as error:   # the stage says which sources failed and why
+            out.stages.append(StageReport(name, label, "failed", note=str(error)))
             continue
         except Exception as error:   # a failing stage never loses earlier results
             out.stages.append(StageReport(name, label, "failed", note=f"This search stage failed ({type(error).__name__})."))
             continue
-        new = 0
+        fresh: list[Candidate] = []
         for c in found:
-            who = identity(c)
-            if who in seen:
+            prev = next((k for k in kept if same_posting(k, c)), None)
+            if prev is not None:
                 # A fresh read replaces this owner's saved copy of the same posting (2026-12-18), so a saved copy
                 # never hides what the posting says now. A list record or another fresh read is kept as found first.
-                if seen[who] != "saved" or c.origin in ("saved", "list"):
+                if prev.origin != "saved" or c.origin in ("saved", "list"):
                     continue
-                out.matches = [m for m in out.matches if identity(m.candidate) != who]
-            seen[who] = c.origin
-            new += 1
+                kept.remove(prev)
+                out.matches = [m for m in out.matches if m.candidate is not prev]
+            kept.append(c)
+            fresh.append(c)
+        sims: list[list[float] | None] = [None] * len(fresh)
+        if encoder is not None and fresh:
+            take = min(len(fresh), budget)
+            unranked += len(fresh) - take
+            budget -= take
+            try:
+                rows = semantic.similarities(encoder, [f.text for f in facts], [request_text(c) for c in fresh[:take]])
+                sims[:take] = rows
+            except Exception as error:   # never half-applied: drop every semantic result and say why
+                encoder, encoder_note = None, f"the semantic model failed while ranking ({type(error).__name__})"
+                out.matches = [replace(m, semantic=None, support=()) for m in out.matches if m.score > 0]
+                sims = [None] * len(fresh)
+        for c, row in zip(fresh, sims):
             score, reasons, service = fit(c, caps)
-            if score <= 0:
+            best = max(row) if row else None
+            if score <= 0 and (best is None or best < semantic.KEEP_SIMILARITY):
                 continue
-            out.matches.append(Match(c, score, tuple(reasons), service, eligibility(c, on), name))
-        out.stages.append(StageReport(name, label, "ran", len(found), new))
-    out.matches.sort(key=lambda m: (ORDER[m.eligibility.status], -m.score, m.candidate.buyer))
+            support = tuple(sorted(((f, s) for f, s in zip(facts, row or ()) if s >= semantic.SUPPORT_SIMILARITY),
+                                   key=lambda pair: -pair[1])[:3])
+            out.matches.append(Match(c, score, tuple(reasons), service, eligibility(c, on), name,
+                                     best if encoder is not None else None, support))
+        out.stages.append(StageReport(name, label, "ran", len(found), len(fresh), " ".join(getattr(result, "notes", ()))))
+    if encoder is not None:
+        note = (f"Ranked by meaning with a local model ({semantic.MODEL_ID}, revision {semantic.MODEL_REVISION[:7]}), "
+                "then by shared words: your approved facts only, nothing sent anywhere.")
+        if unranked:
+            note += f" {unranked} requests beyond the first {semantic.MAX_CANDIDATES} were ranked by shared words only."
+        out.ranking = Ranking("semantic", note, semantic.MODEL_ID, semantic.MODEL_REVISION)
+    else:
+        out.ranking = Ranking("words", "Ranked by shared words only" + (f": {encoder_note}." if encoder_note else "."))
+    for i, m in enumerate(out.matches):
+        dups = tuple(f"{o.candidate.buyer}: {o.candidate.fields.get('scope', '')}" for j, o in enumerate(out.matches)
+                     if i != j and possible_duplicate(m.candidate, o.candidate))
+        if dups:
+            out.matches[i] = replace(m, duplicates=dups)
+    out.matches.sort(key=lambda m: (ORDER[m.eligibility.status],
+                                    -round(m.semantic, 2) if m.semantic is not None else 9, -m.score,
+                                    m.candidate.buyer, m.candidate.key))
     return out
 
 
@@ -345,6 +503,8 @@ def to_payload(out: Outcome, checked_at: str) -> dict[str, Any]:
     nothing here is trusted when a request is taken."""
     return {"checked_at": checked_at, "target": out.target, "qualifying": out.qualifying,
             "no_capabilities": out.no_capabilities,
+            "ranking": {"method": out.ranking.method, "note": out.ranking.note, "model": out.ranking.model,
+                        "revision": out.ranking.revision},
             "stages": [{"name": s.name, "label": s.label, "status": s.status, "found": s.found, "new": s.new,
                         "note": s.note} for s in out.stages],
             "matches": [{"key": m.candidate.key, "origin": m.candidate.origin, "version": m.candidate.version,
@@ -352,17 +512,24 @@ def to_payload(out: Outcome, checked_at: str) -> dict[str, Any]:
                          "source_url": m.candidate.fields.get("source_url", ""),
                          "deadline_text": m.candidate.fields.get("deadline_text", ""),
                          "email": m.candidate.fields.get("email", ""), "source_name": m.candidate.source_name,
+                         "subject": m.candidate.fields.get("subject", ""),
+                         "subject_instruction": m.candidate.fields.get("subject_instruction", ""),
+                         "subject_spacing": m.candidate.fields.get("subject_spacing", ""),
                          "stage": m.stage, "score": m.score, "status": m.eligibility.status,
                          "blockers": list(m.eligibility.blockers), "review": list(m.eligibility.review),
                          "reasons": [{"text": r.fact.text, "shared": list(r.shared), "source": r.fact.source}
                                      for r in m.reasons],
                          "service_terms": list(m.service_terms),
+                         "semantic": m.semantic,
+                         "support": [{"id": f.id, "text": f.text, "source": f.source, "similarity": sim}
+                                     for f, sim in m.support],
+                         "duplicates": list(m.duplicates),
                          "evidence": {k: {"text": v.text, "source": v.source, "checked_at": v.checked_at}
                                       for k, v in m.candidate.evidence.items()}}
                         for m in out.matches]}
 
 
-def found_handoff(c: Candidate, caps: Capabilities) -> dict[str, Any]:
+def found_handoff(c: Candidate, caps: Capabilities, review: Iterable[str] = ()) -> dict[str, Any]:
     """The Phase 2 fields for a request found by a search: the form fields exactly as read, the buyer's words per fact
     with each fact's own page, the found record's key and version (server-owned) and the approved facts that matched."""
     fields = {k: str(c.fields.get(k) or "") for k in _FORM_FIELDS}
@@ -371,7 +538,28 @@ def found_handoff(c: Candidate, caps: Capabilities) -> dict[str, Any]:
             "posting_evidence": {k: v.text for k, v in c.evidence.items()},
             "evidence_sources": {k: v.source for k, v in c.evidence.items()},
             **({"found_via": str(c.fields["found_via"])} if c.fields.get("found_via") else {}),
+            # the buyer's required subject exactly as read, or only its instruction when it could not be read exactly
+            # (review then holds drafting: no other subject is ever written in its place) (2026-12-19)
+            **({k: str(c.fields.get(k) or "") for k in ("subject", "subject_instruction", "subject_source",
+                                                          "subject_spacing") if c.fields.get(k) or k != "subject_spacing"}
+               if c.fields.get("subject_instruction") else {}),
+            # what the search held this match on, each with where it was read, shown again in review (2026-12-19)
+            **({"search_review": [str(x) for x in review][:20]} if review else {}),
             FOUND_KEY: c.key, FOUND_VERSION: c.version, MATCH_FACTS: [r.fact.text for r in reasons][:3]}
+
+
+def cited_facts(word_facts: Iterable[str], last: Mapping[str, Any] | None, key: str, version: str,
+                caps: Capabilities, limit: int = 3) -> list[str]:
+    """The approved facts a taken match relied on (2026-12-19): those sharing words first, then those the last search
+    found close in meaning for this same key and version. Only texts that are approved now are kept, exactly as
+    approved, so ``facts_no_longer_approved`` holds the draft when one of them is later removed."""
+    approved = {f.text for f in caps.facts}
+    out = [t for t in word_facts if t in approved]
+    for m in (last or {}).get("matches") or []:
+        if isinstance(m, dict) and m.get("key") == key and m.get("version") == version:
+            out += [str(s.get("text")) for s in m.get("support") or [] if isinstance(s, dict)
+                    and s.get("text") in approved]
+    return list(dict.fromkeys(out))[:limit]
 
 
 def facts_no_longer_approved(fields: Mapping[str, Any], caps: Capabilities) -> list[str]:

@@ -341,3 +341,194 @@ def test_an_unreadable_saved_row_is_left_out(tmp_path):
     with sqlite3.connect(store.path) as conn:
         conn.execute("INSERT INTO found VALUES ('id-a', 'bad', '{not json', 'x', 0)")
     assert len(store.saved("id-a")) == 1
+
+
+# ------------------------------------------------- curated-source fixes from the live check (2026-12-18)
+import json as _json
+
+from gambit.outreach.proposal_match import StageFailed
+from gambit.outreach.proposal_sources import SOURCES, posting_view
+
+JOB_HOST = "https://jobs-board.example"
+JOB_URL = f"{JOB_HOST}/jobdescription.aspx?job_id=501"
+JOB_DESCRIPTION = ("<div><strong>Lantern Test Fund</strong></div><div>Terms of Reference: Individual Consultants</div>"
+                   "<p>Lantern Test Fund seeks a consultant to facilitate a strategic plan with staff and board.</p>"
+                   "<p>This is a remote engagement; work can be done from anywhere in the United States.</p>"
+                   "<p>Deliverables include a board retreat and a written three-year plan over a 4-month engagement.</p>"
+                   "<p>Inquiries regarding this request should be directed by email before 5:00 PM PST on January 5, "
+                   "2099 to rfp@lantern-test.example with the subject Questions.</p>"
+                   "<p>All applications must be submitted by email before 5:00 PM PST on January 18, 2099 to "
+                   "rfp@lantern-test.example.</p>")
+
+
+def job_page(description=JOB_DESCRIPTION, trailing="}", escaped=False, org=True):
+    """A fictional board posting page: site menus, a membership offer and other listings around a JobPosting."""
+    node = {"@context": "https://schema.org", "@type": "JobPosting", "title": "Strategic Plan Facilitation Consultant",
+            "description": description.replace("<", "&lt;").replace(">", "&gt;") if escaped else description,
+            "validThrough": "2099-01-18"}
+    if org:
+        node["hiringOrganization"] = {"@type": "Organization", "name": "Lantern Test Fund"}
+    chrome = ["Jobseekers: Login | Register", "Subscribe to Value Membership to get access to similar jobs and apply.",
+              "Finance Officer, Other Test Org. Location: Test City. Apply by: 01 Jan 2099",
+              "Strategic Plan Facilitation Consultant, Lantern Test Fund (Test Country)"]
+    body = "".join(f"<p>{c}</p>" for c in chrome) + description
+    return (f'<html><head><title>Strategic Plan Facilitation Consultant, Lantern Test Fund | Jobs Board</title>'
+            f'<script type="application/ld+json">{_json.dumps(node)}{trailing}</script></head><body>{body}</body></html>')
+
+
+def read_view(raw, url=JOB_URL, listing=True):
+    view = posting_view(parse(url, raw), raw)
+    return extract_posting(view, url, "2098-12-20 10:00 UTC", origin="curated", source_name="Jobs Board",
+                           listing=listing)
+
+
+@pytest.mark.parametrize("escaped", [False, True])
+def test_a_job_posting_is_read_from_its_own_description_not_the_site_around_it(escaped):
+    c = read_view(job_page(escaped=escaped))          # the JSON-LD has a stray "}" after it, as seen live
+    assert c.buyer == "Lantern Test Fund" and c.fields["scope"] == "Strategic Plan Facilitation Consultant"
+    assert c.fields["email"] == "rfp@lantern-test.example" and "applications must be submitted" in c.fields["instruction"]
+    assert c.fields["deadline_date"] == "2099-01-18" and c.fields["deadline_tz"] == "-8"   # not the questions date
+    assert c.fields["source_url"] == JOB_URL and all(f.source == JOB_URL for f in c.evidence.values())
+    assert not any("paid service" in x for x in c.conflicts) and c.fields["paid"] == ""    # the site's upsell is not read
+    assert not any("Apply by" in f.text for f in c.evidence.values())                     # nor its other listings
+    # Read on a board, not the buyer's own site: held for review, never qualifying on its own.
+    assert eligibility(c, ON).status == "needs_review"
+
+
+def test_a_posting_named_in_an_ambiguous_time_zone_keeps_the_deadline_for_review():
+    c = read_view(job_page(JOB_DESCRIPTION.replace("PST", "Pacific Time")), listing=False)
+    assert c.fields["deadline_tz"] == "" and "deadline" in c.missing
+    assert any("standard or daylight" in x for x in c.conflicts) and eligibility(c, ON).status == "needs_review"
+
+
+def test_a_page_whose_structured_data_has_no_description_is_read_as_a_page():
+    raw = job_page(description="")
+    view = posting_view(parse(JOB_URL, raw), raw)
+    assert view.title.endswith("| Jobs Board") and view.jsonld   # unchanged page, structured data still kept
+    assert read_view(job_page(org=False)).buyer == "Lantern Test Fund"   # buyer read from the opening sentence
+    assert any("not from a labeled field" in n for n in read_view(job_page(org=False)).notes)
+
+
+BOARD2 = Source("jobs", "Jobs Board", f"{JOB_HOST}/", ("general",), "html_listing", "-",
+                posting_link=rf"^{JOB_HOST}/jobdescription\.aspx\?job_id=\d+$")
+
+
+def board_site(**extra):
+    home = html("Jobs", links=[("/valuemembership.aspx", "Individual Consultant (Value Members only)"),
+                               ("/jobdescription.aspx?job_id=501", "Strategic Plan Facilitation Consultant"),
+                               ("/jobdescription.aspx?job_id=502", "Finance Officer"),
+                               ("javascript:__doPostBack('grd$ctl02')", "Strategic plan consultant (postback)")])
+    return {BOARD2.url: home, JOB_URL: job_page(), **extra}
+
+
+def test_only_addresses_matching_a_sources_posting_pattern_are_followed():
+    fetch = Fetch(board_site())
+    found = curated_stage(fetch, [BOARD2])[2](caps(), ON)
+    assert [c.buyer for c in found] == ["Lantern Test Fund"]
+    assert f"{JOB_HOST}/valuemembership.aspx" not in fetch.calls                  # members-only: never followed
+    assert f"{JOB_HOST}/jobdescription.aspx?job_id=502" not in fetch.calls        # not a consultancy or request
+    assert found.notes == ["Jobs Board: 1 of 1 relevant posting read."]
+
+
+def test_each_source_says_what_happened_and_working_sources_keep_their_results():
+    empty = Source("empty", "Empty Board", "https://empty.example/", ("general",), "html_listing", "-")
+    staff = Source("staff", "Staff Board", "https://staff.example/", ("general",), "html_listing", "-",
+                   posting_link=r"^https://staff\.example/job/\d+$")
+    junk = Source("junk", "Junk Board", "https://junk.example/", ("general",), "html_listing", "-")
+    pages = {**board_site(), "https://empty.example/": html("Nothing here"),
+             "https://staff.example/": html("Jobs", links=[("/job/1", "Office Manager")]),
+             "https://junk.example/": html("Requests", links=[("/rfp/1", "RFP: Strategic plan consultant")]),
+             "https://junk.example/rfp/1": html("Strategic Plan Consultant", ["No buyer is named on this page."])}
+    refused = Source("refused", "Refusing Board", "https://refused.example/", ("general",), "html_listing", "-")
+    out = find_matches(caps(), [curated_stage(Fetch(pages, blocked={refused.url}), [refused, empty, staff, junk, BOARD2])],
+                       on=ON, target=5)
+    report = out.stages[0]
+    assert report.status == "ran" and [m.candidate.buyer for m in out.matches] == ["Lantern Test Fund"]
+    assert "Refusing Board: the listing page was not read: The site's robots.txt does not allow this page." in report.note
+    assert "Empty Board: the listing page was read but showed no posting links, so it may have changed" in report.note
+    assert "Staff Board: 1 posting listed, none a consultancy or request for proposals." in report.note
+    assert "Junk Board: 0 of 1 relevant posting read; 1 page did not show a buyer and a title" in report.note
+    assert "Jobs Board: 1 of 1 relevant posting read." in report.note
+
+
+def test_when_every_source_is_refused_the_stage_fails_with_each_reason():
+    other = Source("other", "Other Board", "https://other.example/", ("general",), "html_listing", "-")
+    fetch = Fetch({}, blocked={BOARD.url, other.url})
+    with pytest.raises(StageFailed) as failed:
+        curated_stage(fetch, [BOARD, other])[2](caps(), ON)
+    assert "Test Board: the listing page was not read" in str(failed.value) and "Other Board:" in str(failed.value)
+    out = find_matches(caps(), [stage("saved", [read(LINES)]), curated_stage(fetch, [BOARD, other])], on=ON, target=5)
+    assert out.stages[1].status == "failed" and "RuntimeError" not in out.stages[1].note and "Test Board" in out.stages[1].note
+    assert [m.candidate.buyer for m in out.matches] == ["Lantern Test Fund"]    # the saved result is kept
+
+
+def test_the_directory_reads_only_sources_checked_live_and_explains_the_rest():
+    automated = [s for s in SOURCES if s.access == "html_listing"]
+    assert {s.key for s in automated} == {"devnetjobs", "unjobnet"} and all(s.posting_link for s in automated)
+    for key in ("pnd-rfps", "reliefweb-jobs", "ungm-notices", "chronicle-jobs", "candid-learning"):
+        source = next(s for s in SOURCES if s.key == key)
+        assert source.access == "manual" and source.note        # never fetched, and the reason is shown
+    fetch = Fetch({})
+    out = find_matches(caps(), [curated_stage(fetch, [s for s in SOURCES if s.access == "manual"])], on=ON, target=5)
+    assert out.stages[0].status == "unavailable" and fetch.calls == []   # manual only: reported, nothing fetched
+
+
+@pytest.mark.parametrize("line, expect", [
+    ("Closing Date: 1/6/2099 (MM/DD/YYYY) at 11:59pm UTC.", ("2099-01-06", "23:59", "0")),
+    ("Proposals are due 25/01/2099 at 17:00 UTC.", ("2099-01-25", "17:00", "0")),        # 25 cannot be a month
+    ("Proposals are due 18 Jan 2099 at 5:00 PM PST.", ("2099-01-18", "17:00", "-8")),    # abbreviated month
+])
+def test_a_numeric_or_abbreviated_deadline_is_read_when_its_order_is_certain(line, expect):
+    c = read([l for l in LINES if "Proposals are due" not in l] + [line])
+    assert (c.fields["deadline_date"], c.fields["deadline_time"], c.fields["deadline_tz"]) == expect
+
+
+def test_a_numeric_deadline_that_could_be_day_or_month_first_is_held_for_review():
+    c = read([l for l in LINES if "Proposals are due" not in l] + ["Application Deadline: 11/01/2099 at 17:00 UTC."])
+    assert c.fields["deadline_date"] == "" and "deadline" in c.missing
+    assert any('"11/01/2099" could be day/month or month/day' in x for x in c.conflicts)
+    assert eligibility(c, ON).status == "needs_review"
+
+
+@pytest.mark.parametrize("line", ["The Test Fund does not charge any application, processing or other fee.",
+                                  "THE TEST FUND DOES NOT CHARGE A FEE AT ANY STAGE OF THE APPLICATION PROCESS."])
+def test_a_notice_that_no_fee_is_charged_is_not_a_cost_to_respond(line):
+    c = read(LINES + [line])
+    assert c.fields["paid"] == "" and not any("paid service" in x for x in c.conflicts)
+    assert eligibility(c, ON).status == "qualifying"
+
+
+def test_a_label_line_and_its_value_on_the_next_line_are_read_together():
+    description = JOB_DESCRIPTION.replace(
+        "<p>All applications must be submitted by email before 5:00 PM PST on January 18, 2099 to "
+        "rfp@lantern-test.example.</p>",
+        "<p><b>Closing Date:</b></p><p>1/18/2099 (MM/DD/YYYY) at 11:59pm UTC</p>"
+        "<p>Please email your proposal to rfp@lantern-test.example.</p>")
+    c = read_view(job_page(description))
+    assert (c.fields["deadline_date"], c.fields["deadline_time"], c.fields["deadline_tz"]) == ("2099-01-18", "23:59", "0")
+    assert c.fields["deadline_text"].startswith("Closing Date: 1/18/2099")
+
+
+def test_a_virtual_course_is_not_remote_work_but_a_virtual_assignment_is():
+    plain = [l for l in LINES if "remote" not in l]
+    assert "remote" not in read(plain + ["The consultant will deliver a virtual training course for staff."]).evidence
+    assert "remote" in read(plain + ["This is a virtual assignment with no travel."]).evidence
+
+
+def test_an_instruction_and_the_inbox_on_the_lines_after_it_are_read_together():
+    description = JOB_DESCRIPTION.replace(
+        "<p>Inquiries regarding this request should be directed by email before 5:00 PM PST on January 5, "
+        "2099 to rfp@lantern-test.example with the subject Questions.</p>"
+        "<p>All applications must be submitted by email before 5:00 PM PST on January 18, 2099 to "
+        "rfp@lantern-test.example.</p>",
+        "<p>Inquiries regarding this request should be directed by email before 5:00 PM PST on January 5, 2099 to:</p>"
+        "<p>Lantern Test Fund Procurement Office</p><p>Email: questions@lantern-test.example</p>"
+        "<p>Subject Line: Questions about the plan</p>"
+        "<p>All applications must be submitted by email before 5:00 PM PST on January 18, 2099 to:</p>"
+        "<p>Lantern Test Fund Procurement Office</p><p>Email: rfp@lantern-test.example</p>"
+        "<p>Subject Line: Application for the plan</p>")
+    c = read_view(job_page(description))
+    assert c.fields["email"] == "rfp@lantern-test.example" and c.fields["deadline_date"] == "2099-01-18"
+    assert c.fields["instruction"].startswith("All applications must be submitted by email")
+    assert "Email: rfp@lantern-test.example" in c.fields["instruction"]       # the buyer's words, in order
+    assert not any("more than one proposal email" in x for x in c.conflicts)  # the questions inbox stays apart

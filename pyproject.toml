@@ -7,6 +7,10 @@ dependencies = ["anthropic==2.13.0", "cryptography==45.0.7", "flask==3.1.3", "py
 
 [project.optional-dependencies]
 dev = ["pytest==9.1.1"]
+# Optional proposal matching (2026-12-19): main-text extraction, spelling-tolerant duplicates, local semantic ranking.
+# Without them matching reads whole pages, compares exactly and ranks by shared words. The model itself is set up
+# separately: python scripts/setup_semantic_model.py. Uses the CPU build of torch already installed (no GPU packages).
+matching = ["rapidfuzz==4.0.1", "sentence-transformers==6.3.0", "trafilatura==2.4.0"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

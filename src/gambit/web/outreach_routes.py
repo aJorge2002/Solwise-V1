@@ -846,6 +846,17 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             found_stores[path] = FoundStore(path)
         return found_stores[path]
 
+    def match_encoder() -> dict[str, Any]:
+        """The local semantic encoder for one search, loaded only when a search runs (never on a page load). Tests set
+        PROPOSAL_ENCODER to a fake encoder; without it the pinned model is read from the data folder when it has
+        been set up (scripts/setup_semantic_model.py), else matching ranks by shared words and says why."""
+        from gambit.outreach.proposal_semantic import local_encoder, model_dir
+        given = app.config.get("PROPOSAL_ENCODER")
+        if given is not None:
+            return {"encoder": given} if callable(given) else {"encoder": None, "encoder_note": str(given)}
+        encoder, why = local_encoder(model_dir(store().path.parent))
+        return {"encoder": encoder, "encoder_note": why}
+
     def match_view(owner: str, status: int = 200) -> Any:
         from gambit.outreach.proposal_match import Capabilities, target_count
         from gambit.outreach.proposal_sources import SOURCES
@@ -876,7 +887,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         stages = [saved_stage(discovery_catalog, lambda: found.saved(owner)),
                   curated_stage(fetch, app.config.get("PROPOSAL_SOURCES") or SOURCES),
                   web_stage(app.config.get("PROPOSAL_WEB_SEARCH"), fetch, found, owner)]
-        out = find_matches(caps, stages, on=today())
+        out = find_matches(caps, stages, on=today(), **match_encoder())
         found.save(owner, [m.candidate for m in out.matches if m.candidate.origin in ("curated", "web")])
         found.remember(owner, to_payload(out, datetime.now(tz.utc).strftime("%Y-%m-%d %H:%M UTC")))
         log.info("Proposal match: a search ran (%d matches, %d qualifying)", len(out.matches), out.qualifying)
@@ -888,8 +899,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     def work_outreach_proposal_match_take() -> Any:
         from gambit.outreach.proposal_discovery import is_open
         from gambit.outreach.proposal_manual import today
-        from gambit.outreach.proposal_match import (MATCH_FACTS, Capabilities, eligibility, fit, found_handoff,
-                                                    from_verified)
+        from gambit.outreach.proposal_match import (MATCH_FACTS, Capabilities, cited_facts, eligibility, fit,
+                                                    found_handoff, from_verified)
         owner = post_guard()
         key, origin, version = (request.form.get(n, "") for n in ("key", "origin", "version"))
         caps = Capabilities.from_sender(store().sender(owner))
@@ -906,10 +917,13 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             if saved is None or saved.version != version:
                 flash("This listing changed or is no longer saved, so nothing was taken. Find matches again.")
                 return match_view(owner, 409)
-            if eligibility(saved, today()).status == "blocked":
+            checks = eligibility(saved, today())
+            if checks.status == "blocked":
                 flash(f"{saved.buyer} is blocked, so it cannot be taken into review. Nothing was saved.")
                 return match_view(owner, 409)
-            fields = found_handoff(saved, caps)
+            fields = found_handoff(saved, caps, checks.review)
+        # A match kept by meaning cites the approved facts the last search found close (this owner's own search).
+        fields[MATCH_FACTS] = cited_facts(fields[MATCH_FACTS], found_store().last(owner), key, version, caps)
         if not manual_store().add(owner, fields):
             flash("You already have a request in review. Start over there to take a different one. Nothing was "
                   "changed.")

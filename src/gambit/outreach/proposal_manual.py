@@ -341,6 +341,10 @@ def assess(entry: Mapping[str, Any], on: date, list_changed: bool = False, found
                     "the posting gives.")
     # The buyer's required subject is used exactly as written (2026-12-18): one the copy checks would refuse or
     # rewrite holds the request with the checks' own reasons; it is never shortened or let through.
+    if f.get("subject_instruction") and not f.get("subject"):   # 2026-12-19 (review): asked for, not read exactly
+        held.append(f'The posting asks for a specific email subject, but it could not be read exactly: '
+                    f'"{f["subject_instruction"]}" Solwise never writes another subject in its place, so drafting stays '
+                    "held. Check the posting.")
     for problem in subject_problems(f["subject"]) if f.get("subject") else ():
         held.append(f"The buyer's required subject fails a copy check: {problem} Solwise does not change the buyer's "
                     "subject, so check the posting.")

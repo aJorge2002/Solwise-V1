@@ -43,10 +43,15 @@
       <div><dt>Deadline</dt><dd>{{ view.deadline }}{% if view.deadline_words %} <span class="ui-note">(the posting says: <q>{{ view.deadline_words }}</q>)</span>{% endif %}{% if view.open_label %} <span class="ui-note">{{ view.open_label }}</span>{% endif %}{% if c.deadline %} <span class="ui-note">Confirmed by you {{ c.deadline }}</span>{% endif %}</dd></div>
       <div><dt>Proposal email</dt><dd>{{ f.email or 'Not listed' }}{% if c.email %} <span class="ui-note">Confirmed by you {{ c.email }}</span>{% endif %}</dd></div>
       <div><dt>Submission instruction</dt><dd><q>{{ f.instruction or 'Not listed' }}</q></dd></div>
-      {% if f.subject %}<div><dt>Required subject</dt><dd id="manual-subject"><strong>{{ f.subject }}</strong> <span class="ui-note">(used exactly as written; the posting says: <q>{{ f.subject_instruction }}</q>, <a href="{{ f.subject_source }}" rel="noopener noreferrer" target="_blank">source</a>)</span></dd></div>{% endif %}
+      {% if f.subject %}<div><dt>Required subject</dt><dd id="manual-subject"><strong>{{ f.subject }}</strong> <span class="ui-note">({% if f.subject_spacing %}used as the posting displays it: the same words and punctuation, with spacing as shown on the page{% else %}used exactly as written{% endif %}; the posting says: <q>{{ f.subject_instruction }}</q>, <a href="{{ f.subject_source }}" rel="noopener noreferrer" target="_blank">source</a>)</span></dd></div>
+      {% elif f.subject_instruction %}<div><dt>Required subject</dt><dd id="manual-subject"><strong>Not read exactly.</strong> <span class="ui-note">The posting says: <q>{{ f.subject_instruction }}</q>{% if f.subject_source %}, <a href="{{ f.subject_source }}" rel="noopener noreferrer" target="_blank">source</a>{% endif %}. Drafting stays held; no other subject is used.</span></dd></div>{% endif %}
       {% if f.quote %}<div><dt>Quote for the draft</dt><dd><q id="manual-quote">{{ f.quote }}</q>{% if c.quote %} <span class="ui-note">Confirmed by you {{ c.quote }}</span>{% endif %}</dd></div>{% endif %}
       {% if f.paid %}<div><dt>Paid service required</dt><dd><q>{{ f.paid }}</q></dd></div>{% endif %}
     </dl>
+    {% if f.search_review %}<div class="preview-review" id="manual-search-review" aria-label="What your search flagged">
+      <p class="ui-note">Your search flagged these points on the posting, each with where it was read. Check each against the posting yourself before ticking a box:</p>
+      <ul>{% for reason in f.search_review %}<li>{{ reason }}</li>{% endfor %}</ul>
+    </div>{% endif %}
     {% if f.contract_terms %}
     <div class="preview-review" id="manual-terms" aria-label="Contract terms in the posting">
       <h3 class="ui-h3">Contract terms in the posting</h3>
