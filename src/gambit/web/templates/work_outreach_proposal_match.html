@@ -1,0 +1,81 @@
+{% extends layout or "base.html" %}
+{# Search and match (2026-12-19). Private to the signed-in owner. Saved requests first, then curated sources, then the
+   wider web when too few qualify. Only the buyer's own words are in quotation marks; the owner's approved facts are
+   shown exactly as approved, labelled as theirs. Nothing here drafts, sends, queues or schedules. #}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
+{% block title %}Find proposal matches &middot; Solwise{% endblock %}
+{% block heading %}Find proposal matches{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
+{% block content %}
+<section class="ui-card" id="match-start">
+  <p>Private to you. Matches use only your approved sender facts{% if caps.service %} and your confirmed service ({{ caps.service }}){% endif %}. Saved requests are searched first, then curated sources, then the wider web while fewer than {{ target }} requests qualify. Nothing is sent. <a href="{{ url_for('work_outreach_proposal_request') }}">Your request in review</a> · <a href="{{ url_for('work_outreach_resume') }}">Your résumé facts</a></p>
+  {% if notice %}<p class="ui-notice" role="status">{{ notice }}</p>{% endif %}
+  <p id="match-capabilities">{{ caps.facts|length }} approved fact{{ '' if caps.facts|length == 1 else 's' }} will be used.{% if not caps %} Approve a résumé excerpt or add a sender fact on Leads first.{% endif %}</p>
+  <form method="post" action="{{ url_for('work_outreach_proposal_match_search') }}">{{ csrf() }}
+    <button class="ui-button" type="submit"{% if not caps %} disabled{% endif %}>Find matches</button>
+  </form>
+  {% if not web_ready %}<p class="ui-note" id="match-web-unavailable">The wider web search is not available: no web search provider is configured for the app.</p>{% endif %}
+</section>
+
+{% if last %}
+<section class="ui-card" id="match-stages" aria-label="Search stages">
+  <h2 class="ui-h2">Last search, {{ last.checked_at }}</h2>
+  <p>{{ last.qualifying }} qualifying of the {{ last.target }} looked for.</p>
+  {% if last.ranking %}<p class="ui-note" id="match-ranking" data-method="{{ last.ranking.method }}">{{ last.ranking.note }} Ranking only orders results within Qualifies, Needs review and Blocked; it never changes a check.</p>{% endif %}
+  <ul>
+    {% for s in last.stages %}
+    <li data-stage="{{ s.name }}" data-status="{{ s.status }}"><strong>{{ s.label }}:</strong>
+      {% if s.status == 'ran' %}ran, {{ s.found }} found ({{ s.new }} new){% elif s.status == 'skipped' %}not needed{% elif s.status == 'unavailable' %}unavailable{% else %}failed{% endif %}{% if s.note %}. {{ s.note }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section id="match-results" aria-label="Matches">
+  {% if not last.matches %}<p id="match-none">No matches. Nothing in the searched requests shares a skill or deliverable with your approved facts.</p>{% endif %}
+  {% for m in last.matches %}
+  <article class="ui-card" id="match-{{ m.key }}" data-status="{{ m.status }}">
+    <h3 class="ui-h3">{{ m.buyer }}: {{ m.scope }}</h3>
+    <p><strong>{{ {'qualifying': 'Qualifies on the checks', 'needs_review': 'Needs review', 'blocked': 'Blocked'}[m.status] }}</strong> · found in {{ m.source_name or m.stage }} · <a href="{{ m.source_url }}" rel="noopener noreferrer" target="_blank">source</a></p>
+    <div class="match-fit"><h4>Skill fit</h4>
+      {% if not m.reasons and not m.service_terms %}<p class="ui-note">No approved fact shares words with this request.</p>{% endif %}
+      <ul>
+        {% for r in m.reasons %}<li>Your approved fact, exactly as approved: <span class="match-fact">{{ r.text }}</span> <span class="ui-note">(shared: {{ r.shared|join(', ') }})</span></li>{% endfor %}
+        {% if m.service_terms %}<li>Your confirmed service shares: {{ m.service_terms|join(', ') }}</li>{% endif %}
+      </ul>
+      {% if m.support %}<p class="match-meaning-head">Close in meaning (local model, a ranking signal only):</p>
+      <ul class="match-meaning">
+        {% for f in m.support %}<li>Your approved fact{% if f.source == 'resume' %} from your résumé{% endif %}, exactly as approved: <span class="match-fact">{{ f.text }}</span> <span class="ui-note">(similarity {{ '%.2f'|format(f.similarity) }})</span></li>{% endfor %}
+      </ul>{% endif %}
+      {% if m.duplicates %}<p class="ui-note match-duplicates">This may be the same request listed elsewhere: {{ m.duplicates|join('; ') }}. Both are kept; check the postings.</p>{% endif %}
+    </div>
+    <div class="match-eligibility"><h4>Eligibility (separate from fit)</h4>
+      {% if m.blockers %}<ul class="match-blockers">{% for b in m.blockers %}<li>Blocked: {{ b }}</li>{% endfor %}</ul>{% endif %}
+      {% if m.review %}<ul class="match-review">{% for r in m.review %}<li>To review: {{ r }}</li>{% endfor %}</ul>{% endif %}
+      {% if not m.blockers and not m.review %}<p>Nothing blocks it on the checks; you still confirm each detail against the posting.</p>{% endif %}
+      <ul class="match-evidence">
+        {% if m.deadline_text %}<li>Deadline, the posting says: <q>{{ m.deadline_text }}</q></li>{% endif %}
+        {% if m.subject %}<li class="match-subject">Required subject, {% if m.subject_spacing %}as the posting displays it (the same words and punctuation; spacing as shown on the page){% else %}used exactly as written{% endif %}: <strong>{{ m.subject }}</strong> (the posting says: <q>{{ m.subject_instruction }}</q>)</li>
+        {% elif m.subject_instruction %}<li class="match-subject">The posting asks for a specific subject that could not be read exactly, so this cannot be drafted until reviewed: <q>{{ m.subject_instruction }}</q></li>{% endif %}
+        {% for name, e in m.evidence.items() %}<li>{{ name }}, the posting says: <q>{{ e.text }}</q> <a class="ui-note" href="{{ e.source }}" rel="noopener noreferrer" target="_blank">source</a>{% if e.checked_at %} <span class="ui-note">read {{ e.checked_at }}</span>{% endif %}</li>{% endfor %}
+      </ul>
+    </div>
+    {% if m.status != 'blocked' or m.origin == 'list' %}
+    <form method="post" action="{{ url_for('work_outreach_proposal_match_take') }}">{{ csrf() }}
+      <input type="hidden" name="key" value="{{ m.key }}"><input type="hidden" name="origin" value="{{ 'list' if m.origin == 'list' else 'found' }}"><input type="hidden" name="version" value="{{ m.version }}">
+      <button class="ui-button" type="submit"{% if in_review %} disabled{% endif %}>Take into review</button>
+      <span class="ui-note">You then confirm each detail against the posting before any draft.</span>
+    </form>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="ui-card" id="match-sources" aria-label="Curated sources">
+  <h2 class="ui-h2">Curated sources</h2>
+  <p class="ui-note">Where Solwise looks. A source's categories only say where to look; every fact is read from the posting itself. Sources marked manual are never fetched.</p>
+  <ul>{% for s in sources %}<li data-access="{{ s.access }}"><a href="{{ s.url }}" rel="noopener noreferrer" target="_blank">{{ s.name }}</a> ({{ s.categories|join(', ') }}; {{ 'read by Solwise' if s.access == 'html_listing' else 'manual: open it yourself' }}). {{ s.retrieval }}{% if s.note %} {{ s.note }}{% endif %}</li>{% endfor %}</ul>
+  {% if proposed %}<h3 class="ui-h3">Proposed sources, waiting for review</h3>
+  <ul id="match-proposed">{% for p in proposed %}<li>{{ p.host }}: {{ p.reason }} <a href="{{ p.example_url }}" rel="noopener noreferrer" target="_blank">example</a></li>{% endfor %}</ul>{% endif %}
+</section>
+{% endblock %}

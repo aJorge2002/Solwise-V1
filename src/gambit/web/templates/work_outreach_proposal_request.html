@@ -10,7 +10,7 @@
 {% block content %}
 <div class="ui-main-body">
   <h1 class="ui-h1">Add a proposal request</h1>
-  <p class="ui-note" role="note" id="manual-label"><strong>Private to you.</strong> Enter one public request you found. Solwise does not open the link or check it live, it is not added to your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach_proposal_discovery') }}">Choose a verified request</a> &middot; <a href="{{ url_for('work_outreach_resume') }}">Facts from your résumé</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
+  <p class="ui-note" role="note" id="manual-label"><strong>Private to you.</strong> Enter one public request you found. Solwise does not open the link or check it live, it is not added to your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach_proposal_discovery') }}">Choose a verified request</a> &middot; <a href="{{ url_for('work_outreach_proposal_match') }}">Find matches</a> &middot; <a href="{{ url_for('work_outreach_resume') }}">Facts from your résumé</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
   {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   {% if errors %}<div class="ui-notice" role="alert" id="manual-errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul><p>Nothing was saved.</p></div>{% endif %}
 
@@ -43,10 +43,15 @@
       <div><dt>Deadline</dt><dd>{{ view.deadline }}{% if view.deadline_words %} <span class="ui-note">(the posting says: <q>{{ view.deadline_words }}</q>)</span>{% endif %}{% if view.open_label %} <span class="ui-note">{{ view.open_label }}</span>{% endif %}{% if c.deadline %} <span class="ui-note">Confirmed by you {{ c.deadline }}</span>{% endif %}</dd></div>
       <div><dt>Proposal email</dt><dd>{{ f.email or 'Not listed' }}{% if c.email %} <span class="ui-note">Confirmed by you {{ c.email }}</span>{% endif %}</dd></div>
       <div><dt>Submission instruction</dt><dd><q>{{ f.instruction or 'Not listed' }}</q></dd></div>
-      {% if f.subject %}<div><dt>Required subject</dt><dd id="manual-subject"><strong>{{ f.subject }}</strong> <span class="ui-note">(used exactly as written; the posting says: <q>{{ f.subject_instruction }}</q>, <a href="{{ f.subject_source }}" rel="noopener noreferrer" target="_blank">source</a>)</span></dd></div>{% endif %}
+      {% if f.subject %}<div><dt>Required subject</dt><dd id="manual-subject"><strong>{{ f.subject }}</strong> <span class="ui-note">({% if f.subject_spacing %}used as the posting displays it: the same words and punctuation, with spacing as shown on the page{% else %}used exactly as written{% endif %}; the posting says: <q>{{ f.subject_instruction }}</q>, <a href="{{ f.subject_source }}" rel="noopener noreferrer" target="_blank">source</a>)</span></dd></div>
+      {% elif f.subject_instruction %}<div><dt>Required subject</dt><dd id="manual-subject"><strong>Not read exactly.</strong> <span class="ui-note">The posting says: <q>{{ f.subject_instruction }}</q>{% if f.subject_source %}, <a href="{{ f.subject_source }}" rel="noopener noreferrer" target="_blank">source</a>{% endif %}. Drafting stays held; no other subject is used.</span></dd></div>{% endif %}
       {% if f.quote %}<div><dt>Quote for the draft</dt><dd><q id="manual-quote">{{ f.quote }}</q>{% if c.quote %} <span class="ui-note">Confirmed by you {{ c.quote }}</span>{% endif %}</dd></div>{% endif %}
       {% if f.paid %}<div><dt>Paid service required</dt><dd><q>{{ f.paid }}</q></dd></div>{% endif %}
     </dl>
+    {% if f.search_review %}<div class="preview-review" id="manual-search-review" aria-label="What your search flagged">
+      <p class="ui-note">Your search flagged these points on the posting, each with where it was read. Check each against the posting yourself before ticking a box:</p>
+      <ul>{% for reason in f.search_review %}<li>{{ reason }}</li>{% endfor %}</ul>
+    </div>{% endif %}
     {% if f.contract_terms %}
     <div class="preview-review" id="manual-terms" aria-label="Contract terms in the posting">
       <h3 class="ui-h3">Contract terms in the posting</h3>
@@ -66,11 +71,11 @@
 
     <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_confirm', request_id=entry.id) }}" id="manual-confirm">{{ csrf() }}
       <fieldset><legend>Confirm against the posting</legend>
-      {% if ctx or view.evidence %}<p class="ui-note">Beside each box: the buyer's words carried from the verified list (in quotation marks) and the reviewer's notes. Check each against the posting yourself.</p>{% endif %}
+      {% if ctx or view.evidence %}<p class="ui-note">{% if entry.fields.get('found_key') %}Beside each box: the buyer's words as read from the posting by your search (in quotation marks), each with its page. Check each against the posting yourself.{% else %}Beside each box: the buyer's words carried from the verified list (in quotation marks) and the reviewer's notes. Check each against the posting yourself.{% endif %}</p>{% endif %}
       {% for name, label in confirmations.items() if (name != 'quote' or f.quote) and (name != 'recheck' or view.recheck_due) %}
         <div class="manual-confirmation" id="confirm-{{ name }}">
         <p><label><input type="checkbox" name="{{ name }}" value="yes"{% if c[name] %} checked{% endif %}> {{ label }}</label>{% if c[name] %} <span class="ui-note">Ticked by you {{ c[name] }}</span>{% endif %}</p>
-        {{ pc.beside(ctx, name, context_targets, view.evidence, evidence_labels, f.source_url, view.recheck_due) }}
+        {{ pc.beside(ctx, name, context_targets, view.evidence, evidence_labels, f.source_url, view.recheck_due, view.evidence_sources) }}
         </div>
       {% endfor %}
       </fieldset>

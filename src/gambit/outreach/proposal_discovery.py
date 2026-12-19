@@ -42,7 +42,7 @@ from datetime import date
 from typing import Any
 
 from gambit.outreach import proposal_context
-from gambit.outreach.proposal_context import CONTEXT_KEY, EMPTY, EVIDENCE_KEY, Context
+from gambit.outreach.proposal_context import CONTEXT_KEY, EMPTY, EVIDENCE_KEY, SOURCES_KEY, Context
 from gambit.outreach.proposal_manual import assess, parse_form, to_request
 from gambit.outreach.proposal_requests import names_address, qualify
 
@@ -75,6 +75,7 @@ class Verified:
     subject: dict[str, str] | None = None                           # text, instruction, source
     terms: tuple[dict[str, str], ...] = field(default_factory=tuple)  # text, source
     context: Context = EMPTY                                          # the reviewer's notes, caveats, places, recheck
+    sources: dict[str, str] = field(default_factory=dict)             # fact name -> the page its words are on
 
     def entry(self) -> dict[str, Any]:
         """The record as an unconfirmed Phase 2 entry, for the shared checks."""
@@ -92,6 +93,8 @@ class Verified:
             out["contract_terms"] = [dict(t) for t in self.terms]
         if self.context:
             out[CONTEXT_KEY] = self.context.to_json()
+        if self.sources:
+            out[SOURCES_KEY] = dict(self.sources)
         return out
 
 
@@ -179,8 +182,26 @@ def _parse(raw: Any) -> Verified | None:
     context = proposal_context.parse(raw.get(CONTEXT_KEY))
     if context is None:   # a caveat that cannot be read is never dropped on the way to the list
         return None
+    sources = _sources(raw.get(SOURCES_KEY), evidence)
+    if sources is None:
+        return None
     return Verified(key, fields, {k: v for k, v in evidence.items() if v}, verified_on, _version(raw),
-                    subject or None, terms, context)
+                    subject or None, terms, context, sources)
+
+
+def _sources(raw: Any, evidence: dict[str, str]) -> dict[str, str] | None:
+    """Optional per-fact source pages (2026-12-19): each names a fact the record shows and a public page. None when
+    any entry is broken, so a wrong link never passes as the buyer's page."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or len(raw) > len(EVIDENCE):
+        return None
+    out = {}
+    for name, url in raw.items():
+        if name not in EVIDENCE or not evidence.get(name) or _public(url) is None:
+            return None
+        out[name] = _public(url)
+    return out
 
 
 def load(path: str | os.PathLike[str]) -> Catalog:

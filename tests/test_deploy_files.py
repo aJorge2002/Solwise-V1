@@ -22,6 +22,24 @@ def test_the_image_installs_exactly_the_pinned_dependencies():
     assert "FROM python:3.13" in DOCKERFILE  # pyproject needs Python >= 3.13
 
 
+def test_the_image_installs_the_matching_extra_with_cpu_only_torch_and_sets_up_the_model_at_build():
+    """2026-12-19 (deployment): the "matching" extra with the same pins, PyTorch from its CPU-only index, and the
+    pinned model set up by the explicit script at build time, outside the mounted /data volume, read offline."""
+    extra = set(tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"]
+                ["matching"])
+    line = re.search(r"pip install --no-cache-dir (rapidfuzz[^\n]+)", DOCKERFILE).group(1).split()
+    assert set(line) == extra
+    assert re.search(r"pip install --no-cache-dir --index-url https://download\.pytorch\.org/whl/cpu torch==\S+\n",
+                     DOCKERFILE)
+    assert DOCKERFILE.index("whl/cpu torch") < DOCKERFILE.index("sentence-transformers==")
+    assert "python scripts/setup_semantic_model.py --data-dir /opt/solwise && rm -rf /tmp/hf" in DOCKERFILE
+    for setting in ("GAMBIT_SEMANTIC_MODEL_ROOT=/opt/solwise", "GAMBIT_SEMANTIC_PRELOAD=1", "HF_HUB_OFFLINE=1",
+                    "TRANSFORMERS_OFFLINE=1"):
+        assert setting in DOCKERFILE
+    assert not re.search(r"^COPY (tests|\.venv|venv|data|\.env)", DOCKERFILE, re.M)   # no venv, cache, data or keys
+    assert DOCKERFILE.index("setup_semantic_model.py --data-dir") < DOCKERFILE.index("USER solwise")
+
+
 def test_the_image_keeps_data_under_the_mounted_volume_and_does_not_run_as_root():
     assert "LOCALAPPDATA=/data" in DOCKERFILE
     assert re.search(r"^USER solwise$", DOCKERFILE, re.M)

@@ -11,8 +11,11 @@ from the buyer's own words:
   resolved only with the buyer's words that settle it; one without a status is unresolved.
 - ``locations``: where applicants may be, each a ``restriction`` (the buyer requires it) or a ``preference`` (the buyer
   prefers it), always in the buyer's words with their source, with an optional reviewer note.
-- ``recheck``: an optional date (``on``) with its ``reason`` and ``source``, for example a bidder Q&A to be published.
-  Once that date arrives, the request needs the user's renewed review, made on or after it, before drafting.
+- ``recheck``: an optional date (``on``) with its ``reason`` and ``source``, for example a bidder Q&A to be published,
+  and optionally the buyer's ``time`` ("HH:MM") and ``tz`` (a UTC offset such as "-8"). With a time zone the recheck
+  is due at that moment there (midnight when no time is given); without one, no zone is assumed and it is due once
+  the date has passed in UTC, which the pages say (2026-12-19). From then on the request needs the user's renewed
+  review, ticked at or after that moment, before drafting.
 
 Only ``buyer_words`` are the buyer's quotation; every ``note``, ``text`` and ``reason`` is the reviewer's own wording
 and is never shown in quotation marks. The context is checked whole: a list record whose context is broken is kept off
@@ -22,8 +25,9 @@ Records and saved requests without a context are unchanged.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -32,6 +36,7 @@ __all__ = ["CONTEXT_KEY", "EMPTY", "EVIDENCE_KEY", "TARGETS", "Caveat", "Context
 
 CONTEXT_KEY = "review_context"     # in a list record, and in the Phase 2 fields once taken into review
 EVIDENCE_KEY = "posting_evidence"  # the list record's buyer words for each fact, carried into review
+SOURCES_KEY = "evidence_sources"   # the page each fact's words are on, when not the request's main source (2026-12-19)
 # The confirmations a caveat, location or note may sit beside, with the short names the pages use.
 TARGETS = {"remote": "Remote work", "project": "Defined project", "solo": "Individual applicants",
            "free": "Free to respond"}
@@ -69,9 +74,34 @@ class Recheck:
     on: date
     reason: str
     source: str
+    at: time | None = None      # the buyer's time of day, when given
+    tz: str = ""                # the buyer's UTC offset in hours ("-8", "5.5"), "" when not given
 
-    def due(self, today: date) -> bool:
-        return today >= self.on
+    def due_at(self) -> datetime:
+        """The moment (UTC) the recheck falls due. Without a time zone none is assumed: the start of the date in UTC,
+        as before times were read (2026-12-18), so a recheck with only a date never falls due later than it did."""
+        if self.tz:
+            zone = timezone(timedelta(hours=float(self.tz)))
+            return datetime.combine(self.on, self.at or time(0, 0), zone).astimezone(timezone.utc)
+        return datetime.combine(self.on, time(0, 0), timezone.utc)
+
+    def due_on(self, on: date, now: datetime | None = None) -> bool:
+        """True when the recheck is due on ``on``: at ``now`` when given or ``on`` is today (UTC), else at noon UTC."""
+        if now is None:
+            current = datetime.now(timezone.utc)
+            now = current if current.date() == on else datetime.combine(on, time(12, 0), timezone.utc)
+        return now >= self.due_at()
+
+    due = due_on
+
+    def when(self) -> str:
+        """The due moment in words, saying plainly when no time zone was given."""
+        day = f"{self.on.strftime('%b')} {self.on.day}, {self.on.year}"
+        if not self.tz:
+            return f"{day} (no time zone given, so it counts from the start of that date in UTC)"
+        hours = float(self.tz)
+        zone = f"UTC{'+' if hours >= 0 else '-'}{abs(hours):g}"
+        return f"{day}, {self.at.strftime('%H:%M') if self.at else '00:00'} {zone}"
 
 
 @dataclass(frozen=True)
@@ -110,7 +140,9 @@ class Context:
                                 for x in self.locations]
         if self.recheck:
             out["recheck"] = {"on": self.recheck.on.isoformat(), "reason": self.recheck.reason,
-                              "source": self.recheck.source}
+                              "source": self.recheck.source,
+                              **({"time": self.recheck.at.strftime("%H:%M")} if self.recheck.at else {}),
+                              **({"tz": self.recheck.tz} if self.recheck.tz else {})}
         return out
 
 
@@ -185,9 +217,16 @@ def _recheck(raw: Any) -> Recheck | None:
         raise _Broken
     try:
         on = date.fromisoformat(str(raw.get("on") or ""))
-    except ValueError:
+        at = time.fromisoformat(raw["time"]) if raw.get("time") is not None else None
+    except (TypeError, ValueError):
         raise _Broken from None
-    return Recheck(on, _text(raw.get("reason")), _source(raw.get("source")))
+    tz = raw.get("tz")
+    if tz is not None and not (isinstance(tz, str) and re.fullmatch(r"[+-]?\d{1,2}(\.5|\.75)?", tz)
+                               and -12 <= float(tz) <= 14):
+        raise _Broken
+    if at is not None and tz is None:   # a time without its zone would have to be guessed
+        raise _Broken
+    return Recheck(on, _text(raw.get("reason")), _source(raw.get("source")), at, tz or "")
 
 
 def parse(raw: Any) -> Context | None:
@@ -206,10 +245,12 @@ def parse(raw: Any) -> Context | None:
 
 
 def rechecked(confirmed_at: Any, recheck: Recheck) -> bool:
-    """True when the user's recheck confirmation was made on or after the recheck date (UTC date of the tick)."""
+    """True when the user's recheck confirmation (saved as "YYYY-MM-DD HH:MM UTC") was made at or after the moment
+    the recheck fell due. Anything else, including a malformed time, does not count."""
     if not isinstance(confirmed_at, str):
         return False
     try:
-        return date.fromisoformat(confirmed_at[:10]) >= recheck.on
+        ticked = datetime.strptime(confirmed_at, "%Y-%m-%d %H:%M UTC").replace(tzinfo=timezone.utc)
     except ValueError:
         return False
+    return ticked >= recheck.due_at()

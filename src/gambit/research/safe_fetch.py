@@ -22,6 +22,7 @@ import http.client
 import ipaddress
 import socket
 import ssl
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -86,6 +87,27 @@ def system_resolver(host: str, port: int) -> list[str]:
     """Look the host up with the operating system's resolver."""
     infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     return [str(info[4][0]).split("%", 1)[0] for info in infos]
+
+
+def resolve_within(resolver: Resolver, host: str, port: int, seconds: float) -> list[str]:
+    """``resolver(host, port)``, given at most ``seconds`` (2026-12-19, deployment). The operating system's lookup has
+    no time limit of its own (a slow DNS server can hold it for tens of seconds), so it runs in a helper thread; when
+    time runs out the site is reported as not looked up and the search moves on. The helper finishes on its own."""
+    answer: dict[str, object] = {}
+
+    def run() -> None:
+        try:
+            answer["addresses"] = resolver(host, port)
+        except BaseException as error:   # handed back to the caller below
+            answer["error"] = error
+    helper = threading.Thread(target=run, name="safe-fetch-dns", daemon=True)
+    helper.start()
+    helper.join(max(seconds, 0.0))
+    if helper.is_alive():
+        raise FetchBlocked("dns_failed", "The website's address could not be looked up in time.")
+    if "error" in answer:
+        raise answer["error"]  # type: ignore[misc]
+    return answer["addresses"]  # type: ignore[return-value]
 
 
 def is_public_ip(value: str) -> bool:
@@ -267,7 +289,7 @@ class SiteFetcher:
         host = _host(parts)
         port = parts.port or (443 if parts.scheme == "https" else 80)
         try:
-            addresses = self._resolver(host, port)
+            addresses = resolve_within(self._resolver, host, port, min(self._request_timeout, self._remaining()))
         except OSError:
             raise FetchBlocked("dns_failed", "The website's address could not be looked up.") from None
         if not addresses:
@@ -390,39 +412,74 @@ def http_transport(
     connection_class = _PinnedHTTPSConnection if scheme == "https" else _PinnedHTTPConnection
     started = time.monotonic()
     connection = connection_class(host, port, ip, timeout)
+    # 2026-12-19 (deployment): a hard stop at ``time_left``. The socket timeout bounds each single wait, but a server
+    # that sends a byte every few seconds (in the headers or the body) would never trip it, so a timer shuts the
+    # socket when the time is up; whatever the read was doing then ends as a timeout, never as a short page.
+    expired = threading.Event()
+    opened: dict[str, socket.socket] = {}   # http.client lets go of the socket once a closing answer starts
+
+    def stop() -> None:
+        expired.set()
+        sock = opened.get("sock") or getattr(connection, "sock", None)
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+    watchdog = threading.Timer(max(time_left, 0.0), stop)
+    watchdog.daemon = True
+    watchdog.start()
     try:
-        try:
-            connection.request("GET", target, headers=headers)
-            response = connection.getresponse()
-        except TransportError:
-            raise
-        except TimeoutError:
+        response = _exchange(connection, target, headers, started, max_bytes, time_left, opened)
+    except TransportTimeout:
+        raise
+    except TransportError:
+        if expired.is_set():
             raise TransportTimeout() from None
-        except (OSError, http.client.HTTPException) as error:
-            raise TransportError(str(error)) from None
-        response_headers = {name.lower(): value for name, value in response.getheaders()}
-        if response_headers.get("content-encoding", "identity").lower() not in ("", "identity"):
-            raise TransportError("unsupported content encoding")
-        declared = response_headers.get("content-length", "")
-        if declared.isdigit() and int(declared) > max_bytes:
-            raise TransportTooLarge()
-        chunks: list[bytes] = []
-        size = 0
-        try:
-            while True:
-                if time.monotonic() - started > time_left:
-                    raise TransportTimeout()
-                chunk = response.read(16384)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > max_bytes:
-                    raise TransportTooLarge()
-                chunks.append(chunk)
-        except TimeoutError:
-            raise TransportTimeout() from None
-        except (OSError, http.client.HTTPException) as error:
-            raise TransportError(str(error)) from None
-        return RawResponse(response.status, response_headers, b"".join(chunks))
+        raise
     finally:
+        watchdog.cancel()
         connection.close()
+    if expired.is_set():
+        raise TransportTimeout()
+    return response
+
+
+def _exchange(connection: http.client.HTTPConnection, target: str, headers: dict[str, str], started: float,
+              max_bytes: int, time_left: float, opened: dict[str, socket.socket]) -> RawResponse:
+    """The request and the capped read of its answer (``http_transport`` closes the connection)."""
+    try:
+        connection.request("GET", target, headers=headers)
+        if connection.sock is not None:
+            opened["sock"] = connection.sock
+        response = connection.getresponse()
+    except TransportError:
+        raise
+    except TimeoutError:
+        raise TransportTimeout() from None
+    except (OSError, http.client.HTTPException) as error:
+        raise TransportError(str(error)) from None
+    response_headers = {name.lower(): value for name, value in response.getheaders()}
+    if response_headers.get("content-encoding", "identity").lower() not in ("", "identity"):
+        raise TransportError("unsupported content encoding")
+    declared = response_headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > max_bytes:
+        raise TransportTooLarge()
+    chunks: list[bytes] = []
+    size = 0
+    try:
+        while True:
+            if time.monotonic() - started > time_left:
+                raise TransportTimeout()
+            chunk = response.read(16384)
+            if not chunk:
+                break
+            size += len(chunk)
+            if size > max_bytes:
+                raise TransportTooLarge()
+            chunks.append(chunk)
+    except TimeoutError:
+        raise TransportTimeout() from None
+    except (OSError, http.client.HTTPException) as error:
+        raise TransportError(str(error)) from None
+    return RawResponse(response.status, response_headers, b"".join(chunks))

@@ -316,6 +316,23 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             time.sleep(1.5)
             self.send_response(200)
             self.end_headers()
+        elif self.path in ("/drip-body", "/drip-headers"):
+            # a byte every 0.1 s: each single wait is short, so only the whole-request stop can end it
+            import time
+
+            try:
+                if self.path == "/drip-body":
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html")
+                    self.end_headers()
+                else:
+                    self.wfile.write(b"HTTP/1.1 200 OK\r\n")
+                for _ in range(100):
+                    self.wfile.write(b"x" if self.path == "/drip-body" else b"X-Slow: x\r\n")
+                    self.wfile.flush()
+                    time.sleep(0.1)
+            except OSError:
+                pass  # the client hung up, as it should
 
 
 @pytest.fixture
@@ -397,3 +414,52 @@ def test_https_connects_to_the_checked_address_but_verifies_the_host_name(monkey
     connection.connect()
     assert seen == {"connected_to": (PUBLIC_IP, 443), "verified_name": HOST}
     assert connection.sock == "tls-socket"
+
+
+# -- deployment (2026-12-19): no single slow step can hold a search past its time limit -----------------------------
+
+
+@pytest.mark.parametrize("target", ["/drip-body", "/drip-headers"])
+def test_real_transport_stops_a_dripping_server_at_its_time_limit(local_server, target):
+    import time
+
+    started = time.monotonic()
+    with pytest.raises(safe_fetch.TransportTimeout):
+        _get(local_server, target, timeout=5.0, time_left=0.8, max_bytes=100_000)
+    assert time.monotonic() - started < 3.0          # not the 10 s the drip would take
+
+
+def test_a_slow_address_lookup_is_given_up_within_the_time_left():
+    import time
+
+    def hanging(host, port):
+        time.sleep(3)
+        return [PUBLIC_IP]
+    fetcher = safe_fetch.SiteFetcher(SITE + "/", resolver=hanging, transport=FakeNetwork().transport,
+                                     request_timeout=0.3)
+    started = time.monotonic()
+    with pytest.raises(FetchBlocked) as caught:
+        fetcher.fetch_page(SITE + "/")
+    assert caught.value.code == "dns_failed" and "in time" in caught.value.message
+    assert time.monotonic() - started < 2.0
+
+
+def test_a_lookup_never_gets_more_than_the_run_has_left():
+    seen = []
+
+    def resolver(host, port):
+        return [PUBLIC_IP]
+    real = safe_fetch.resolve_within
+
+    def spy(resolver_, host, port, seconds):
+        seen.append(seconds)
+        return real(resolver_, host, port, seconds)
+    import unittest.mock
+    with unittest.mock.patch.object(safe_fetch, "resolve_within", spy):
+        fetcher = safe_fetch.SiteFetcher(SITE + "/", resolver=resolver, transport=FakeNetwork().transport,
+                                         total_timeout=2.0)
+        try:
+            fetcher.fetch_page(SITE + "/")
+        except FetchBlocked:
+            pass
+    assert seen and all(0 < s <= 2.0 for s in seen)
