@@ -689,8 +689,9 @@ def explain_prospect(categories_found: Iterable[str], configs: list[dict[str, An
         if hit:
             services.append(c.get("service") or "")
             why.append(f"{rec.category_label(hit[0])}: a customer type you chose for {c.get('service')}.")
-    if in_area:
-        why.append("Listed within your search area.")
+    areas = list(dict.fromkeys(a for c in configs if c.get("categories") for a in (c.get("areas") or [])))
+    if in_area and areas:   # how it was found, not a claim that its work site is in the area (that is checked below)
+        why.append(f"Found by a search around {', '.join(areas[:4])}{' and more' if len(areas) > 4 else ''}.")
     check = []
     if any((c.get("size_rule") or "none") != "none" and c.get("sizes") for c in configs):
         check.append("Employee count is not published in the business list, so its size is unknown.")

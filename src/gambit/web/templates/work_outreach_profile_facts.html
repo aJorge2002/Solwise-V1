@@ -1,7 +1,7 @@
 {% extends layout or "base.html" %}
 {# Supporting facts (2026-12-19): the sender facts, shown with what each one is. A fact typed here starts Not approved;
    new wording is never approved; résumé excerpts stay exactly as written. Nothing is independently verified. #}
-{% from "_profile_ui.html" import csrf, nav %}
+{% from "_profile_ui.html" import csrf, nav with context %}
 {% block title %}Supporting facts &middot; Solwise{% endblock %}
 {% block heading %}Supporting facts{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}

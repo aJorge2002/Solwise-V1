@@ -206,7 +206,7 @@ def sidebar(can: Collection[str], features: Features, client: Mapping | None) ->
         mine.append(NavItem("client_more", "More for this client", "i-more", "agency_client_more", cid))
         groups.append(Group(str(client["name"]), tuple(mine)))
     first = [NavItem("today", "Today", "i-home", "agency", {}), NavItem("leads", "Leads", "i-find", "work_outreach", {}),
-             NavItem("profile", "Business profile", "i-company", "work_outreach_profile", {}),   # 2026-12-19: beside Leads
+             NavItem("profile", "Business profile", "i-store", "work_outreach_profile", {}),   # 2026-12-19: beside Leads
              NavItem("clients", "Clients", "i-clients", "agency", {}, "#today-clients")]
     if features.messaging and "message.read" in can:   # Stage 5: Answer across every business
         first.append(NavItem("answer", "Inbox", "i-chat", "agency_answer", {}))   # 2026-12-09: the place is the Inbox; "Answer" stays the reply button

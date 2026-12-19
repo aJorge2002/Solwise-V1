@@ -1,7 +1,7 @@
 {% extends layout or "base.html" %}
 {# Business profile overview and first setup (2026-12-19). Private to the signed-in owner. Nothing here searches,
    fetches or sends: the overview reads the profile, services and sender details only. #}
-{% from "_profile_ui.html" import csrf, rev, nav, errors_box %}
+{% from "_profile_ui.html" import csrf, rev, nav, errors_box with context %}
 {% block title %}Business profile &middot; Solwise{% endblock %}
 {% block heading %}Business profile{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}

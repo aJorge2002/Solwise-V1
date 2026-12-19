@@ -82,7 +82,8 @@ non-profit organization organizations organisation organisations proposal propos
 provide provides providing help helping team teams experience experienced years year new including include based
 seeking seeks looking qualified successful client clients partner partners partnership program programs programme
 staff board community communities firm firms individual individuals contractor contractors scope deliverables
-""".split())
+written report reports document documents business businesses local
+""".split())   # 2026-12-19: the last line never shows fit alone ("both say written" was offered as a reason)
 ORDER = {"qualifying": 0, "needs_review": 1, "blocked": 2}
 
 

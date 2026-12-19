@@ -249,6 +249,7 @@ def test_journey_c_evaluator_searches_posted_projects_by_service_and_takes_one_i
         assert calls == []
     assert "Searched from your business profile" in html_ and "Strategic planning facilitation" in html_
     assert 'id="match-services-' in html_ and "Why this matches" in html_
+    assert "</strong>: Remote" in html_ and "</strong>: remote" not in html_   # labels, not stored keys
     assert pstore(env).last_search(owner("eval@test.co"), "posted")["config"]["services"][0]["service"] == \
         "Strategic planning facilitation"
     assert outbox_empty(env)

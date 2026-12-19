@@ -1,7 +1,7 @@
 {% extends layout or "base.html" %}
 {# One service (2026-12-19): what it is, the facts that support it, and any setting that differs from the business
    default. "Use the business default" keeps the setting inherited (stored as no value). #}
-{% from "_profile_ui.html" import csrf, rev, nav, errors_box %}
+{% from "_profile_ui.html" import csrf, rev, nav, errors_box with context %}
 {% set s = service or {} %}
 {% block title %}{{ 'Edit ' ~ s.name if service else 'Add a service' }} &middot; Solwise{% endblock %}
 {% block heading %}{{ 'Edit service' if service else 'Add a service' }}{% endblock %}

@@ -52,6 +52,12 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
     from gambit.outreach import business_profile as bp
     from gambit.outreach import buyer_recommend as rec
 
+    @app.template_filter("profile_when")
+    def profile_when(value: Any) -> str:
+        """A stored UTC time in the owner's words and Pacific time, as the rest of Solwise shows times."""
+        from gambit.web.messaging_routes import when_text
+        return when_text(str(value or "").rstrip("Z"))
+
     @app.template_filter("labels")
     def labels(keys: Any, names: Any) -> list[str]:
         """Display names for keys: from a {key: label} map or a {key: object with .label} map; unknown keys drop."""

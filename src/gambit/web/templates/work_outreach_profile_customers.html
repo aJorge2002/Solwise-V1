@@ -1,7 +1,7 @@
 {% extends layout or "base.html" %}
 {# Customer suggestions for one service (2026-12-19). Suggestions are kinds of customer that commonly use this kind of
    service, never a claim about any business. Nothing is saved until the owner accepts, dismisses or excludes. #}
-{% from "_profile_ui.html" import csrf, rev, nav, strength, searchable %}
+{% from "_profile_ui.html" import csrf, rev, nav, strength, searchable with context %}
 {% block title %}Customers for {{ service.name }} &middot; Solwise{% endblock %}
 {% block heading %}Customers for {{ service.name }}{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
@@ -49,18 +49,13 @@
         <button class="ui-button ui-button--soft" type="submit" name="custom_name" value="{{ name }}">Remove<span class="ui-sr"> {{ name }}</span></button></li>{% endfor %}</ul>
     </form>
     {% endif %}
-    <form method="post" action="{{ url_for('work_outreach_profile_decide', service_id=service.id) }}" class="bp-own" id="own-form">{{ csrf() }}{{ rev(revision) }}<input type="hidden" name="decision" value="custom">
-      <div class="bp-field"><label for="own-name">Add a customer type in your own words</label>
-        <input class="ui-field" id="own-name" name="custom_name" maxlength="80" placeholder="For example: craft breweries, charter schools, solar installers" autocomplete="off" aria-describedby="own-help"></div>
-      <p class="bp-hint" id="own-help">Solwise uses its closest customer type when one clearly fits and tells you which. Otherwise it keeps your words with this service.</p>
-      <button class="ui-button" type="submit">Add</button>
-    </form>
   </section>
 
   <section class="bp-section" aria-labelledby="sugg-title" id="suggestions">
     <h2 id="sugg-title">Suggested customers</h2>
     {% if found.families %}<p class="bp-hint">Read as: {% for fam in found.families %}{{ fam[1] }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
     {% if found.note %}<div class="bp-callout bp-callout--warn" id="sugg-note"><p>{{ found.note }}</p></div>{% endif %}
+    {% if found.other_types %}<p class="bp-hint" id="sugg-other-types">{{ found.other_types|length }} more {{ 'suggestion is' if found.other_types|length == 1 else 'suggestions are' }} for customer types your profile does not work with ({{ found.other_types[:3]|join(', ') }}{{ ' and more' if found.other_types|length > 3 }}). <a href="{{ url_for('work_outreach_profile_edit') }}#sec-customers">Change your customer types</a> to see them.</p>{% endif %}
     {% if found.needs_input %}
     <div class="bp-empty" id="needs-input">
       <p><strong>Additional information needed.</strong></p>
@@ -101,6 +96,16 @@
     {% endif %}
   </section>
   {% endif %}
+
+  <section class="bp-section" aria-labelledby="own-title" id="own">
+    <h2 id="own-title">Not listed? Describe your own</h2>
+    <form method="post" action="{{ url_for('work_outreach_profile_decide', service_id=service.id) }}" class="bp-own" id="own-form">{{ csrf() }}{{ rev(revision) }}<input type="hidden" name="decision" value="custom">
+      <label for="own-name">A kind of customer, in your words</label>
+      <div class="bp-own-row"><input class="ui-field" id="own-name" name="custom_name" maxlength="80" placeholder="For example: craft breweries, charter schools, solar installers" autocomplete="off" aria-describedby="own-help">
+        <button class="ui-button" type="submit">Add</button></div>
+      <p class="bp-hint" id="own-help">Solwise uses its closest customer type when one clearly fits and tells you which. Otherwise it keeps your words with this service.</p>
+    </form>
+  </section>
 
   <section class="bp-section" aria-labelledby="all-title" id="all-types">
     <details class="bp-more"><summary id="all-title">All customer types</summary>

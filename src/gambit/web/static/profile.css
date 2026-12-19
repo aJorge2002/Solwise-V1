@@ -1,5 +1,5 @@
 /* Business profile pages (2026-12-19). Built on ui.css tokens; no new colours. */
-.bp{display:grid;gap:var(--ui-space-5);max-width:960px}
+.bp{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ui-space-5);max-width:960px}
 .bp-nav{display:flex;flex-wrap:wrap;gap:var(--ui-space-2);margin:0;padding:0;list-style:none}
 .bp-nav a{display:inline-flex;align-items:center;min-height:var(--ui-touch);padding:0 var(--ui-space-3);border-radius:999px;color:var(--ui-ink);text-decoration:none;font-weight:600;border:1px solid transparent}
 .bp-nav a:hover{border-color:var(--ui-edge)}
@@ -30,7 +30,7 @@
 .bp-form{display:grid;gap:var(--ui-space-4)}
 .bp-form fieldset{border:1px solid var(--ui-line);border-radius:var(--ui-radius);padding:var(--ui-space-3) var(--ui-space-4) var(--ui-space-4);margin:0;display:grid;gap:var(--ui-space-3);min-width:0;background:var(--ui-card)}
 .bp-form legend{font-weight:700;padding:0 var(--ui-space-2);font-size:16px}
-.bp-field{display:grid;gap:var(--ui-space-1);min-width:0}
+.bp-field{display:grid;gap:var(--ui-space-1);min-width:0;align-content:start}
 .bp-field > label, .bp-field > .bp-label{font-weight:600}
 .bp-field .ui-field{width:100%}
 .bp-field textarea.ui-field{min-height:88px;resize:vertical}
@@ -70,4 +70,19 @@ details.bp-more[open] > summary{margin-bottom:var(--ui-space-2)}
   .bp-dl dd{margin-bottom:var(--ui-space-2)}
   .bp-row{padding:var(--ui-space-3)}
   .bp-actions .ui-button{flex:1 1 auto}
+}
+/* 2026-12-19 walkthrough: the own customer type form sits after the suggestions, its button beside the field */
+.bp-own{display:grid;gap:var(--ui-space-1);max-width:640px}
+.bp-own > label{font-weight:600}
+.bp-own-row{display:flex;gap:var(--ui-space-2);align-items:center}
+.bp-own-row .ui-field{flex:1;min-width:0}
+/* 2026-12-19 walkthrough: the frame has no side padding below the sidebar width, so the profile keeps its own,
+   and its tabs stay one row that scrolls sideways on a phone instead of wrapping onto three */
+@media (max-width:900px){
+  .bp{padding-inline:var(--ui-space-4)}
+}
+@media (max-width:520px){
+  .bp-nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1 * var(--ui-space-4));padding-inline:var(--ui-space-4)}
+  .bp-nav::-webkit-scrollbar{display:none}
+  .bp-nav a{white-space:nowrap}
 }

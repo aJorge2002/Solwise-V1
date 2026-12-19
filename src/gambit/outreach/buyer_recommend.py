@@ -103,6 +103,7 @@ class Suggestions:
     dismissed: list[Suggestion] = field(default_factory=list)
     needs_input: bool = False
     note: str = ""
+    other_types: list[str] = field(default_factory=list)   # labels left out because the profile chose other customer types
 
     @property
     def first(self) -> list[Suggestion]:
@@ -315,6 +316,10 @@ def named_customers(text: str, encoder: Callable[[list[str]], Any] | None = None
                     out.append((c.key, ph, "spelling"))
                     have.add(c.key)
                     break
+    # 2026-12-19 walkthrough: a phrase already matched by name or spelling ("hospitals") is not matched again by
+    # meaning, which only ever offered a second, weaker type for it ("medical practices")
+    found_words = [w for _, w, _ in out]
+    phrases = [ph for ph in phrases if not any(w == ph.lower() or _has(_norm(ph), w) for w in found_words)]
     if encoder is not None and phrases:
         from gambit.outreach.proposal_semantic import similarities
         cats = [c for c in categories().values() if c.key not in have]
@@ -356,6 +361,7 @@ def suggest(service_name: str, text: str, *, excluded: Iterable[str] = (), dismi
     out = Suggestions(service_name)
     best: dict[str, Suggestion] = {}
     order = {"named": 0, "strong": 1, "related": 2, "explore": 3}
+    named: set[str] = set()   # customers the owner described for this service: shown whatever types the profile chose
 
     def offer(s: Suggestion) -> None:
         old = best.get(s.category)
@@ -364,6 +370,7 @@ def suggest(service_name: str, text: str, *, excluded: Iterable[str] = (), dismi
 
     for key, words, how in named_customers(text, encoder):
         c = cats[key]
+        named.add(key)
         reason = ("You described this kind of customer yourself." if how == "named" else
                   f'Closest Solwise customer type to "{words}", which you described. Check it fits.')
         offer(Suggestion(key, c.label, "named" if how == "named" else "related", reason, (words,), "",
@@ -381,8 +388,8 @@ def suggest(service_name: str, text: str, *, excluded: Iterable[str] = (), dismi
             continue
         elif s.category in dismissed:
             out.dismissed.append(s)
-        elif types and cats[s.category].type not in types:
-            continue
+        elif types and cats[s.category].type not in types and s.category not in named:
+            out.other_types.append(s.label)
         else:
             out.items.append(s)
     if not out.families and not best:

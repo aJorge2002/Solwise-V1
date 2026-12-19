@@ -93,3 +93,26 @@ def test_the_search_preview_is_a_post_and_keeps_the_token_out_of_the_address(env
     body = htmllib.unescape(text(response))
     assert "Visalia" in body and "This search" in body
     assert pstore(env).profile(owner("hvac@test.co"))["areas"] == ["Fresno", "Clovis"]   # never saved
+
+
+def test_every_form_on_every_profile_page_carries_the_session_token_and_the_rendered_token_is_accepted(env):
+    """2026-12-19 browser walkthrough: the pages imported the token macro without the page's context, so every form
+    sent an empty token and was refused. Tests that typed the token in themselves could not see it."""
+    client = env.signed_in("forms@test.co")
+    first = page(client, PROFILE)
+    with client.session_transaction() as sess:
+        token = sess["csrf"]
+    form = re.search(r'<form[^>]+id="setup-form".*?</form>', first, re.S).group(0)
+    rendered = re.search(r'name="csrf" value="([^"]*)"', form).group(1)
+    assert rendered == token and token
+    fields = dict(re.findall(r'<input type="hidden" name="(csrf|revision)" value="([^"]*)"', form))
+    response = client.post(f"{PROFILE}/setup", data={**fields, "service_name": "Audits", "areas": "Fresno",
+                                                      "customer_types": "business"})
+    assert response.status_code == 303 and pstore(env).profile(owner("forms@test.co"))
+    for url in (PROFILE, f"{PROFILE}/edit", f"{PROFILE}/facts", f"{PROFILE}/find", f"{PROFILE}/services/new",
+                f"{PROFILE}/services/V1", f"{PROFILE}/services/V1/customers"):
+        html_ = page(client, url)
+        posts = re.findall(r'<form[^>]*method="post".*?</form>', html_, re.S)
+        assert posts, url
+        for f in posts:
+            assert f'name="csrf" value="{token}"' in f, (url, f[:200])

@@ -33,6 +33,7 @@
   {% if shell_ep == 'work_plans' and request.args.get('tab') == 'tasks' or shell_ep.startswith('work_task') %}{% set shell_nav_here = 'tasks' %}
   {% elif shell_ep.startswith(('work_plan', 'work_build', 'work_compare', 'work_idea')) %}{% set shell_nav_here = 'plans' %}
   {% elif shell_ep.startswith(('work_calendar', 'work_event', 'work_connect', 'work_disconnect')) %}{% set shell_nav_here = 'calendar' %}
+  {% elif shell_ep.startswith('work_outreach_profile') %}{% set shell_nav_here = 'profile' %}
   {% elif shell_ep.startswith('work_outreach') %}{% set shell_nav_here = 'leads' %}
   {% elif shell_ep.startswith('work_') %}{% set shell_nav_here = 'assistant' %}
   {% elif page == 'workspace' %}{% set shell_nav_here = 'results' %}
@@ -51,17 +52,18 @@
   {% set shell_foot = {"word": "Help and account", "items": [shell_help] + shell_billing + shell_me} %}
   {% if auth_on and nav_user %}
   {% set shell_leads = {"key": "leads", "word": "Leads", "icon": "i-find", "href": url_for('work_outreach'), "current": shell_nav_here == 'leads', "count": none} %}
+  {% set shell_profile = {"key": "profile", "word": "Business profile", "icon": "i-store", "href": url_for('work_outreach_profile'), "current": shell_nav_here == 'profile', "count": none} %}
   {% set shell_assistant = {"key": "assistant", "word": "Assistant", "icon": "i-chat", "href": url_for('work_chat'), "current": shell_nav_here == 'assistant', "count": none} %}
   {% set shell_reports = {"key": "reports", "word": "Reports", "icon": "i-data", "href": url_for('financials'), "current": shell_nav_here == 'reports', "count": none} %}
   {% set shell_plans = {"key": "plans", "word": "Plans", "icon": "i-compass", "href": url_for('work_plans'), "current": shell_nav_here == 'plans', "count": none} %}
-  {% set shell_agency_group = [{"word": "Your agency", "items": [{"key": "clients", "word": "Clients", "icon": "i-clients", "href": url_for('agency'), "current": false, "count": none}, shell_leads]}] if agency_nav else [] %}
+  {% set shell_agency_group = [{"word": "Your agency", "items": [{"key": "clients", "word": "Clients", "icon": "i-clients", "href": url_for('agency'), "current": false, "count": none}, shell_leads, shell_profile]}] if agency_nav else [] %}
   {% set shell_side = shell_agency_group + [
        {"word": "Your numbers", "items": [shell_results, shell_reports,
          {"key": "explore", "word": "Explore", "icon": "i-explore", "href": url_for('dashboard'), "current": shell_nav_here == 'explore', "count": none}]},
        {"word": "Plan and act", "items": [shell_assistant, shell_plans,
          {"key": "tasks", "word": "Tasks", "icon": "i-tasks", "href": url_for('work_plans', tab='tasks'), "current": shell_nav_here == 'tasks', "count": none},
          {"key": "calendar", "word": "Calendar", "icon": "i-calendar", "href": url_for('work_calendar'), "current": shell_nav_here == 'calendar', "count": none}]
-         + ([] if agency_nav else [shell_leads])},
+         + ([] if agency_nav else [shell_leads, shell_profile])},
        shell_foot] %}
   {% set shell_items = [shell_results, shell_reports, shell_assistant, shell_plans] %}
   {% else %}

@@ -2,7 +2,7 @@
 {# Find opportunities from the business profile (2026-12-19). Shows the settings each chosen service will use, lets the
    owner change some for this search only, and starts a search only on a press: businesses to approach (Leads) or
    posted projects (search and match). #}
-{% from "_profile_ui.html" import csrf, rev, nav, errors_box %}
+{% from "_profile_ui.html" import csrf, rev, nav, errors_box with context %}
 {% block title %}Find opportunities &middot; Solwise{% endblock %}
 {% block heading %}Find opportunities{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
@@ -51,7 +51,7 @@
     <details class="bp-more" id="overrides"{% if ov %} open{% endif %}>
       <summary>Change for this search</summary>
       <div class="bp-form">
-        <p class="bp-hint">"Use for this search" never changes your profile. To keep a change, press Save to my profile.</p>
+        <p class="bp-hint">Changes here apply to the next search only and never change your profile. To keep a change, press Save to my profile.</p>
         <fieldset>
           <legend><label class="ui-check"><input type="checkbox" name="override_areas" value="1"{% if 'areas' in ov %} checked{% endif %}> Use a different area</label></legend>
           <div class="bp-field"><label for="o-areas">Cities or ZIP codes</label><input class="ui-field" id="o-areas" name="search_areas" maxlength="400" value="{{ ov.areas or (configs[0].areas|join(', ') if configs else '') }}"></div>
@@ -85,7 +85,7 @@
         {% else %}
         <div class="bp-field"><label for="f-count">Businesses ready to email (1 to 25)</label><input class="ui-field" id="f-count" name="count" inputmode="numeric" value="10" maxlength="2"></div>
         <p class="bp-hint">Free: the business list and the businesses' own websites only. Draft emails are written for you to review; nothing is sent.</p>
-        <button class="ui-button ui-button--primary" type="submit" formaction="{{ url_for('work_outreach_profile_find_prospects') }}">Use for this search: find businesses</button>
+        <button class="ui-button ui-button--primary" type="submit" formaction="{{ url_for('work_outreach_profile_find_prospects') }}">Find businesses</button>
         {% endif %}
       </section>
       <section class="bp-panel" aria-labelledby="post-title" id="find-posted">
@@ -94,7 +94,7 @@
         {% if not posted_ready %}
         <p class="bp-small"><strong>Approve at least one supporting fact first:</strong> matches use only your approved facts. <a href="{{ url_for('work_outreach_profile_facts') }}">Review facts</a></p>
         {% else %}
-        <button class="ui-button ui-button--primary" type="submit" formaction="{{ url_for('work_outreach_proposal_match_search') }}">Use for this search: find posted projects</button>
+        <button class="ui-button ui-button--primary" type="submit" formaction="{{ url_for('work_outreach_proposal_match_search') }}">Find posted projects</button>
         {% endif %}
       </section>
     </div>

@@ -159,3 +159,25 @@ def test_suggestions_never_show_numbers_as_confidence(text):
         assert s.label_text in ("Strong category fit", "Related customer category", "Worth exploring",
                                 "You named this customer")
         assert not any(ch.isdigit() for ch in s.label_text)
+
+
+def test_customers_named_for_a_service_show_whatever_types_the_profile_chose_and_others_are_counted_not_lost():
+    """2026-12-19 walkthrough: a profile set to Businesses hid the schools and city buildings an energy auditor
+    named for one service, without a word. Named customers now show; other types are counted with a way to see them."""
+    text = "Energy audits and retro-commissioning studies for schools, city buildings and hospitals"
+    s = rec.suggest("Building energy audits", text, customer_types=["business"])
+    shown = {x.category: x.strength for x in s.items}
+    assert shown["schools"] == shown["government_offices"] == shown["hospitals"] == "named"
+    assert "Colleges and universities" in s.other_types and "colleges" not in shown
+    assert [f[0] for f in s.families] == ["energy_efficiency"]
+
+
+def test_a_customer_already_named_exactly_is_not_matched_again_by_meaning():
+    """2026-12-19 walkthrough: "for schools and hospitals" offered Medical practices as the type "closest to
+    hospitals", although Hospitals had matched by name. An encoder that finds every text identical would match any
+    phrase that reached the meaning step."""
+    same = lambda texts: [[1.0, 0.0, 0.0] for _ in texts]   # noqa: E731
+    got = rec.named_customers("Energy audits for schools and hospitals", same)
+    assert sorted((k, how) for k, _, how in got) == [("hospitals", "named"), ("schools", "named")]
+    fresh = rec.named_customers("Energy audits for solar farm operators", same)
+    assert [how for _, _, how in fresh] == ["meaning"]                        # an unmatched phrase still goes to meaning

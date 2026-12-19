@@ -1,7 +1,7 @@
 {% extends layout or "base.html" %}
 {# Business profile editor (2026-12-19): the business-level defaults every service uses unless it sets its own. Each
    setting that can rule an opportunity out says whether it is required or preferred. #}
-{% from "_profile_ui.html" import csrf, rev, nav, errors_box %}
+{% from "_profile_ui.html" import csrf, rev, nav, errors_box with context %}
 {% block title %}Your business &middot; Solwise{% endblock %}
 {% block heading %}Your business{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}

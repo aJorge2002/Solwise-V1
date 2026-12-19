@@ -203,6 +203,9 @@ def test_a_prospect_explanation_describes_the_category_and_never_a_need():
     assert out["services"] == ["HVAC"]
     assert out["why"][0].startswith("Property management companies: a customer type you chose for HVAC")
     assert any("size is unknown" in x for x in out["check"]) and any("not a request for contact" in x for x in out["check"])
+    areas = ", ".join(configs[0]["areas"])
+    assert out["why"][1] == f"Found by a search around {areas}."            # how it was found, not where it works
+    assert not any("within your" in x for x in out["why"])
 
 
 # ------------------------------------------------------------------------------------------- posted requests
@@ -266,6 +269,16 @@ def test_each_service_is_checked_on_its_own_and_one_never_qualifies_a_request_fo
     assert best.status == "blocked"                                       # the audit service shares no words
     assert {p["id"]: p["status"] for p in per}["V1"] == "blocked"
     assert any("remotely only" in b for b in per[0]["blockers"])
+
+
+def test_a_shared_generic_word_is_not_a_reason_a_service_matches():
+    """2026-12-19 walkthrough: an energy audit service "matched" a strategic planning request because both said
+    "written" (a written plan, a written savings report)."""
+    c = cand(record(OPEN, scope="Facilitate a board retreat and deliver a written three-year plan"))
+    audit = rules(service_id="V2", name="Energy audits", text="energy audits with a written savings report for local businesses")
+    caps = Capabilities(Capabilities.from_sender(sender(PLAN_FACT)).facts, "", (audit,))
+    _, per = by_service(c, ON, caps)
+    assert per[0]["shared"] == []
 
 
 def test_without_profile_services_matching_is_exactly_as_before():
