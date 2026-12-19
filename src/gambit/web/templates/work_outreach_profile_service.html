@@ -51,7 +51,7 @@
       <div class="bp-form">
       <fieldset>
         <legend>Delivery</legend>
-        <label class="ui-check"><input type="checkbox" name="inherit_delivery" value="1"{{ inherits('delivery', s.delivery if service else none) }}> Use the business default ({{ p.delivery|map('extract', bp.DELIVERY)|join(', ') or 'not set' }})</label>
+        <label class="ui-check"><input type="checkbox" name="inherit_delivery" value="1"{{ inherits('delivery', s.delivery if service else none) }}> Use the business default ({{ p.delivery|labels(bp.DELIVERY)|join(', ') or 'not set' }})</label>
         <div class="bp-checks" role="group" aria-label="Delivery for this service">{% for k, v in bp.DELIVERY.items() %}<label><input type="checkbox" name="service_delivery" value="{{ k }}"{{ has('service_delivery', k, s.delivery or []) }}> {{ v }}</label>{% endfor %}</div>
       </fieldset>
       <fieldset>
@@ -61,7 +61,7 @@
       </fieldset>
       <fieldset>
         <legend>Customer size</legend>
-        <label class="ui-check"><input type="checkbox" name="inherit_sizes" value="1"{{ inherits('sizes', s.sizes if service else none) }}> Use the business default ({{ p.customers.sizes|map('extract', bp.BUYER_SIZES)|join(', ') or 'any size' }})</label>
+        <label class="ui-check"><input type="checkbox" name="inherit_sizes" value="1"{{ inherits('sizes', s.sizes if service else none) }}> Use the business default ({{ p.customers.sizes|labels(bp.BUYER_SIZES)|join(', ') or 'any size' }})</label>
         <div class="bp-checks" role="group" aria-label="Customer sizes for this service">{% for k, v in bp.BUYER_SIZES.items() %}<label><input type="checkbox" name="service_sizes" value="{{ k }}"{{ has('service_sizes', k, s.sizes or []) }}> {{ v }}</label>{% endfor %}</div>
       </fieldset>
       <fieldset>

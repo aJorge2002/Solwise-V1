@@ -344,16 +344,22 @@ def eligibility(c: Candidate, on: date, rules: Any = None) -> Eligibility:
 
 
 _ONSITE = re.compile(r"\b(on[- ]?site|in[- ]person|on[- ]premises?|at our (?:office|facility|site|building))\b", re.I)
-_MONEY = re.compile(r"(?<![\w.])([$€£])\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?\s?(k|K|thousand)?\b")
-_SYMBOL = {"$": ("USD", "CAD", "AUD"), "€": ("EUR",), "£": ("GBP",)}
+_AMOUNT = r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?\s?(k|K|thousand)?\b"
+_MONEY = re.compile(r"(?<![\w.$])(US\$|C\$|A\$|[$€£]|USD|CAD|AUD|EUR|GBP)\s?" + _AMOUNT)
+_MONEY_AFTER = re.compile(r"(?<![\w.$€£,])" + _AMOUNT + r"\s?(USD|CAD|AUD|EUR|GBP|dollars|euros|pounds)\b", re.I)
+_SYMBOL = {"$": ("USD", "CAD", "AUD"), "dollars": ("USD", "CAD", "AUD"), "€": ("EUR",), "euros": ("EUR",), "£": ("GBP",),
+           "pounds": ("GBP",), "US$": ("USD",), "C$": ("CAD",), "A$": ("AUD",),
+           **{code: (code,) for code in ("USD", "CAD", "AUD", "EUR", "GBP")}}
 
 
 def published_amounts(text: str) -> list[tuple[str, int]]:
-    """Money amounts the request publishes, as (symbol, whole amount). "$5k" is 5000. Nothing is converted."""
+    """Money amounts the request publishes, as (symbol or currency code, whole amount): "$5k" is 5000, "USD 40,000"
+    and "40,000 EUR" are read with their codes. Nothing is converted."""
     out = []
     for symbol, digits, thousand in _MONEY.findall(text or ""):
-        value = int(digits.replace(",", "")) * (1000 if thousand else 1)
-        out.append((symbol, value))
+        out.append((symbol, int(digits.replace(",", "")) * (1000 if thousand else 1)))
+    for digits, thousand, code in _MONEY_AFTER.findall(text or ""):
+        out.append((code if code.isupper() else code.lower(), int(digits.replace(",", "")) * (1000 if thousand else 1)))
     return out
 
 

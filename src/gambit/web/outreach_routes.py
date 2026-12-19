@@ -1034,11 +1034,6 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                   "was confirmed for you, and nothing was sent.")
         return redirect(url_for("work_outreach_proposal_request"), 303)
 
-    from gambit.web.profile_routes import register_profile_routes
-    register_profile_routes(app, guard=guard, post_guard=post_guard, framed=framed, flash=flash, ensure_csrf=ensure_csrf,
-                            store=store, profile_store=profile_store, resume_store=resume_store, launch_run=launch_run,
-                            match_encoder=match_encoder, found_store=found_store, max_facts=MAX_FACTS)
-
     @app.post("/work/outreach/sender", endpoint="work_outreach_sender")
     def work_outreach_sender() -> Any:
         owner = post_guard()
@@ -1159,6 +1154,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         runner(owner, run_id, store(), deps)
         return run_id
 
+    # 2026-12-19: the business profile pages, once launch_run (above) exists
+    from gambit.web.profile_routes import register_profile_routes
+    register_profile_routes(app, guard=guard, post_guard=post_guard, framed=framed, flash=flash, ensure_csrf=ensure_csrf,
+                            store=store, profile_store=profile_store, resume_store=resume_store, launch_run=launch_run,
+                            match_encoder=match_encoder, found_store=found_store, max_facts=MAX_FACTS)
+
     @app.get("/work/outreach/runs/<int:run_id>/events", endpoint="work_outreach_events")
     def work_outreach_events(run_id: int) -> Any:
         """The live feed (round 2): new events after ``after``, plus the run's status and counts. Reads the store only."""
@@ -1240,7 +1241,9 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             held=[p for p in prospects if p["id"] not in in_cards and p["decision"] != "skipped"],
             skipped=[p for p in prospects if p["id"] not in in_cards and p["decision"] == "skipped"],
             accepted=sum(1 for d in drafts if d["status"] == "accepted"), drafted=len(by_prospect),
-            can_write=runs.sender_ready(sender))
+            can_write=runs.sender_ready(sender),
+            # 2026-12-19: only a profile search (it has categories) opens the profile store; older runs never touch it
+            profile_search=profile_store().search_for_run(owner, run_id) if inputs.categories else None)
 
     # ------------------------------------------------------------------ review
     @app.post("/work/outreach/drafts/<int:draft_id>/accept", endpoint="work_outreach_accept")

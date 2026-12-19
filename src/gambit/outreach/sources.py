@@ -81,6 +81,9 @@ def dedupe(candidates: list[Candidate]) -> list[Candidate]:
 # ---------------------------------------------------------------- demo fixtures
 def fixture_candidates(fixtures_dir: Path, inputs: RunInputs) -> list[Candidate]:
     rows = json.loads((fixtures_dir / "candidates.json").read_text(encoding="utf-8"))
+    if inputs.categories:   # 2026-12-19 (business profiles): fixture kinds are customer categories of the same names
+        return [Candidate(r["name"], r["website"], "fixture", categories=tuple(k for k in inputs.categories if k in r.get("kinds", [])))
+                for r in rows if set(inputs.categories) & set(r.get("kinds", [])) and not excluded_org(r["name"], inputs.exclude_orgs)]
     return [Candidate(r["name"], r["website"], "fixture") for r in rows if inputs.buyer_kind in r.get("kinds", [])
             or inputs.buyer_kind == "other"]
 

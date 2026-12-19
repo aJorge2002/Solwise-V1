@@ -39,8 +39,11 @@ LABELS = {"strong": "Strong category fit", "related": "Related customer category
           "named": "You named this customer"}
 FUZZ_RATIO = 90          # RapidFuzz ratio for one long word written slightly differently
 FUZZ_MIN_LENGTH = 6
-MEANING_MIN = 0.42       # cosine similarity for a family found by meaning alone (never shown as a number)
-MAX_FAMILIES = 3         # the families a service is read as, most clearly named first
+MEANING_MIN = 0.30       # cosine similarity for a family found by meaning alone (never shown as a number); chosen
+                         # 2026-12-19 on 51 labelled fictional descriptions (docs in the PR): best answers, none wrong
+MAX_FAMILIES = 5         # the families a service is read as, most clearly named first (several offerings)
+MAX_PARTS = 8            # offerings and customer phrases read from one description
+NAMED_MEANING_MIN = 0.55 # cosine similarity for a customer phrase read as a category by meaning
 FIRST_SHOWN = 6          # suggestions shown before "Show more"
 
 
@@ -183,8 +186,39 @@ def _close_words(text: str, words: Sequence[str]) -> list[str]:
     return out
 
 
+def parts_of(text: str) -> list[str]:
+    """The separate offerings in a description ("websites, SEO and Google Ads; bookkeeping"), so each is read on its
+    own: by sentence, semicolon, line, comma and "and"/"plus"/"&". Bounded; the whole text is always the first part."""
+    whole = " ".join(str(text or "").split())
+    if not whole:
+        return []
+    pieces = re.split(r"[.;\n]+|,|\s+(?:and|plus|as well as|&)\s+|/", str(text or ""), flags=re.I)
+    out = [whole]
+    for x in pieces:
+        x = " ".join(x.split())
+        if len(x) >= 3 and x.lower() not in {o.lower() for o in out}:
+            out.append(x)
+    return out[:MAX_PARTS + 1]
+
+
+GENERIC = frozenset("""service services solution solutions company companies business businesses work works help support
+quality best great good professional professionals expert experts local affordable fast reliable custom stuff things thing
+more and the our your we you for with all any other provider providers agency firm team offer offering offerings
+prices price pricing value hello world test""".split())
+
+
+def _content_words(text: str) -> list[str]:
+    """The words of ``text`` that say what the work is (not "services", "quality", "best"...)."""
+    return [w for w in _WORD.findall(str(text or "").lower()) if len(w) >= 3 and w not in GENERIC and w.isalpha()]
+
+
+def _family_text(f: Family) -> str:
+    return f"{f.label}: {f.about} ({', '.join(f.words[:8])})"
+
+
 def read_service(text: str, encoder: Callable[[list[str]], Any] | None = None) -> list[tuple[Family, tuple[str, ...], str]]:
-    """The kinds of service ``text`` describes: (family, the words behind it, how), clearest first."""
+    """The kinds of service ``text`` describes: (family, the words behind it, how), clearest first. A description of
+    several offerings can be read as several kinds (up to ``MAX_FAMILIES``)."""
     t = _norm(text)
     scored: list[tuple[int, int, Family, tuple[str, ...], str]] = []
     for i, f in enumerate(families()):
@@ -200,27 +234,110 @@ def read_service(text: str, encoder: Callable[[list[str]], Any] | None = None) -
     scored.sort(key=lambda x: (-x[0], -x[1]))
     found = [(f, hits, how) for _, _, f, hits, how in scored[:MAX_FAMILIES]]
     if encoder is not None and len(found) < MAX_FAMILIES and text.strip():
-        from gambit.outreach.proposal_semantic import similarities
-        have = {f.key for f, _, _ in found}
-        rest = [f for f in families() if f.key not in have]
-        try:
-            sims = similarities(encoder, [f"{f.label}. {f.about}" for f in rest], [text])[0]
-        except Exception:   # a broken encoder is never half-applied: words only
-            sims = []
-        close = sorted(((s, f) for s, f in zip(sims, rest) if s >= MEANING_MIN), key=lambda x: -x[0])
-        found += [(f, ("the meaning of your description",), "meaning") for _, f in close[:MAX_FAMILIES - len(found)]]
+        found += _by_meaning(text, encoder, {f.key for f, _, _ in found}, MAX_FAMILIES - len(found))
     return found
 
 
-def named_customers(text: str) -> list[str]:
-    """Customer categories the user named in their own words ("websites for dental offices")."""
+def _by_meaning(text: str, encoder: Callable[[list[str]], Any], have: set[str], room: int
+                ) -> list[tuple[Family, tuple[str, ...], str]]:
+    """Kinds of service close in meaning to the description or to one of its offerings, for words the vocabulary does
+    not know. Each offering may add its closest kind; the whole description may add one more."""
+    from gambit.outreach.proposal_semantic import similarities
+    rest = [f for f in families() if f.key not in have]
+    parts = [x for x in parts_of(text) if _content_words(x)]   # "Services" alone means nothing: ask instead
+    if not parts:
+        return []
+    try:
+        rows = similarities(encoder, [_family_text(f) for f in rest], parts)
+    except Exception:   # a broken encoder is never half-applied: words only
+        return []
+    best: dict[str, tuple[float, Family, str]] = {}
+    for part, sims in zip(parts, rows):
+        ranked = sorted(zip(sims, rest), key=lambda x: -x[0])
+        for s, f in ranked[:1]:
+            if s >= MEANING_MIN and (f.key not in best or s > best[f.key][0]):
+                best[f.key] = (s, f, part)
+    picked = sorted(best.values(), key=lambda x: -x[0])[:room]
+    return [(f, (part if len(part) <= 60 else part[:57] + "...",), "meaning") for _, f, part in picked]
+
+
+_FOR = re.compile(r"\b(?:for|serving|serves?|(?:clients?|customers?|buyers?)\s+(?:like|such as|including))\s+"
+                  r"([a-z][a-z ,&/'-]{2,120})", re.I)
+_STOP = re.compile(r"\b(?:that|who|which|to|in|with|by|so|across|near|around|throughout|within|on|at|from|of|our|your|their)\b", re.I)
+
+
+def customer_phrases(text: str) -> list[str]:
+    """The customers a description names after "for", "serving", "clients like"... ("for dental offices and senior
+    living communities" gives "dental offices", "senior living communities")."""
+    out: list[str] = []
+    for m in _FOR.finditer(str(text or "")):
+        for x in re.split(r",|\s+(?:and|or|&)\s+|/", _STOP.split(m.group(1))[0]):
+            x = re.sub(r"^(?:(?:the|a|an|all|other|local|small|busy|many|most|independent)\s+)+", "", " ".join(x.split()), flags=re.I).strip(" -'")
+            if 3 <= len(x) <= 60 and len(x.split()) <= 5 and x.lower() not in {o.lower() for o in out}:
+                out.append(x)
+    return out[:MAX_PARTS]
+
+
+def _singular(name: str) -> str:
+    """"dental offices" -> "dental office", "clinics" -> "clinic" (the last word only; short words left alone)."""
+    words = name.split()
+    last = words[-1] if words else ""
+    if len(last) > 4 and last.endswith("ies"):
+        last = last[:-3] + "y"
+    elif len(last) > 4 and last.endswith("s") and not last.endswith("ss"):
+        last = last[:-1]
+    return " ".join([*words[:-1], last])
+
+
+def _cat_text(c: Category) -> str:
+    return f"{c.label}: {', '.join(c.synonyms)}"
+
+
+def named_customers(text: str, encoder: Callable[[list[str]], Any] | None = None) -> list[tuple[str, str, str]]:
+    """Customer categories the user named in their own words: (category key, the words, how). Exact names and
+    synonyms first; with RapidFuzz, a long name spelled slightly differently; with an encoder, a phrase after "for" or
+    "serving" that is close in meaning to a category ("senior living communities" to care homes)."""
     t = _norm(text)
-    out = []
+    out: list[tuple[str, str, str]] = []
     for c in categories().values():
         names = (c.label, *c.synonyms)
-        if any(_has(t, n) for n in names if len(n) > 3):
-            out.append(c.key)
+        hit = next((n for n in (*names, *map(_singular, names)) if len(n) > 3 and _has(t, n)), None)
+        if hit:
+            out.append((c.key, hit.lower(), "named"))
+    have = {k for k, _, _ in out}
+    phrases = [ph for ph in customer_phrases(text) if _content_words(ph)]   # "businesses" alone names no one
+    if _fuzz is not None:
+        for c in categories().values():
+            if c.key in have:
+                continue
+            for ph in phrases:
+                if any(len(n) >= FUZZ_MIN_LENGTH and _fuzz.ratio(ph.lower(), n.lower()) >= FUZZ_RATIO for n in (c.label, *c.synonyms)):
+                    out.append((c.key, ph, "spelling"))
+                    have.add(c.key)
+                    break
+    if encoder is not None and phrases:
+        from gambit.outreach.proposal_semantic import similarities
+        cats = [c for c in categories().values() if c.key not in have]
+        try:
+            rows = similarities(encoder, [_cat_text(c) for c in cats], phrases)
+        except Exception:
+            rows = []
+        for ph, sims in zip(phrases, rows):
+            ranked = sorted(zip(sims, cats), key=lambda x: -x[0])
+            for s, c in ranked[:1]:
+                if s >= NAMED_MEANING_MIN and c.key not in have:
+                    out.append((c.key, ph, "meaning"))
+                    have.add(c.key)
     return out
+
+
+def match_custom(name: str, encoder: Callable[[list[str]], Any] | None = None) -> tuple[str, str] | None:
+    """The Solwise customer type closest to one the user typed ("craft breweries"): (key, how) or None when nothing is
+    close enough, so the page keeps it as the user's own type instead of forcing it into another one."""
+    got = [x for x in named_customers(f"for {name}", encoder) if x[1].lower() in name.lower() or x[2] == "meaning"]
+    if not got:
+        got = named_customers(f"for {name}", encoder)
+    return (got[0][0], got[0][2]) if got else None
 
 
 _DOWNGRADE = {"strong": "related", "related": "explore", "explore": "explore"}
@@ -245,10 +362,12 @@ def suggest(service_name: str, text: str, *, excluded: Iterable[str] = (), dismi
         if old is None or order[s.strength] < order[old.strength]:
             best[s.category] = s
 
-    for key in named_customers(text):
+    for key, words, how in named_customers(text, encoder):
         c = cats[key]
-        offer(Suggestion(key, c.label, "named", "You described this kind of customer yourself.", (c.label.lower(),), "",
-                         c.searchable, c.type, "named"))
+        reason = ("You described this kind of customer yourself." if how == "named" else
+                  f'Closest Solwise customer type to "{words}", which you described. Check it fits.')
+        offer(Suggestion(key, c.label, "named" if how == "named" else "related", reason, (words,), "",
+                         c.searchable, c.type, how))
     for fam, hits, how in read_service(text, encoder):
         out.families.append((fam.key, fam.label, how))
         for key, strength, reason in fam.buyers:

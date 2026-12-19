@@ -18,7 +18,7 @@
     <div class="bp-sugg-body">
       <div class="bp-sugg-title"><label for="c-{{ list_id }}-{{ s.category }}">{{ s.label }}</label>{{ strength(s) }}{{ searchable(rec.categories()[s.category]) }}</div>
       <p id="r-{{ list_id }}-{{ s.category }}">{{ s.reason }}</p>
-      <p class="bp-hint">From {% if s.how == 'named' %}your own words{% elif s.how == 'meaning' %}the meaning of your description ({{ s.family|lower }}){% else %}"{{ s.informed_by|join('", "') }}" in this service ({{ s.family|lower }}){% if s.how == 'spelling' %}, spelled slightly differently{% endif %}{% endif %}. {{ s.coverage }}</p>
+      <p class="bp-hint">From {% if s.how == 'named' %}your own words{% elif not s.family %}"{{ s.informed_by[0] }}", which you described{% if s.how == 'meaning' %} (close in meaning){% else %} (spelled slightly differently){% endif %}{% elif s.how == 'meaning' %}"{{ s.informed_by[0] }}" in this service, close in meaning to {{ s.family|lower }}{% else %}"{{ s.informed_by|join('", "') }}" in this service ({{ s.family|lower }}){% if s.how == 'spelling' %}, spelled slightly differently{% endif %}{% endif %}. {{ s.coverage }}</p>
     </div>
   </li>
   {% endfor %}
@@ -39,9 +39,22 @@
         <button class="ui-button ui-button--soft" type="submit" name="category" value="{{ c.key }}">Remove<span class="ui-sr"> {{ c.label }}</span></button></li>{% endfor %}</ul>
       <input type="hidden" name="decision" value="remove">
     </form>
-    {% else %}
-    <div class="bp-empty"><p>None yet. Tick the suggestions below that fit, or pick from all customer types.</p></div>
+    {% elif not service.custom_categories %}
+    <div class="bp-empty"><p>None yet. Tick the suggestions below that fit, pick from all customer types, or describe your own.</p></div>
     {% endif %}
+    {% if service.custom_categories %}
+    <form method="post" action="{{ url_for('work_outreach_profile_decide', service_id=service.id) }}" id="own-types">{{ csrf() }}{{ rev(revision) }}<input type="hidden" name="decision" value="remove_custom">
+      <h3 class="bp-small">Your own customer types</h3>
+      <ul class="bp-list">{% for name in service.custom_categories %}<li class="bp-row"><div class="bp-grow"><strong>{{ name }}</strong><span class="bp-hint">In your words. Solwise's business list cannot search for it yet.</span></div>
+        <button class="ui-button ui-button--soft" type="submit" name="custom_name" value="{{ name }}">Remove<span class="ui-sr"> {{ name }}</span></button></li>{% endfor %}</ul>
+    </form>
+    {% endif %}
+    <form method="post" action="{{ url_for('work_outreach_profile_decide', service_id=service.id) }}" class="bp-own" id="own-form">{{ csrf() }}{{ rev(revision) }}<input type="hidden" name="decision" value="custom">
+      <div class="bp-field"><label for="own-name">Add a customer type in your own words</label>
+        <input class="ui-field" id="own-name" name="custom_name" maxlength="80" placeholder="For example: craft breweries, charter schools, solar installers" autocomplete="off" aria-describedby="own-help"></div>
+      <p class="bp-hint" id="own-help">Solwise uses its closest customer type when one clearly fits and tells you which. Otherwise it keeps your words with this service.</p>
+      <button class="ui-button" type="submit">Add</button>
+    </form>
   </section>
 
   <section class="bp-section" aria-labelledby="sugg-title" id="suggestions">
@@ -100,7 +113,7 @@
         </div>
         <div class="bp-submit"><button class="ui-button" type="submit" name="decision" value="accept">Add ticked to this service</button></div>
       </form>
-      <p class="bp-hint">A customer type you do not see here? Note it in your own words under <a href="{{ url_for('work_outreach_profile_edit') }}#sec-customers">Ideal customers</a>. Posted projects still match on your service's words.</p>
+      <p class="bp-hint">A customer type you do not see here? <a href="#own-name">Add it in your own words</a>.</p>
     </details>
   </section>
 </div>

@@ -23,7 +23,7 @@ PROFILE_ENDPOINTS = (
     "work_outreach_profile_decide", "work_outreach_profile_meaning", "work_outreach_profile_facts",
     "work_outreach_profile_fact_add", "work_outreach_profile_fact_approve", "work_outreach_profile_fact_edit",
     "work_outreach_profile_find", "work_outreach_profile_find_prospects", "work_outreach_profile_save_search",
-    "work_outreach_profile_results", "work_outreach_profile_import")
+    "work_outreach_profile_results", "work_outreach_profile_import", "work_outreach_profile_find_preview")
 
 STALE = ("Your profile changed in another tab or window after this page was opened, so nothing was saved. Your "
          "entries are below: check them against the current profile and save again.")
@@ -51,6 +51,16 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
                             found_store: Callable[[], Any], max_facts: int) -> None:
     from gambit.outreach import business_profile as bp
     from gambit.outreach import buyer_recommend as rec
+
+    @app.template_filter("labels")
+    def labels(keys: Any, names: Any) -> list[str]:
+        """Display names for keys: from a {key: label} map or a {key: object with .label} map; unknown keys drop."""
+        out = []
+        for k in keys or []:
+            v = names.get(k) if hasattr(names, "get") else None
+            if v is not None:
+                out.append(v if isinstance(v, str) else str(getattr(v, "label", k)))
+        return out
 
     def notice() -> str | None:
         return session.pop("outreach_notice", None)
@@ -306,6 +316,8 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
         owner = post_guard()
         f = request.form
         decision = str(f.get("decision") or "")
+        if decision in ("custom", "remove_custom"):
+            return own_type(owner, service_id, decision, f)
         keys = [k for k in f.getlist("category") if k in rec.categories()][:24]
         if decision not in ("accept", "dismiss", "restore", "exclude", "remove") or not keys:
             flash("Choose at least one customer type first. Nothing was changed.")
@@ -325,6 +337,51 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
                "restore": f"Shown again: {names}.", "exclude": f"Excluded from every search: {names}.",
                "remove": f"Removed from this service's customers: {names}."}[decision])
         return redirect(url_for("work_outreach_profile_customers", service_id=service_id), 303)
+
+    def own_type(owner: str, service_id: str, decision: str, f: Any) -> Any:
+        """A customer type in the owner's words: the closest Solwise type when one clearly fits (said plainly, with how
+        it was matched), else kept as the owner's own words. The local model is used only on this press."""
+        back = redirect(url_for("work_outreach_profile_customers", service_id=service_id), 303)
+        name = " ".join(str(f.get("custom_name") or "").split())[:80]
+        service = profile_store().service(owner, service_id)
+        if service is None:
+            flash("That service was not found.")
+            return redirect(url_for("work_outreach_profile"), 303)
+        if not name:
+            flash("Write the customer type first. Nothing was saved.")
+            return back
+        own = list(service.get("custom_categories") or [])
+        cats = list(service.get("categories") or [])
+        excluded = set(((profile_store().profile(owner) or {}).get("customers") or {}).get("exclude_categories") or [])
+        if decision == "remove_custom":
+            own = [x for x in own if x.lower() != name.lower()]
+            message = f"Removed your customer type: {name}."
+        else:
+            found = rec.match_custom(name, match_encoder().get("encoder"))
+            if found and found[0] in excluded:
+                flash(f"The closest Solwise type, {rec.category_label(found[0])}, is excluded from every search. "
+                      "Nothing was added.")
+                return back
+            if found:
+                if found[0] not in cats:
+                    cats.append(found[0])
+                how = {"named": "same name", "spelling": "spelled slightly differently", "meaning": "close in meaning"}[found[1]]
+                message = (f'Added {rec.category_label(found[0])}, the closest Solwise customer type to "{name}" ({how}). '
+                           "Remove it if it does not fit.")
+            else:
+                if name.lower() not in {x.lower() for x in own}:
+                    own.append(name)
+                message = (f'Saved "{name}" as your own customer type, kept with this service and shown in your search '
+                           "settings. Solwise's business list cannot search for it yet; posted projects are matched on your "
+                           "service's own words.")
+        try:
+            profile_store().update_service(owner, service_id, {**service, "categories": cats[:24], "custom_categories": own[:12]},
+                                           expected=revision_of(f))
+        except bp.StaleProfile:
+            flash(STALE)
+            return back
+        flash(message)
+        return back
 
     # ------------------------------------------------------------------------------------------------ supporting facts
     @app.get("/work/outreach/profile/facts", endpoint="work_outreach_profile_facts")
@@ -456,6 +513,13 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
         owner = guard()
         ensure_csrf()
         return find_view(owner, ids=request.args.getlist("services"))
+
+    @app.post("/work/outreach/profile/find/preview", endpoint="work_outreach_profile_find_preview")
+    def work_outreach_profile_find_preview() -> Any:
+        """The search page again with the chosen services and "Use for this search" settings applied: a POST, so the
+        form's security token never lands in the address bar, history or logs. Saves nothing and searches nothing."""
+        owner = post_guard()
+        return find_view(owner, ids=request.form.getlist("services"), overrides=overrides_from(request.form))
 
     @app.post("/work/outreach/profile/find/prospects", endpoint="work_outreach_profile_find_prospects")
     def work_outreach_profile_find_prospects() -> Any:

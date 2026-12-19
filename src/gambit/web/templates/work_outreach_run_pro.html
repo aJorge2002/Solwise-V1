@@ -185,6 +185,7 @@
     <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Looking&hellip; {% endif %}<strong>{{ tally.good }} good match{{ '' if tally.good == 1 else 'es' }}</strong>{% if tally.weaker %} &middot; {{ tally.weaker }} weaker{% endif %} &middot; {% if tally.email_found != tally.ready_to_email %}{{ tally.email_found }} email found &middot; {% endif %}{{ tally.ready_to_email }} ready to email{% if tally.ready_to_email %} ({{ tally.named }} named contact{{ '' if tally.named == 1 else 's' }}, {{ tally.business }} business inbox{{ '' if tally.business == 1 else 'es' }}){% endif %} &middot; {{ tally.to_call }} to call{% if run.cost_micro %} &middot; <span title="Worked out from the usage the AI provider reported and Solwise's price list, not taken from a bill">AI cost about ${{ '%.2f' % (run.cost_micro / 1000000) }} (estimate)</span>{% endif %}</p>
     {% if finish and run.status != 'running' %}<p class="ui-note" id="or-finish">{{ finish }}</p>{% endif %}
     <p class="ui-note"><a href="{{ url_for('work_outreach_calls') }}">Open your call list</a></p>
+    {% if profile_search %}<p class="ui-note" id="or-profile-search">Searched from your business profile for {{ profile_search.config.services|map(attribute='service')|join(', ') }}. <a href="{{ url_for('work_outreach_profile_results', run_id=run.id) }}">Why each business was found, and what still needs checking</a></p>{% endif %}
     {% if run.again_of %}<p class="ui-note">Run again: businesses your earlier searches found are left out.</p>{% endif %}
 
     {% if accepted %}
