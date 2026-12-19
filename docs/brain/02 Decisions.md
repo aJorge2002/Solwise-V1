@@ -1,5 +1,11 @@
 # Decisions (date: decision, why)
 
+- 2026-12-19 (owner approved the fixes; limits are Claude's call): **at most 2 proposal searches run at once per server (`PROPOSAL_MAX_SEARCHES`); a third is told to try again, reading, saving and sending nothing.** Why: on 2 CPUs, 4 of the largest searches at once took 40 s each (2 at once 21 s); with 60 s of page reading that passes the tunnel's ~100 s limit.
+
+- 2026-12-19: **semantic readiness is a command (`python -m gambit.outreach.proposal_semantic --check`) plus a start-up log line, not part of `/healthz`.** Why: `/healthz` drives the container health check; failing it while the model loads or falls back would restart the app for no gain.
+
+- 2026-12-19 (owner: "provided it costs $0"): **Linux image validation runs on free GitHub Actions minutes from a temporary branch holding only the bundle and a workflow, deleted after.** Why: no Docker or WSL on the PC and no paid sandboxes; the private repo's included minutes cover it (about 8 used of 2,000).
+
 - 2026-12-11 (owner: "Phone push app (ntfy)"): **hand-over alerts go by email plus a free ntfy phone push (first name only, no reason); the Twilio text alert is built but off.** Why: the Twilio trial cannot verify a phone or buy a number without a paid upgrade, and the owner needed alerts that day.
 
 - 2026-12-11 (owner: "add button"; the rules are Claude's call): **an agent can be deleted only when it is off and has no open job (queued, working, draft, listening); its runs and jobs go with it, sent messages stay in the inbox, and the delete is logged.** Why: deleting a running agent could drop a customer mid-conversation.
