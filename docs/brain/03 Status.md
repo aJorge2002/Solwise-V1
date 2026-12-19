@@ -1,5 +1,7 @@
 # Status (update on "wrap up")
 
+> **2026-12-19 | PR #155 ready for merge, not deployed.** Business profiles, service-specific customer recommendations, optional website review and search explanations. Python 8,397 passed before final negation fix, 152 focused passed afterward, JS 16 passed. Five familiar sets scored 82-95% relevance, fresh cases 52%. Next verify merged main before separate deployment approval. Email discovery follows.
+
 > **IN PROGRESS, UNCOMMITTED (2026-12-19): PR aJorge2002/Solwise-V1#153 worktree (draft, on `491dacd`).** Trafilatura main text, local semantic ranking (all-MiniLM-L6-v2, revision `1110a24`) and RapidFuzz duplicate checks, plus review fixes: a narrower reading (JobPosting description or main text) can no longer erase what the rest of the page shows. Each outside sentence is attributed: navigation, adverts and site scam notices are left out; posting sentences block or hold as the whole page would; uncertain ones become explicit review reasons, carried into review. A found required subject is read only as one quoted text (spacing as displayed, labelled so) or holds drafting.
 > **Separate release requirement: production has neither the optional `matching` dependencies (the Dockerfile's fixed list) nor the model (`python scripts/setup_semantic_model.py`), so it runs every fallback until both are provisioned.** Calendar daytime rerun still pending.
 

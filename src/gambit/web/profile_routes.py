@@ -143,6 +143,15 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
         return out
 
     # ------------------------------------------------------------------------------------------------ setup and editing
+    def website_from(form: Any) -> str | None:
+        from gambit.outreach.site_suggest import clean_website
+        if "website" not in form:
+            return None
+        try:
+            return clean_website(form.get("website"))
+        except ValueError as bad:
+            raise bp.ProfileError(str(bad)) from None
+
     @app.post("/work/outreach/profile/setup", endpoint="work_outreach_profile_setup")
     def work_outreach_profile_setup() -> Any:
         """The short first setup: what you do, your first service, who you want, where, which opportunities."""
@@ -158,8 +167,11 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
             service = bp.clean_service({"name": f.get("service_name"), "description": f.get("service_description"),
                                         "inherit_delivery": "1", "inherit_areas": "1", "inherit_sizes": "1",
                                         "inherit_value": "1"}) if str(f.get("service_name") or "").strip() else None
+            website = website_from(f)
             expected = revision_of(f)
             rev = profile_store().save_profile(owner, profile, expected=expected)
+            if website and website != (store().sender(owner) or {}).get("website", ""):
+                store().save_website(owner, website)
             sid = ""
             if service is not None:
                 sid, rev = profile_store().add_service(owner, service, expected=rev)
@@ -167,7 +179,7 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
             return setup_again(owner, str(error), f)
         except bp.StaleProfile:
             return setup_again(owner, STALE, f)
-        flash("Profile saved. Next, look at the customers who commonly buy this service." if sid else "Profile saved.")
+        flash("Profile saved. Choose the customers you want to reach." if sid else "Profile saved.")
         return redirect(url_for("work_outreach_profile_customers", service_id=sid) if sid else url_for("work_outreach_profile"), 303)
 
     def setup_again(owner: str, error: str, form: Any) -> Any:
@@ -213,13 +225,7 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
         try:
             current = profile_store().profile(owner)
             profile = bp.clean_profile(f, current)
-            website = None
-            if "website" in f:   # 2026-12-19: optional; kept with the sender details, its one place
-                from gambit.outreach.site_suggest import clean_website
-                try:
-                    website = clean_website(f.get("website"))
-                except ValueError as bad:
-                    raise bp.ProfileError(str(bad)) from None
+            website = website_from(f)
             profile_store().save_profile(owner, profile, expected=revision_of(f))
             if website is not None and website != (store().sender(owner) or {}).get("website", ""):
                 store().save_website(owner, website)
@@ -314,7 +320,9 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
         c = (values["profile"] or {}).get("customers") or {}
         found = rec.suggest(service["name"], bp.service_text(service), excluded=c.get("exclude_categories") or [],
                             dismissed=profile_store().dismissed(owner, service_id), chosen=service.get("categories") or [],
-                            customer_types=c.get("types") or [], encoder=encoder)
+                            customer_types=c.get("types") or [], encoder=encoder,
+                            avoid=[service.get("excluded") or "", *(service.get("exclude_words") or []),
+                                   *(c.get("exclude_words") or [])])
         values.update(service=service, found=found, meaning_note=meaning_note, chosen=[
             rec.categories()[k] for k in service.get("categories") or [] if k in rec.categories()],
             catalog=rec.all_categories(), excluded_keys=set(c.get("exclude_categories") or []))
@@ -389,18 +397,30 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
                 flash(f"The closest Solwise type, {rec.category_label(found[0])}, is excluded from every search. "
                       "Nothing was added.")
                 return back
+            tentative = ""
+            if found and found[1] == "meaning":
+                # A semantic guess cannot silently change the audience of future searches.
+                tentative = (f' Worth exploring: {rec.category_label(found[0])} is close in meaning to "{name}". '
+                             'Choose it under All customer types if it fits.')
+                found = None
             if found:
                 if found[0] not in cats:
+                    if len(cats) >= 24:
+                        flash("Remove a chosen type before adding another. Nothing was saved.")
+                        return back
                     cats.append(found[0])
                 how = {"named": "same name", "spelling": "spelled slightly differently", "meaning": "close in meaning"}[found[1]]
                 message = (f'Added {rec.category_label(found[0])}, the closest Solwise customer type to "{name}" ({how}). '
                            "Remove it if it does not fit.")
             else:
                 if name.lower() not in {x.lower() for x in own}:
+                    if len(own) >= 12:
+                        flash("Remove a custom type before adding another. Nothing was saved.")
+                        return back
                     own.append(name)
                 status = own_type_search(name)["text"]
                 message = (f'Saved "{name}" as your own customer type for this service. {status} Posted projects are '
-                           "matched on your service's own words.")
+                           "matched on your service's own words." + tentative)
         try:
             profile_store().update_service(owner, service_id, {**service, "categories": cats[:24], "custom_categories": own[:12]},
                                            expected=revision_of(f))
@@ -761,11 +781,7 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
             flash("That search was not started from your business profile, or it was deleted.")
             return redirect(url_for("work_outreach_profile"), 303)
         configs = search["config"].get("services") or []
-        rows = []
-        for p in store().prospects(owner, run_id):
-            cats = search["attribution"].get(str(p.get("organization") or "").lower()) or []
-            rows.append({"p": p, "cats": bp.found_labels(cats),
-                         **bp.explain_prospect(cats, configs, in_area=True)})
+        rows = [{"p": p, **bp.prospect_context(search, p)} for p in store().prospects(owner, run_id)]
         values = common(owner)
         values.update(run=run, search=search, rows=rows, configs=configs,
                       changed=values["revision"] != search["revision"])

@@ -41,7 +41,7 @@
           <select class="ui-field" id="p-team" name="team_size" aria-describedby="p-team-hint"><option value="">Not given</option>{% for k, v in bp.TEAM_SIZES.items() %}<option value="{{ k }}"{{ picked('team_size', k, p.team_size) }}>{{ v }}</option>{% endfor %}</select>
           <p class="bp-hint" id="p-team-hint">Kept apart from the kind of provider: a sole proprietor may work with subcontractors.</p></div>
       </div>
-      <p class="bp-hint">Business name, your name, website and postal address are your <a href="{{ url_for('work_outreach') }}#sender">sender details</a>: edit them there.</p>
+      <p class="bp-hint">Business name, your name and postal address are your <a href="{{ url_for('work_outreach') }}#sender">sender details</a>: edit them there.</p>
     </fieldset>
 
     <fieldset id="sec-where">

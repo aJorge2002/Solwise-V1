@@ -25,11 +25,12 @@
       <div class="bp-checks" role="group" aria-label="Services">
         {% for s in active %}<label><input type="checkbox" name="services" value="{{ s.id }}"{% if not chosen_ids or s.id in chosen_ids %} checked{% endif %}> {{ s.name }}</label>{% endfor %}
       </div>
-      <p class="bp-hint">Each service is checked on its own: one service's settings never qualify an opportunity for another. <button class="ui-button ui-button--soft" type="submit" formaction="{{ url_for('work_outreach_profile_find_preview') }}">Show settings for these</button></p>
+      <p class="bp-hint">Each service is checked on its own: one service's settings never qualify an opportunity for another. <button class="ui-button ui-button--soft" type="submit" formaction="{{ url_for('work_outreach_profile_find_preview') }}">Refresh preview</button></p>
     </fieldset>
 
     <section class="bp-section" aria-labelledby="eff-title" id="effective">
-      <h2 id="eff-title">What this search will use</h2>
+      <div class="bp-head"><h2 id="eff-title">What this search will use</h2><a href="#find-prospects">Jump to search options</a></div>
+      <p class="bp-hint">Changes here apply to this search. Only saving defaults changes future searches.</p>
       <div class="bp-grid">
       {% for c in configs %}
         <div class="bp-panel" id="eff-{{ c.service_id }}">
@@ -52,7 +53,7 @@
     <details class="bp-more" id="overrides"{% if ov %} open{% endif %}>
       <summary>Change for this search</summary>
       <div class="bp-form">
-        <p class="bp-hint">Changes here apply to the next search only and never change your profile. To keep a change, press Save to my profile.</p>
+        <p class="bp-hint">Changes here apply to the next search only and never change your profile. To keep a change, press Save area and size as defaults.</p>
         <fieldset>
           <legend><label class="ui-check"><input type="checkbox" name="override_areas" value="1"{% if 'areas' in ov %} checked{% endif %}> Use a different area</label></legend>
           <div class="bp-field"><label for="o-areas">Cities or ZIP codes, for every chosen service</label><input class="ui-field" id="o-areas" name="search_areas" maxlength="400" value="{{ ov.areas or (configs[0].areas|join(', ') if configs else '') }}"></div>
@@ -72,7 +73,7 @@
         {% endif %}
         <div class="bp-submit">
           <button class="ui-button" type="submit" formaction="{{ url_for('work_outreach_profile_find_preview') }}">Preview these settings</button>
-          <button class="ui-button ui-button--soft" type="submit" formaction="{{ url_for('work_outreach_profile_save_search') }}">Save to my profile</button>
+          <button class="ui-button ui-button--soft" type="submit" formaction="{{ url_for('work_outreach_profile_save_search') }}">Save area and size as defaults</button>
         </div>
       </div>
     </details>
@@ -84,7 +85,7 @@
         {% if blocked %}
         <ul class="bp-gaps bp-small" id="prospect-blockers">{% for b in blocked %}<li>{{ b }}</li>{% endfor %}</ul>
         {% else %}
-        <div class="bp-field"><label for="f-count">Businesses ready to email (1 to 25)</label><input class="ui-field" id="f-count" name="count" inputmode="numeric" value="10" maxlength="2"></div>
+        <div class="bp-field"><label for="f-count">Target number of drafts (1 to 25)</label><input class="ui-field" id="f-count" name="count" inputmode="numeric" value="10" maxlength="2"></div>
         <p class="bp-hint">Free: the business list and the businesses' own websites only. Draft emails are written for you to review; nothing is sent.</p>
         <button class="ui-button ui-button--primary" type="submit" formaction="{{ url_for('work_outreach_profile_find_prospects') }}">Find businesses</button>
         {% endif %}

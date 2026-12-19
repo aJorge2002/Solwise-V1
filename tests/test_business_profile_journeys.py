@@ -183,6 +183,7 @@ def test_journey_a_commercial_hvac_from_setup_to_explained_businesses_and_unsent
         run_id = int(re.search(r"/runs/(\d+)", response.headers["Location"]).group(1))
         run_page = page(client, response.headers["Location"])
         assert "Searched from your business profile for Commercial HVAC maintenance" in run_page
+        assert "Why this matches" in run_page and "a customer type you chose for" in run_page
         results = main_text(page(client, f"{PROFILE}/results/{run_id}"))
         assert calls == []
     assert "Property management companies: a customer type you chose for Commercial HVAC maintenance" in results

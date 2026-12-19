@@ -13,6 +13,26 @@
       if (dirty) { event.preventDefault(); event.returnValue = ""; }
     });
   });
+  var provider = document.querySelector('select[name="provider_type"]');
+  var other = document.getElementById("p-other");
+  if (provider && other) {
+    function syncProvider() {
+      other.closest(".bp-field").hidden = provider.value !== "other";
+      other.disabled = provider.value !== "other";
+    }
+    provider.addEventListener("change", syncProvider);
+    syncProvider();
+  }
+  var suggestions = document.getElementById("sugg-form");
+  if (suggestions) {
+    function syncSelection() {
+      var total = suggestions.querySelectorAll('input[name="category"]:checked').length;
+      suggestions.querySelector("[data-count]").textContent = total ? total + " selected" : "Select the customer types you want to add.";
+      suggestions.querySelectorAll("button").forEach(function (button) { button.disabled = !total; });
+    }
+    suggestions.addEventListener("change", syncSelection);
+    syncSelection();
+  }
   document.querySelectorAll("[data-filter]").forEach(function (box) {
     var list = document.getElementById(box.getAttribute("data-filter"));
     if (!list) { return; }

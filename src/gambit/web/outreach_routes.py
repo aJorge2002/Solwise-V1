@@ -1251,6 +1251,11 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         tally = lead_cards.tally(good, weaker)
         stage_counts = pipeline.counts([c["stage"] for c in cards])   # Stage 4: the board and the counts line
         board = [{**s, "cards": [c for c in cards if c["stage"] == s["key"]]} for s in stage_counts]
+        search = profile_store().search_for_run(owner, run_id) if inputs.categories or inputs.plan else None
+        explanations = {}
+        if search:
+            from gambit.outreach.business_profile import prospect_context
+            explanations = {p["id"]: prospect_context(search, p) for p in prospects}
         return framed(
             "work_outreach_run_pro.html", page="work", run=run, inputs=inputs, cards=good, weaker=weaker,
             kind_label=inputs.kind.label, view="board" if request.args.get("view") == "board" else "list",
@@ -1266,7 +1271,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             accepted=sum(1 for d in drafts if d["status"] == "accepted"), drafted=len(by_prospect),
             can_write=runs.sender_ready(sender),
             # 2026-12-19: only a profile search (it has categories) opens the profile store; older runs never touch it
-            profile_search=profile_store().search_for_run(owner, run_id) if inputs.categories or inputs.plan else None)
+            profile_search=search, explanations=explanations)
 
     # ------------------------------------------------------------------ review
     @app.post("/work/outreach/drafts/<int:draft_id>/accept", endpoint="work_outreach_accept")

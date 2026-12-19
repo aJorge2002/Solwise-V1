@@ -27,7 +27,8 @@
           <div><strong>What needs checking</strong><ul class="bp-reasons">{% for w in r.check %}<li>{{ w }}</li>{% endfor %}{% if r.p.decision in ('held', 'skipped') and r.p.reason %}<li>{{ r.p.reason[:1]|upper }}{{ r.p.reason[1:] }}.</li>{% endif %}</ul></div>
         </div>
       </div>
-      <span class="bp-tag{% if r.p.decision in ('qualified', 'approved') %} bp-tag--good{% elif r.p.decision == 'held' %} bp-tag--warn{% endif %}">{{ {'qualified': 'Potential match', 'approved': 'Approved', 'held': 'Needs review', 'skipped': 'Not a fit'}.get(r.p.decision, r.p.decision) }}</span>
+      {% if r.size_review %}<span class="bp-tag bp-tag--warn">Needs review: size unknown</span>
+      {% else %}<span class="bp-tag{% if r.p.decision in ('qualified', 'approved') %} bp-tag--good{% elif r.p.decision == 'held' %} bp-tag--warn{% endif %}">{{ {'qualified': 'Potential match', 'approved': 'Approved', 'held': 'Needs review', 'skipped': 'Not a fit'}.get(r.p.decision, r.p.decision) }}</span>{% endif %}
     </li>
   {% endfor %}
   </ul>

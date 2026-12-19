@@ -1,5 +1,7 @@
 # Decisions (date: decision, why)
 
+- 2026-12-19 (#155) Keep meaning-only buyer suggestions tentative and preserve custom buyer wording. Require owner approval before using imported facts. Missing employee counts cannot satisfy a required size. Fresh services scored 52% relevance, so keep owner review in the workflow.
+
 - 2026-12-11 (owner: "Phone push app (ntfy)"): **hand-over alerts go by email plus a free ntfy phone push (first name only, no reason); the Twilio text alert is built but off.** Why: the Twilio trial cannot verify a phone or buy a number without a paid upgrade, and the owner needed alerts that day.
 
 - 2026-12-11 (owner: "add button"; the rules are Claude's call): **an agent can be deleted only when it is off and has no open job (queued, working, draft, listening); its runs and jobs go with it, sent messages stay in the inbox, and the delete is logged.** Why: deleting a running agent could drop a customer mid-conversation.

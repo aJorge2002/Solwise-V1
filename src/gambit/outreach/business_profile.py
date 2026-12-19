@@ -751,9 +751,21 @@ def explain_prospect(categories_found: Iterable[str], configs: list[dict[str, An
     check = []
     if terms:
         check.append("Found by its name only: confirm it really is that kind of business.")
-    sized = [c for c in configs if (c.get("size_rule") or "none") != "none" and c.get("sizes")]
+    sized = [c for c in configs if (c.get("size_rule") or "none") != "none" and c.get("sizes")
+             and (not services or c.get("service") in services)]
     if sized:
         wanted = ", ".join(dict.fromkeys(BUYER_SIZES.get(s, s) for c in sized for s in c["sizes"]))
+        if any(c.get("size_rule") == "required_known" for c in sized):
+            check.append("Needs review: size unknown. A confirmed employee count is required.")
         check.append(SIZE_UNKNOWN + f" Your size choice: {wanted}.")
     check.append("Whether they need this service is unknown: a fitting category is not a request for contact.")
     return {"services": [s for s in dict.fromkeys(services) if s], "why": why, "check": check}
+
+
+def prospect_context(search: Mapping[str, Any], prospect: Mapping[str, Any]) -> dict[str, Any]:
+    """Use the saved settings on both Leads and the profile results page."""
+    configs = search["config"].get("services") or []
+    cats = search["attribution"].get(str(prospect.get("organization") or "").lower()) or []
+    explanation = explain_prospect(cats, configs, in_area=True)
+    return {**explanation, "size_review": any(c.get("size_rule") == "required_known" and
+            (not explanation["services"] or c.get("service") in explanation["services"]) for c in configs)}

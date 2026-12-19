@@ -19,7 +19,8 @@
   {% set f = form or {} %}
   <section class="bp-section" id="profile-setup" aria-labelledby="setup-title">
     <h2 id="setup-title">Describe your business once</h2>
-    <p class="bp-lede">Five short questions. Solwise uses your answers to suggest customers, look for businesses that fit and check posted projects against what you do. You can skip anything and add it later.</p>
+    <p class="bp-lede">Start with a service to see who might buy it. Everything else can wait.</p>
+    <p class="bp-hint">1. Describe what you do &nbsp; / &nbsp; 2. Choose customers &nbsp; / &nbsp; 3. Find opportunities</p>
     {% if legacy_service %}
     <div class="bp-callout" id="profile-legacy">
       <p>You already saved a service on Leads: <strong>{{ legacy_service }}</strong>.</p>
@@ -31,7 +32,23 @@
     {% endif %}
     <form class="bp-form" method="post" action="{{ url_for('work_outreach_profile_setup') }}" data-guard id="setup-form">{{ csrf() }}{{ rev(revision) }}
       <fieldset>
-        <legend><span class="bp-step"><span class="bp-step-n" aria-hidden="true">1</span>What does your business do?</span></legend>
+        <legend><span class="bp-step">What is your main service?</span></legend>
+        <div class="bp-two">
+          <div class="bp-field"><label for="s-sname">Service name</label>
+            <input class="ui-field" id="s-sname" name="service_name" maxlength="120" value="{{ f.service_name or '' }}" placeholder="Commercial HVAC maintenance"></div>
+          <div class="bp-field"><label for="s-sdesc">What it includes</label>
+            <input class="ui-field" id="s-sdesc" name="service_description" maxlength="600" value="{{ f.service_description or '' }}" placeholder="Installation, repairs and planned maintenance"></div>
+        </div>
+        <p class="bp-hint">You can add more services afterwards, each with its own customers and settings.</p>
+      </fieldset>
+      <div class="bp-field"><label for="s-website">Business website (optional)</label>
+        <input class="ui-field" id="s-website" name="website" maxlength="200" inputmode="url" autocomplete="url" placeholder="example.com" value="{{ f.get('website', sender.website or '') }}" aria-describedby="s-site-help">
+        <p class="bp-hint" id="s-site-help">Save your address here. Choose Read my website on Overview to review suggestions before adding them.</p>
+      </div>
+      <details class="bp-more" {% if errors %}open{% endif %}><summary>Business details and search preferences (optional)</summary>
+        <div class="bp-form">
+      <fieldset>
+        <legend><span class="bp-step">What does your business do?</span></legend>
         <div class="bp-field"><label for="s-about">In a sentence or two</label>
           <textarea class="ui-field" id="s-about" name="about" maxlength="600" rows="3" aria-describedby="s-about-hint">{{ f.about or '' }}</textarea>
           <p class="bp-hint" id="s-about-hint">For example: "We install and maintain heating and cooling for commercial buildings in Fresno." This stays private and is never put in an email as a claim.</p></div>
@@ -45,17 +62,7 @@
         </div>
       </fieldset>
       <fieldset>
-        <legend><span class="bp-step"><span class="bp-step-n" aria-hidden="true">2</span>What is your main service?</span></legend>
-        <div class="bp-two">
-          <div class="bp-field"><label for="s-sname">Service name</label>
-            <input class="ui-field" id="s-sname" name="service_name" maxlength="120" value="{{ f.service_name or '' }}" placeholder="Commercial HVAC maintenance"></div>
-          <div class="bp-field"><label for="s-sdesc">What it includes</label>
-            <input class="ui-field" id="s-sdesc" name="service_description" maxlength="600" value="{{ f.service_description or '' }}" placeholder="Installation, repairs and planned maintenance"></div>
-        </div>
-        <p class="bp-hint">You can add more services afterwards, each with its own customers and settings.</p>
-      </fieldset>
-      <fieldset>
-        <legend><span class="bp-step"><span class="bp-step-n" aria-hidden="true">3</span>Who would you like to work with?</span></legend>
+        <legend><span class="bp-step">Who would you like to work with?</span></legend>
         <div class="bp-checks" role="group" aria-label="Customer types">
           {% set chosen_types = f.customer_types if f.customer_types is iterable and f.customer_types is not string else [f.customer_types] %}
           {% for k, v in bp.CUSTOMER_TYPES.items() %}<label><input type="checkbox" name="customer_types" value="{{ k }}"{% if k in chosen_types %} checked{% endif %}> {{ v }}</label>{% endfor %}
@@ -63,7 +70,7 @@
         <p class="bp-hint">Next you will see which kinds of these customers commonly buy your service. Leave all unticked to see every kind.</p>
       </fieldset>
       <fieldset>
-        <legend><span class="bp-step"><span class="bp-step-n" aria-hidden="true">4</span>Where can you work?</span></legend>
+        <legend><span class="bp-step">Where can you work?</span></legend>
         <div class="bp-checks" role="group" aria-label="How you deliver">
           {% set chosen_d = f.delivery if f.delivery is iterable and f.delivery is not string else [f.delivery] %}
           {% for k, v in bp.DELIVERY.items() %}<label><input type="checkbox" name="delivery" value="{{ k }}"{% if k in chosen_d %} checked{% endif %}> {{ v }}</label>{% endfor %}
@@ -78,11 +85,13 @@
         </div>
       </fieldset>
       <fieldset>
-        <legend><span class="bp-step"><span class="bp-step-n" aria-hidden="true">5</span>What opportunities do you want?</span></legend>
+        <legend><span class="bp-step">What opportunities do you want?</span></legend>
         <div class="bp-checks" role="radiogroup" aria-label="Opportunities">
           {% for k, v in bp.OPPORTUNITIES.items() %}<label><input type="radio" name="opportunities" value="{{ k }}"{% if (f.opportunities or 'both') == k %} checked{% endif %}> {{ v }}</label>{% endfor %}
         </div>
       </fieldset>
+        </div>
+      </details>
       <div class="bp-submit"><button class="ui-button ui-button--primary" type="submit">Save and see customer suggestions</button><span class="bp-dirty" data-dirty aria-live="polite"></span></div>
     </form>
   </section>
@@ -93,34 +102,8 @@
     <div class="bp-head"><h2 id="who-title">{{ sender.business_name or 'Your business' }}</h2>
       <div class="bp-actions"><a class="ui-button" href="{{ url_for('work_outreach_profile_edit') }}">Edit business</a>
         <a class="ui-button ui-button--primary" href="{{ url_for('work_outreach_profile_find') }}">Find opportunities</a></div></div>
+    {% if sender.website %}<form method="post" action="{{ url_for('work_outreach_profile_website_read') }}" class="bp-actions" id="site-read">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Read my website</button><span class="bp-hint">Review services and facts from {{ sender.website }}. Only selected items are saved.</span></form>{% endif %}
     {% if p.about %}<p class="bp-lede">{{ p.about }}</p>{% else %}<p class="bp-hint">No description yet. <a href="{{ url_for('work_outreach_profile_edit') }}">Add one</a>.</p>{% endif %}
-    <div class="bp-grid">
-      <div class="bp-panel" id="panel-identity"><h3>Business</h3>
-        <dl class="bp-dl">
-          <dt>Provider</dt><dd>{{ p.provider_other if p.provider_type == 'other' and p.provider_other else bp.PROVIDER_TYPES.get(p.provider_type, 'Not given') }}</dd>
-          <dt>Team</dt><dd>{{ bp.TEAM_SIZES.get(p.team_size, 'Not given') }}</dd>
-          <dt>Contact</dt><dd>{{ sender.sender_name or 'Not given' }}</dd>
-          <dt>Website</dt><dd>{{ sender.website or 'Not given' }}{% if not sender.website %} <a href="{{ url_for('work_outreach_profile_edit') }}#p-website">Add it</a>{% endif %}</dd>
-        </dl>
-        <p class="bp-hint">Name, contact and address come from your <a href="{{ url_for('work_outreach') }}#sender">sender details</a>, the one place they are kept.</p>
-        {% if sender.website %}<form method="post" action="{{ url_for('work_outreach_profile_website_read') }}" class="bp-actions" id="site-read">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Read my website</button><span class="bp-hint">Suggests services, specialties and supporting facts in your site's own words. Reads only your site, only now; nothing is saved until you tick it.</span></form>{% endif %}
-      </div>
-      <div class="bp-panel" id="panel-coverage"><h3>Where you work</h3>
-        <dl class="bp-dl">
-          <dt>Delivery</dt><dd>{{ p.delivery|labels(bp.DELIVERY)|join(', ') or 'Not given' }}</dd>
-          <dt>Service area</dt><dd>{{ p.areas|join(', ') or 'Not given' }}{% if p.areas and p.area_rule == 'required' %} <span class="bp-tag">Required</span>{% endif %}</dd>
-          <dt>Reach</dt><dd>{{ bp.REACH.get(p.reach, 'Not given') }}</dd>
-        </dl>
-      </div>
-      <div class="bp-panel" id="panel-customers"><h3>Ideal customers</h3>
-        <dl class="bp-dl">
-          <dt>Types</dt><dd>{{ c.types|labels(bp.CUSTOMER_TYPES)|join(', ') or 'Any' }}</dd>
-          <dt>Sizes</dt><dd>{{ c.sizes|labels(bp.BUYER_SIZES)|join(', ') or 'Any' }}{% if c.sizes %} <span class="bp-tag">{{ 'Required' if c.size_rule == 'required_known' else 'Preferred' }}</span>{% endif %}</dd>
-          <dt>Looking for</dt><dd>{{ bp.OPPORTUNITIES.get(c.opportunities, '') }}</dd>
-          <dt>Excluded</dt><dd>{% set ex = (c.exclude_categories|labels(rec.categories())) + c.exclude_words %}{{ ex|join(', ')|truncate(120) or 'Nothing' }}</dd>
-        </dl>
-      </div>
-    </div>
   </section>
 
   <section class="bp-section" aria-labelledby="services-title" id="profile-services">
@@ -132,7 +115,7 @@
     {% for s in services %}
       <li class="bp-row" id="service-{{ s.id }}">
         <div class="bp-grow"><strong>{{ s.name }}</strong>
-          <span class="bp-hint">{% if s.categories %}{{ s.categories|labels(rec.categories())|join(', ')|truncate(140) }}{% else %}No customers chosen yet{% endif %}</span></div>
+          <span class="bp-hint">{% if s.categories or s.custom_categories %}{{ (s.categories|labels(rec.categories()) + (s.custom_categories or []))|join(', ')|truncate(140) }}{% else %}No customers chosen yet{% endif %}</span></div>
         {% if s.status == 'archived' %}<span class="bp-tag">Archived</span>{% endif %}
         <div class="bp-actions">
           {% if s.status == 'active' %}
@@ -162,6 +145,37 @@
       {% if last_prospects or last_posted %}<p class="bp-hint">Last searched {{ [last_prospects.created_at if last_prospects else '', last_posted.created_at if last_posted else '']|max|replace('T', ' ')|replace('Z', ' UTC') }}.</p>{% endif %}
     </section>
   </div>
+
+  <details class="bp-more">
+    <summary>Business details and targeting defaults</summary>
+    <div class="bp-grid">
+      <div class="bp-panel" id="panel-identity"><h3>Business</h3>
+        <dl class="bp-dl">
+          <dt>Provider</dt><dd>{{ p.provider_other if p.provider_type == 'other' and p.provider_other else bp.PROVIDER_TYPES.get(p.provider_type, 'Not given') }}</dd>
+          <dt>Team</dt><dd>{{ bp.TEAM_SIZES.get(p.team_size, 'Not given') }}</dd>
+          <dt>Contact</dt><dd>{{ sender.sender_name or 'Not given' }}</dd>
+          <dt>Website</dt><dd>{{ sender.website or 'Not given' }}{% if not sender.website %} <a href="{{ url_for('work_outreach_profile_edit') }}#p-website">Add it</a>{% endif %}</dd>
+        </dl>
+        <p class="bp-hint">Name, contact and address come from your <a href="{{ url_for('work_outreach') }}#sender">sender details</a>, the one place they are kept.</p>
+
+      </div>
+      <div class="bp-panel" id="panel-coverage"><h3>Where you work</h3>
+        <dl class="bp-dl">
+          <dt>Delivery</dt><dd>{{ p.delivery|labels(bp.DELIVERY)|join(', ') or 'Not given' }}</dd>
+          <dt>Service area</dt><dd>{{ p.areas|join(', ') or 'Not given' }}{% if p.areas and p.area_rule == 'required' %} <span class="bp-tag">Required</span>{% endif %}</dd>
+          <dt>Reach</dt><dd>{{ bp.REACH.get(p.reach, 'Not given') }}</dd>
+        </dl>
+      </div>
+      <div class="bp-panel" id="panel-customers"><h3>Ideal customers</h3>
+        <dl class="bp-dl">
+          <dt>Types</dt><dd>{{ c.types|labels(bp.CUSTOMER_TYPES)|join(', ') or 'Any' }}</dd>
+          <dt>Sizes</dt><dd>{{ c.sizes|labels(bp.BUYER_SIZES)|join(', ') or 'Any' }}{% if c.sizes %} <span class="bp-tag">{{ 'Required' if c.size_rule == 'required_known' else 'Preferred' }}</span>{% endif %}</dd>
+          <dt>Looking for</dt><dd>{{ bp.OPPORTUNITIES.get(c.opportunities, '') }}</dd>
+          <dt>Excluded</dt><dd>{% set ex = (c.exclude_categories|labels(rec.categories())) + c.exclude_words %}{{ ex|join(', ')|truncate(120) or 'Nothing' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </details>
 
   {% if gaps %}
   <section class="bp-section" aria-labelledby="gaps-title" id="profile-gaps">

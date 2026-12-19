@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -103,6 +104,7 @@ class Suggestions:
     dismissed: list[Suggestion] = field(default_factory=list)
     needs_input: bool = False
     note: str = ""
+    question: str = ""
     other_types: list[str] = field(default_factory=list)   # labels left out because the profile chose other customer types
 
     @property
@@ -115,7 +117,7 @@ class Suggestions:
 
 
 @lru_cache(maxsize=1)
-def _vocab() -> tuple[dict[str, Category], tuple[Family, ...]]:
+def _vocab() -> tuple[dict[str, Category], tuple[Family, ...], list[dict[str, Any]]]:
     raw = json.loads(VOCAB_PATH.read_text(encoding="utf-8"))
     cats = {c["key"]: Category(c["key"], c["label"], c["type"], tuple((k, v) for k, v in c["osm"]), tuple(c.get("synonyms") or ()))
             for c in raw["categories"]}
@@ -126,7 +128,11 @@ def _vocab() -> tuple[dict[str, Category], tuple[Family, ...]]:
         if unknown:
             raise ValueError(f"buyer_vocab.json: family {f['key']} names unknown categories or strengths: {unknown}")
         fams.append(Family(f["key"], f["label"], tuple(w.lower() for w in f["words"]), f["about"], buyers))
-    return cats, tuple(fams)
+    for need in raw["needs"]:
+        if (not need["terms"] or not need["buyers"] or set(need["buyers"]) - cats.keys()
+                or need.get("strength", "strong") not in STRENGTHS):
+            raise ValueError(f"Invalid buyer need: {need['label']}")
+    return cats, tuple(fams), raw["needs"]
 
 
 def categories() -> dict[str, Category]:
@@ -167,6 +173,8 @@ _WORD = re.compile(r"[a-z0-9][a-z0-9&.+'-]*")
 
 def _norm(text: str) -> str:
     # 2026-12-19: a word at the end of a sentence ("we cool restaurants.") keeps its full stop out of the match
+    # Fold accents in customer and service text without changing the stored wording.
+    text = "".join(c for c in unicodedata.normalize("NFKD", str(text or "")) if not unicodedata.combining(c))
     words = (w.rstrip(".'-+") for w in _WORD.findall(str(text or "").lower().replace("’", "'")))
     return " " + " ".join(w for w in words if w) + " "
 
@@ -222,6 +230,7 @@ def _family_text(f: Family) -> str:
 def read_service(text: str, encoder: Callable[[list[str]], Any] | None = None) -> list[tuple[Family, tuple[str, ...], str]]:
     """The kinds of service ``text`` describes: (family, the words behind it, how), clearest first. A description of
     several offerings can be read as several kinds (up to ``MAX_FAMILIES``)."""
+    text = _unnegated(text)
     t = _norm(text)
     scored: list[tuple[int, int, Family, tuple[str, ...], str]] = []
     for i, f in enumerate(families()):
@@ -246,7 +255,7 @@ def _by_meaning(text: str, encoder: Callable[[list[str]], Any], have: set[str], 
     """Kinds of service close in meaning to the description or to one of its offerings, for words the vocabulary does
     not know. Each offering may add its closest kind; the whole description may add one more."""
     from gambit.outreach.proposal_semantic import similarities
-    rest = [f for f in families() if f.key not in have]
+    rest = list(families())
     parts = [x for x in parts_of(text) if _content_words(x)]   # "Services" alone means nothing: ask instead
     if not parts:
         return []
@@ -258,7 +267,7 @@ def _by_meaning(text: str, encoder: Callable[[list[str]], Any], have: set[str], 
     for part, sims in zip(parts, rows):
         ranked = sorted(zip(sims, rest), key=lambda x: -x[0])
         for s, f in ranked[:1]:
-            if s >= MEANING_MIN and (f.key not in best or s > best[f.key][0]):
+            if f.key not in have and s >= MEANING_MIN and (f.key not in best or s > best[f.key][0]):
                 best[f.key] = (s, f, part)
     picked = sorted(best.values(), key=lambda x: -x[0])[:room]
     return [(f, (part if len(part) <= 60 else part[:57] + "...",), "meaning") for _, f, part in picked]
@@ -287,6 +296,8 @@ def _singular(name: str) -> str:
     last = words[-1] if words else ""
     if len(last) > 4 and last.endswith("ies"):
         last = last[:-3] + "y"
+    elif len(last) > 4 and last.endswith(("ches", "shes", "sses", "xes", "zes")):
+        last = last[:-2]
     elif len(last) > 4 and last.endswith("s") and not last.endswith("ss"):
         last = last[:-1]
     return " ".join([*words[:-1], last])
@@ -297,7 +308,8 @@ def _cat_text(c: Category) -> str:
 
 
 _NEGATION = re.compile(r"\b(?:no|not|never|without|except|excluding|exclude|nor|don'?t|do not|does not|doesn'?t|won'?t)\b"
-                       r"[^.;:!?\n]*", re.I)
+                       r"(?!\s+only\b)([^.;:!?\n]*?)"
+                       r"(?=[.;:!?\n]|$|\b(?:but|however|instead)\b|,\s*only\b)", re.I)
 
 
 def _unnegated(text: str) -> str:
@@ -306,18 +318,42 @@ def _unnegated(text: str) -> str:
     return _NEGATION.sub(" ", str(text or ""))
 
 
+@lru_cache(maxsize=1)
+def _aliases() -> dict[str, list[tuple[list[str], str]]]:
+    aliases: dict[str, list[tuple[list[str], str]]] = {}
+    for c in categories().values():
+        for name in (c.label, *c.synonyms):
+            for form in dict.fromkeys((name, _singular(name))):
+                tokens = _norm(form).split()
+                if tokens and len(form) > 3:
+                    aliases.setdefault(tokens[0], []).append((tokens, c.key))
+    for group in aliases.values():
+        group.sort(key=lambda pair: -len(pair[0]))
+    return aliases
+
+
 def named_customers(text: str, encoder: Callable[[list[str]], Any] | None = None) -> list[tuple[str, str, str]]:
     """Customer categories the user named in their own words: (category key, the words, how). Exact names and
     synonyms first; with RapidFuzz, a long name spelled slightly differently; with an encoder, a phrase after "for" or
     "serving" that is close in meaning to a category ("senior living communities" to care homes)."""
     t = _norm(_unnegated(text))
+    # Match the longest name at each position. A veterinary clinic is not also
+    # a human clinic, but "clinics and veterinary clinics" names both.
+    words = t.split()
     out: list[tuple[str, str, str]] = []
-    for c in categories().values():
-        names = (c.label, *c.synonyms)
-        hit = next((n for n in (*names, *map(_singular, names)) if len(n) > 3 and _has(t, n)), None)
-        if hit:
-            out.append((c.key, hit.lower(), "named"))
-    have = {k for k, _, _ in out}
+    have: set[str] = set()
+    aliases = _aliases()
+    i = 0
+    while i < len(words):
+        for tokens, key in aliases.get(words[i], ()):
+            if words[i:i + len(tokens)] == tokens:
+                if key not in have:
+                    out.append((key, " ".join(tokens), "named"))
+                    have.add(key)
+                i += len(tokens)
+                break
+        else:
+            i += 1
     phrases = [ph for ph in customer_phrases(_unnegated(text)) if _content_words(ph)]   # "businesses" alone names no one
     if _fuzz is not None:
         for c in categories().values():
@@ -432,11 +468,21 @@ def _alternatives(name: str) -> tuple[str, ...]:
     return tuple(k for *_, k in sorted(scored)[:3])
 
 
+def _semantic_order(weak: list[Suggestion], text: str, encoder: Callable[[list[str]], Any]) -> list[Suggestion]:
+    """Compare the work with the specific buyer's operating need, within tentative suggestions only."""
+    from gambit.outreach.proposal_semantic import similarities
+    try:
+        scores, = similarities(encoder, [f"{s.label}: {s.reason}" for s in weak], [text])
+    except Exception:
+        return weak
+    return [s for _, s in sorted(zip(scores, weak), key=lambda pair: -pair[0])]
+
+
 _DOWNGRADE = {"strong": "related", "related": "explore", "explore": "explore"}
 
 
 def suggest(service_name: str, text: str, *, excluded: Iterable[str] = (), dismissed: Iterable[str] = (),
-            chosen: Iterable[str] = (), customer_types: Iterable[str] = (),
+            chosen: Iterable[str] = (), customer_types: Iterable[str] = (), avoid: Iterable[str] = (),
             encoder: Callable[[list[str]], Any] | None = None) -> Suggestions:
     """Customer suggestions for one service. ``excluded`` categories never appear as suggestions (they are listed
     apart); ``dismissed`` ones are listed apart so they can be restored; ``chosen`` ones are already the user's and are
@@ -448,42 +494,144 @@ def suggest(service_name: str, text: str, *, excluded: Iterable[str] = (), dismi
     out = Suggestions(service_name)
     best: dict[str, Suggestion] = {}
     order = {"named": 0, "strong": 1, "related": 2, "explore": 3}
-    named: set[str] = set()   # customers the owner described for this service: shown whatever types the profile chose
+    named: set[str] = set()
+    text = text.replace("’", "'")
+    positive = _unnegated(text)
+    ruled_out = {k for m in _NEGATION.finditer(text) for k, _, _ in named_customers(m.group(1))}
+    for term in avoid:
+        ruled_out.update(k for k, _, _ in named_customers(term))
+    # Apply "only" to one segment, without treating "commercial and
+    # residential work only" as two mutually exclusive requirements.
+    exclusive = re.search(r"\b(commercial|business|b2b|residential|households?|homeowners?)"
+                          r"(?:\s+(?!and\b|or\b)\w+){0,2}[ -]+only\b", positive, re.I)
+    only = re.search(r"\bonly (commercial|residential)\b", positive, re.I) or exclusive
+    segment = only[1].lower() if only else ""
+    if re.search(r"\b(?:commercial (?:and|or|&) residential|residential (?:and|or|&) commercial)\b", positive, re.I):
+        segment = ""
+    if segment in {"commercial", "business", "b2b"}:
+        ruled_out.add("homeowners")
+    residential_only = segment in {"residential", "homeowner", "homeowners", "household", "households"}
+    support: dict[str, set[str]] = {}
+    scope = _norm(positive)
+    needs = [n for n in _vocab()[2] if any(_has(scope, term) for term in n["terms"])]
+    focus = {k for n in needs for k in n["buyers"]}
+    phrases = customer_phrases(positive)
+    direct = {k for phrase in phrases for k, _, _ in named_customers(phrase)}
+    # Bare "office" can describe the provider's own work. Only treat it as an
+    # audience after a buyer connector, never as a substring of "dental offices".
+    offices = next((p for p in phrases if p.lower() in {"office", "offices"}), None)
+    if offices:
+        direct.add("office_buildings")
+
+    # Buildings identify the site. The contracting party may be a property manager.
+    audience = direct - {"office_buildings"}
+    if residential_only:
+        audience = {"homeowners"}
+    if "office_buildings" in direct and not audience:
+        audience = {"office_buildings", "property_managers"}
 
     def offer(s: Suggestion) -> None:
         old = best.get(s.category)
         if old is None or order[s.strength] < order[old.strength]:
             best[s.category] = s
 
-    for key, words, how in named_customers(text, encoder):
+    if offices:
+        c = cats["office_buildings"]
+        named.add(c.key)
+        offer(Suggestion(c.key, c.label, "named", "You described offices as customers.", (offices,), "",
+                         c.searchable, c.type, "named"))
+    matches = read_service(text, encoder)
+    service_words = {word for _, hits, how in matches if how == "words" for hit in hits for word in hit.split()}
+    for key, words, how in named_customers(positive, encoder):
+        # A provider's trade ("courier", "locksmith") need not be its buyer.
+        if key not in direct and words in service_words:
+            continue
         c = cats[key]
-        named.add(key)
+        if how == "named":
+            named.add(key)
         reason = ("You described this kind of customer yourself." if how == "named" else
                   f'Closest Solwise customer type to "{words}", which you described. Check it fits.')
-        offer(Suggestion(key, c.label, "named" if how == "named" else "related", reason, (words,), "",
-                         c.searchable, c.type, how))
-    for fam, hits, how in read_service(text, encoder):
-        out.families.append((fam.key, fam.label, how))
-        for key, strength, reason in fam.buyers:
+        confidence = {"named": "named", "meaning": "explore", "spelling": "related"}[how]
+        offer(Suggestion(key, c.label, confidence, reason, (words,), "", c.searchable, c.type, how))
+    if not direct and named and len(parts_of(positive)) == 1 and not (focus - named):
+        # A specific single-offering audience such as "hotel photography" is
+        # stronger evidence than all customers of the general photography family.
+        audience = named.copy()
+        if "office_buildings" in audience:
+            audience.add("property_managers")
+    for n in needs:
+        evidence = tuple(term for term in n["terms"] if _has(scope, term))
+        for key, reason in n["buyers"].items():
             c = cats[key]
-            level = strength if how == "words" else _DOWNGRADE[strength]   # spelling or meaning alone: one step less sure
+            offer(Suggestion(key, c.label, n.get("strength", "strong"), reason, evidence, n["label"],
+                             c.searchable, c.type))
+    # Preserve independent offerings. A narrow need like refrigeration should not
+    # suppress a second service like website design elsewhere in the description.
+    independent: set[str] = set()
+    offering_parts = [_norm(part) for part in parts_of(positive)[1:]]
+    independent_parts = [part for part in offering_parts
+                         if not any(_has(part, term) for n in needs for term in n["terms"])]
+    for fam, hits, how in matches:
+        out.families.append((fam.key, fam.label, how))
+        separate = focus and how == "words" and any(_has(part, hit) for part in independent_parts for hit in hits)
+        for key, strength, reason in fam.buyers:
+            if separate:
+                independent.add(key)
+            c = cats[key]
+            level = "explore" if how == "meaning" else _DOWNGRADE[strength] if how == "spelling" else strength
+            if how == "words":
+                support.setdefault(key, set()).add(fam.key)
             offer(Suggestion(key, c.label, level, reason, hits, fam.label, c.searchable, c.type, how))
-    for s in sorted(best.values(), key=lambda s: (order[s.strength], not s.searchable, s.label)):
+
+    # Retain the editor's buyer order on ties. Multiple independent service families
+    # provide support, but never outweigh the stated audience or an exclusion.
+    def rank(s: Suggestion) -> tuple:
+        return (s.category not in direct, s.category not in named, s.category not in focus,
+                order[s.strength], -len(support.get(s.category, ())), s.how == "meaning")
+
+    explicit_needs = {k for n in needs for k in n["buyers"]
+                      if any(_has(_norm(ph), term) for ph in phrases for term in n["terms"])}
+    for s in sorted(best.values(), key=rank):
         if s.category in excluded:
             out.excluded.append(s)
-        elif s.category in chosen:
+        elif s.category in ruled_out or s.category in chosen or (residential_only and s.customer_type != "household"):
             continue
         elif s.category in dismissed:
             out.dismissed.append(s)
-        elif types and cats[s.category].type not in types and s.category not in named:
+        elif types and s.customer_type not in types and s.category not in named:
             out.other_types.append(s.label)
+        elif audience and s.category not in audience | named | explicit_needs:
+            continue
+        elif focus and s.category not in focus | named | independent:
+            continue
         else:
             out.items.append(s)
+    weak = [s for s in out.items if s.how == "meaning"]
+    strong = [s for s in out.items if s.how != "meaning"]
+    if weak:
+        if encoder is not None and len(weak) > 1:
+            weak = _semantic_order(weak, positive, encoder)
+        # Leave room for a distinct offering identified by meaning, behind any explicit buyers.
+        split = max(sum(s.strength in ("named", "strong") for s in strong), FIRST_SHOWN - 1)
+        out.items = strong[:split] + weak[:1 if strong else 3] + strong[split:]
+    if not direct and not focus and not named and not chosen:
+        questions = {
+            "cleaning": "Which properties do you clean? For example, homes, offices, clinics or commercial kitchens.",
+            "equipment_repair": "What equipment do you repair, and where is it used?",
+            "commercial_hvac": "Do you serve homes, commercial buildings or both?",
+            "photography": "What do you photograph, and who usually hires you?",
+        }
+        if len(out.families) == 1 and not re.search(r"\b(commercial|residential)\b", positive, re.I):
+            out.question = questions.get(out.families[0][0], "")
+        if weak and not strong:
+            out.question = out.question or "Who usually hires you, and what do you deliver for them?"
+
     if not out.families and not best:
+        out.question = "What do you deliver, and who normally pays for it?"
         out.needs_input = True
         out.note = ("Solwise could not tell from this description who usually buys it. Add a few words about the work "
                     "(for example what you deliver and for whom), or pick or type your customers below.")
-    elif out.families and all(how != "words" for _, _, how in out.families):
+    elif not needs and out.families and all(how != "words" for _, _, how in out.families):
         out.note = "These suggestions come from similar wording, not an exact match. Check each one before you accept it."
     return out
 

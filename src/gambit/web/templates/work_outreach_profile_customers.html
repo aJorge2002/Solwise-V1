@@ -18,7 +18,7 @@
     <div class="bp-sugg-body">
       <div class="bp-sugg-title"><label for="c-{{ list_id }}-{{ s.category }}">{{ s.label }}</label>{{ strength(s) }}{{ searchable(rec.categories()[s.category]) }}</div>
       <p id="r-{{ list_id }}-{{ s.category }}">{{ s.reason }}</p>
-      <p class="bp-hint">From {% if s.how == 'named' %}your own words{% elif not s.family %}"{{ s.informed_by[0] }}", which you described{% if s.how == 'meaning' %} (close in meaning){% else %} (spelled slightly differently){% endif %}{% elif s.how == 'meaning' %}"{{ s.informed_by[0] }}" in this service, close in meaning to {{ s.family|lower }}{% else %}"{{ s.informed_by|join('", "') }}" in this service ({{ s.family|lower }}){% if s.how == 'spelling' %}, spelled slightly differently{% endif %}{% endif %}. {{ s.coverage }}</p>
+      <details class="bp-hint"><summary>Why this suggestion?</summary>From {% if s.how == 'named' %}your own words{% elif not s.family %}"{{ s.informed_by[0] }}", which you described{% if s.how == 'meaning' %} (close in meaning){% else %} (spelled slightly differently){% endif %}{% elif s.how == 'meaning' %}"{{ s.informed_by[0] }}" in this service, close in meaning to {{ s.family|lower }}{% else %}"{{ s.informed_by|join('", "') }}" in this service ({{ s.family|lower }}){% if s.how == 'spelling' %}, spelled slightly differently{% endif %}{% endif %}. {{ s.coverage }}</details>
     </div>
   </li>
   {% endfor %}
@@ -27,20 +27,56 @@
 <div class="bp">
   {{ nav('') }}
   {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
-  <p class="bp-lede">These are kinds of customer that commonly use a service like <strong>{{ service.name }}</strong>. They are starting points, not proof that any business needs it or wants to hear from you.</p>
+  {% set count = chosen|length + (service.custom_categories or [])|length %}
+  <div class="bp-head">
+    <p class="bp-small">A suggested customer type does not mean anyone has requested contact.</p>
+    {% if count %}<a href="#chosen">{{ count }} chosen</a>
+    <a class="ui-button ui-button--primary" href="{{ url_for('work_outreach_profile_find', services=service.id) }}">Find opportunities</a>{% endif %}
+  </div>
   {% if meaning_note %}<div class="bp-callout" role="status"><p>{{ meaning_note }}</p></div>{% endif %}
 
+  <section class="bp-section" aria-labelledby="sugg-title" id="suggestions">
+    <h2 id="sugg-title">Suggested customers</h2>
+    {% if found.question %}<p class="bp-small"><strong>{{ found.question }}</strong> <a href="{{ url_for('work_outreach_profile_service', service_id=service.id) }}">Refine service</a></p>{% endif %}
+    {% if found.note %}<div class="bp-callout bp-callout--warn" id="sugg-note"><p>{{ found.note }}</p></div>{% endif %}
+    {% if found.other_types %}<p class="bp-hint" id="sugg-other-types">{{ found.other_types|length }} more {{ 'suggestion is' if found.other_types|length == 1 else 'suggestions are' }} for customer types your profile does not work with ({{ found.other_types[:3]|join(', ') }}{{ ' and more' if found.other_types|length > 3 }}). <a href="{{ url_for('work_outreach_profile_edit') }}#sec-customers">Change your customer types</a> to see them.</p>{% endif %}
+    {% if found.needs_input %}
+    <div class="bp-empty" id="needs-input">
+      <p><strong>Additional information needed.</strong></p>
+      <p><a href="{{ url_for('work_outreach_profile_service', service_id=service.id) }}">Describe the service in more detail</a>, or choose customers yourself under All customer types below.</p>
+      <form method="post" action="{{ url_for('work_outreach_profile_meaning', service_id=service.id) }}">{{ csrf() }}<button class="ui-button" type="submit">Compare by meaning</button> <span class="bp-hint">Uses Solwise's local model on this server. Nothing is sent anywhere.</span></form>
+    </div>
+    {% elif not found.items %}
+    <div class="bp-empty"><p>No more suggestions: check your selected customers and filters, or add a type below.</p></div>
+    {% else %}
+    <form method="post" action="{{ url_for('work_outreach_profile_decide', service_id=service.id) }}" id="sugg-form">{{ csrf() }}{{ rev(revision) }}
+      <p class="bp-hint" data-count aria-live="polite">Select the customer types you want to add.</p>
+      {{ suggestion_list(found.first, 'first') }}
+      {% if found.more %}
+      <details class="bp-more" id="more-suggestions"><summary>Show {{ found.more|length }} more</summary>{{ suggestion_list(found.more, 'more') }}</details>
+      {% endif %}
+      <div class="bp-submit">
+        <button class="ui-button ui-button--primary" type="submit" name="decision" value="accept">Add selected customers</button>
+        <button class="ui-button" type="submit" name="decision" value="dismiss">Dismiss for this service</button>
+        <button class="ui-button ui-button--soft" type="submit" name="decision" value="exclude">Exclude from every search</button>
+      </div>
+    </form>
+    {% if not meaning_note %}
+    <form method="post" action="{{ url_for('work_outreach_profile_meaning', service_id=service.id) }}" class="bp-actions">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Look for more by meaning</button><span class="bp-hint">Compares your description with Solwise's list of services on this server. Nothing is sent anywhere.</span></form>
+    {% endif %}
+    {% endif %}
+  </section>
+
+  {% if count %}
   <section class="bp-section" aria-labelledby="chosen-title" id="chosen">
     <div class="bp-head"><h2 id="chosen-title">Chosen for this service ({{ chosen|length }})</h2>
-      <a class="ui-button ui-button--primary" href="{{ url_for('work_outreach_profile_find', services=service.id) }}">Find opportunities</a></div>
+    </div>
     {% if chosen %}
     <form method="post" action="{{ url_for('work_outreach_profile_decide', service_id=service.id) }}">{{ csrf() }}{{ rev(revision) }}
       <ul class="bp-list">{% for c in chosen %}<li class="bp-row"><div class="bp-grow"><strong>{{ c.label }}</strong></div>{{ searchable(c) }}
         <button class="ui-button ui-button--soft" type="submit" name="category" value="{{ c.key }}">Remove<span class="ui-sr"> {{ c.label }}</span></button></li>{% endfor %}</ul>
       <input type="hidden" name="decision" value="remove">
     </form>
-    {% elif not service.custom_categories %}
-    <div class="bp-empty"><p>None yet. Tick the suggestions below that fit, pick from all customer types, or describe your own.</p></div>
     {% endif %}
     {% if service.custom_categories %}
     <form method="post" action="{{ url_for('work_outreach_profile_decide', service_id=service.id) }}" id="own-types">{{ csrf() }}{{ rev(revision) }}<input type="hidden" name="decision" value="remove_custom">
@@ -51,37 +87,7 @@
     {% endif %}
   </section>
 
-  <section class="bp-section" aria-labelledby="sugg-title" id="suggestions">
-    <h2 id="sugg-title">Suggested customers</h2>
-    {% if found.families %}<p class="bp-hint">Read as: {% for fam in found.families %}{{ fam[1] }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
-    {% if found.note %}<div class="bp-callout bp-callout--warn" id="sugg-note"><p>{{ found.note }}</p></div>{% endif %}
-    {% if found.other_types %}<p class="bp-hint" id="sugg-other-types">{{ found.other_types|length }} more {{ 'suggestion is' if found.other_types|length == 1 else 'suggestions are' }} for customer types your profile does not work with ({{ found.other_types[:3]|join(', ') }}{{ ' and more' if found.other_types|length > 3 }}). <a href="{{ url_for('work_outreach_profile_edit') }}#sec-customers">Change your customer types</a> to see them.</p>{% endif %}
-    {% if found.needs_input %}
-    <div class="bp-empty" id="needs-input">
-      <p><strong>Additional information needed.</strong></p>
-      <p><a href="{{ url_for('work_outreach_profile_service', service_id=service.id) }}">Describe the service in more detail</a>, or choose customers yourself under All customer types below.</p>
-      <form method="post" action="{{ url_for('work_outreach_profile_meaning', service_id=service.id) }}">{{ csrf() }}<button class="ui-button" type="submit">Compare by meaning</button> <span class="bp-hint">Uses Solwise's local model on this server. Nothing is sent anywhere.</span></form>
-    </div>
-    {% elif not found.items %}
-    <div class="bp-empty"><p>No more suggestions: every suggested customer is already chosen, dismissed or excluded.</p></div>
-    {% else %}
-    <form method="post" action="{{ url_for('work_outreach_profile_decide', service_id=service.id) }}" id="sugg-form">{{ csrf() }}{{ rev(revision) }}
-      {{ suggestion_list(found.first, 'first') }}
-      {% if found.more %}
-      <details class="bp-more" id="more-suggestions"><summary>Show {{ found.more|length }} more</summary>{{ suggestion_list(found.more, 'more') }}</details>
-      {% endif %}
-      <div class="bp-submit">
-        <button class="ui-button ui-button--primary" type="submit" name="decision" value="accept">Add ticked to this service</button>
-        <button class="ui-button" type="submit" name="decision" value="dismiss">Not for me</button>
-        <button class="ui-button ui-button--soft" type="submit" name="decision" value="exclude">Exclude from every search</button>
-      </div>
-    </form>
-    {% if not meaning_note %}
-    <form method="post" action="{{ url_for('work_outreach_profile_meaning', service_id=service.id) }}" class="bp-actions">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Look for more by meaning</button><span class="bp-hint">Compares your description with Solwise's list of services on this server. Nothing is sent anywhere.</span></form>
-    {% endif %}
-    {% endif %}
-  </section>
-
+  {% endif %}
   {% if found.dismissed or found.excluded %}
   <section class="bp-section" aria-labelledby="hidden-title" id="hidden">
     <h2 id="hidden-title">Dismissed and excluded</h2>
@@ -103,7 +109,7 @@
       <label for="own-name">A kind of customer, in your words</label>
       <div class="bp-own-row"><input class="ui-field" id="own-name" name="custom_name" maxlength="80" placeholder="For example: craft breweries, charter schools, solar installers" autocomplete="off" aria-describedby="own-help">
         <button class="ui-button" type="submit">Add</button></div>
-      <p class="bp-hint" id="own-help">Solwise uses its closest customer type when one clearly fits and tells you which. Otherwise it keeps your words with this service and searches business names for them.</p>
+      <p class="bp-hint" id="own-help">Names and close spellings can match an existing type. Other descriptions stay in your words and use business name search when available.</p>
     </form>
   </section>
 

@@ -348,3 +348,38 @@ def test_excluded_words_also_leave_out_businesses_named_with_them(env):
     run_id = int(re.search(r"/runs/(\d+)", response.headers["Location"]).group(1))
     assert "plaza" in stores(env)[0].run(who, run_id)["inputs"]["exclude_orgs"]
     assert all("Plaza" not in (p.get("organization") or "") for p in stores(env)[0].prospects(who, run_id))
+
+
+def test_snapshot_size_review_is_specific_to_the_matched_service():
+    search = {"config": {"services": [
+        {"service": "Cleaning", "categories": ["restaurants"], "sizes": ["11-50"], "size_rule": "required_known"},
+        {"service": "Design", "categories": ["cafes"], "sizes": ["11-50"], "size_rule": "preferred"},
+    ]}, "attribution": {"sample": ["restaurants"], "example": ["cafes"]}}
+    review = bp.prospect_context(search, {"organization": "Sample"})
+    assert review["size_review"] and "Needs review: size unknown" in review["check"][0]
+    assert not bp.prospect_context(search, {"organization": "Example"})["size_review"]
+
+
+def test_setup_website_never_fetches_and_validates_before_saving(env):
+    env.app.config["PROFILE_SITE_FETCHER"] = Site
+    Site.calls = []
+    client = env.signed_in("setupsite@test.co")
+    csrf = env.csrf(client)
+    response = client.post(f"{PROFILE}/setup", data={"csrf": csrf, "website": "javascript:bad", "service_name": "Design"})
+    assert response.status_code == 400
+    assert pstore(env).profile(owner("setupsite@test.co")) is None
+    setup(client, csrf, service_name="Design", website="coolvalley.test")
+    assert "coolvalley.test" in page(client, PROFILE)
+    assert Site.calls == []
+
+
+def test_custom_type_is_not_replaced_by_a_meaning_guess(env, monkeypatch):
+    from test_business_profile_journeys import decide
+    client = env.signed_in("guess@test.co")
+    csrf = env.csrf(client)
+    setup(client, csrf, service_name="Repair")
+    monkeypatch.setattr(rec, "match_custom", lambda *args: ("warehouses", "meaning"))
+    html = decide(client, csrf, "V1", "custom", custom_name="Sorting depots")
+    assert "Worth exploring" in html and "Sorting depots" in html
+    saved = pstore(env).service(owner("guess@test.co"), "V1")
+    assert "warehouses" not in saved["categories"] and saved["custom_categories"] == ["Sorting depots"]

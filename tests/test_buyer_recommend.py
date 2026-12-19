@@ -94,7 +94,7 @@ def test_a_customer_phrase_close_in_meaning_maps_to_a_category_and_says_how():
         return [[1.0, 0.0] if ("retirement homes" in t or t.startswith("Senior living")) else [0.0, 1.0] for t in texts]
     found = rec.suggest("Meals", "Meal planning for retirement homes", encoder=fake)
     s = next(s for s in found.items if s.category == "senior_living")
-    assert s.how == "meaning" and s.label_text == "Related customer category" and "retirement homes" in s.reason
+    assert s.how == "meaning" and s.label_text == "Worth exploring" and "retirement homes" in s.reason
     assert rec.match_custom("retirement homes", fake) == ("senior_living", "meaning")
     assert rec.match_custom("assisted living") == ("senior_living", "named")
     assert rec.match_custom("zeppelin hangars") is None   # nothing close: kept as the owner's own words
@@ -119,16 +119,16 @@ def test_with_a_spelling_matcher_a_long_word_written_differently_counts_one_step
 
 
 def test_meaning_finds_an_unfamiliar_service_per_offering_and_is_labelled_less_sure():
-    def fake(texts):   # forklift words and the equipment repair kind agree; other kinds and other words do not
-        return [[1.0, 0.0, 0.0] if ("forklift" in t.lower() or t.startswith("Equipment repair")) else
+    def fake(texts):   # reach truck words and the equipment repair kind agree; other kinds and other words do not
+        return [[1.0, 0.0, 0.0] if ("reach trucks" in t.lower() or t.startswith("Equipment repair")) else
                 [0.0, 1.0, 0.0] if ":" in t else [0.0, 0.0, 1.0] for t in texts]
-    words_only = rec.suggest("Lift trucks", "We fix forklifts and pallet jacks on site")
+    words_only = rec.suggest("Lift trucks", "We fix reach trucks and stackers on site")
     assert words_only.needs_input and "could not tell" in words_only.note
-    found = rec.suggest("Lift trucks", "We fix forklifts and pallet jacks on site", encoder=fake)
+    found = rec.suggest("Lift trucks", "We fix reach trucks and stackers on site", encoder=fake)
     assert ("equipment_repair", "Equipment repair", "meaning") in found.families
     assert not found.needs_input and "warehouses" in keys(found, 99)
     assert all(s.strength in ("related", "explore") for s in found.items)
-    assert found.items[0].informed_by[0] in ("We fix forklifts", "We fix forklifts and pallet jacks on site")
+    assert found.items[0].informed_by[0] in ("We fix reach trucks", "We fix reach trucks and stackers on site")
 
 
 def test_generic_or_nonsense_words_still_ask_for_more_even_with_a_model():
@@ -144,7 +144,7 @@ def test_a_broken_encoder_falls_back_to_words_and_is_never_half_applied():
         raise RuntimeError("model gone")
     found = rec.suggest("HVAC", "Commercial HVAC maintenance", encoder=broken)
     assert found.families[0][2] == "words" and found.items
-    assert rec.suggest("Lifts", "We fix forklifts", encoder=broken).needs_input
+    assert rec.suggest("Lifts", "We fix reach trucks", encoder=broken).needs_input
 
 
 def test_dismissed_and_chosen_categories_are_kept_apart():
@@ -195,3 +195,137 @@ def test_a_customer_the_description_rules_out_is_never_one_the_owner_named():
 def test_no_family_lists_a_word_twice():
     for f in rec.families():
         assert len(f.words) == len(set(w.lower() for w in f.words)), f.key
+
+
+def test_buyer_context_narrows_broad_services_and_blocks_negative_language():
+    for text in ("Cleaning for clinics only", "Cleaning for clinics. No residential work or restaurants."):
+        result = rec.suggest("Cleaning", text)
+        assert keys(result, 6) == ["medical_practices"]
+    result = rec.suggest("Maintenance", "HVAC. No residential work. No plumbing.")
+    assert "homeowners" not in keys(result, 99)
+    assert "plumbing" not in {f[0] for f in result.families}
+    assert "homeowners" not in keys(rec.suggest("HVAC", "Commercial-only HVAC"), 99)
+
+
+def test_equipment_context_and_weak_matches():
+    refrigeration = rec.suggest("Repair", "Commercial refrigeration repair")
+    assert {"restaurants", "grocery_stores"} <= set(keys(refrigeration, 3))
+    assert "office_buildings" not in keys(refrigeration, 6)
+    lifts = rec.suggest("Repair", "Forklift maintenance")
+    assert "warehouses" in keys(lifts, 3)
+    assert "restaurants" not in keys(lifts, 6)
+    assert rec.suggest("Cleaning", "Cleaning").question
+    fake = lambda texts: [[1., 0.] if t.startswith(("Equipment repair", "Fix hardware")) else [0., 1.] for t in texts]
+    weak = rec.suggest("Repair", "Fix hardware", encoder=fake)
+    assert 0 < len(weak.items) <= 3
+    assert all(s.strength == "explore" for s in weak.items)
+
+
+def test_disallowed_explicit_customer_cannot_be_replaced_with_generic_buyers():
+    assert not rec.suggest("Cleaning", "Cleaning for clinics only", excluded=["medical_practices"]).items
+
+
+def test_owner_avoidance_and_semantic_ranking_by_buyer_need():
+    assert "homeowners" not in keys(rec.suggest("HVAC", "HVAC", avoid=["Residential work"]), 99)
+
+    def encoder(texts):
+        return [[1., 0.] if t.startswith(("Equipment repair", "Laundromats", "Laundries", "Fix hardware"))
+                or "washers and dryers" in t else [0., 1.] for t in texts]
+
+    found = rec.suggest("Repair", "Fix hardware", encoder=encoder)
+    assert found.items[0].category == "laundries"
+    assert found.items[0].strength == "explore"
+
+
+def test_residential_only_and_contracted_negatives():
+    assert keys(rec.suggest("Cleaning", "Residential only cleaning"), 99) == ["homeowners"]
+    assert "homeowners" not in keys(rec.suggest("Cleaning", "Cleaning. We don’t clean residential properties."), 99)
+
+
+def test_specific_need_keeps_unrelated_second_service():
+    result = rec.suggest("Support", "Forklift maintenance and grant writing")
+    assert {"warehouses", "nonprofits"} <= set(keys(result, 99))
+
+
+def test_operating_context_narrows_general_words_across_services():
+    for text, expected in [
+        ("We service examination rooms and medical records systems", "medical_practices"),
+        ("Scanning litigation exhibits", "law_firms"),
+        ("Industrial loading dock repairs", "warehouses"),
+        ("Exterior work for landlords", "property_managers"),
+    ]:
+        options = rec.suggest("Custom", text)
+        assert expected in keys(options, 3)
+        assert any(s.informed_by and s.reason for s in options.items if s.category == expected)
+
+
+def test_buyer_context_is_not_a_claim_and_respects_filters():
+    result = rec.suggest("Custom", "Pre-employment checks", excluded=["staffing_agencies"])
+    assert "staffing_agencies" not in keys(result, 99)
+    assert all(s.how != "named" and s.strength != "strong" for s in result.items)
+    assert "law_firms" not in keys(rec.suggest("Custom", "No legal documents. Laundry pickup."), 99)
+
+
+def test_narrower_named_category_wins_but_independent_offers_stay_available():
+    options = rec.suggest("Scheduling", "Reminders for veterinary clinics")
+    assert keys(options, 6) == ["veterinary_clinics"]
+    choices = rec.suggest("Services", "Laundry pickup and access control")
+    assert "hotels" in keys(choices, 99) and "office_buildings" in keys(choices, 99)
+
+
+def test_nested_customer_names_can_also_occur_separately():
+    found = rec.named_customers("IT support for clinics and veterinary clinics")
+    assert {key for key, _, _ in found} == {"medical_practices", "veterinary_clinics"}
+
+
+def test_operating_need_vocabulary_is_consistent():
+    terms = set()
+    for need in rec._vocab()[2]:
+        for term in need["terms"]:
+            assert term.strip() and term not in terms
+            terms.add(term)
+        for buyer, reason in need["buyers"].items():
+            assert buyer in rec.categories() and reason.endswith(".")
+
+
+@pytest.mark.parametrize(("phrase", "key"), [
+    ("church", "places_of_worship"), ("cafe", "cafes"), ("caf\u00e9s", "cafes"),
+    ("convenience store", "grocery_stores"), ("staffing agency", "staffing_agencies"),
+    ("office building", "office_buildings"), ("warehouses", "warehouses"),
+])
+def test_standalone_audience_names(phrase, key):
+    assert keys(rec.suggest("Cleaning", "Cleaning for " + phrase), 1) == [key]
+
+
+def test_audience_modifiers_and_specialist_clinics():
+    assert keys(rec.suggest("Cleaning", "Residential cleaning only"), 10) == ["homeowners"]
+    assert "homeowners" not in keys(rec.suggest("Cleaning", "Commercial cleaning only"), 99)
+    assert keys(rec.suggest("Booking", "Online booking for dental clinics"), 6) == ["dental_offices"]
+    assert keys(rec.suggest("Photography", "Hotel photography"), 6) == ["hotels"]
+    assert keys(rec.suggest("Cleaning", "Cleaning for small offices"), 1) == ["office_buildings"]
+
+
+def test_providers_are_not_automatically_their_own_buyers():
+    found = rec.suggest("Courier", "Courier for medical records")
+    assert "medical_practices" in keys(found, 3)
+    assert not any(s.how == "named" and s.category == "logistics_companies" for s in found.items)
+    assert "logistics_companies" in keys(rec.suggest("Websites", "Websites for couriers"), 2)
+
+
+def test_mixed_segments_and_explicit_contexts_can_coexist():
+    results = rec.suggest("Cleaning", "Commercial and residential cleaning only")
+    assert {"homeowners", "office_buildings"} <= set(keys(results, 99))
+    mixed = rec.suggest("Repairs", "Repairs for offices and commercial kitchens")
+    assert {"office_buildings", "restaurants"} <= set(keys(mixed, 6))
+
+
+def test_negation_ends_when_an_owner_switches_to_an_included_buyer():
+    for text in ("We do not serve homeowners, only restaurants",
+                 "Cleaning. No homeowners but we serve restaurants",
+                 "No homeowners or clinics, however we serve restaurants"):
+        result = rec.suggest("Cleaning", text)
+        assert "restaurants" in keys(result, 6)
+        assert "homeowners" not in keys(result, 99)
+    assert "medical_practices" in keys(rec.suggest("IT", "We serve not only hotels but also clinics"), 6)
+    negative = rec.suggest("Cleaning", "Cleaning for cafes, not hotels or clinics")
+    assert keys(negative, 6) == ["cafes"]

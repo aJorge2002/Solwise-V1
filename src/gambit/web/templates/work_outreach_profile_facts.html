@@ -13,13 +13,8 @@
 <div class="bp">
   {{ nav('facts') }}
   {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
-  <p class="bp-lede">Facts are what outreach may say about you: qualifications, licences, experience, past projects. Only facts you approved are used, word for word. A résumé is optional.</p>
-  <div class="bp-grid">
-    <div class="bp-panel"><h3><span class="bp-tag bp-tag--good">Approved for outreach</span></h3><p class="bp-small">You read and approved these exact words.</p></div>
-    <div class="bp-panel"><h3><span class="bp-tag bp-tag--warn">Not approved</span></h3><p class="bp-small">Saved, never used until you approve it. Editing a fact makes it Not approved again.</p></div>
-    <div class="bp-panel"><h3><span class="bp-tag">Not independently verified</span></h3><p class="bp-small">Solwise does not check licences, certificates or insurance. Typing a licence number does not verify it.</p></div>
-  </div>
-
+  <p class="bp-lede">Only approved facts can appear in outreach, word for word.</p>
+  <p class="bp-hint">Not independently verified. Check every claim yourself. Editing a fact removes approval.</p>
   <section class="bp-section" aria-labelledby="facts-title" id="facts">
     <div class="bp-head"><h2 id="facts-title">Your facts ({{ facts|length }} of {{ max_facts }})</h2><a class="ui-button" href="{{ url_for('work_outreach_resume') }}">Add from your résumé</a></div>
     {% if not facts %}<div class="bp-empty"><p><strong>No facts yet.</strong> Add one below, or approve excerpts from your résumé.</p></div>{% endif %}
