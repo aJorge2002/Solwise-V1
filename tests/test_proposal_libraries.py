@@ -664,3 +664,41 @@ def test_a_found_subject_keeps_its_characters_and_says_its_spacing_is_as_display
     assert handed["subject"] == c.fields["subject"] and handed["subject_spacing"] == "as displayed"
     assert "subject_spacing" not in proposal_match.found_handoff(
         checked(posting(article="<p>Please include Lantern Eval 2099 in the email subject line.</p>")), caps_of(EVAL_FACT))
+
+
+# --------------------------------------------------------------------------------------------- deployment (2026-12-19)
+def test_one_search_stops_reading_pages_at_its_time_limit():
+    from gambit.research.safe_fetch import FetchBlocked
+    now = [0.0]
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        now[0] += 25.0                                                    # each page is slow
+        return url
+
+    timed = proposal_sources.within(fetch, seconds=60.0, clock=lambda: now[0])
+    assert timed("a") == "a" and timed("b") == "b" and timed("c") == "c"  # started at 0, 25 and 50 s
+    with pytest.raises(FetchBlocked) as refused:
+        timed("d")                                                        # 75 s: past the limit, never fetched
+    assert refused.value.code == "deadline" and calls == ["a", "b", "c"]
+    assert proposal_sources.SEARCH_FETCH_SECONDS < 100                    # under the tunnel's limit
+
+
+def test_the_safe_fetcher_is_never_given_more_time_than_is_left(monkeypatch):
+    seen = []
+    monkeypatch.setattr(proposal_sources, "SiteFetcher", lambda url, **kw: seen.append(kw) or type(
+        "F", (), {"fetch_page": staticmethod(lambda u: u)})())
+    now = [0.0]
+    timed = proposal_sources.within(proposal_sources.site_fetch, seconds=60.0, clock=lambda: now[0])
+    timed("https://a.example/")
+    now[0] = 50.0
+    timed("https://b.example/")
+    assert [round(k["total_timeout"]) for k in seen] == [45, 10]
+
+
+def test_the_model_folder_can_be_set_for_the_image(tmp_path, monkeypatch):
+    monkeypatch.delenv(proposal_semantic.MODEL_ROOT_ENV, raising=False)
+    assert proposal_semantic.app_model_dir(tmp_path) == proposal_semantic.model_dir(tmp_path)
+    monkeypatch.setenv(proposal_semantic.MODEL_ROOT_ENV, str(tmp_path / "opt"))
+    assert proposal_semantic.app_model_dir(tmp_path / "data") == proposal_semantic.model_dir(tmp_path / "opt")

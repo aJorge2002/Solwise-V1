@@ -4,7 +4,9 @@
 
 Downloads only the pinned revision of sentence-transformers/all-MiniLM-L6-v2 (about 91 MB) into
 <data folder>/models/all-MiniLM-L6-v2/<revision>, checks the weights' sha256, and stops. Needs the optional
-"semantic" dependencies (pip install -e ".[semantic]"). Without it, matching ranks by shared words and says so.
+"matching" dependencies (pip install -e ".[matching]"). Without it, matching ranks by shared words and says so.
+The production image runs it at build time with --data-dir /opt/solwise and sets GAMBIT_SEMANTIC_MODEL_ROOT to match
+(the mounted data volume would hide a model under /data).
 """
 
 from __future__ import annotations

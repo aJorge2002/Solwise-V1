@@ -265,3 +265,40 @@ def test_a_second_email_outside_a_structured_description_is_carried_into_review(
         assert client.post(f"{MANUAL}/{entry['id']}/draft", data={"csrf": csrf}).status_code == 409   # nothing ticked
     assert all_drafts(preview) == []
     nothing_sent(env, calls)
+
+
+# ------------------------------------------------------------------------------------------- deployment (2026-12-19)
+def test_a_search_past_its_reading_time_limit_keeps_the_saved_results(env):
+    from proposal_discovery_fixtures import CAVEATED, write
+    from test_proposal_discovery_web import folder
+    write(folder(env), [CAVEATED])
+    env.app.config["PROPOSAL_FETCH_SECONDS"] = 1e-9                       # already over when the first page is read
+    client, csrf = signed(env)
+    html_ = search(client, csrf)
+    assert env.fetch.calls == []                                          # nothing was read past the limit
+    assert "Beacon Test Network" in html_                                 # the saved stage's results are kept
+    assert "time limit" in html_
+
+
+def test_the_model_warm_up_runs_only_when_asked_and_reports_in_the_log(tmp_path, monkeypatch, caplog):
+    import logging
+    from test_outreach_web import OutEnv
+    monkeypatch.delenv("GAMBIT_SEMANTIC_PRELOAD", raising=False)
+    started = []
+    import threading
+    real = threading.Thread
+
+    def spy(*a, **k):
+        started.append(k.get("name"))
+        return real(*a, **k)
+    monkeypatch.setattr(threading, "Thread", spy)
+    OutEnv(tmp_path / "off")
+    assert "semantic-warm-up" not in started
+    monkeypatch.setenv("GAMBIT_SEMANTIC_PRELOAD", "1")
+    with caplog.at_level(logging.INFO):
+        OutEnv(tmp_path / "on")
+        for t in threading.enumerate():
+            if t.name == "semantic-warm-up":
+                t.join(10)
+    assert "semantic-warm-up" in started
+    assert any("semantic ranking not ready: the semantic model is not set up" in r.getMessage() for r in caplog.records)

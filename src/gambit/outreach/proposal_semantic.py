@@ -60,6 +60,17 @@ def model_dir(data_dir: str | Path) -> Path:
     return Path(data_dir) / "models" / "all-MiniLM-L6-v2" / MODEL_REVISION
 
 
+MODEL_ROOT_ENV = "GAMBIT_SEMANTIC_MODEL_ROOT"
+
+
+def app_model_dir(data_dir: str | Path) -> Path:
+    """The model folder the app reads (2026-12-19, deployment): ``model_dir`` of ``GAMBIT_SEMANTIC_MODEL_ROOT`` when it
+    is set (the production image sets up the model at build time, outside the mounted data volume, which would hide
+    it), else of the app's data folder."""
+    root = os.environ.get(MODEL_ROOT_ENV, "").strip()
+    return model_dir(root or data_dir)
+
+
 def clip(text: str, limit: int) -> str:
     """``text`` with spaces tidied, cut at a word boundary to ``limit`` characters (the original is never changed)."""
     text = " ".join(str(text or "").split())

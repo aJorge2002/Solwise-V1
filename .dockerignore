@@ -1,7 +1,9 @@
-# Only run.py and src/ go into the image; never databases, secrets or notes.
+# Only run.py, src/ and the model setup script go into the image; never databases, secrets, notes, a virtual
+# environment or a local model cache (2026-12-19: the script sets up the pinned model at build time).
 *
 !run.py
 !src/
+!scripts/setup_semantic_model.py
 **/__pycache__
 **/*.py[cod]
 **/*.db

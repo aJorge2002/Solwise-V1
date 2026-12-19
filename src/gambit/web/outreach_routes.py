@@ -850,12 +850,30 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         """The local semantic encoder for one search, loaded only when a search runs (never on a page load). Tests set
         PROPOSAL_ENCODER to a fake encoder; without it the pinned model is read from the data folder when it has
         been set up (scripts/setup_semantic_model.py), else matching ranks by shared words and says why."""
-        from gambit.outreach.proposal_semantic import local_encoder, model_dir
+        from gambit.outreach.proposal_semantic import app_model_dir, local_encoder
         given = app.config.get("PROPOSAL_ENCODER")
         if given is not None:
             return {"encoder": given} if callable(given) else {"encoder": None, "encoder_note": str(given)}
-        encoder, why = local_encoder(model_dir(store().path.parent))
+        encoder, why = local_encoder(app_model_dir(store().path.parent))
         return {"encoder": encoder, "encoder_note": why}
+
+    # 2026-12-19 (deployment): with GAMBIT_SEMANTIC_PRELOAD on (the production image sets it), the local model is read
+    # from its folder once, in the background, when the server starts, so the first search after a restart does not
+    # spend its time inside the tunnel's limit loading it. Nothing is downloaded (the model is read offline, as on a
+    # search); a model that is missing or fails is reported in the log and the search falls back as before.
+    if (os.environ.get("GAMBIT_SEMANTIC_PRELOAD", "").strip().lower() in ("1", "on", "true", "yes")
+            and app.config.get("PROPOSAL_ENCODER") is None):
+        def warm_up() -> None:
+            from gambit.outreach.proposal_semantic import app_model_dir, local_encoder
+            started = time.monotonic()
+            try:
+                encoder, why = local_encoder(app_model_dir(store().path.parent))
+            except Exception as error:   # never stops the server; the first search tries again
+                encoder, why = None, f"the semantic model failed to load ({type(error).__name__})"
+            log.info("Proposal match: semantic ranking %s (%.1f s)", "ready" if encoder else f"not ready: {why}",
+                     time.monotonic() - started)
+        import threading
+        threading.Thread(target=warm_up, name="semantic-warm-up", daemon=True).start()
 
     def match_view(owner: str, status: int = 200) -> Any:
         from gambit.outreach.proposal_match import Capabilities, target_count
@@ -879,18 +897,22 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         from datetime import datetime, timezone as tz
         from gambit.outreach.proposal_manual import today
         from gambit.outreach.proposal_match import Capabilities, find_matches, saved_stage, to_payload
-        from gambit.outreach.proposal_sources import SOURCES, curated_stage, site_fetch, web_stage
+        from gambit.outreach.proposal_sources import (SEARCH_FETCH_SECONDS, SOURCES, curated_stage, site_fetch,
+                                                      web_stage, within)
         owner = post_guard()
         caps = Capabilities.from_sender(store().sender(owner))
         found = found_store()
-        fetch = found.fetcher(app.config.get("PROPOSAL_FETCH") or site_fetch)
+        # one time limit for all the reading in this search (cached pages are free), under the tunnel's limit
+        fetch = found.fetcher(within(app.config.get("PROPOSAL_FETCH") or site_fetch,
+                                     app.config.get("PROPOSAL_FETCH_SECONDS") or SEARCH_FETCH_SECONDS))
         stages = [saved_stage(discovery_catalog, lambda: found.saved(owner)),
                   curated_stage(fetch, app.config.get("PROPOSAL_SOURCES") or SOURCES),
                   web_stage(app.config.get("PROPOSAL_WEB_SEARCH"), fetch, found, owner)]
         out = find_matches(caps, stages, on=today(), **match_encoder())
         found.save(owner, [m.candidate for m in out.matches if m.candidate.origin in ("curated", "web")])
         found.remember(owner, to_payload(out, datetime.now(tz.utc).strftime("%Y-%m-%d %H:%M UTC")))
-        log.info("Proposal match: a search ran (%d matches, %d qualifying)", len(out.matches), out.qualifying)
+        log.info("Proposal match: a search ran (%d matches, %d qualifying; ranking: %s, %s)", len(out.matches),
+                 out.qualifying, out.ranking.method, out.ranking.note)   # semantic, or the fallback and why
         flash("Search finished. Nothing was sent." if caps else
               "Approve at least one sender fact first: matches use only your approved facts.")
         return redirect(url_for("work_outreach_proposal_match"), 303)

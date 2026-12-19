@@ -57,7 +57,7 @@ MAIN_TEXT_MIN_CHARS = 120   # a shorter main text is not trusted to hold the pos
 
 __all__ = ["CACHE_HOURS", "FOUND_DB_FILENAME", "SOURCES", "FoundStore", "MAIN_TEXT_MIN_CHARS", "Source", "curated_stage",
            "attribute", "extract_checked", "extract_posting", "keep_uncertain", "keep_whole_page", "main_text_view", "posting_view", "required_subject",
-           "site_fetch", "web_stage"]
+           "SEARCH_FETCH_SECONDS", "site_fetch", "web_stage", "within"]
 
 FOUND_DB_FILENAME = "proposal_found.db"
 CACHE_HOURS = 12
@@ -125,9 +125,33 @@ SOURCES: tuple[Source, ...] = (
 )
 
 
-def site_fetch(url: str) -> FetchedPage:
+def site_fetch(url: str, *, total_timeout: float | None = None) -> FetchedPage:
     """The app's fetcher: one safe-fetcher run per address (its own host, robots.txt and limits)."""
-    return SiteFetcher(url).fetch_page(url)
+    return SiteFetcher(url, **({"total_timeout": total_timeout} if total_timeout is not None else {})).fetch_page(url)
+
+
+# 2026-12-19 (deployment): every page one search reads, together. The safe fetcher's own limits apply per page
+# (10 s per operation, 45 s per page), and a search reads up to MAX_FETCHES pages, so without this a few slow sites
+# could keep the search request open past the Cloudflare tunnel's limit (about 100 s to the first response byte, then
+# a 524 error to the user while the search went on). The search stops reading when this runs out: the stages say so
+# and the results already found are kept.
+SEARCH_FETCH_SECONDS = 60.0
+
+
+def within(fetch: Fetcher, seconds: float = SEARCH_FETCH_SECONDS,
+           clock: Callable[[], float] = time.monotonic) -> Fetcher:
+    """``fetch`` with one deadline for a whole search: after ``seconds`` every further read is refused, and the safe
+    fetcher is never given more time than is left."""
+    end = clock() + seconds
+
+    def timed(url: str) -> FetchedPage:
+        left = end - clock()
+        if left <= 0:
+            raise FetchBlocked("deadline", "The search reached its time limit for reading pages.")
+        if fetch is site_fetch:
+            return site_fetch(url, total_timeout=min(left, 45.0))
+        return fetch(url)
+    return timed
 
 
 # --------------------------------------------------------------------------------------------- reading a posting
