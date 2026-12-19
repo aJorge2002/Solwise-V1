@@ -26,7 +26,7 @@
 
 {% macro recheck(r, due) %}
 <li class="context-recheck" data-due="{{ 'yes' if due else 'no' }}">
-  <strong>{{ 'Recheck due since' if due else 'Recheck scheduled for' }} {{ when(r.on) }}:</strong>
+  <strong>{{ 'Recheck due since' if due else 'Recheck scheduled for' }} {{ r.when() }}:</strong>
   <span class="context-reviewer">{{ r.reason }}</span> {{ source(r.source) }}
   {% if due %}<span class="ui-note">Review the request against the source again before drafting.</span>{% else %}<span class="ui-note">From that date, drafting waits for your renewed review.</span>{% endif %}
 </li>
@@ -49,14 +49,14 @@
 {% endmacro %}
 
 {# What sits beside one confirmation on the review page: the buyer's words for that fact, then the reviewer context. #}
-{% macro beside(ctx, name, targets, evidence, labels, source_url, due) %}
+{% macro beside(ctx, name, targets, evidence, labels, source_url, due, sources={}) %}
 {% set items = ctx.beside(name) %}
 {% set words = [] %}
-{% if evidence.get(name) %}{% set _ = words.append((labels.get(name, ''), evidence[name])) %}{% endif %}
-{% if name == 'remote' and evidence.get('geography') %}{% set _ = words.append((labels.get('geography', ''), evidence['geography'])) %}{% endif %}
+{% if evidence.get(name) %}{% set _ = words.append((labels.get(name, ''), evidence[name], name)) %}{% endif %}
+{% if name == 'remote' and evidence.get('geography') %}{% set _ = words.append((labels.get('geography', ''), evidence['geography'], 'geography')) %}{% endif %}
 {% if words or items.caveats or items.locations or items.notes or (name == 'recheck' and ctx.recheck) %}
 <ul class="context-beside" id="context-{{ name }}">
-  {% for label, text in words %}<li class="context-evidence"><strong>{{ label }}, the posting says:</strong> <q>{{ text }}</q> {{ source(source_url) }}</li>{% endfor %}
+  {% for label, text, fact in words %}<li class="context-evidence"><strong>{{ label }}, the posting says:</strong> <q>{{ text }}</q> {{ source(sources.get(fact) or source_url) }}</li>{% endfor %}
   {% for x in items.locations %}{{ location(x) }}{% endfor %}
   {% for c in items.caveats %}{{ caveat(c, targets) }}{% endfor %}
   {% for n in items.notes %}{{ note(n, targets) }}{% endfor %}

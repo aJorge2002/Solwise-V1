@@ -8,6 +8,8 @@ needs no CSRF because mail providers send the one click ``List-Unsubscribe-Post`
 
 from __future__ import annotations
 
+import re
+
 import json
 import logging
 import os
@@ -60,7 +62,9 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_resume", "work_outreach_resume_save", "work_outreach_resume_approve",   # 2026-12-18:
              "work_outreach_resume_reject", "work_outreach_resume_delete", "work_outreach_resume_fact_remove",   # résumé
              "work_outreach_resume_upload", "work_outreach_resume_replace",
-             "work_outreach_proposal_discovery", "work_outreach_proposal_discovery_take")   # 2026-12-18: Phase 3
+             "work_outreach_proposal_discovery", "work_outreach_proposal_discovery_take",   # 2026-12-18: Phase 3
+             "work_outreach_proposal_match", "work_outreach_proposal_match_search",   # 2026-12-19: search and
+             "work_outreach_proposal_match_take")   # match
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 SETUP_MAX_AGE_SECONDS = 3600   # 2026-12-13: a Write email press waits this long for the sender details
 PREVIEW_DB_FILENAME = "proposal_preview.db"   # 2026-12-17: proposal request preview drafts, beside outreach.db
@@ -84,6 +88,10 @@ def delete_preview_owner(main: OutreachStore, owner: str) -> None:
     path = main.path.with_name(PREVIEW_DB_FILENAME)
     if path.exists():
         ReviewDraftStore(path).delete_owner(owner)
+    from gambit.outreach.proposal_sources import FOUND_DB_FILENAME, FoundStore
+    found = main.path.with_name(FOUND_DB_FILENAME)
+    if found.exists():   # 2026-12-19: requests found by this owner's searches, proposed sources, the last search
+        FoundStore(found).delete_owner(owner)
 
 
 def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf: Callable[[], str],
@@ -413,7 +421,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         from gambit.outreach.proposal_manual import CONFIRMATIONS, TIME_ZONES, assess, today
         ensure_csrf()
         entry = manual_store().get(owner)
-        view = assess(entry, today(), list_changed(entry)) if entry else None
+        view = assess(entry, today(), **source_checks(owner, entry)) if entry else None
         draft = preview_draft(owner, view["request"].key) if view else None
         return framed("work_outreach_proposal_request.html", page="work", entry=entry, view=view, draft=draft,
                       confirmations=CONFIRMATIONS, context_targets=TARGETS, evidence_labels=EVIDENCE, time_zones=TIME_ZONES, form=form or {}, errors=errors or [],
@@ -440,6 +448,45 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     # request was replaced or removed, changes nothing. Its confirmations never reach a request the user did not see.
     STALE_REQUEST = ("This request changed in another tab or window, so nothing was saved or sent. Reload the page "
                      "and check the request shown before you try again.")
+
+    def source_checks(owner: str, entry: dict[str, Any]) -> dict[str, Any]:
+        """What the request was taken from, read again now (2026-12-19): the verified-list record, the listing saved
+        from a search, and the approved facts the match relied on."""
+        from gambit.outreach.proposal_match import Capabilities, facts_no_longer_approved
+        return {"list_changed": list_changed(entry), "found_changed": found_changed(owner, entry),
+                "found_read_on": found_read_on(owner, entry),
+                "facts_removed": tuple(facts_no_longer_approved(entry["fields"],
+                                                                Capabilities.from_sender(store().sender(owner))))}
+
+    def found_changed(owner: str, entry: dict[str, Any]) -> bool:
+        """True when the request was taken from a search and that saved listing changed, left or is malformed."""
+        from gambit.outreach.proposal_match import FOUND_KEY, FOUND_VERSION
+        fields = entry["fields"]
+        if FOUND_KEY not in fields and FOUND_VERSION not in fields:
+            return False
+        key, version = fields.get(FOUND_KEY), fields.get(FOUND_VERSION)
+        if not (isinstance(key, str) and isinstance(version, str) and re.fullmatch(r"[0-9a-f]{12}", version)
+                and re.fullmatch(r"f-[0-9a-f]{14}", key)):
+            return True
+        saved = found_store().get(owner, key)
+        return saved is None or saved.version != version
+
+    def found_read_on(owner: str, entry: dict[str, Any]) -> str:
+        """The oldest read time of a found listing's evidence when it is older than FOUND_STALE_DAYS, else ""."""
+        from datetime import datetime, timedelta, timezone as tz
+        from gambit.outreach.proposal_manual import FOUND_STALE_DAYS
+        from gambit.outreach.proposal_match import FOUND_KEY
+        key = entry["fields"].get(FOUND_KEY)
+        saved = found_store().get(owner, key) if isinstance(key, str) else None
+        times = []
+        for fact in (saved.evidence.values() if saved else ()):
+            try:
+                times.append(datetime.strptime(fact.checked_at, "%Y-%m-%d %H:%M UTC").replace(tzinfo=tz.utc))
+            except ValueError:
+                continue
+        if times and datetime.now(tz.utc) - min(times) > timedelta(days=FOUND_STALE_DAYS):
+            return min(times).strftime("%Y-%m-%d %H:%M UTC")
+        return ""
 
     def list_changed(entry: dict[str, Any]) -> bool:
         """True when the request was taken from the verified list and that record is no longer the same
@@ -490,7 +537,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         entry = shown_request(owner, request_id)
         if entry is None:
             return stale_request(owner)
-        view = assess(entry, today(), list_changed(entry))   # the list is read again here, not trusted from the page
+        view = assess(entry, today(), **source_checks(owner, entry))   # read again here, not trusted from the page
         back = redirect(url_for("work_outreach_proposal_request"), 303)
         if not view["may_draft"]:
             log.info("Manual proposal request: drafting refused for a request that needs review")
@@ -510,7 +557,17 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                                                      keep_quote=True, keep_subject=subject,
                                                      write=lambda packet: manual_write(
                                                          packet, buyer=entry["fields"]["buyer"], scope=scope,
-                                                         subject=subject)))
+                                                         subject=subject, prefer=tuple(
+                                                             t for t in entry["fields"].get("match_facts") or []
+                                                             if isinstance(t, str)))))
+        # 2026-12-19: the source may have changed while the draft was prepared. Read it again before showing success;
+        # if it changed, the draft just saved is removed and the request is held.
+        after = assess(entry, today(), **source_checks(owner, entry))
+        if not after["may_draft"]:
+            preview_store().forget(owner, key)
+            log.info("Manual proposal request: the source changed while drafting; the draft was removed")
+            flash("The source changed while the draft was prepared, so the draft was removed. Nothing was sent.")
+            return manual_view(owner), 409
         return back
 
     @app.post("/work/outreach/proposal-request/<request_id>/remove", endpoint="work_outreach_proposal_request_remove")
@@ -771,6 +828,89 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             flash(f"{found.fields['buyer']} is closed, so it cannot be taken into review. Nothing was saved.")
             return discovery_view(owner), 409
         if not manual_store().add(owner, found.handoff()):
+            flash("You already have a request in review. Start over there to take a different one. Nothing was "
+                  "changed.")
+        else:
+            flash("Taken into review. Open the source and confirm each detail against the posting yourself: nothing "
+                  "was confirmed for you, and nothing was sent.")
+        return redirect(url_for("work_outreach_proposal_request"), 303)
+
+    # Search and match (2026-12-19): saved requests, then curated sources, then the wider web, only on the user's
+    # press. Matching reads this owner's approved facts only; nothing is sent, queued or scheduled from here.
+    found_stores: dict[str, Any] = {}
+
+    def found_store() -> Any:
+        from gambit.outreach.proposal_sources import FOUND_DB_FILENAME, FoundStore
+        path = str(store().path.with_name(FOUND_DB_FILENAME))
+        if path not in found_stores:
+            found_stores[path] = FoundStore(path)
+        return found_stores[path]
+
+    def match_view(owner: str, status: int = 200) -> Any:
+        from gambit.outreach.proposal_match import Capabilities, target_count
+        from gambit.outreach.proposal_sources import SOURCES
+        ensure_csrf()
+        caps = Capabilities.from_sender(store().sender(owner))
+        mine = manual_store().get(owner)
+        return framed("work_outreach_proposal_match.html", page="work", caps=caps, last=found_store().last(owner),
+                      sources=app.config.get("PROPOSAL_SOURCES") or SOURCES, proposed=found_store().proposed(owner),
+                      target=target_count(),
+                      web_ready=app.config.get("PROPOSAL_WEB_SEARCH") is not None,
+                      in_review=mine["fields"].get("source_url") if mine else None,
+                      notice=session.pop("outreach_notice", None)), status
+
+    @app.get("/work/outreach/proposal-match", endpoint="work_outreach_proposal_match")
+    def work_outreach_proposal_match() -> Any:
+        return match_view(guard())
+
+    @app.post("/work/outreach/proposal-match/search", endpoint="work_outreach_proposal_match_search")
+    def work_outreach_proposal_match_search() -> Any:
+        from datetime import datetime, timezone as tz
+        from gambit.outreach.proposal_manual import today
+        from gambit.outreach.proposal_match import Capabilities, find_matches, saved_stage, to_payload
+        from gambit.outreach.proposal_sources import SOURCES, curated_stage, site_fetch, web_stage
+        owner = post_guard()
+        caps = Capabilities.from_sender(store().sender(owner))
+        found = found_store()
+        fetch = found.fetcher(app.config.get("PROPOSAL_FETCH") or site_fetch)
+        stages = [saved_stage(discovery_catalog, lambda: found.saved(owner)),
+                  curated_stage(fetch, app.config.get("PROPOSAL_SOURCES") or SOURCES),
+                  web_stage(app.config.get("PROPOSAL_WEB_SEARCH"), fetch, found, owner)]
+        out = find_matches(caps, stages, on=today())
+        found.save(owner, [m.candidate for m in out.matches if m.candidate.origin in ("curated", "web")])
+        found.remember(owner, to_payload(out, datetime.now(tz.utc).strftime("%Y-%m-%d %H:%M UTC")))
+        log.info("Proposal match: a search ran (%d matches, %d qualifying)", len(out.matches), out.qualifying)
+        flash("Search finished. Nothing was sent." if caps else
+              "Approve at least one sender fact first: matches use only your approved facts.")
+        return redirect(url_for("work_outreach_proposal_match"), 303)
+
+    @app.post("/work/outreach/proposal-match/take", endpoint="work_outreach_proposal_match_take")
+    def work_outreach_proposal_match_take() -> Any:
+        from gambit.outreach.proposal_discovery import is_open
+        from gambit.outreach.proposal_manual import today
+        from gambit.outreach.proposal_match import (MATCH_FACTS, Capabilities, eligibility, fit, found_handoff,
+                                                    from_verified)
+        owner = post_guard()
+        key, origin, version = (request.form.get(n, "") for n in ("key", "origin", "version"))
+        caps = Capabilities.from_sender(store().sender(owner))
+        if origin == "list":
+            listed = discovery_catalog().find(key)
+            if listed is None or listed.version != version or not is_open(listed, today()):
+                flash("This request changed, closed or left the list since the search, so nothing was taken. Find "
+                      "matches again.")
+                return match_view(owner, 409)
+            fields = {**listed.handoff(),
+                      MATCH_FACTS: [r.fact.text for r in fit(from_verified(listed), caps)[1]][:3]}
+        else:
+            saved = found_store().get(owner, key)
+            if saved is None or saved.version != version:
+                flash("This listing changed or is no longer saved, so nothing was taken. Find matches again.")
+                return match_view(owner, 409)
+            if eligibility(saved, today()).status == "blocked":
+                flash(f"{saved.buyer} is blocked, so it cannot be taken into review. Nothing was saved.")
+                return match_view(owner, 409)
+            fields = found_handoff(saved, caps)
+        if not manual_store().add(owner, fields):
             flash("You already have a request in review. Start over there to take a different one. Nothing was "
                   "changed.")
         else:

@@ -10,7 +10,7 @@
 {% block content %}
 <div class="ui-main-body">
   <h1 class="ui-h1">Add a proposal request</h1>
-  <p class="ui-note" role="note" id="manual-label"><strong>Private to you.</strong> Enter one public request you found. Solwise does not open the link or check it live, it is not added to your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach_proposal_discovery') }}">Choose a verified request</a> &middot; <a href="{{ url_for('work_outreach_resume') }}">Facts from your résumé</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
+  <p class="ui-note" role="note" id="manual-label"><strong>Private to you.</strong> Enter one public request you found. Solwise does not open the link or check it live, it is not added to your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach_proposal_discovery') }}">Choose a verified request</a> &middot; <a href="{{ url_for('work_outreach_proposal_match') }}">Find matches</a> &middot; <a href="{{ url_for('work_outreach_resume') }}">Facts from your résumé</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
   {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   {% if errors %}<div class="ui-notice" role="alert" id="manual-errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul><p>Nothing was saved.</p></div>{% endif %}
 
@@ -66,11 +66,11 @@
 
     <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_confirm', request_id=entry.id) }}" id="manual-confirm">{{ csrf() }}
       <fieldset><legend>Confirm against the posting</legend>
-      {% if ctx or view.evidence %}<p class="ui-note">Beside each box: the buyer's words carried from the verified list (in quotation marks) and the reviewer's notes. Check each against the posting yourself.</p>{% endif %}
+      {% if ctx or view.evidence %}<p class="ui-note">{% if entry.fields.get('found_key') %}Beside each box: the buyer's words as read from the posting by your search (in quotation marks), each with its page. Check each against the posting yourself.{% else %}Beside each box: the buyer's words carried from the verified list (in quotation marks) and the reviewer's notes. Check each against the posting yourself.{% endif %}</p>{% endif %}
       {% for name, label in confirmations.items() if (name != 'quote' or f.quote) and (name != 'recheck' or view.recheck_due) %}
         <div class="manual-confirmation" id="confirm-{{ name }}">
         <p><label><input type="checkbox" name="{{ name }}" value="yes"{% if c[name] %} checked{% endif %}> {{ label }}</label>{% if c[name] %} <span class="ui-note">Ticked by you {{ c[name] }}</span>{% endif %}</p>
-        {{ pc.beside(ctx, name, context_targets, view.evidence, evidence_labels, f.source_url, view.recheck_due) }}
+        {{ pc.beside(ctx, name, context_targets, view.evidence, evidence_labels, f.source_url, view.recheck_due, view.evidence_sources) }}
         </div>
       {% endfor %}
       </fieldset>

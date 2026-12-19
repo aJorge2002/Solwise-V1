@@ -29,7 +29,7 @@
       <div><dt>Submission instruction</dt><dd><q>{{ f.instruction }}</q></dd></div>
       {% if r.subject %}<div><dt>Required subject</dt><dd><strong>{{ r.subject.text }}</strong> <span class="ui-note">(the posting says: <q>{{ r.subject.instruction }}</q>, <a href="{{ r.subject.source }}" rel="noopener noreferrer" target="_blank">source</a>)</span></dd></div>{% endif %}
       {% for name, label in evidence_labels.items() if r.evidence[name] %}
-      <div><dt>{{ label }}</dt><dd><span class="ui-note">The posting says:</span> <q>{{ r.evidence[name] }}</q></dd></div>
+      <div><dt>{{ label }}</dt><dd><span class="ui-note">The posting says:</span> <q>{{ r.evidence[name] }}</q>{% if r.sources.get(name) %} <a class="ui-note" href="{{ r.sources[name] }}" rel="noopener noreferrer" target="_blank">source</a>{% endif %}</dd></div>
       {% endfor %}
     </dl>
     {{ pc.full(r.context, context_targets, item.recheck_due, 'discovery-context-' ~ r.key) }}

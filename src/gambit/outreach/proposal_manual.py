@@ -46,7 +46,7 @@ from typing import Any, Mapping
 from urllib.parse import urlsplit
 
 from gambit.outreach import drafting, proposal_context
-from gambit.outreach.proposal_context import CONTEXT_KEY, EMPTY, EVIDENCE_KEY, Context
+from gambit.outreach.proposal_context import CONTEXT_KEY, EMPTY, EVIDENCE_KEY, SOURCES_KEY, Context
 from gambit.outreach.textrules import content_tokens, word_count
 from gambit.outreach.proposal_requests import (NOT_LISTED, Deadline, Evidence, ProposalRequest, Qualification,
                                                names_address, qualify)
@@ -148,7 +148,8 @@ def _work(scope: str) -> str:
     return work[:1].lower() + work[1:] if work[1:2].islower() else work
 
 
-def manual_write(packet: dict[str, Any], *, buyer: str, scope: str, subject: str = "") -> dict[str, Any]:
+def manual_write(packet: dict[str, Any], *, buyer: str, scope: str, subject: str = "",
+                 prefer: tuple[str, ...] = ()) -> dict[str, Any]:
     """The free offline draft for a manually entered request, used only by the Phase 2 flow in place of the general
     writer (2026-12-17). It never states the buyer's scope as the sender's service ("We offer <scope>"): it says
     what the posted request seeks, quotes the confirmed quote verbatim and attributed to the posted request, and adds
@@ -168,8 +169,9 @@ def manual_write(packet: dict[str, Any], *, buyer: str, scope: str, subject: str
         opening, seeking = f"{org} has posted a request for proposals for this work: {work}.", ""
     connect = f"I am with {packet['sender']['business_name']}." if packet["sender"]["business_name"] else ""
     scope_terms = content_tokens(scope)
-    fact = max(packet["sender"]["facts"], default=None,
-               key=lambda item: len(scope_terms & content_tokens(item["text"])))
+    preferred = [item for item in packet["sender"]["facts"] if item["text"] in prefer]   # the match's own facts
+    fact = preferred[0] if preferred else max(packet["sender"]["facts"], default=None,
+                                              key=lambda item: len(scope_terms & content_tokens(item["text"])))
     proof = drafting._sentence(fact["text"]) if fact else ""
     if fact:
         used.append(fact["id"])
@@ -274,9 +276,20 @@ def _evidence(fields: Mapping[str, Any]) -> dict[str, str]:
 
 
 LIST_CHANGED = "The verified list changed since you took this request. Start over and take it again."
+FOUND_STALE_DAYS = 7
+FOUND_CHANGED = ("The listing you took from a search changed or is no longer saved. Start over, find matches again "
+                 "and take the current version.")
 
 
-def assess(entry: Mapping[str, Any], on: date, list_changed: bool = False) -> dict[str, Any]:
+def _sources(fields: Mapping[str, Any]) -> dict[str, str]:
+    """The page each carried fact's words are on, when it is not the main source (only public http(s) links)."""
+    raw = fields.get(SOURCES_KEY)
+    return {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)
+            and urlsplit(v).scheme in ("http", "https") and urlsplit(v).hostname} if isinstance(raw, dict) else {}
+
+
+def assess(entry: Mapping[str, Any], on: date, list_changed: bool = False, found_changed: bool = False,
+           facts_removed: tuple[str, ...] = (), found_read_on: str = "") -> dict[str, Any]:
     """The existing checks for the entry on ``on``, plus the user's own confirmations, in plain words.
     ``list_changed`` is True when the verified-list record it was taken from is no longer the same (the caller
     compares it with the current list): the request is then held."""
@@ -340,6 +353,14 @@ def assess(entry: Mapping[str, Any], on: date, list_changed: bool = False) -> di
     # renewed review, made on or after its date. A context that cannot be read holds the request rather than vanish.
     if list_changed:
         held.append(LIST_CHANGED)
+    if found_changed:
+        held.append(FOUND_CHANGED)
+    if found_read_on:   # 2026-12-19: evidence read by a search too long ago to rely on
+        held.append(f"The listing was last read on {found_read_on}, more than {FOUND_STALE_DAYS} days ago. Start over "
+                    "and find matches again so it is read afresh.")
+    for text in facts_removed:   # the approved facts the match relied on (2026-12-19)
+        held.append(f'An approved fact this match relied on is no longer approved: "{text}" Start over and find '
+                    "matches again, or approve it again first.")
     context = carried_context(f)
     if context is None:
         held.append("The reviewer notes carried from the verified list could not be read, so this request is held. "
@@ -354,9 +375,8 @@ def assess(entry: Mapping[str, Any], on: date, list_changed: bool = False) -> di
     recheck = context.recheck
     due = bool(recheck and recheck.due(on))
     if recheck and due and not proposal_context.rechecked(confirmed.get("recheck"), recheck):
-        when_due = f"{recheck.on.strftime('%b')} {recheck.on.day}, {recheck.on.year}"
-        held.append(f"A recheck was due on {when_due}: {recheck.reason} Open the source again, review this request "
-                    "against it, then tick the recheck confirmation.")
+        held.append(f"A recheck was due on {recheck.when()}: {recheck.reason} Open the source again, review this "
+                    "request against it, then tick the recheck confirmation.")
     reasons += held
     status = "needs_review" if result.status == "qualified" and held else result.status
     may_draft = result.may_draft and "deadline" in confirmed and not held
@@ -373,7 +393,7 @@ def assess(entry: Mapping[str, Any], on: date, list_changed: bool = False) -> di
             "deadline": replace(request.deadline, text="").shown() if request.deadline is not None else NOT_LISTED,
             "deadline_words": f.get("deadline_text") or "",
             "budget": request.budget_text or NOT_LISTED,
-            "context": context, "recheck_due": due, "evidence": _evidence(f)}
+            "context": context, "recheck_due": due, "evidence": _evidence(f), "evidence_sources": _sources(f)}
 
 
 class ManualRequestStore:
