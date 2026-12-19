@@ -892,14 +892,37 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     def work_outreach_proposal_match() -> Any:
         return match_view(guard())
 
+    # 2026-12-19 (deployment): at most PROPOSAL_MAX_SEARCHES (default 2) searches run at once, for everyone together.
+    # The server has 2 CPUs; measured with the real model, 8 large searches at once took over a minute each, which
+    # with page reading would pass the tunnel's limit (about 100 s) for all of them. A search past the limit is not
+    # queued: it is answered at once with "try again shortly", and nothing is read, saved or sent.
+    search_slots: dict[str, Any] = {}
+
+    def search_slot() -> Any:
+        if "slots" not in search_slots:
+            import threading
+            search_slots["slots"] = threading.BoundedSemaphore(int(app.config.get("PROPOSAL_MAX_SEARCHES") or 2))
+        return search_slots["slots"]
+
     @app.post("/work/outreach/proposal-match/search", endpoint="work_outreach_proposal_match_search")
     def work_outreach_proposal_match_search() -> Any:
+        owner = post_guard()
+        slots = search_slot()
+        if not slots.acquire(blocking=False):
+            log.info("Proposal match: a search was turned away (the most searches at once are already running)")
+            flash("Other searches are running right now. Try again in a minute. Nothing was sent.")
+            return redirect(url_for("work_outreach_proposal_match"), 303)
+        try:
+            return run_match_search(owner)
+        finally:
+            slots.release()
+
+    def run_match_search(owner: str) -> Any:
         from datetime import datetime, timezone as tz
         from gambit.outreach.proposal_manual import today
         from gambit.outreach.proposal_match import Capabilities, find_matches, saved_stage, to_payload
         from gambit.outreach.proposal_sources import (SEARCH_FETCH_SECONDS, SOURCES, curated_stage, site_fetch,
                                                       web_stage, within)
-        owner = post_guard()
         caps = Capabilities.from_sender(store().sender(owner))
         found = found_store()
         # one time limit for all the reading in this search (cached pages are free), under the tunnel's limit

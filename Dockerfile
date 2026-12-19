@@ -26,6 +26,7 @@ COPY scripts/setup_semantic_model.py ./scripts/
 # server mounts over. Its download cache is removed. At run time it is read offline: nothing is downloaded on import,
 # page load or search. GAMBIT_SEMANTIC_PRELOAD reads it once in the background at start, so the first search does not
 # wait for it (the log says "semantic ranking ready" or why not); GAMBIT_SEMANTIC=off turns ranking by meaning off.
+# After a deploy: docker compose exec app python -m gambit.outreach.proposal_semantic --check (ready, or why not).
 RUN HF_HOME=/tmp/hf python scripts/setup_semantic_model.py --data-dir /opt/solwise && rm -rf /tmp/hf
 ENV GAMBIT_SEMANTIC_MODEL_ROOT=/opt/solwise \
     GAMBIT_SEMANTIC_PRELOAD=1 \

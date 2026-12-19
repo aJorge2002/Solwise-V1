@@ -702,3 +702,27 @@ def test_the_model_folder_can_be_set_for_the_image(tmp_path, monkeypatch):
     assert proposal_semantic.app_model_dir(tmp_path) == proposal_semantic.model_dir(tmp_path)
     monkeypatch.setenv(proposal_semantic.MODEL_ROOT_ENV, str(tmp_path / "opt"))
     assert proposal_semantic.app_model_dir(tmp_path / "data") == proposal_semantic.model_dir(tmp_path / "opt")
+
+
+# ---------------------------------------------------------------------- readiness check (2026-12-19, deployment)
+def test_the_readiness_check_passes_only_when_the_model_ranks_by_meaning(monkeypatch, tmp_path):
+    from gambit.outreach import proposal_semantic as ps
+    meaning = {ps.CHECK_SENTENCES[0]: [1.0, 0.0], ps.CHECK_SENTENCES[1]: [0.9, 0.1], ps.CHECK_SENTENCES[2]: [0.0, 1.0]}
+    monkeypatch.setattr(ps, "local_encoder", lambda folder: (lambda texts: [meaning[t] for t in texts], ""))
+    ok, message = ps.readiness(tmp_path)
+    assert ok and message.startswith("semantic ranking ready")
+    backwards = {**meaning, ps.CHECK_SENTENCES[1]: [0.0, 1.0], ps.CHECK_SENTENCES[2]: [0.9, 0.1]}
+    monkeypatch.setattr(ps, "local_encoder", lambda folder: (lambda texts: [backwards[t] for t in texts], ""))
+    assert ps.readiness(tmp_path) == (False, "semantic ranking not ready: the model ranked by meaning wrongly "
+                                             "(0.0 <= 0.9)")
+
+
+def test_the_readiness_check_reports_why_and_exits_1_without_the_model(monkeypatch, tmp_path, capsys):
+    from gambit.outreach import proposal_semantic as ps
+    monkeypatch.delenv(ps.MODEL_ROOT_ENV, raising=False)
+    monkeypatch.delenv("GAMBIT_SEMANTIC", raising=False)
+    assert ps._main(["--check", "--data-dir", str(tmp_path)]) == 1
+    assert capsys.readouterr().out.startswith("semantic ranking not ready: the semantic model is not set up")
+    monkeypatch.setenv("GAMBIT_SEMANTIC", "off")
+    assert ps._main(["--check", "--data-dir", str(tmp_path)]) == 1
+    assert "turned off" in capsys.readouterr().out

@@ -302,3 +302,36 @@ def test_the_model_warm_up_runs_only_when_asked_and_reports_in_the_log(tmp_path,
                 t.join(10)
     assert "semantic-warm-up" in started
     assert any("semantic ranking not ready: the semantic model is not set up" in r.getMessage() for r in caplog.records)
+
+
+def test_two_searches_run_together_and_a_third_is_turned_away_at_once(env):
+    import threading
+    gate, inside = threading.Event(), threading.Semaphore(0)
+    real = env.fetch
+
+    def held(url):                         # each running search waits here until the test lets it go
+        inside.release()
+        assert gate.wait(20)
+        return real(url)
+    env.app.config["PROPOSAL_FETCH"] = held
+    users = [signed(env, f"user{i}@test.co") for i in range(3)]
+    codes: list[int] = []
+
+    def run(client, csrf):
+        codes.append(client.post(f"{PAGE}/search", data={"csrf": csrf}).status_code)
+    running = [threading.Thread(target=run, args=users[i]) for i in range(2)]
+    for t in running:
+        t.start()
+    assert inside.acquire(timeout=20) and inside.acquire(timeout=20)     # both are reading pages now
+    calls_before = len(real.calls)
+    client, csrf = users[2]
+    assert client.post(f"{PAGE}/search", data={"csrf": csrf}).status_code == 303
+    assert "Other searches are running right now. Try again in a minute. Nothing was sent." in page(client)
+    assert len(real.calls) == calls_before                                # the third read nothing
+    gate.set()
+    for t in running:
+        t.join(20)
+    assert codes == [303, 303]
+    for c, _ in users[:2]:
+        assert "Search finished. Nothing was sent." in page(c)
+    assert "Search finished. Nothing was sent." in search(client, csrf)   # a slot is free again

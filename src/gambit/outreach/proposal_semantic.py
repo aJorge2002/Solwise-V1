@@ -150,3 +150,45 @@ def setup_model(data_dir: str | Path) -> Path:
     if _sha256(target / "model.safetensors") != MODEL_SHA256:
         raise RuntimeError("the downloaded weights do not match the pinned revision")
     return target
+
+
+# 2026-12-19 (deployment): the readiness check. /healthz stays a no-detail check of the database (it must not fail
+# the container while the model loads), so after a deploy run, inside the container:
+#     python -m gambit.outreach.proposal_semantic --check
+# It reads the model exactly as a search does (offline, the same folder) and ranks three fictional sentences; it
+# prints "semantic ranking ready" (exit 0) or the reason it is not, which is the reason searches would give (exit 1).
+CHECK_SENTENCES = ("A new website for a community nonprofit", "Redesigning the site of a local charity",
+                   "Wholesale prices for frozen fish")
+
+
+def readiness(folder: str | Path) -> tuple[bool, str]:
+    """(True, "semantic ranking ready ...") when the model in ``folder`` loads and ranks by meaning, else (False, why)."""
+    import time
+    started = time.monotonic()
+    encoder, why = local_encoder(folder)
+    if encoder is None:
+        return False, f"semantic ranking not ready: {why}"
+    try:
+        (close, far), = similarities(encoder, CHECK_SENTENCES[1:], CHECK_SENTENCES[:1])
+    except Exception as error:   # a model that loads but cannot encode is not ready either
+        return False, f"semantic ranking not ready: the model could not rank ({type(error).__name__})"
+    if not close > far:
+        return False, f"semantic ranking not ready: the model ranked by meaning wrongly ({close} <= {far})"
+    return True, f"semantic ranking ready ({time.monotonic() - started:.1f} s, model {MODEL_REVISION[:7]})"
+
+
+def _main(argv: Sequence[str] | None = None) -> int:
+    import argparse
+    parser = argparse.ArgumentParser(description="Check that local semantic ranking is ready (no network use).")
+    parser.add_argument("--check", action="store_true", required=True)
+    from gambit.db.connection import default_db_path   # the app's own data folder
+    parser.add_argument("--data-dir", default=str(default_db_path().parent),
+                        help="the app's data folder (ignored when GAMBIT_SEMANTIC_MODEL_ROOT is set, as in the image)")
+    args = parser.parse_args(argv)
+    ok, message = readiness(app_model_dir(args.data_dir))
+    print(message)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main())
