@@ -39,11 +39,11 @@ from urllib.parse import urljoin, urlsplit
 
 from gambit.outreach.htmlparse import Page, parse
 from gambit.outreach.proposal_context import EMPTY
-from gambit.outreach.proposal_manual import TIME_ZONES, quote_problem
+from gambit.outreach.proposal_manual import FOUND_STALE_DAYS, TIME_ZONES, quote_problem
 from gambit.outreach.proposal_match import (Candidate, Capabilities, Fact, Stage, StageUnavailable, _terms,
                                             version_of)
 from gambit.outreach.proposal_requests import names_address
-from gambit.research.safe_fetch import FetchBlocked, FetchedPage, SiteFetcher
+from gambit.research.safe_fetch import FetchedPage, SiteFetcher
 
 __all__ = ["CACHE_HOURS", "FOUND_DB_FILENAME", "SOURCES", "FoundStore", "Source", "curated_stage", "extract_posting",
            "site_fetch", "web_stage"]
@@ -101,7 +101,7 @@ def site_fetch(url: str) -> FetchedPage:
 
 
 # --------------------------------------------------------------------------------------------- reading a posting
-_EMAIL = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+_EMAIL = re.compile(r"[\w.%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 _MONTHS = {m: i for i, m in enumerate(("january february march april may june july august september october "
                                        "november december").split(), 1)}
 _DATE = re.compile(r"(?P<m1>[A-Z][a-z]+)\.? (?P<d1>\d{1,2}),? (?P<y1>\d{4})|(?P<d2>\d{1,2}) (?P<m2>[A-Z][a-z]+),? "
@@ -114,6 +114,14 @@ _ZONES = {"PST": "-8", "PDT": "-7", "MST": "-7", "MDT": "-6", "CST": "-6", "CDT"
 _AMBIGUOUS_ZONE = re.compile(r"\b(PT|MT|CT|ET|Pacific|Mountain|Central|Eastern)( time)?\b", re.I)
 _DEADLINE_WORDS = re.compile(r"\b(due|deadline|no later than|closing date|closes|must be (received|submitted))\b", re.I)
 _SUBMIT = re.compile(r"\b(submit|send|e-?mail|sent)\b.*\b(proposal|bid|application|response|quotation|expression)", re.I)
+# 2026-12-18: an inbox or a date for questions is not where or when proposals go. A clause that names questions is
+# read as a questions instruction unless it also plainly says proposals are sent there (then it is ambiguous).
+_QUESTIONS = re.compile(r"\b(questions?|inquir\w*|enquir\w*|clarifications?|quer(y|ies))\b", re.I)
+_SUBMIT_STRONG = re.compile(r"\b(submit|send|e-?mail|deliver)\w*\s+(your\s+|the\s+|all\s+|completed\s+|full\s+|final\s+)?"
+                            r"(proposals?|bids?|applications?|quotations?|expressions? of interest|offers?)\b"
+                            r"|\b(proposals?|bids?|applications?|quotations?|offers?)\s+(must|should|shall|may|are to|will)"
+                            r"\s+be\s+(submitted|sent|e-?mailed|received|delivered)\b"
+                            r"|\b(proposals?|bids?|applications?|quotations?|offers?)\s+(are\s+)?(due|close)\b", re.I)
 _REMOTE = re.compile(r"\b(remote(ly)?|virtual(ly)?|from anywhere|home-based|work from home)\b", re.I)
 _ONSITE = re.compile(r"\b(on-?site|in-person|in person|relocat\w*|must travel|travel (is )?required)\b", re.I)
 _SOLO = re.compile(r"\b(individual consultants?|independent consultants?|individuals? (or|and) (firms?|organi[sz]ations?)"
@@ -121,10 +129,30 @@ _SOLO = re.compile(r"\b(individual consultants?|independent consultants?|individ
 _FIRMS_ONLY = re.compile(r"\b(firms only|only firms|must be a (registered )?(firm|company)|no individual)", re.I)
 _PROJECT = re.compile(r"\b(scope of work|deliverables?|period of performance|timeline|duration|"
                       r"\d+[- ](weeks?|months?))\b", re.I)
-_PAID = re.compile(r"\b(fee|subscription|membership|purchase|pay(ment)? (is )?required)\b", re.I)
+# 2026-12-18: only words that say responding costs money block a request. A bare "fee", "membership" or "purchase"
+# near the response is ambiguous (Needs review); the consultant's own fee and plain "no fee" wording are neither.
+_RESPOND = r"(apply|applying|submit\w*|respond\w*|bid\w*|access\w*|register\w*|participat\w*|download\w*)"
+_PAID = re.compile(r"\b((application|submission|registration|bid(ding)?|tender|participation|entry|processing|portal|"
+                   r"access|document) fees?|non-?refundable fees?|fees? (is |are )?(required|charged|payable) (to|for|"
+                   rf"before) {_RESPOND}|pay(ment|ing)? (is |are )?required (to|for|before) {_RESPOND}|"
+                   r"(must|required to) (pay|purchase|buy)|purchase (of )?(the )?(bid|tender|rfp|solicitation) "
+                   r"(documents?|package)|paid (membership|subscription)s? (is |are )?required)\b", re.I)
+_PAID_MAYBE = re.compile(r"\b(fees?|membership|subscription|purchase|paid)\b", re.I)
+_RESPONDING = re.compile(rf"\b({_RESPOND}|proposals?|applications?|responses?)\b", re.I)
+_OWN_FEE = re.compile(r"\b((daily|hourly|consult\w*|professional|proposed|your|flat|fixed|total|expected) fees?|"
+                      r"fees? (schedule|structure|proposal|rate|quote|and expenses))\b", re.I)
+_UNPAID = re.compile(r"\b(no|without|free of|waived?)\b[^.,;]{0,15}\b(fees?|charge|cost|payment)\b|\bfree (of charge|to "
+                     rf"{_RESPOND})\b|\bat no cost\b|\b(fees?|payments?|memberships?|subscriptions?|purchases?)\b"
+                     r"[^.,;]{0,15}\bnot required\b", re.I)
 _PORTAL = re.compile(r"\b(portal|registration|register|sign[- ]?up|log ?in)\b", re.I)
 _BUDGET = re.compile(r"(\$|USD|US\$|€|EUR|£)\s?\d[\d,]*(\.\d+)?|\bbudget\b", re.I)
 _BUYER_LABEL = re.compile(r"^(issued by|organi[sz]ation|buyer|client|posted by|employer)\s*:\s*(?P<name>.{2,120})$", re.I)
+# 2026-12-18: a posting with no buyer label often names the buyer in its opening sentence ("The X Trust invites
+# proposals"). That name is read, but only as Needs review: it is the buyer's words, not a labeled field.
+_INVITES = re.compile(r"^(?:The\s+)?(?P<name>[A-Z][\w&.'’-]*(?:\s+(?:of|for|and|the|on|in|&|[A-Z][\w&.'’-]*)){0,8}?)"
+                      r"\s+(?:\([^)]{1,60}\)\s+)?(?:invites|is (?:seeking|soliciting|inviting|requesting|accepting)|seeks|"
+                      r"requests|solicits|welcomes)\b.*\b(proposals?|bids?|applications?|consultants?|quotations?|"
+                      r"expressions? of interest)\b")
 _OFFICIAL = re.compile(r"\b(official|full (rfp|request|posting|announcement)|original posting|view (the )?(rfp|request)|"
                        r"download (the )?(rfp|request|terms)|more information|apply)\b", re.I)
 _POSTING_LINK = re.compile(r"\b(rfp|request for (proposals?|quotations?|applications?)|consultan\w*|tender|call for "
@@ -142,11 +170,32 @@ def _sentences(page: Page) -> list[str]:
     return out
 
 
-def _deadline(sentences: list[str]) -> tuple[dict[str, str], list[str], str]:
-    """(deadline fields, conflicts, the sentence read). Only a sentence that says it is a deadline is read."""
+def _clauses(sentences: list[str]) -> list[str]:
+    """Each sentence split at semicolons, so "proposals to A; questions to B" is read as two instructions."""
+    return [c.strip() for s in sentences for c in re.split(r";\s+", s) if c.strip()]
+
+
+def _kind(clause: str) -> str:
+    """"questions", "proposals", "mixed" (both, ambiguous) or "" for one clause."""
+    questions, proposals = bool(_QUESTIONS.search(clause)), bool(_SUBMIT_STRONG.search(clause))
+    if questions:
+        return "mixed" if proposals else "questions"
+    return "proposals" if proposals or _SUBMIT.search(clause) else ""
+
+
+def _deadline(clauses: list[str]) -> tuple[dict[str, str], list[str], str]:
+    """(deadline fields, conflicts, the clause read). Only a clause that says it is a deadline is read; a deadline for
+    questions is never read as the proposal deadline, and one clause naming both is ambiguous (2026-12-18)."""
     found: list[tuple[str, str, str, str]] = []
-    for s in sentences:
+    conflicts: list[str] = []
+    for s in clauses:
         if not _DEADLINE_WORDS.search(s) or not (m := _DATE.search(s)):
+            continue
+        kind = _kind(s)
+        if kind == "questions":
+            continue
+        if kind == "mixed":
+            conflicts.append(f'one sentence gives a deadline for questions and for proposals: "{s[:160]}"')
             continue
         try:
             if m["iso"]:
@@ -168,10 +217,12 @@ def _deadline(sentences: list[str]) -> tuple[dict[str, str], list[str], str]:
         zone = next((_ZONES[z] for z in re.findall(r"\b[A-Z]{2,4}\b", s) if z in _ZONES), "")
         found.append((day.isoformat(), hhmm, zone, s))
     if not found:
-        return {}, [], ""
+        return {}, conflicts, ""
     days = {f[0] for f in found}
-    first = found[0]
-    conflicts = [f"two different deadline dates ({', '.join(sorted(days))})"] if len(days) > 1 else []
+    # A clause that names proposals ("Proposals are due ...") is read before a general one ("The deadline is ...").
+    first = next((f for f in found if _kind(f[3]) == "proposals"), found[0])
+    if len(days) > 1:
+        conflicts.append(f"two different deadline dates ({', '.join(sorted(days))})")
     if first[1] and not first[2] and _AMBIGUOUS_ZONE.search(first[3]):
         conflicts.append("the time zone is named without saying standard or daylight time")
     zone = first[2] if first[2] in {value for value, _ in TIME_ZONES} else ""
@@ -179,47 +230,68 @@ def _deadline(sentences: list[str]) -> tuple[dict[str, str], list[str], str]:
             conflicts, first[3])
 
 
-def _buyer(page: Page, sentences: list[str]) -> str:
+def _buyer(page: Page, sentences: list[str]) -> tuple[str, str]:
+    """(buyer, note). A labeled field or the page's structured data is read as is; a name read from an opening
+    sentence comes with a note that holds it for review. ("", "") when the page names no buyer at all."""
     for s in sentences:
         if m := _BUYER_LABEL.match(s):
-            return m["name"].strip().rstrip(".")
+            return m["name"].strip().rstrip("."), ""
     for item in page.jsonld:
         for node in item if isinstance(item, list) else [item]:
             if isinstance(node, dict):
                 org = node.get("hiringOrganization") or node.get("publisher") or node.get("author")
                 if isinstance(org, dict) and isinstance(org.get("name"), str) and org["name"].strip():
-                    return org["name"].strip()
-    return ""
+                    return org["name"].strip(), ""
+    for s in sentences:
+        if (m := _INVITES.match(s)) and len(name := m["name"].strip(" .,")) >= 3:
+            return name, (f'The buyer\'s name was read from the sentence "{s[:160]}", not from a labeled field: confirm '
+                          "who issued the request.")
+    return "", ""
 
 
 def extract_posting(page: Page, url: str, checked_at: str, *, origin: str, source_name: str,
-                    listing: bool = False) -> Candidate | None:
+                    listing: bool = False, via: str = "") -> Candidate | None:
     """The request on one posting page, from that page's own words only. None when the page names no buyer or no
-    work (it is then not a posting this can use). ``listing``: the page is a board's listing, not the buyer's own."""
+    work (it is then not a posting this can use). ``listing``: the page is not known to be the buyer's own (a board's
+    listing, or a page one links to); ``via``: the listing page it was reached from, kept as its provenance."""
     sentences = _sentences(page)
-    buyer = _buyer(page, sentences)
+    clauses = _clauses(sentences)
+    buyer, buyer_note = _buyer(page, sentences)
     scope = " ".join((page.title or "").split())[:200]
     if not buyer or not scope:
         return None
     facts: dict[str, Fact] = {}
     missing: list[str] = []
     conflicts: list[str] = []
-    notes: list[str] = []
+    notes: list[str] = [buyer_note] if buyer_note else []
 
     def first(pattern: re.Pattern[str], limit: int = 400) -> str:
         return next((s[:limit] for s in sentences if pattern.search(s)), "")
 
-    instructions = [s for s in sentences if _SUBMIT.search(s) and _EMAIL.search(s)]
-    emails = {e.lower().rstrip(".") for s in instructions for e in _EMAIL.findall(s)}
+    def addresses(found: list[str]) -> set[str]:
+        return {e.lower().rstrip(".") for s in found for e in _EMAIL.findall(s)}
+
+    with_email = [c for c in clauses if _EMAIL.search(c)]
+    instructions = [c for c in with_email if _kind(c) == "proposals"]
+    mixed = [c for c in with_email if _kind(c) == "mixed"]
+    questions = addresses([c for c in with_email if _kind(c) == "questions"])
+    emails = addresses(instructions)
+    if not emails and mixed:   # one clause names the inbox for proposals and for questions: kept, held for review
+        instructions, emails = mixed, addresses(mixed)
+        conflicts.append(f'one sentence gives the email for proposals and for questions: "{mixed[0][:160]}"')
     email, instruction = "", ""
     if len(emails) > 1:
         conflicts.append(f"more than one proposal email ({', '.join(sorted(emails))})")
     elif emails:
-        email = emails.pop()
-        instruction = next(s for s in instructions if names_address(s.lower(), email))[:400]
-    else:
+        email = next(iter(emails))
+        instruction = next((c for c in instructions if names_address(c.lower(), email)), "")[:400]
+        if not instruction:   # the address could not be matched to the buyer's own words: never assumed
+            email = ""
+    if len(emails) <= 1 and not email:
         missing.append("email")
-    deadline, deadline_conflicts, _ = _deadline(sentences)
+    if not email and (only_questions := sorted(questions - emails)):
+        notes.append(f"An email for questions was found ({', '.join(only_questions)}); it is not where proposals go.")
+    deadline, deadline_conflicts, _ = _deadline(clauses)
     conflicts += deadline_conflicts
     if not deadline.get("deadline_date") or not deadline.get("deadline_time") or not deadline.get("deadline_tz"):
         missing.append("deadline")
@@ -233,13 +305,17 @@ def extract_posting(page: Page, url: str, checked_at: str, *, origin: str, sourc
         conflicts.append(f'individual eligibility, but also "{firms[:160]}"')
     if project := first(_PROJECT):
         facts["project"] = Fact(project, url, checked_at)
-    paid = first(_PAID, 200)
+    paid = next((c[:200] for c in clauses if _PAID.search(c) and not _UNPAID.search(c)), "")
+    maybe_paid = "" if paid else next((c for c in clauses if _PAID_MAYBE.search(c) and _RESPONDING.search(c)
+                                       and not _OWN_FEE.search(c) and not _UNPAID.search(c)), "")
     portal = first(_PORTAL, 200)
-    if instruction and not paid and not portal:
+    if maybe_paid:
+        conflicts.append(f'responding may need a paid service: "{maybe_paid[:160]}"')
+    if instruction and not paid and not portal and not maybe_paid:
         facts["free"] = Fact(instruction, url, checked_at)
     elif portal and not paid:
         conflicts.append(f'responding may need a registration or portal: "{portal[:160]}"')
-    elif not instruction:
+    elif not instruction and not maybe_paid:
         missing.append("free")
     if geo := first(re.compile(r"\b(anywhere in|based in|located in|resident of|eligible countries)\b", re.I)):
         facts["geography"] = Fact(geo, url, checked_at)
@@ -247,12 +323,16 @@ def extract_posting(page: Page, url: str, checked_at: str, *, origin: str, sourc
     domain = email.rsplit("@", 1)[-1] if email else ""
     if listing and domain and (host == domain or host.endswith("." + domain)):
         listing = False   # the proposal email is on the page's own domain: the buyer's own posting
-    if listing:
+    if listing and via:
+        notes.append(f"Reached from the listing at {via}, but this page is not shown to be the buyer's own (its proposal "
+                     "email is not on its own web address): confirm it is the buyer's posting before relying on it.")
+    elif listing:
         notes.append("Read on a listing page, not the buyer's own posting: open the buyer's posting before relying on it.")
     budget = first(_BUDGET, 200)
     quote = next((s for s in sentences if quote_problem(s) is None and _terms(s) & _terms(scope) and s != scope), "")
     fields = {"buyer": buyer[:120], "source_url": url, "scope": scope, "budget": budget, "email": email,
               "instruction": instruction, "quote": quote, "paid": paid, "added_from": origin,
+              **({"found_via": via} if via else {}),
               "deadline_date": "", "deadline_time": "", "deadline_tz": "", "deadline_text": "", **deadline}
     key = "f-" + hashlib.sha256(f"{buyer.lower()}|{url}".encode()).hexdigest()[:14]
     payload = {"fields": fields, "evidence": {k: asdict(v) for k, v in facts.items()}}
@@ -272,9 +352,9 @@ def _follow_official(page: Page, base: str, fetch: Fetcher, budget: list[int]) -
             budget[0] -= 1
             try:
                 got = fetch(target)
-            except (FetchBlocked, OSError, ValueError):
+                return parse(got.url, got.html), got.url
+            except Exception:   # the listing page itself is still read
                 return None
-            return parse(got.url, got.html), got.url
     return None
 
 
@@ -333,13 +413,21 @@ class FoundStore:
                              (owner, c.key, json.dumps(_to_json(c)), c.version, self._clock()))
 
     def saved(self, owner: str) -> list[Candidate]:
+        """This owner's saved copies. One read more than FOUND_STALE_DAYS ago is held for review (2026-12-18), so it
+        never counts toward the target and a later stage reads the posting afresh (the fresh read replaces it)."""
         with closing(self._open()) as conn:
-            rows = conn.execute("SELECT payload FROM found WHERE owner_id = ? ORDER BY saved_at", (owner,)).fetchall()
+            rows = conn.execute("SELECT payload, saved_at FROM found WHERE owner_id = ? ORDER BY saved_at",
+                                (owner,)).fetchall()
         out = []
         for row in rows:
             c = _from_json(row["payload"])
-            if c is not None:
-                out.append(replace(c, origin="saved"))
+            if c is None:
+                continue
+            if self._clock() - row["saved_at"] > FOUND_STALE_DAYS * 86400:
+                on = datetime.fromtimestamp(row["saved_at"], timezone.utc).strftime("%Y-%m-%d")
+                c = replace(c, notes=(*c.notes, f"Saved from a search on {on}, more than {FOUND_STALE_DAYS} days ago: "
+                                                "search again so the posting is read afresh."))
+            out.append(replace(c, origin="saved"))
         return out
 
     def get(self, owner: str, key: str) -> Candidate | None:
@@ -414,8 +502,11 @@ def _read(url: str, fetch: Fetcher, budget: list[int], *, origin: str, source_na
     got = fetch(url)
     page = parse(got.url, got.html)
     if listing and (official := _follow_official(page, got.url, fetch, budget)) is not None:
-        page, where = official
-        found = extract_posting(page, where, _now(), origin=origin, source_name=source_name)
+        # The linked page is not assumed to be the buyer's own (2026-12-18): it is read as unconfirmed unless its own
+        # proposal email is on its own web address, and it keeps the listing it was reached from.
+        followed, where = official
+        found = extract_posting(followed, where, _now(), origin=origin, source_name=source_name, listing=True,
+                                via=got.url)
         if found is not None:
             return found
     return extract_posting(page, got.url, _now(), origin=origin, source_name=source_name, listing=listing)
@@ -433,17 +524,17 @@ def curated_stage(fetch: Fetcher, sources: Iterable[Source] = SOURCES) -> Stage:
             try:
                 budget[0] -= 1
                 got = fetch(source.url)
-            except (FetchBlocked, OSError, ValueError):
+                listing = parse(got.url, got.html)
+            except Exception:   # 2026-12-18: one source that cannot be fetched or read never loses the others
                 failures += 1
                 continue
-            listing = parse(got.url, got.html)
             host = urlsplit(got.url).hostname
             links = [urljoin(got.url, link.href) for link in listing.links
                      if _POSTING_LINK.search(f"{link.text} {link.context}") and _terms(link.text) & words]
             for url in list(dict.fromkeys(u for u in links if urlsplit(u).hostname == host))[:MAX_POSTINGS_PER_SOURCE]:
                 try:
                     found = _read(url, fetch, budget, origin="curated", source_name=source.name, listing=True)
-                except (FetchBlocked, OSError, ValueError):
+                except Exception:   # nor does one posting that cannot be fetched or read
                     failures += 1
                     continue
                 if found is not None:
@@ -473,7 +564,7 @@ def web_stage(search: WebSearch | None, fetch: Fetcher, store: FoundStore | None
                     continue
                 try:
                     found = _read(url, fetch, budget, origin="web", source_name="Web search", listing=True)
-                except (FetchBlocked, OSError, ValueError):
+                except Exception:   # one result that cannot be fetched or read never loses the others
                     continue
                 if found is not None:
                     out.append(found)

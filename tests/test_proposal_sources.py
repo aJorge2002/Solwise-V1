@@ -108,7 +108,135 @@ def test_missing_evidence_is_never_filled_in():
 
 
 def test_a_page_without_a_buyer_is_not_a_posting():
-    assert read(LINES[1:]) is None
+    assert read([line.replace("Lantern Test Fund seeks", "We seek") for line in LINES[1:]]) is None
+
+
+# ------------------------------------------------------------------- review findings on PR #153 (2026-12-18)
+def test_a_buyer_named_only_in_the_opening_sentence_is_read_and_held_for_review():
+    c = read(LINES[1:])                                     # no "Issued by:" label and no structured data
+    assert c is not None and c.buyer == "Lantern Test Fund"
+    status = eligibility(c, ON)
+    assert status.status == "needs_review" and any("not from a labeled field" in r for r in status.review)
+
+
+@pytest.mark.parametrize("line", ["Proposals should state the consultant's daily fee and expenses.",
+                                  "There is no application fee to respond.",
+                                  "Please do not purchase materials before the contract is signed.",
+                                  "A paid membership is not required to apply."])
+def test_a_fee_word_that_is_not_a_cost_to_respond_does_not_block(line):
+    c = read(LINES + [line])
+    assert c.fields["paid"] == "" and eligibility(c, ON).status == "qualifying"
+
+
+@pytest.mark.parametrize("line", ["A $50 bid fee is required, though a site visit is not required.",
+                                  "A $50 bid fee applies with no exceptions for late payment."])
+def test_a_real_cost_to_respond_is_not_cancelled_by_other_words_in_the_sentence(line):
+    assert "Responding requires paying for another service." in eligibility(read(LINES + [line]), ON).blockers
+
+
+def test_an_unclear_cost_to_respond_is_held_for_review_not_blocked():
+    c = read(LINES + ["Membership in the Test Network is required to submit a proposal."])
+    status = eligibility(c, ON)
+    assert status.status == "needs_review" and not status.blockers and "free" not in c.evidence
+    assert any("may need a paid service" in r for r in status.review)
+
+
+def test_a_questions_inbox_is_never_the_proposal_email():
+    no_proposal_email = [l for l in LINES if "rfp@" not in l]
+    c = read(no_proposal_email + ["Send questions about the proposal to questions@lantern-test.example."])
+    assert c.fields["email"] == "" and "No proposal email designated by the buyer was found." in eligibility(c, ON).blockers
+    assert any("questions@lantern-test.example" in n and "not where proposals go" in n for n in c.notes)
+    both = read(LINES + ["Questions may be emailed to questions@lantern-test.example by January 5, 2099."])
+    assert both.fields["email"] == "rfp@lantern-test.example" and eligibility(both, ON).status == "qualifying"
+    split = read(no_proposal_email + ["Submit proposals to rfp@lantern-test.example; send questions to "
+                                      "questions@lantern-test.example."])
+    assert split.fields["email"] == "rfp@lantern-test.example" and split.conflicts == ()
+
+
+def test_one_sentence_naming_the_inbox_for_proposals_and_questions_is_held_for_review():
+    c = read([l for l in LINES if "rfp@" not in l] + ["Submit proposals and any questions to rfp@lantern-test.example."])
+    status = eligibility(c, ON)
+    assert c.fields["email"] == "rfp@lantern-test.example" and status.status == "needs_review"
+    assert any("for proposals and for questions" in r for r in status.review)
+
+
+def test_a_questions_deadline_is_never_the_proposal_deadline():
+    c = read([LINES[0], "Questions are due by January 5, 2099 at 5:00 PM PST.", *LINES[1:]])
+    assert c.fields["deadline_date"] == "2099-01-18" and c.conflicts == ()
+    only_questions = read([l for l in LINES if "Proposals are due" not in l]
+                          + ["Questions are due by January 5, 2099 at 5:00 PM PST."])
+    assert only_questions.fields["deadline_date"] == "" and "deadline" in only_questions.missing
+    mixed = read([l for l in LINES if "Proposals are due" not in l]
+                 + ["Questions are due January 5, 2099 and proposals are due January 18, 2099 at 5:00 PM PST."])
+    assert mixed.fields["deadline_date"] == "" and eligibility(mixed, ON).status == "needs_review"
+    assert any("deadline for questions and for proposals" in x for x in mixed.conflicts)
+
+
+def test_an_off_site_apply_link_is_not_assumed_to_be_the_buyers_own_page():
+    listing_url, ats = "https://board.example/rfps/123", "https://apply-host.example/jobs/55"
+    pages = {**SITE, listing_url: html("Strategic Plan Facilitation Consultant",
+                                       ["Issued by: Lantern Test Fund", "A summary of a request."], [(ats, "Apply")]),
+             ats: html("Strategic Plan Facilitation Consultant", LINES)}
+    found = curated_stage(Fetch(pages), [BOARD])[2](caps(), ON)
+    lantern = next(c for c in found if c.buyer == "Lantern Test Fund")
+    assert lantern.fields["source_url"] == ats and lantern.fields["found_via"] == listing_url
+    assert all(f.source == ats for f in lantern.evidence.values())                  # each fact keeps its own page
+    status = eligibility(lantern, ON)
+    assert status.status == "needs_review" and any("not shown to be the buyer's own" in r for r in status.review)
+
+
+class Broken(Fetch):
+    """A fetcher whose one page raises an error no reader expects (a malformed or unexpected posting)."""
+
+    def __init__(self, broken, **kw):
+        super().__init__(**kw)
+        self.broken = broken
+
+    def __call__(self, url):
+        if url == self.broken:
+            self.calls.append(url)
+            raise KeyError("unexpected")
+        return super().__call__(url)
+
+
+def test_one_posting_that_fails_never_loses_the_other_results():
+    found = curated_stage(Broken("https://board.example/rfps/77"), [BOARD])[2](caps(), ON)
+    assert [c.buyer for c in found] == ["Lantern Test Fund"]
+    out = find_matches(caps(), [curated_stage(Broken(BUYER_URL), [BOARD])], on=ON, target=5)
+    assert out.stages[0].status == "ran" and {m.candidate.buyer for m in out.matches} >= {"Willow Test Museum"}
+    web = web_stage(lambda q: [{"url": "https://board.example/rfps/77"}, {"url": "https://board.example/rfps/123"}],
+                    Broken("https://board.example/rfps/77"))[2](caps(), ON)
+    assert "Lantern Test Fund" in {c.buyer for c in web}
+
+
+def test_an_address_with_an_underscore_is_read_whole():
+    c = read([l for l in LINES if "rfp@" not in l] + ["Please email your proposal to plan_rfp@lantern-test.example."])
+    assert c.fields["email"] == "plan_rfp@lantern-test.example" and eligibility(c, ON).status == "qualifying"
+
+
+def test_a_fresh_read_replaces_the_saved_copy_of_the_same_posting(tmp_path):
+    from dataclasses import replace
+    old = read([l for l in LINES if "Proposals are due" not in l] + ["Proposals are due January 1, 2099 at 5:00 PM PST."])
+    fresh = read(LINES)
+    out = find_matches(caps(), [stage("saved", [replace(old, origin="saved")]), stage("curated", [fresh])],
+                       on=ON, target=5)
+    assert len(out.matches) == 1 and out.matches[0].candidate.origin == "web" and out.matches[0].stage == "curated"
+    assert out.matches[0].candidate.fields["deadline_date"] == "2099-01-18"
+
+
+def test_a_saved_copy_older_than_a_week_does_not_count_and_is_read_again(tmp_path):
+    now = [1_000_000_000.0]
+    store = FoundStore(tmp_path / "found.db", clock=lambda: now[0])
+    store.save("id-a", [read(LINES)])
+    assert eligibility(store.saved("id-a")[0], ON).status == "qualifying"          # a recent copy still counts
+    now[0] += 8 * 86400
+    stale = store.saved("id-a")[0]
+    assert eligibility(stale, ON).status == "needs_review" and any("read afresh" in n for n in stale.notes)
+    fetch = Fetch()
+    out = find_matches(caps(), [stage("saved", [stale]), curated_stage(fetch, [BOARD])], on=ON, target=1)
+    assert out.stages[1].status == "ran" and fetch.calls                             # the stale copy did not stop it
+    lantern = next(m for m in out.matches if m.candidate.buyer == "Lantern Test Fund")
+    assert lantern.candidate.origin == "curated" and lantern.eligibility.status == "qualifying"
 
 
 def test_a_fee_to_respond_blocks_it():

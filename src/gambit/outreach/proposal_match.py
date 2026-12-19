@@ -300,7 +300,7 @@ def find_matches(caps: Capabilities, stages: list[Stage], *, on: date, target: i
         out.stages = [StageReport(name, label, "skipped", note="No approved facts or confirmed service to match.")
                       for name, label, _ in stages]
         return out
-    seen: set[str] = set()
+    seen: dict[str, str] = {}   # identity -> the origin of the copy kept
     for name, label, run in stages:
         if out.qualifying >= out.target:
             out.stages.append(StageReport(name, label, "skipped",
@@ -318,8 +318,12 @@ def find_matches(caps: Capabilities, stages: list[Stage], *, on: date, target: i
         for c in found:
             who = identity(c)
             if who in seen:
-                continue
-            seen.add(who)
+                # A fresh read replaces this owner's saved copy of the same posting (2026-12-18), so a saved copy
+                # never hides what the posting says now. A list record or another fresh read is kept as found first.
+                if seen[who] != "saved" or c.origin in ("saved", "list"):
+                    continue
+                out.matches = [m for m in out.matches if identity(m.candidate) != who]
+            seen[who] = c.origin
             new += 1
             score, reasons, service = fit(c, caps)
             if score <= 0:
@@ -366,6 +370,7 @@ def found_handoff(c: Candidate, caps: Capabilities) -> dict[str, Any]:
     return {**fields, "added_from": c.origin if c.origin != "saved" else "search",
             "posting_evidence": {k: v.text for k, v in c.evidence.items()},
             "evidence_sources": {k: v.source for k, v in c.evidence.items()},
+            **({"found_via": str(c.fields["found_via"])} if c.fields.get("found_via") else {}),
             FOUND_KEY: c.key, FOUND_VERSION: c.version, MATCH_FACTS: [r.fact.text for r in reasons][:3]}
 
 

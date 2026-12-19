@@ -253,9 +253,9 @@ def test_a_due_recheck_needs_renewed_review_before_drafting(env):
 
 
 def test_a_recheck_ticked_before_its_date_does_not_count():
-    # No time zone given: none is assumed, so it falls due once the date has passed in UTC.
+    # No time zone given: none is assumed, so it falls due from the start of the date in UTC (as in #152).
     entry = {"id": "x", "fields": {**OPEN["fields"], "review_context": {"recheck": {
-        "on": iso(-1), "reason": QA_REASON, "source": QA_SOURCE}}},
+        "on": iso(0), "reason": QA_REASON, "source": QA_SOURCE}}},
         "confirmed": {**{k: "2000-01-01 00:00 UTC" for k in ALL_CONFIRMED}, "recheck": f"{iso(-1)} 23:59 UTC"}}
     view = assess(entry, today())
     assert not view["may_draft"] and any("A recheck was due on" in r and "no time zone given" in r
@@ -264,6 +264,17 @@ def test_a_recheck_ticked_before_its_date_does_not_count():
     assert assess(entry, today())["may_draft"]
     entry["confirmed"]["recheck"] = "soon"                             # a malformed time never counts
     assert not assess(entry, today())["may_draft"]
+
+
+def test_a_zoneless_recheck_falls_due_on_its_date_not_a_day_later():
+    from datetime import datetime, timezone
+    from gambit.outreach.proposal_context import Recheck
+    r = Recheck(date(2099, 1, 1), "Q&A", QA_SOURCE)
+    assert r.due_at() == datetime(2099, 1, 1, 0, 0, tzinfo=timezone.utc)
+    assert r.due_on(date(2099, 1, 1)) and r.due_on(date(2099, 1, 1), datetime(2099, 1, 1, 0, 0, tzinfo=timezone.utc))
+    assert not r.due_on(date(2098, 12, 31), datetime(2098, 12, 31, 23, 59, tzinfo=timezone.utc))
+    assert proposal_context.rechecked("2099-01-01 00:00 UTC", r) and not proposal_context.rechecked("2098-12-31 23:59 UTC", r)
+    assert "start of that date in UTC" in r.when()
 
 
 def test_a_recheck_with_the_buyers_time_zone_falls_due_at_that_moment():
@@ -361,7 +372,7 @@ def test_the_context_parser_round_trips_and_keeps_nothing_partial():
     assert proposal_context.parse({"notes": [{"text": "ok"}, {"text": ""}]}) is None
     assert [c.applies_to for c in ctx.unresolved()] == ["solo"]
     recheck = proposal_context.parse({"recheck": {"on": "2099-01-01", "reason": "Q&A", "source": QA_SOURCE}}).recheck
-    assert recheck.due(date(2099, 1, 2)) and not recheck.due(date(2099, 1, 1))   # no zone: once the date has passed in UTC
+    assert recheck.due(date(2099, 1, 1)) and not recheck.due(date(2098, 12, 31))   # no zone: from the start of the date
     assert not proposal_context.rechecked(None, recheck) and not proposal_context.rechecked("soon", recheck)
 
 

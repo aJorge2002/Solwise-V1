@@ -78,11 +78,12 @@ class Recheck:
     tz: str = ""                # the buyer's UTC offset in hours ("-8", "5.5"), "" when not given
 
     def due_at(self) -> datetime:
-        """The moment (UTC) the recheck falls due. Without a time zone none is assumed: the end of the date in UTC."""
+        """The moment (UTC) the recheck falls due. Without a time zone none is assumed: the start of the date in UTC,
+        as before times were read (2026-12-18), so a recheck with only a date never falls due later than it did."""
         if self.tz:
             zone = timezone(timedelta(hours=float(self.tz)))
             return datetime.combine(self.on, self.at or time(0, 0), zone).astimezone(timezone.utc)
-        return datetime.combine(self.on + timedelta(days=1), time(0, 0), timezone.utc)
+        return datetime.combine(self.on, time(0, 0), timezone.utc)
 
     def due_on(self, on: date, now: datetime | None = None) -> bool:
         """True when the recheck is due on ``on``: at ``now`` when given or ``on`` is today (UTC), else at noon UTC."""
@@ -97,7 +98,7 @@ class Recheck:
         """The due moment in words, saying plainly when no time zone was given."""
         day = f"{self.on.strftime('%b')} {self.on.day}, {self.on.year}"
         if not self.tz:
-            return f"{day} (no time zone given, so it counts once the date has passed in UTC)"
+            return f"{day} (no time zone given, so it counts from the start of that date in UTC)"
         hours = float(self.tz)
         zone = f"UTC{'+' if hours >= 0 else '-'}{abs(hours):g}"
         return f"{day}, {self.at.strftime('%H:%M') if self.at else '00:00'} {zone}"
