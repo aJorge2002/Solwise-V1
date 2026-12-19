@@ -16,10 +16,18 @@ or term that is blank, too long to show whole, or without a public source keeps 
 appear in its instruction exactly as written. Contract terms are shown apart from where applicants may be, and showing
 them never confirms that the user meets them (2026-12-18, RISE handoff review).
 
-Taking a request copies its fields, its required subject and contract terms, and where it came from (``handoff``) into
+A record may also carry reviewer context (``review_context``, see ``proposal_context``): reviewer notes, eligibility
+caveats, location restrictions or preferences and a recheck date. The ``evidence`` values are the buyer's words only;
+the reviewer's own reading goes in that context, never in ``evidence``. A broken context keeps the record out, so a
+caveat is never dropped on the way to the list (2026-12-18, AWID and RISE handoff review).
+
+Taking a request copies its fields, its required subject and contract terms, its reviewer context and the buyer's
+words for each fact, and where it came from (``handoff``) into
 the owner's one Phase 2 request (``ManualRequestStore.add``) and confirms nothing: the owner still confirms every fact against the posting, and the Phase 2 checks still decide whether it may
 be drafted. Each record carries a ``version`` (a hash of its content) so a page loaded before the file changed takes
-nothing.
+nothing. The request taken keeps the record's key and version (``discovery_key``, ``discovery_version``, set only here,
+never from a form); while it is in review, a record that changed, left the list or can no longer be read holds it
+(``changed_since_taken``), so a caveat or restriction added later is never missed (2026-12-18).
 """
 
 from __future__ import annotations
@@ -33,6 +41,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from gambit.outreach import proposal_context
+from gambit.outreach.proposal_context import CONTEXT_KEY, EMPTY, EVIDENCE_KEY, Context
 from gambit.outreach.proposal_manual import assess, parse_form, to_request
 from gambit.outreach.proposal_requests import names_address, qualify
 
@@ -45,6 +55,9 @@ EVIDENCE = {"remote": "Remote work", "solo": "Individual applicants", "geography
             "project": "Defined project", "free": "Free to respond"}
 _REQUIRED_EVIDENCE = ("remote", "solo")
 _KEY = re.compile(r"^[a-z0-9][a-z0-9-]{0,59}$")
+_VERSION = re.compile(r"^[0-9a-f]{12}$")
+# The record a request was taken from, saved with the request (server-owned: ``parse_form`` never reads them).
+TAKEN_KEY, TAKEN_VERSION = "discovery_key", "discovery_version"
 _EVIDENCE_LIMIT = 400
 _SUBJECT_LIMIT = 200   # kept whole: a longer subject keeps the record out rather than being cut
 _TERM_LIMIT = 600
@@ -61,20 +74,24 @@ class Verified:
     version: str
     subject: dict[str, str] | None = None                           # text, instruction, source
     terms: tuple[dict[str, str], ...] = field(default_factory=tuple)  # text, source
+    context: Context = EMPTY                                          # the reviewer's notes, caveats, places, recheck
 
     def entry(self) -> dict[str, Any]:
         """The record as an unconfirmed Phase 2 entry, for the shared checks."""
         return {"id": self.key, "fields": self.handoff(), "confirmed": {}}
 
     def handoff(self) -> dict[str, Any]:
-        """The Phase 2 fields for this record: the form fields plus where it came from, the required subject and the
-        contract terms, each exactly as verified."""
-        out: dict[str, Any] = {**self.fields, "added_from": ADDED_FROM}
+        """The Phase 2 fields for this record: the form fields plus where it came from, the required subject, the
+        contract terms, the buyer's words for each fact and the reviewer context, each exactly as verified."""
+        out: dict[str, Any] = {**self.fields, "added_from": ADDED_FROM, EVIDENCE_KEY: dict(self.evidence),
+                               TAKEN_KEY: self.key, TAKEN_VERSION: self.version}
         if self.subject:
             out.update(subject=self.subject["text"], subject_instruction=self.subject["instruction"],
                        subject_source=self.subject["source"])
         if self.terms:
             out["contract_terms"] = [dict(t) for t in self.terms]
+        if self.context:
+            out[CONTEXT_KEY] = self.context.to_json()
         return out
 
 
@@ -159,8 +176,11 @@ def _parse(raw: Any) -> Verified | None:
     subject, terms = _subject(raw.get("subject")), _terms(raw.get("contract_terms"))
     if subject is False or terms is None:
         return None
+    context = proposal_context.parse(raw.get(CONTEXT_KEY))
+    if context is None:   # a caveat that cannot be read is never dropped on the way to the list
+        return None
     return Verified(key, fields, {k: v for k, v in evidence.items() if v}, verified_on, _version(raw),
-                    subject or None, terms)
+                    subject or None, terms, context)
 
 
 def load(path: str | os.PathLike[str]) -> Catalog:
@@ -188,6 +208,26 @@ def load(path: str | os.PathLike[str]) -> Catalog:
     return Catalog(tuple(shown), skipped)
 
 
+def taken_from_list(fields: Any) -> bool:
+    """True when the request carries any record identity (it then has to match the list)."""
+    return isinstance(fields, dict) and (TAKEN_KEY in fields or TAKEN_VERSION in fields)
+
+
+def changed_since_taken(fields: Any, catalog: Catalog) -> bool:
+    """True when the request was taken from the list and that record is no longer the same: its identity is
+    malformed, the list cannot be read, or the record changed, left the list or became invalid. False for a request
+    typed in by hand or one saved before the identity was kept (2026-12-18)."""
+    if not taken_from_list(fields):
+        return False
+    key, version = fields.get(TAKEN_KEY), fields.get(TAKEN_VERSION)
+    if not (isinstance(key, str) and _KEY.match(key) and isinstance(version, str) and _VERSION.match(version)):
+        return True
+    if catalog.unreadable:
+        return True
+    found = catalog.find(key)
+    return found is None or found.version != version
+
+
 def is_open(request: Verified, on: date) -> bool:
     """True when the shared deadline check passes on ``on`` in every time zone (it never fetches the posting)."""
     result = qualify(to_request(request.entry()), on)
@@ -201,5 +241,7 @@ def view(request: Verified, on: date) -> dict[str, Any]:
     when = f"{on.strftime('%b')} {on.day}, {on.year}"
     label = (f"Open on {when} in every time zone (from the verified deadline; not checked live)" if opened
              else f"Not open in every time zone on {when}")
+    recheck = request.context.recheck
     return {"request": request, "open": opened, "deadline": shown["deadline"],
+            "recheck_due": bool(recheck and recheck.due(on)),
             "deadline_words": shown["deadline_words"], "open_label": label, "budget": shown["budget"]}

@@ -28,7 +28,7 @@ OPEN = {
         "remote": "Remote, work can be performed from anywhere in the United States.",
         "solo": "Harbor seeks a consultant (firm, partnership or individual).",
         "project": "The engagement runs six months, from March to September 2099.",
-        "free": "No fee, portal or registration is mentioned; proposals go by email.",
+        "free": "Proposals must be submitted electronically in PDF format to rfp@harbor-test.example.",
         "geography": "Anywhere in the United States.",
     },
     "subject": {
@@ -67,6 +67,57 @@ CLOSED = {
                  "project": "A four-month evaluation.", "free": "No fee.", "geography": "Worldwide."},
     "verified_on": "2001-01-10",
 }
+
+
+# Reviewer context (2026-12-18): fictional records with the reviewer's own notes kept apart from the buyer's words.
+CAVEATED = {   # individual eligibility is inferred, not stated; a regional and a language preference
+    **copy.deepcopy(OPEN), "key": "beacon-hub-2099",
+    "fields": {**OPEN["fields"], "buyer": "Beacon Test Network", "source_url": "https://beacon-test.example/rfp-hub.pdf",
+               "email": "tenders@beacon-test.example",
+               "instruction": "Please submit your proposal to tenders@beacon-test.example by 11:59PM, 18 January 2099.",
+               "quote": "Beacon is seeking the services of a consultant to facilitate its regional learning hub."},
+    "evidence": {"remote": "Location: Remote", "solo": "Technical expertise and qualifications of the proposed "
+                 "consultant/team.", "project": "Coordinating and hosting eight virtual hub sessions",
+                 "free": "Please submit your proposal to tenders@beacon-test.example."},
+    "subject": {"text": "Beacon Hub Consultant", "source": "https://beacon-test.example/rfp-hub.pdf",
+                "instruction": "Please include the following in your subject line: Beacon Hub Consultant"},
+    "review_context": {
+        "caveats": [{"applies_to": "solo", "status": "unresolved",
+                     "note": "Individual eligibility is inferred from the consultant/team wording and the request for "
+                             "a CV and day rate; the posting does not name individuals.",
+                     "buyer_words": "Curriculum Vitae OR Profile", "source": "https://beacon-test.example/rfp-hub.pdf"}],
+        "locations": [{"kind": "preference", "buyer_words": "Preference for consultants based in the Test Coast region",
+                       "source": "https://beacon-test.example/rfp-hub.pdf", "applies_to": "solo"},
+                      {"kind": "preference", "buyer_words": "preference for fluency in Testish",
+                       "source": "https://beacon-test.example/rfp-hub.pdf", "applies_to": "solo",
+                       "note": "A language preference, not a requirement."}],
+        "notes": [{"text": "The web page and the PDF give the same deadline; only the PDF names the time zone."}],
+    },
+}
+RESTRICTED = {   # a hard location restriction; individuals are named, so nothing is inferred
+    **copy.deepcopy(OPEN), "key": "lighthouse-plan-2099",
+    "fields": {**OPEN["fields"], "buyer": "Lighthouse Test Trust", "source_url": "https://lighthouse-test.example/rfp.pdf",
+               "email": "rfp@lighthouse-test.example",
+               "instruction": "Proposals must be submitted electronically in PDF format to rfp@lighthouse-test.example.",
+               "quote": "Lighthouse seeks a consultant to help develop a practical strategic plan."},
+    "subject": {"text": "Lighthouse Strategic Consultant", "source": "https://lighthouse-test.example/rfp.pdf",
+                "instruction": "Please include the following in the email subject line: Lighthouse Strategic Consultant"},
+    "review_context": {
+        "locations": [{"kind": "restriction", "buyer_words": "Work can be performed from anywhere in Testland",
+                       "source": "https://jobs-board.example/lighthouse-listing",
+                       "note": "Stated on the buyer's own listing, not in the RFP."}],
+    },
+}
+QA_REASON = "Bidder Q&A answers are due on the buyer's website; recheck them after they are published."
+QA_SOURCE = "https://lighthouse-test.example/contact"
+
+
+def with_recheck(base: dict, on: str, key: str = "") -> dict:
+    """A copy of ``base`` with a bidder Q&A recheck on ``on`` (an ISO date)."""
+    out = copy.deepcopy(base)
+    out["key"] = key or out["key"]
+    out.setdefault("review_context", {})["recheck"] = {"on": on, "reason": QA_REASON, "source": QA_SOURCE}
+    return out
 
 
 def record(base: dict, **fields: str) -> dict:

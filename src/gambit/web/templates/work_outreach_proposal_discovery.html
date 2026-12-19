@@ -2,6 +2,7 @@
 {# Verified proposal requests to choose from (Phase 3, 2026-12-18). Private to the signed-in owner and never in Leads.
    The list is a hand-kept file of requests verified against the buyers' postings; Solwise never opens the links.
    Take into review copies one request into the Phase 2 page and confirms nothing. Nothing here drafts or sends. #}
+{% import "_proposal_context.html" as pc %}
 {% block title %}Verified proposal requests &middot; Solwise{% endblock %}
 {% block heading %}Verified proposal requests{% endblock %}
 {% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
@@ -28,9 +29,10 @@
       <div><dt>Submission instruction</dt><dd><q>{{ f.instruction }}</q></dd></div>
       {% if r.subject %}<div><dt>Required subject</dt><dd><strong>{{ r.subject.text }}</strong> <span class="ui-note">(the posting says: <q>{{ r.subject.instruction }}</q>, <a href="{{ r.subject.source }}" rel="noopener noreferrer" target="_blank">source</a>)</span></dd></div>{% endif %}
       {% for name, label in evidence_labels.items() if r.evidence[name] %}
-      <div><dt>{{ label }}</dt><dd><q>{{ r.evidence[name] }}</q></dd></div>
+      <div><dt>{{ label }}</dt><dd><span class="ui-note">The posting says:</span> <q>{{ r.evidence[name] }}</q></dd></div>
       {% endfor %}
     </dl>
+    {{ pc.full(r.context, context_targets, item.recheck_due, 'discovery-context-' ~ r.key) }}
     {% if r.terms %}
     <div class="preview-review" id="discovery-terms-{{ r.key }}" aria-label="Contract terms in the posting">
       <h3 class="ui-h3">Contract terms in the posting</h3>
