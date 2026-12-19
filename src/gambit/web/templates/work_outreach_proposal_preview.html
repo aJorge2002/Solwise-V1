@@ -7,11 +7,14 @@
 {% block title %}Proposal request preview (fixture data) &middot; Solwise{% endblock %}
 {% block heading %}Proposal request preview{% endblock %}
 {% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
-{% block content %}
-<div class="ui-main-body">
-  <h1 class="ui-h1">Proposal request preview</h1>
+{# 2026-12-19: the agency frame shows the block named body (it adds the heading, the notice and the ui-main-body
+   wrapper itself); other layouts show content. Before this the page was blank in the frame but for its heading. #}
+{% block content %}{{ self.body() }}{% endblock %}
+{% block body %}
+{% if not layout %}<div class="ui-main-body">
+  <h1 class="ui-h1">Proposal request preview</h1>{% endif %}
   <p class="ui-note" role="note" id="preview-label"><strong>Fixture preview, private to you.</strong> These are two published requests saved on Dec 15, 2026 and replayed here. They are not checked live, are not in your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach_proposal_request') }}">Add a real request</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
-  {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   <ol class="ui-leads" id="preview-list">
   {% for item in items %}{% set c = item.card %}
     <li class="ui-lead" id="request-{{ item.key }}">
@@ -51,5 +54,5 @@
     </li>
   {% endfor %}
   </ol>
-</div>
+{% if not layout %}</div>{% endif %}
 {% endblock %}
