@@ -303,3 +303,63 @@ def test_journey_e_drone_photography_with_an_own_customer_type_and_honest_covera
     client.post(f"{PROFILE}/save", data={"csrf": csrf, "revision": rev(edit), "reach": "national"})
     overview = main_text(page(client, PROFILE))
     assert "western United States" in overview                                     # coverage said plainly
+
+
+# ------------------------------------------------------------------------------------------- review 2026-12-19
+def test_a_verified_list_request_blocked_by_the_profile_cannot_be_taken(env):
+    """Review finding 2: list requests skipped the profile's hard rules when taken into review."""
+    from proposal_discovery_fixtures import OPEN, write
+    client, csrf = signed(env, "list@test.co")
+    write(env.app.config["OUTREACH_STORE"]().path.parent, [OPEN])
+    setup(client, csrf, service_name="Strategic planning facilitation", delivery=["remote"],
+          service_description="Facilitate a five year strategic plan with staff and board")
+    svc = page(client, f"{PROFILE}/services/V1")
+    client.post(f"{PROFILE}/services/save", data={"csrf": csrf, "revision": rev(svc), "service_id": "V1",
+                                                  "name": "Strategic planning facilitation", "service_exclude_words": "harbor",
+                                                  "inherit_delivery": "1", "inherit_areas": "1", "inherit_sizes": "1",
+                                                  "inherit_value": "1"})
+    assert pstore(env).service(owner("list@test.co"), "V1")["exclude_words"] == ["harbor"]
+    html_ = search_posted(client, csrf, ["V1"])
+    card = html_[html_.index("Harbor Test Alliance"):]
+    form = take_form_any(card)
+    assert form["origin"] == "list"
+    taken = client.post(f"{MATCH}/take", data={"csrf": csrf, **form})
+    assert taken.status_code == 409 and "blocked for your services" in htmllib.unescape(text(taken))
+    assert stores(env)[2].get(owner("list@test.co")) is None
+
+
+def take_form_any(html_):
+    found = re.search(r'name="key" value="([^"]+)"><input type="hidden" name="origin" value="(\w+)">'
+                      r'<input type="hidden" name="version" value="([0-9a-f]+)">', html_)
+    assert found, "no take form"
+    return dict(zip(("key", "origin", "version"), found.groups()))
+
+
+def test_a_profile_posted_search_needs_an_approved_fact_even_when_posted_directly(env):
+    """Review finding 5: the services' own words counted as a capability with no approved fact."""
+    client = env.signed_in("nofacts@test.co")
+    csrf = env.csrf(client)
+    setup(client, csrf, service_name="Strategic planning facilitation", service_description="Facilitate strategic plans")
+    response = client.post(f"{MATCH}/search", data={"csrf": csrf, "profile": "1", "services": ["V1"]})
+    assert response.status_code == 303 and env.fetch.calls == []
+    assert "Approve at least one supporting fact first" in htmllib.unescape(text(client.get(response.headers["Location"])))
+    assert pstore(env).last_search(owner("nofacts@test.co"), "posted") is None
+
+
+def test_a_businesses_only_profile_does_not_search_posted_projects(env):
+    client, csrf = signed(env, "biz@test.co")
+    setup(client, csrf, service_name="Strategic planning", opportunities="prospects")
+    response = client.post(f"{MATCH}/search", data={"csrf": csrf, "profile": "1", "services": ["V1"]})
+    assert response.status_code == 303 and env.fetch.calls == []
+    assert "businesses to approach only" in htmllib.unescape(text(client.get(response.headers["Location"])))
+
+
+def test_service_ids_from_past_searches_are_never_given_to_a_new_service(env):
+    """Review finding 6: after Delete profile, a new service became V1 and an old search's V1 pointed at it."""
+    client, csrf = signed(env, "ids@test.co")
+    setup(client, csrf, service_name="Strategic planning", delivery=["remote"], service_description="Facilitate strategic plans")
+    search_posted(client, csrf, ["V1"])
+    assert client.post(f"{PROFILE}/delete", data={"csrf": csrf, "confirm": "delete"}).status_code == 303
+    assert pstore(env).profile(owner("ids@test.co")) is None
+    setup(client, csrf, service_name="Bookkeeping")
+    assert [s["id"] for s in pstore(env).services(owner("ids@test.co"))] == ["V2"]

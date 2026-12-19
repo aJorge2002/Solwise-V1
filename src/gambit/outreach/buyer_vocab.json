@@ -202,7 +202,7 @@
    ["hotels", "related", "Hotels commonly maintain plumbing in many rooms."],
    ["builders", "related", "General contractors commonly hire plumbing subcontractors."],
    ["homeowners", "related", "Households commonly need plumbing repairs."]]},
-  {"key": "cleaning", "label": "Cleaning and janitorial services", "words": ["cleaning", "janitorial", "commercial cleaning", "office cleaning", "deep cleaning", "carpet cleaning", "window cleaning", "pressure washing", "maid service", "custodial", "pressure washing", "power washing", "window cleaning", "carpet cleaning", "floor care"], "about": "Regular or one-off cleaning of offices, facilities and homes.", "buyers": [
+  {"key": "cleaning", "label": "Cleaning and janitorial services", "words": ["cleaning", "janitorial", "commercial cleaning", "office cleaning", "deep cleaning", "carpet cleaning", "window cleaning", "pressure washing", "maid service", "custodial", "power washing", "floor care"], "about": "Regular or one-off cleaning of offices, facilities and homes.", "buyers": [
    ["office_buildings", "strong", "Offices and commercial buildings commonly schedule regular cleaning."],
    ["property_managers", "strong", "Property managers commonly arrange cleaning for shared areas and turnovers."],
    ["medical_practices", "related", "Medical practices commonly need frequent, careful cleaning."],

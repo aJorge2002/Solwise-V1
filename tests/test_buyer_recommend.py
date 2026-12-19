@@ -181,3 +181,17 @@ def test_a_customer_already_named_exactly_is_not_matched_again_by_meaning():
     assert sorted((k, how) for k, _, how in got) == [("hospitals", "named"), ("schools", "named")]
     fresh = rec.named_customers("Energy audits for solar farm operators", same)
     assert [how for _, _, how in fresh] == ["meaning"]                        # an unmatched phrase still goes to meaning
+
+
+def test_a_customer_the_description_rules_out_is_never_one_the_owner_named():
+    """Review finding 4: "No residential work" was shown as "You named this customer" for households."""
+    text = "We cool dental offices and restaurants. No residential work, and we do not serve hospitals."
+    named = {k for k, _, _ in rec.named_customers(text)}
+    assert {"dental_offices", "restaurants"} <= named and "homeowners" not in named and "hospitals" not in named
+    s = rec.suggest("Commercial HVAC", text, customer_types=["business"])
+    assert all(x.category != "homeowners" for x in s.items)
+
+
+def test_no_family_lists_a_word_twice():
+    for f in rec.families():
+        assert len(f.words) == len(set(w.lower() for w in f.words)), f.key

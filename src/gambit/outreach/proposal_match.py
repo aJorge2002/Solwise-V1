@@ -345,9 +345,29 @@ def eligibility(c: Candidate, on: date, rules: Any = None) -> Eligibility:
 
 
 _ONSITE = re.compile(r"\b(on[- ]?site|in[- ]person|on[- ]premises?|at our (?:office|facility|site|building))\b", re.I)
-_AMOUNT = r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?\s?(k|K|thousand)?\b"
-_MONEY = re.compile(r"(?<![\w.$])(US\$|C\$|A\$|[$€£]|USD|CAD|AUD|EUR|GBP)\s?" + _AMOUNT)
-_MONEY_AFTER = re.compile(r"(?<![\w.$€£,])" + _AMOUNT + r"\s?(USD|CAD|AUD|EUR|GBP|dollars|euros|pounds)\b", re.I)
+# 2026-12-19 review: "1,500" and "1.500" (European) are thousands; "1.5 million" and "$2M" are millions
+_AMOUNT = (r"(?P<digits>\d{1,3}(?:[,.]\d{3})+|\d+)(?:[.,](?P<cents>\d{1,2}))?(?!\d)\s?"
+           r"(?P<scale>k|K|thousand|million|mil|M|MM|bn|billion)?\b")
+_MONEY = re.compile(r"(?<![\w.$])(?P<sym>US\$|C\$|A\$|[$€£]|USD|CAD|AUD|EUR|GBP)\s?" + _AMOUNT)
+_MONEY_AFTER = re.compile(r"(?<![\w.$€£,])" + _AMOUNT + r"\s?(?P<code>USD|CAD|AUD|EUR|GBP|dollars|euros|pounds)\b", re.I)
+_SCALE = {"k": 1_000, "thousand": 1_000, "million": 1_000_000, "mil": 1_000_000, "m": 1_000_000, "mm": 1_000_000,
+          "bn": 1_000_000_000, "billion": 1_000_000_000}
+# a sentence that states what the work is worth; one about a fee, bond or deposit never does
+_BUDGET_WORDS = re.compile(r"\b(budget|not to exceed|nte|contract (?:value|amount)|compensation|award(?:ed)? amount|"
+                           r"funding (?:available|amount)|up to|maximum|ceiling|price range|fixed price|total cost)\b", re.I)
+_NOT_BUDGET = re.compile(r"\b(fee|fees|bond|deposit|insurance|penalty|liability|per hour|hourly|/hr)\b", re.I)
+
+
+def _whole(m: re.Match[str]) -> int:
+    digits = re.sub(r"[,.]", "", m.group("digits"))
+    value = int(digits)
+    scale = (m.group("scale") or "").lower()
+    if scale in _SCALE:
+        cents = m.group("cents")
+        value = int((value + (int(cents) / 10 ** len(cents) if cents else 0)) * _SCALE[scale])
+    return value
+
+
 _SYMBOL = {"$": ("USD", "CAD", "AUD"), "dollars": ("USD", "CAD", "AUD"), "€": ("EUR",), "euros": ("EUR",), "£": ("GBP",),
            "pounds": ("GBP",), "US$": ("USD",), "C$": ("CAD",), "A$": ("AUD",),
            **{code: (code,) for code in ("USD", "CAD", "AUD", "EUR", "GBP")}}
@@ -357,11 +377,28 @@ def published_amounts(text: str) -> list[tuple[str, int]]:
     """Money amounts the request publishes, as (symbol or currency code, whole amount): "$5k" is 5000, "USD 40,000"
     and "40,000 EUR" are read with their codes. Nothing is converted."""
     out = []
-    for symbol, digits, thousand in _MONEY.findall(text or ""):
-        out.append((symbol, int(digits.replace(",", "")) * (1000 if thousand else 1)))
-    for digits, thousand, code in _MONEY_AFTER.findall(text or ""):
-        out.append((code if code.isupper() else code.lower(), int(digits.replace(",", "")) * (1000 if thousand else 1)))
+    for m in _MONEY.finditer(text or ""):
+        out.append((m.group("sym"), _whole(m)))
+    for m in _MONEY_AFTER.finditer(text or ""):
+        code = m.group("code")
+        out.append((code if code.isupper() else code.lower(), _whole(m)))
     return out
+
+
+def budget_amounts(c: Candidate) -> tuple[list[tuple[str, int]], bool]:
+    """2026-12-19 review: what the request says the work is worth, and whether that came from a stated budget. The
+    request's own budget field first; else only sentences that speak of a budget, never ones about a fee, bond or
+    deposit ("$25 submission fee" is not a budget)."""
+    field = str(c.fields.get("budget") or "").strip()
+    if field and field.lower() not in ("not listed", "none", "n/a"):
+        got = published_amounts(field)
+        if got:
+            return got, True
+    out: list[tuple[str, int]] = []
+    for sentence in re.split(r"(?<=[.;!?])\s+|\n+", request_text(c)):
+        if _BUDGET_WORDS.search(sentence) and not _NOT_BUDGET.search(sentence):
+            out += published_amounts(sentence)
+    return out, bool(out)
 
 
 def profile_checks(c: Candidate, rules: Any) -> tuple[list[str], list[str]]:
@@ -386,7 +423,7 @@ def profile_checks(c: Candidate, rules: Any) -> tuple[list[str], list[str]]:
         if not named:
             review.append("Check the work location against your required service area (" + ", ".join(rules.areas[:4]) + ").")
     if rules.value_min is not None:
-        amounts = published_amounts(text)
+        amounts, _ = budget_amounts(c)
         own = [v for sym, v in amounts if rules.currency in _SYMBOL.get(sym, ())]
         other = [f"{sym}{v:,}" for sym, v in amounts if rules.currency not in _SYMBOL.get(sym, ())]
         minimum = f"{rules.value_min:,} {rules.currency}"
@@ -396,7 +433,7 @@ def profile_checks(c: Candidate, rules: Any) -> tuple[list[str], list[str]]:
         elif not own and other:
             review.append(f"The budget is published in another currency ({other[0]}); nothing was converted.")
         elif not amounts and rules.budget_required:
-            review.append(f"No budget is published, and your profile requires at least {minimum}.")
+            review.append(f"No budget is stated, and your profile requires at least {minimum}.")
     return blockers, review
 
 

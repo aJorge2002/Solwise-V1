@@ -166,7 +166,9 @@ _WORD = re.compile(r"[a-z0-9][a-z0-9&.+'-]*")
 
 
 def _norm(text: str) -> str:
-    return " " + " ".join(_WORD.findall(str(text or "").lower().replace("’", "'"))) + " "
+    # 2026-12-19: a word at the end of a sentence ("we cool restaurants.") keeps its full stop out of the match
+    words = (w.rstrip(".'-+") for w in _WORD.findall(str(text or "").lower().replace("’", "'")))
+    return " " + " ".join(w for w in words if w) + " "
 
 
 def _has(text: str, phrase: str) -> bool:
@@ -294,11 +296,21 @@ def _cat_text(c: Category) -> str:
     return f"{c.label}: {', '.join(c.synonyms)}"
 
 
+_NEGATION = re.compile(r"\b(?:no|not|never|without|except|excluding|exclude|nor|don'?t|do not|does not|doesn'?t|won'?t)\b"
+                       r"[^.;:!?\n]*", re.I)
+
+
+def _unnegated(text: str) -> str:
+    """The text without what it rules out: "Commercial HVAC for offices. No residential work." names offices, never
+    households (review 2026-12-19). A negation runs to the end of its sentence or clause."""
+    return _NEGATION.sub(" ", str(text or ""))
+
+
 def named_customers(text: str, encoder: Callable[[list[str]], Any] | None = None) -> list[tuple[str, str, str]]:
     """Customer categories the user named in their own words: (category key, the words, how). Exact names and
     synonyms first; with RapidFuzz, a long name spelled slightly differently; with an encoder, a phrase after "for" or
     "serving" that is close in meaning to a category ("senior living communities" to care homes)."""
-    t = _norm(text)
+    t = _norm(_unnegated(text))
     out: list[tuple[str, str, str]] = []
     for c in categories().values():
         names = (c.label, *c.synonyms)
@@ -306,7 +318,7 @@ def named_customers(text: str, encoder: Callable[[list[str]], Any] | None = None
         if hit:
             out.append((c.key, hit.lower(), "named"))
     have = {k for k, _, _ in out}
-    phrases = [ph for ph in customer_phrases(text) if _content_words(ph)]   # "businesses" alone names no one
+    phrases = [ph for ph in customer_phrases(_unnegated(text)) if _content_words(ph)]   # "businesses" alone names no one
     if _fuzz is not None:
         for c in categories().values():
             if c.key in have:

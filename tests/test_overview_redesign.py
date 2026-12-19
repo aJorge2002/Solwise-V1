@@ -70,7 +70,8 @@ def test_the_navigation_is_overview_and_reports_with_one_add_action(env, alice):
     nav = text(alice.get("/financials")).split('class="ui-side ui-frame"', 1)[1].split("</nav>", 1)[0]
     labels = re.findall(r'<a class="ui-side-link"[^>]*>.*?<span>([^<]+)</span>', nav)
     # 2026-11-27 one shell: the agency frame's sidebar and order; every main task still one click away
-    assert labels == ["Your results", "Reports", "Explore", "Assistant", "Plans", "Tasks", "Calendar", "Leads", "Help", "Account"]
+    assert labels == ["Your results", "Reports", "Explore", "Assistant", "Plans", "Tasks", "Calendar", "Leads",
+                      "Business profile", "Help", "Account"]   # 2026-12-19: Business profile beside Leads
 
 
 # ---------------------------------------------------------------- upload, just added, partial failure

@@ -292,7 +292,8 @@ def service_text(service: Mapping[str, Any]) -> str:
     return " ".join(str(x) for x in parts if x).strip()
 
 
-def apply_overrides(config: dict[str, Any], overrides: Mapping[str, Any]) -> dict[str, Any]:
+def apply_overrides(config: dict[str, Any], overrides: Mapping[str, Any], others: frozenset[str] = frozenset()
+                    ) -> dict[str, Any]:
     """"Use for this search" changes: a copy of ``config`` with them applied, marked ``override``. Never saved to the
     profile."""
     out = json.loads(json.dumps(config))
@@ -308,7 +309,12 @@ def apply_overrides(config: dict[str, Any], overrides: Mapping[str, Any]) -> dic
         out["overrides"].append("size_rule")
     if overrides.get("categories") is not None:
         from gambit.outreach import buyer_recommend as rec
-        keep = [k for k in overrides["categories"] if k in rec.categories() and k not in set(out.get("excluded_categories") or [])]
+        # 2026-12-19 review: one search form serves several services, so a type another selected service chose stays
+        # with that service and is never given to this one (that made "a customer type you chose for B" untrue);
+        # a type no selected service chose applies to every service, as before
+        own = set(config.get("categories") or [])
+        keep = [k for k in overrides["categories"] if k in rec.categories() and (k in own or k not in others)
+                and k not in set(out.get("excluded_categories") or [])]
         out["categories"] = keep
         out["overrides"].append("categories")
     return out
@@ -500,7 +506,13 @@ class BusinessProfileStore:
             rows = conn.execute("SELECT id, position FROM services WHERE owner_id = ?", (_owner(owner_id),)).fetchall()
             if len(rows) >= MAX_SERVICES:
                 raise ProfileError(f"A profile holds up to {MAX_SERVICES} services. Archive or remove one first.")
-            n = max([int(r["id"][1:]) for r in rows if r["id"][1:].isdigit()] or [0]) + 1
+            # 2026-12-19 review: ids that past searches used are never given to a new service, so an old search (kept
+            # when the profile is deleted) can never point at a different service
+            used = [int(r["id"][1:]) for r in rows if r["id"][1:].isdigit()]
+            for (config,) in conn.execute("SELECT config FROM searches WHERE owner_id = ?", (_owner(owner_id),)):
+                used += [int(s["service_id"][1:]) for s in _decode(config).get("services") or []
+                         if isinstance(s, dict) and str(s.get("service_id") or "")[1:].isdigit()]
+            n = max(used or [0]) + 1
             made["id"] = f"V{n}"
             body = {k: v for k, v in service.items() if k not in ("id", "status", "updated_at")}
             conn.execute("INSERT INTO services (owner_id, id, data, status, position, updated_at) VALUES (?, ?, ?, 'active', ?, ?)",
@@ -657,7 +669,11 @@ def configs_for(profile: Mapping[str, Any] | None, services: list[dict[str, Any]
                 ) -> list[dict[str, Any]]:
     """The effective settings of each service for one search, with "Use for this search" changes applied."""
     out = [effective(profile or blank_profile(), s) for s in services]
-    return [apply_overrides(c, overrides) for c in out] if overrides else out
+    if not overrides:
+        return out
+    chosen = [set(c.get("categories") or []) for c in out]
+    return [apply_overrides(c, overrides, frozenset().union(*(chosen[:i] + chosen[i + 1:])))
+            for i, c in enumerate(out)]
 
 
 def capabilities_for(sender: Mapping[str, Any] | None, configs: list[dict[str, Any]]) -> Any:
@@ -666,7 +682,13 @@ def capabilities_for(sender: Mapping[str, Any] | None, configs: list[dict[str, A
     from gambit.outreach.proposal_match import Capabilities
     base = Capabilities.from_sender(sender)
     words = "; ".join(c["text"] for c in configs if c.get("text"))
-    return Capabilities(base.facts, words or base.service, tuple(rules_for(c) for c in configs))
+    facts = base.facts
+    # 2026-12-19 review: a service that names its supporting facts is matched with those only; one that names none
+    # uses every approved fact, as before. Still approved facts only: naming an unapproved one adds nothing.
+    if configs and all(c.get("facts") for c in configs):
+        chosen = {f for c in configs for f in c["facts"]}
+        facts = tuple(f for f in base.facts if f.id in chosen)
+    return Capabilities(facts, words or base.service, tuple(rules_for(c) for c in configs))
 
 
 def snapshot(configs: list[dict[str, Any]], revision: int) -> dict[str, Any]:

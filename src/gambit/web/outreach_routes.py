@@ -899,9 +899,17 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if not services:
             flash("Choose at least one active service to search for.")
             return None
-        configs = bp.configs_for(profile_store().profile(owner), services, overrides_from(form))
+        profile = profile_store().profile(owner)
+        if ((profile or {}).get("customers") or {}).get("opportunities") == "prospects":
+            flash("Your profile says businesses to approach only. Change it under Ideal customers to search posted "
+                  "projects. Nothing was searched.")
+            return None
+        configs = bp.configs_for(profile, services, overrides_from(form))
         sender = store().sender(owner)
         caps = bp.capabilities_for(sender, configs)
+        if not caps.facts:   # 2026-12-19 review: the services' own words are never a capability without an approved fact
+            flash("Approve at least one supporting fact first: matches use only your approved facts. Nothing was searched.")
+            return None
         snap = bp.snapshot(configs, profile_store().revision(owner))
         snap["search_id"] = profile_store().record_search(owner, "posted", snap)
         return caps, snap
@@ -997,11 +1005,31 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         owner = post_guard()
         key, origin, version = (request.form.get(n, "") for n in ("key", "origin", "version"))
         caps = Capabilities.from_sender(store().sender(owner))
+        last_profile = (found_store().last(owner) or {}).get("profile_search")
+
+        def profile_refusal(c: Any) -> str:
+            """2026-12-19: a search from the profile is checked again against the profile as it is now, for list
+            requests as for saved ones (review: list requests skipped this)."""
+            if not last_profile:
+                return ""
+            from gambit.outreach.proposal_match import by_service
+            now_caps = profile_caps_now(owner, last_profile)
+            if now_caps is None:
+                return ("The services this search used were archived or removed, so nothing was taken. Search again "
+                        "from your business profile.")
+            if by_service(c, today(), now_caps)[0].status == "blocked":
+                return f"{c.buyer} is blocked for your services, so it cannot be taken into review. Nothing was saved."
+            return ""
+
         if origin == "list":
             listed = discovery_catalog().find(key)
             if listed is None or listed.version != version or not is_open(listed, today()):
                 flash("This request changed, closed or left the list since the search, so nothing was taken. Find "
                       "matches again.")
+                return match_view(owner, 409)
+            refusal = profile_refusal(from_verified(listed))
+            if refusal:
+                flash(refusal)
                 return match_view(owner, 409)
             fields = {**listed.handoff(),
                       MATCH_FACTS: [r.fact.text for r in fit(from_verified(listed), caps)[1]][:3]}
@@ -1011,15 +1039,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                 flash("This listing changed or is no longer saved, so nothing was taken. Find matches again.")
                 return match_view(owner, 409)
             checks = eligibility(saved, today())
-            last_profile = (found_store().last(owner) or {}).get("profile_search")
-            if last_profile:   # 2026-12-19: checked again against the profile as it is now, never the old result
-                from gambit.outreach.proposal_match import by_service
-                now_caps = profile_caps_now(owner, last_profile)
-                checks = by_service(saved, today(), now_caps)[0] if now_caps is not None else checks
-                if now_caps is None:
-                    flash("The services this search used were archived or removed, so nothing was taken. Search again "
-                          "from your business profile.")
-                    return match_view(owner, 409)
+            refusal = profile_refusal(saved)
+            if refusal:
+                flash(refusal)
+                return match_view(owner, 409)
             if checks.status == "blocked":
                 flash(f"{saved.buyer} is blocked, so it cannot be taken into review. Nothing was saved.")
                 return match_view(owner, 409)

@@ -302,3 +302,40 @@ def test_rules_come_only_from_what_the_owner_chose():
     assert not r.individual and r.value_min == 2000 and not r.budget_required
     blank = bp.rules_for(bp.effective(bp.blank_profile(), {**service(), "id": "V1"}))
     assert replace(blank, service_id="", name="", text="") == bp.ServiceRules()
+
+
+# ------------------------------------------------------------------------------------------- review 2026-12-19
+def test_a_customer_types_choice_for_one_search_never_gives_a_service_another_services_types():
+    """Review finding 1: one "Search only some customer types" choice was copied onto every service."""
+    a = {**service("Dental marketing"), "id": "V1", "categories": ["dental_offices"]}
+    b = {**service("Restaurant marketing"), "id": "V2", "categories": ["restaurants"]}
+    configs = bp.configs_for(profile(), [a, b], {"categories": ["dental_offices", "restaurants"]})
+    assert [c["categories"] for c in configs] == [["dental_offices"], ["restaurants"]]
+    narrowed = bp.configs_for(profile(), [a, b], {"categories": ["restaurants"]})
+    assert [c["categories"] for c in narrowed] == [[], ["restaurants"]]
+    shared = bp.configs_for(profile(), [a, b], {"categories": ["restaurants", "schools"]})   # schools: chosen by neither
+    assert [c["categories"] for c in shared] == [["schools"], ["restaurants", "schools"]]
+
+
+def test_only_a_stated_budget_counts_never_a_fee_and_millions_are_read():
+    """Review finding 3: "$25 submission fee" was read as the budget and blocked a request; "$1.5 million" read as 1."""
+    from gambit.outreach.proposal_match import budget_amounts, published_amounts
+    fee = replace(cand(record(OPEN, budget="")), evidence={**cand(OPEN).evidence,
+                              "free": "A $25 submission fee applies to every proposal."})
+    e = eligibility(fee, ON, rules(value_min=3000, budget_required=True))
+    assert not any("below your minimum" in b for b in e.blockers)
+    assert any("No budget is stated" in r for r in e.review)
+    assert published_amounts("A budget of $1.5 million, or $2M, or €40.000") == [("$", 1_500_000), ("$", 2_000_000), ("€", 40_000)]
+    big = cand(record(OPEN, budget="Not to exceed $1.5 million"))
+    assert budget_amounts(big) == ([("$", 1_500_000)], True)
+    assert eligibility(big, ON, rules(value_min=3000, budget_required=True)).status != "blocked"
+
+
+def test_a_service_with_chosen_facts_is_matched_with_those_facts_only():
+    s = sender(PLAN_FACT, "Audited payroll for 40 restaurants.")
+    ids = [f["id"] for f in s["facts"]]
+    one = {**service(), "id": "V1", "facts": [ids[1]]}
+    caps = bp.capabilities_for(s, bp.configs_for(profile(), [one]))
+    assert [f.text for f in caps.facts] == ["Audited payroll for 40 restaurants."]
+    caps_all = bp.capabilities_for(s, bp.configs_for(profile(), [{**service(), "id": "V1"}]))
+    assert len(caps_all.facts) == 2                                        # none chosen: every approved fact, as before
