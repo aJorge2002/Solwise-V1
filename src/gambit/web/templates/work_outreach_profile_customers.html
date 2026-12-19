@@ -1,0 +1,108 @@
+{% extends layout or "base.html" %}
+{# Customer suggestions for one service (2026-12-19). Suggestions are kinds of customer that commonly use this kind of
+   service, never a claim about any business. Nothing is saved until the owner accepts, dismisses or excludes. #}
+{% from "_profile_ui.html" import csrf, rev, nav, strength, searchable %}
+{% block title %}Customers for {{ service.name }} &middot; Solwise{% endblock %}
+{% block heading %}Customers for {{ service.name }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
+{% block content %}{{ self.body() }}{% endblock %}
+{% block body %}
+{% if not layout %}<div class="ui-main-body">
+  <h1 class="ui-h1">Customers for {{ service.name }}</h1>{% endif %}
+{% macro suggestion_list(items, list_id) %}
+<ul class="bp-sugg" id="{{ list_id }}">
+  {% for s in items %}
+  <li id="sugg-{{ s.category }}">
+    <input type="checkbox" name="category" value="{{ s.category }}" id="c-{{ list_id }}-{{ s.category }}" aria-describedby="r-{{ list_id }}-{{ s.category }}">
+    <div class="bp-sugg-body">
+      <div class="bp-sugg-title"><label for="c-{{ list_id }}-{{ s.category }}">{{ s.label }}</label>{{ strength(s) }}{{ searchable(rec.categories()[s.category]) }}</div>
+      <p id="r-{{ list_id }}-{{ s.category }}">{{ s.reason }}</p>
+      <p class="bp-hint">From {% if s.how == 'named' %}your own words{% elif s.how == 'meaning' %}the meaning of your description ({{ s.family|lower }}){% else %}"{{ s.informed_by|join('", "') }}" in this service ({{ s.family|lower }}){% if s.how == 'spelling' %}, spelled slightly differently{% endif %}{% endif %}. {{ s.coverage }}</p>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+<div class="bp">
+  {{ nav('') }}
+  {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  <p class="bp-lede">These are kinds of customer that commonly use a service like <strong>{{ service.name }}</strong>. They are starting points, not proof that any business needs it or wants to hear from you.</p>
+  {% if meaning_note %}<div class="bp-callout" role="status"><p>{{ meaning_note }}</p></div>{% endif %}
+
+  <section class="bp-section" aria-labelledby="chosen-title" id="chosen">
+    <div class="bp-head"><h2 id="chosen-title">Chosen for this service ({{ chosen|length }})</h2>
+      <a class="ui-button ui-button--primary" href="{{ url_for('work_outreach_profile_find', services=service.id) }}">Find opportunities</a></div>
+    {% if chosen %}
+    <form method="post" action="{{ url_for('work_outreach_profile_decide', service_id=service.id) }}">{{ csrf() }}{{ rev(revision) }}
+      <ul class="bp-list">{% for c in chosen %}<li class="bp-row"><div class="bp-grow"><strong>{{ c.label }}</strong></div>{{ searchable(c) }}
+        <button class="ui-button ui-button--soft" type="submit" name="category" value="{{ c.key }}">Remove<span class="ui-sr"> {{ c.label }}</span></button></li>{% endfor %}</ul>
+      <input type="hidden" name="decision" value="remove">
+    </form>
+    {% else %}
+    <div class="bp-empty"><p>None yet. Tick the suggestions below that fit, or pick from all customer types.</p></div>
+    {% endif %}
+  </section>
+
+  <section class="bp-section" aria-labelledby="sugg-title" id="suggestions">
+    <h2 id="sugg-title">Suggested customers</h2>
+    {% if found.families %}<p class="bp-hint">Read as: {% for fam in found.families %}{{ fam[1] }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+    {% if found.note %}<div class="bp-callout bp-callout--warn" id="sugg-note"><p>{{ found.note }}</p></div>{% endif %}
+    {% if found.needs_input %}
+    <div class="bp-empty" id="needs-input">
+      <p><strong>Additional information needed.</strong></p>
+      <p><a href="{{ url_for('work_outreach_profile_service', service_id=service.id) }}">Describe the service in more detail</a>, or choose customers yourself under All customer types below.</p>
+      <form method="post" action="{{ url_for('work_outreach_profile_meaning', service_id=service.id) }}">{{ csrf() }}<button class="ui-button" type="submit">Compare by meaning</button> <span class="bp-hint">Uses Solwise's local model on this server. Nothing is sent anywhere.</span></form>
+    </div>
+    {% elif not found.items %}
+    <div class="bp-empty"><p>No more suggestions: every suggested customer is already chosen, dismissed or excluded.</p></div>
+    {% else %}
+    <form method="post" action="{{ url_for('work_outreach_profile_decide', service_id=service.id) }}" id="sugg-form">{{ csrf() }}{{ rev(revision) }}
+      {{ suggestion_list(found.first, 'first') }}
+      {% if found.more %}
+      <details class="bp-more" id="more-suggestions"><summary>Show {{ found.more|length }} more</summary>{{ suggestion_list(found.more, 'more') }}</details>
+      {% endif %}
+      <div class="bp-submit">
+        <button class="ui-button ui-button--primary" type="submit" name="decision" value="accept">Add ticked to this service</button>
+        <button class="ui-button" type="submit" name="decision" value="dismiss">Not for me</button>
+        <button class="ui-button ui-button--soft" type="submit" name="decision" value="exclude">Exclude from every search</button>
+      </div>
+    </form>
+    {% if not meaning_note %}
+    <form method="post" action="{{ url_for('work_outreach_profile_meaning', service_id=service.id) }}" class="bp-actions">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Look for more by meaning</button><span class="bp-hint">Compares your description with Solwise's list of services on this server. Nothing is sent anywhere.</span></form>
+    {% endif %}
+    {% endif %}
+  </section>
+
+  {% if found.dismissed or found.excluded %}
+  <section class="bp-section" aria-labelledby="hidden-title" id="hidden">
+    <h2 id="hidden-title">Dismissed and excluded</h2>
+    {% if found.dismissed %}
+    <form method="post" action="{{ url_for('work_outreach_profile_decide', service_id=service.id) }}">{{ csrf() }}{{ rev(revision) }}<input type="hidden" name="decision" value="restore">
+      <ul class="bp-list">{% for s in found.dismissed %}<li class="bp-row"><div class="bp-grow"><strong>{{ s.label }}</strong><span class="bp-hint">Dismissed for this service</span></div>
+        <button class="ui-button" type="submit" name="category" value="{{ s.category }}">Show again<span class="ui-sr"> {{ s.label }}</span></button></li>{% endfor %}</ul>
+    </form>
+    {% endif %}
+    {% if found.excluded %}
+    <ul class="bp-list">{% for s in found.excluded %}<li class="bp-row"><div class="bp-grow"><strong>{{ s.label }}</strong><span class="bp-hint">Excluded from every search. Change it under <a href="{{ url_for('work_outreach_profile_edit') }}#sec-exclude">What to leave out</a>.</span></div><span class="bp-tag bp-tag--bad">Excluded</span></li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section class="bp-section" aria-labelledby="all-title" id="all-types">
+    <details class="bp-more"><summary id="all-title">All customer types</summary>
+      <form method="post" action="{{ url_for('work_outreach_profile_decide', service_id=service.id) }}" class="bp-catalog">{{ csrf() }}{{ rev(revision) }}
+        <input class="ui-field bp-filter" type="search" data-filter="catalog" placeholder="Filter, for example dental" aria-label="Filter customer types" hidden>
+        <span class="bp-hint" id="catalog-count" aria-live="polite"></span>
+        <div class="bp-checks" id="catalog" role="group" aria-label="All customer types">
+        {% set have = service.categories or [] %}
+        {% for c in catalog if c.key not in have and c.key not in excluded_keys %}<label data-name="{{ (c.label ~ ' ' ~ c.synonyms|join(' '))|lower }}"><input type="checkbox" name="category" value="{{ c.key }}"> {{ c.label }}{% if not c.searchable %} <span class="bp-tag bp-tag--warn">{{ 'Not searchable' if c.type == 'household' else 'Posted projects only' }}</span>{% endif %}</label>{% endfor %}
+        </div>
+        <div class="bp-submit"><button class="ui-button" type="submit" name="decision" value="accept">Add ticked to this service</button></div>
+      </form>
+      <p class="bp-hint">A customer type you do not see here? Note it in your own words under <a href="{{ url_for('work_outreach_profile_edit') }}#sec-customers">Ideal customers</a>. Posted projects still match on your service's words.</p>
+    </details>
+  </section>
+</div>
+{% if not layout %}</div>{% endif %}
+{% endblock %}

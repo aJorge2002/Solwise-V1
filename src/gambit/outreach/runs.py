@@ -99,6 +99,9 @@ class RunDeps:
     # 2026-12-12 (Leads): the next map page, (inputs, page, places with more) -> sources.Found, or None (no paging). A run
     # with no web search reads further down the map until it has its leads, the map has no more, or MAX_MAP_PAGES.
     more_candidates: Callable[[RunInputs, int, tuple[str, ...]], Any] | None = None
+    # 2026-12-19 (business profiles): told which profile customer categories each map listing was found as, so the
+    # results page can explain each business; None leaves runs exactly as before
+    attribute: Callable[[str, int, list[Candidate]], None] | None = None
     research_budget: int = 0   # 2026-12-13: the user's approved spend for this search (caps _Meter); 0 = no cap set here
 
 
@@ -426,6 +429,14 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     search_plan: list[str] = ["", *trade_words(inputs)] if pro else []
 
     client_names, client_domains = deps.known_clients
+
+    def tell_found(cands: Any) -> None:
+        if deps.attribute is None or not inputs.categories:
+            return
+        try:
+            deps.attribute(owner, run_id, [c for c in cands or [] if getattr(c, "categories", ())])
+        except Exception:   # explanations never stop a run
+            log.info("Outreach could not record why businesses were found")
 
     def fresh(cands: list[Candidate]) -> list[Candidate]:
         out = []
@@ -871,6 +882,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                 log.info("Outreach Google listings failed (%s)", getattr(error, "code", type(error).__name__))
                 note("result", "Google listings did not answer this time; carrying on with the map and web search.")
         map_more = tuple(getattr(listed, "more", None) or ())   # places whose map page came back full
+        tell_found(listed)
         for problem in getattr(listed, "problems", None) or []:
             note("result", problem)
         batch = fresh(list(listed))
@@ -904,6 +916,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                 note("step", f"{progress()} so far. Looking further down the map...")
                 listed = deps.more_candidates(inputs, map_page, map_more)
                 map_more = tuple(getattr(listed, "more", None) or ())
+                tell_found(listed)
                 for problem in getattr(listed, "problems", None) or []:
                     note("result", problem)
                 batch = fresh(list(listed))

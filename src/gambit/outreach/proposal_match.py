@@ -114,6 +114,9 @@ class ApprovedFact:
 class Capabilities:
     facts: tuple[ApprovedFact, ...]
     service: str = ""  # the confirmed declared service, or ""
+    # 2026-12-19 (business profiles): the selected services' own rules (delivery, area, exclusions, budget), each
+    # checked on its own; empty keeps the checks exactly as before for owners without a profile
+    services: tuple[Any, ...] = ()
 
     @staticmethod
     def from_sender(sender: Mapping[str, Any] | None) -> "Capabilities":
@@ -294,8 +297,10 @@ class Eligibility:
     review: tuple[str, ...]           # unresolved requirements, in plain words
 
 
-def eligibility(c: Candidate, on: date) -> Eligibility:
-    """The structured checks for ``c`` on ``on``: never affected by skill fit."""
+def eligibility(c: Candidate, on: date, rules: Any = None) -> Eligibility:
+    """The structured checks for ``c`` on ``on``: never affected by skill fit. ``rules`` (a business_profile
+    ServiceRules) adds that service's own requirements and decides which of the remote and individual questions
+    matter; without it the checks are exactly the original ones."""
     blockers: list[str] = []
     review: list[str] = []
     try:
@@ -322,14 +327,70 @@ def eligibility(c: Candidate, on: date) -> Eligibility:
             review.append(f'Location restriction to confirm: "{place.buyer_words}"')
     if c.context.recheck and c.context.recheck.due_on(on):
         review.append(f"A recheck is due: {c.context.recheck.reason}")
-    for name in ("remote", "solo", "project"):
+    asked = ("remote", "solo", "project") if rules is None else \
+        tuple(n for n, on_ in (("remote", rules.asks_remote), ("solo", rules.individual), ("project", True)) if on_)
+    for name in asked:
         if name not in c.evidence and name not in c.missing:
             review.append(_MISSING[name])
-    review += [_MISSING[m] for m in c.missing if m in _MISSING]
+    review += [_MISSING[m] for m in c.missing if m in _MISSING and (m not in ("remote", "solo") or m in asked)]
+    if rules is not None:
+        more_blockers, more_review = profile_checks(c, rules)
+        blockers += more_blockers
+        review += more_review
     review += [f"The posting describes this in two ways: {x}" for x in c.conflicts]
     review += list(c.notes)
     status = "blocked" if blockers else "needs_review" if review else "qualifying"
     return Eligibility(status, tuple(dict.fromkeys(blockers)), tuple(dict.fromkeys(review)))
+
+
+_ONSITE = re.compile(r"\b(on[- ]?site|in[- ]person|on[- ]premises?|at our (?:office|facility|site|building))\b", re.I)
+_MONEY = re.compile(r"(?<![\w.])([$€£])\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?\s?(k|K|thousand)?\b")
+_SYMBOL = {"$": ("USD", "CAD", "AUD"), "€": ("EUR",), "£": ("GBP",)}
+
+
+def published_amounts(text: str) -> list[tuple[str, int]]:
+    """Money amounts the request publishes, as (symbol, whole amount). "$5k" is 5000. Nothing is converted."""
+    out = []
+    for symbol, digits, thousand in _MONEY.findall(text or ""):
+        value = int(digits.replace(",", "")) * (1000 if thousand else 1)
+        out.append((symbol, value))
+    return out
+
+
+def profile_checks(c: Candidate, rules: Any) -> tuple[list[str], list[str]]:
+    """2026-12-19 (business profiles): one service's own requirements against the request's published words. A known
+    failure blocks; what the request does not say is held for review, never assumed either way."""
+    blockers: list[str] = []
+    review: list[str] = []
+    text = request_text(c) + " " + " ".join(str(c.fields.get(k) or "") for k in ("instruction", "budget"))
+    low = " " + " ".join(re.findall(r"[a-z0-9]+", text.lower())) + " "
+    for word in rules.exclude_words:
+        w = " ".join(re.findall(r"[a-z0-9]+", word.lower()))
+        if w and f" {w} " in low:
+            blockers.append(f'Excluded by your profile: the request mentions "{word}".')
+    onsite = bool(_ONSITE.search(text))
+    remote = "remote" in c.evidence
+    if rules.remote_only and onsite:
+        blockers.append("The request asks for on-site work, and this service is delivered remotely only.")
+    if rules.onsite_only and remote and not onsite:
+        review.append("The request reads as remote work, and this service is delivered on site.")
+    if rules.area_required and rules.areas and not remote:
+        named = [a for a in rules.areas if " ".join(re.findall(r"[a-z0-9]+", a.split(",")[0].lower())) in low]
+        if not named:
+            review.append("Check the work location against your required service area (" + ", ".join(rules.areas[:4]) + ").")
+    if rules.value_min is not None:
+        amounts = published_amounts(text)
+        own = [v for sym, v in amounts if rules.currency in _SYMBOL.get(sym, ())]
+        other = [f"{sym}{v:,}" for sym, v in amounts if rules.currency not in _SYMBOL.get(sym, ())]
+        minimum = f"{rules.value_min:,} {rules.currency}"
+        if own and max(own) < rules.value_min:
+            line = f"The published budget ({max(own):,} {rules.currency}) is below your minimum of {minimum}."
+            (blockers if rules.budget_required else review).append(line)
+        elif not own and other:
+            review.append(f"The budget is published in another currency ({other[0]}); nothing was converted.")
+        elif not amounts and rules.budget_required:
+            review.append(f"No budget is published, and your profile requires at least {minimum}.")
+    return blockers, review
 
 
 _MISSING = {"remote": "The posting does not show that the work is fully remote.",
@@ -378,6 +439,7 @@ class Match:
     semantic: float | None = None                      # best similarity with an approved fact, when the model ran
     support: tuple[tuple[ApprovedFact, float], ...] = ()   # approved facts from SUPPORT_SIMILARITY up, closest first
     duplicates: tuple[str, ...] = ()                   # other results that may be the same posting listed twice
+    services: tuple[dict[str, Any], ...] = ()          # 2026-12-19: each selected service's own result for this request
 
 
 @dataclass(frozen=True)
@@ -470,8 +532,9 @@ def find_matches(caps: Capabilities, stages: list[Stage], *, on: date, target: i
                 continue
             support = tuple(sorted(((f, s) for f, s in zip(facts, row or ()) if s >= semantic.SUPPORT_SIMILARITY),
                                    key=lambda pair: -pair[1])[:3])
-            out.matches.append(Match(c, score, tuple(reasons), service, eligibility(c, on), name,
-                                     best if encoder is not None else None, support))
+            checks, per_service = by_service(c, on, caps)
+            out.matches.append(Match(c, score, tuple(reasons), service, checks, name,
+                                     best if encoder is not None else None, support, services=per_service))
         out.stages.append(StageReport(name, label, "ran", len(found), len(fresh), " ".join(getattr(result, "notes", ()))))
     if encoder is not None:
         note = (f"Ranked by meaning with a local model ({semantic.MODEL_ID}, revision {semantic.MODEL_REVISION[:7]}), "
@@ -490,6 +553,33 @@ def find_matches(caps: Capabilities, stages: list[Stage], *, on: date, target: i
                                     -round(m.semantic, 2) if m.semantic is not None else 9, -m.score,
                                     m.candidate.buyer, m.candidate.key))
     return out
+
+
+_RANK = {"qualifying": 0, "needs_review": 1, "blocked": 2}
+
+
+def by_service(c: Candidate, on: date, caps: Capabilities) -> tuple[Eligibility, tuple[dict[str, Any], ...]]:
+    """2026-12-19 (business profiles): each selected service checked on its own, so one service's settings never
+    qualify a request for another. The request's result is the best result among the services whose own words it
+    shares; when none shares any, every service's result is shown and it is held for review."""
+    if not caps.services:
+        return eligibility(c, on), ()
+    request = request_text(c)
+    terms, phrases = _terms(request), _phrases(request)
+    rows = []
+    for rules in caps.services:
+        shared = tuple(sorted((phrases & _phrases(rules.text)) | (terms & _terms(rules.text))))
+        e = eligibility(c, on, rules)
+        rows.append((rules, shared, e))
+    fitting = [r for r in rows if r[1]]
+    pool = fitting or rows
+    rules, shared, best = min(pool, key=lambda r: (_RANK[r[2].status], -len(r[1])))
+    if not fitting:
+        note = "None of the selected services shares words with this request; check that it fits one of them."
+        best = Eligibility("blocked" if best.blockers else "needs_review", best.blockers, (*best.review, note))
+    per = tuple({"id": r.service_id, "name": r.name, "status": e.status, "shared": list(sh)[:8], "blockers": list(e.blockers),
+                 "review": list(e.review)} for r, sh, e in rows)
+    return best, per
 
 
 # --------------------------------------------------------------------------------------------- results and handoff
@@ -524,6 +614,7 @@ def to_payload(out: Outcome, checked_at: str) -> dict[str, Any]:
                          "support": [{"id": f.id, "text": f.text, "source": f.source, "similarity": sim}
                                      for f, sim in m.support],
                          "duplicates": list(m.duplicates),
+                         **({"services": [dict(x) for x in m.services]} if m.services else {}),
                          "evidence": {k: {"text": v.text, "source": v.source, "checked_at": v.checked_at}
                                       for k, v in m.candidate.evidence.items()}}
                         for m in out.matches]}

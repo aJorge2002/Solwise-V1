@@ -1,0 +1,105 @@
+{% extends layout or "base.html" %}
+{# Find opportunities from the business profile (2026-12-19). Shows the settings each chosen service will use, lets the
+   owner change some for this search only, and starts a search only on a press: businesses to approach (Leads) or
+   posted projects (search and match). #}
+{% from "_profile_ui.html" import csrf, rev, nav, errors_box %}
+{% block title %}Find opportunities &middot; Solwise{% endblock %}
+{% block heading %}Find opportunities{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
+{% block content %}{{ self.body() }}{% endblock %}
+{% block body %}
+{% if not layout %}<div class="ui-main-body">
+  <h1 class="ui-h1">Find opportunities</h1>{% endif %}
+{% set ov = overrides %}
+<div class="bp">
+  {{ nav('find') }}
+  {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  {{ errors_box(errors) }}
+{% if not active %}
+  <div class="bp-empty"><p><strong>Add a service first.</strong> Searches start from what you sell.</p><p><a class="ui-button ui-button--primary" href="{{ url_for('work_outreach_profile_service_new') }}">Add service</a></p></div>
+{% else %}
+  <form class="bp-form" method="post" id="find-form">{{ csrf() }}{{ rev(revision) }}<input type="hidden" name="profile" value="1">
+    <fieldset>
+      <legend>Services to search for</legend>
+      <div class="bp-checks" role="group" aria-label="Services">
+        {% for s in active %}<label><input type="checkbox" name="services" value="{{ s.id }}"{% if not chosen_ids or s.id in chosen_ids %} checked{% endif %}> {{ s.name }}</label>{% endfor %}
+      </div>
+      <p class="bp-hint">Each service is checked on its own: one service's settings never qualify an opportunity for another. <button class="ui-button ui-button--soft" type="submit" formmethod="get" formaction="{{ url_for('work_outreach_profile_find') }}">Show settings for these</button></p>
+    </fieldset>
+
+    <section class="bp-section" aria-labelledby="eff-title" id="effective">
+      <h2 id="eff-title">What this search will use</h2>
+      <div class="bp-grid">
+      {% for c in configs %}
+        <div class="bp-panel" id="eff-{{ c.service_id }}">
+          <h3>{{ c.service }}</h3>
+          <dl class="bp-dl bp-small">
+            <dt>Customers</dt><dd>{{ c.categories|map('extract', rec.categories())|map(attribute='label')|join(', ') or 'None chosen' }}{% if 'categories' in (c.overrides or []) %} <span class="bp-tag">This search</span>{% endif %}</dd>
+            <dt>Area</dt><dd>{{ c.areas|join(', ') or 'Not set' }}{% if c.area_rule == 'required' %} <span class="bp-tag">Required</span>{% endif %}{% if 'areas' in (c.overrides or []) %} <span class="bp-tag">This search</span>{% elif c.from.areas == 'service' %} <span class="bp-hint">(this service)</span>{% endif %}</dd>
+            <dt>Delivery</dt><dd>{{ c.delivery|map('extract', bp.DELIVERY)|join(', ') or 'Not set' }}{% if c.from.delivery == 'service' %} <span class="bp-hint">(this service)</span>{% endif %}</dd>
+            <dt>Size</dt><dd>{{ c.sizes|map('extract', bp.BUYER_SIZES)|join(', ') or 'Any' }}{% if c.sizes %} ({{ 'required' if c.size_rule == 'required_known' else 'preferred, unknown sizes stay in' }}){% endif %}{% if 'sizes' in (c.overrides or []) %} <span class="bp-tag">This search</span>{% endif %}</dd>
+            <dt>Projects</dt><dd>{% if c.value_min is not none or c.value_max is not none %}{{ '{:,}'.format(c.value_min) if c.value_min is not none else 'any' }} to {{ '{:,}'.format(c.value_max) if c.value_max is not none else 'any' }} {{ c.currency }} ({{ c.budget_rule }}){% else %}Any value{% endif %}</dd>
+            <dt>Left out</dt><dd>{{ (c.excluded_categories|map('extract', rec.categories())|map(attribute='label')|list + c.exclude_words + c.exclude_orgs)|join(', ')|truncate(160) or 'Nothing' }}</dd>
+          </dl>
+        </div>
+      {% endfor %}
+      </div>
+      {% for n in coverage %}<div class="bp-callout bp-callout--warn"><p>{{ n }}</p></div>{% endfor %}
+    </section>
+
+    <details class="bp-more" id="overrides"{% if ov %} open{% endif %}>
+      <summary>Change for this search</summary>
+      <div class="bp-form">
+        <p class="bp-hint">"Use for this search" never changes your profile. To keep a change, press Save to my profile.</p>
+        <fieldset>
+          <legend><label class="ui-check"><input type="checkbox" name="override_areas" value="1"{% if 'areas' in ov %} checked{% endif %}> Use a different area</label></legend>
+          <div class="bp-field"><label for="o-areas">Cities or ZIP codes</label><input class="ui-field" id="o-areas" name="search_areas" maxlength="400" value="{{ ov.areas or (configs[0].areas|join(', ') if configs else '') }}"></div>
+        </fieldset>
+        <fieldset>
+          <legend><label class="ui-check"><input type="checkbox" name="override_sizes" value="1"{% if 'sizes' in ov %} checked{% endif %}> Use different customer sizes</label></legend>
+          {% set cur = ov.sizes if 'sizes' in ov else (configs[0].sizes if configs else []) %}
+          <div class="bp-checks" role="group" aria-label="Customer sizes for this search">{% for k, v in sizes.items() %}<label><input type="checkbox" name="search_sizes" value="{{ k }}"{% if k in cur %} checked{% endif %}> {{ v }}</label>{% endfor %}</div>
+          <div class="bp-field"><label for="o-srule">Size is</label><select class="ui-field" id="o-srule" name="search_size_rule">{% for k, v in bp.SIZE_RULES.items() %}<option value="{{ k }}"{% if (ov.size_rule or (configs[0].size_rule if configs else 'none')) == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+        </fieldset>
+        {% set all_cats = [] %}{% for c in configs %}{% for k in c.categories %}{% if k not in all_cats %}{% set _ = all_cats.append(k) %}{% endif %}{% endfor %}{% endfor %}
+        {% if all_cats %}
+        <fieldset>
+          <legend><label class="ui-check"><input type="checkbox" name="override_categories" value="1"{% if 'categories' in ov %} checked{% endif %}> Search only some customer types</label></legend>
+          <div class="bp-checks" role="group" aria-label="Customer types for this search">{% for k in all_cats %}<label><input type="checkbox" name="search_categories" value="{{ k }}" checked> {{ rec.category_label(k) }}</label>{% endfor %}</div>
+        </fieldset>
+        {% endif %}
+        <div class="bp-submit">
+          <button class="ui-button" type="submit" formaction="{{ url_for('work_outreach_profile_find') }}" formmethod="get">Preview these settings</button>
+          <button class="ui-button ui-button--soft" type="submit" formaction="{{ url_for('work_outreach_profile_save_search') }}">Save to my profile</button>
+        </div>
+      </div>
+    </details>
+
+    <div class="bp-split">
+      <section class="bp-panel" aria-labelledby="pros-title" id="find-prospects">
+        <h3 id="pros-title">Businesses to approach</h3>
+        <p class="bp-small">Searches Solwise's business list for your chosen customer types in your area, then reads each business's own website. Found businesses have not asked to be contacted.</p>
+        {% if blocked %}
+        <ul class="bp-gaps bp-small" id="prospect-blockers">{% for b in blocked %}<li>{{ b }}</li>{% endfor %}</ul>
+        {% else %}
+        <div class="bp-field"><label for="f-count">Businesses ready to email (1 to 25)</label><input class="ui-field" id="f-count" name="count" inputmode="numeric" value="10" maxlength="2"></div>
+        <p class="bp-hint">Free: the business list and the businesses' own websites only. Draft emails are written for you to review; nothing is sent.</p>
+        <button class="ui-button ui-button--primary" type="submit" formaction="{{ url_for('work_outreach_profile_find_prospects') }}">Use for this search: find businesses</button>
+        {% endif %}
+      </section>
+      <section class="bp-panel" aria-labelledby="post-title" id="find-posted">
+        <h3 id="post-title">Posted projects</h3>
+        <p class="bp-small">Checks requests buyers have published against each chosen service: deadline, submission email, fees, location and your own requirements.</p>
+        {% if not posted_ready %}
+        <p class="bp-small"><strong>Approve at least one supporting fact first:</strong> matches use only your approved facts. <a href="{{ url_for('work_outreach_profile_facts') }}">Review facts</a></p>
+        {% else %}
+        <button class="ui-button ui-button--primary" type="submit" formaction="{{ url_for('work_outreach_proposal_match_search') }}">Use for this search: find posted projects</button>
+        {% endif %}
+      </section>
+    </div>
+  </form>
+{% endif %}
+</div>
+{% if not layout %}</div>{% endif %}
+{% endblock %}

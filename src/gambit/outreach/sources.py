@@ -41,6 +41,7 @@ class Candidate:
     listing_url: str = ""   # 2026-11-25: the listing page a web search found it on (used when it has no website)
     rating: str = ""        # 2026-11-26: Google listing stars and review count (Places add on), else empty
     reviews: int = 0
+    categories: tuple[str, ...] = ()   # 2026-12-19 (business profiles): the profile's customer categories it was found as
 
 
 def domain_of(url: str) -> str:
@@ -227,10 +228,28 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
         records, _ = overpass.elements_to_records(elements, category)
         phones = osm_phones(elements)
         records = sorted(records, key=lambda r: not r.get("website"))
+        found_as = profile_categories(elements, inputs.categories) if inputs.categories else {}
         out += [Candidate(r["name"], r.get("website") or "", "openstreetmap", phone=phones.get(r["external_id"], ""),
-                          address=r.get("location") or "")
-                for r in records]
+                          address=r.get("location") or "", categories=tuple(found_as.get(r["external_id"], ())))
+                for r in records if not excluded_org(r["name"], inputs.exclude_orgs)]
     return out
+
+
+def profile_categories(elements: list[dict[str, Any]], keys: tuple[str, ...]) -> dict[str, list[str]]:
+    """2026-12-19 (business profiles): which chosen customer categories each map listing is, from its own tags."""
+    from gambit.outreach.buyer_recommend import categories_for_tags
+    out = {}
+    for e in elements:
+        tags = e.get("tags") if isinstance(e, dict) else None
+        if isinstance(tags, dict):
+            out[f"{e.get('type')}/{e.get('id')}"] = categories_for_tags(tags, keys)
+    return out
+
+
+def excluded_org(name: str, excluded: tuple[str, ...]) -> bool:
+    """2026-12-19: an organization the profile excludes, by its name (case and spacing ignored, whole words)."""
+    low = " " + " ".join(re.findall(r"[a-z0-9]+", str(name or "").lower())) + " "
+    return any(f" {' '.join(re.findall(r'[a-z0-9]+', x.lower()))} " in low for x in excluded if x.strip())
 
 
 def osm_phones(elements: list[dict[str, Any]]) -> dict[str, str]:

@@ -41,6 +41,7 @@ log = logging.getLogger(__name__)
 STATE_SECONDS = 600
 DEMO_SITE = "fixture://clearview.example/"
 MAX_FACTS = 6
+from gambit.web.profile_routes import PROFILE_ENDPOINTS  # noqa: E402 - listed with the outreach endpoints
 UNDO_SECONDS = 60   # Stage 6: the page shows Undo for 10 seconds; the server allows a little longer
 ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start", "work_outreach_run", "work_outreach_accept",
              "work_outreach_edit", "work_outreach_reject", "work_outreach_approve", "work_outreach_send", "work_outreach_resolve",
@@ -64,7 +65,8 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_resume_upload", "work_outreach_resume_replace",
              "work_outreach_proposal_discovery", "work_outreach_proposal_discovery_take",   # 2026-12-18: Phase 3
              "work_outreach_proposal_match", "work_outreach_proposal_match_search",   # 2026-12-19: search and
-             "work_outreach_proposal_match_take")   # match
+             "work_outreach_proposal_match_take",   # match
+             *PROFILE_ENDPOINTS)   # 2026-12-19: business profile
 PUBLIC_ENDPOINTS = ("outreach_unsubscribe", "outreach_audit")   # 2026-11-26 (value lift): the lead audit page
 SETUP_MAX_AGE_SECONDS = 3600   # 2026-12-13: a Write email press waits this long for the sender details
 PREVIEW_DB_FILENAME = "proposal_preview.db"   # 2026-12-17: proposal request preview drafts, beside outreach.db
@@ -92,6 +94,10 @@ def delete_preview_owner(main: OutreachStore, owner: str) -> None:
     found = main.path.with_name(FOUND_DB_FILENAME)
     if found.exists():   # 2026-12-19: requests found by this owner's searches, proposed sources, the last search
         FoundStore(found).delete_owner(owner)
+    from gambit.outreach.business_profile import DB_FILENAME as PROFILE_DB, BusinessProfileStore
+    profile = main.path.with_name(PROFILE_DB)
+    if profile.exists():   # 2026-12-19: the business profile, its services and its saved search settings
+        BusinessProfileStore(profile).delete_owner(owner)
 
 
 def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf: Callable[[], str],
@@ -875,6 +881,39 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         import threading
         threading.Thread(target=warm_up, name="semantic-warm-up", daemon=True).start()
 
+    profile_stores: dict[str, Any] = {}
+
+    def profile_store() -> Any:
+        from gambit.outreach.business_profile import DB_FILENAME as PROFILE_DB, BusinessProfileStore
+        path = str(store().path.with_name(PROFILE_DB))
+        if path not in profile_stores:
+            profile_stores[path] = BusinessProfileStore(path)
+        return profile_stores[path]
+
+    def profile_search_settings(owner: str, form: Any) -> tuple[Any, dict[str, Any]] | None:
+        """The capabilities and saved settings for a posted-request search started from the business profile, or None
+        (with the reason flashed) when the chosen services cannot be searched."""
+        from gambit.outreach import business_profile as bp
+        from gambit.web.profile_routes import overrides_from
+        services = bp.selected(profile_store().services(owner), form.getlist("services"))
+        if not services:
+            flash("Choose at least one active service to search for.")
+            return None
+        configs = bp.configs_for(profile_store().profile(owner), services, overrides_from(form))
+        sender = store().sender(owner)
+        caps = bp.capabilities_for(sender, configs)
+        snap = bp.snapshot(configs, profile_store().revision(owner))
+        snap["search_id"] = profile_store().record_search(owner, "posted", snap)
+        return caps, snap
+
+    def profile_caps_now(owner: str, last: dict[str, Any]) -> Any:
+        from gambit.outreach import business_profile as bp
+        ids = [str(s.get("service_id") or "") for s in last.get("services") or [] if isinstance(s, dict)]
+        services = bp.selected(profile_store().services(owner), ids)
+        if not services or len(services) != len([i for i in ids if i]):
+            return None
+        return bp.capabilities_for(store().sender(owner), bp.configs_for(profile_store().profile(owner), services))
+
     def match_view(owner: str, status: int = 200) -> Any:
         from gambit.outreach.proposal_match import Capabilities, target_count
         from gambit.outreach.proposal_sources import SOURCES
@@ -924,6 +963,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         from gambit.outreach.proposal_sources import (SEARCH_FETCH_SECONDS, SOURCES, curated_stage, site_fetch,
                                                       web_stage, within)
         caps = Capabilities.from_sender(store().sender(owner))
+        profile_search = None
+        if request.form.get("profile") == "1":   # 2026-12-19: searched from the business profile
+            chosen = profile_search_settings(owner, request.form)
+            if chosen is None:
+                return redirect(url_for("work_outreach_profile_find"), 303)
+            caps, profile_search = chosen
         found = found_store()
         # one time limit for all the reading in this search (cached pages are free), under the tunnel's limit
         fetch = found.fetcher(within(app.config.get("PROPOSAL_FETCH") or site_fetch,
@@ -933,7 +978,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                   web_stage(app.config.get("PROPOSAL_WEB_SEARCH"), fetch, found, owner)]
         out = find_matches(caps, stages, on=today(), **match_encoder())
         found.save(owner, [m.candidate for m in out.matches if m.candidate.origin in ("curated", "web")])
-        found.remember(owner, to_payload(out, datetime.now(tz.utc).strftime("%Y-%m-%d %H:%M UTC")))
+        payload = to_payload(out, datetime.now(tz.utc).strftime("%Y-%m-%d %H:%M UTC"))
+        if profile_search is not None:
+            payload["profile_search"] = profile_search
+        found.remember(owner, payload)
         log.info("Proposal match: a search ran (%d matches, %d qualifying; ranking: %s, %s)", len(out.matches),
                  out.qualifying, out.ranking.method, out.ranking.note)   # semantic, or the fallback and why
         flash("Search finished. Nothing was sent." if caps else
@@ -963,6 +1011,15 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                 flash("This listing changed or is no longer saved, so nothing was taken. Find matches again.")
                 return match_view(owner, 409)
             checks = eligibility(saved, today())
+            last_profile = (found_store().last(owner) or {}).get("profile_search")
+            if last_profile:   # 2026-12-19: checked again against the profile as it is now, never the old result
+                from gambit.outreach.proposal_match import by_service
+                now_caps = profile_caps_now(owner, last_profile)
+                checks = by_service(saved, today(), now_caps)[0] if now_caps is not None else checks
+                if now_caps is None:
+                    flash("The services this search used were archived or removed, so nothing was taken. Search again "
+                          "from your business profile.")
+                    return match_view(owner, 409)
             if checks.status == "blocked":
                 flash(f"{saved.buyer} is blocked, so it cannot be taken into review. Nothing was saved.")
                 return match_view(owner, 409)
@@ -976,6 +1033,11 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             flash("Taken into review. Open the source and confirm each detail against the posting yourself: nothing "
                   "was confirmed for you, and nothing was sent.")
         return redirect(url_for("work_outreach_proposal_request"), 303)
+
+    from gambit.web.profile_routes import register_profile_routes
+    register_profile_routes(app, guard=guard, post_guard=post_guard, framed=framed, flash=flash, ensure_csrf=ensure_csrf,
+                            store=store, profile_store=profile_store, resume_store=resume_store, launch_run=launch_run,
+                            match_encoder=match_encoder, found_store=found_store, max_facts=MAX_FACTS)
 
     @app.post("/work/outreach/sender", endpoint="work_outreach_sender")
     def work_outreach_sender() -> Any:
@@ -1066,22 +1128,36 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             flash(str(error))
             session["outreach_form"] = {k: str(v or "")[:200] for k, v in form.items()}
             return redirect(url_for("work_outreach"))
+        run_id = launch_run(owner, inputs)
+        if run_id is None:
+            session["outreach_form"] = {k: str(v or "")[:200] for k, v in form.items()}
+            return redirect(url_for("work_outreach"))
+        return redirect(url_for("work_outreach_run", run_id=run_id))
+
+    def launch_run(owner: str, inputs: RunInputs, *, before_start: Callable[[int], None] | None = None) -> int | None:
+        """Start a Leads search (the Leads form and, since 2026-12-19, the business profile). None, with the reason
+        flashed, when it cannot start. ``before_start`` runs with the new run's id before its work begins."""
         lead_check = app.extensions.get("agency_lead_check")   # 2026-11-27: agency tiers (None without the paywall)
         refusal = lead_check(owner, inputs.count, store()) if lead_check is not None else None
         if refusal:
             flash(refusal)
-            session["outreach_form"] = {k: str(v or "")[:200] for k, v in form.items()}
-            return redirect(url_for("work_outreach"))
+            return None
         try:
             run_id = store().create_run(owner, inputs)
         except RunActive:
             flash("A run is already in progress. Wait for it to finish.")
-            return redirect(url_for("work_outreach"))
+            return None
         # 2026-12-13 (owner): Find buyers is free (no paid provider) unless this search's paid research was approved
         deps = runs.for_search(deps_for(owner), inputs)
         deps.known_clients = agency_clients()   # 2026-12-08 (integration): never research or pitch a current client
+        if inputs.categories:   # 2026-12-19: a profile search remembers which category found each business
+            profiles = profile_store()   # resolved here: the run works in its own thread
+            deps.attribute = lambda who, rid, cands: profiles.attribute(
+                who, rid, {c.name.lower(): list(c.categories) for c in cands})
+        if before_start is not None:
+            before_start(run_id)
         runner(owner, run_id, store(), deps)
-        return redirect(url_for("work_outreach_run", run_id=run_id))
+        return run_id
 
     @app.get("/work/outreach/runs/<int:run_id>/events", endpoint="work_outreach_events")
     def work_outreach_events(run_id: int) -> Any:

@@ -1,0 +1,16 @@
+{# Business profile pages (2026-12-19): shared pieces. #}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
+{% macro rev(revision) %}<input type="hidden" name="revision" value="{{ revision }}">{% endmacro %}
+{% macro nav(here) %}
+<nav aria-label="Business profile"><ul class="bp-nav">
+  {% for key, label, ep in [('overview', 'Overview', 'work_outreach_profile'), ('business', 'Your business', 'work_outreach_profile_edit'),
+                            ('facts', 'Supporting facts', 'work_outreach_profile_facts'), ('find', 'Find opportunities', 'work_outreach_profile_find')] %}
+  <li><a href="{{ url_for(ep) }}"{% if here == key %} aria-current="page"{% endif %}>{{ label }}</a></li>
+  {% endfor %}
+  <li><a href="{{ url_for('work_outreach') }}">Leads</a></li>
+</ul></nav>
+{% endmacro %}
+{% macro errors_box(errors) %}{% if errors %}<div class="bp-errors" role="alert" id="bp-errors" tabindex="-1"><strong>Nothing was saved.</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}{% endmacro %}
+{% macro strength(s) %}<span class="bp-tag{% if s.strength in ('strong', 'named') %} bp-tag--good{% endif %}">{{ s.label_text }}</span>{% endmacro %}
+{% macro searchable(c) %}{% if c.type == 'household' %}<span class="bp-tag bp-tag--warn">Not searchable</span>{% elif c.searchable %}<span class="bp-tag">Searchable</span>{% else %}<span class="bp-tag bp-tag--warn">Posted projects only</span>{% endif %}{% endmacro %}
+{% macro status_tag(status) %}{% set t = {'qualifying': ('Qualifies', 'good'), 'needs_review': ('Needs review', 'warn'), 'blocked': ('Excluded', 'bad')}[status] %}<span class="bp-tag bp-tag--{{ t[1] }}">{{ t[0] }}</span>{% endmacro %}

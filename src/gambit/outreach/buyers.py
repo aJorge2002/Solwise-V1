@@ -55,6 +55,21 @@ BUYER_KINDS: dict[str, BuyerKind] = {k.key: k for k in (
     _kind("other", "Other (describe them)", (), _COMMON_ROLES, ""),
 )}
 
+PROFILE_KIND = "profile"
+
+
+def profile_kind(keys: tuple[str, ...]) -> BuyerKind:
+    """2026-12-19 (business profiles): a buyer kind made from the profile's chosen customer categories: their map tags,
+    the common roles, and their names as the words that show an organization is one of them."""
+    from gambit.outreach import buyer_recommend as rec
+    cats = [rec.categories()[k] for k in keys if k in rec.categories()]
+    label = ", ".join(c.label for c in cats[:3]) + (f" and {len(cats) - 3} more" if len(cats) > 3 else "")
+    words = " ".join(dict.fromkeys(w for c in cats for w in re.findall(r"[a-z]+", " ".join((c.label, *c.synonyms)).lower())
+                                   if len(w) > 3))
+    return BuyerKind(PROFILE_KIND, label or "Your chosen customers", rec.osm_filters(keys), tuple(_COMMON_ROLES.split()),
+                     tuple(words.split()))
+
+
 # 2026-12-13 (Leads first run): "What do you sell?" is the only question a first-time seller must answer, so the kind of
 # buyer is read from their own words ("bookkeeping for restaurants", "label printers for retail stores") when they leave
 # Search options alone. Words, not a model: no cost, and "" when nothing clearly names one kind.
@@ -153,6 +168,10 @@ class RunInputs:
     # 2026-12-13 (owner): paid AI research the user approved for this search, in micro-dollars; 0 is a free search
     # (the map and the businesses' own websites only). Older saved searches have none, so they stay free.
     research_budget: int = 0
+    # 2026-12-19 (business profiles): customer categories chosen in the profile (keys of buyer_vocab.json). When set, the
+    # map is searched for exactly these categories (``kind`` is built from them) and ``buyer_kind`` is "profile".
+    categories: tuple[str, ...] = ()
+    exclude_orgs: tuple[str, ...] = ()   # organizations the profile excludes (left out of the map results)
 
     @property
     def anywhere(self) -> bool:
@@ -182,18 +201,24 @@ class RunInputs:
 
     @property
     def kind(self) -> BuyerKind:
+        if self.categories:
+            return profile_kind(self.categories)
         return BUYER_KINDS[self.buyer_kind]
 
     def as_dict(self) -> dict[str, object]:
         return {"service": self.service, "cities": list(self.cities), "zips": list(self.zips), "buyer_kind": self.buyer_kind,
                 "extra_words": list(self.extra_words), "next_step": self.next_step, "count": self.count,
-                **({"research_budget": self.research_budget} if self.research_budget else {})}
+                **({"research_budget": self.research_budget} if self.research_budget else {}),
+                **({"categories": list(self.categories)} if self.categories else {}),
+                **({"exclude_orgs": list(self.exclude_orgs)} if self.exclude_orgs else {})}
 
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> RunInputs:
         return cls(str(data["service"]), tuple(data["cities"]), tuple(data["zips"]), str(data["buyer_kind"]),  # type: ignore[arg-type]
                    tuple(data["extra_words"]), str(data["next_step"]), int(data["count"]),  # type: ignore[arg-type]
-                   int(data.get("research_budget") or 0))  # type: ignore[arg-type]
+                   int(data.get("research_budget") or 0),  # type: ignore[arg-type]
+                   tuple(str(k) for k in data.get("categories") or ()),  # type: ignore[union-attr]
+                   tuple(str(k) for k in data.get("exclude_orgs") or ()))  # type: ignore[union-attr]
 
     @classmethod
     def parse(cls, form: Mapping[str, object]) -> RunInputs:
