@@ -31,6 +31,8 @@
         <p class="bp-hint">Private. It helps suggest customers; it is never used as a claim in an email.</p></div>
       <div class="bp-two">
         <div class="bp-field"><label for="p-industry">Industry</label><input class="ui-field" id="p-industry" name="industry" maxlength="120" value="{{ val('industry', p.industry) }}" placeholder="Building services"></div>
+        <div class="bp-field"><label for="p-website">Website <span class="bp-hint">(optional)</span></label><input class="ui-field" id="p-website" name="website" maxlength="200" inputmode="url" autocomplete="url" value="{{ val('website', sender.website or '') }}" placeholder="example.com" aria-describedby="p-website-hint">
+          <p class="bp-hint" id="p-website-hint">Saved with your sender details. Solwise reads it only when you press Read my website on your profile.</p></div>
         <div class="bp-field"><label for="p-location">Where the business is based</label><input class="ui-field" id="p-location" name="location" maxlength="120" value="{{ val('location', p.location) }}" placeholder="Fresno, CA"></div>
         <div class="bp-field"><label for="p-type">Kind of provider</label>
           <select class="ui-field" id="p-type" name="provider_type"><option value="">Not given</option>{% for k, v in bp.PROVIDER_TYPES.items() %}<option value="{{ k }}"{{ picked('provider_type', k, p.provider_type) }}>{{ v }}</option>{% endfor %}</select></div>

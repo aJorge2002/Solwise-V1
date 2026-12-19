@@ -23,7 +23,8 @@ PROFILE_ENDPOINTS = (
     "work_outreach_profile_decide", "work_outreach_profile_meaning", "work_outreach_profile_facts",
     "work_outreach_profile_fact_add", "work_outreach_profile_fact_approve", "work_outreach_profile_fact_edit",
     "work_outreach_profile_find", "work_outreach_profile_find_prospects", "work_outreach_profile_save_search",
-    "work_outreach_profile_results", "work_outreach_profile_import", "work_outreach_profile_find_preview")
+    "work_outreach_profile_results", "work_outreach_profile_import", "work_outreach_profile_find_preview",
+    "work_outreach_profile_website_read", "work_outreach_profile_website_save")
 
 STALE = ("Your profile changed in another tab or window after this page was opened, so nothing was saved. Your "
          "entries are below: check them against the current profile and save again.")
@@ -51,6 +52,17 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
                             found_store: Callable[[], Any], max_facts: int) -> None:
     from gambit.outreach import business_profile as bp
     from gambit.outreach import buyer_recommend as rec
+
+    @app.template_global("own_type_search")
+    def own_type_search(name: str) -> dict[str, Any]:
+        """2026-12-19: how one of the owner's own customer types is searched, said the same way on every page."""
+        s = rec.custom_search(name)
+        alt = [rec.category_label(k) for k in s.alternatives]
+        if s.searchable:
+            return {"searchable": True, "text": f'Searched by business name: listings whose names include "{s.terms[0]}". '
+                                               "Businesses without those words in their name are not found."}
+        return {"searchable": False, "text": f"Cannot be searched: {s.reason}." + (
+            f" Try {', '.join(alt)} under All customer types." if alt else " Choose a type under All customer types.")}
 
     @app.template_filter("profile_when")
     def profile_when(value: Any) -> str:
@@ -201,7 +213,16 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
         try:
             current = profile_store().profile(owner)
             profile = bp.clean_profile(f, current)
+            website = None
+            if "website" in f:   # 2026-12-19: optional; kept with the sender details, its one place
+                from gambit.outreach.site_suggest import clean_website
+                try:
+                    website = clean_website(f.get("website"))
+                except ValueError as bad:
+                    raise bp.ProfileError(str(bad)) from None
             profile_store().save_profile(owner, profile, expected=revision_of(f))
+            if website is not None and website != (store().sender(owner) or {}).get("website", ""):
+                store().save_website(owner, website)
         except (bp.ProfileError, bp.StaleProfile) as error:
             values = common(owner)
             values.update(form=keep_form(f), errors=[STALE if isinstance(error, bp.StaleProfile) else str(error)],
@@ -377,9 +398,9 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
             else:
                 if name.lower() not in {x.lower() for x in own}:
                     own.append(name)
-                message = (f'Saved "{name}" as your own customer type, kept with this service and shown in your search '
-                           "settings. Solwise's business list cannot search for it yet; posted projects are matched on your "
-                           "service's own words.")
+                status = own_type_search(name)["text"]
+                message = (f'Saved "{name}" as your own customer type for this service. {status} Posted projects are '
+                           "matched on your service's own words.")
         try:
             profile_store().update_service(owner, service_id, {**service, "categories": cats[:24], "custom_categories": own[:12]},
                                            expected=revision_of(f))
@@ -388,6 +409,85 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
             return back
         flash(message)
         return back
+
+    # ------------------------------------------------------------------------------------------------ the website
+    @app.post("/work/outreach/profile/website/read", endpoint="work_outreach_profile_website_read")
+    def work_outreach_profile_website_read() -> Any:
+        """2026-12-19: read the owner's own website, on this press only, into suggestions to review. Saves nothing."""
+        from gambit.automations.site_learning import NotLearned
+        from gambit.outreach import site_suggest
+        from gambit.outreach.sources import live_fetcher
+        owner = post_guard()
+        values = common(owner)
+        website = str(values["sender"].get("website") or "")
+        if not website:
+            flash("Add your website under Edit business first. Nothing was read.")
+            return redirect(url_for("work_outreach_profile_edit"), 303)
+        try:
+            found = site_suggest.read(app.config.get("PROFILE_SITE_FETCHER") or live_fetcher(), website)
+        except NotLearned as stopped:
+            flash(f"{stopped.reason} Nothing was saved.")
+            return redirect(url_for("work_outreach_profile"), 303)
+        values.update(found=found, website=website)
+        return framed("work_outreach_profile_website.html", **values)
+
+    @app.post("/work/outreach/profile/website/save", endpoint="work_outreach_profile_website_save")
+    def work_outreach_profile_website_save() -> Any:
+        """Only what the owner ticked: new services, specialties for one service, and facts saved Not approved."""
+        owner = post_guard()
+        f = request.form
+        clip = lambda x, n: " ".join(str(x or "").split())[:n]   # noqa: E731
+        services = [clip(x, 80) for x in f.getlist("service")][:5]
+        specialties = [clip(x, 80) for x in f.getlist("specialty")][:10]
+        facts = [clip(x, 240) for x in f.getlist("fact")][:8]
+        target = str(f.get("specialty_service") or "")
+        if not (services or specialties or facts):
+            flash("Tick at least one suggestion first. Nothing was saved.")
+            return redirect(url_for("work_outreach_profile"), 303)
+        done: list[str] = []
+        try:
+            expected = revision_of(f)
+            for name in [s for s in services if s]:
+                _, expected = profile_store().add_service(owner, bp.clean_service(
+                    {"name": name, "inherit_delivery": "1", "inherit_areas": "1", "inherit_sizes": "1", "inherit_value": "1"}),
+                    expected=expected)
+            if services:
+                done.append(f"{len(services)} new service{'s' if len(services) != 1 else ''}")
+            if specialties:
+                svc = profile_store().service(owner, target) if target else None
+                if svc is None or svc.get("status") != "active":
+                    raise bp.ProfileError("Choose the service the specialties belong to.")
+                have = list(svc.get("specialties") or [])
+                svc = {**svc, "specialties": list(dict.fromkeys([*have, *[s for s in specialties if s]]))[:bp.MAX_LIST]}
+                profile_store().update_service(owner, target, svc, expected=expected)
+                done.append(f"{len(specialties)} specialt{'ies' if len(specialties) != 1 else 'y'} for {svc.get('name')}")
+        except bp.StaleProfile:
+            flash(STALE)
+            return redirect(url_for("work_outreach_profile"), 303)
+        except bp.ProfileError as error:
+            flash(f"{error} Nothing else was saved." if not done else f"{error} Saved before that: {', '.join(done)}.")
+            return redirect(url_for("work_outreach_profile"), 303)
+        if facts:
+            if store().sender(owner) is None:
+                store().save_sender(owner, business_name="", sender_name="", postal_address="", reply_to="", facts=[],
+                                    alternatives={})
+            added: list[str] = []
+
+            def add(saved: list[dict[str, Any]]) -> list[dict[str, Any]]:
+                out = list(saved)
+                for text in facts:
+                    if text and len(out) < max_facts and not any(x.get("text") == text for x in out):
+                        used = {int(x["id"][1:]) for x in out if str(x.get("id", "")).startswith("S") and x["id"][1:].isdigit()}
+                        out.append({"id": f"S{max(used, default=0) + 1}", "text": text, "approved": False, "source": "website"})
+                        added.append(text)
+                return out
+            store().edit_sender_facts(owner, add)
+            left = len([x for x in facts if x]) - len(added)
+            done.append(f"{len(added)} fact{'s' if len(added) != 1 else ''} saved Not approved"
+                        + (f" ({left} not added: already saved or the {max_facts} fact limit)" if left else ""))
+        flash("Saved from your website: " + "; ".join(done) + ". Read each one before you use it; facts reach outreach "
+              "only after you approve them.")
+        return redirect(url_for("work_outreach_profile"), 303)
 
     # ------------------------------------------------------------------------------------------------ supporting facts
     @app.get("/work/outreach/profile/facts", endpoint="work_outreach_profile_facts")
@@ -494,6 +594,57 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
                       coverage=coverage_notes(values["profile"], chosen))
         return framed("work_outreach_profile_find.html", **values), status
 
+    def places_of(areas: list[str]) -> tuple[str, ...]:
+        """A service's areas as the Leads search reads them ("Fresno, CA", "93721"). Raises ValueError."""
+        from gambit.outreach.buyers import RunInputs
+        got = RunInputs.parse({"service": "x", "where": ", ".join(areas), "buyer_kind": "other", "extra_words": "x",
+                               "next_step": "x", "count": "1"})
+        return (*got.cities, *got.zips)
+
+    def custom_searches(config: dict[str, Any]) -> list[Any]:
+        return [rec.custom_search(x) for x in config.get("custom_categories") or []]
+
+    def search_plan(configs: list[dict[str, Any]]) -> tuple[tuple[Any, ...], list[str]]:
+        """2026-12-19 (refinement): what one search looks for around each place: each service's own searchable
+        categories and own customer types, in that service's own areas only. Sets ``places`` and ``custom_search`` on
+        each config (saved with the search, for the explanations). Returns (plan, problems)."""
+        from gambit.outreach.buyers import ANYWHERE, MAX_PLACES, NATIONWIDE
+        problems: list[str] = []
+        order: list[str] = []
+        per: dict[str, tuple[list[str], list[str]]] = {}
+        wide = False
+        for c in configs:
+            keys = [k for k in c.get("categories") or [] if rec.osm_filters([k])]
+            own = custom_searches(c)
+            terms = [s.terms[0] for s in own if s.searchable]
+            c["custom_search"] = {s.name: (s.terms[0] if s.terms else "") for s in own}
+            if not keys and not terms:
+                c["places"] = []
+                continue
+            try:
+                places = places_of(c["areas"]) if c.get("areas") else ()
+            except ValueError as error:
+                problems.append(f"{c['service']}: {error}")
+                continue
+            c["places"] = list(places)
+            if not places:
+                problems.append(f"{c['service']} has no service area. Add cities or ZIP codes to it, or search the "
+                                "other services without it.")
+                continue
+            wide = wide or places[0] in (ANYWHERE, NATIONWIDE)
+            for place in places:
+                if place not in per:
+                    order.append(place)
+                    per[place] = ([], [])
+                per[place][0].extend(k for k in keys if k not in per[place][0])
+                per[place][1].extend(x for x in terms if x not in per[place][1])
+        if wide and len(order) > 1:
+            problems.append("One chosen service works anywhere and another in set places. Search them one at a time.")
+        if len(order) > MAX_PLACES:
+            problems.append(f"Together these services cover {len(order)} places, and one search covers up to "
+                            f"{MAX_PLACES}. Search fewer services at once.")
+        return tuple((place, tuple(per[place][0]), tuple(per[place][1])) for place in order), problems
+
     def prospect_blockers(profile: dict[str, Any] | None, configs: list[dict[str, Any]]) -> list[str]:
         """Why a search for businesses cannot run with these settings, said plainly (never a silent empty result)."""
         out = []
@@ -501,17 +652,20 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
             return ["Add or restore a service first."]
         if (profile or {}).get("customers", {}).get("opportunities") == "posted":
             out.append("Your profile says posted projects only. Change it under Ideal customers to search for businesses.")
-        if not any(rec.osm_filters(c["categories"]) for c in configs):
-            out.append("None of the chosen customer types is in Solwise's business list yet. Choose a searchable "
-                       "customer type (marked Searchable) or search posted projects.")
-        areas = {tuple(c["areas"]) for c in configs}
+        own = [s for c in configs for s in custom_searches(c)]
+        if not any(rec.osm_filters(c["categories"]) for c in configs) and not any(s.searchable for s in own):
+            line = ("None of the chosen customer types can be searched in Solwise's business list yet. Choose a "
+                    "searchable customer type (marked Searchable) or search posted projects.")
+            for s in own[:3]:
+                alt = ", ".join(rec.category_label(k) for k in s.alternatives)
+                line += f' "{s.name}" cannot be searched: {s.reason}.' + (f" Try {alt}." if alt else "")
+            out.append(line)
         if not any(c["areas"] for c in configs):
             out.append("Say where to look: add cities or ZIP codes to your profile, or use them for this search.")
-        elif len(areas) > 1:
-            out.append("The chosen services have different service areas. Search them one at a time so each uses its own.")
         if any(c["size_rule"] == "required_known" for c in configs):
             out.append("You require a known business size, and Solwise's business list does not publish employee counts, "
-                       "so this search would find no one. Use size as a preference for this search instead.")
+                       "so this search would find no one. Under Change for this search, choose Preferred to search "
+                       "with every business's size shown as unknown, or search posted projects.")
         return out
 
     @app.get("/work/outreach/profile/find", endpoint="work_outreach_profile_find")
@@ -545,16 +699,26 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
         problems = prospect_blockers(profile, configs)
         if not services or problems:
             return find_view(owner, ids=ids, overrides=overrides, errors=problems or ["Those services are archived."], status=400)
-        cats = [k for k in dict.fromkeys(k for c in configs for k in c["categories"]) if rec.osm_filters([k])]
+        plan, plan_problems = search_plan(configs)
+        if plan_problems or not plan:
+            return find_view(owner, ids=ids, overrides=overrides, status=400,
+                             errors=plan_problems or ["None of the chosen services has a searchable customer type."])
+        cats = tuple(dict.fromkeys(k for _, keys, _ in plan for k in keys))
+        terms = tuple(dict.fromkeys(x for _, _, names in plan for x in names))
         count = str(f.get("count") or "10")
         try:
-            base = RunInputs.parse({"service": "; ".join(c["service"] for c in configs)[:200], "where": ", ".join(configs[0]["areas"]),
-                                    "buyer_kind": "other", "extra_words": ", ".join(rec.category_label(k) for k in cats)[:200],
+            base = RunInputs.parse({"service": "; ".join(c["service"] for c in configs)[:200],
+                                    "where": ", ".join(place for place, _, _ in plan), "buyer_kind": "other",
+                                    "extra_words": ", ".join([*(rec.category_label(k) for k in cats), *terms])[:200],
                                     "next_step": DEFAULT_NEXT_STEP, "count": count if count.isdigit() else "10"})
         except ValueError as error:
             return find_view(owner, ids=ids, overrides=overrides, errors=[str(error)], status=400)
-        inputs = replace(base, buyer_kind=PROFILE_KIND, categories=tuple(cats),
-                         exclude_orgs=tuple(dict.fromkeys(x for c in configs for x in c["exclude_orgs"])))
+        known = set(base.cities) | set(base.zips)
+        inputs = replace(base, buyer_kind=PROFILE_KIND, categories=cats,
+                         # 2026-12-19: excluded words also leave out businesses whose names include them
+                         exclude_orgs=tuple(dict.fromkeys(x for c in configs for x in (*c["exclude_orgs"],
+                                                                                       *(c.get("exclude_words") or [])))),
+                         plan=tuple(row for row in plan if row[0] in known))
         snap = bp.snapshot(configs, profile_store().revision(owner))
         run_id = launch_run(owner, inputs, before_start=lambda rid: profile_store().record_search(owner, "prospects", snap, run_id=rid))
         if run_id is None:
@@ -600,7 +764,7 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
         rows = []
         for p in store().prospects(owner, run_id):
             cats = search["attribution"].get(str(p.get("organization") or "").lower()) or []
-            rows.append({"p": p, "cats": [rec.category_label(k) for k in cats],
+            rows.append({"p": p, "cats": bp.found_labels(cats),
                          **bp.explain_prospect(cats, configs, in_area=True)})
         values = common(owner)
         values.update(run=run, search=search, rows=rows, configs=configs,

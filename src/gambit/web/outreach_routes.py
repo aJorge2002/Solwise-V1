@@ -1168,7 +1168,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         # 2026-12-13 (owner): Find buyers is free (no paid provider) unless this search's paid research was approved
         deps = runs.for_search(deps_for(owner), inputs)
         deps.known_clients = agency_clients()   # 2026-12-08 (integration): never research or pitch a current client
-        if inputs.categories:   # 2026-12-19: a profile search remembers which category found each business
+        if inputs.categories or inputs.plan:   # 2026-12-19: a profile search remembers why each business was found
             profiles = profile_store()   # resolved here: the run works in its own thread
             deps.attribute = lambda who, rid, cands: profiles.attribute(
                 who, rid, {c.name.lower(): list(c.categories) for c in cands})
@@ -1266,7 +1266,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             accepted=sum(1 for d in drafts if d["status"] == "accepted"), drafted=len(by_prospect),
             can_write=runs.sender_ready(sender),
             # 2026-12-19: only a profile search (it has categories) opens the profile store; older runs never touch it
-            profile_search=profile_store().search_for_run(owner, run_id) if inputs.categories else None)
+            profile_search=profile_store().search_for_run(owner, run_id) if inputs.categories or inputs.plan else None)
 
     # ------------------------------------------------------------------ review
     @app.post("/work/outreach/drafts/<int:draft_id>/accept", endpoint="work_outreach_accept")

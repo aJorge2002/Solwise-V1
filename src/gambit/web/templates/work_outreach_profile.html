@@ -100,9 +100,10 @@
           <dt>Provider</dt><dd>{{ p.provider_other if p.provider_type == 'other' and p.provider_other else bp.PROVIDER_TYPES.get(p.provider_type, 'Not given') }}</dd>
           <dt>Team</dt><dd>{{ bp.TEAM_SIZES.get(p.team_size, 'Not given') }}</dd>
           <dt>Contact</dt><dd>{{ sender.sender_name or 'Not given' }}</dd>
-          <dt>Website</dt><dd>{{ sender.website or 'Not given' }}</dd>
+          <dt>Website</dt><dd>{{ sender.website or 'Not given' }}{% if not sender.website %} <a href="{{ url_for('work_outreach_profile_edit') }}#p-website">Add it</a>{% endif %}</dd>
         </dl>
         <p class="bp-hint">Name, contact and address come from your <a href="{{ url_for('work_outreach') }}#sender">sender details</a>, the one place they are kept.</p>
+        {% if sender.website %}<form method="post" action="{{ url_for('work_outreach_profile_website_read') }}" class="bp-actions" id="site-read">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Read my website</button><span class="bp-hint">Suggests services, specialties and supporting facts in your site's own words. Reads only your site, only now; nothing is saved until you tick it.</span></form>{% endif %}
       </div>
       <div class="bp-panel" id="panel-coverage"><h3>Where you work</h3>
         <dl class="bp-dl">

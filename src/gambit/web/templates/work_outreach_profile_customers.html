@@ -45,7 +45,7 @@
     {% if service.custom_categories %}
     <form method="post" action="{{ url_for('work_outreach_profile_decide', service_id=service.id) }}" id="own-types">{{ csrf() }}{{ rev(revision) }}<input type="hidden" name="decision" value="remove_custom">
       <h3 class="bp-small">Your own customer types</h3>
-      <ul class="bp-list">{% for name in service.custom_categories %}<li class="bp-row"><div class="bp-grow"><strong>{{ name }}</strong><span class="bp-hint">In your words. Solwise's business list cannot search for it yet.</span></div>
+      <ul class="bp-list">{% for name in service.custom_categories %}{% set how = own_type_search(name) %}<li class="bp-row"><div class="bp-grow"><strong>{{ name }}</strong> <span class="bp-tag{{ ' bp-tag--warn' if not how.searchable }}">{{ 'Searchable by name' if how.searchable else 'Not searchable' }}</span><span class="bp-hint">{{ how.text }}</span></div>
         <button class="ui-button ui-button--soft" type="submit" name="custom_name" value="{{ name }}">Remove<span class="ui-sr"> {{ name }}</span></button></li>{% endfor %}</ul>
     </form>
     {% endif %}
@@ -103,7 +103,7 @@
       <label for="own-name">A kind of customer, in your words</label>
       <div class="bp-own-row"><input class="ui-field" id="own-name" name="custom_name" maxlength="80" placeholder="For example: craft breweries, charter schools, solar installers" autocomplete="off" aria-describedby="own-help">
         <button class="ui-button" type="submit">Add</button></div>
-      <p class="bp-hint" id="own-help">Solwise uses its closest customer type when one clearly fits and tells you which. Otherwise it keeps your words with this service.</p>
+      <p class="bp-hint" id="own-help">Solwise uses its closest customer type when one clearly fits and tells you which. Otherwise it keeps your words with this service and searches business names for them.</p>
     </form>
   </section>
 

@@ -295,7 +295,7 @@ def test_journey_e_drone_photography_with_an_own_customer_type_and_honest_covera
     customers = page(client, f"{PROFILE}/services/V1/customers")
     assert "Real estate agencies" in customers or "Builders" in customers
     after = decide(client, csrf, "V1", "custom", custom_name="Solar farm operators")
-    assert "Solar farm operators" in main_text(after) and "cannot search for it yet" in main_text(after)
+    assert "Solar farm operators" in main_text(after) and "Searchable by name" in main_text(after)   # 2026-12-19: searched by name
     mapped = decide(client, csrf, "V1", "custom", custom_name="real estate brokers")
     assert "the closest Solwise customer type" in main_text(mapped)
     assert pstore(env).service(owner("drone@test.co"), "V1")["categories"] == ["real_estate_agencies"]

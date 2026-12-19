@@ -337,6 +337,7 @@ class ServiceRules:
     currency: str = "USD"
     budget_required: bool = False    # "I require a published budget of at least value_min"
     fact_ids: tuple[str, ...] = ()
+    size_required: bool = False      # 2026-12-19: the owner requires a known buyer size (requests rarely state one)
 
     @property
     def asks_remote(self) -> bool:
@@ -354,7 +355,8 @@ def rules_for(config: Mapping[str, Any]) -> ServiceRules:
         individual=solo, exclude_words=tuple(config.get("exclude_words") or ()),
         value_min=config.get("value_min"), currency=str(config.get("currency") or "USD"),
         budget_required=config.get("budget_rule") == "required" and config.get("value_min") is not None,
-        fact_ids=tuple(config.get("facts") or ()))
+        fact_ids=tuple(config.get("facts") or ()),
+        size_required=config.get("size_rule") == "required_known" and bool(config.get("sizes")))
 
 
 # --------------------------------------------------------------------------------------------- summaries
@@ -695,27 +697,63 @@ def snapshot(configs: list[dict[str, Any]], revision: int) -> dict[str, Any]:
     """What a search saves about the settings it used: targeting only, never facts or contact details."""
     keep = ("service_id", "service", "delivery", "areas", "area_rule", "sizes", "size_rule", "value_min", "value_max",
             "currency", "budget_rule", "engagement", "categories", "excluded_categories", "custom_categories",
-            "exclude_words", "exclude_orgs", "customer_types", "opportunities", "overrides", "from")
+            "exclude_words", "exclude_orgs", "customer_types", "opportunities", "overrides", "from",
+            "places", "custom_search")   # 2026-12-19: each service's own places and own-type name words
     return {"revision": revision, "services": [{k: c.get(k) for k in keep if k in c} for c in configs]}
+
+
+SIZE_UNKNOWN = ("Size: unknown. Solwise's business list does not publish employee counts, so size was not used to filter "
+                "or rank this search. Check it before writing.")
+
+
+def found_labels(found: Iterable[str]) -> list[str]:
+    """Plain names for why a business was found: category labels and the owner's own types' name words."""
+    from gambit.outreach import buyer_recommend as rec
+    out = []
+    for k in found:
+        if k.startswith("custom:"):
+            out.append(f'Name includes "{k[7:]}"')
+        elif not k.startswith("place:"):
+            out.append(rec.category_label(k))
+    return list(dict.fromkeys(out))
 
 
 def explain_prospect(categories_found: Iterable[str], configs: list[dict[str, Any]], *, in_area: bool) -> dict[str, list[str]]:
     """Why a business from a profile search was shown, what still needs checking, by service. Category-level words
-    only: never a claim about the business's needs."""
+    only: never a claim about the business's needs.
+
+    2026-12-19 (refinement): a business counts for a service only when it was found as one of that service's own
+    customer types AND around one of that service's own places (searches with services in different areas)."""
     from gambit.outreach import buyer_recommend as rec
     found = list(categories_found)
+    places = [k[6:] for k in found if k.startswith("place:")]
+    terms = {k[7:] for k in found if k.startswith("custom:")}
     why: list[str] = []
     services = []
     for c in configs:
+        own_places = [x for x in c.get("places") or [] if x in places]
+        if places and c.get("places") is not None and not own_places:
+            continue   # found around another service's place only
+        where = f", found around {own_places[0]}, in this service's area" if own_places else ""
         hit = [k for k in found if k in (c.get("categories") or [])]
+        own = [(name, term) for name, term in (c.get("custom_search") or {}).items() if term and term in terms]
         if hit:
             services.append(c.get("service") or "")
-            why.append(f"{rec.category_label(hit[0])}: a customer type you chose for {c.get('service')}.")
-    areas = list(dict.fromkeys(a for c in configs if c.get("categories") for a in (c.get("areas") or [])))
-    if in_area and areas:   # how it was found, not a claim that its work site is in the area (that is checked below)
-        why.append(f"Found by a search around {', '.join(areas[:4])}{' and more' if len(areas) > 4 else ''}.")
+            why.append(f"{rec.category_label(hit[0])}: a customer type you chose for {c.get('service')}{where}.")
+        elif own:
+            services.append(c.get("service") or "")
+            why.append(f'Its business name includes "{own[0][1]}", for your own customer type "{own[0][0]}" '
+                       f"({c.get('service')}){where}.")
+    if not places:   # searches saved before places were recorded
+        areas = list(dict.fromkeys(a for c in configs if c.get("categories") for a in (c.get("areas") or [])))
+        if in_area and areas:   # how it was found, not a claim that its work site is in the area
+            why.append(f"Found by a search around {', '.join(areas[:4])}{' and more' if len(areas) > 4 else ''}.")
     check = []
-    if any((c.get("size_rule") or "none") != "none" and c.get("sizes") for c in configs):
-        check.append("Employee count is not published in the business list, so its size is unknown.")
+    if terms:
+        check.append("Found by its name only: confirm it really is that kind of business.")
+    sized = [c for c in configs if (c.get("size_rule") or "none") != "none" and c.get("sizes")]
+    if sized:
+        wanted = ", ".join(dict.fromkeys(BUYER_SIZES.get(s, s) for c in sized for s in c["sizes"]))
+        check.append(SIZE_UNKNOWN + f" Your size choice: {wanted}.")
     check.append("Whether they need this service is unknown: a fitting category is not a request for contact.")
     return {"services": [s for s in dict.fromkeys(services) if s], "why": why, "check": check}

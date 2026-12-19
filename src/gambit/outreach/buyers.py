@@ -58,14 +58,16 @@ BUYER_KINDS: dict[str, BuyerKind] = {k.key: k for k in (
 PROFILE_KIND = "profile"
 
 
-def profile_kind(keys: tuple[str, ...]) -> BuyerKind:
+def profile_kind(keys: tuple[str, ...], terms: tuple[str, ...] = ()) -> BuyerKind:
     """2026-12-19 (business profiles): a buyer kind made from the profile's chosen customer categories: their map tags,
     the common roles, and their names as the words that show an organization is one of them."""
     from gambit.outreach import buyer_recommend as rec
     cats = [rec.categories()[k] for k in keys if k in rec.categories()]
-    label = ", ".join(c.label for c in cats[:3]) + (f" and {len(cats) - 3} more" if len(cats) > 3 else "")
+    names = [c.label for c in cats] + [t.capitalize() for t in terms]   # terms: the owner's own types (2026-12-19)
+    label = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
     words = " ".join(dict.fromkeys(w for c in cats for w in re.findall(r"[a-z]+", " ".join((c.label, *c.synonyms)).lower())
                                    if len(w) > 3))
+    words = " ".join(dict.fromkeys([*words.split(), *(w for t in terms for w in t.split() if len(w) > 3)]))
     return BuyerKind(PROFILE_KIND, label or "Your chosen customers", rec.osm_filters(keys), tuple(_COMMON_ROLES.split()),
                      tuple(words.split()))
 
@@ -172,6 +174,20 @@ class RunInputs:
     # map is searched for exactly these categories (``kind`` is built from them) and ``buyer_kind`` is "profile".
     categories: tuple[str, ...] = ()
     exclude_orgs: tuple[str, ...] = ()   # organizations the profile excludes (left out of the map results)
+    # 2026-12-19 (refinement): what to search around each place, for services with different areas and the owner's own
+    # customer types: (place, category keys, business-name terms). Empty: every place searches ``categories``.
+    plan: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = ()
+
+    def plan_for(self, place: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """The category keys and business-name terms searched around ``place``."""
+        for where, keys, terms in self.plan:
+            if where == place:
+                return keys, terms
+        return (self.categories, ()) if not self.plan else ((), ())
+
+    @property
+    def name_terms(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(t for _, _, terms in self.plan for t in terms))
 
     @property
     def anywhere(self) -> bool:
@@ -201,8 +217,8 @@ class RunInputs:
 
     @property
     def kind(self) -> BuyerKind:
-        if self.categories:
-            return profile_kind(self.categories)
+        if self.categories or self.plan:
+            return profile_kind(self.categories, self.name_terms)
         return BUYER_KINDS[self.buyer_kind]
 
     def as_dict(self) -> dict[str, object]:
@@ -210,7 +226,8 @@ class RunInputs:
                 "extra_words": list(self.extra_words), "next_step": self.next_step, "count": self.count,
                 **({"research_budget": self.research_budget} if self.research_budget else {}),
                 **({"categories": list(self.categories)} if self.categories else {}),
-                **({"exclude_orgs": list(self.exclude_orgs)} if self.exclude_orgs else {})}
+                **({"exclude_orgs": list(self.exclude_orgs)} if self.exclude_orgs else {}),
+                **({"plan": [[w, list(k), list(n)] for w, k, n in self.plan]} if self.plan else {})}
 
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> RunInputs:
@@ -218,7 +235,9 @@ class RunInputs:
                    tuple(data["extra_words"]), str(data["next_step"]), int(data["count"]),  # type: ignore[arg-type]
                    int(data.get("research_budget") or 0),  # type: ignore[arg-type]
                    tuple(str(k) for k in data.get("categories") or ()),  # type: ignore[union-attr]
-                   tuple(str(k) for k in data.get("exclude_orgs") or ()))  # type: ignore[union-attr]
+                   tuple(str(k) for k in data.get("exclude_orgs") or ()),  # type: ignore[union-attr]
+                   tuple((str(w), tuple(map(str, k)), tuple(map(str, n)))
+                         for w, k, n in data.get("plan") or ()))  # type: ignore[union-attr,misc]
 
     @classmethod
     def parse(cls, form: Mapping[str, object]) -> RunInputs:

@@ -202,7 +202,7 @@ def test_a_prospect_explanation_describes_the_category_and_never_a_need():
     out = bp.explain_prospect(["property_managers"], configs, in_area=True)
     assert out["services"] == ["HVAC"]
     assert out["why"][0].startswith("Property management companies: a customer type you chose for HVAC")
-    assert any("size is unknown" in x for x in out["check"]) and any("not a request for contact" in x for x in out["check"])
+    assert any("Size: unknown" in x and "not used to filter" in x for x in out["check"]) and any("not a request for contact" in x for x in out["check"])
     areas = ", ".join(configs[0]["areas"])
     assert out["why"][1] == f"Found by a search around {areas}."            # how it was found, not where it works
     assert not any("within your" in x for x in out["why"])

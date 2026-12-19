@@ -357,6 +357,81 @@ def match_custom(name: str, encoder: Callable[[list[str]], Any] | None = None) -
     return (got[0][0], got[0][2]) if got else None
 
 
+# --------------------------------------------------------------------------------------------- the owner's own types
+# 2026-12-19 (refinement): a customer type in the owner's own words still drives the search for businesses. The map
+# knows businesses by kind (tags) and by name, so a type no Solwise category covers is searched by the words a business
+# of that kind puts in its name ("Solar farm operators" finds "Valley Solar Farm LLC"). Words that say nothing about the
+# kind ("operators", "companies", "local") are left out; a type with nothing left cannot be searched, and says so.
+_ROLE_WORDS = set("""operator operators company companies business businesses owner owners firm firms service services
+provider providers organization organizations organisation organisations office offices people person clients client
+customers customer agency agencies group groups team teams manager managers management local small large big medium
+commercial independent professional professionals private public new other various all any kind kinds type types
+place places site sites shop shops store stores the and for with who that our your their of in on at by""".split())
+_TOO_BROAD = set("""green good best great quality family home homes care health service help community city county
+national global international general modern smart premium luxury eco friendly""".split())
+
+
+@dataclass(frozen=True)
+class CustomSearch:
+    """How one of the owner's own customer types is searched: ``terms`` are business-name words (empty when it cannot
+    be searched), ``reason`` says why not, ``alternatives`` are Solwise types worth choosing instead."""
+    name: str
+    terms: tuple[str, ...] = ()
+    reason: str = ""
+    alternatives: tuple[str, ...] = ()
+
+    @property
+    def searchable(self) -> bool:
+        return bool(self.terms)
+
+
+def _singular_word(w: str) -> str:
+    if w.endswith("ies") and len(w) > 4:
+        return w[:-3] + "y"
+    if w.endswith(("ses", "xes", "ches", "shes")):
+        return w[:-2]
+    return w[:-1] if w.endswith("s") and not w.endswith("ss") and len(w) > 3 else w
+
+
+def name_pattern(term: str) -> str:
+    """The business-name pattern for one term: its words in order, the last one singular or plural. Letters, digits,
+    spaces, "s?" and "(y|ies)" only, so it is safe in the map service's quoted regex and in Python's."""
+    words = term.split()
+    if not words:
+        return ""
+    last = words[-1]
+    last = f"{last[:-1]}(y|ies)" if last.endswith("y") and len(last) > 3 else f"{last}s?"
+    return " ".join([*words[:-1], last])
+
+
+def custom_search(name: str) -> CustomSearch:
+    """2026-12-19: the search for one customer type in the owner's own words."""
+    words = [w for w in re.findall(r"[a-z0-9]+", str(name or "").lower())]
+    core = [_singular_word(w) for w in words if w not in _ROLE_WORDS and len(w) >= 3]
+    alternatives = _alternatives(name)
+    if not core:
+        return CustomSearch(name, (), "it names no kind of business (words like \"companies\" or \"owners\" match any "
+                            "business name)", alternatives)
+    if len(core) == 1 and (core[0] in _TOO_BROAD or len(core[0]) < 4):
+        return CustomSearch(name, (), f'"{core[0]}" is too general to find businesses by name', alternatives)
+    return CustomSearch(name, (" ".join(core[:3]),), "", alternatives)
+
+
+def _alternatives(name: str) -> tuple[str, ...]:
+    """Up to three Solwise types that share a word with ``name`` (searchable ones first); the meaning match on the
+    customers page can find more."""
+    weak = {"center", "centre", "shop", "store", "house", "hall", "room", "studio", "supply"}
+    own = {_singular_word(w) for w in re.findall(r"[a-z]+", str(name or "").lower()) if w not in _ROLE_WORDS and len(w) >= 4}
+    own -= weak
+    scored = []
+    for c in categories().values():
+        words = {_singular_word(w) for w in re.findall(r"[a-z]+", " ".join((c.label, *c.synonyms)).lower())}
+        shared = len(own & words)
+        if shared:
+            scored.append((-shared, not c.searchable, c.label, c.key))
+    return tuple(k for *_, k in sorted(scored)[:3])
+
+
 _DOWNGRADE = {"strong": "related", "related": "explore", "explore": "explore"}
 
 

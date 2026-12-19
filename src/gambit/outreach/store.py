@@ -326,6 +326,20 @@ class OutreachStore:
                 (_owner(owner_id), business_name, sender_name, postal_address, reply_to, json.dumps(facts), json.dumps(alternatives),
                  self._clock()))
 
+    def save_website(self, owner_id: str, website: str) -> None:
+        """2026-12-19 (business profiles): the owner's own website, the one place it is kept. Every other sender field
+        stays as it was; an owner with no sender details yet gets an empty record holding it."""
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if conn.execute("SELECT 1 FROM sender_profiles WHERE owner_id = ?", (owner,)).fetchone() is None:
+                conn.execute("INSERT INTO sender_profiles (owner_id, business_name, facts, website, profile, updated_at) "
+                             "VALUES (?, '', '[]', ?, '{}', ?)", (owner, website, self._clock()))
+            else:
+                conn.execute("UPDATE sender_profiles SET website = ?, updated_at = ? WHERE owner_id = ?",
+                             (website, self._clock(), owner))
+            conn.execute("COMMIT")
+
     def edit_sender_facts(self, owner_id: str, change: Any) -> list[dict[str, Any]] | None:
         """Read, change and save the sender's facts in one transaction (2026-12-18, résumé reader), so two presses
         never lose each other's fact. ``change`` gets the saved list and returns the list to keep. None (nothing

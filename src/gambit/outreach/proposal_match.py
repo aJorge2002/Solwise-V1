@@ -422,6 +422,9 @@ def profile_checks(c: Candidate, rules: Any) -> tuple[list[str], list[str]]:
         named = [a for a in rules.areas if " ".join(re.findall(r"[a-z0-9]+", a.split(",")[0].lower())) in low]
         if not named:
             review.append("Check the work location against your required service area (" + ", ".join(rules.areas[:4]) + ").")
+    if getattr(rules, "size_required", False):   # 2026-12-19: never guessed from the posting's wording
+        review.append("The request does not state the buyer's number of employees, and your profile requires a known "
+                      "size. Check it before drafting.")
     if rules.value_min is not None:
         amounts, _ = budget_amounts(c)
         own = [v for sym, v in amounts if rules.currency in _SYMBOL.get(sym, ())]

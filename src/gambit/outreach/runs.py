@@ -431,7 +431,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     client_names, client_domains = deps.known_clients
 
     def tell_found(cands: Any) -> None:
-        if deps.attribute is None or not inputs.categories:
+        if deps.attribute is None or not (inputs.categories or inputs.plan):
             return
         try:
             deps.attribute(owner, run_id, [c for c in cands or [] if getattr(c, "categories", ())])
