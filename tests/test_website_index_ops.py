@@ -158,7 +158,7 @@ def test_deploy_files_describe_the_same_setup():
     # one build at a time, locked before the cleanup trap; the download is time-bounded
     assert script.index("flock -n 9") < script.index("trap 'rm -rf")
     assert 'timeout --kill-after=60 "$download_timeout"' in script
-    assert '/overturemaps" download' in script and "--type=place" in script and "-f geojsonseq" in script
+    assert '"$downloader" --bbox="$bbox"' in script and "--output=" in script
     assert "/opt/solwise/deploy/build-sites.sh" in cron and cron.strip().splitlines()[-1].split()[:5] == ["30", "11", "2", "*", "*"]
     assert "\nGAMBIT_SITES_DB=\n" in env
     doc = (ROOT / "docs" / "website-index.md").read_text(encoding="utf-8")
