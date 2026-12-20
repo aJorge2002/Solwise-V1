@@ -266,3 +266,39 @@ def test_a_plus_sign_and_the_word_plus_are_the_same_name():
     out = verify(assess(other, [place("A+ Fictional Movers", url=url)]), other,
                  [page(url=url, title="Plus Size Fictional Fashion | Portland")])
     assert out["status"] == "rejected"
+
+
+def test_a_forward_to_a_roundup_page_is_not_confirmed():
+    """Review (2026-12-19): an expired listed domain forwarding to a guide that lists the business with its phone and
+    address came out confirmed. The forward now proves ownership only with the name in the landed page's title."""
+    from gambit.outreach.htmlparse import parse
+    listing = Listing.from_address("Fernhill Bakery", "12 SE Main St, Portland, OR 97214", phone="503-555-0142",
+                                   website="https://fernhillbakery.test")
+    body = "<p>12 SE Main St, Portland. Call 503-555-0142. " + "Great bread and pastries. " * 10 + "</p>"
+    guide = parse("https://pdx-best-bakeries.test/", "<html><head><title>Top 10 Portland bakeries</title></head><body>"
+                  "<h1>Portland bakery guide</h1><h2>Fernhill Bakery</h2>" + body + "</body></html>")
+    assert verify(from_redirect(listing, "https://pdx-best-bakeries.test/"), listing, [guide])["status"] == "likely"
+    own = parse("https://fernhill-bread.test/", "<html><head><title>Fernhill Bakery | Portland</title></head><body>"
+                "<h1>Fernhill Bakery</h1>" + body + "</body></html>")
+    assert verify(from_redirect(listing, "https://fernhill-bread.test/"), listing, [own])["status"] == "confirmed"
+
+
+def test_the_owner_may_type_a_site_builder_address():
+    """Review (2026-12-19): Correct website refused a business's own square.site or wix site; suggestions still skip them."""
+    assert usable_website("https://fernhill.square.site/", typed=True)
+    assert not usable_website("https://fernhill.square.site/")
+    assert not usable_website("https://www.yelp.com/biz/fernhill", typed=True)
+
+
+def test_bilingual_titles_and_ordinary_words_are_not_a_takeover():
+    """Review (2026-12-19): a title with a CJK name, "Casino Pizza" or an Escort dealer was rejected as taken over."""
+    url = "https://luckynoodle.test/"
+    for name, title, body in (("Lucky Noodle", "Lucky Noodle \u5e78\u8fd0\u9762\u9986 | Portland", ""),
+                              ("Casino Pizza", "Casino Pizza | Portland", ""),
+                              ("Wren Ford", "Wren Ford | Portland", "<p>Ford Escort parts and service.</p>")):
+        who = Listing(name, phone="(503) 555-0142")
+        out = verify(assess(who, [place(name, url=url)]), who, [page(url=url, title=title, body=body)])
+        assert out["status"] != "rejected", (name, out["reasons"])
+    who = Listing("Fernhill Bakery", phone="(503) 555-0142")
+    spam = page(title="Fernhill Bakery", body="<p>Best online casino and escort listings, betting tips.</p>")
+    assert verify(assess(who, [place()]), who, [spam])["status"] == "rejected"

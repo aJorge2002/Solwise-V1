@@ -31,8 +31,9 @@ EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
 SINGLE_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}")
 # 2026-12-19 (contact intelligence): an address in the page's own data (a site builder's settings or footer JSON),
 # only under a key that says it is an email. Contacts keeps just the business's own general inboxes from these.
+# review (2026-12-19): key parts are bounded, so a hostile script cannot make this backtrack quadratically
 DATA_EMAIL_RE = re.compile(r'"(?!(?:admin|smtp|sender|from|reply|notify|notification|user|login|account|owner|author)'
-                           r'[_A-Za-z]*")(?:[A-Za-z_]*(?:email|mail)[A-Za-z_]*)"\s*:\s*"(?:mailto:)?'
+                           r'[_A-Za-z]{0,40}")(?:[A-Za-z_]{0,30}(?:email|mail)[A-Za-z_]{0,30})"\s*:\s*"(?:mailto:)?'
                            r'([A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,})"', re.I)
 DATA_SCRIPT_LIMIT = 400_000
 CF_LINK = "/cdn-cgi/l/email-protection#"

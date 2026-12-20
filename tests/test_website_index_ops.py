@@ -154,6 +154,10 @@ def test_deploy_files_describe_the_same_setup():
     assert "MemoryMax=900M" in script and "rm -rf \"$work\"" in script and "GAMBIT_SITES_DB" in script
     # an area starting with a minus sign must be passed as --bbox=..., or the CLI reads it as another option
     assert '--bbox="$bbox"' in script and '--bbox "$bbox"' not in script
+    assert "overturemaps==" in script   # review (2026-12-19): the CLI version is pinned
+    # one build at a time, locked before the cleanup trap; the download is time-bounded
+    assert script.index("flock -n 9") < script.index("trap 'rm -rf")
+    assert 'timeout --kill-after=60 "$download_timeout"' in script
     assert '/overturemaps" download' in script and "--type=place" in script and "-f geojsonseq" in script
     assert "/opt/solwise/deploy/build-sites.sh" in cron and cron.strip().splitlines()[-1].split()[:5] == ["30", "11", "2", "*", "*"]
     assert "\nGAMBIT_SITES_DB=\n" in env
@@ -164,3 +168,17 @@ def test_deploy_files_describe_the_same_setup():
 @pytest.mark.skipif(shutil.which("sh") is None, reason="no POSIX shell here")
 def test_build_script_parses():
     assert subprocess.run(["sh", "-n", str(ROOT / "deploy" / "build-sites.sh")], capture_output=True).returncode == 0
+
+
+def test_a_second_build_of_the_same_file_is_refused_and_the_first_kept(tmp_path):
+    """Review (2026-12-19): two simultaneous builds deleted each other's .new file."""
+    path = tmp_path / "sites.sqlite"
+    assert website_index.build(many(10), path, meta={"release": "november"}) == 10
+    with website_index._one_build(path):   # a build is running
+        with pytest.raises(website_index.BuildError, match="another build"):
+            website_index.build(many(11), path, meta={"release": "december"})
+        source = tmp_path / "places.geojsonseq"
+        source.write_text("\n".join(many(11)), encoding="utf-8")
+        assert website_index.main([str(source), str(path), "--min-rows", "1"]) == 1
+    assert website_index.info(path)["release"] == "november"
+    assert website_index.build(many(11), path, meta={"release": "december"}) == 11   # free again afterwards

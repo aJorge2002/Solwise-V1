@@ -24,6 +24,7 @@ import re
 import sqlite3
 import sys
 from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -205,8 +206,47 @@ def write(items: Iterable[Any], target: Path, *, meta: dict[str, str]) -> int:
         conn.close()
 
 
+def _sync(path: Path) -> None:
+    """fsync a file, or a folder so a rename in it survives a power cut (POSIX; a folder cannot be opened on Windows)."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def _one_build(target: Path) -> Iterator[None]:
+    """review (2026-12-19): two builds of one file would delete each other's ``.new``. An OS lock on ``<target>.lock``
+    is released when the process ends, so a killed build never blocks the next one."""
+    handle = open(target.with_name(target.name + ".lock"), "a+b")
+    try:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            raise BuildError("another build of this file is running") from error
+        yield
+    finally:
+        handle.close()
+
+
 def build(lines: Iterable[str], target: Path, *, meta: dict[str, str], min_rows: int = 1) -> int:
     """Write ``<target>.new``, check it, then swap it in with one rename. The old file stays on any failure."""
+    with _one_build(target):
+        return _build(lines, target, meta=meta, min_rows=min_rows)
+
+
+def _build(lines: Iterable[str], target: Path, *, meta: dict[str, str], min_rows: int) -> int:
     fresh = target.with_name(target.name + ".new")
     fresh.unlink(missing_ok=True)
     try:
@@ -227,7 +267,9 @@ def build(lines: Iterable[str], target: Path, *, meta: dict[str, str], min_rows:
                 raise BuildError("integrity check failed")
         finally:
             check.close()
+        _sync(fresh)   # review (2026-12-19): written with synchronous=OFF, so flush before the rename makes it live
         os.replace(fresh, target)
+        _sync(target.parent)
         return count
     except BaseException:
         fresh.unlink(missing_ok=True)

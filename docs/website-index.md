@@ -104,3 +104,16 @@ check that `/srv/solwise/data/sites/sites.sqlite` exists and press **Find websit
 
 Memory: the build streams rows and SQLite's page cache is bounded, so memory stayed flat (about 27 MB) from 76 thousand
 to 1.5 million places. The server build runs inside the same memory fence as the business list build.
+
+## Linux validation before release (2026-12-20 UTC)
+
+GitHub Actions run 50584266745 passed on Ubuntu 24.04, Docker 28.0.4, at dff7deb plus
+review patch 691d08a9dddee0a84075b41b2873fa20f4e0e90bb16de9c3fcc887231998b0e6.
+The real production image built in 74 seconds (1.64 GB), ran as uid 10001 and loaded the semantic model offline.
+The small public index built 2,175 rows, passed integrity, and survived both rejected and interrupted refreshes.
+Offline application checks passed at 768 MB and 1,280 MB limits, including index reads, website actions,
+broken index handling, 18 concurrent contact requests and unchanged recipients, drafts and outbox.
+No external connections were attempted. Peak process RSS with semantic preload was 482 MiB.
+The build used a cgroup memory limit in place of systemd-run and an in-container uid-10001 command in
+place of Compose exec. Actual host ownership, systemd and regional build are checked during deployment.
+Evidence: https://github.com/aJorge2002/Solwise-V1/actions/runs/50584266745 .

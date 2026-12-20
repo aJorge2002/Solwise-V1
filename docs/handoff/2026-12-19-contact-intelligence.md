@@ -69,6 +69,21 @@ base `2781bfe` (PR #155, released). Everything is UNCOMMITTED; the owner approve
       - Index download and build end to end on a small public area (details in `docs/website-index.md`): found and
         fixed a build bug (0 places from the real CLI output) and an "A+"/"A Plus" name bug. Benchmark v8
         (`eval-results/v8-e2e-fixes`): identical to v7 on all 300 rows.
+- [x] PR review (2026-12-19 night; PR head dff7deb, base main 2781bfe; independent reviewer plus own checks).
+      Fixed, uncommitted, each with a regression test:
+      - htmlparse `DATA_EMAIL_RE` backtracked quadratically on hostile inline scripts (4 s per 80 KB, about 100 s for
+        400 KB, process-wide stall): key parts bounded.
+      - website_match: a listed domain forwarding to a roundup page came out confirmed; the forward now proves
+        ownership only with the name in the landed page's title.
+      - Contact research saved after the website changed meanwhile: saved only while the lead still uses the website read.
+      - Correct website refused the owner's own square.site/wix/godaddysites/business.site address (typed only).
+      - build-sites.sh pins overturemaps==2.2.0; website_index fsyncs the new file and folder around the rename.
+      Benchmark v9 (`eval-results/v9-pr-review`, sample sha256 verified): one row changed, a forwarded site whose title
+      lacks the name went confirmed -> likely, so email 74 -> 73 (precision first, accepted).
+      Linux container validation: bundle at docs/validation/pr156-2026-12-19 in the main checkout (untracked); smoke
+      dry-run passed on Windows. NOT executed on Linux: no local Docker/WSL; cloud VM not started (95% usage rule).
+      Final checks on the fixed code: full suite 8630 passed, 0 failed, 19 skipped (eval-results/full-suite-6.log);
+      node 16/16; git diff --check clean.
 
 ## Remaining limitations
 - The 70% email goal is not met (74/300). The rest have no website, publish no email or refuse robots.txt.
@@ -82,7 +97,15 @@ base `2781bfe` (PR #155, released). Everything is UNCOMMITTED; the owner approve
 - Profile ranking is not in the benchmark (it uses one fixed service); it is covered by tests only.
 - Size-aware owner vs department ranking is not done. Staff listed by first name only are not extracted.
 - Codex's other benchmark scripts (benchmark_contacts.py, benchmark_contact_roles.py, replay_public_contacts.py) are kept.
-- Nothing committed or pushed.
+- Fixed later the same night (uncommitted, tests added): takeover detection (a CJK title with the Latin name, and
+  "casino"/"betting"/"escort" inside the name or once in the text, no longer reject); one index build at a time
+  (flock in build-sites.sh before the cleanup trap, plus an OS lock in website_index.build); the download is bounded
+  (SOLWISE_SITES_DOWNLOAD_TIMEOUT, default 3600 s). Benchmark v10 = v9 on all 300 rows (73/300, stricter rule kept).
+  Full suite 8632 passed, 0 failed (eval-results/full-suite-7.log); node 16/16; diff check clean. Patch refreshed
+  (sha256 691d08a9...). Linux run still pending: push-for-approval.sh (orphan branch, public repo, free runner).
+- Review findings left open (low): a restored 'corrected' finding still shows "Website entered by you"; the 30% change
+  gate has no override; index records keep unused Overture emails.
+- PR #156 has these review fixes uncommitted on top of dff7deb.
 
 ## How to resume
 Read this file, then `docs/benchmarks/contact-intelligence.md` once it exists. Re-run the baseline with the commands above.

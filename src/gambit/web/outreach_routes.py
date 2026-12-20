@@ -1522,7 +1522,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         except FetchBlocked:
             flash("Could not read this website. Any earlier contact results are unchanged.")
             return redirect(back)
-        db.save_contact_research(owner, prospect_id, result)
+        if not db.save_contact_research(owner, prospect_id, result, website=url):
+            flash("This lead's website changed while it was being read. Nothing was saved; look again.")
         return redirect(back)
 
     def website_prospect(prospect_id: int) -> tuple[str, dict[str, Any], str]:

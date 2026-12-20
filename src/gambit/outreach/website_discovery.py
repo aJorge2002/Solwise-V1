@@ -115,7 +115,7 @@ def manual(url: str, listing: Listing) -> dict[str, Any] | str:
         check_url(url)
     except FetchBlocked as blocked:
         return blocked.message
-    if not usable_website(url):
+    if not usable_website(url, typed=True):
         return "That is a directory, social or booking page. Enter the business's own website."
     return {"status": "corrected", "url": url, "host": host_of(url), "source": "Entered by you",
             "evidence": ["entered by you"], "reasons": [], "set_aside": [], "listing": _listing_dict(listing)}

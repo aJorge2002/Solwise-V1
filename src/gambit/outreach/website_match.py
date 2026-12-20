@@ -45,8 +45,11 @@ _GENERIC = {"salon", "spa", "nails", "cafe", "coffee", "restaurant", "bar", "gri
             "furniture", "eyewear", "optical", "vision", "veterinary", "vet", "hospital", "animal", "realty",
             "real", "estate", "medical", "health", "care", "portland", "oregon", "pdx", "services", "service"}
 _LOCATION_PATH = re.compile(r"/(?:locations?|stores?|ll|offices?|branches|find-a-|clinics?|hotels?)(?:/|-|$)", re.I)
+# review (2026-12-19): words a real business can carry ("Casino Pizza", a Ford Escort dealer) are weak signals: they count
+# only outside the business's own name, and only two different signals mark a site as taken over
+_WEAK_SPAM = re.compile(r"\b(casino|betting|escort)\b", re.I)
 _TAKEN_OVER = re.compile(
-    r"\b(?:casino|betting|baccarat|slot (?:games?|machines?)|online gambling|viagra|cialis|escort|porn|"
+    r"\b(?:baccarat|slot (?:games?|machines?)|online gambling|viagra|cialis|porn|"
     r"domain (?:is )?for sale|buy this domain|this domain (?:may be|is) for sale|parked (?:free|domain)|"
     r"hugedomains|dan\.com|sedo|togel|prediksi|judi online|slot gacor|situs slot)\b", re.I)
 _CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
@@ -93,8 +96,14 @@ def host_of(url: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
-def usable_website(url: str) -> bool:
-    """A public http(s) address that could be a business's own site, not a directory, social or booking page."""
+# Site builders host many small businesses' own sites (shop.square.site): never suggested automatically, but the owner
+# may type one (review, 2026-12-19).
+_SITE_BUILDERS = ("square.site", "wix.com", "business.site", "godaddysites.com")
+
+
+def usable_website(url: str, *, typed: bool = False) -> bool:
+    """A public http(s) address that could be a business's own site, not a directory, social or booking page.
+    ``typed``: the owner entered it, so a site builder's address is accepted."""
     try:
         parts = urlsplit(url)
         host = (parts.hostname or "").lower().removeprefix("www.")
@@ -102,7 +111,8 @@ def usable_website(url: str) -> bool:
         return False
     if parts.scheme not in {"http", "https"} or not host or "." not in host or parts.username or parts.password:
         return False
-    return not any(host == h or host.endswith("." + h) for h in _NOT_OFFICIAL)
+    skip = _SITE_BUILDERS if typed else ()
+    return not any((host == h or host.endswith("." + h)) and h not in skip for h in _NOT_OFFICIAL)
 
 
 def _tokens(name: str) -> list[str]:
@@ -316,7 +326,12 @@ def verify(finding: dict[str, Any], listing: Listing, pages: list[Any]) -> dict[
     headings = " ".join(b.heading for p in pages[:2] for b in p.blocks[:20])
     body = " ".join(p.text[:20_000] for p in pages)
     sample = title + " " + body[:3000]
-    if _TAKEN_OVER.search(sample) or (_CJK.search(title) and not _CJK.search(listing.name)):
+    own = set(_tokens(listing.name))
+    weak = {w.lower() for w in _WEAK_SPAM.findall(sample)} - own
+    weak_title = {w.lower() for w in _WEAK_SPAM.findall(title)} - own
+    # a CJK title is a takeover only when it does not also carry the business's Latin name ("Lucky Noodle 幸运面馆" is fine)
+    cjk_title = _CJK.search(title) and not _CJK.search(listing.name) and not _words_show(key(listing.name), title)
+    if _TAKEN_OVER.search(sample) or len(weak) >= 2 or weak_title or cjk_title:
         return {**out, "status": "rejected", "reasons": ["the website appears parked, for sale or taken over by unrelated content"]}
     if len(body.strip()) < 200:
         # an empty script shell or a holding page says nothing either way
@@ -342,7 +357,9 @@ def verify(finding: dict[str, Any], listing: Listing, pages: list[Any]) -> dict[
     own_host = (any(_words_show(n, finding.get("host", "").replace(".", " ").replace("-", " ")) or (len(n) >= 5 and n in key(finding.get("host", "")))
                     for n in names if len(n) >= 4)
                 or (len(lead) >= 5 and lead in key(finding.get("host", "")))
-                or "the listed website forwards here" in finding.get("evidence", []))
+                # review (2026-12-19): an expired listed domain can forward to a roundup page that names the business;
+                # the forward proves ownership only when the landed page's title carries the name
+                or ("the listed website forwards here" in finding.get("evidence", []) and shows(title)))
     if place and (branded or len(core) >= 6) and own_host:
         return {**out, "status": "confirmed"}
     if place and (branded or len(core) >= 6):

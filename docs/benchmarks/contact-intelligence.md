@@ -67,6 +67,7 @@ and 29 refuse robots.txt (a 403 or timeout, treated as no access).
 | v6 | Review fixes: whole-word names, stricter phone/street, directory pages not confirmed, narrower page-data keys | 20 | 74 |
 | v7 | Outstanding items: stale research left out of counts, profile services in search research, spelling rule from place_match, index build script. Identical to v6 on all 300 rows (the benchmark uses one fixed service) | 20 | 74 |
 | v8 | End-to-end index run fixes: GeoJSON feature ids read, "A+" matches "A Plus". Identical to v7 on all 300 rows (the benchmark's extracts are flat records with the id inside; no sample name uses "+") | 20 | 74 |
+| v9 | PR review fixes: a forward proves ownership only with the name in the landed title. One row changed: a listed site forwarding to another host that names the business only in its text went confirmed to likely, so its email is no longer collected automatically | 19 | 73 |
 
 ## Sources
 - OpenStreetMap (ODbL), as before.

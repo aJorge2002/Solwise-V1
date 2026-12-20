@@ -90,3 +90,12 @@ def test_free_mailbox_must_be_the_brand_itself():
     assert found == []
     assert emails("<p>wrenandmosspdx@gmail.com</p>", url="https://wrenandmoss.test/",
                   organization="Wren and Moss") == [("wrenandmosspdx@gmail.com", "Page text", True)]
+
+
+def test_a_hostile_script_cannot_stall_the_page_data_scan():
+    """Review (2026-12-19): an unbounded key pattern backtracked quadratically (about 100 s for one 400 KB script)."""
+    import time
+    from gambit.outreach.htmlparse import DATA_EMAIL_RE
+    started = time.monotonic()
+    assert not list(DATA_EMAIL_RE.finditer('"' + "mail" * 100_000))
+    assert time.monotonic() - started < 1.0

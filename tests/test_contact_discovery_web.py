@@ -75,3 +75,25 @@ def test_each_copy_email_button_names_its_contact(tmp_path, monkeypatch):
     assert labels[0] == f"Copy email for Ana Day, Facilities Manager at {org}"
     assert sorted(labels[1:]) == sorted(f"Copy {org} inbox {local}@{domain}" for local in ("info", "office"))
     assert len(set(labels)) == len(labels) == 3
+
+
+def test_research_is_not_saved_when_the_website_changed_meanwhile(tmp_path, monkeypatch):
+    """Review (2026-12-19): Use/Correct/Restore committed while research was reading the old site, and the old site's
+    contacts were then saved as current for the new one."""
+    env = OutEnv(tmp_path)
+    alice = env.signed_in("alice@test.co")
+    csrf, rid = setup_run(env, alice)
+    store = env.app.config["OUTREACH_STORE"]()
+    with sqlite3.connect(store.path) as conn:
+        owner = conn.execute("SELECT owner_id FROM runs WHERE id = ?", (rid,)).fetchone()[0]
+    p = next(p for p in store.prospects(owner, rid) if p["decision"] == "qualified")
+    domain = domain_of(p["website"])
+
+    def slow(self, url):
+        store.set_prospect_website(owner, p["id"], "https://other-site.test/", "other-site.test", {})   # corrected meanwhile
+        return FetchedPage(url=url, html=f"<p>Ana Day, Facilities Manager: ana@{domain}</p>")
+
+    monkeypatch.setattr(FixtureFetcher, "fetch_page", slow)
+    page = text(alice.post(f"/work/outreach/prospects/{p['id']}/contacts", data={"csrf": csrf}, follow_redirects=True))
+    assert "changed while it was being read" in page
+    assert "contact_research" not in (store.prospect(owner, p["id"])["details"] or {})

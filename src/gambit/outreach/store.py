@@ -611,13 +611,17 @@ class OutreachStore:
             conn.execute("UPDATE prospects SET details = ? WHERE owner_id = ? AND id = ?",
                          (details_json, _owner(owner_id), prospect_id))
 
-    def save_contact_research(self, owner_id: str, prospect_id: int, research: dict[str, Any]) -> None:
-        """Only update this review panel. A concurrent edit to the lead must survive."""
+    def save_contact_research(self, owner_id: str, prospect_id: int, research: dict[str, Any],
+                              website: str | None = None) -> bool:
+        """Only update this review panel. A concurrent edit to the lead must survive. ``website`` (review, 2026-12-19):
+        save only while the lead still uses the website that was read; False when it changed meanwhile."""
         value = json.dumps({**research, "checked_at": self._clock()})
+        same = "" if website is None else " AND COALESCE(website, '') = ?"
         with closing(self._open()) as conn:
-            conn.execute("UPDATE prospects SET details = json_set(details, '$.contact_research', json(?)) "
-                         "WHERE owner_id = ? AND id = ? AND decision != 'skipped'",
-                         (value, _owner(owner_id), prospect_id))
+            cur = conn.execute("UPDATE prospects SET details = json_set(details, '$.contact_research', json(?)) "
+                               "WHERE owner_id = ? AND id = ? AND decision != 'skipped'" + same,
+                               (value, _owner(owner_id), prospect_id) + (() if website is None else (website or "",)))
+            return cur.rowcount > 0
 
     def save_website_research(self, owner_id: str, prospect_id: int, research: dict[str, Any]) -> None:
         """2026-12-19: a website finding beside the lead. The lead's own website is not changed here."""
