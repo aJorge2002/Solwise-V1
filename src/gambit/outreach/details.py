@@ -59,6 +59,8 @@ class Details:
     # and their own contact form when there is one ({url}). Kept only when filled.
     match: dict[str, Any] = field(default_factory=dict)
     contact_form: dict[str, Any] = field(default_factory=dict)
+    contact_research: dict[str, Any] = field(default_factory=dict)
+    website_research: dict[str, Any] = field(default_factory=dict)   # 2026-12-19: website_discovery finding, review only
 
     def missing(self) -> list[str]:
         return [name for name, values in (("phone", self.phones), ("address", self.addresses)) if not values]
@@ -68,7 +70,9 @@ class Details:
                 "background": dict(self.background), "checked": list(self.checked), "needs": list(self.needs),
                 "pitch": self.pitch, "lead": self.lead,
                 **{k: dict(v) for k, v in (("brief", self.brief), ("distance", self.distance), ("email_from", self.email_from),
-                                            ("match", self.match), ("contact_form", self.contact_form))
+                                            ("match", self.match), ("contact_form", self.contact_form),
+                                            ("contact_research", self.contact_research),
+                                            ("website_research", self.website_research))
                    if v},   # 2026-11-26: only when filled, so earlier records keep their shape
                 **({"client_id": self.client_id, "client_agency_id": self.client_agency_id} if self.client_id else {})}
 
@@ -251,4 +255,4 @@ def details_from_json(text: str) -> Details:
                    data.get("lead") is True,
                    *(data.get(k) if isinstance(data.get(k), dict) else {} for k in ("brief", "distance", "email_from")),
                    *(int(data.get(k) or 0) if str(data.get(k) or "0").isdigit() else 0 for k in ("client_id", "client_agency_id")),
-                   *(data.get(k) if isinstance(data.get(k), dict) else {} for k in ("match", "contact_form")))
+                   *(data.get(k) if isinstance(data.get(k), dict) else {} for k in ("match", "contact_form", "contact_research", "website_research")))

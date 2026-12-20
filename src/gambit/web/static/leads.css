@@ -60,3 +60,9 @@
 .ui-buyer-step{display:grid;gap:var(--ui-space-2)}
 .ui-buyer-step > h4{margin:0}
 .ui-buyer-preview{border-top:1px solid var(--ui-line);padding-top:var(--ui-space-3)}
+
+
+.ui-contact-review{overflow-wrap:anywhere}
+.ui-contact-review ul{list-style:none;padding:0;margin:var(--ui-space-2) 0}
+.ui-contact-review li{padding:var(--ui-space-2) 0;border-top:1px solid var(--ui-line)}
+.ui-contact-review form{margin-top:var(--ui-space-2)}

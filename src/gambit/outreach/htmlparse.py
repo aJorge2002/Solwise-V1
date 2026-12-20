@@ -29,6 +29,25 @@ VOID = {"br", "img", "hr", "meta", "link", "input"}
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
 # One plain address and nothing else (no lists, no headers): the only shape a contact may have.
 SINGLE_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}")
+# 2026-12-19 (contact intelligence): an address in the page's own data (a site builder's settings or footer JSON),
+# only under a key that says it is an email. Contacts keeps just the business's own general inboxes from these.
+DATA_EMAIL_RE = re.compile(r'"(?!(?:admin|smtp|sender|from|reply|notify|notification|user|login|account|owner|author)'
+                           r'[_A-Za-z]*")(?:[A-Za-z_]*(?:email|mail)[A-Za-z_]*)"\s*:\s*"(?:mailto:)?'
+                           r'([A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,})"', re.I)
+DATA_SCRIPT_LIMIT = 400_000
+CF_LINK = "/cdn-cgi/l/email-protection#"
+
+
+def cf_decode(value: str) -> str:
+    """Cloudflare email protection: the first byte is the key, each further byte is one character XOR the key."""
+    try:
+        raw = bytes.fromhex(value.strip())
+    except ValueError:
+        return ""
+    if len(raw) < 6:
+        return ""
+    text = "".join(chr(b ^ raw[0]) for b in raw[1:])
+    return text if SINGLE_EMAIL_RE.fullmatch(text) else ""
 
 
 @dataclass
@@ -66,6 +85,9 @@ class Page:
     # request), "newsletter", "search" or "other". Only an inquiry form is offered as "Open contact form".
     forms: list[str] = field(default_factory=list)
 
+    mail_lines: dict[str, str] = field(default_factory=dict)
+    data_emails: list[str] = field(default_factory=list)  # addresses under an email key in the page's own scripts
+
     @property
     def text(self) -> str:
         return "\n".join(f"{b.heading}\n{b.text}" for b in self.blocks)
@@ -87,6 +109,8 @@ class _Parser(HTMLParser):
         self.links: list[Link] = []
         self.cur_link: dict | None = None
         self.mailtos: list[tuple[str, str]] = []
+        self.mail_lines: dict[str, str] = {}
+        self.mail_keys: list[str] = []
         self.mail_context: dict[str, str] = {}
         self.ctx_buf = ""  # text of the current block element for link context
         self.tels: list[str] = []
@@ -97,11 +121,19 @@ class _Parser(HTMLParser):
         self.has_form = False
         self.form_records: list[dict[str, Any]] = []
         self.form_open: dict[str, Any] | None = None
+        self.cf_pending = ""      # a decoded Cloudflare address waiting for its "[email protected]" placeholder
+        self.in_data_script = False
+        self.script_text = ""
 
     def _flush_line(self):
         t = re.sub(r"\s+", " ", self.line).strip()
         if t:
             self.blocks[-1].lines.append(t)
+        if self.mail_keys:
+            context = self.blocks[-1].heading + " " + t
+            for key in self.mail_keys:
+                self.mail_lines[key] = context
+            self.mail_keys.clear()
         self.line = ""
 
     def handle_starttag(self, tag, attrs):
@@ -109,9 +141,14 @@ class _Parser(HTMLParser):
         style = (a.get("style") or "").replace(" ", "").lower()
         hidden = ("display:none" in style or "visibility:hidden" in style or "hidden" in a
                   or a.get("aria-hidden") == "true")
-        if tag == "script" and (a.get("type") or "").strip().lower() == "application/ld+json":
+        if not hidden and not self.hidden_depth and tag == "script" and (a.get("type") or "").strip().lower() == "application/ld+json":
             self.in_jsonld = True   # structured business details (telephone, address) that sites publish for search engines
             self.jsonld_raw.append("")
+        if (not hidden and not self.hidden_depth and tag == "script" and not a.get("src")
+                and (a.get("type") or "").strip().lower() != "application/ld+json"):
+            self.in_data_script = True
+        if not hidden and not self.hidden_depth and not self.skip_depth and a.get("data-cfemail"):
+            self.cf_pending = cf_decode(str(a["data-cfemail"]))
         if tag == "meta" and (a.get("name") or "").strip().lower() == "viewport":
             self.viewport = True
         if tag in ("script", "iframe") and a.get("src") and len(self.embeds) < 60:
@@ -146,16 +183,21 @@ class _Parser(HTMLParser):
             href = a["href"].strip()
             if href.lower().startswith("tel:"):
                 self.tels.append(urllib.parse.unquote(href[4:]).strip())
-            elif href.lower().startswith("mailto:"):
-                raw = urllib.parse.unquote(href[7:].split("?")[0])
+            elif href.lower().startswith("mailto:") or CF_LINK in href:
+                raw = (cf_decode(href.partition(CF_LINK)[2]) if CF_LINK in href
+                       else urllib.parse.unquote(href[7:].split("?")[0]))
                 before = " ".join([*self.blocks[-1].lines[-2:], re.sub(r"\s+", " ", self.line)]).strip()
                 for addr in re.split(r"[,;]", raw):   # a mailto may list several addresses: each is judged alone
                     addr = addr.strip()
                     if SINGLE_EMAIL_RE.fullmatch(addr):
                         self.mailtos.append((addr, self.blocks[-1].heading))
                         self.mail_context[addr.lower()] = before
+                        self.mail_keys.append(addr.lower())
             else:
-                self.cur_link = {"href": urllib.parse.urljoin(self.base, href), "text": ""}
+                try:
+                    self.cur_link = {"href": urllib.parse.urljoin(self.base, href), "text": ""}
+                except ValueError:  # malformed host in a link on an otherwise usable page
+                    self.cur_link = None
 
     def handle_endtag(self, tag):
         if tag == "form":
@@ -164,6 +206,7 @@ class _Parser(HTMLParser):
             return
         if tag == "script":
             self.in_jsonld = False
+            self.in_data_script = False
         # pop to matching tag
         while self.stack:
             t, hidden = self.stack.pop()
@@ -195,8 +238,14 @@ class _Parser(HTMLParser):
         if self.in_jsonld and self.jsonld_raw:
             self.jsonld_raw[-1] += data
             return
+        if self.in_data_script:
+            if len(self.script_text) < DATA_SCRIPT_LIMIT:
+                self.script_text += data[:DATA_SCRIPT_LIMIT - len(self.script_text)] + "\n"
+            return
         if self.hidden_depth or self.skip_depth:
             return
+        if self.cf_pending and "[email" in data:
+            data, self.cf_pending = self.cf_pending, ""
         if self.in_title:
             self.title += data
             return
@@ -227,15 +276,16 @@ def parse(url: str, html: str) -> Page:
     for l in p.links:
         if not l.context:
             l.context = l.text
+    data_emails = list(dict.fromkeys(m.group(1).lower() for m in DATA_EMAIL_RE.finditer(p.script_text)))
     jsonld = []
     for raw in p.jsonld_raw[:10]:
         try:
             jsonld.append(json.loads(raw[:200_000]))
-        except ValueError:   # a broken block is ignored
+        except (ValueError, RecursionError):   # a broken block is ignored
             continue
-    return Page(url=url, title=p.title.strip(), blocks=blocks, links=p.links, emails=emails, mail_context=p.mail_context,
+    return Page(url=url, title=p.title.strip(), blocks=blocks, links=p.links, emails=emails, mail_context=p.mail_context, mail_lines=p.mail_lines,
                 phones=p.tels[:10], jsonld=jsonld, viewport=p.viewport, embeds=p.embeds, has_form=p.has_form,
-                forms=[form_kind(r["types"], r["words"]) for r in p.form_records])
+                forms=[form_kind(r["types"], r["words"]) for r in p.form_records], data_emails=data_emails[:50])
 
 
 # 2026-12-13 (review): telling a contact or quote form from a newsletter signup or a search box, from the form's own

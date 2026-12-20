@@ -119,7 +119,7 @@ def test_agency_more_groups_and_links(menv, world):
         ("Approvals", u(menv, "agency_approvals")), ("Agents for other apps", u(menv, "agency_agents")),
         ("Activity", u(menv, "agency_activity")), ("Health", u(menv, "agency_health"))]
     assert [w for w, _ in group_links(html, "Workspace")] == ["Overview", "Explore", "Reports", "Assistant", "Plans"]
-    assert [w for w, _ in group_links(html, "You")] == ["Calendar", "Outreach", "Help", "Account"]
+    assert [w for w, _ in group_links(html, "You")] == ["Calendar", "Résumé", "Help", "Account"]   # 2026-12-19: Résumé for Outreach (the Leads tab)
     assert "Billing" not in link_words(html)   # paywall off
 
 

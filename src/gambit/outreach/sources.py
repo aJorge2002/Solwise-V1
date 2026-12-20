@@ -44,6 +44,9 @@ class Candidate:
     # 2026-12-19 (business profiles): why a profile search found it: category keys, "custom:<term>" for a business-name
     # match on the owner's own customer type, "place:<place>" for the place it was found around
     categories: tuple[str, ...] = ()
+    # 2026-12-19 (contact intelligence): the map listing's position, used only to match public website records
+    lat: float | None = None
+    lon: float | None = None
 
 
 def name_matches(term: str, name: str) -> bool:
@@ -144,20 +147,29 @@ def live_fetcher() -> Callable[[str], Any]:
 
 
 # ---------------------------------------------------------------- reading a candidate's pages
-def collect_pages(fetcher: Any, start_url: str, max_pages: int = MAX_PAGES, follow: re.Pattern[str] = FOLLOW_RE) -> list[Page]:
+def collect_pages(fetcher: Any, start_url: str, max_pages: int = MAX_PAGES, follow: re.Pattern[str] = FOLLOW_RE,
+                  *, outreach: bool = False) -> list[Page]:
     """The homepage plus the most relevant linked pages on the same site, at most ``max_pages``. Raises FetchBlocked when
     the homepage cannot be read."""
-    first = fetcher.fetch_page(start_url)
+    large = False
+    if outreach and max_pages >= 2 and hasattr(fetcher, "outreach_start"):
+        first, large = fetcher.outreach_start(start_url)
+        if large:
+            max_pages -= 1
+    else:
+        first = fetcher.fetch_page(start_url)
     pages = [parse(first.url, first.html)]
     links = [link for link in pages[0].links if fetcher.same_site(link.href) and follow.search(link.text + " " + link.href)]
     seen = {first.url.rstrip("/"), start_url.rstrip("/")}
+    attempts = 1
     for link in links:
-        if len(pages) >= max_pages:
+        if len(pages) >= max_pages or (large and attempts >= max_pages):
             break
         href = link.href.split("#")[0]
         if href.rstrip("/") in seen:
             continue
         seen.add(href.rstrip("/"))
+        attempts += 1
         try:
             got = fetcher.fetch_page(href)
         except FetchBlocked:
@@ -289,7 +301,7 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
                     why.append(f"place:{place}")
                 out.append(Candidate(r["name"], r.get("website") or "", "openstreetmap",
                                      phone=phones.get(r["external_id"], ""), address=r.get("location") or "",
-                                     categories=tuple(why)))
+                                     categories=tuple(why), lat=r.get("lat"), lon=r.get("lon")))
     return out
 
 

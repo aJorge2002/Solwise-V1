@@ -44,10 +44,13 @@ _HTML_TYPES = ("text/html", "application/xhtml+xml")
 class FetchBlocked(Exception):
     """A page was not retrieved. ``code`` is stable; ``message`` is safe to show to the user."""
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, *, target: str = ""):
         super().__init__(message)
         self.code = code
         self.message = message
+        # 2026-12-19: for "off_site", the public address the site redirected to (already checked by check_url, never
+        # requested). Website discovery treats a listed site that forwards to another domain as a lead to check.
+        self.target = target
 
 
 class TransportError(Exception):
@@ -246,7 +249,17 @@ class SiteFetcher:
 
     def fetch_page(self, url: str) -> FetchedPage:
         """Fetch one HTML page, obeying robots.txt. Raises FetchBlocked with a clear reason."""
-        response, final_url = self._get(url, check_robots=True)
+        return self._html_page(url, self._max_page_bytes)[0]
+
+    def outreach_start(self, url: str) -> tuple[FetchedPage, bool]:
+        """Allow a large homepage only with a corresponding reduction in follow-up pages."""
+        limit = self._max_page_bytes
+        if limit == MAX_PAGE_BYTES:
+            limit *= 2
+        return self._html_page(url, limit)
+
+    def _html_page(self, url: str, limit: int) -> tuple[FetchedPage, bool]:
+        response, final_url = self._get(url, check_robots=True, max_bytes=limit)
         if response.status != 200:
             raise FetchBlocked(
                 "http_error", f"The website answered with HTTP status {response.status} for this page."
@@ -254,7 +267,7 @@ class SiteFetcher:
         content_type = response.headers.get("content-type", "")
         if content_type.split(";")[0].strip().lower() not in _HTML_TYPES:
             raise FetchBlocked("not_html", "This address is not an HTML web page.")
-        return FetchedPage(url=final_url, html=_decode(response.body, content_type))
+        return FetchedPage(url=final_url, html=_decode(response.body, content_type)), len(response.body) > MAX_PAGE_BYTES
 
     # -- internals ------------------------------------------------------------------------
 
@@ -271,7 +284,8 @@ class SiteFetcher:
             parts = check_url(current)
             if _host(parts) not in self.hosts:
                 raise FetchBlocked(
-                    "off_site", "The page is on a different website than the one being researched."
+                    "off_site", "The page is on a different website than the one being researched.",
+                    target=current if current != url else "",
                 )
             if check_robots:
                 self._require_robots_allow(parts, current)
