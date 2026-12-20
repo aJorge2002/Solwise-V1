@@ -117,3 +117,15 @@ No external connections were attempted. Peak process RSS with semantic preload w
 The build used a cgroup memory limit in place of systemd-run and an in-container uid-10001 command in
 place of Compose exec. Actual host ownership, systemd and regional build are checked during deployment.
 Evidence: https://github.com/aJorge2002/Solwise-V1/actions/runs/50584266745 .
+
+
+Ubuntu hosts without python3-venv use the existing app image for a disposable download container.
+The container has a 900 MiB memory limit, no swap above that limit, and one CPU.
+Only the public download folder is mounted. Dependencies are installed into /tmp inside the container,
+which is removed afterward. The application container still performs the index build as uid 10001.
+
+The production western-US trial showed the default Overture CLI read-ahead exceeds the 900 MiB limit.
+The build now uses scripts/download_sites.py, which projects the fields needed by the website index,
+reads batches of 512 rows without read-ahead, and writes flat JSON lines accepted by the existing builder.
+The Overture dependency is installed only in the throwaway build environment. Application workers do
+not import Arrow or Overture. A Parquet fixture test checks projection, batch size and index compatibility.
