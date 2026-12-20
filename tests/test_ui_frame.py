@@ -373,7 +373,7 @@ def test_old_menu_is_gone(menv, world):
     allowed = {"Home", "Set up", "Leads", "More", "All clients", "Valley Plumbing", "Add a client", "Privacy", "Terms", "Search", "Inbox", "Client reports"} | client_names   # Stage 3: Search; Stage 5: Answer; Stage 7
     # owner 2026-11-26 (one sidebar everywhere): the sidebar's places are frame links too; the old deep items stay gone
     allowed |= {"Today", "Clients", "Agents", "Money", "Your results", "Reports", "Explore", "Assistant", "Plans", "Tasks",
-                "Calendar", "Everything else", "Business profile", "Help", "Account", "More for this client", "solwise ."}   # 2026-11-27: the mark
+                "Calendar", "Everything else", "Business profile", "Résumé", "Help", "Account", "More for this client", "solwise ."}   # 2026-11-27: the mark
     for path in ("/agency", f"/agency/c/{c}", f"/agency/c/{c}/about", f"/agency/c/{c}/contacts", "/agency/templates"):
         html = get(client, path)
         words = {re.sub(r" (\d+ left|Done|New)$", "", w) for w, _ in frame_links(html)}   # F9b: the count and New marks

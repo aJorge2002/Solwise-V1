@@ -48,6 +48,8 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_gmail_connect", "work_outreach_gmail_callback", "work_outreach_gmail_disconnect",
              "work_outreach_run_delete", "work_outreach_run_delete_all",
              "work_outreach_website", "work_outreach_events",
+             "work_outreach_contacts", "work_outreach_website_find", "work_outreach_website_use",   # 2026-12-19:
+             "work_outreach_website_correct", "work_outreach_website_restore",   # contact intelligence
              "work_outreach_recipient", "work_outreach_rewrite",   # 2026-11-26: Outreach Pro
              "work_outreach_won",   # 2026-11-26: one product, a won lead becomes a client
              "work_outreach_followup",   # 2026-11-26: follow ups due, sent on the user's press
@@ -211,6 +213,19 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if run is None:
             abort(404)
         return run
+
+    def profile_services(search: dict[str, Any] | None, organization: str) -> str:
+        """The profile services a business in a profile search was found for ("" otherwise): ranks its people."""
+        if not search:
+            return ""
+        from gambit.outreach.business_profile import prospect_context
+        return ", ".join(s for s in prospect_context(search, {"organization": organization})["services"] if s)
+
+    def can_research_contacts(prospect: dict[str, Any], run: dict[str, Any]) -> bool:
+        site = prospect.get("website") or ""
+        return (run["status"] != "running" and prospect["decision"] != "skipped"
+                and site.startswith("fixture://" if config.demo else ("http://", "https://"))
+                and "portal" not in (prospect.get("next_action") or "").lower())
 
     def own_draft(owner: str, draft_id: int) -> dict[str, Any]:
         draft = store().draft(owner, draft_id)
@@ -1172,6 +1187,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             profiles = profile_store()   # resolved here: the run works in its own thread
             deps.attribute = lambda who, rid, cands: profiles.attribute(
                 who, rid, {c.name.lower(): list(c.categories) for c in cands})
+            deps.service_for = lambda who, rid, cand: profile_services(profiles.search_for_run(who, rid), cand.name)
         if before_start is not None:
             before_start(run_id)
         runner(owner, run_id, store(), deps)
@@ -1233,6 +1249,19 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             d["rendered"] = render(sender, inputs, d, d["subject"], d["body"], unsubscribe_url=link(d["contact_email"] or ""),
                                    audit_url=d["audit_url"])
         prospects = store().prospects(owner, run_id)
+        for p in prospects:
+            p["can_research_contacts"] = can_research_contacts(p, run)
+            p["can_research_website"] = run["status"] != "running" and p["decision"] != "skipped"
+        research = [(p.get("details") or {}).get("contact_research") for p in prospects]
+        panels = [panel for panel in research if panel]
+        if panels:
+            unavailable = store().unavailable_contacts(owner, {row["email"] for panel in panels
+                                                               for row in panel["contacts"] if row["email"]})
+            for panel in panels:
+                panel["contacts"] = [row for row in panel["contacts"] if row["email"] not in unavailable]
+        # review (2026-12-19): counted after unavailable addresses are removed, and never from stale research
+        from gambit.outreach.website_discovery import coverage as research_coverage
+        coverage = research_coverage(prospects)
         by_id = {p["id"]: p for p in prospects}
         for d in drafts:   # 2026-11-23: each lead's phone, address and background on its card
             d["details"] = (by_id.get(d["prospect_id"]) or {}).get("details") or {}
@@ -1262,6 +1291,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             undo=undo_now(run_id), stage_counts=stage_counts, board=board, stages=pipeline.STAGES,
             max_rewrite=pipeline.MAX_BULK_REWRITE, gmail=gmail_state(owner), notice=session.pop("outreach_notice", None),
             events=store().events(owner, run_id), tally=tally,
+            coverage=coverage if any(((p.get("details") or {}).get("website_research") or (p.get("details") or {})
+                                      .get("contact_research")) for p in prospects) else None,
             # review: once a run is done its message uses the same counts as the summary line
             finish=(lead_cards.finish_message(tally, inputs.count, inputs.anywhere, nationwide=inputs.nationwide,
                                               ready_target=True, run_message=run.get("message") or "")
@@ -1465,6 +1496,128 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if problems:
             flash("Your edit was saved but not accepted. Fix the problems listed on the email.")
         return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
+
+    @app.post("/work/outreach/prospects/<int:prospect_id>/contacts", endpoint="work_outreach_contacts")
+    def work_outreach_contacts(prospect_id: int) -> Any:
+        """One explicit look at the saved website. Never change an address or prepare a message."""
+        from gambit.outreach.contacts import discover
+        from gambit.research.safe_fetch import FetchBlocked
+        owner = post_guard()
+        db = store()
+        prospect = db.prospect(owner, prospect_id)
+        if not prospect:
+            abort(404)
+        run = own_run(owner, prospect["run_id"])
+        back = url_for("work_outreach_run", run_id=run["id"]) + f"#prospect-{prospect_id}"
+        url = prospect["website"]
+        if not can_research_contacts(prospect, run):
+            abort(404)
+        inputs = RunInputs.from_dict(run["inputs"])
+        service = inputs.service
+        search = profile_store().search_for_run(owner, run["id"]) if inputs.categories or inputs.plan else None
+        service = profile_services(search, prospect["organization"]) or service
+        try:
+            result = discover(deps_for(owner).fetcher_factory(url), url, prospect["organization"], service,
+                              unavailable=lambda emails: db.unavailable_contacts(owner, emails))
+        except FetchBlocked:
+            flash("Could not read this website. Any earlier contact results are unchanged.")
+            return redirect(back)
+        if not db.save_contact_research(owner, prospect_id, result, website=url):
+            flash("This lead's website changed while it was being read. Nothing was saved; look again.")
+        return redirect(back)
+
+    def website_prospect(prospect_id: int) -> tuple[str, dict[str, Any], str]:
+        """2026-12-19: the owner's lead for a website action, or 404 (another owner's, a skipped lead, a running search)."""
+        owner = post_guard()
+        prospect = store().prospect(owner, prospect_id)
+        if not prospect or prospect["decision"] == "skipped":
+            abort(404)
+        run = own_run(owner, prospect["run_id"])
+        if run["status"] == "running":
+            abort(404)
+        return owner, prospect, url_for("work_outreach_run", run_id=run["id"]) + f"#prospect-{prospect_id}"
+
+    @app.post("/work/outreach/prospects/<int:prospect_id>/website/find", endpoint="work_outreach_website_find")
+    def work_outreach_website_find(prospect_id: int) -> Any:
+        """Look the business up in the website index (local), then read the likely website to check it. Review only."""
+        from gambit.outreach import website_discovery
+        owner, prospect, back = website_prospect(prospect_id)
+        listing = website_discovery.listing_from_prospect(prospect)
+        saved = (prospect.get("details") or {}).get("website_research") or {}
+        if saved.get("applied"):   # review: a new search would drop the listing's website kept for Restore
+            flash("This lead already uses a website you chose. Restore the listing's website to search again.")
+            return redirect(back)
+        if saved.get("status") in ("likely", "confirmed") and saved.get("url"):
+            finding = saved   # Verify: the suggestion already found
+        else:
+            others = {p["domain"] for p in store().prospects(owner, prospect["run_id"]) if p["id"] != prospect_id} - {""}
+            finding = website_discovery.lookup(getattr(deps_for(owner), "sites_db", None), listing, taken_hosts=others,
+                                               failed=saved.get("listing_failed", ""))
+        if finding["status"] == "unavailable":
+            flash("Website lookup is not set up on this server. You can still enter the website yourself.")
+            return redirect(back)
+        finding = website_discovery.check(finding, listing, deps_for(owner).fetcher_factory)
+        now = store().prospect(owner, prospect_id) or {}
+        if ((now.get("details") or {}).get("website_research") or {}) != saved or now.get("website") != prospect.get("website"):
+            flash("This lead changed while its website was being checked. Nothing was saved; look again.")
+            return redirect(back)
+        store().save_website_research(owner, prospect_id, {**finding, "checked_by": "you"})
+        flash({"confirmed": "Website found and checked. Review it before you use it.",
+               "likely": "A likely website was found. Review the evidence before you use it.",
+               "ambiguous": "More than one possible website. Nothing was chosen; see the options.",
+               "rejected": "The possible website did not belong to this business. Nothing was chosen.",
+               }.get(finding["status"], "No reliable website found in public records. You can enter it yourself."))
+        return redirect(back)
+
+    @app.post("/work/outreach/prospects/<int:prospect_id>/website/use", endpoint="work_outreach_website_use")
+    def work_outreach_website_use(prospect_id: int) -> Any:
+        """Use the suggested website for this lead (the user's choice). The listing's website is kept to restore."""
+        from gambit.outreach import website_discovery
+        owner, prospect, back = website_prospect(prospect_id)
+        finding = (prospect.get("details") or {}).get("website_research") or {}
+        checked = finding.get("status") == "confirmed" or (finding.get("status") == "likely" and finding.get("fetched") == "ok"
+                                                           and finding.get("checks"))
+        if not checked or not finding.get("url") or finding.get("applied") \
+                or str(request.form.get("url") or "") != finding["url"]:
+            flash("That suggestion has changed. Check it again before using it.")
+            return redirect(back)
+        site, domain, research = website_discovery.apply(prospect, finding, by="suggestion")
+        if not store().set_prospect_website(owner, prospect_id, site, domain, research):
+            abort(404)
+        flash(f"This lead now uses {domain}. Your recipient and drafts are unchanged.")
+        return redirect(back)
+
+    @app.post("/work/outreach/prospects/<int:prospect_id>/website/correct", endpoint="work_outreach_website_correct")
+    def work_outreach_website_correct(prospect_id: int) -> Any:
+        """The website the user typed for this lead."""
+        from gambit.outreach import website_discovery
+        owner, prospect, back = website_prospect(prospect_id)
+        if config.demo and str(request.form.get("website") or "").startswith("fixture://"):
+            finding: Any = {"status": "corrected", "url": str(request.form["website"])[:300], "host": "",
+                            "source": "Entered by you", "evidence": ["entered by you"], "reasons": [], "set_aside": []}
+        else:
+            finding = website_discovery.manual(str(request.form.get("website") or ""),
+                                               website_discovery.listing_from_prospect(prospect))
+        if isinstance(finding, str):
+            flash(f"That website cannot be used: {finding}")
+            return redirect(back)
+        site, domain, research = website_discovery.apply(prospect, finding, by="you")
+        if not store().set_prospect_website(owner, prospect_id, site, domain, research):
+            abort(404)
+        flash(f"This lead now uses {domain or site}. Your recipient and drafts are unchanged.")
+        return redirect(back)
+
+    @app.post("/work/outreach/prospects/<int:prospect_id>/website/restore", endpoint="work_outreach_website_restore")
+    def work_outreach_website_restore(prospect_id: int) -> Any:
+        from gambit.outreach import website_discovery
+        owner, prospect, back = website_prospect(prospect_id)
+        restored = website_discovery.restore(prospect)
+        if restored is None:
+            abort(404)
+        if not store().set_prospect_website(owner, prospect_id, *restored):
+            abort(404)
+        flash("Back to the website from the map listing.")
+        return redirect(back)
 
     @app.post("/work/outreach/prospects/<int:prospect_id>/recipient", endpoint="work_outreach_recipient")
     def work_outreach_recipient(prospect_id: int) -> Any:

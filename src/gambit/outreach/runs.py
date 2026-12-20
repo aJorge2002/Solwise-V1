@@ -103,6 +103,12 @@ class RunDeps:
     # results page can explain each business; None leaves runs exactly as before
     attribute: Callable[[str, int, list[Candidate]], None] | None = None
     research_budget: int = 0   # 2026-12-13: the user's approved spend for this search (caps _Meter); 0 = no cap set here
+    # 2026-12-19 (contact intelligence): the regional website index (website_index), or None. Looked up locally for a
+    # business with no website or one that would not open; the finding is stored for review, never applied.
+    sites_db: Any = None
+    # 2026-12-19 (contact intelligence): the profile services a business was found for, (owner, run, candidate) ->
+    # "service, service" or "". Ranks the people found during the search the way "Research further" does.
+    service_for: Callable[[str, int, Candidate], str] | None = None
 
 
 class _Meter:
@@ -495,6 +501,42 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     def out_of_time() -> bool:
         return deps.clock() - started > deps.max_seconds
 
+    def save_site_details(pid: int, details: Details, pages: list, cand: Candidate, decision: Decision) -> None:
+        # Only use the pages already fetched. Research stays outside qualification and drafting.
+        if pages and decision.decision != "skipped" and not decision.contact_email and (
+                not decision.no_email or decision.customer_portal):
+            from gambit.outreach.contacts import review
+            service = inputs.service
+            if deps.service_for is not None:
+                try:
+                    service = deps.service_for(owner, run_id, cand) or service
+                except Exception:   # an explanation lookup never stops a run
+                    log.info("Outreach could not read the profile services for a business")
+            result = review(pages, cand.name, service,
+                            unavailable=lambda emails: store.unavailable_contacts(owner, emails))
+            if result["contacts"]:
+                details.contact_research = {**result, "from_search": True, "checked_at": deps.now_text()}
+        store.set_prospect_details(owner, pid, details.to_json())
+
+    site_failures: dict[int, tuple[str, str]] = {}   # id(candidate) -> (why its website failed, where it forwarded)
+
+    def site_finding(cand: Candidate, batch: list[Candidate]) -> dict[str, Any]:
+        """2026-12-19: a local website-index lookup (no network) for a business with no website or a broken one."""
+        from gambit.outreach import website_discovery
+        failed, target = site_failures.get(id(cand), ("", ""))
+        if (deps.sites_db is None and not target) or (failed and failed not in website_discovery.REPLACEABLE):
+            return {}
+        taken = {domain_of(c.website) for c in batch if c is not cand and has_site(c)} - {""}
+        try:
+            found = website_discovery.lookup(deps.sites_db, website_discovery.listing_from_candidate(cand),
+                                             taken_hosts=taken, failed=failed, redirect_target=target)
+        except Exception:   # a broken index file must never stop a search
+            log.info("Website index lookup failed")
+            return {}
+        if found["status"] == "unavailable":
+            return {}
+        return {**found, "from_search": True, "checked_at": deps.now_text()}
+
     def target_met() -> bool:
         return (ready if count_ready else leads) >= inputs.count
 
@@ -557,8 +599,9 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             domain = domain_of(cand.website)
             note("step", f"Reading {domain} ({n} of {len(sited)})...")
             try:
-                pages = collect_pages(deps.fetcher_factory(cand.website), cand.website)
+                pages = collect_pages(deps.fetcher_factory(cand.website), cand.website, outreach=True)
             except FetchBlocked as blocked:
+                site_failures[id(cand)] = (blocked.code, getattr(blocked, "target", ""))
                 broken = lead_needs.broken_site_needs(cand.website, blocked.code, str(blocked), inputs.service)
                 if broken:   # a website that will not open is a need, not a dead end: a call lead below
                     call_list.append((cand, broken, "their website would not open"))
@@ -585,7 +628,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                 note("result", f"{cand.name}: skipped, already in an earlier search.")
                 store.update_run(owner, run_id, **counts)
                 continue
-            store.set_prospect_details(owner, pid, _first_details(pages, cand, d, found_needs, inputs.service).to_json())
+            save_site_details(pid, _first_details(pages, cand, d, found_needs, inputs.service), pages, cand, d)
             if d.decision == "qualified":
                 fill_details(owner, store.prospect(owner, pid), inputs, store=store, deps=deps, meter=meter, note=note)
             key = {"qualified": "qualified", "held": "held"}.get(d.decision, "skipped")
@@ -626,11 +669,16 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                 note("result", f"{cand.name}: skipped, already in an earlier search.")
                 continue
             d = _call_lead(cand, found_needs, inputs, deps.now_text(), why)
+            finding = site_finding(cand, batch)
+            if finding.get("status") in ("confirmed", "likely"):   # 2026-12-19: "no website" may no longer be true
+                d.reason += f" Public records list a possible website ({finding['host']}); check it before you call."
             domain = domain_of(cand.website)
             pid = store.add_prospect(owner, run_id, cand.name, domain, cand.website if domain else "", cand.source, d)
             if pid is None:
                 continue
-            store.set_prospect_details(owner, pid, _first_details([], cand, d, found_needs, inputs.service).to_json())
+            first = _first_details([], cand, d, found_needs, inputs.service)
+            first.website_research = finding
+            store.set_prospect_details(owner, pid, first.to_json())
             counts["found"] += 1
             counts["held"] += 1
             note("result", f"{cand.name}: call lead. {d.reason[:1].upper() + d.reason[1:]}")
@@ -660,11 +708,13 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             domain = domain_of(cand.website)
             pages: list = []
             found_needs: list = []
+            pro_finding: dict[str, Any] = {}
             if domain:
                 note("step", f"Reading {domain}...")
                 try:
-                    pages = collect_pages(deps.fetcher_factory(cand.website), cand.website)
+                    pages = collect_pages(deps.fetcher_factory(cand.website), cand.website, outreach=True)
                 except FetchBlocked as blocked:
+                    site_failures[id(cand)] = (blocked.code, getattr(blocked, "target", ""))
                     found_needs = lead_needs.broken_site_needs(cand.website, blocked.code, str(blocked), inputs.service)
                     if not found_needs:
                         counts["found"] += 1
@@ -684,8 +734,13 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                 found_needs = lead_needs.site_needs(pages, inputs.service, published_email=bool(d.contact_email))
             else:
                 d = Decision(decision="held", reason="where the work would happen is not shown on the organization's pages")
-                found_needs = found_needs or lead_needs.no_website_needs(cand.listing_url or "https://www.openstreetmap.org",
-                                                                         inputs.service)
+                pro_finding = site_finding(cand, batch)
+                if pro_finding.get("status") in ("confirmed", "likely"):
+                    # 2026-12-19: public records list a possible website, so "no website" is not claimed in a draft
+                    d.reason += f". Public records list a possible website ({pro_finding['host']}); check it first"
+                elif not found_needs:
+                    found_needs = lead_needs.no_website_needs(cand.listing_url or "https://www.openstreetmap.org",
+                                                              inputs.service)
             email = (d.contact_email or "").lower()
             if d.decision == "skipped" or (email and (store.is_suppressed(owner, email) or store.contacted(owner, email)
                                                        or store.has_contact(owner, email))):
@@ -793,6 +848,8 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                                                {"reason": s["text"]}))
             low_fit = b.fit is not None and b.fit < deps.fit_min
             details = _first_details(pages, cand, d, found_needs, inputs.service)
+            if not pages:   # no website, or one that would not open (2026-12-19)
+                details.website_research = pro_finding
             keys = {normalize_phone(c.value) for c in details.phones}
             for ph in b.phones:
                 if normalize_phone(ph["value"]) not in keys and len(details.phones) < 2:
@@ -843,7 +900,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                 store.update_run(owner, run_id, **counts)
                 continue
             details.lead = is_lead
-            store.set_prospect_details(owner, pid, details.to_json())
+            save_site_details(pid, details, pages, cand, d)
             key = "qualified" if d.decision == "qualified" else "held"
             counts[key] += 1
             note("result", f"{cand.name}: " + ("lead" if is_lead else "held for you") + f". {d.reason[:1].upper() + d.reason[1:]}")

@@ -611,6 +611,55 @@ class OutreachStore:
             conn.execute("UPDATE prospects SET details = ? WHERE owner_id = ? AND id = ?",
                          (details_json, _owner(owner_id), prospect_id))
 
+    def save_contact_research(self, owner_id: str, prospect_id: int, research: dict[str, Any],
+                              website: str | None = None) -> bool:
+        """Only update this review panel. A concurrent edit to the lead must survive. ``website`` (review, 2026-12-19):
+        save only while the lead still uses the website that was read; False when it changed meanwhile."""
+        value = json.dumps({**research, "checked_at": self._clock()})
+        same = "" if website is None else " AND COALESCE(website, '') = ?"
+        with closing(self._open()) as conn:
+            cur = conn.execute("UPDATE prospects SET details = json_set(details, '$.contact_research', json(?)) "
+                               "WHERE owner_id = ? AND id = ? AND decision != 'skipped'" + same,
+                               (value, _owner(owner_id), prospect_id) + (() if website is None else (website or "",)))
+            return cur.rowcount > 0
+
+    def save_website_research(self, owner_id: str, prospect_id: int, research: dict[str, Any]) -> None:
+        """2026-12-19: a website finding beside the lead. The lead's own website is not changed here."""
+        value = json.dumps({**research, "checked_at": research.get("checked_at") or self._clock()})
+        with closing(self._open()) as conn:
+            conn.execute("UPDATE prospects SET details = json_set(details, '$.website_research', json(?)) "
+                         "WHERE owner_id = ? AND id = ? AND decision != 'skipped'",
+                         (value, _owner(owner_id), prospect_id))
+
+    def set_prospect_website(self, owner_id: str, prospect_id: int, website: str, domain: str,
+                             research: dict[str, Any]) -> bool:
+        """2026-12-19: the website a lead is read from, changed only on the user's press (Use this website, Correct
+        website, Restore). The listing's own website stays in ``website_research.listing_website``; earlier contact
+        research is marked as coming from the previous website. Recipient, drafts and status are not touched."""
+        value = json.dumps({**research, "changed_at": self._clock()})
+        with closing(self._open()) as conn:
+            cur = conn.execute(
+                "UPDATE prospects SET website = ?, domain = ?, details = json_set("
+                "CASE WHEN json_type(details, '$.contact_research') = 'object' "
+                "THEN json_set(details, '$.contact_research.stale', json('true')) ELSE details END, "
+                "'$.website_research', json(?)) WHERE owner_id = ? AND id = ? AND decision != 'skipped'",
+                (website, domain, value, _owner(owner_id), prospect_id))
+            return cur.rowcount == 1
+
+    def unavailable_contacts(self, owner_id: str, addresses: set[str]) -> set[str]:
+        """Check a whole results page in one connection, including opt-outs since the research."""
+        if not addresses:
+            return set()
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            return {r[0] for r in conn.execute(
+                "WITH candidates(email) AS (SELECT value FROM json_each(?)) "
+                "SELECT email FROM suppressions WHERE owner_id = ? AND email IN candidates "
+                "UNION SELECT recipient FROM sends WHERE owner_id = ? AND recipient IN candidates "
+                "AND status IN ('sent', 'uncertain', 'submitting') "
+                "UNION SELECT contact_email FROM prospects WHERE owner_id = ? AND contact_email IN candidates",
+                (json.dumps(list(addresses)), owner, owner, owner))}
+
     def set_recipient(self, owner_id: str, prospect_id: int, email: str) -> bool:
         """2026-11-26: the address the user typed for a lead with none (checked by the caller). False when this owner
         already has a prospect with that address."""

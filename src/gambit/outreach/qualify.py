@@ -82,6 +82,7 @@ class Decision:
     fit_reason: str | None = None
     background: list = field(default_factory=list)   # 2026-11-23: the fit check's background sentences (FitReason)
     distance: tuple[float, str] | None = None         # 2026-11-26: (miles, run place) when placed by the 25 mile area
+    customer_portal: bool = False
     no_email: bool = False                            # 2026-11-26 review C1: they refuse email or want their portal
 
 
@@ -99,6 +100,32 @@ def shown_reason(reason: str) -> str:
 
 def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip().lower())
+
+
+_REFUSAL = re.compile(r"\b(?:no (?:unsolicited|solicitations?|cold (?:calls|emails))|"
+                      r"do not (?:contact|solicit|email|send unsolicited)|portal only|no sales (?:calls|emails))\b", re.I)
+_CUSTOMER_PORTAL = re.compile(
+    r"\b(?:patient|pet|tenant|resident|owner|payment|billing|scheduling|client|customer|donor)\s+portal\b", re.I)
+
+
+def review_restricted(text: str) -> bool:
+    text = " ".join(text.split())
+    if NO_EMAIL_RE.search(text) or _REFUSAL.search(text):
+        return True
+    if not PORTAL_RE.search(text):
+        return False
+    # Only exempt clearly labelled customer tools. Leave ambiguous and supplier portals blocked.
+    if re.search(r"\b(?:vendor|supplier|contractor)s?\b[^.\n]{0,70}\bportal\b", text, re.I):
+        return True
+    other, count = _CUSTOMER_PORTAL.subn("", text)
+    if count:
+        other = re.sub(r"\byour portal\b", "", other, flags=re.I)
+    return bool(PORTAL_RE.search(other))
+
+
+def phone_joined_to_email(email: str) -> bool:
+    """Adjacent inline phone and email links can become one string of text."""
+    return bool(re.match(r"^(?:\d[-.]?){10,}[a-z]", email, re.I))
 
 
 def _same_org(email: str, domain: str) -> bool:
@@ -234,6 +261,8 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
     own_domain_mail = any(_same_org(email, domain) for pg in pages for email, _heading in pg.emails)
     for pg in pages:
         for email, _heading in pg.emails:
+            if phone_joined_to_email(email):
+                continue
             if not _same_org(email, domain):
                 if own_domain_mail or not own_mailbox(email, domain, org, pg.mail_context.get(email.lower())):
                     continue
@@ -284,6 +313,11 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
         d.no_email = True
         d.reason = "the organization asks vendors to use a portal, not email"
         d.next_action = "Register through their portal"
+        if not email_refused and not any(review_restricted(p.text) for p in pages):
+            # An unrelated customer portal permits review only. Retain no_email and the hold.
+            d.customer_portal = True
+            d.reason = "the portal appears to be for customers. Check how the business accepts inquiries"
+            d.next_action = "Review their published contacts"
         return d
 
     if buying:

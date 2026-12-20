@@ -1,0 +1,4 @@
+# Monthly rebuild of the regional website index (Overture Maps places with a website) on the 2nd at 11:30 server time
+# (UTC), after the Sunday business list build and the nightly backups. Copy to /etc/cron.d/solwise-sites (owner root,
+# mode 644) only after one build by hand (sh /opt/solwise/deploy/build-sites.sh) has succeeded.
+30 11 2 * * root /bin/sh /opt/solwise/deploy/build-sites.sh >> /var/log/solwise-sites.log 2>&1

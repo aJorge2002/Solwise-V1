@@ -30,6 +30,83 @@
     </details>
   {% endif %}
 {% endmacro %}
+{% macro website_review(p) %}
+  {#- 2026-12-19 (contact intelligence): the official website, how it was found and what is still uncertain. Review only:
+      only Use this website / Correct website change the website a lead is read from. #}
+  {% set w = (p.details or {}).website_research %}
+  {% if p.can_research_website and (w or not p.website) %}
+  {% set labels = {'confirmed': 'Website found and checked', 'likely': 'Possible website, needs review',
+                   'ambiguous': 'More than one possible website', 'rejected': 'No reliable website found',
+                   'none': 'No website found in public records', 'corrected': 'Website entered by you'} %}
+  <details class="ui-lead-more ui-site-review"{% if w and w.status in ('confirmed', 'likely') and not w.applied %} open{% endif %}>
+    <summary>{% if w and w.applied %}Website: {{ 'entered by you' if w.applied == 'you' else 'chosen from research' }}{% elif w %}{{ labels.get(w.status, 'Website research') }}{% else %}Find website{% endif %}</summary>
+    {% if w %}
+    {% if w.url and w.status in ('confirmed', 'likely', 'corrected') %}<p><a class="ui-lead-site" href="{{ w.url }}" rel="noopener noreferrer nofollow" target="_blank">{{ w.host or w.url }}</a>{% if w.chain %} <span class="ui-pill ui-pill--quiet">Chain site</span>{% endif %}</p>{% endif %}
+    {% if w.source %}<p class="ui-note">Found through {{ w.source }}{% if w.checked_at %} on {{ w.checked_at[:10] }}{% endif %}.{% if w.listing_failed %} The listed website did not open ({{ w.listing_failed|replace('_', ' ') }}).{% endif %}</p>{% endif %}
+    {% if w.evidence or w.checks %}<p class="ui-label">Evidence</p><ul>{% for e in (w.evidence or []) + (w.checks or []) %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    {% if w.reasons %}<p class="ui-label">Still uncertain</p><ul>{% for r in w.reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+    {% if w.options %}<p class="ui-label">Possible websites</p><ul>{% for o in w.options %}<li><a href="{{ o.url }}" rel="noopener noreferrer nofollow" target="_blank">{{ o.host }}</a> <span class="ui-note">{{ o.evidence|join(', ') }}</span></li>{% endfor %}</ul>{% endif %}
+    {% if w.set_aside %}<details class="ui-note"><summary>Set aside ({{ w.set_aside|length }})</summary><ul>{% for x in w.set_aside %}<li>{{ x.host }}: {{ x.reason }}</li>{% endfor %}</ul></details>{% endif %}
+    {% if w.status == 'confirmed' and not w.applied %}<p class="ui-note">The website shows this business's name and this location. Ownership is not otherwise verified.</p>{% endif %}
+    {% else %}<p class="ui-note">Look for an official website in public place records and check it shows this business. Nothing is sent and the lead is not changed.</p>{% endif %}
+    <div class="ui-lead-actions">
+      {% if not w or (w.status in ('likely',) and not w.applied) or w.status in ('none', 'rejected', 'ambiguous') %}
+      <form method="post" action="{{ url_for('work_outreach_website_find', prospect_id=p.id) }}" class="ui-form" data-busy-form>{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">{{ 'Verify website' if w and w.status == 'likely' else 'Search again' if w else 'Find website' }}</button></form>{% endif %}
+      {#- review: only a website whose own pages were read and show the business can be used #}
+      {% if w and w.url and not w.applied and (w.status == 'confirmed' or (w.status == 'likely' and w.fetched == 'ok' and w.checks)) %}
+      <form method="post" action="{{ url_for('work_outreach_website_use', prospect_id=p.id) }}" class="ui-form">{{ csrf() }}<input type="hidden" name="url" value="{{ w.url }}"><button class="ui-button ui-button--soft" type="submit">Use this website</button></form>{% endif %}
+      {% if w and w.applied %}<form method="post" action="{{ url_for('work_outreach_website_restore', prospect_id=p.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Restore the listing's website</button></form>{% endif %}
+    </div>
+    <details class="ui-lead-more"><summary>Correct website</summary>
+      <form method="post" action="{{ url_for('work_outreach_website_correct', prospect_id=p.id) }}" class="ui-form ui-lead-add">{{ csrf() }}
+        <label class="ui-label" for="site-{{ p.id }}">Their own website</label>
+        <input class="ui-field" id="site-{{ p.id }}" name="website" inputmode="url" maxlength="300" autocomplete="off" placeholder="example.com">
+        <button class="ui-button ui-button--soft" type="submit">Save website</button>
+        <p class="ui-note">Your recipient and drafts stay the same. The listing's website is kept so you can restore it.</p>
+      </form>
+    </details>
+  </details>
+  {% endif %}
+{% endmacro %}
+{% macro contact_review(p) %}
+  {% if p.can_research_contacts %}
+  {% set research = (p.details or {}).contact_research %}
+  {% set people = (research.contacts if research else [])|selectattr('name')|list %}
+  {% set inboxes = (research.contacts if research else [])|rejectattr('name')|list %}
+  {% set kinds = {'general': 'General business inbox', 'department': 'Department inbox', 'published': 'Published business address', 'named': 'Named email'} %}
+  <details class="ui-lead-more ui-contact-review"{% if research %} open{% endif %}>
+    <summary>{% if research %}Contact research ({{ research.contacts|length }}){% else %}Find contacts{% endif %}</summary>
+    {% if research %}
+    <p class="ui-note">{{ "During search, checked" if research.from_search else "Checked" }} {{ research.pages }} page{{ '' if research.pages == 1 else 's' }} on {{ research.checked_at[:10] }}.{% if research.partial %} Some pages could not be read.{% endif %}{% if research.stale %} <strong>From the previous website. Check again.</strong>{% endif %}</p>
+    {% if research.restricted %}<p>The site lists a contact restriction. Check its instructions before reaching out.</p>
+    {% elif research.unreadable %}<p>The site returned no readable content. Open it in a browser to check for contacts.</p>
+    {% elif research.contacts %}
+    {% if people %}{% set top = people[0] %}
+    <div class="ui-contact-person">
+      <p class="ui-label">Recommended person</p>
+      <p><strong>{{ top.name }}</strong> &middot; {{ top.title }}</p>
+      <p class="ui-note">Why: {{ top.reason }}</p>
+      <p>Direct email: {% if top.email %}<span id="ce-{{ p.id }}-0">{{ top.email }}</span> <button class="ui-button ui-button--soft ui-lead-copy" type="button" data-copy="ce-{{ p.id }}-0" aria-label="Copy email for {{ top.name }}, {{ top.title }} at {{ p.organization }}">Copy email</button>{% else %}Not publicly listed{% endif %}</p>
+      <p class="ui-note">Evidence: {{ source(top.url, top.method) }} &middot; Role: stated on their site. Purchasing authority: unconfirmed.</p>
+    </div>{% endif %}
+    {% if inboxes %}<p class="ui-label">{{ 'Business inbox' if inboxes|length == 1 else 'Business inboxes' }}</p>
+    <ul>{% for row in inboxes %}
+      <li><span id="ce-{{ p.id }}-{{ loop.index }}">{{ row.email }}</span> <button class="ui-button ui-button--soft ui-lead-copy" type="button" data-copy="ce-{{ p.id }}-{{ loop.index }}" aria-label="Copy {{ p.organization }} inbox {{ row.email }}">Copy email</button><br>
+        <span class="ui-note">{{ kinds.get(row.kind, row.reason) }}{% if row.other_domain %} &middot; <strong>Different domain, review it</strong>{% endif %} &middot; {{ source(row.url, row.method) }}</span></li>
+    {% endfor %}</ul>{% endif %}
+    {% if people|length > 1 %}<details class="ui-note"><summary>Other people listed ({{ people|length - 1 }})</summary><ul>{% for row in people[1:] %}
+      <li><strong>{{ row.name }}</strong> &middot; {{ row.title }}{% if row.email %} &middot; {{ row.email }}{% endif %} &middot; {{ row.reason }} {{ source(row.url, row.method) }}</li>{% endfor %}</ul></details>{% endif %}
+    <p class="ui-note">Review only. Buying authority and email delivery are unconfirmed. Your recipient stays the same.</p>
+    {% else %}<p>No additional published business email or staff role found.</p>{% endif %}
+    {% if research.phone %}<p>{{ research.phone.number }} {{ source(research.phone.url, 'Phone listing') }}</p>{% endif %}
+    {% if research.form %}<p>{{ source(research.form, 'View their inquiry form') }}</p>{% endif %}
+    {% else %}<p class="ui-note">Check up to six pages of their website for published business emails and staff roles. Nothing will be sent.</p>{% endif %}
+    <form method="post" action="{{ url_for('work_outreach_contacts', prospect_id=p.id) }}" data-busy-form>{{ csrf() }}
+      <button type="submit" class="ui-button ui-button--soft">{{ 'Research further' if research and research.from_search else 'Check again' if research else 'Find contacts' }}</button>
+    </form>
+  </details>
+  {% endif %}
+{% endmacro %}
 {% macro card(c) %}{% set p = c.prospect %}{% set d = c.draft %}{% set det = p.details or {} %}{% set b = det.brief or {} %}{% set act = c.action %}
 <article class="ui-card ui-lead ui-buyer" id="prospect-{{ p.id }}"{% if d %} data-status="{{ d.status }}"{% endif %} aria-labelledby="name-{{ p.id }}">
   {% if d %}<span id="draft-{{ d.id }}" class="ui-anchor" data-status="{{ d.status }}"></span>{% endif %}
@@ -55,6 +132,8 @@
   <p class="ui-buyer-why ui-note">No clear sign yet that they need {{ inputs.service }}. Look at their site before you reach out.</p>
   {% endif %}
   {% if p.contact_email %}<p class="ui-note ui-buyer-contact">{{ p.contact_email }} &middot; {{ c.email_source }}{% if det.email_from and det.email_from.source_url %}{{ source(det.email_from.source_url, 'where') }}{% endif %}</p>{% endif %}
+  {{ website_review(p) }}
+  {{ contact_review(p) }}
   {% if d and d.problems %}<ul class="ui-alert">{% for pr in d.problems %}<li>{{ pr }}</li>{% endfor %}</ul>{% endif %}
 
   <div class="ui-buyer-act">
@@ -195,6 +274,7 @@
     <p><a href="{{ url_for('work_outreach') }}">&larr; New search</a></p>
     <h2 class="ui-leads-title">Buyers for {{ inputs.service }}{% if inputs.nationwide %} nationwide{% elif inputs.anywhere %}{% elif inputs.cities or inputs.zips %} near {{ (inputs.cities + inputs.zips)|join(', ') }}{% endif %}</h2>
     <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Looking&hellip; {% endif %}<strong>{{ tally.good }} good match{{ '' if tally.good == 1 else 'es' }}</strong>{% if tally.weaker %} &middot; {{ tally.weaker }} weaker{% endif %} &middot; {% if tally.email_found != tally.ready_to_email %}{{ tally.email_found }} email found &middot; {% endif %}{{ tally.ready_to_email }} ready to email{% if tally.ready_to_email %} ({{ tally.named }} named contact{{ '' if tally.named == 1 else 's' }}, {{ tally.business }} business inbox{{ '' if tally.business == 1 else 'es' }}){% endif %} &middot; {{ tally.to_call }} to call{% if run.cost_micro %} &middot; <span title="Worked out from the usage the AI provider reported and Solwise's price list, not taken from a bill">AI cost about ${{ '%.2f' % (run.cost_micro / 1000000) }} (estimate)</span>{% endif %}</p>
+    {% if coverage %}<p class="ui-note" id="or-research">Research so far: {{ coverage.website }} of {{ coverage.leads }} with a website{% if coverage.found %} ({{ coverage.found }} more suggested by research){% endif %} &middot; {{ coverage.email }} with a published email &middot; {{ coverage.person }} with a named person &middot; {{ coverage.other }} with only a phone or form. Suggestions are for review and never change who you write to.</p>{% endif %}
     {% if finish and run.status != 'running' %}<p class="ui-note" id="or-finish">{{ finish }}</p>{% endif %}
     <p class="ui-note"><a href="{{ url_for('work_outreach_calls') }}">Open your call list</a></p>
     {% if profile_search %}<p class="ui-note" id="or-profile-search">Searched from your business profile for {{ profile_search.config.services|map(attribute='service')|join(', ') }}. <a href="{{ url_for('work_outreach_profile_results', run_id=run.id) }}">Why each business was found, and what still needs checking</a></p>{% endif %}
@@ -279,7 +359,7 @@
     <section class="ui-card">
       <details class="ui-lead-fold"><summary>Held for you ({{ held|length }})</summary>
         <ul class="ui-list">{% for p in held %}
-          <li class="ui-row" id="prospect-{{ p.id }}"><div class="ui-row-text"><p class="ui-row-title">{{ p.organization }}{% if p.fit_score %} &middot; Fit {{ p.fit_score }}/10{% endif %}</p><p class="ui-row-sub">{{ p.reason }}</p>{{ profile_reason(p) }}{% set hd = p.details or {} %}{% if hd.checked and not hd.phones %}<p class="ui-row-sub">Phone: {% if 'web search' in hd.checked %}Not published (checked: {{ hd.checked|join(', ') }}){% else %}Not found yet (checked: {{ hd.checked|join(', ') }}). Approve it to search the web.{% endif %}</p>{% endif %}</div>
+          <li class="ui-row" id="prospect-{{ p.id }}"><div class="ui-row-text"><p class="ui-row-title">{{ p.organization }}{% if p.fit_score %} &middot; Fit {{ p.fit_score }}/10{% endif %}</p><p class="ui-row-sub">{{ p.reason }}</p>{{ profile_reason(p) }}{% set hd = p.details or {} %}{% if hd.checked and not hd.phones %}<p class="ui-row-sub">Phone: {% if 'web search' in hd.checked %}Not published (checked: {{ hd.checked|join(', ') }}){% else %}Not found yet (checked: {{ hd.checked|join(', ') }}). Approve it to search the web.{% endif %}</p>{% endif %}{{ website_review(p) }}{{ contact_review(p) }}</div>
           {% if p.decision == 'held' and p.contact_email and p.email_status == 'published' %}<form method="post" action="{{ url_for('work_outreach_approve', prospect_id=p.id) }}" class="ui-form">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Approve and write</button></form>{% endif %}</li>
         {% endfor %}</ul>
       </details>

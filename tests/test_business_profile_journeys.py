@@ -159,7 +159,17 @@ def test_deleting_the_account_removes_the_profile(env):
 
 
 # ------------------------------------------------------------------------------------------- journey A
-def test_journey_a_commercial_hvac_from_setup_to_explained_businesses_and_unsent_drafts(env):
+def test_journey_a_commercial_hvac_from_setup_to_explained_businesses_and_unsent_drafts(env, monkeypatch):
+    from gambit.outreach import runs
+    from gambit.outreach.sources import Candidate
+    hooks = []
+    real_execute = runs.execute
+
+    def execute(owner_id, run_id, **kw):
+        hooks.append(kw["deps"].service_for)
+        return real_execute(owner_id, run_id, **kw)
+
+    monkeypatch.setattr(runs, "execute", execute)
     client = env.signed_in("hvac@test.co")
     csrf = env.csrf(client)
     client.post("/work/outreach/sender", data={"csrf": csrf, "business_name": "Cool Valley Mechanical", "sender_name": "Ana Ruiz",
@@ -195,6 +205,11 @@ def test_journey_a_commercial_hvac_from_setup_to_explained_businesses_and_unsent
     assert outbox_empty(env)
     snap = pstore(env).search_for_run(owner("hvac@test.co"), run_id)["config"]
     assert snap["services"][0]["excluded_categories"] == ["homeowners"] and "facts" not in snap["services"][0]
+    # 2026-12-19 (contact intelligence): people found during this search are ranked for the profile service
+    found = list(pstore(env).search_for_run(owner("hvac@test.co"), run_id)["attribution"])
+    assert hooks and hooks[-1] is not None and found
+    assert hooks[-1](owner("hvac@test.co"), run_id, Candidate(found[0], "", "fixture")) == "Commercial HVAC maintenance"
+    assert hooks[-1](owner("hvac@test.co"), run_id, Candidate("Unknown Business", "", "fixture")) == ""
 
 
 # ------------------------------------------------------------------------------------------- journey B

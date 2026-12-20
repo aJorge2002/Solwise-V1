@@ -59,8 +59,13 @@
     if (!source || !navigator.clipboard) { return; }
     navigator.clipboard.writeText(source.textContent).then(function () {
       var label = button.textContent;
+      var named = button.getAttribute('aria-label');   // 2026-12-19: a labelled button says Copied to screen readers too
       button.textContent = 'Copied';
-      setTimeout(function () { button.textContent = label; }, 1500);
+      if (named) { button.setAttribute('aria-label', 'Copied: ' + named); }
+      setTimeout(function () {
+        button.textContent = label;
+        if (named) { button.setAttribute('aria-label', named); }
+      }, 1500);
     });
   });
 

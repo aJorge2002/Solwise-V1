@@ -500,3 +500,12 @@ body.ui-workspace .ui-side-link { color: var(--ui-muted); }
 body.ui-workspace .ui-side-link:hover { color: var(--ui-ink); }
 body.ui-workspace .ui-side-link[aria-current="page"] { color: var(--ui-brand); }
 body.ui-workspace .ui-foot a { color: inherit; }
+
+/* 2026-12-19: five phone tabs (Résumé added) stay one line high; a two-line label made the bar grow off screen. Here, not in ui.css (its size budget); .ui-tabbar raises specificity over ui.css, which loads later. */
+@media (max-width: 639.98px) {
+  .ui-tabbar .ui-tab { min-width: 0; }
+  .ui-tabbar .ui-tab > span:not(.ui-tab-count) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+}
+@media (max-width: 420px) {
+  .ui-tabbar .ui-tab { font-size: 12px; padding-left: 2px; padding-right: 2px; }
+}

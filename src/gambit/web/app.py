@@ -1562,6 +1562,8 @@ def create_app(
         sources=report_sources, inline=lambda: app.testing or outreach_config.demo,
         sales_open=lambda: state.billing is not None and state.billing.sales_open, funnel=_funnel)
 
+    from gambit.discovery import website_index
+
     def outreach_deps(owner: str) -> outreach_runs.RunDeps:
         """What one outreach run uses: fixtures in demo mode; OpenStreetMap, the safe fetcher and (when set up) OpenAI live."""
         cfg = outreach_config
@@ -1602,6 +1604,8 @@ def create_app(
                                      assessor=openai, detailer=detailer, fit_min=outreach_fit_min(),
                                      source_label="demo businesses" if cfg.demo else "OpenStreetMap",
                                      cache=None if cfg.demo else research_cache(),
+                                     sites_db=website_index.configured_path(
+                                         state.environ if state.environ is not None else os.environ),
                                      empty_message=None if cfg.demo or openai is not None or state.geocoder.enabled else
                                      "Live search isn't set up on this server yet. Turn on map search "
                                      "(GAMBIT_ENABLE_GEOCODING) or AI web search, then run again.")
