@@ -129,3 +129,14 @@ The build now uses scripts/download_sites.py, which projects the fields needed b
 reads batches of 512 rows without read-ahead, and writes flat JSON lines accepted by the existing builder.
 The Overture dependency is installed only in the throwaway build environment. Application workers do
 not import Arrow or Overture. A Parquet fixture test checks projection, batch size and index compatibility.
+
+## Production regional validation (2026-12-20 UTC)
+
+On the existing 2 GB Lightsail host, the bounded reader downloaded 3,645,410 website records
+for bbox -125,31,-102,49.1 (release 2026-12-16.0). The builder produced 3,453,300 accepted records
+in a 2,153,598,976-byte SQLite index. The complete download/build ran 05:22:45 to 05:45:11 UTC.
+Download memory samples stayed below 300 MiB under the 900 MiB cap. The original CLI exceeded
+that cap; the bounded reader resolved it. The normal atomic replacement and full integrity check
+passed. Production health stayed 200. No system packages or paid infrastructure were added.
+Final full suite: 8,631 passed, 21 skipped, zero failures. The Arrow-specific Parquet test passed
+separately with the isolated dependency installed (26 targeted tests passed, one POSIX-shell skip).
