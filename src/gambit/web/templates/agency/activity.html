@@ -20,13 +20,13 @@
       <li><span class="ui-note">{{ first.created_at|day }}</span><div class="ui-row-text">
         {% if batch|length > 1 %}
         <details><summary>{{ first.action|action_words }}: {{ batch|length }} changes</summary>
-          <ul>{% for r in batch %}<li>{{ r.action|action_words }}, {{ r.target_type }} #{{ r.target_id }}: {{ r.summary }}</li>{% endfor %}</ul></details>
+          <ul>{% for r in batch %}<li>{{ r.action|action_words }}, {{ r.target_type|replace("_", " ") }} #{{ r.target_id }}: {{ r.summary }}</li>{% endfor %}</ul></details>
         {% else %}
         {% set label = first.action|action_words %}<p class="ui-row-title">{% if (first.summary or '').startswith(label) %}{{ first.summary }}{% else %}{{ label }}: {{ first.summary }}{% endif %}</p>
         {% endif %}
         <p class="ui-timeline-what">{% if kind[0] %}<span class="ui-kind ui-kind--{{ kind[1] }}">{{ kind[0] }}</span>{% endif %}<span class="ui-note">by {{ by }}</span></p>
       </div></li>
-    {% else %}<li class="ui-note">Nothing yet.</li>{% endfor %}
+    {% else %}<li class="ui-note">Changes to clients and customers will appear here.</li>{% endfor %}
     </ul>
   </section>
 </div>

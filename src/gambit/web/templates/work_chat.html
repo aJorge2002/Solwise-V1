@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if conversation %}{{ conversation.title }}{% else %}Chat{% endif %} &middot; Assistant &middot; Solwise{% endblock %}
+{% block title %}{% if conversation %}{{ conversation.title }} &middot; {% endif %}Assistant &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">{% endblock %}
 {% block content %}
 {% set section = 'chat' %}

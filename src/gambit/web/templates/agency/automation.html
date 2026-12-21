@@ -2,13 +2,13 @@
 {# One automation (UI revamp 3f): turn on or off, its steps, address for other apps, run for a list, recent runs.
    Same ops and fields: toggle, save (do=save|up:i|down:i|remove:i), add_step, hook, run. #}
 {% block title %}{{ flow.name }} &middot; {{ client.name }} &middot; Solwise{% endblock %}
-{% block heading %}{{ client.name }}{% endblock %}
+{% block heading %}Automation{% endblock %}
 {% block body %}
 <div class="ui-page">
   <section class="ui-card" aria-labelledby="af">
     <div class="ui-card-head"><h2 id="af">{{ flow.name }}</h2>
       {% if can_manage %}<form method="post" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="toggle">
-        <button class="ui-button {{ 'ui-button--soft' if flow.active else 'ui-button--primary' }}" type="submit"><span>{{ 'Turn off' if flow.active else 'Turn on' }}</span></button></form>{% endif %}</div>
+        <button class="ui-button ui-button--soft" type="submit"><span>{{ 'Turn off' if flow.active else 'Turn on' }}</span></button></form>{% endif %}</div>
     <p class="ui-note">Starts when: {{ triggers[flow.trigger] }}. Texts need the customer's opt in or their own message first; nothing automatic goes out before 8 am or after 9 pm.</p>
   {% if can_manage %}
     <form method="post" class="ui-form ui-fields"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="save">
@@ -63,7 +63,7 @@
     {% if hook %}<p class="ui-note">An address was made {{ hook.created_at[:10] }}. {% if hook.last_used_at %}Last used {{ hook.last_used_at[:10] }}.{% else %}Not used yet.{% endif %} It is shown only when it is made: if you lost it, make a new one.</p>
     {% else %}<p class="ui-note">No address yet.</p>{% endif %}
     <form method="post" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="hook">
-      <button class="ui-button {{ 'ui-button--soft' if hook else 'ui-button--primary' }}" type="submit"><span>Make a new address</span></button></form>
+      <button class="ui-button ui-button--soft" type="submit"><span>Make a new address</span></button></form>
     {% if hook %}<p class="ui-note">Making a new address stops the old one at once.</p>{% endif %}
     </details>
     {% endif %}
@@ -88,7 +88,7 @@
     <form method="post" class="ui-form ui-fields"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="run">
       <label class="ui-label" for="af-tag">Everyone tagged</label>
       <select class="ui-field" id="af-tag" name="tag_id" required>{% for t in tags %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
-      <button class="ui-button ui-button--primary" type="submit"><span>Start</span></button></form>
+      <button class="ui-button ui-button--soft" type="submit"><span>Start</span></button></form>
     {% if not tags %}<p class="ui-note">Tag the contacts first (Contacts, tick them, add a tag).</p>{% endif %}
   </section>
   {% endif %}

@@ -15,7 +15,7 @@
 {% endif %}
 <section class="page-head">
   <div class="wrap">
-    <p class="back-to-overview"><a href="{{ url_for('workspace') }}">&larr; Overview</a></p>
+    {% if not (auth_on and nav_user) %}<p class="back-to-overview"><a href="{{ url_for('workspace') }}">&larr; Overview</a></p>{% endif %}
     <p class="qx-filename">{{ record.filename or 'Your file' }}</p>
     <h1>Check your data</h1>
     <p class="lead">This is how Solwise read {{ record.filename or "your file" }}. {% if auto_save_on %}Solwise saves your report when the numbers check out. You can change how it was read, or delete it, from the report.{% else %}Nothing is saved until you choose &ldquo;Looks right, analyse&rdquo;.{% endif %}</p>

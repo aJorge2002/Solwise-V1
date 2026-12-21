@@ -132,11 +132,11 @@ def test_answer_needs_message_read(menv, two):
     assert response.status_code != 200 or "Ann Lee" not in text(response)
 
 
-def test_sidebar_has_answer_after_clients(menv, two):
+def test_sidebar_has_inbox_after_leads(menv, two):
     html = text(two["client"].get("/agency"))
     nav = html.split('aria-label="Places"', 1)[1].split("</nav>", 1)[0]
     assert 'href="/agency/answer"' in nav
-    assert nav.index("Clients") < nav.index(">Inbox<")   # 2026-12-09: the place is named Inbox
+    assert nav.index(">Leads<") < nav.index(">Inbox<") < nav.index(">Calendar<")   # 2026-12-09: the place is named Inbox
 
 
 # ---------------------------------------------------------------- assign
@@ -277,5 +277,5 @@ def test_review_m7_an_archived_business_cannot_be_assigned(menv, two):
 
 
 def test_review_m9_phones_reach_answer_through_more(menv, two):
-    from ui_helpers import hrefs
-    assert "/agency/answer" in hrefs(text(two["client"].get("/agency/more")), within="body")   # not the sidebar: the page
+    html = text(two["client"].get("/agency/more"))
+    assert 'href="/agency/answer"' in html.split('id="places-mobile"')[1].split("</details>")[0]

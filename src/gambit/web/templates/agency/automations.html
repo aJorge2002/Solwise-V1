@@ -2,7 +2,7 @@
 {# Automations (UI revamp 3f): Tell Sol, the client's automations as rows, ready made ones, build your own, reviews.
    Same ops: describe, template, build, review. #}
 {% block title %}Automations &middot; {{ client.name }} &middot; Solwise{% endblock %}
-{% block heading %}{{ client.name }}{% endblock %}
+{% block heading %}Automations{% endblock %}
 {% block body %}
 <div class="ui-page">
   {% if not running %}<div class="ui-notice" role="status"><p>Automations send texts and emails only when messaging is on for this server.</p></div>{% endif %}

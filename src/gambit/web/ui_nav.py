@@ -123,7 +123,6 @@ _AGENCY_MORE = (
         ("Usage", "agency_usage", "", False, "messaging.setup", ("messaging",)),
         ("Client reports", "agency_results", "", False, "messaging.setup", ()))),   # Stage 7 (phones)
     ("Team", (
-        ("Inbox for every business", "agency_answer", "", False, "message.read", ("messaging",)),   # Stage 5 (phones)
         ("Approvals", "agency_approvals", "", False, "approval.decide", ()),
         ("Agents for other apps", "agency_agents", "", False, "agent.manage", ()),
         ("Activity", "agency_activity", "", False, "activity.read", ()),
@@ -135,7 +134,7 @@ _AGENCY_MORE = (
         ("Assistant", "work_chat", "", False, None, ()),
         ("Plans", "work_plans", "", False, None, ()))),
     ("You", (
-        ("Calendar", "work_calendar", "", False, None, ()),
+        ("Business profile", "work_outreach_profile", "", False, None, ()),
         # 2026-12-19: Résumé in place of Outreach, which only repeated the Leads tab (More keeps at most 5 groups)
         ("Résumé", "work_outreach_resume", "", False, None, ()),
         ("Help", "help_page", "", False, None, ()),
@@ -195,48 +194,38 @@ def notice_action(value: Any, registered: Collection[str]) -> dict | None:
     return {"endpoint": endpoint, "values": dict(values), "fields": dict(fields), "word": word}
 
 
-# One sidebar everywhere (owner, 2026-11-26): the same places, in the same order, on every signed in page of an agency
-# member, in the agency frame and the workspace frame alike. key, word, icon, endpoint, values, anchor.
-def sidebar(can: Collection[str], features: Features, client: Mapping | None) -> list[Group]:
-    groups: list[Group] = []
+def sidebar(can: Collection[str], features: Features, client: Mapping | None, *,
+            setup_left: bool = False) -> list[Group]:
+    """Daily places. Customers belong to one client, so start at the client list outside a client."""
+    cid = {"client_id": client["id"]} if client else {}
+    items = [NavItem("client_home", "Home", "i-home", "agency_client", cid) if client else
+             NavItem("today", "Home", "i-home", "agency", {}),
+             NavItem("leads", "Leads", "i-find", "work_outreach", {})]
+    inbox = features.messaging and "message.read" in can
+    if inbox:
+        items.append(NavItem("answer", "Inbox", "i-chat", "agency_inbox" if client else "agency_answer", cid))
+    if client and features.capture:
+        items.append(NavItem("calendar", "Calendar", "i-calendar", "agency_appointments", cid))
+    else:
+        items.append(NavItem("calendar", "Calendar", "i-calendar", "work_calendar", {}))
     if client:
-        cid = {"client_id": client["id"]}
-        mine = [NavItem("client_home", "Home", "i-home", "agency_client", cid)]
-        if can_set_up(can):
-            mine.append(NavItem("setup", "Set up", "i-tasks", "agency_setup", cid))
-        mine.append(NavItem("client_more", "More for this client", "i-more", "agency_client_more", cid))
-        groups.append(Group(str(client["name"]), tuple(mine)))
-    first = [NavItem("today", "Today", "i-home", "agency", {}), NavItem("leads", "Leads", "i-find", "work_outreach", {}),
-             NavItem("profile", "Business profile", "i-store", "work_outreach_profile", {}),   # 2026-12-19: beside Leads
-             NavItem("resume", "Résumé", "i-file", "work_outreach_resume", {}),   # 2026-12-19: the existing résumé page
-             NavItem("clients", "Clients", "i-clients", "agency", {}, "#today-clients")]
-    if features.messaging and "message.read" in can:   # Stage 5: Answer across every business
-        first.append(NavItem("answer", "Inbox", "i-chat", "agency_answer", {}))   # 2026-12-09: the place is the Inbox; "Answer" stays the reply button
-    if features.ai_agents and features.messaging and "message.read" in can:
-        first.append(NavItem("agents", "Agents", "i-spark", "agency_agents_hub", {}))
-    if "billing.manage" in can and features.money:
-        first.append(NavItem("money", "Money", "i-money", "agency_money", {}))
-    if "messaging.setup" in can:   # Stage 7: owners and admins send last month's reports
-        first.append(NavItem("client_reports", "Client reports", "i-overview", "agency_results", {}))
-    groups.append(Group("Your agency", tuple(first)))   # one shell (2026-11-27): every group has a label
-    groups.append(Group("Your numbers", (NavItem("results", "Your results", "i-overview", "workspace", {}),
-                                         NavItem("reports", "Reports", "i-data", "financials", {}),
-                                         NavItem("explore", "Explore", "i-explore", "dashboard", {}))))
-    groups.append(Group("Plan and act", (NavItem("assistant", "Assistant", "i-chat", "work_chat", {}),
-                                         NavItem("plans", "Plans", "i-compass", "work_plans", {}),
-                                         NavItem("tasks", "Tasks", "i-tasks", "work_plans", {"tab": "tasks"}),
-                                         NavItem("calendar", "Calendar", "i-calendar", "work_calendar", {}))))
-    groups.append(Group("Help and account", (NavItem("more", "Everything else", "i-more", "agency_more", {}),
-                             NavItem("help", "Help", "i-question", "help_page", {}),
-                             NavItem("account", "Account", "i-user", "account", {}))))
-    return groups
+        items.append(NavItem("customers", "Customers", "i-clients", "agency_contacts", cid))
+    else:
+        items.append(NavItem("customers", "Customers", "i-clients", "agency", {"customers": 1}, "#today-clients"))
+    if inbox and features.ai_agents:
+        items.append(NavItem("agents", "Agents", "i-spark", "agency_agents_hub", {}))
+    if client and setup_left and can_set_up(can):
+        items.append(NavItem("setup", "Set up", "i-tasks", "agency_setup", cid))
+    return [Group(str(client["name"]) if client else "Your agency", tuple(items))]
 
 
 # Prefixes, most specific first: the first one an endpoint starts with names its place (review: one ordered list)
 _SIDE_HERE = (("work_outreach_profile", "profile"), ("work_outreach_resume", "resume"), ("work_outreach", "leads"), ("work_calendar", "calendar"), ("work_event", "calendar"),
               ("work_connect", "calendar"), ("work_disconnect", "calendar"), ("work_task", "tasks"),
               ("work_plan", "plans"), ("work_build", "plans"), ("work_compare", "plans"), ("work_idea", "plans"),
-              ("work_", "assistant"), ("agency_answer", "answer"), ("agency_results", "client_reports"), ("agency_agents_hub", "agents"), ("agency_agent_page", "agents"), ("agency_outreach", "agents"),
+              ("work_", "assistant"), ("agency_inbox", "answer"), ("agency_conversation", "answer"),
+              ("agency_appointment", "calendar"), ("agency_contact", "customers"),
+              ("agency_answer", "answer"), ("agency_results", "client_reports"), ("agency_agents_hub", "agents"), ("agency_agent_page", "agents"), ("agency_outreach", "agents"),
               ("agency_money", "money"), ("agency_plans", "money"), ("agency_rebilling", "money"),
               ("agency_billing", "money"), ("workspace", "results"), ("financial", "reports"), ("dashboard", "explore"),
               ("areas", "explore"), ("agency_client_more", "client_more"), ("agency_more", "more"),
@@ -248,7 +237,83 @@ def side_current(endpoint: str, args: Mapping[str, str], client: Mapping | None)
     if endpoint == "work_plans" and args.get("tab") == "tasks":
         return "tasks"
     if endpoint == "agency":
-        return "today"
+        return "customers" if args.get("customers") == "1" else "today"
     if endpoint == "agency_client" and client:
         return "client_home"
     return next((key for start, key in _SIDE_HERE if endpoint.startswith(start)), "")
+
+
+# Breadcrumbs (2026-12-20): each page's parent by endpoint, so a renamed menu label never breaks a trail. A parent
+# shows only when the member's resolved menu links to it (role and plan checks already applied); otherwise the trail
+# skips to the next parent up. An endpoint not listed has Home as its parent.
+TRAIL_ROOTS = frozenset({"agency", "workspace", "client_app_home", "client_app", "agency_answer"})
+_CLIENT_MORE_PAGES = ("agency_import", "agency_settings", "agency_pipeline", "agency_forms", "agency_email_list",
+                      "agency_calls", "agency_automations", "agency_ai_agents", "agency_client_usage",
+                      "agency_client_about", "agency_report", "agency_client_account_template", "agency_messaging",
+                      "agency_booking", "agency_chat", "agency_sol_replies", "agency_billing")
+_AGENCY_MORE_PAGES = ("agency_client_new", "agency_templates", "agency_account_templates", "agency_brand",
+                      "agency_money", "agency_plans", "agency_rebilling", "agency_usage", "agency_results",
+                      "agency_approvals", "agency_agents", "agency_activity", "agency_health", "agency_tiers")
+TRAIL_PARENT: dict[str, str] = {
+    **{e: "agency_client_more" for e in _CLIENT_MORE_PAGES},
+    **{e: "agency_more" for e in _AGENCY_MORE_PAGES},
+    "agency_client": "agency", "agency_client_more": "agency_client", "agency_setup": "agency_client",
+    "agency_contacts": "agency_client", "agency_inbox": "agency_client", "agency_appointments": "agency_client",
+    "agency_contact": "agency_contacts", "agency_conversation": "agency_inbox",
+    "agency_appointment": "agency_appointments", "agency_book": "agency_appointments",
+    "agency_invoice": "agency_billing", "agency_automation": "agency_automations",
+    "agency_agent_edit": "agency_agents", "agency_template_edit": "agency_templates",
+    "agency_unmatched_email": "agency_health",
+    "agency_agent_page": "agency_agents_hub", "agency_agent_new": "agency_agents_hub",
+    "agency_outreach": "agency_agent_page",   # the agent's own page comes from the outreach page (trail_extra)
+    "work_event": "work_calendar", "work_connections": "work_calendar",
+    "work_plan": "work_plans", "work_build": "work_plans", "work_build_kits": "work_plans",
+    "work_compare": "work_plans", "work_idea": "work_ideas", "work_ideas": "work_plans",
+    "help_search": "help_page", "billing_return": "billing_home",
+    # a file being checked was added from Home and is listed there until it is saved: its way back is Home
+    "financial_check": "", "financial_batch": "",
+    "work_conversation": "work_chat",
+    "work_outreach_profile": "work_outreach", "work_outreach_resume": "work_outreach",
+    "client_app_conversation": "client_app_inbox",
+}
+# The phone app's own tabs are always on screen at the bottom, so they get no trail; their detail pages do.
+_APP_TABS = frozenset({"client_app_inbox", "client_app_jobs"})
+# Most specific first, checked after the exact table.
+_TRAIL_PREFIX = (("work_outreach_profile_", "work_outreach_profile"), ("work_outreach_", "work_outreach"),
+                 ("areas_", "dashboard"), ("areas", "dashboard"), ("financial_", "financials"),
+                 ("sales_", "financials"))
+
+
+def trail_parent(endpoint: str) -> str:
+    """The parent endpoint of a page ('' when its parent is Home)."""
+    if endpoint in TRAIL_PARENT:
+        return TRAIL_PARENT[endpoint]
+    return next((parent for start, parent in _TRAIL_PREFIX if endpoint.startswith(start)), "")
+
+
+def trail(endpoint: str, path: str, links: Mapping[str, tuple[str, str]], home: str | None) -> list[tuple[str, str]]:
+    """Breadcrumb parents, Home first, as (word, href). ``links`` maps an endpoint to the (word, href) the member's
+    menu shows for it; a parent missing from it (no access, locked plan, feature off) is skipped, never guessed. Root
+    pages get no trail."""
+    if not endpoint or endpoint in TRAIL_ROOTS or endpoint in _APP_TABS or not home:
+        return []
+    found: list[tuple[str, str]] = []
+    seen = {endpoint}
+    parent = trail_parent(endpoint)
+    while parent and parent not in TRAIL_ROOTS and parent not in seen:
+        seen.add(parent)
+        hit = links.get(parent)
+        if hit and hit[0] and hit[1] and hit[1].split("#")[0] != path:
+            found.append((hit[0], hit[1]))
+        parent = trail_parent(parent)
+    return [("Home", home), *reversed(found)]
+
+
+def more_parent(endpoint: str, here: str) -> str:
+    """Highlight the directory entry for a detail page, including workspace subpages."""
+    parents = {"profile": "work_outreach_profile", "resume": "work_outreach_resume",
+               "reports": "financials", "explore": "dashboard", "assistant": "work_chat",
+               "plans": "work_plans", "account": "account"}
+    return {"agency_agent_edit": "agency_agents", "agency_template_edit": "agency_templates",
+            "agency_automation": "agency_automations",
+            "billing_return": "billing_home"}.get(endpoint, parents.get(here, ""))

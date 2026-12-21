@@ -1,0 +1,28 @@
+{# Breadcrumbs (2026-12-20). ui_trail (web/ui_trail.py) picks each parent by endpoint and links it only when this member's
+   resolved menu does, so role, plan and feature checks still apply; anything it cannot resolve is left out. Phones show
+   only the nearest parent as a back link (trail.css). `trail_title` is this page's name; it is never a link. A page may
+   set `trail_extra` (endpoint: (word, href)) for its own record's parent and `trail_hrefs` (endpoint: href) to keep
+   its context on a parent the menu already links. #}
+{% set trail_ep = request.endpoint or '' %}
+{% set trail_more, trail_keep = trail_extra|default({}), trail_hrefs|default({}) %}
+{% if ui_trail is not defined %}{% set crumbs = [] %}
+{% elif trail_ep.startswith('client_app_') %}
+  {% set crumbs = ui_trail(none, url_for('client_app_home', client_id=client.id), {'client_app_inbox': ('Messages', url_for('client_app_inbox', client_id=client.id))}) if client else [] %}
+{% elif frame is defined and frame %}
+  {% set crumbs = ui_trail(frame.side, url_for('agency'), trail_more, trail_keep) %}
+{% elif shell_sf|default(none) %}
+  {% set crumbs = ui_trail(shell_sf.side, url_for('agency'), trail_more, trail_keep) %}
+{% elif auth_on|default(false) and nav_user|default(none) %}
+  {% set crumbs = ui_trail(shell_side|default([]), shell_home|default(none), trail_more, trail_keep) %}
+{% else %}{% set crumbs = [] %}{% endif %}
+{% set trail_name = trail_title if trail_title|default('') and trail_title != 'Solwise' else '' %}
+{% if crumbs and trail_name %}
+<nav class="ui-trail ui-frame" aria-label="Breadcrumb">
+  <ol>
+    {% for word, href in crumbs %}
+    <li{% if loop.last %} class="ui-trail-up"{% endif %}><a href="{{ href }}"{% if loop.last %} aria-label="Back to {{ word }}"{% endif %}><span>{{ word }}</span></a><span class="ui-trail-sep" aria-hidden="true">›</span></li>
+    {% endfor %}
+    <li class="ui-trail-here" aria-current="page">{{ trail_name }}</li>
+  </ol>
+</nav>
+{% endif %}

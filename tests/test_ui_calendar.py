@@ -163,7 +163,7 @@ def test_calendar_groups_today_tomorrow_later(menv, world):
     from datetime import UTC, datetime, timedelta
     owner, agency, actor, c, _rt = world
     now = datetime.now(UTC).replace(tzinfo=None)
-    for n, hours in ((1, 0.5), (2, 26), (3, 24 * 5)):
+    for n, hours in ((1, 0.5), (2, 24), (3, 24 * 5)):
         person = menv.svc.create_contact(actor, agency, c, first_name=f"P{n}", phone=f"+1559555010{n}")
         ui.appointment(menv.svc, agency, c, person, (now + timedelta(hours=hours)).isoformat(timespec="seconds"))
     html = owner.get(f"/agency/c/{c}/appointments").get_data(as_text=True)

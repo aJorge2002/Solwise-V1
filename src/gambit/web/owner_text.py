@@ -80,7 +80,8 @@ ACTION_WORDS = {
     "messaging.setup": "Messaging setup", "capture.setup": "Forms and booking setup",
     "appointment.update": "Appointment", "pipeline.update": "Deal", "workflow.manage": "Automation edited",
     "workflow.enroll": "Automation started", "billing.manage": "Billing", "brand.manage": "Brand",
-    "draft.decide": "Draft decided",
+    "draft.decide": "Draft decided", "member.add": "Team member added", "member.join": "Team member joined",
+    "member.remove": "Team member removed", "member.limit": "Team member limit",
 }
 
 
@@ -96,3 +97,18 @@ def actor_kind(actor: Any) -> tuple[str, str]:
     prefix = str(actor or "").split(":", 1)[0]
     return {"user": ("Person", "person"), "agent": ("Agent", "agent"), "system": ("Automatic", "auto"),
             "admin": ("Solwise admin", "auto")}.get(prefix, ("", ""))
+
+
+# Permissions describe what an agent may do, activity labels describe what already happened.
+AGENT_PERMISSIONS = {
+    "client.create": "Add clients", "client.update": "Edit clients", "client.set_phase": "Change client stages",
+    "client.archive": "Archive clients", "checklist.update": "Update checklists", "contact.create": "Add customers",
+    "contact.update": "Edit customers", "contact.archive": "Archive customers",
+    "contact.bulk_update": "Edit several customers at once", "contact.import": "Import customers",
+    "tag.create": "Add tags", "tag.update": "Edit tags", "tag.delete": "Delete tags", "tag.assign": "Assign tags",
+    "field.create": "Add fields", "field.update": "Edit fields", "field.delete": "Delete fields",
+    "field.set_value": "Fill in fields", "note.create": "Add notes", "consent.record": "Record consent",
+    "template.create": "Create templates", "template.apply": "Apply templates", "activity.read": "View activity",
+    "message.send": "Send messages", "message.read": "Read messages", "appointment.update": "Update appointments",
+    "pipeline.update": "Update deals", "workflow.enroll": "Start automations",
+}

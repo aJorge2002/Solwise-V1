@@ -224,7 +224,7 @@ def test_approvals_page_approve(env, owner):
     with pytest.raises(Queued) as q:
         env.svc.archive_client(bot, agency, c)
     page = text(client.get("/agency/approvals"))
-    assert "Bot" in page and "client.archive" in page
+    assert "Bot" in page and "Archive clients" in page and "client.archive" not in page
     client.post("/agency/approvals", data={"csrf": env.csrf(client), "approval_id": str(q.value.approval_id),
                                            "decision": "approve"})
     assert env.svc.get_client(actor, agency, c)["archived_at"]

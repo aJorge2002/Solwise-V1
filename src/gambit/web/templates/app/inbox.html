@@ -1,7 +1,7 @@
 {% extends "app/_layout.html" %}
 {# Phone app Messages (UI revamp 4, spec 4.7): every conversation, newest first. #}
 {% block title %}Messages &middot; {{ client.name }}{% endblock %}
-{% block bar %}<strong>Messages</strong>{% endblock %}
+{% block bar %}<h1 class="ui-app-title">Messages</h1>{% endblock %}
 {% block body %}
 <section class="ui-card" aria-labelledby="msgs">
   <h2 id="msgs">Messages</h2>

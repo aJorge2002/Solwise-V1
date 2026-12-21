@@ -1,7 +1,7 @@
 {% extends "app/_layout.html" %}
 {# Phone app Jobs (UI revamp 4, spec 4.7): each row one big Done; More holds No show, Confirm and Call. Same form fields. #}
 {% block title %}Jobs &middot; {{ client.name }}{% endblock %}
-{% block bar %}<strong>Jobs</strong>{% endblock %}
+{% block bar %}<h1 class="ui-app-title">Jobs</h1>{% endblock %}
 {% macro status_form(a, status, label, kind) %}<form method="post" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="appointment_id" value="{{ a.id }}"><input type="hidden" name="status" value="{{ status }}"><button type="submit" class="ui-button ui-button--{{ kind }}"><span>{{ label }}</span></button></form>{% endmacro %}
 {% block body %}
 <section class="ui-card" aria-labelledby="jobs">

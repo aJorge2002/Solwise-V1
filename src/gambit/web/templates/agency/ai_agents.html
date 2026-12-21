@@ -21,7 +21,7 @@
       <label class="ui-label" for="body{{ d.id }}">Message</label>
       <textarea class="ui-field" id="body{{ d.id }}" name="body" rows="4" maxlength="{{ 1600 if d.channel == 'sms' else 2000 }}" required>{{ d.body }}</textarea>
       {% with acts = d.actions %}{% include "agency/_agent_actions.html" %}{% endwith %}
-      <button class="ui-button ui-button--primary" type="submit" name="op" value="send"><span>Send</span></button>
+      <button class="ui-button ui-button--{{ 'primary' if loop.first else 'soft' }}" type="submit" name="op" value="send"><span>Send</span></button>
       <button class="ui-button ui-button--soft" type="submit" name="op" value="skip" formnovalidate><span>Skip</span></button>
     </form>
     </li>
@@ -89,7 +89,7 @@
         <div class="ui-row-text"><p class="ui-row-title" id="card{{ loop.index }}">{{ c.title }}</p><p class="ui-row-sub">{{ c.description }}</p></div>
         <form class="ui-form ui-row-action" method="post" action="{{ url_for('agency_ai_agents', client_id=client.id) }}">
           <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="start"><input type="hidden" name="card" value="{{ key }}">
-          <button class="ui-button ui-button--primary" type="submit" aria-describedby="card{{ loop.index }}"><span>Start</span></button>
+          <button class="ui-button ui-button--soft" type="submit" aria-describedby="card{{ loop.index }}"><span>Start</span></button>
         </form>
       </li>
       {% endfor %}

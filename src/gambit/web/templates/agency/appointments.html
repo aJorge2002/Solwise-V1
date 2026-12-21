@@ -15,7 +15,7 @@
   {% if show == 'past' %}
   <section class="ui-card" aria-labelledby="cal-past">
     <h2 id="cal-past">Past appointments</h2>
-    {% if rows %}{{ appt_rows(rows, "past-") }}{% else %}{{ empty("i-calendar", "Nothing here yet.") }}{% endif %}
+    {% if rows %}{{ appt_rows(rows, "past-") }}{% else %}{{ empty("i-calendar", "Past appointments will appear here after their scheduled time.") }}{% endif %}
     <p class="ui-more"><a href="{{ url_for('agency_appointments', client_id=client.id) }}">Coming up</a></p>
   </section>
   {% else %}
@@ -25,7 +25,7 @@
     {{ appt_rows(groups[word], word|lower ~ "-") }}
   </section>
   {% endif %}{% endfor %}
-  {% if not rows %}<section class="ui-card" aria-label="Coming up">{{ empty("i-calendar", "Nothing booked yet. Bookings from the booking page and times you book show here.", {"word": "Book a time", "icon": "i-plus", "href": "#cal-book"} if not client.archived_at else None) }}</section>{% endif %}
+  {% if not rows %}<section class="ui-card" aria-label="Coming up">{{ empty("i-calendar", "Nothing booked yet. Appointments you or your customers book will appear here.", {"word": "Book a time", "icon": "i-plus", "href": "#cal-book"} if not client.archived_at else None) }}</section>{% endif %}
 
   {% if not client.archived_at %}{# 3b review M9: an archived client takes no bookings #}
   <section class="ui-card" aria-labelledby="cal-book">

@@ -10,10 +10,13 @@
   <link rel="icon" href="{{ url_for('static', filename='app-icon.svg') }}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='app-icon.svg') }}">
   {# UI revamp 4 (spec 4.7, 16): the phone app is on ui.css; phone_app.css is deleted. #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='trail.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
 </head>
 <body class="ui-app"{% if brand and brand.accent %} style="--ui-brand: {{ brand.accent }}; --ui-brand-ink: {{ ui_ink_for(brand.accent) }}"{% endif %}>
-<header class="ui-app-bar">{% block bar %}<strong>{{ brand.name if brand and brand.name else 'Solwise' }}</strong>{% endblock %}</header>
+{# 2026-12-20: a detail page's way back sits in the bar, before its title, as phone apps do (trail.css) #}
+{% set trail_title = (self.title()|striptags).split('·')[0]|trim %}
+<header class="ui-app-bar">{% include "_breadcrumbs.html" %}{% block bar %}<strong>{{ brand.name if brand and brand.name else 'Solwise' }}</strong>{% endblock %}</header>
 <main class="ui-page" id="main">
   {% if brand and (brand.name or brand.logo_url) %}<div class="ui-app-brand">{% if brand.logo_url %}<img class="ui-logo" src="{{ brand.logo_url }}" alt="{{ brand.name or 'Logo' }}" height="32">{% endif %}{% if brand.name %}<span>{{ brand.name }}</span>{% endif %}</div>{% endif %}
   {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}

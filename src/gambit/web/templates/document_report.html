@@ -5,7 +5,7 @@
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('workspace') }}">Overview</a> <span aria-hidden="true">/</span> <a href="{{ url_for('financials') }}">Reports</a> <span aria-hidden="true">/</span> <span aria-current="page">{{ kind_name|plain }}</span></nav>
+{% if not (auth_on and nav_user) %}    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('workspace') }}">Overview</a> <span aria-hidden="true">/</span> <a href="{{ url_for('financials') }}">Reports</a> <span aria-hidden="true">/</span> <span aria-current="page">{{ kind_name|plain }}</span></nav>{% endif %}
     <p class="eyebrow">{{ kind_name|plain }} &middot; private to your account</p>
     <h1>{{ saved.label|plain }}</h1>
     {% set step = 3 %}{% include "_stepper.html" %}

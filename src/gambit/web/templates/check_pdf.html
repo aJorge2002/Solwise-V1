@@ -7,7 +7,7 @@
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <p class="back-to-overview"><a href="{{ url_for('workspace') }}">&larr; Overview</a></p>
+    {% if not (auth_on and nav_user) %}<p class="back-to-overview"><a href="{{ url_for('workspace') }}">&larr; Overview</a></p>{% endif %}
     <p class="qx-filename">{{ record.filename or 'Your file' }}</p>
     <h1>Check what will be sent</h1>
     <p class="lead">Solwise read the text of {{ record.filename or "your PDF" }} ({{ pages }} page{{ "s" if pages != 1 }}). To turn it into figures, that text goes to an AI. Nothing is sent until you tick the box below.</p>

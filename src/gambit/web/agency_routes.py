@@ -366,11 +366,15 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         items = []
         for item in ui_nav.top_bar(can, features_now(), client):
             count = None
-            if item.key == "setup" and client and not client.get("archived_at"):   # archived: no count, as on Home
+            if item.key == "setup" and client:
+                if client.get("archived_at"):
+                    continue
                 try:   # spec 11: the page still renders without the count
                     steps = setup_steps if setup_steps is not None else client_setup_steps(actor, agency_id, client["id"])
                     left = sum(1 for s in steps if not s["done"])
-                    count = f"{left} left" if left else "Done"
+                    if not left:
+                        continue
+                    count = f"{left} left"
                 except Exception:   # noqa: BLE001 - the frame must never break a page
                     log.exception("Set up count failed")
             word, href = nav_link(item.endpoint, item.values, item.anchor, item.word)
@@ -398,11 +402,44 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
     def side_values(can: Any, client: dict[str, Any] | None, counts: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         """One sidebar everywhere (owner, 2026-11-26): ui_nav.sidebar in the shape the ``sidebar`` macro takes."""
         from gambit.web import ui_nav
-        here = ui_nav.side_current(request.endpoint or "", request.args, client)
-        return [{"word": g.word, "items": [{"key": i.key, "word": link[0], "icon": i.icon, "current": i.key == here,
-                                            "href": link[1], "count": (counts or {}).get(i.key)}
-                                           for i in g.items for link in (nav_link(i.endpoint, i.values, i.anchor, i.word),)]}
-                for g in ui_nav.sidebar(can, features_now(), client)]
+        endpoint = request.endpoint or ""
+        here = ui_nav.side_current(endpoint, request.args, client)
+        features = features_now()
+        paywall = app.extensions["gambit"].billing is not None
+        counts = counts or {}
+        daily = ui_nav.sidebar(can, features, client, setup_left=bool(counts.get("setup")))
+        groups = ui_nav.more_groups(can, features, client, paywall)
+        if client:
+            # The full client directory ends with a link to the agency directory. Inline its groups here.
+            groups = [g for g in groups if g.word != "Agency"]
+            groups.extend(ui_nav.more_groups(can, features, None, paywall))
+
+        parent = ui_nav.more_parent(endpoint, here)
+
+        def place(i: ui_nav.NavItem, main: bool) -> dict[str, Any]:
+            anchor = "#today-clients" if i.endpoint == "agency" and not main else i.anchor
+            label = "Client usage" if i.endpoint == "agency_client_usage" else i.word
+            word, href = nav_link(i.endpoint, i.values, anchor, label)
+            locked = word != label   # nav_link renames a plan-locked page; breadcrumbs never use it as a parent
+            current = i.key == here if main else (
+                not i.anchor and i.endpoint != "agency" and here != "tasks" and
+                (i.endpoint == endpoint or i.endpoint == parent))
+            return {"key": i.key, "word": word, "icon": i.icon, "current": bool(current),
+                    "href": href, "count": counts.get(i.key), "endpoint": "" if locked else i.endpoint}
+
+        result = [{"word": g.word, "items": [place(i, True) for i in g.items],
+                   "directory": here in ("client_more", "more")} for g in daily]
+        for group in groups:
+            links = [place(i, False) for i in group.items]
+            if group.word == "This client" and features.money and "billing.manage" in can:
+                word, href = nav_link("agency_billing", {"client_id": client["id"]}, "", "Client invoices")
+                links.append({"word": word, "href": href, "current": endpoint in ("agency_billing", "agency_invoice"),
+                              "endpoint": "agency_billing" if word == "Client invoices" else ""})
+            if group.word == "Workspace":
+                links.append({"word": "Tasks", "href": url_for("work_plans", tab="tasks"),
+                              "current": here == "tasks"})
+            result.append({"word": group.word, "items": links})
+        return result
 
     def notice_action_now() -> dict[str, Any] | None:
         """The one-time action beside the notice, rechecked here every time (the session value is never trusted)."""
@@ -579,6 +616,10 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                     "href": url_for("agency_client", client_id=c["id"]), "counts": counts.get(c["id"]),
                     "shortcuts": [] if c["archived_at"] else [(word, url_for(endpoint, client_id=c["id"]))
                                                               for word, endpoint in short]} for c in rows]
+        if request.args.get("customers") == "1":
+            for entry in client_list:
+                if not entry["archived"]:
+                    entry["shortcuts"] = [nav_link("agency_contacts", {"client_id": entry["id"]}, "", "Customers")]
         from gambit.crm import onboarding
         from gambit.web.results_band import month_results   # 2026-11-26: this month's results, first screen
         sample = onboarding.sample_id(svc, agency_id)

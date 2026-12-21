@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{{ event.title }} &middot; Calendar &middot; Solwise{% endblock %}
+{# 2026-12-20: the breadcrumb's Calendar goes back to this event's week #}
+{% set trail_hrefs = {'work_calendar': url_for('work_calendar', view='week', date=shown.date.isoformat())} %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">{% endblock %}
 {% block content %}
 {% set section = 'calendar' %}
 <div class="wk">
   {% include "_work_head.html" %}
   <div class="wk-page wk-detail wk-narrow">
-    <p class="back-to-overview"><a href="{{ url_for('work_calendar', view='week', date=shown.date.isoformat()) }}">&larr; Calendar</a></p>
     <header class="wk-detail-head">
       <div>
         <p class="kicker">{{ 'Work session' if event.kind == 'session' else 'Event' }}</p>

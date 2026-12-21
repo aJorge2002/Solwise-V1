@@ -168,3 +168,46 @@ html:root[data-theme="dark"] { --ui-line: #1F2B44; --ui-radius: 14px; }
   :root[data-theme="dark"] :is(.ui-card, .ui-tile, .ui-stat, .card, .metric, .ovx-takeaway) { background: #FFFFFF; box-shadow: none; border-color: #E3E8F0; }
   :root[data-theme="dark"] :is(.chart-bar, .chart-line) { filter: none; }
 }
+
+/* Secondary places share one disclosure on the desktop rail and phone tab bar. */
+.ui-places{--places-duration:180ms}
+.ui-places summary{cursor:pointer;list-style:none}
+.ui-places summary::-webkit-details-marker{display:none}
+.ui-side .ui-places{margin-top:var(--ui-space-3);padding-top:var(--ui-space-3);border-top:1px solid var(--ui-line)}
+.ui-side .ui-places-panel{max-height:clamp(200px,calc(100dvh - 490px),55dvh)}
+.ui-side .ui-places summary::after{content:"";margin-left:auto;width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.ui-side .ui-places[open] summary::after{transform:rotate(225deg)}
+.ui-places[open] summary{background:var(--ui-soft);color:var(--ui-ink)}
+.ui-places-panel{overflow:auto;overscroll-behavior:contain;padding:6px;overflow-wrap:anywhere}
+.ui-places-panel .ui-side-link{font-size:14px;min-height:36px}
+.ui-tabbar .ui-places{flex:1 1 0;display:block}
+.ui-tabbar .ui-places summary{display:flex}
+.ui-tabbar .ui-places-panel{position:absolute;right:8px;top:100%;max-height:45vh;width:min(340px,calc(100vw - 16px));box-sizing:border-box;background:var(--ui-card);border:1px solid var(--ui-edge);border-radius:var(--ui-radius-button);box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.ui-tabbar .ui-places-panel .ui-side-link{min-height:var(--ui-touch)}
+.ui-agency .ui-main > :is(.ui-notice,.ui-alert){margin-top:var(--ui-space-3)}
+.ui-agency .ui-page :is(input,select,textarea,button,a,summary){scroll-margin-block:104px}
+.ui-agency .ui-page [id]{scroll-margin-top:100px}
+.ui-agency .ui-buyers-find .ui-buyers-field{width:100%;box-sizing:border-box}
+.ui-side .ui-side-link{overflow-wrap:anywhere}
+.ui-side .ui-side-count{flex:none}
+.ui-places-panel .ui-side-group{color:var(--ui-muted)}
+.ui-tabbar .ui-places-panel .ui-side-group{color:var(--ui-muted)}
+@media (max-width: 639.98px) {
+  /* Background blur otherwise makes the header the containing block for the fixed tabs. */
+  :root[data-theme="dark"] .ui-topbar{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--ui-card)}
+  .ui-topbar .ui-picker summary{font-size:15px}
+  .ui-picker:not([open]) summary > span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ui-tabbar .ui-places-panel{top:auto;bottom:100%}
+  .ui-tabbar .ui-places{min-width:0}
+  .ui-tabbar .ui-tab-count{font-size:12px;white-space:nowrap}
+  .ui-tabbar:has(.ui-places){padding-bottom:max(4px,env(safe-area-inset-bottom))}
+  .ui-agency:has(.ui-places){padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  .ui-tabbar:has(.ui-places) .ui-tab{padding-inline:2px;font-size:13px}
+}
+@media (min-width: 960px) {
+  .ui-agency:not(:has(.ui-side)) .ui-shell{display:block;background:none}
+  .ui-agency:not(:has(.ui-side)) .ui-topbar .ui-tabbar{display:flex}
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-places{--places-duration:0ms}
+}

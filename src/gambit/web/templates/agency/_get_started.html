@@ -7,6 +7,7 @@
     <meter id="gs-meter" min="0" max="4" value="{{ get_started.done }}">{{ get_started.done }} of 4</meter>
   </div>
   <ul class="ui-list">{# one list: one main choice whatever it holds (R22) #}
+  {% set first_action = get_started.steps|rejectattr("done")|selectattr("href")|first %}
   {% for s in get_started.steps %}
   <li class="ui-step {% if s.done %}ui-step--done{% else %}ui-step--left{% endif %}" id="gs-{{ s.key }}">
     <div class="ui-step-text">
@@ -14,7 +15,7 @@
       <p class="ui-step-detail">{{ s.detail if s.href or s.done else s.why }}</p>
       <p class="ui-step-state">{% if s.done %}{{ icon("i-check") }} Done{% else %}Left{% endif %}</p>
     </div>
-    {% if s.href and not s.done %}{{ button(s.button, "i-arrow", href=s.href, kind="primary" if loop.index == 1 else "soft") }}{% endif %}
+    {% if s.href and not s.done %}{{ button(s.button, "i-arrow", href=s.href, kind="primary" if s == first_action else "soft") }}{% endif %}
   </li>
   {% endfor %}
   </ul>

@@ -1,7 +1,7 @@
 {% extends "agency/_layout.html" %}
 {# Usage (UI revamp 3f): each month as rows with a total, then clients as rows. Tables became lists (no table style). #}
 {% block title %}Usage &middot; Solwise{% endblock %}
-{% block heading %}{{ client.name if client else 'Usage' }}{% endblock %}
+{% block heading %}Usage{% endblock %}
 {% block body %}
 <div class="ui-page">
   <section class="ui-card" aria-labelledby="us">
@@ -11,7 +11,7 @@
     <h3>{{ 'This month' if loop.first else 'Last month' }} ({{ m.month }})</h3>
     <ul class="ui-list">
       {% for r in m.rows %}<li class="ui-row"><div class="ui-row-text"><p class="ui-row-title">{{ r.label }}: {{ r.cost_micro|money }}</p><p class="ui-row-sub">How many: {{ r.quantity }}</p></div></li>
-      {% else %}<li class="ui-note">Nothing used.</li>{% endfor %}
+      {% else %}<li class="ui-note">No usage recorded for this month.</li>{% endfor %}
     </ul>
     <p><strong>Total: {{ m.total_micro|money }}</strong></p>
     {% endfor %}

@@ -72,7 +72,9 @@ def test_optional_questions_are_labelled_as_not_needed():
 def test_the_check_page_links_back_to_upload_and_keeps_the_file(env, alice):
     url = check_of(upload(env, alice, SQUARE))
     page = text(alice.get(url))
-    assert '<a href="/workspace">&larr; Overview</a>' in page   # 2026-10-20: one way back, no step counter
+    # 2026-10-20: one way back, no step counter; 2026-12-20: that way back is the frame's breadcrumb to Home
+    assert '<a href="/workspace" aria-label="Back to Home"><span>Home</span></a>' in page and "&larr; Overview" not in page
+    assert page.count('aria-label="Breadcrumb"') == 1
     assert "Step 2 of 3" not in page
     home = text(alice.get("/workspace"))
     assert url in home                                                     # the held file is still listed on Home

@@ -53,7 +53,7 @@
 <div class="ui-empty">
   {{ icon(icon_name) }}
   <p>{{ words }}</p>
-  {% if action %}{{ button(action.word, action.icon, href=action.href) }}{% endif %}
+  {% if action %}{{ button(action.word, action.icon, href=action.href, kind=action.kind|default("primary")) }}{% endif %}
 </div>
 {%- endmacro %}
 
@@ -136,7 +136,7 @@
 {# One shell (owner, 2026-11-27, "two separate UIs in one"): every signed in page, agency and owner alike, draws this
    top bar: the solwise. mark, then the agency or client picker and Search for agency members. picker is None for a
    signed in user without an agency (no picker, no Search: Search looks through agency records only). #}
-{% macro topbar(picker, items, unread=False, unread_ids=(), brand_href="/agency") -%}
+{% macro topbar(picker, items, unread=False, unread_ids=(), brand_href="/agency", side=None) -%}
 <header class="ui-topbar ui-frame">
   <a class="ui-brand" href="{{ brand_href }}" aria-label="Solwise home">{% include "_logo_mark.html" %}solwise<span aria-hidden="true">.</span></a>
   {% if picker %}
@@ -170,9 +170,13 @@
   {% else %}<span class="ui-topbar-gap"></span>{% endif %}
   <nav class="ui-tabbar" aria-label="Main">
     {% for item in items %}
+    {% if item.key == "more" and side %}
+    {{ places_more(side, "mobile", items) }}
+    {% else %}
     <a class="ui-tab" href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}{% if item.key == "setup" and item.count is not none %} aria-label="{{ item.word }}, {{ item.count ~ ' left' if item.count is number else item.count }}"{% endif %}>
       {{ icon(item.icon) }}<span>{{ item.word }}</span>{% if item.count is not none %}<span class="ui-tab-count">{{ item.count }}</span>{% endif %}
     </a>
+    {% endif %}
     {% endfor %}
   </nav>
 </header>
@@ -180,13 +184,34 @@
 
 {# One sidebar everywhere (owner, 2026-11-26): every main place one press away on wide screens; phones keep the bottom
    tabs. groups: [{"word", "items": [{"key", "word", "icon", "href", "current", "count"}]}] from side_values. #}
-{% macro sidebar(groups) -%}
+{% macro places_more(groups, mode, tabs=()) -%}
+{% set extra = groups[1:] %}
+{% if mode == "mobile" %}
+  {% set daily = groups[0]["items"]|rejectattr("key", "in", tabs|map(attribute="key")|list + ["today", "client_home"])|list %}
+  {% if daily %}{% set extra = [{"word": groups[0].word, "items": daily}] + extra %}{% endif %}
+{% endif %}
+{% set active = groups[0].directory|default(false) or groups[1:]|map(attribute="items")|sum(start=[])|selectattr("current")|list %}
+<details class="ui-places" data-places{% if active %} open{% endif %}>
+  <summary class="{{ 'ui-tab' if mode == 'mobile' else 'ui-side-link' }}" {% if groups[0].directory|default(false) %}aria-current="page" {% endif %}aria-controls="places-{{ mode }}" aria-expanded="{{ 'true' if active else 'false' }}">{{ icon("i-more") }}<span>More</span></summary>
+  <div id="places-{{ mode }}" class="ui-places-panel">
+    {% for group in extra %}
+    <p class="ui-side-group">{{ group.word }}</p>
+    <ul class="ui-side-list">
+      {% for item in group["items"] %}<li><a class="ui-side-link" href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}><span>{{ item.word }}</span></a></li>{% endfor %}
+    </ul>
+    {% endfor %}
+  </div>
+</details>
+{%- endmacro %}
+
+{% macro sidebar(groups, disclosure=True) -%}
 <nav class="ui-side ui-frame" aria-label="Places">
-  {% for group in groups %}
+  {% for group in (groups[:1] if disclosure else groups) %}
   {% if group.word %}<p class="ui-side-group">{{ group.word }}</p>{% elif not loop.first %}<hr class="ui-side-rule">{% endif %}
   <ul class="ui-side-list">
     {% for item in group["items"] %}<li><a class="ui-side-link" href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}{% if item.count is not none %} aria-label="{{ item.word }}, {{ item.count }}"{% endif %}>{{ icon(item.icon) }}<span>{{ item.word }}</span>{% if item.count is not none %}<span class="ui-side-count">{{ item.count }}</span>{% endif %}</a></li>{% endfor %}
   </ul>
   {% endfor %}
+  {% if disclosure and groups|length > 1 %}{{ places_more(groups, "desktop") }}{% endif %}
 </nav>
 {%- endmacro %}

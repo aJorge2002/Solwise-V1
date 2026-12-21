@@ -5,11 +5,13 @@
 {% macro how(formula, source) %}<details class="fin-evidence"><summary>How calculated</summary><p class="mono">{{ formula|plain }}</p><p class="quiet">{{ source|plain }}.</p></details>{% endmacro %}
 
 {% import "_crumbs.html" as nav %}
+{# 2026-12-20: the breadcrumb's Explore keeps the chosen sales file and report #}
+{% set trail_hrefs = {'dashboard': url_for('dashboard', sales=sales_arg or None, report=back_report.report_id if back_report else None)} %}
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    {{ nav.crumbs(back_report, [("Dashboard", url_for('dashboard', sales=sales_arg or None, report=back_report.report_id if back_report else None))], "Pricing") }}
-    <p class="quiet"><a class="plain-link" href="{{ url_for('dashboard', sales=sales_arg or None, report=back_report.report_id if back_report else None) }}">&larr; Dashboard</a></p>
+    {{ nav.crumbs(back_report, [("Dashboard", url_for('dashboard', sales=sales_arg or None, report=back_report.report_id if back_report else None))], "Pricing", not (auth_on and nav_user)) }}
+    {% if not (auth_on and nav_user) %}<p class="quiet"><a class="plain-link" href="{{ url_for('dashboard', sales=sales_arg or None, report=back_report.report_id if back_report else None) }}">&larr; Dashboard</a></p>{% endif %}
     <p class="eyebrow">Pricing &middot; private to your account</p>
     <h1>Your prices and what happened</h1>
     <p class="lead">From your sales file. What happened after each change, not a claim about why.</p>

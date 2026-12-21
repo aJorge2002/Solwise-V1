@@ -134,7 +134,7 @@ from ui_helpers import find_main  # noqa: E402
 
 
 def details_named(html, summary):
-    for n in parse(html).descendants():
+    for n in find_main(parse(html)).descendants():
         if n.tag == "details":
             s = next((k for k in n.descendants() if k.tag == "summary"), None)
             if s is not None and plain_text(s) == summary:

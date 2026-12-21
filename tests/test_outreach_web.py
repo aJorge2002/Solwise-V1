@@ -85,8 +85,8 @@ def test_sidebar_has_outreach_and_current(env):
     alice = env.signed_in("alice@test.co")
     html = text(alice.get("/work/outreach"))
     nav = html.split('class="ui-side ui-frame"', 1)[1].split("</nav>", 1)[0]   # 2026-11-27 one shell; the tab is Leads
-    group = nav.split("Plan and act", 1)[1].split("ui-side-group", 1)[0]
-    assert re.findall(r'<span>([^<]+)</span>', group)[-3:] == ["Leads", "Business profile", "Résumé"]   # 2026-12-19: beside Leads
+    daily, more = nav.split("<details", 1)
+    assert "Leads" in daily and "Business profile" in more and "Résumé" in more
     assert re.search(r'<a class="ui-side-link" href="/work/outreach" aria-current="page">', nav)
     assert nav.count('aria-current="page"') == 1
 
