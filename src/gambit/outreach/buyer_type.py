@@ -1,0 +1,141 @@
+"""Is this business the kind of buyer the owner asked for? (2026-12-21, owner decision)
+
+The map says what a business is, and is sometimes wrong: an interior design showroom listed as a consultant, a sign shop
+as an advertising agency. The business's own name, home page title and first headings settle it. Confirmed, it counts as a
+lead labelled "the kind of buyer you asked for" even when no need for the offer was seen. Not confirmed, it is shown as a
+weaker match and never counted, unless there is real proof of fit or the owner approves it."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from gambit.outreach.buyer_recommend import categories
+
+HEADINGS = 4       # the first headings of the home page; further down they name services, clients and posts
+TEXT_LIMIT = 160
+
+# What such a business calls itself. Each word is matched from its start ("roof" finds "roofing"); a trailing "." means
+# the whole word only ("bar." does not find "barber").
+_WORDS: dict[str, str] = {
+    "dental_offices": "dental dentist orthodont endodont periodont smiles.",
+    "medical_practices": "medical clinic doctor physician health. healthcare medicine pediatric dermatolog cardiolog orthop surg "
+                         "urgent.care family.practice wellness",
+    "physical_therapy": "physical.therap physiotherap rehab pt.",
+    "veterinary_clinics": "veterinar vet. vets. animal.hospital animal.clinic pet.hospital",
+    "pharmacies": "pharmac drugstore drugs. rx. apothecar",
+    "law_firms": "law. lawyer attorney legal litigation esq. llp.",
+    "accounting_firms": "accounting accountant cpa. cpas. tax. taxes. bookkeep payroll",
+    "insurance_agencies": "insurance insure",
+    "real_estate_agencies": "real.estate realt estate.agent homes.for.sale properties. broker",
+    "property_managers": "property.manag properties. rental landlord hoa. leasing facility.manag",
+    "financial_advisors": "financial wealth investment retirement advisor adviser finance.",
+    "architects": "architect",
+    "it_companies": "software technolog tech. computer cyber managed.service managed.it it.support it.services it.solutions data. "
+                    "cloud. digital. saas. web.",
+    "marketing_agencies": "marketing advertis ad.agency creative.agency branding public.relations pr. media.agency "
+                          "digital.agency creative.studio design.studio design.agency social.media web.design seo.",
+    "hvac_contractors": "hvac. heating cooling air.condition furnace",
+    "plumbing_companies": "plumb rooter drain sewer slab.leak backflow water.heater",
+    "electricians": "electric",
+    "roofers": "roof",
+    "builders": "builder construction contractor homes. remodel building.",
+    "landscapers": "landscap lawn garden tree. trees. irrigation",
+    "auto_repair": "auto. automotive mechanic garage car.repair collision transmission brake body.shop motors.",
+    "car_dealers": "dealer motors. auto. autos. cars. ford. toyota. honda. chevrolet. nissan. used.car automotive",
+    "car_washes": "car.wash carwash auto.wash detailing auto.spa",
+    "beauty_salons": "salon hair barber beauty nail. nails. lash brow stylist",
+    "spas": "spa. spas. massage bodywork medspa",
+    "fitness_studios": "gym. gyms. fitness yoga pilates crossfit training. athletic sport workout",
+    "restaurants": "restaurant grill kitchen. pizz diner. dining taco sushi bistro eatery cuisine bbq. barbecue burger steakhouse "
+                   "cantina menu. noodle cafe. taqueria food. seafood chicken",
+    "cafes": "cafe. cafes. coffee espresso tea. roaster",
+    "bars": "bar. bars. pub. pubs. tavern saloon lounge taproom nightclub brewpub",
+    "event_venues": "venue wedding event. events. banquet ballroom conference.center hall.",
+    "independent_retailers": "retail shop. shops. store. stores. boutique cloth apparel fashion gift furnitur hardware jewel book. books. "
+                             "bookstore florist flower floral",
+    "grocery_stores": "grocer. grocery groceries supermarket market. foods. convenience mart. deli.",
+    "self_storage": "storage",
+    "funeral_homes": "funeral mortuar cremat memorial",
+    "nonprofits": "nonprofit non.profit charit foundation. association ngo. donate. volunteer mission. society. council. alliance.",
+    "places_of_worship": "church ministr congregation temple mosque synagogue chapel parish worship cathedral islamic masjid",
+    "schools": "school. schools. academy elementary isd. prep. montessori",
+    "colleges": "college universit",
+    "childcare": "childcare child.care daycare day.care preschool kindergarten early.learning montessori child.development",
+    "libraries": "librar",
+    "government_offices": "city.of county. town.of village.of department government state.of township city.hall municipal",
+    "senior_living": "senior assisted.living nursing retirement memory.care care.home skilled.nursing elder",
+    "hospitals": "hospital medical.center health.system health.",
+    "optometrists": "optomet optic eye. eyecare vision. eyewear eyes.",
+    "mental_health": "therap counsel psycholog mental.health psychiatr behavioral",
+    "pet_businesses": "pet. pets. dog. dogs. groom kennel cat. cats. animal boarding",
+    "bakeries": "baker bake. pastr cake bread donut doughnut",
+    "breweries_wineries": "brew winer. winery wineries vineyard distiller cellar wine. taproom cider",
+    "coworking": "cowork co.working shared.office office.space workspace",
+    "banks": "bank. banking banks. credit.union savings",
+    "staffing_agencies": "staffing recruit employment personnel talent. temp. workforce",
+    "consultancies": "consult advisor. advisory strategy. strategies.",
+    "engineering_firms": "engineer",
+    "travel_agencies": "travel tour. tours. cruise vacation",
+    "print_shops": "print copy. copies.",
+    "auto_parts": "tire. tires. auto.part parts. wheel",
+    "gas_stations": "gas. fuel petrol station.",
+    "laundries": "laundr laundromat dry.clean cleaners.",
+    "music_dance_schools": "music dance ballet art.school piano guitar",
+    "tutoring_centers": "tutor language learning driving.school test.prep math.",
+    "sports_clubs": "golf country.club club. marina tennis sport swim",
+    "community_centers": "community.center community.centre youth senior.center social.service center.",
+    "arts_venues": "theater theatre cinema movie arts. performing playhouse",
+    "electronics_stores": "electronic phone computer mobile. wireless cell. repair.",
+    "home_stores": "garden hardware nursery home.improvement lumber plants.",
+    "specialty_trades": "carpent paint tile. tiles. tiling handyman locksmith plaster glass drywall woodwork cabinet trades",
+    "logistics_companies": "logistic courier delivery freight moving. movers. mover. trucking transport shipping",
+    "car_rentals": "rental rent.a rent. rentals.",
+    "photo_studios": "photo portrait",
+    "telecom_companies": "telecom internet. broadband fiber wireless communications.",
+    "media_publishers": "news publish press. magazine times. gazette tribune herald media.",
+    "research_institutes": "research institute",
+    "retail_chains": "mall. shopping department.store outlet",
+}
+
+
+def _pattern(words: str) -> re.Pattern[str]:
+    def one(word: str) -> str:
+        whole, body = word.endswith("."), word.rstrip(".")
+        return re.escape(body).replace(r"\.", r"[\s\-]+") + (r"\b" if whole else "")
+    return re.compile(r"\b(?:" + "|".join(one(w) for w in words.split()) + ")", re.I)
+
+
+_PATTERNS = {key: _pattern(words) for key, words in _WORDS.items()}
+
+
+def _says(pages: list[Any]) -> list[tuple[str, str]]:
+    if not pages:
+        return []
+    home = pages[0]
+    heads = list(dict.fromkeys(b.heading for b in home.blocks if b.heading))[:HEADINGS]
+    return [(text, home.url) for text in (home.title, *heads) if text]
+
+
+def confirm(name: str, pages: list[Any], keys: tuple[str, ...]) -> dict[str, Any]:
+    """{ok, label, text, url}: whether the business calls itself one of these buyer types, and the words that say so.
+    {} when none of the types is one Solwise can recognise."""
+    known = [k for k in keys if k in _PATTERNS]
+    if not known:
+        return {}
+    for text, url in [*_says(pages), (name, "")]:   # their page first: it can be linked to; a name is the map's record
+        for key in known:
+            if _PATTERNS[key].search(text or ""):
+                return {"ok": True, "label": categories()[key].label, "text": " ".join(text.split())[:TEXT_LIMIT], "url": url}
+    return {"ok": False, "label": categories()[known[0]].label}
+
+
+def check(cand: Any, pages: list[Any], inputs: Any) -> dict[str, Any]:
+    """``confirm`` for a found business. A listing says which of the chosen types it was found as. An older preset kind
+    ("trades") has no such record, so its types are worked out from its map tags and only a yes is kept."""
+    keys = tuple(k for k in cand.categories if k in categories())
+    if keys:
+        return confirm(cand.name, pages, keys)
+    tags = set(tuple(x) for x in inputs.kind.osm_filters)
+    seen = confirm(cand.name, pages, tuple(c.key for c in categories().values() if tags & set(c.osm)))
+    return seen if seen.get("ok") else {}

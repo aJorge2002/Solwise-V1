@@ -60,11 +60,22 @@ def reason(prospect: dict[str, Any]) -> dict[str, str]:
                 "fit": "Their own words name the kind of service you sell.", "basis": "Their words"}
     if fact:
         return fact
+    if right_type(prospect):   # 2026-12-21 (owner): their own words say what they are; no need for the offer was seen
+        seen = det["buyer_type"]
+        return {"text": f"“{_quote(seen['text'])}”", "url": seen.get("url") or "", "kind": "type", "fit": "", "basis": "Seen",
+                "label": seen.get("label") or ""}
     for e in prospect.get("evidence") or []:
         if e.get("kind") == "fit" and e.get("excerpt"):
             return {"text": f"“{_quote(e['excerpt'])}”", "url": e.get("url") or "", "kind": "fit", "fit": "",
                     "basis": "Seen"}
     return {}
+
+
+def right_type(prospect: dict[str, Any]) -> bool:
+    """2026-12-21 (owner): the business itself says it is the kind of buyer asked for. An AI fit score, when there is one,
+    read more of the site and decides instead."""
+    seen = (prospect.get("details") or {}).get("buyer_type") or {}
+    return bool(seen.get("ok")) and prospect.get("fit_score") is None
 
 
 def _norm_words(text: str) -> str:
@@ -124,8 +135,12 @@ def email_group(prospect: dict[str, Any], fit_min: int = DEFAULT_FIT_MIN, blocke
     if blocked or not prospect.get("contact_email") or prospect.get("email_status") != "published":
         return ""
     decision = prospect.get("decision")
+    proof = strong(prospect, fit_min)
+    seen = (prospect.get("details") or {}).get("buyer_type") or {}
+    if seen.get("ok") is False and not proof and prospect.get("fit_score") is None and decision != "approved":
+        return ""   # 2026-12-21: the map calls it that kind of buyer, its own site does not
     general = str(prospect.get("reason") or "").startswith(GENERAL_INBOX_REASON)
-    if decision in ("qualified", "approved") or (decision == "held" and general and strong(prospect, fit_min)):
+    if decision in ("qualified", "approved") or (decision == "held" and general and (proof or right_type(prospect))):
         return address_group(prospect)
     return ""
 
@@ -160,6 +175,7 @@ def action(prospect: dict[str, Any], draft: dict[str, Any] | None, blocked: bool
 
 def strong(prospect: dict[str, Any], fit_min: int) -> bool:
     """Evidence tied to the offer: a reason from their own pages or research, or an AI fit score at or above the bar.
+    2026-12-21 (owner): a business of the right type with no such evidence is a lead of its own kind, not a strong one.
     2026-12-13 (owner): evidence that only describes what the business does is a weaker match, whatever the score."""
     kind = reason(prospect).get("kind")
     if kind == "fact":
@@ -177,12 +193,18 @@ def tally(good: list[dict], weaker: list[dict]) -> dict[str, int]:
     found is not the same as one the user can email: unsubscribed, already emailed or sent ones are not ready."""
     cards = good + weaker
     ready = [c for c in cards if c["action"]["kind"] in READY_TO_EMAIL]
-    return {"good": len(good), "weaker": len(weaker), "total": len(cards),
+    typed = sum(1 for c in good if c.get("typed"))
+    return {"good": len(good) - typed, "typed": typed, "weaker": len(weaker), "total": len(cards),
             "email_found": sum(1 for c in cards if c["prospect"].get("contact_email")),
             "ready_to_email": len(ready),
             "named": sum(1 for c in ready if address_group(c["prospect"]) == "named"),
             "business": sum(1 for c in ready if address_group(c["prospect"]) == "business"),
             "to_call": sum(1 for c in cards if c["action"]["kind"] == "call")}
+
+
+def typed_note(n: int) -> str:
+    """2026-12-21 (owner): right-type leads are said apart from the ones with proof."""
+    return f"{n} {'is' if n == 1 else 'are'} the kind of buyer you asked for, with no specific need seen."
 
 
 def ready_breakdown(named: int, business: int) -> str:
@@ -203,6 +225,8 @@ def finish_message(t: dict[str, int], asked: int, anywhere: bool, *, ready_targe
         found = f"{ready} of the {asked} businesses ready to email you asked for, plus {calls} to call."
         if ready and "named" in t:   # 2026-12-13 (owner): named contacts and business inboxes said apart
             found += " " + ready_breakdown(t["named"], t["business"])
+        if t.get("typed"):   # 2026-12-21 (owner): never let a right-type lead read as one with proof
+            found += " " + typed_note(t["typed"])
         if ready >= asked:
             return f"Found {found}"
         why = re.search(r"the search stopped because [^.]+\.", run_message or "")
@@ -212,6 +236,8 @@ def finish_message(t: dict[str, int], asked: int, anywhere: bool, *, ready_targe
     matches = f"{t['good']} good match{'' if t['good'] == 1 else 'es'}"
     found = (f"Found {t['total']} of the {asked} businesses you asked for: {matches} and {t['weaker']} weaker."
              if t["weaker"] else f"Found {t['total']} of the {asked} businesses you asked for: {matches}.")
+    if t.get("typed"):
+        found += " " + typed_note(t["typed"])
     if t["total"] >= asked:
         return found
     more = "Describe your buyers more broadly to find more." if anywhere else "Add nearby cities or ZIP codes to find more."
@@ -220,7 +246,8 @@ def finish_message(t: dict[str, int], asked: int, anywhere: bool, *, ready_targe
 
 def build(prospects: list[dict[str, Any]], drafts: list[dict[str, Any]], fit_min: int,
           blocked: set[int] | frozenset[int] = frozenset()) -> tuple[list[dict], list[dict]]:
-    """(strong cards, weaker cards), each best first: evidence, then an email to write to, then a phone, then fit score.
+    """(cards that count, weaker cards), each best first; right-type leads with no proof come after the strong ones and
+    carry ``typed``. Order: evidence, then an email to write to, then a phone, then fit score.
     A card is a lead (counted, drafted, or with an email to write to); a held business with nothing to act on is not."""
     by_prospect = {d["prospect_id"]: d for d in drafts}
     picked = [p for p in prospects if p.get("decision") != "skipped" and (
@@ -230,8 +257,10 @@ def build(prospects: list[dict[str, Any]], drafts: list[dict[str, Any]], fit_min
     for p in picked:
         d = by_prospect.get(p["id"])
         cards.append({"prospect": p, "draft": d, "reason": reason(p), "email_source": email_source(p),
-                      "action": action(p, d, p["id"] in blocked, fit_min), "strong": strong(p, fit_min)})
-    cards.sort(key=lambda c: (not c["strong"], not c["prospect"].get("contact_email"),
+                      "action": action(p, d, p["id"] in blocked, fit_min), "strong": strong(p, fit_min),
+                      "typed": right_type(p) and not strong(p, fit_min) and reason(p).get("kind") == "type"})
+    cards.sort(key=lambda c: (not c["strong"], not c["typed"], not c["prospect"].get("contact_email"),
                               not (c["prospect"].get("details") or {}).get("phones"),
                               -(c["prospect"].get("fit_score") or 0), c["prospect"]["id"]))
-    return [c for c in cards if c["strong"]], [c for c in cards if not c["strong"]]
+    counted = [c for c in cards if c["strong"] or c["typed"]]
+    return counted, [c for c in cards if not (c["strong"] or c["typed"])]

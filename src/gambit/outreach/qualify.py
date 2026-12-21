@@ -37,6 +37,7 @@ HQ_RE = re.compile(r"headquarter|corporate office|head office|\bhq\b|main office
 # observations instead. A vendor page (buying side: "we are accepting proposals from service providers") says how the
 # organization buys; it has no date, no status and no match to the user's offer, so it is not a verified request. A call
 # to action (selling side: "request a free quote", "book now") is what the organization offers its own customers.
+SENTENCE_LIMIT = 400   # 2026-12-21: longer is a menu or a footer ("RFPs Send RFPs to info@..."), not a sentence
 VENDOR_PAGE_RE = re.compile(
     r"\b(?:rfps?|rfqs?|requests? for (?:proposals?|qualifications?|bids?)|bid opportunit\w*|"
     r"(?:accepting|seeking|inviting|soliciting|invites?|welcomes?)\s+(?:\w+\s+){0,3}?(?:proposals?|bids?|vendors?|suppliers?|"
@@ -245,7 +246,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
     for pg in pages:
         for block in pg.blocks:
             for s in sentences(block.text):
-                if INJECTION_RE.search(s):
+                if INJECTION_RE.search(s) or len(s) > SENTENCE_LIMIT:
                     continue
                 if CALL_TO_ACTION_RE.search(s):   # a seller's own button wins: it is about their customers
                     offer = offer or (s, pg.url)

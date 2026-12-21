@@ -126,6 +126,11 @@
   {% if c.reason and c.reason.fit %}{#- 2026-12-13 (owner): how the evidence connects to the offer, then the evidence #}
   <p class="ui-buyer-why"><span class="ui-label">Why they might fit</span> {{ c.reason.fit }}</p>
   {% if c.reason.text or c.reason.url %}<p class="ui-note ui-buyer-seen">{{ c.reason.basis }}{% if c.reason.text %}: {{ c.reason.text }}{% endif %}{{ source(c.reason.url) }}</p>{% endif %}
+  {% elif c.typed %}{#- 2026-12-21 (owner): labelled, so it never reads as proof of a need #}
+  <p class="ui-buyer-why"><span class="ui-label">Right type</span> The kind of buyer you asked for ({{ c.reason.label }}). No specific need seen.</p>
+  <p class="ui-note ui-buyer-seen">They call themselves: {{ c.reason.text }}{{ source(c.reason.url) }}</p>
+  {% elif det.buyer_type and det.buyer_type.ok == false and not c.strong and p.fit_score is none %}
+  <p class="ui-buyer-why ui-note">The map lists it under {{ det.buyer_type.label }}, but its own name and home page do not say so. Check before you reach out.</p>
   {% elif c.reason %}
   <p class="ui-buyer-why ui-note">What Solwise saw: {{ c.reason.text }}{{ source(c.reason.url) }} It describes the business, not a need for {{ inputs.service }}, so this is a weaker match.</p>
   {% else %}
@@ -279,7 +284,7 @@
     <header class="ui-card lead-results">
     <p><a href="{{ url_for('work_outreach') }}">&larr; New search</a></p>
     <h2 class="ui-leads-title">Buyers for {{ inputs.service }}{% if inputs.nationwide %} nationwide{% elif inputs.anywhere %}{% elif inputs.cities or inputs.zips %} near {{ (inputs.cities + inputs.zips)|join(', ') }}{% endif %}</h2>
-    <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Looking&hellip; {% endif %}<strong>{{ tally.good }} good match{{ '' if tally.good == 1 else 'es' }}</strong>{% if tally.weaker %} &middot; {{ tally.weaker }} weaker{% endif %} &middot; {% if tally.email_found != tally.ready_to_email %}{{ tally.email_found }} email found &middot; {% endif %}{{ tally.ready_to_email }} ready to email{% if tally.ready_to_email %} ({{ tally.named }} named contact{{ '' if tally.named == 1 else 's' }}, {{ tally.business }} business inbox{{ '' if tally.business == 1 else 'es' }}){% endif %} &middot; {{ tally.to_call }} to call{% if run.cost_micro %} &middot; <span title="Worked out from the usage the AI provider reported and Solwise's price list, not taken from a bill">AI cost about ${{ '%.2f' % (run.cost_micro / 1000000) }} (estimate)</span>{% endif %}</p>
+    <p class="ui-leads-summary" id="or-counts">{% if run.status == 'running' %}Looking&hellip; {% endif %}<strong>{{ tally.good }} good match{{ '' if tally.good == 1 else 'es' }}</strong>{% if tally.typed %} &middot; {{ tally.typed }} right type, no need seen{% endif %}{% if tally.weaker %} &middot; {{ tally.weaker }} weaker{% endif %} &middot; {% if tally.email_found != tally.ready_to_email %}{{ tally.email_found }} email found &middot; {% endif %}{{ tally.ready_to_email }} ready to email{% if tally.ready_to_email %} ({{ tally.named }} named contact{{ '' if tally.named == 1 else 's' }}, {{ tally.business }} business inbox{{ '' if tally.business == 1 else 'es' }}){% endif %} &middot; {{ tally.to_call }} to call{% if run.cost_micro %} &middot; <span title="Worked out from the usage the AI provider reported and Solwise's price list, not taken from a bill">AI cost about ${{ '%.2f' % (run.cost_micro / 1000000) }} (estimate)</span>{% endif %}</p>
     {% if coverage %}<p class="ui-note" id="or-research">Research so far: {{ coverage.website }} of {{ coverage.leads }} with a website{% if coverage.found %} ({{ coverage.found }} more suggested by research){% endif %} &middot; {{ coverage.email }} with a published email &middot; {{ coverage.person }} with a named person &middot; {{ coverage.other }} with only a phone or form. Suggestions are for review and never change who you write to.</p>{% endif %}
     {% if finish and run.status != 'running' %}<p class="ui-note" id="or-finish">{{ finish }}</p>{% endif %}
     <p class="ui-note"><a href="{{ url_for('work_outreach_calls') }}">Open your call list</a></p>
@@ -332,7 +337,7 @@
           <p class="ui-note">Up to {{ max_rewrite }} at once. Each one is written by the AI writer.</p>
         </details>
       </form>{% endif %}</div>
-      {% for c in cards %}{{ card(c) }}{% else %}
+      {% for c in cards %}{% if c.typed and (loop.first or not loop.previtem.typed) %}<h3 class="ui-label" id="or-typed">The kind of buyer you asked for, no specific need seen ({{ tally.typed }})</h3>{% endif %}{{ card(c) }}{% else %}
         {% if run.status != 'running' %}
         <div class="ui-card ui-buyers-empty">
           <h3>No strong matches yet</h3>
