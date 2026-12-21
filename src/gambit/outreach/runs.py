@@ -15,6 +15,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
@@ -109,6 +110,34 @@ class RunDeps:
     # 2026-12-19 (contact intelligence): the profile services a business was found for, (owner, run, candidate) ->
     # "service, service" or "". Ranks the people found during the search the way "Research further" does.
     service_for: Callable[[str, int, Candidate], str] | None = None
+    read_ahead: int = 0   # 2026-12-21: how many businesses' websites a free search reads at once (0: one at a time)
+
+
+class _ReadAhead:
+    """Reads the next few businesses' websites side by side (2026-12-21); the caller takes them in the listed order.
+    Each business has its own reader, so one site is still never asked for two pages at once. ``size`` 0 reads each
+    site when it is asked for."""
+
+    def __init__(self, deps: RunDeps, cands: list[Candidate]) -> None:
+        self.deps, self.cands, self.size = deps, cands, max(0, deps.read_ahead)
+        self.pool = ThreadPoolExecutor(self.size, thread_name_prefix="outreach-read") if self.size else None
+        self.waiting: dict[int, Future] = {}
+
+    def _read(self, cand: Candidate) -> list:
+        return collect_pages(self.deps.fetcher_factory(cand.website), cand.website, outreach=True)
+
+    def pages(self, n: int) -> list:
+        """The pages of business ``n``; raises what reading it raised."""
+        if self.pool is None:
+            return self._read(self.cands[n])
+        for i in range(n, min(n + self.size, len(self.cands))):
+            if i not in self.waiting:
+                self.waiting[i] = self.pool.submit(self._read, self.cands[i])
+        return self.waiting.pop(n).result()
+
+    def close(self) -> None:
+        if self.pool is not None:   # reads already under way end on their own time limit; nothing waits for them
+            self.pool.shutdown(wait=False, cancel_futures=True)
 
 
 class _Meter:
@@ -417,6 +446,12 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     first_place = (inputs.zips or inputs.cities or ("",))[0]
     who = inputs.kind.label.lower() if inputs.buyer_kind != "other" else ", ".join(inputs.extra_words)
     note("step", f"Looking for {inputs.count} {who} in {places} who need {inputs.service}.")
+    if inputs.buyer_kind == "other" and inputs.plan:   # 2026-12-21: how the user's own words were read (own_words)
+        from gambit.outreach import own_words
+        read = own_words.read(inputs.extra_words)
+        note("step", f"Searching for: {read.text}."
+             + (" Not searched: " + ", ".join(f'"{w}"' for w in read.left_out) + " (no kind of business named)."
+                if read.left_out else ""))
     ai = deps.config.openai
     ai_name = "Claude" if ai is not None and ai.provider == "claude" else "OpenAI"
     searches_done = 0
@@ -587,8 +622,15 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         return True
 
     def work(batch: list[Candidate]) -> None:
-        nonlocal status, message
         sited = [c for c in batch if has_site(c)]
+        reading = _ReadAhead(deps, sited)
+        try:
+            work_through(batch, sited, reading)
+        finally:
+            reading.close()
+
+    def work_through(batch: list[Candidate], sited: list[Candidate], reading: _ReadAhead) -> None:
+        nonlocal status, message
         call_list: list[tuple[Candidate, list, str]] = []
         for n, cand in enumerate(sited, 1):
             if target_met():
@@ -599,7 +641,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             domain = domain_of(cand.website)
             note("step", f"Reading {domain} ({n} of {len(sited)})...")
             try:
-                pages = collect_pages(deps.fetcher_factory(cand.website), cand.website, outreach=True)
+                pages = reading.pages(n - 1)
             except FetchBlocked as blocked:
                 site_failures[id(cand)] = (blocked.code, getattr(blocked, "target", ""))
                 broken = lead_needs.broken_site_needs(cand.website, blocked.code, str(blocked), inputs.service)
