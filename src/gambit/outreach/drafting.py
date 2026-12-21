@@ -207,7 +207,7 @@ def _lead_fact(prospect: dict[str, Any], facts: list[dict[str, Any]]) -> tuple[s
     from gambit.outreach import cards   # cards is pure; imported here to keep the packet module's imports small
 
     why = cards.reason(prospect)
-    if not why:
+    if not why or why["kind"] == "type":   # 2026-12-21: what they call themselves is no reason to give for writing
         return None, "weak"
     strength = "weak" if why["kind"] == "fact" else "strong"
     quote = _norm(why.get("text") or "")

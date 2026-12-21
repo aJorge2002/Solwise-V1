@@ -28,7 +28,7 @@ from gambit.outreach.config import OutreachConfig
 from gambit.outreach.drafting import PRO_PROMPT, SYSTEM_PROMPT, Writer, build_packet, offline_repair, offline_write
 from gambit.outreach.fit import FIT_PROMPT, validate_fit
 from gambit.outreach.htmlparse import INJECTION_RE
-from gambit.outreach import claude_client
+from gambit.outreach import buyer_type, claude_client
 from gambit.outreach.details import Details, apply_gap_fill, details_from_json, free_details
 from gambit.outreach.openai_client import MAX_ANALYSIS_TOKENS, MAX_SEARCH_TOKENS, MAX_WRITE_TOKENS
 from gambit.outreach.profile import page_text
@@ -376,13 +376,16 @@ def sender_ready(sender: dict[str, Any] | None) -> bool:
     return bool(sender.get("business_name")) and any(f.get("approved") for f in sender.get("facts", []) or [])
 
 
-def _first_details(pages: list, cand: Candidate, d: Any, needs: list | None = None, service: str = "") -> Details:
+def _first_details(pages: list, cand: Candidate, d: Any, needs: list | None = None, service: str = "",
+                   inputs: Any = None) -> Details:
     details = free_details(pages, cand)
     found = list(needs or [])
     details.needs = lead_needs.to_dicts(found)
     details.pitch = lead_needs.pitch(found, service)
     details.match = lead_needs.offer_match(pages, service)   # 2026-12-13: evidence tied to the offer itself
     details.contact_form = lead_needs.contact_form(pages)
+    if inputs is not None and pages:
+        details.buyer_type = buyer_type.check(cand, pages, inputs)   # 2026-12-21: is it the kind of buyer asked for
     email = getattr(d, "contact_email", None)
     role = next((e for e in getattr(d, "evidence", None) or [] if e.kind == "role" and (e.data or {}).get("email") == email), None)
     if email and role is not None and not details.email_from:   # where the address was published, and on which domain
@@ -686,7 +689,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                 note("result", f"{cand.name}: skipped, already in an earlier search.")
                 store.update_run(owner, run_id, **counts)
                 continue
-            save_site_details(pid, _first_details(pages, cand, d, found_needs, inputs.service), pages, cand, d)
+            save_site_details(pid, _first_details(pages, cand, d, found_needs, inputs.service, inputs), pages, cand, d)
             if d.decision == "qualified":
                 fill_details(owner, store.prospect(owner, pid), inputs, store=store, deps=deps, meter=meter, note=note)
             key = {"qualified": "qualified", "held": "held"}.get(d.decision, "skipped")

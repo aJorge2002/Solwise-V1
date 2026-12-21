@@ -1368,6 +1368,14 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             profile_search=search, explanations=explanations)
 
     # ------------------------------------------------------------------ review
+    def approve_recipient(owner: str, draft: dict[str, Any]) -> None:
+        """2026-12-21: accepting an email is the user's approval of the address shown on it. Before, a general inbox
+        (info@) got a draft that could be accepted and was then held at Send as "not approved". Only an address the one
+        rule calls ready (``cards.email_group``) is approved here; a lead held for any other reason stays held."""
+        prospect = store().prospect(owner, draft["prospect_id"])
+        if prospect and prospect["decision"] == "held" and lead_cards.email_group(prospect, deps_for(owner).fit_min):
+            store().set_prospect_decision(owner, prospect["id"], "approved")
+
     @app.post("/work/outreach/drafts/<int:draft_id>/accept", endpoint="work_outreach_accept")
     def work_outreach_accept(draft_id: int) -> Any:
         owner = post_guard()
@@ -1376,6 +1384,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             flash("Add their email first, then accept.")
         elif draft["status"] in ("proposed", "rejected") and not draft["problems"]:
             store().set_draft(owner, draft_id, status="accepted")
+            approve_recipient(owner, draft)
         elif draft["problems"]:
             flash("Fix the problems listed on this email (Edit), then it is accepted.")
         return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
@@ -1487,6 +1496,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             done = [d for d in found if d["contact_email"] and d["status"] in ("proposed", "rejected") and not d["problems"]]
             for d in done:
                 store().set_draft(owner, d["id"], status="accepted")
+                approve_recipient(owner, d)
             already = sum(1 for d in found if d["status"] in ("accepted", "submitting", "sent", "uncertain"))   # review M5
             rest = len(found) - len(done) - already
             flash(f"Accepted {len(done)}." + (f" {already} already accepted or sent." if already else "")
@@ -1560,6 +1570,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         problems = copy_problems(build_packet(sender, inputs, prospect), edited, sender, prospect)
         store().set_draft(owner, draft_id, status="held" if problems else "accepted", subject=subject, body=body,
                           problems=problems, edited=True)
+        if not problems:
+            approve_recipient(owner, draft)
         if problems:
             flash("Your edit was saved but not accepted. Fix the problems listed on the email.")
         return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
