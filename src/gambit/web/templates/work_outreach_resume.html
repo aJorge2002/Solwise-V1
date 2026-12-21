@@ -12,10 +12,38 @@
 {% block body %}
 {% if not layout %}<div class="ui-main-body">
   <h1 class="ui-h1">Facts from your résumé</h1>{% endif %}
-  <p class="ui-note" role="note" id="resume-label"><strong>Private to you.</strong> Paste your résumé as text, or upload a PDF or Word .docx file. Solwise reads the file on this computer and shows you its text to check before anything is saved. Only the text you save is stored. It then marks short experience bullets and shows each one exactly as saved. Nothing is approved until you press Approve, and only approved excerpts can appear in an email. <a href="{{ url_for('work_outreach_proposal_request') }}">Your proposal request</a></p>
+{% from "_lead_nav.html" import lead_nav %}
+<div class="ui-page lead-detail lead-resume">
+  {{ lead_nav("resume") }}
+  <p class="ui-note" role="note" id="resume-label"><strong>Private to you.</strong> Paste your résumé as text, or upload a PDF or Word .docx file. {% if not resume %}Solwise reads the file on this computer and shows you its text to check before anything is saved. Only the text you save is stored. {% endif %} Nothing is approved until you press Approve, and only approved excerpts can appear in an email. <a href="{{ url_for('work_outreach_proposal_request') }}">Your proposal request</a></p>
   {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   {% if errors %}<div class="ui-notice" role="alert" id="resume-errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul><p>Nothing was saved.</p></div>{% endif %}
-  {% if not has_sender %}<p class="ui-note" id="resume-sender">Save your sender details on <a href="{{ url_for('work_outreach') }}">Leads</a> before you approve an excerpt.</p>{% endif %}
+  {% set full = sender_texts|length >= max_facts %}
+  <section class="ui-card lead-capacity" aria-label="Sender facts">
+    <div class="ui-card-head"><h2 class="ui-h3">Profile relevance</h2>
+      <span class="ui-pill ui-pill--quiet">{{ approved_texts|length }} approved · {{ sender_texts|length }} saved</span>
+    </div>
+    {% if not resume %}
+    <p class="ui-note">Save your résumé to compare it with <a href="{{ url_for('work_outreach_profile') }}">your business profile</a>. Only approved facts can reach outreach drafts.</p>
+    {% elif resume.matches %}
+    <p class="ui-note">Shared terms across your full résumé and saved business information. Review the wording before you approve a fact.</p>
+    <dl class="lead-matches">
+      {% for label, words in resume.matches[:5] %}
+      <div><dt>{{ label }}</dt><dd>{{ words[:6]|join(', ') }}</dd></div>
+      {% endfor %}
+    </dl>
+    {% elif resume.has_sources %}
+    <p class="ui-note">No shared terms found. Check your <a href="{{ url_for('work_outreach_profile') }}">services and ideal customers</a> or review the excerpts below.</p>
+    {% else %}
+    <p class="ui-note"><a href="{{ url_for('work_outreach_profile') }}">Add your services and ideal customers</a> to highlight relevant experience.</p>
+    {% endif %}
+    <p class="ui-note">{% if website %}Business website · {{ website }} · {% endif %}<a href="{{ url_for('work_outreach_profile_edit', _anchor='p-website') }}">{{ 'Update business information' if website else 'Add your business website' }}</a></p>
+    {% if full %}<p class="ui-note">All {{ max_facts }} fact slots are in use. Remove a fact before approving a new one.</p>{% endif %}
+    <a class="ui-button" href="{{ url_for('work_outreach', edit='sender', _anchor='or-sender') }}">{{ 'Manage sender facts' if has_sender else 'Set up sender details' }}</a>
+    {% if has_sender %}<a href="{{ url_for('work_outreach_profile_facts') }}">Review approvals</a>{% endif %}
+
+  </section>
+  {% if not has_sender %}<p class="ui-note" id="resume-sender">Save your sender details on <a href="{{ url_for('work_outreach', edit='sender', _anchor='or-sender') }}">Leads</a> before you approve an excerpt.</p>{% endif %}
 
 {% if review %}
   <section class="ui-lead" id="resume-review" aria-label="Check the text before saving">
@@ -49,33 +77,42 @@
   </form>
   {% else %}
   <section class="ui-lead" id="resume-excerpts" aria-label="Excerpts to review">
-    <h2 class="ui-h3">Excerpts to review</h2>
-    {% if not resume.excerpts %}<p>No short bullet lines were found. Lines that start with a bullet mark (such as - or •) and have at least three words are offered.</p>{% endif %}
+    <div class="ui-card-head"><h2 class="ui-h3">Excerpts to review</h2>
+      <span class="ui-note">{{ resume.excerpts|selectattr('status','equalto','pending')|list|length }} pending</span>
+    </div>
+    {% if not resume.excerpts %}<p>No short bullet lines were found. No other short passages matched your profile. Lines that start with a bullet mark (such as - or •) and have at least three words are offered.</p>{% endif %}
     {% for e in resume.excerpts %}
-    <div class="preview-review" id="excerpt-{{ e.id }}">
-      <p><q class="resume-excerpt">{{ e.text }}</q> <span class="pill pill-muted">{{ {'pending': 'Not reviewed', 'approved': 'Approved', 'rejected': 'Rejected'}[e.status] }}</span></p>
-      <p class="ui-note">From your paste:</p>
-      <pre class="ui-lead-text">{{ e.context }}</pre>
+    <div class="preview-review ui-card" id="excerpt-{{ e.id }}">
+      {% set paused = e.status == 'approved' and e.text not in approved_texts %}
+      <p class="lead-quote"><q class="resume-excerpt">{{ e.text }}</q> <span class="ui-pill {{ 'ui-pill--good' if e.status == 'approved' and not paused else 'ui-pill--quiet' }}">{{ 'Paused' if paused else {'pending': 'Not reviewed', 'approved': 'Approved', 'rejected': 'Rejected'}[e.status] }}</span></p>
+      {% if e.relevance %}
+      <p class="lead-reason"><strong>{{ e.relevance[0][0] }}</strong> · {{ e.relevance[0][1][:5]|join(', ') }}</p>
+      {% elif resume.has_sources and e.status == 'pending' %}<span class="ui-note">No matching profile terms</span>{% endif %}
+      <details class="ui-more"><summary>View source text</summary>
+      <pre class="ui-lead-text">{{ e.context }}</pre></details>
+      {% if paused %}<a href="{{ url_for('work_outreach_profile_facts') }}">Review in Supporting facts</a>{% endif %}
+      <div class="lead-actions">
       {% if e.status != 'approved' %}
-      <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_approve', resume_id=resume.id, excerpt_id=e.id) }}" style="display:inline">{{ csrf() }}<button class="ui-button ui-button--primary" type="submit">Approve</button></form>
+      <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_approve', resume_id=resume.id, excerpt_id=e.id) }}">{{ csrf() }}<button class="ui-button ui-button--primary" type="submit"{% if not has_sender or (full and e.text not in sender_texts) %} disabled{% endif %}>Approve</button></form>
       {% endif %}
       {% if e.status == 'pending' %}
-      <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_reject', resume_id=resume.id, excerpt_id=e.id) }}" style="display:inline">{{ csrf() }}<button class="ui-button" type="submit">Reject</button></form>
+      <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_reject', resume_id=resume.id, excerpt_id=e.id) }}">{{ csrf() }}<button class="ui-button" type="submit">Reject</button></form>
       {% endif %}
+      </div>
     </div>
     {% endfor %}
   </section>
 
   <details class="ui-lead" id="resume-pasted"><summary>Your pasted text</summary><pre class="ui-lead-text">{{ resume.text }}</pre></details>
 
-  <section class="ui-lead" id="resume-delete" aria-label="Delete the résumé">
-    <h2 class="ui-h3">Delete the résumé</h2>
+  <details class="ui-card" id="resume-delete" aria-label="Delete the résumé">
+    <summary>Delete the résumé</summary>
     <p>Deleting the résumé removes the pasted text and its pending and rejected excerpts. Approved excerpts stay as sender facts, so remove each one below if you no longer want it used. Drafts already saved keep their text.</p>
     <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_delete', resume_id=resume.id) }}">{{ csrf() }}
       <label><input type="checkbox" name="confirm" value="yes" required> I understand what is removed and what stays.</label>
       <button class="ui-button" type="submit">Delete the résumé</button>
     </form>
-  </section>
+  </details>
 
   <section class="ui-lead" id="resume-replace" aria-label="Replace the résumé">
     <h2 class="ui-h3">Replace the résumé</h2>
@@ -98,11 +135,12 @@
     <h2 class="ui-h3">Sender facts from your résumé</h2>
     {% if facts %}
     <ul>{% for f in facts %}
-      <li><q>{{ f.text }}</q>
-        <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_fact_remove', fact_id=f.id) }}" style="display:inline">{{ csrf() }}<button class="ui-button" type="submit">Remove</button></form>
+      <li><q>{{ f.text }}</q>{% if not f.approved %}<span class="ui-note">Paused</span>{% endif %}
+        <form class="ui-form" method="post" action="{{ url_for('work_outreach_resume_fact_remove', fact_id=f.id) }}">{{ csrf() }}<button class="ui-button" type="submit">Remove</button></form>
         <span class="ui-note">Removing it stops future drafts from using it. Drafts already saved keep their text.</span></li>
     {% endfor %}</ul>
     {% else %}<p class="ui-note">None yet. Approve an excerpt to add it.</p>{% endif %}
   </section>
+</div>
 {% if not layout %}</div>{% endif %}
 {% endblock %}

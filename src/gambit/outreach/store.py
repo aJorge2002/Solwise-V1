@@ -22,6 +22,7 @@ from gambit.outreach.qualify import Decision, shown_reason
 DB_FILENAME = "outreach.db"
 DB_PATH_ENV_VAR = "GAMBIT_OUTREACH_DB_PATH"
 SCHEMA_VERSION = 7
+MAX_SENDER_FACTS = 50  # Matches the proposal matcher’s fact budget.
 DRAFT_STATUSES = ("proposed", "accepted", "rejected", "held", "submitting", "sent", "uncertain", "failed")
 _SCHEMA_V1 = f"""
 CREATE TABLE sender_profiles (
@@ -294,16 +295,25 @@ class OutreachStore:
 
     def save_profile(self, owner_id: str, *, website: str, profile: dict[str, Any], business_name: str,
                      facts: list[dict[str, Any]]) -> None:
-        """What was read from the user's own website. Suggested facts replace the saved ones and wait for the user's OK;
-        a business name the user already typed is kept."""
+        """Refresh only unsaved website suggestions. Profile facts keep their IDs and approval decisions."""
         owner = _owner(owner_id)
         with closing(self._open()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute("SELECT business_name, facts FROM sender_profiles WHERE owner_id = ?", (owner,)).fetchone()
-            kept = [f for f in (json.loads(row["facts"]) if row else []) if f.get("approved")]
-            known = {f["text"].strip().lower() for f in kept}
-            merged = kept + [f for f in facts if f["text"].strip().lower() not in known]
-            facts = [{**f, "id": f"S{i + 1}"} for i, f in enumerate(merged)]
+            previous = json.loads(row["facts"]) if row else []
+            kept = [f for f in previous if not f.get("suggested")]
+            known = {f["text"].strip().casefold() for f in kept}
+            last = max((int(f["id"][1:]) for f in kept if str(f.get("id", "")).startswith("S")
+                        and f["id"][1:].isdigit()), default=0)
+            for candidate in facts:
+                if len(kept) >= MAX_SENDER_FACTS:
+                    break
+                key = candidate["text"].strip().casefold()
+                if key and key not in known:
+                    last += 1
+                    kept.append({**candidate, "id": f"S{last}", "approved": False, "suggested": True})
+                    known.add(key)
+            facts = kept
             profile = {**profile, "confirmed": False}   # the AI's picks become defaults only after the user presses Save
             if row is None:
                 conn.execute("INSERT INTO sender_profiles (owner_id, business_name, facts, website, profile, updated_at) "

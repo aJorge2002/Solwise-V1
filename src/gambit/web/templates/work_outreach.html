@@ -16,11 +16,23 @@
 </div>
 {% endblock %}
 {% block body %}
-<div class="ui-page">
+{% from "_lead_nav.html" import lead_nav %}
+<div class="ui-page lead-home">
+  {{ lead_nav('search') }}
+  {% if sender_error %}<a class="ui-notice" href="#or-facts" role="alert">{{ sender_error }} Review your facts</a>{% endif %}
+  {% if open_followups or due %}
+  <div class="lead-attention">
+    {% if open_followups %}<a href="#or-open">Confirm delivery for {{ open_followups|length }} follow-up{{ 's' if open_followups|length != 1 }}</a>{% endif %}
+    {% if due %}<a href="#or-due">{{ due|length }} follow-up{{ 's' if due|length != 1 }} due</a>{% endif %}
+  </div>
+  {% endif %}
+  <div class="lead-grid">
   <section class="ui-card ui-buyers-find" aria-labelledby="or-find">
-    <h2 id="or-find">Find buyers</h2>
-    <p class="ui-note">Solwise checks local business websites for signs they need what you sell and ways to reach them. Searching is free and sends nothing.</p>
-    <p class="ui-note" id="or-profile-link"><a href="{{ url_for('work_outreach_profile') }}">Set up your business profile</a> to reuse your services and customer preferences.</p>
+    <div class="ui-card-head">
+      <h2 id="or-find">Find buyers</h2>
+      {% if runs %}<a href="#or-runs">Past searches ({{ runs|length }})</a>{% endif %}
+    </div>
+    <p class="ui-note">Search local business websites for potential buyers and contact details. Searching is free and sends nothing.</p>
     <form method="post" action="{{ url_for('work_outreach_run_start') }}" class="ui-form ui-fields" data-busy-form>
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
       <label class="ui-label ui-buyers-q" for="or-service">What do you sell?</label>
@@ -39,8 +51,10 @@
       <label class="or-scope"><input type="checkbox" name="scope" value="nationwide" aria-describedby="or-scope-help"{% if not coverage %} disabled{% elif form.scope == 'nationwide' %} checked{% endif %}> Nationwide instead</label>
       <p class="ui-note" id="or-scope-help">{% if coverage %}Searches Solwise's whole business list, which covers only {{ coverage.states|join(", ") }}: {{ "{:,}".format(coverage.places) }} places from {{ coverage.source }} (extract {{ coverage.extract_date }}). Businesses in other states are not in it yet.{% else %}Nationwide search is unavailable. Enter a city or ZIP code above.{% endif %}</p>
       {#- 2026-12-13 (owner): the count is businesses ready to email, said before the search; calls are listed apart #}
+      <div class="lead-count">
       <label class="ui-label ui-buyers-q" for="or-count">How many businesses ready to email?</label>
       <input class="ui-field or-count" id="or-count" name="count" type="number" min="1" max="{{ max_count }}" required value="{{ form.count or 10 }}" aria-describedby="or-count-help">
+      </div>
       <p class="ui-note" id="or-count-help">You may get fewer results if the list runs out. Businesses you can only call are listed apart.</p>
       <details class="ui-more or-adjust"{% if form.buyer_kind or form.extra_words or form.research %} open{% endif %}><summary>Search options</summary>
         <label class="ui-label" for="or-kind">Kind of buyer</label>
@@ -60,6 +74,41 @@
       <button class="ui-button ui-button--primary ui-buyers-go" type="submit"><span>Find buyers</span></button>
     </form>
   </section>
+
+  <aside class="lead-rail" aria-label="Outreach setup">
+    <section class="ui-card lead-profile" id="or-profile-link">
+      <div class="ui-card-head">
+        <h2>Business profile</h2>
+        {% if has_profile %}<a href="{{ url_for('work_outreach_profile') }}">Manage</a>{% endif %}
+      </div>
+      {% if active_services %}
+      <p class="ui-note">Choose a service to review your saved customer preferences before searching.</p>
+      <ul class="lead-services">
+        {% for service in active_services[:4] %}
+        <li><a href="{{ url_for('work_outreach_profile_find', services=service.id) }}">{{ service.name }} <span aria-hidden="true">›</span></a></li>
+        {% endfor %}
+      </ul>
+      {% if active_services|length > 1 %}
+      <a class="ui-button ui-button--soft" href="{{ url_for('work_outreach_profile_find') }}">Search multiple services</a>
+      {% endif %}
+      {% elif has_profile %}
+      <p class="ui-note">Add or activate a service to search with your saved preferences.</p>
+      <a href="{{ url_for('work_outreach_profile', _anchor='profile-services') }}">Manage services</a>
+      {% else %}
+      <p class="ui-note">Save what you sell, where you work and who you want to reach for future searches.</p>
+      <a class="ui-button ui-button--soft" href="{{ url_for('work_outreach_profile') }}">Set up your business profile</a>
+      {% endif %}
+    </section>
+    <section class="ui-card lead-setup">
+      <h2>Email outreach</h2>
+      <p class="ui-note">You can search before setting up email.</p>
+      <a href="{{ url_for('work_outreach', edit='sender', _anchor='or-sender') }}">Sender details
+        <span class="ui-pill {{ 'ui-pill--good' if sender_ready else 'ui-pill--quiet' }}">{{ 'Ready' if sender_ready else 'Review' if sender else 'Set up' }}</span></a>
+      <a href="{{ url_for('work_outreach_profile_facts') }}">Supporting facts <span>{{ sender.facts|length if sender else 0 }} / {{ max_facts }}</span></a>
+      <a href="#or-send-from">Sending account <span>{{ 'Demo' if gmail.mode == 'demo' else 'Connected' if gmail.connection and gmail.connection.status == 'ok' else 'Connect' if gmail.offered else 'Unavailable' }}</span></a>
+    </section>
+  </aside>
+  </div>
 
   {% if open_followups %}
   <section class="ui-card" aria-labelledby="or-open">
@@ -94,10 +143,9 @@
   {% if runs %}
   <section class="ui-card" aria-labelledby="or-runs">
     <h2 id="or-runs">Past searches</h2>
-    <p><a class="ui-button ui-button--soft" href="{{ url_for('work_outreach_calls') }}">Call list</a></p>
     <ul class="ui-list or-runs">{% for r in runs %}
-      <li class="ui-row"><div class="ui-row-text"><p class="ui-row-title"><a href="{{ url_for('work_outreach_run', run_id=r.id) }}">{{ r.inputs.service }} in {{ (r.inputs.cities + r.inputs.zips)|join(', ') }}</a></p>
-        <p class="ui-row-sub">{{ r.created_at[:10] }} &middot; {{ r.status }} &middot; {{ r.drafted }} drafts</p>
+      <li class="ui-row"><div class="ui-row-text"><p class="ui-row-title"><a href="{{ url_for('work_outreach_run', run_id=r.id) }}">{{ r.inputs.service }}{% if r.inputs.nationwide %} nationwide{% elif r.inputs.cities or r.inputs.zips %} in {{ (r.inputs.cities + r.inputs.zips)|join(', ') }}{% endif %}</a></p>
+        <p class="ui-row-sub">{{ r.created_at[:10] }} &middot; {{ r.status }} &middot; {{ r.drafted }} draft{{ "s" if r.drafted != 1 }}</p>
         {% if r.status != 'running' %}<form method="post" action="{{ url_for('work_outreach_again', run_id=r.id) }}" class="ui-form" data-busy-form><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="ui-button ui-button--soft ui-lead-copy" type="submit" title="Find businesses new since this search">Run again</button></form>{% endif %}
         </div>
         {% if r.status != 'running' %}<form method="post" action="{{ url_for('work_outreach_run_delete', run_id=r.id) }}" data-confirm="Delete this search and its drafts?" class="ui-form ui-past-delete"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="ui-button ui-button--soft ui-lead-copy" type="submit" aria-label="Delete this search"><span>Delete</span></button></form>{% endif %}</li>
@@ -117,25 +165,28 @@
       <button class="ui-button ui-button--soft" type="submit"><span>{% if profile %}Read again{% else %}Read my website{% endif %}</span></button>
     </form>
     {% if profile %}<p class="ui-note">{% if profile.summary %}{{ profile.summary }} {% endif %}{% if profile.service %}Selling: {{ profile.service }}.{% endif %}</p>{% endif %}
-    {% if pending %}<p class="ui-note">Suggested from your website. Check these, then press Save to approve them.</p>{% endif %}
+    {% if suggestions %}<p class="ui-note">Suggested from your website. Saving approves the suggestions you keep.</p>{% endif %}
+    {% if pending %}<p class="ui-note">Review approvals in <a href="{{ url_for('work_outreach_profile_facts') }}">Supporting facts</a>. Facts you stopped using stay off when you save unchanged wording.</p>{% endif %}
+    {% set fields = request.form if sender_error else sender %}
     <form method="post" action="{{ url_for('work_outreach_sender') }}" class="ui-form ui-fields">
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
       <label class="ui-label" for="or-bn">Business name</label>
-      <input class="ui-field" id="or-bn" name="business_name" required maxlength="200" value="{{ sender.business_name if sender else '' }}">
+      <input class="ui-field" id="or-bn" name="business_name" required maxlength="200" value="{{ fields.business_name if fields else '' }}">
       <label class="ui-label" for="or-sn">Your name</label>
-      <input class="ui-field" id="or-sn" name="sender_name" required maxlength="200" value="{{ sender.sender_name if sender else '' }}">
+      <input class="ui-field" id="or-sn" name="sender_name" required maxlength="200" value="{{ fields.sender_name if fields else '' }}">
       <label class="ui-label" for="or-pa">Postal address (required by law in every email)</label>
-      <input class="ui-field" id="or-pa" name="postal_address" required maxlength="300" value="{{ sender.postal_address if sender else '' }}">
+      <input class="ui-field" id="or-pa" name="postal_address" required maxlength="300" value="{{ fields.postal_address if fields else '' }}">
       <label class="ui-label" for="or-rt">Reply address (optional)</label>
-      <input class="ui-field" id="or-rt" name="reply_to" type="email" maxlength="254" value="{{ sender.reply_to if sender else '' }}">
+      <input class="ui-field" id="or-rt" name="reply_to" type="email" maxlength="254" value="{{ fields.reply_to if fields else '' }}">
       {% if sender %}{% for key, label in [('business_name', 'Business name'), ('sender_name', 'Your name'), ('postal_address', 'Postal address')] %}{% if '-' in sender[key] %}
       <label class="ui-label" for="or-{{ key }}">{{ label }} without dashes (emails cannot contain dashes)</label>
-      <input class="ui-field" id="or-{{ key }}" name="{{ key }}_alt" maxlength="300" value="{{ sender.alternatives.get(sender[key], '') }}">
+      <input class="ui-field" id="or-{{ key }}" name="{{ key }}_alt" maxlength="300" value="{{ fields.get(key ~ '_alt', '') if sender_error else sender.alternatives.get(sender[key], '') }}">
       {% endif %}{% endfor %}{% endif %}
-      <label class="ui-label" for="or-facts">Facts about your business (one per line; only these are used in emails)</label>
-      <textarea class="ui-field" id="or-facts" name="facts" rows="4" maxlength="1500">{{ facts_text }}</textarea>
+      <label class="ui-label" for="or-facts">Facts about your business (one per line)</label>
+      <p class="ui-note" id="fact-limit">Up to {{ max_facts }} facts of 240 characters each, including <a href="{{ url_for('work_outreach_resume') }}">résumé excerpts</a>. Saving approves new or rewritten lines.</p>
+      <textarea class="ui-field" aria-describedby="fact-limit" id="or-facts"{% if sender_error %} aria-invalid="true" autofocus{% endif %} name="facts" rows="6" maxlength="{{ max_facts * 242 }}">{{ facts_text }}</textarea>
       {% if suggested %}<p class="ui-note">Filled in from your setup answers. Check it, then save.</p>{% endif %}
-      {% if resume_facts %}<p class="ui-note" id="or-resume-facts">{{ resume_facts|length }} of these lines {{ 'is an excerpt' if resume_facts|length == 1 else 'are excerpts' }} you approved from your <a href="{{ url_for('work_outreach_resume') }}">résumé</a>. Leave {{ 'it' if resume_facts|length == 1 else 'them' }} as {{ 'it is' if resume_facts|length == 1 else 'they are' }} to keep {{ 'it' if resume_facts|length == 1 else 'them' }} quoted exactly. If you change or delete one here, saving turns it into an ordinary typed fact (or removes it): it loses its résumé origin and its exact-text protection, and its excerpt goes back to Not reviewed on the résumé page.</p>{% endif %}
+      {% if resume_facts %}<p class="ui-note" id="or-resume-facts">{{ resume_facts|length }} of these lines {{ 'is an excerpt' if resume_facts|length == 1 else 'are excerpts' }} from your <a href="{{ url_for('work_outreach_resume') }}">résumé</a>. Leave {{ 'it' if resume_facts|length == 1 else 'them' }} as {{ 'it is' if resume_facts|length == 1 else 'they are' }} to keep {{ 'it' if resume_facts|length == 1 else 'them' }} quoted exactly. If you change or delete one here, saving turns it into an ordinary typed fact (or removes it): it loses its résumé origin and its exact-text protection, and its excerpt goes back to Not reviewed on the résumé page.</p>{% endif %}
       <button class="ui-button ui-button--primary" type="submit"><span>Save</span></button>
     </form>
     </details>

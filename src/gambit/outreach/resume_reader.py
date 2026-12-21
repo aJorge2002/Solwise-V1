@@ -157,6 +157,16 @@ class ResumeStore:
             conn.execute("COMMIT")
         return True
 
+    def remember_passage(self, owner: str, resume_id: str, passage: dict[str, Any]) -> None:
+        """Keep a dynamically matched passage only when the owner acts on it, against the same résumé."""
+        with closing(self._open()) as conn:
+            conn.execute("INSERT OR IGNORE INTO excerpts (owner_id, resume_id, excerpt_id, position, start, end, text, context) "
+                         "SELECT owner_id, resume_id, ?, ?, ?, ?, ?, ? FROM resumes WHERE owner_id = ? AND resume_id = ? "
+                         "AND substr(text, ?, ?) = ?",
+                         (passage["id"], passage["start"], passage["start"], passage["end"], passage["text"],
+                          passage["context"], self._owner(owner), resume_id, passage["start"] + 1,
+                          passage["end"] - passage["start"], passage["text"]))
+
     def excerpt(self, owner: str, resume_id: str, excerpt_id: str) -> dict[str, Any] | None:
         """The excerpt, only while it belongs to the owner's current résumé ``resume_id``."""
         with closing(self._open()) as conn:

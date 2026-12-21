@@ -1,0 +1,12 @@
+{% macro lead_nav(current) %}
+<nav class="lead-nav" aria-label="Lead outreach">
+  {% for key, label, endpoint in [
+    ('search', 'Find buyers', 'work_outreach'),
+    ('calls', 'Call list', 'work_outreach_calls'),
+    ('proposal', 'Proposal request', 'work_outreach_proposal_request'),
+    ('resume', 'Résumé', 'work_outreach_resume'),
+    ('profile', 'Business profile', 'work_outreach_profile')] %}
+    <a href="{{ url_for(endpoint) }}"{% if key == current %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% endmacro %}

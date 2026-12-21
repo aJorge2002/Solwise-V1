@@ -11,9 +11,12 @@
 {% block body %}
 {% if not layout %}<div class="ui-main-body">
   <h1 class="ui-h1">Call list</h1>{% endif %}
+{% from "_lead_nav.html" import lead_nav %}
+<div class="ui-page lead-detail lead-calls">
+  {{ lead_nav("calls") }}
   {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   <p class="ui-note" id="calls-summary">{{ entries|length }} to call{% if due %} &middot; <strong>{{ due }} callback{{ '' if due == 1 else 's' }} due now</strong>{% endif %}. Times are {{ zone }}.</p>
-  {% if not entries %}<p class="ui-note">Nothing to call yet. On a search's results, use Add to call list on a lead with a phone number, or tick Pick for the call list on several and use Add picked to call list.</p>{% endif %}
+  {% if not entries %}<p class="ui-note">Nothing to call yet. <a href="{{ url_for('work_outreach') }}">Find buyers</a> to build your list. On a search's results, use Add to call list on a lead with a phone number, or tick Pick for the call list on several and use Add picked to call list.</p>{% endif %}
   <ol class="ui-leads" id="calls-list">
   {% for e in entries %}
     <li class="ui-lead" id="call-{{ e.id }}">
@@ -37,10 +40,11 @@
     </li>
   {% endfor %}
   </ol>
-  <form class="ui-form" method="post" action="{{ url_for('work_outreach_calls_dnc') }}">{{ csrf() }}
+  <form class="ui-form ui-card ui-fields" method="post" action="{{ url_for('work_outreach_calls_dnc') }}">{{ csrf() }}
     <label class="ui-label" for="dnc-phone">Add a number to your Do not call list</label>
     <input class="ui-field" id="dnc-phone" name="phone" type="tel" maxlength="40" required placeholder="(559) 555-0101">
     <button class="ui-button ui-button--soft" type="submit">Do not call this number</button>
   </form>
+</div>
 {% if not layout %}</div>{% endif %}
 {% endblock %}

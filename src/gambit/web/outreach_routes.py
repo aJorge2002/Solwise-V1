@@ -34,13 +34,13 @@ from gambit.outreach.render import render
 from gambit.outreach.sending import adapter_for, resolve_uncertain, send_accepted
 from gambit.outreach.openai_client import MAX_ANALYSIS_TOKENS
 from gambit.outreach.profile import DEFAULT_NEXT_STEP, ai_profile, offline_profile, read_own_site
-from gambit.outreach.store import OutreachStore, RunActive
+from gambit.outreach.store import MAX_SENDER_FACTS, OutreachStore, RunActive
 from gambit.outreach.textrules import has_dash
 
 log = logging.getLogger(__name__)
 STATE_SECONDS = 600
 DEMO_SITE = "fixture://clearview.example/"
-MAX_FACTS = 6
+MAX_FACTS = MAX_SENDER_FACTS
 from gambit.web.profile_routes import PROFILE_ENDPOINTS  # noqa: E402 - listed with the outreach endpoints
 UNDO_SECONDS = 60   # Stage 6: the page shows Undo for 10 seconds; the server allows a little longer
 ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start", "work_outreach_run", "work_outreach_accept",
@@ -236,22 +236,32 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     # ------------------------------------------------------------------ the tab
     @app.get("/work/outreach", endpoint="work_outreach")
     def work_outreach() -> Any:
-        owner = guard()
+        return leads_page(guard())
+
+    def leads_page(owner: str, *, sender_error: str = "") -> Any:
         ensure_csrf()
         sender = store().sender(owner)
         answers = onboarding(owner) if sender is None else {}
         suggested = str(answers.get("business_description") or "").strip()
         suggested_site = str(answers.get("website") or "").strip()[:300]   # 2026-12-08: asked once, in the onboarding brief
         facts_text = "\n".join(f["text"] for f in sender["facts"]) if sender else suggested
+        if sender_error:
+            facts_text = request.form.get("facts", "")
+        services = profile_store().services(owner)
         pending = bool(sender and sender.get("facts") and not all(f.get("approved") for f in sender["facts"]))
         due = store().due_followups(owner, store()._clock())   # 2026-11-26: follow ups due now
         return framed(
             "work_outreach.html", page="work", sender=sender, due=due, open_followups=store().open_followups(owner), facts_text=facts_text, suggested=bool(suggested and not sender),
             resume_facts=[f["text"] for f in (sender or {}).get("facts", []) if f.get("source") == "resume"],
+            suggestions=any(f.get("suggested") for f in (sender or {}).get("facts", [])),
             pending=pending, profile=(sender or {}).get("profile") or {}, demo=config.demo, demo_site=DEMO_SITE, suggested_site=suggested_site,
             gmail=gmail_state(owner), runs=store().runs(owner), kinds=BUYER_KINDS.values(), max_count=MAX_COUNT,
             notice=session.pop("outreach_notice", None), form=session.pop("outreach_form", None) or {},
-            setup=bool(session.get("outreach_setup")),
+            sender_error=sender_error, sender_ready=runs.sender_ready(sender),
+            setup=bool(sender_error or session.get("outreach_setup")) or request.args.get("edit") == "sender",
+            has_profile=bool(services or profile_store().profile(owner)),
+            active_services=[s for s in services if s["status"] == "active"],
+            max_facts=MAX_FACTS,
             coverage=local_places.coverage(local_places.configured_path(os.environ)),
             research_offered=runs.offers_research(deps_for(owner)), max_research=MAX_RESEARCH_DOLLARS)   # 2026-12-13: beside Nationwide
 
@@ -616,14 +626,37 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             resume_stores[path] = ResumeStore(path)
         return resume_stores[path]
 
+    def resume_review(owner: str, sender: dict[str, Any] | None) -> dict[str, Any] | None:
+        from gambit.outreach.resume_relevance import review_resume
+        saved = resume_store().get(owner)
+        if not saved:
+            return None
+        return review_resume(saved, profile_store().profile(owner) or {}, profile_store().services(owner), sender or {})
+
+    def review_excerpt(owner: str, resume_id: str, excerpt_id: str) -> dict[str, Any] | None:
+        reader = resume_store()
+        existing = reader.excerpt(owner, resume_id, excerpt_id)
+        if existing:
+            return existing
+        # Recompute on the server. No posted wording, offsets or profile from another owner are trusted.
+        resume = resume_review(owner, store().sender(owner))
+        if resume and resume["id"] == resume_id:
+            for row in resume["excerpts"]:
+                if row.get("passage") and row["id"] == excerpt_id:
+                    reader.remember_passage(owner, resume_id, row)
+                    return reader.excerpt(owner, resume_id, excerpt_id)
+        return None
+
     def resume_view(owner: str, form: dict[str, Any] | None = None, errors: list[str] | None = None,
                     review: dict[str, Any] | None = None) -> Any:
         from gambit.outreach.resume_reader import MAX_RESUME_CHARS
         from gambit.outreach.resume_upload import MAX_UPLOAD_BYTES
         ensure_csrf()
         sender = store().sender(owner)
-        return framed("work_outreach_resume.html", page="work", resume=resume_store().get(owner),
+        return framed("work_outreach_resume.html", page="work", resume=resume_review(owner, sender), website=(sender or {}).get("website"),
                       facts=[f for f in (sender or {}).get("facts", []) if f.get("source") == "resume"],
+                      approved_texts=[f["text"] for f in (sender or {}).get("facts", []) if f.get("approved")],
+                      sender_texts=[f["text"] for f in (sender or {}).get("facts", [])], max_facts=MAX_FACTS,
                       has_sender=sender is not None, form=form or {}, errors=errors or [], review=review,
                       max_chars=MAX_RESUME_CHARS, max_mb=MAX_UPLOAD_BYTES // (1024 * 1024),
                       notice=session.pop("outreach_notice", None))
@@ -709,16 +742,23 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     @app.post("/work/outreach/resume/<resume_id>/excerpts/<excerpt_id>/approve", endpoint="work_outreach_resume_approve")
     def work_outreach_resume_approve(resume_id: str, excerpt_id: str) -> Any:
         owner = post_guard()
-        found = resume_store().excerpt(owner, resume_id, excerpt_id)
+        found = review_excerpt(owner, resume_id, excerpt_id)
         if found is None:
             return resume_stale(owner)
         outcome: dict[str, str] = {}
 
         def add_once(facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
             # One fact per excerpt: approving it again, or an excerpt already typed in word for word, adds nothing.
-            if any(f.get("excerpt_id") == excerpt_id or f.get("text") == found["text"] for f in facts):
-                outcome["result"] = "exists"
-                return facts
+            for fact in facts:
+                if fact.get("excerpt_id") == excerpt_id or fact.get("text") == found["text"]:
+                    if not fact.get("approved"):
+                        # Explicit approval of the exact displayed excerpt also restores a paused fact.
+                        fact.update(approved=True, source="resume", excerpt_id=excerpt_id)
+                        fact.pop("suggested", None)
+                        outcome["result"] = "added"
+                    else:
+                        outcome["result"] = "exists"
+                    return facts
             if len(facts) >= MAX_FACTS:
                 outcome["result"] = "full"
                 return facts
@@ -741,7 +781,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     @app.post("/work/outreach/resume/<resume_id>/excerpts/<excerpt_id>/reject", endpoint="work_outreach_resume_reject")
     def work_outreach_resume_reject(resume_id: str, excerpt_id: str) -> Any:
         owner = post_guard()
-        found = resume_store().excerpt(owner, resume_id, excerpt_id)
+        found = review_excerpt(owner, resume_id, excerpt_id)
         if found is None or found["status"] == "approved":   # an approved excerpt is removed as a fact, below
             return resume_stale(owner)
         resume_store().decide(owner, resume_id, excerpt_id, "rejected")
@@ -787,26 +827,26 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         return redirect(url_for("work_outreach_resume"), 303)
 
     def sender_facts_from_form(owner: str, lines: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        """The facts to save from the Leads form's lines, and the résumé facts the form no longer holds (2026-12-18).
-        The owner's stored facts are the source of truth: a line that still reads as a stored résumé-derived fact
-        (compared with the form's own spacing rule) keeps that stored fact whole: its exact text, id, origin and
-        excerpt link, so the dash rewrite still leaves it alone and the résumé page can still remove it. Every other
-        line is an ordinary typed fact, approved because the user typed or kept it. A résumé fact that was edited or
-        deleted is returned as dropped: what is saved in its place is a typed fact with no résumé origin."""
-        stored = [f for f in ((store().sender(owner) or {}).get("facts") or [])
-                  if isinstance(f, dict) and f.get("source") == "resume" and f.get("approved")]
+        """Preserve service links, exact résumé text and decisions made in Supporting facts.
+
+        Save approves new lines and new website suggestions. It never reactivates unchanged paused facts.
+        """
+        stored = (store().sender(owner) or {}).get("facts", [])
         unused = list(stored)
-        kept: list[dict[str, Any]] = []
+        kept = []
+        last = max((int(f["id"][1:]) for f in stored if str(f.get("id", "")).startswith("S")
+                    and f["id"][1:].isdigit()), default=0)
         for line in lines:
-            match = next((f for f in unused if " ".join(str(f.get("text") or "").split())[:240] == line), None)
+            match = next((f for f in unused if " ".join(f["text"].split()) == line), None)
             if match is not None:
                 unused.remove(match)
+                if match.pop("suggested", False):
+                    match["approved"] = True
                 kept.append(match)
             else:
-                kept.append({"text": line, "approved": True})
-        taken = {str(f.get("id")) for f in kept if "id" in f}
-        numbers = iter(n for n in range(1, len(kept) + len(taken) + 2) if f"S{n}" not in taken)
-        return [f if "id" in f else {"id": f"S{next(numbers)}", **f} for f in kept], unused
+                last += 1
+                kept.append({"id": f"S{last}", "text": line, "approved": True})
+        return kept, [f for f in unused if f.get("source") == "resume"]
 
     # ------------------------------------------------------------------ verified requests to choose from (2026-12-18)
     # Phase 3: a hand-kept file of requests verified against the buyers' postings (proposal_discovery.json beside
@@ -1080,7 +1120,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         def field(name: str, limit: int = 200) -> str:
             return " ".join(str(f.get(name) or "").split())[:limit]
 
-        lines = [" ".join(x.split())[:240] for x in str(f.get("facts") or "").splitlines() if x.strip()][:MAX_FACTS]
+        lines = [" ".join(x.split()) for x in str(f.get("facts") or "").splitlines() if x.strip()]
+        if len(lines) > MAX_FACTS or any(len(line) > 240 for line in lines):
+            response = leads_page(owner, sender_error=(
+                f"Use up to {MAX_FACTS} facts, each 240 characters or fewer. Your changes have not been saved."))
+            response.status_code = 422
+            return response
         alternatives = {}
         for key in ("business_name", "sender_name", "postal_address"):
             alt = field(f"{key}_alt")
@@ -1095,7 +1140,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             if current and fact.get("excerpt_id"):
                 resume_store().decide(owner, current["id"], fact["excerpt_id"], "pending")
         store().confirm_profile(owner)
-        flash("Sender details saved. Only the facts listed there are used in emails.")
+        flash("Sender details saved. Only approved facts can be used in emails.")
         back = session.pop("outreach_setup", None)   # 2026-12-13: write the email that asked for them, then back to it
         # review: only a recent Write email press, and only while that lead still exists; an old one is dropped
         if isinstance(back, dict) and str(back.get("prospect_id", "")).isdigit() and runs.sender_ready(store().sender(owner)) \
@@ -1136,7 +1181,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         prof = prof or offline_profile(pages)
         facts = prof.pop("facts")
         store().save_profile(owner, website=url, profile=prof, business_name=prof.get("business_name", ""), facts=facts)
-        flash("Read your website. Check the suggested details, then press Save to approve them.")
+        flash("Read your website. Review the details below. Suggestions only fill available fact slots.")
         return redirect(url_for("work_outreach"))
 
     @app.post("/work/outreach/runs", endpoint="work_outreach_run_start")
