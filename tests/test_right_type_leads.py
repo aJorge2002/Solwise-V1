@@ -40,6 +40,7 @@ def test_their_own_name_or_home_page_confirms_the_type(key, name, title, h1):
     ("consultancies", "Davis & Daughters Interior Design Showroom", "Furniture and interior design in Mesa"),
     ("marketing_agencies", "Cal Signs Inc.", "Custom signs and neon in Fresno"),
     ("consultancies", "Zabel & Associates Real Estate", "Real estate appraisal"),
+    ("property_managers", "Cedar Court Apartments", "Cedar Court Apartments in Fresno"),   # the homes, not the managers
     ("grocery_stores", "Raptor Digital Marketing", "Marketing agency"),
 ])
 def test_a_business_the_map_mislabels_is_not_confirmed(key, name, title):
@@ -103,7 +104,9 @@ def test_the_email_never_claims_a_need_for_a_right_type_lead():
 
 # ------------------------------------------------------------------ the page, and an accepted email really going out
 @pytest.fixture
-def demo(tmp_path):
+def demo(tmp_path, monkeypatch):
+    """The demo's one general inbox (Cedar Court, info@), made a right-type lead."""
+    monkeypatch.setitem(buyer_type._PATTERNS, "property_managers", buyer_type._pattern("apartments"))
     from test_outreach_web import OutEnv, draft_ids, setup_run, text
     env = OutEnv(tmp_path)
     alice = env.signed_in("alice@test.co")

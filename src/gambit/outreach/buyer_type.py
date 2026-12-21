@@ -28,7 +28,7 @@ _WORDS: dict[str, str] = {
     "accounting_firms": "accounting accountant cpa. cpas. tax. taxes. bookkeep payroll",
     "insurance_agencies": "insurance insure",
     "real_estate_agencies": "real.estate realt estate.agent homes.for.sale properties. broker",
-    "property_managers": "property.manag properties. rental landlord hoa. leasing apartments facility.manag",
+    "property_managers": "property.manag properties. rental landlord hoa. leasing facility.manag",
     "financial_advisors": "financial wealth investment retirement advisor adviser finance.",
     "architects": "architect",
     "it_companies": "software technolog tech. computer cyber managed.service managed.it it.support it.services it.solutions data. "
