@@ -142,3 +142,15 @@ def test_writer_ranks_all_approved_facts_before_limiting_what_leaves_the_app():
     selected = relevant_facts({"facts": library}, "HVAC repairs", [{"excerpt": "Hiring for clinics"}])
     assert len(selected) == 6 and selected[0]["id"] == "S49"
     assert not any(f["id"] == "S50" for f in selected)
+
+
+@pytest.mark.parametrize("listing, website", [
+    ("Café Sol", "Cafe Sol"),
+    ("Muñoz Plumbing", "Munoz Plumbing"),
+    ("São José Roofing", "Sao Jose Roofing"),
+])
+def test_business_name_match_handles_missing_accents(listing, website):
+    from gambit.outreach.website_match import name_score
+
+    assert name_score(listing, website) == name_score(website, listing) == 1.0
+    assert name_score(listing, "Unrelated Tire Center") < 0.75

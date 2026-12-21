@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Any
@@ -117,6 +118,8 @@ def usable_website(url: str, *, typed: bool = False) -> bool:
 
 def _tokens(name: str) -> list[str]:
     text = re.sub(r"['\u2019]s\b", "s", (name or "").lower()).replace("&", " and ").replace("+", " plus ")   # A+ is A Plus
+    # Directory listings and website titles often differ only in Latin accents.
+    text = "".join(ch for ch in unicodedata.normalize("NFD", text) if not unicodedata.combining(ch))
     text = text.replace("orthopaed", "orthoped")   # British and American spellings (from Codex's place_match)
     return [w for w in re.findall(r"[a-z0-9]+", text) if w not in _LEGAL]
 
