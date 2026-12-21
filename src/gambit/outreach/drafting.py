@@ -133,7 +133,25 @@ def _brief_facts(brief: dict[str, Any], start: int) -> list[dict[str, Any]]:
     return out
 
 
-def build_packet(sender: dict[str, Any], inputs: RunInputs, prospect: dict[str, Any]) -> dict[str, Any]:
+def relevant_facts(sender: dict[str, Any], service: str, evidence: list[dict[str, Any]], *,
+                   manual_proposal: bool = False) -> list[dict[str, str]]:
+    """Rank the full approved library locally before sharing a short list with a writer."""
+    approved = [{"id": f["id"], "text": f["text"]} for f in sender.get("facts", []) if f.get("approved")]
+    # The offline proposal writer needs its exact user-selected evidence, even outside the first six.
+    if manual_proposal or len(approved) <= 6:
+        return approved
+    offer = content_tokens(service)
+    buyer = content_tokens(" ".join(f.get("excerpt") or "" for f in evidence))
+
+    def rank(fact: dict[str, str]) -> tuple[int, int]:
+        words = content_tokens(fact["text"])
+        return len(words & offer), len(words & buyer)
+
+    return sorted(approved, key=rank, reverse=True)[:6]
+
+
+def build_packet(sender: dict[str, Any], inputs: RunInputs, prospect: dict[str, Any], *,
+                 manual_proposal: bool = False) -> dict[str, Any]:
     facts = []
     for e in prospect.get("evidence", []):
         fact = {"evidence_id": e["evidence_id"], "kind": e["kind"], "excerpt": e["excerpt"]}
@@ -171,7 +189,7 @@ def build_packet(sender: dict[str, Any], inputs: RunInputs, prospect: dict[str, 
         "demand_level": level,
         "recipient_facts": facts,
         "sender": {"business_name": sender.get("business_name", ""), "service": inputs.service,
-                   "facts": [{"id": f["id"], "text": f["text"]} for f in sender.get("facts", []) if f.get("approved")]},
+                   "facts": relevant_facts(sender, inputs.service, facts, manual_proposal=manual_proposal)},
         "next_step": inputs.next_step,
         # Round 2: the AI's fit reasons reach the writer only as their verified quotes (evidence kind "fit" above); its own
         # free text (reason, angle) is never put in a packet, because the writer may state anything a packet contains.

@@ -187,7 +187,7 @@ def make_draft(owner: str, run_id: int, prospect: dict[str, Any], sender: dict[s
     """Write, check and save one draft for a qualified (or approved) prospect. Returns the draft id. A draft that still
     fails the copy checks after one repair is saved as held with its problems."""
     note = note or (lambda kind, text: None)
-    packet = build_packet(sender, inputs, prospect)
+    packet = build_packet(sender, inputs, prospect, manual_proposal=write is not None)
     if write is not None:   # 2026-12-17: a manual proposal draft's own free writer (proposal_manual.manual_write)
         draft = write(packet)
     elif deps.writer is None:

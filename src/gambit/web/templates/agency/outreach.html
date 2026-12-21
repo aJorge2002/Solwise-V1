@@ -4,14 +4,18 @@
 {% block heading %}Outreach to {{ o.contact.email }}{% endblock %}
 {# 2026-12-20: the breadcrumb goes back to this agent's page (the page already checked access to it) #}
 {% set trail_extra = {'agency_agent_page': (agent.name, url_for('agency_agent_page', client_id=agent_client.id, workflow_id=agent.id))} %}
+{% block head_last %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
 {% block body %}
 {% if o.writing %}<meta http-equiv="refresh" content="4">{% endif %}
-<div class="ui-page">
+<div class="ui-page lead-conversation">
   <section class="ui-card" aria-labelledby="or-status">
     <div class="ui-card-head"><h2 id="or-status">{{ agent.name }} for {{ agent_client.name }}</h2>
       <span class="ui-pill {{ {'Awaiting reply': 'ui-pill--good', 'Responding': 'ui-pill--good', 'Needs your attention': 'ui-pill--warn', 'Failed': 'ui-pill--bad'}.get(o.status, 'ui-pill--quiet') }}" data-status>{{ o.status }}</span></div>
     {% if o.detail %}<p class="ui-note">{{ o.detail }}</p>{% endif %}
-    <p class="ui-note">From: {{ o.sender or 'no verified sending address' }} &middot; To: {{ o.contact.email }}</p>
+    <dl class="lead-addresses">
+      <div><dt>From</dt><dd>{{ o.sender or 'no verified sending address' }}</dd></div>
+      <div><dt>To</dt><dd>{{ o.contact.email }}</dd></div>
+    </dl>
     {% if o.active %}
     <form method="post" action="{{ here }}" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}">
       <button class="ui-button ui-button--soft" type="submit" name="op" value="takeover"><span>Pause and take over</span></button></form>
@@ -32,8 +36,8 @@
       <label class="ui-label" for="or-body">Message</label>
       <textarea class="ui-field" id="or-body" name="body" rows="10" maxlength="2000" required>{{ o.draft.body }}</textarea>
       <p class="ui-note">Solwise adds the business's name, postal address and an unsubscribe link at the bottom.</p>
-      <button class="ui-button" type="submit"><span>Send &amp; enable replies</span></button>
       <p class="ui-note">After sending, {{ agent.name }} will automatically respond to replies in this conversation.{% if agent.step.get('approve') %} You approve each reply before it goes.{% endif %}</p>
+      <button class="ui-button ui-button--primary" type="submit"><span>Send &amp; enable replies</span></button>
     </form>
   </section>
   {% elif o.writing %}
@@ -43,7 +47,7 @@
   <section class="ui-card" aria-labelledby="or-conv">
     <h2 id="or-conv">Conversation</h2>
     <ul class="ui-list">{% for m in o.messages %}
-      <li class="ui-row"><div class="ui-row-text"><p class="ui-row-title">{{ 'They wrote' if m.direction == 'in' else ('Agent' if m.actor == 'system:agent' else 'You') }}{% if m.subject %}: {{ m.subject }}{% endif %}</p>
+      <li class="ui-row" data-direction="{{ m.direction }}"><div class="ui-row-text"><p class="ui-row-title">{{ 'They wrote' if m.direction == 'in' else ('Agent' if m.actor == 'system:agent' else 'You') }}{% if m.subject %}: {{ m.subject }}{% endif %}</p>
         <pre class="ui-message">{{ m.body }}</pre>
         <p class="ui-row-sub">{{ m.at[:16]|replace('T', ' ') }} UTC{% if m.direction == 'out' %} &middot; {{ {'queued': 'waiting to send', 'sent': 'sent', 'failed': 'failed', 'cancelled': 'not sent'}.get(m.status, m.status) }}{% if m.error %} ({{ m.error }}){% endif %}{% endif %}</p></div></li>
     {% endfor %}</ul>

@@ -61,9 +61,10 @@ def test_more_controls_and_motion(menv, world):
     for path, expanded in [("/agency", "false"), ("/workspace", "true")]:
         html = text(owner.get(path))
         for mode in ("mobile", "desktop"):
-            assert f'aria-controls="places-{mode}" aria-expanded="{expanded}"' in html
+            expected = expanded if mode == "desktop" else "false"
+            assert f'aria-controls="places-{mode}" aria-expanded="{expected}"' in html
             assert html.count(f'id="places-{mode}"') == 1
-        assert html.count('data-places open') == (2 if expanded == "true" else 0)
+        assert html.count('data-places open') == (1 if expanded == "true" else 0)
         side = side_of(html)
         assert side.count('href="/work/calendar"') == 1
         assert side.count('href="/agency/answer"') == 1

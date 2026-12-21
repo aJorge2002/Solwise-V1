@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='trail.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
+  {% block head_last %}{% endblock %}
 </head>
 {% from "_ui.html" import topbar, sidebar, alert, notice as notice_line %}
 <body class="ui-agency{% if mode == 'demo' %} is-demo{% endif %}">

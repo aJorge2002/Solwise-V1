@@ -63,7 +63,7 @@
     </form>
   </section>
   {% else %}
-  <p class="bp-hint">You have the most facts a profile holds ({{ max_facts }}). Remove one in your <a href="{{ url_for('work_outreach') }}#sender">sender details</a> to add another.</p>
+  <p class="bp-hint">You have the most facts a profile holds ({{ max_facts }}). Remove one in your <a href="{{ url_for('work_outreach', edit='sender', _anchor='or-sender') }}">sender details</a> to add another.</p>
   {% endif %}
 </div>
 {% if not layout %}</div>{% endif %}

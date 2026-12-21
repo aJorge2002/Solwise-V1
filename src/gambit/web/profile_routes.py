@@ -564,6 +564,7 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
                         outcome["r"] = "changed"
                     else:
                         f = {**f, "approved": approve}
+                        f.pop("suggested", None)
                         outcome["r"] = "done"
                 out.append(f)
             return out
@@ -588,7 +589,7 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
                     if f.get("source") == "resume":
                         outcome["r"] = "resume"
                     elif text and text != f.get("text"):
-                        f = {k: v for k, v in f.items() if k not in ("source", "excerpt_id")}
+                        f = {k: v for k, v in f.items() if k not in ("source", "excerpt_id", "suggested")}
                         f.update(text=text, approved=False)
                         outcome["r"] = "edited"
                     else:

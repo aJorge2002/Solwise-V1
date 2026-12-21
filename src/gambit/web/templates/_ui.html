@@ -190,7 +190,8 @@
   {% set daily = groups[0]["items"]|rejectattr("key", "in", tabs|map(attribute="key")|list + ["today", "client_home"])|list %}
   {% if daily %}{% set extra = [{"word": groups[0].word, "items": daily}] + extra %}{% endif %}
 {% endif %}
-{% set active = groups[0].directory|default(false) or groups[1:]|map(attribute="items")|sum(start=[])|selectattr("current")|list %}
+{# On phones the open panel obscures the destination. #}
+{% set active = mode == "desktop" and (groups[0].directory|default(false) or groups[1:]|map(attribute="items")|sum(start=[])|selectattr("current")|list) %}
 <details class="ui-places" data-places{% if active %} open{% endif %}>
   <summary class="{{ 'ui-tab' if mode == 'mobile' else 'ui-side-link' }}" {% if groups[0].directory|default(false) %}aria-current="page" {% endif %}aria-controls="places-{{ mode }}" aria-expanded="{{ 'true' if active else 'false' }}">{{ icon("i-more") }}<span>More</span></summary>
   <div id="places-{{ mode }}" class="ui-places-panel">
