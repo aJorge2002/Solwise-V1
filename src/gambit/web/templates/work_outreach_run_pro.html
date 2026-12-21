@@ -123,7 +123,9 @@
     {% for r in (b.ratings or [])[:1] %}<span>&#9733; {{ r.stars }}{% if r.reviews %} &middot; {{ r.reviews }} reviews{% endif %} on {{ r.on }}</span>{% endfor %}
   </p>{% endif %}
   {{ profile_reason(p) }}
-  {% if c.reason and c.reason.fit %}{#- 2026-12-13 (owner): how the evidence connects to the offer, then the evidence #}
+  {% if det.buyer_type and det.buyer_type.seller and not c.strong %}
+  <p class="ui-buyer-why ui-note">It looks like a supplier to this kind of business ({{ det.buyer_type.label }}), not one itself. Check before you reach out.</p>
+  {% elif c.reason and c.reason.fit %}{#- 2026-12-13 (owner): how the evidence connects to the offer, then the evidence #}
   <p class="ui-buyer-why"><span class="ui-label">Why they might fit</span> {{ c.reason.fit }}</p>
   {% if c.reason.text or c.reason.url %}<p class="ui-note ui-buyer-seen">{{ c.reason.basis }}{% if c.reason.text %}: {{ c.reason.text }}{% endif %}{{ source(c.reason.url) }}</p>{% endif %}
   {% elif c.typed %}{#- 2026-12-21 (owner): labelled, so it never reads as proof of a need #}

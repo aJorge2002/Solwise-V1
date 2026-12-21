@@ -182,6 +182,8 @@ def strong(prospect: dict[str, Any], fit_min: int) -> bool:
         return False
     if (prospect.get("fit_score") or 0) >= fit_min:
         return True
+    if ((prospect.get("details") or {}).get("buyer_type") or {}).get("seller"):
+        return False   # 2026-12-21 (owner): a store that sells to roofers is not a roofer, whatever its site says about the offer
     return kind in ("signal", "need", "vendor_page", "match")
 
 

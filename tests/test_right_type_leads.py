@@ -159,3 +159,63 @@ def test_serving_a_kind_of_business_is_not_being_one(name, title, heading, key, 
     from gambit.outreach.htmlparse import parse
     page = parse("https://x.example/", f"<title>{title}</title><h1>{heading}</h1>")
     assert buyer_type.confirm(name, [page], (key,))["ok"] is ok
+
+
+# 2026-12-21 (owner: "Fix supply stores"): real names from the US list. A store that sells to a trade is not that trade.
+@pytest.mark.parametrize("key,name,title,h1", [
+    ("roofers", "Texas Roofing Supply", "Texas Roofing Supply", "Roofing"),
+    ("roofers", "Harrington & Company", "Building, Hardware, and Roofing Supply Salt Lake City, Utah", ""),
+    ("roofers", "Roofing Products International", "Home", ""),
+    ("plumbing_companies", "Kevin & Richard Plumbing & Heating Supplies", "Home", ""),
+    ("plumbing_companies", "Hartsig Supply Co Inc", "Hartsig Supply", "Plumbing"),   # the name alone says what it is
+    ("plumbing_companies", "Eagle Wholesale Plumbing & Electrical Supply Inc", "Home", "Proudly serving plumbing contractors"),
+    ("electricians", "Consolidated Electrical Distributors", "Consolidated Electrical Distributors", ""),
+    ("hvac_contractors", "Air Conditioning Equipment Sales", "Air Conditioning Equipment Sales", ""),
+    ("landscapers", "Bay Area Landscape Materials", "Bay Area Landscape Materials", "Landscape rock and soil"),
+    ("dental_offices", "Acorn Dental Supply", "Acorn", "Supplier of dental instruments"),
+    ("veterinary_clinics", "Tri State Vet Supply", "Tri State Vet Supply", ""),
+    ("beauty_salons", "PD & K Beauty Supply", "Beauty supply store", ""),
+    ("specialty_trades", "The Wholesale Cabinet Company", "Wholesale cabinets", ""),
+])
+def test_a_supplier_to_a_trade_is_not_that_trade(key, name, title, h1):
+    seen = buyer_type.confirm(name, page(title, h1), (key,))
+    assert seen["ok"] is False and seen["seller"] is True
+
+
+@pytest.mark.parametrize("key,name,title,h1", [
+    ("roofers", "Roofing Service and Supplies", "Home", ""),
+    ("roofers", "Cudahy Roofing & Supply, Inc.", "Home", ""),
+    ("roofers", "Acme", "Acme Roofing | Quality roofing materials and workmanship", ""),
+    ("roofers", "Tyler Roofing Supply LLC", "Tyler", "Roof repair and replacement"),   # a supply name, but it does the work
+    ("veterinary_clinics", "Holden Animal Clinic & Supply", "Home", ""),
+    ("specialty_trades", "Butcher's Swimming Pool Supply & Service", "Home", ""),
+    ("specialty_trades", "Bright", "Carpet cleaning with safe products", ""),
+    ("beauty_salons", "Manly Daniels Barbershop & Gentlemen’s Supply", "Home", ""),
+    ("landscapers", "Pete's Landscape & Supply, Inc.", "Home", ""),
+    ("insurance_agencies", "Ohio Mutual", "Insurance products for families", ""),   # not a trade that buys supplies
+    ("home_stores", "Lowe Hardware Supply", "Hardware and garden supplies", ""),     # selling goods is what it is
+    ("manufacturers", "Tamko", "Manufacturer of roofing products", ""),
+])
+def test_a_business_that_does_the_work_or_sells_goods_by_trade_still_counts(key, name, title, h1):
+    assert buyer_type.confirm(name, page(title, h1), (key,))["ok"] is True
+
+
+def test_a_supplier_is_never_a_lead_by_a_matching_sentence_only_by_a_score_or_approval():
+    seller = {"lead": True, "buyer_type": {"ok": False, "seller": True, "label": "Roofing contractors"},
+              "match": {"quote": "We need a workspace.", "url": "https://b.example/"}}
+    assert cards.email_group(lead(details=seller)) == "" and not cards.strong(lead(details=seller), 6)
+    assert cards.email_group(lead(details=seller, decision="qualified")) == ""
+    assert cards.email_group(lead(details=seller, decision="approved")) == "business"
+    assert cards.strong(lead(details=seller, fit_score=9), 6)
+    good, weaker = cards.build([lead(details=seller)], [], 6)
+    assert good == [] and len(weaker) == 1
+
+
+@pytest.mark.parametrize("long", ["roofing " + "a" * 1500, "roofing " + "a, b & " * 1500, "roof " * 3000, "wholesale " * 2000 + "roof",
+                                  "roofing" + " " * 3000 + "x", "roofing " + "a.b-c'" * 500])
+def test_a_very_long_title_is_read_quickly(long):
+    """2026-12-21: the first supplier pattern took 3.7 s on 400 characters; a page title must never hold up a search."""
+    import time
+    started = time.perf_counter()
+    buyer_type._found("roofers", long)
+    assert time.perf_counter() - started < 0.5

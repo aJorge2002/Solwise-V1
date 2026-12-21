@@ -121,8 +121,43 @@ _SERVES = re.compile(r"\b(?:for|helps?|helping|serves?|serving|supports?|support
                      r"(?:[\w&'-]+,?\s+){0,3}$", re.I)
 
 
-def _is_one(key: str, text: str) -> bool:
-    return any(not _SERVES.search(text[:m.start()]) for m in _PATTERNS[key].finditer(text or ""))
+# 2026-12-21 (owner: "Fix supply stores"): "Texas Roofing Supply" sells to roofers and is not one. Only for the types that
+# do work and buy supplies; a hardware store or a manufacturer sells goods by trade. "Roofing & Supply" and "Pool Supply
+# & Service" do both, so they still count.
+_BUYS_SUPPLIES = frozenset("""hvac_contractors plumbing_companies electricians roofers builders landscapers specialty_trades
+dental_offices medical_practices physical_therapy veterinary_clinics optometrists auto_repair car_washes beauty_salons spas
+fitness_studios restaurants bars hotels schools childcare places_of_worship funeral_homes laundries photo_studios""".split())
+_STOP = r"(?!(?:and|or|with|using|for|of|in|by|our|the|your|to|from|on|at|as|is|are)\b)"
+# The words between are split by a required separator and matched whole (++), and only NEAR characters are read on each side,
+# so a long or odd title costs nothing (a first version took seconds on 400 characters).
+NEAR = 120
+_BETWEEN = r"(?:\s*+,?\s*+(?:&|/|and\b)\s*+|,\s*+|\s++)"
+_SELLER_AFTER = re.compile(rf"^[\w'’]*+(?:{_BETWEEN}{_STOP}[\w.'’-]++){{0,3}}?\s++(?:suppl(?:y|ies|iers?)|wholesale(?:rs?)?|"
+                           r"distribut(?:ors?|ing|ion)|materials?|equipment|products|parts|manufactur(?:ing|ers?))\b", re.I)
+_SELLER_BEFORE = re.compile(rf"\b(?:wholesale(?:rs?)?|(?:suppliers?|distributors?|manufacturers?)\s+(?:of|for))\s+(?:{_STOP}[\w-]+\s+){{0,2}}$", re.I)
+_SELLER_NAME = re.compile(r"(?<!&)(?<!& )(?<!\band )\b(?:suppl(?:y|ies|iers?)|wholesale(?:rs?)?|distribut(?:ors?|ing))\b", re.I)
+_WORK = re.compile(r"(?<!full )(?<!full-)(?<!self )(?<!self-)(?<!customer )\b(?:services?|repairs?|install\w*|replacement|"
+                   r"contractor|clinic|hospital|restoration|barbershop)\b", re.I)
+
+
+def _found(key: str, text: str) -> tuple[bool, bool]:
+    """(the text calls the business this type, the text calls it a seller to this type)."""
+    own = sells = False
+    for m in _PATTERNS[key].finditer(text or ""):
+        before, after = text[max(0, m.start() - NEAR):m.start()], text[m.end():m.end() + NEAR]
+        if key in _BUYS_SUPPLIES and (_SELLER_AFTER.search(after) or _SELLER_BEFORE.search(before)):
+            sells = True
+        elif not _SERVES.search(before):
+            own = True
+    if sells and not own and _WORK.search(text):   # "Pool Supply & Service": it does the work too
+        return True, False
+    return own, sells and not own
+
+
+def _is_seller(key: str, name: str, title: str) -> bool:
+    if key not in _BUYS_SUPPLIES:
+        return False
+    return (bool(_SELLER_NAME.search(name)) and not _WORK.search(name)) or _found(key, name)[1] or _found(key, title)[1]
 
 
 def _says(pages: list[Any]) -> list[tuple[str, str]]:
@@ -135,14 +170,19 @@ def _says(pages: list[Any]) -> list[tuple[str, str]]:
 
 def confirm(name: str, pages: list[Any], keys: tuple[str, ...]) -> dict[str, Any]:
     """{ok, label, text, url}: whether the business calls itself one of these buyer types, and the words that say so.
-    {} when none of the types is one Solwise can recognise."""
+    {} when none of the types is one Solwise can recognise. ``seller``: its name or title says it sells to that type; only
+    words about doing the work ("roof repair") confirm it then."""
     known = [k for k in keys if k in _PATTERNS]
     if not known:
         return {}
+    title = (pages[0].title if pages else "") or ""
+    sellers = {key for key in known if _is_seller(key, name, title)}
     for text, url in [*_says(pages), (name, "")]:   # their page first: it can be linked to; a name is the map's record
         for key in known:
-            if _is_one(key, text):
+            if _found(key, text)[0] and (key not in sellers or _WORK.search(text)):
                 return {"ok": True, "label": categories()[key].label, "text": " ".join(text.split())[:TEXT_LIMIT], "url": url}
+    if sellers:
+        return {"ok": False, "seller": True, "label": categories()[next(k for k in known if k in sellers)].label}
     return {"ok": False, "label": categories()[known[0]].label}
 
 
