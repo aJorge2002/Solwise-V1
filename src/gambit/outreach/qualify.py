@@ -19,7 +19,8 @@ UNSUITABLE_LOCAL = {"reservations", "reservation", "booking", "bookings", "group
                     "accounts", "support", "leasing", "rentals", "tenants", "noreply", "donotreply", "no.reply", "privacy",
                     "legal", "abuse", "webmaster", "postmaster", "residents", "applications", "employment"}
 UNCERTAIN_LOCAL = {"info", "contact", "mail", "general", "inquiries", "enquiries", "team", "us"}
-EXTRA_BUYING_LOCAL = {"hello"}
+# 2026-12-21: a decision maker's own inbox (ceo@) can act on an offer; it was read as a general inbox
+EXTRA_BUYING_LOCAL = {"hello", "ceo", "founder", "cofounder", "president", "director", "proprietor"}
 # 2026-12-13 (owner): a general inquiry address the business published itself (info@, contact@ and similar) can be
 # written to; cards.email_group counts it toward the email-ready target when the business fits. The reason below marks
 # it, so the counter and the cards read the same thing.

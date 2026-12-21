@@ -1604,7 +1604,7 @@ def create_app(
         return outreach_runs.RunDeps(config=cfg, ledger=ai_ledger(), limits=ai_limits, candidates=candidates,
                                      fetcher_factory=fetcher, writer=openai, searcher=openai if not cfg.demo else None,
                                      researcher=researcher, area_factory=area_factory, places=places,
-                                     more_candidates=more_candidates,
+                                     more_candidates=more_candidates, read_ahead=0 if cfg.demo else 5,
                                      assessor=openai, detailer=detailer, fit_min=outreach_fit_min(),
                                      source_label="demo businesses" if cfg.demo else "OpenStreetMap",
                                      cache=None if cfg.demo else research_cache(),
