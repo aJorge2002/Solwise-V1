@@ -638,18 +638,17 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             fitting = [x.gap for x in found_needs if x.fits]
             if fitting and key != "skipped":
                 note("result", f"{cand.name} needs what you sell: {fitting[0]}")
-            # an address that may be written to (not suppressed, not already contacted); drafted now only with sender details
-            emailed = d.decision == "qualified" and not store.is_suppressed(owner, d.contact_email or "") \
-                and not store.contacted(owner, d.contact_email or "")
-            if emailed and can_write:
+            # 2026-12-21: a draft for every lead counted ready to email (cards.email_group), so the ready count and the
+            # drafts agree; before, an eligible general inbox counted as ready but got no draft. Drafted only with sender details.
+            blocked = bool(d.contact_email) and (store.is_suppressed(owner, d.contact_email)
+                                                 or store.contacted(owner, d.contact_email))
+            group = email_group(store.prospect(owner, pid), deps.fit_min, blocked) if key != "skipped" else ""
+            if group and can_write:
                 note("step", f"Drafting email {counts['drafted'] + 1} for {cand.name}...")
                 make_draft(owner, run_id, store.prospect(owner, pid), sender, inputs, store=store, deps=deps, meter=meter, note=note)
                 counts["drafted"] += 1
             if key != "skipped":
-                # 2026-12-13 (owner): the same rule as the cards; an eligible general inbox counts, drafted or not
-                blocked = bool(d.contact_email) and (store.is_suppressed(owner, d.contact_email)
-                                                     or store.contacted(owner, d.contact_email))
-                count_lead(pid, fits, email_group(store.prospect(owner, pid), deps.fit_min, blocked))
+                count_lead(pid, fits, group)
             store.update_run(owner, run_id, **counts)
 
         # Businesses with no website: the clearest need there is, and nothing to read.

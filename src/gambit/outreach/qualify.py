@@ -50,8 +50,11 @@ NO_EMAIL_RE = re.compile(r"(do not|does not|don't|cannot|will not) accept[^.]{0,
                          r"not accept[^.]{0,40}solicitations by email|only through (our|the) portal", re.I)
 FORM_RE = re.compile(r"contact form|<form|use our form|fill out", re.I)
 _TITLE = (r"(?:Manager|Director|Coordinator|Officer|Lead|Supervisor|Specialist|Administrator|Buyer|Agent|Engineer|Owner|"
-          r"Principal|President|Partner|Founder)")
-NAME_TITLE_RE = re.compile(rf"([A-Z][a-z]+(?:[ '][A-Z][a-z]+){{1,2}}),\s*((?:[A-Z][a-z]+ ){{0,3}}{_TITLE})")
+          r"Principal|President|Partner|Founder|Proprietor|Superintendent|Dean|Head of [A-Z][a-z]+|"
+          r"CEO|COO|CFO|CTO|CMO|VP\b)")   # 2026-12-21: decision makers named by acronym or "Head of" too
+# 2026-12-21: "Name - Title", "Name | Title" and "Name (Title)" as well as "Name, Title"
+NAME_TITLE_RE = re.compile(rf"([A-Z][a-z]+(?:[ '][A-Z][a-z]+){{1,2}})(?:,|\s[-\u2013\u2014|]|\s\()\s*((?:[A-Z][a-z]+ ){{0,3}}{_TITLE})")
+SENIOR_RE = re.compile(r"Owner|Founder|President|Principal|Partner|Proprietor|CEO|COO|Chief|Director|General Manager|Head of")
 TITLE_NAME_RE = re.compile(rf"((?:[A-Z][a-z]+ ){{0,3}}{_TITLE})\s*:\s*([A-Z][a-z]+(?:[ '][A-Z][a-z]+){{1,2}})")
 
 
@@ -321,7 +324,9 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
         return d
 
     if buying:
-        buying.sort(key=lambda b: (b[0].split("@")[0].lower() not in buying_local, _name_title(b[2]) == (None, None)))
+        # 2026-12-21: among named contacts, a decision maker (owner, director, chief...) comes before other staff
+        buying.sort(key=lambda b: (b[0].split("@")[0].lower() not in buying_local, _name_title(b[2]) == (None, None),
+                                   not SENIOR_RE.search(_name_title(b[2])[1] or "")))
         email, eurl, context = buying[0]
         d.contact_email, d.email_status = email.lower(), "published"
         d.contact_name, d.role = _name_title(context)

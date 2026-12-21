@@ -32,11 +32,12 @@ def lookup(key, query):
 
 def supplement(inputs, count, key, path):
     # One request per short search. A shared monthly ceiling also bounds concurrent workers.
-    if (not key or count >= inputs.count or inputs.anywhere or inputs.nationwide or inputs.exclude_orgs
-            or inputs.plan or inputs.buyer_kind == "other" or not inputs.research_budget):
+    if (not key or count >= inputs.count or inputs.anywhere or inputs.nationwide
+            or inputs.buyer_kind == "other" or not inputs.research_budget):
         return []
     places = inputs.cities + inputs.zips
-    if not places:
+    query = _query(inputs, places)
+    if not query:
         return []
     with closing(sqlite3.connect(path, timeout=2)) as db:
         db.execute("CREATE TABLE IF NOT EXISTS quota (month TEXT PRIMARY KEY, calls INTEGER)")
@@ -45,4 +46,19 @@ def supplement(inputs, count, key, path):
         db.commit()
         if not used.rowcount:
             return []
-    return lookup(key, f"{inputs.kind.label} in {places[0]}")
+    blocked = [o.lower() for o in inputs.exclude_orgs or () if o.strip()]
+    return [c for c in lookup(key, query) if not any(o in c.name.lower() for o in blocked)]
+
+
+def _query(inputs, places):
+    """2026-12-21: business profile searches too. A profile plan names its own categories per place; the first place
+    that has one is searched (still one request), labelled from the public vocabulary only."""
+    if not inputs.plan:
+        return f"{inputs.kind.label} in {places[0]}" if places else ""
+    from gambit.outreach.buyer_recommend import category_label
+    for place in places or [where for where, _, _ in inputs.plan]:
+        keys, terms = inputs.plan_for(place)
+        if keys or terms:
+            what = category_label(keys[0]) if keys else terms[0]
+            return f"{what} in {place}"
+    return ""
