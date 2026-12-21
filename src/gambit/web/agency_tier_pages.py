@@ -24,7 +24,7 @@ ENDPOINTS = ("agency_tiers", "agency_checkout")
 
 
 def tier_cards(billing: Any, environ: Mapping[str, str]) -> list[dict[str, Any]]:
-    on_sale = billing is not None and billing.config is not None
+    on_sale = billing is not None and billing.sales_open
     return [{"tier": t, "price": agency_tiers.price_label(t), "buyable": on_sale and agency_tiers.buyable(t, environ)}
             for t in agency_tiers.TIERS]
 
@@ -272,7 +272,7 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
         return pages.render("tiers.html", cards=tier_cards(found, environ), current=current, plan=plans.SOLWISE,
                             yearly_open=yearly_open, picked=plans.YEAR if request.args.get("billing") == plans.YEAR
                             and yearly_open else plans.MONTH,
-                            is_owner=row["role"] == "owner", on_sale=found is not None and found.config is not None,
+                            is_owner=row["role"] == "owner", on_sale=found is not None and found.sales_open,
                             trial=found is not None and not found.store.trial_used(g.user.id),
                             trial_days=agency_tiers.TRIAL_DAYS, subscribed=subscribed)
 
@@ -292,7 +292,7 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
             pages.notice(f"Your plan covers {name}, the first agency you own. Switch to {name} to choose its plan. "
                          "Nothing was charged.")
             return redirect(back)
-        if found is None or found.config is None or not agency_tiers.buyable(tier, environ) \
+        if found is None or not found.sales_open or not agency_tiers.buyable(tier, environ) \
                 or not found.config.tier_prices.get(tier.id):
             pages.notice(f"{tier.name} opens soon. Nothing was charged.")
             return redirect(back)

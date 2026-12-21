@@ -171,7 +171,7 @@ def test_unbuyable_tier_is_refused(tmp_path):
     client, _agency, _uid = owner_of_new_agency(env)
     response = buy(env, client)
     assert response.status_code == 302 and "/agency/tiers" in response.headers["Location"]
-    assert env.billing.config is None   # no plan Price: checkout is closed, so no gateway is ever made
+    assert not env.billing.sales_open and tier_calls(env) == []   # no plan Price: checkout is closed
     page = client.get("/agency/tiers").get_data(as_text=True)
     assert "opens soon" in page
 
@@ -223,3 +223,20 @@ def test_an_old_agency_subscription_is_the_one_plan_and_opens_the_reports_too(tm
     assert ent.active and ent.plan is plans.SOLWISE   # 2026-12-21: one plan opens everything
     assert entitlement.subscription_grants_access(store.subscription("u1"), now)
     assert agency_tiers.get(store.subscription("u1").plan_id).name == "Solwise"
+
+
+def test_without_the_plan_price_the_webhook_still_syncs_an_old_subscription(tmp_path):
+    """Review of the one plan change (2026-12-21): deploying before STRIPE_PRICE_SOLWISE_MONTHLY is set must not stop
+    Stripe events reaching billing.db for customers on the retired Prices."""
+    env = tier_env(tmp_path, {"STRIPE_PRICE_SOLWISE_MONTHLY": ""})
+    assert not env.billing.sales_open
+    client, _agency, uid = owner_of_new_agency(env)
+    env.billing.store.save_customer(uid, "cus_old")
+    env.gateway().subscriptions["sub_old"] = stripe_sub("sub_old", "cus_old", status="canceled", price="price_agency_pro",
+                                                        start=time.time() - 5, end=time.time() + 30 * 86400)
+    body = json.dumps({"id": "evt_old", "type": "customer.subscription.deleted", "data": {"object": {"id": "sub_old"}}})
+    hook = env.app.test_client().post("/billing/webhook", data=body, headers={"Stripe-Signature": "good"})
+    assert hook.status_code == 200 and hook.get_json()["outcome"] == "handled"
+    sub = env.billing.store.subscription(uid)
+    assert sub.plan_id == "agency_pro" and sub.status == "canceled"
+    assert "Start 3 day free trial" not in client.get("/agency/tiers").get_data(as_text=True)

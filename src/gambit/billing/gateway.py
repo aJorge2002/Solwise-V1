@@ -38,6 +38,11 @@ class StripeConfig:
         return self.secret_key.startswith(("sk_live_", "rk_live_"))
 
     @property
+    def monthly_open(self) -> bool:
+        """Every plan's monthly Price is set: checkout can open (2026-12-21: without it the webhook still syncs)."""
+        return all(self.prices.get(plan.id) for plan in plans.PLANS)
+
+    @property
     def yearly_open(self) -> bool:
         return all(self.yearly.get(plan.id) for plan in plans.PLANS)
 
@@ -53,17 +58,19 @@ class StripeConfig:
 
 
 def config_from_env(environ: Mapping[str, str], base_url: str | None) -> tuple[StripeConfig | None, list[str]]:
-    """(config, []) when everything monthly checkout needs is set; otherwise (None, the missing names). The yearly Price
-    is optional: yearly checkout opens only when it is present."""
+    """(config, missing names). Without the Stripe keys or the public URL there is no config at all (None). With them,
+    a config is made even when a plan's monthly Price is missing (2026-12-21, review of the one plan change): checkout
+    stays closed (``monthly_open``) but the webhook keeps syncing existing subscriptions, so deploying before the new
+    Price is set never stops renewals or cancellations reaching billing.db. The yearly Price is optional."""
     def value(name: str) -> str:
         return str(environ.get(name, "") or "").strip()
 
-    names = [SECRET_KEY_VAR, WEBHOOK_SECRET_VAR, *(plan.price_env for plan in plans.PLANS)]
-    missing = [name for name in names if not value(name)]
+    missing = [name for name in (SECRET_KEY_VAR, WEBHOOK_SECRET_VAR) if not value(name)]
     if not base_url:
         missing.append("GAMBIT_PUBLIC_URL")
     if missing:
-        return None, missing
+        return None, missing + [plan.price_env for plan in plans.PLANS if not value(plan.price_env)]
+    missing = [plan.price_env for plan in plans.PLANS if not value(plan.price_env)]
     yearly = {plan.id: value(plan.yearly_env) for plan in plans.PLANS}
     if not all(yearly.values()):
         if any(yearly.values()):
@@ -72,7 +79,7 @@ def config_from_env(environ: Mapping[str, str], base_url: str | None) -> tuple[S
     return StripeConfig(value(SECRET_KEY_VAR), value(WEBHOOK_SECRET_VAR),
                         {plan.id: value(plan.price_env) for plan in plans.PLANS}, str(base_url), yearly,
                         {t.id: value(t.price_env) for t in agency_tiers.TIERS if value(t.price_env)},
-                        {value(env): old for env, old in plans.LEGACY_PRICE_ENVS.items() if value(env)}), []
+                        {value(env): old for env, old in plans.LEGACY_PRICE_ENVS.items() if value(env)}), missing
 
 
 class SignatureError(Exception):

@@ -111,7 +111,11 @@ def test_one_plan_is_4999_a_month_in_usd_cents():
 
 def test_checkout_is_closed_until_every_stripe_setting_is_present():
     made, missing = config_from_env({**STRIPE_ENV, "STRIPE_PRICE_SOLWISE_MONTHLY": ""}, "https://solwise.org")
-    assert made is None and missing == ["STRIPE_PRICE_SOLWISE_MONTHLY"]
+    # 2026-12-21: no plan Price closes checkout but keeps a config, so the webhook still syncs subscriptions
+    assert made is not None and not made.monthly_open and missing == ["STRIPE_PRICE_SOLWISE_MONTHLY"]
+    assert made.price_for("solwise", "month") is None and made.plan_for_price("") is None
+    made, missing = config_from_env({**STRIPE_ENV, "STRIPE_WEBHOOK_SECRET": ""}, "https://solwise.org")
+    assert made is None and missing == ["STRIPE_WEBHOOK_SECRET"]
     made, missing = config_from_env(STRIPE_ENV, None)
     assert made is None and missing == ["GAMBIT_PUBLIC_URL"]
     assert "sk_test_x" not in repr(config())   # secrets never appear in a repr or log line

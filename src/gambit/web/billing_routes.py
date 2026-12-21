@@ -141,7 +141,7 @@ class Billing:
 
     @property
     def sales_open(self) -> bool:
-        return self.config is not None
+        return self.config is not None and self.config.monthly_open
 
     def gateway(self) -> Any:
         if self.config is None:
