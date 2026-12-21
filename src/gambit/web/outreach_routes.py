@@ -1224,7 +1224,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if run_id is None:
             session["outreach_form"] = {k: str(v or "")[:200] for k, v in form.items()}
             return redirect(url_for("work_outreach"))
-        who = inputs.kind.label[:1].lower() + inputs.kind.label[1:]
+        who = ", ".join(w if w[1:2].isupper() else w[:1].lower() + w[1:] for w in inputs.kind.label.split(", "))   # keeps "IT"
         why = "" if prof["buyers_from"] == "named" else " (your website does not name its buyers, so these are likely ones)"
         flash(f"From your website: you sell {sells}. Looking for {who}{why}, "
               f"{'nationwide' if nationwide else 'around ' + where}. Not right? Change it under Leads and search again.")

@@ -207,12 +207,14 @@ def _write(records: Iterable[dict[str, Any] | None], target: Path, meta: Mapping
         conn.executescript("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; PRAGMA temp_store = FILE;" + SCHEMA)
         names = ("kind", "rank", "mix", "name", "website", "email", "phone", "address", "state", "lat", "lon")
         put = f"INSERT INTO biz ({', '.join(names)}) VALUES ({', '.join('?' for _ in names)})"
-        places: dict[int, int] = {}   # how many places each website has, by a short hash of its domain
+        # How many places each website has, by a short hash of its domain, counted up to CHAIN_PLACES. A fixed 64 MB: a dict
+        # of five million websites took over 300 MB beside the live app. A rare clash only moves a business later.
+        places = bytearray(1 << 26)
         where = array("I")
         for r in records:
             if r is not None:
-                site = zlib.crc32(r["domain"].encode())
-                places[site] = places.get(site, 0) + 1
+                site = zlib.crc32(r["domain"].encode()) % len(places)
+                places[site] = min(places[site] + 1, CHAIN_PLACES)
                 where.append(site)
                 conn.execute(put, tuple(r[n] for n in names))
         conn.executemany("UPDATE biz SET rank = 2 WHERE id = ?",

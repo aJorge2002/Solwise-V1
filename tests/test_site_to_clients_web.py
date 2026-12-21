@@ -53,6 +53,7 @@ def test_the_solwise_address_finds_agencies_and_consultants_nationwide(client, t
     assert inputs["service"] == "software for agencies and consultants" and inputs["count"] == 10
     assert inputs["categories"] == ["marketing_agencies", "consultancies"] and inputs["cities"] == ["Nationwide"]
     assert "From your website: you sell software for agencies and consultants." in page and "nationwide" in page
+    assert "Looking for marketing and advertising agencies, consulting firms, nationwide." in page
 
 
 def test_words_kept_from_an_older_search_do_not_stop_it(client):
