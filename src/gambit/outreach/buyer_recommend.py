@@ -21,6 +21,7 @@ customers instead of guessing. No numbers are shown as confidence: strengths are
 from __future__ import annotations
 
 import json
+import os
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -58,7 +59,10 @@ class Category:
 
     @property
     def searchable(self) -> bool:
-        return bool(self.osm) and self.type != "household"
+        """On the map, or (2026-12-21) in Solwise's own US list when this server has it."""
+        from gambit.discovery import business_list
+        return self.type != "household" and (bool(self.osm) or (
+            self.key in business_list.KINDS and business_list.ready(business_list.configured_path(os.environ))))
 
 
 @dataclass(frozen=True)
@@ -119,6 +123,11 @@ class Suggestions:
 @lru_cache(maxsize=1)
 def _vocab() -> tuple[dict[str, Category], tuple[Family, ...], list[dict[str, Any]]]:
     raw = json.loads(VOCAB_PATH.read_text(encoding="utf-8"))
+    more = json.loads(VOCAB_PATH.with_name("service_names.json").read_text(encoding="utf-8"))   # 2026-12-21
+    unknown = set(more["words"]) - {f["key"] for f in raw["families"]}
+    if unknown:
+        raise ValueError(f"service_names.json: unknown families {sorted(unknown)}")
+    raw["families"] = [{**f, "words": [*f["words"], *more["words"].get(f["key"], [])]} for f in raw["families"]] + more["families"]
     cats = {c["key"]: Category(c["key"], c["label"], c["type"], tuple((k, v) for k, v in c["osm"]), tuple(c.get("synonyms") or ()))
             for c in raw["categories"]}
     fams = []
@@ -307,7 +316,7 @@ def _cat_text(c: Category) -> str:
     return f"{c.label}: {', '.join(c.synonyms)}"
 
 
-_NEGATION = re.compile(r"\b(?:no|not|never|without|except|excluding|exclude|nor|don'?t|do not|does not|doesn'?t|won'?t)\b"
+_NEGATION = re.compile(r"\b(?:no(?!-code\b)|not|never|without|except|excluding|exclude|nor|don'?t|do not|does not|doesn'?t|won'?t)\b"
                        r"(?!\s+only\b)([^.;:!?\n]*?)"
                        r"(?=[.;:!?\n]|$|\b(?:but|however|instead)\b|,\s*only\b)", re.I)
 

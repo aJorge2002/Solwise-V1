@@ -88,6 +88,8 @@ class Page:
 
     mail_lines: dict[str, str] = field(default_factory=dict)
     data_emails: list[str] = field(default_factory=list)  # addresses under an email key in the page's own scripts
+    description: str = ""   # 2026-12-21: what the page says it is, for search engines (site_reading)
+    site_name: str = ""
 
     @property
     def text(self) -> str:
@@ -118,6 +120,7 @@ class _Parser(HTMLParser):
         self.jsonld_raw: list[str] = []
         self.in_jsonld = False
         self.viewport = False
+        self.about: dict[str, str] = {}   # the first description and site name in <meta> tags
         self.embeds: list[str] = []
         self.has_form = False
         self.form_records: list[dict[str, Any]] = []
@@ -152,6 +155,10 @@ class _Parser(HTMLParser):
             self.cf_pending = cf_decode(str(a["data-cfemail"]))
         if tag == "meta" and (a.get("name") or "").strip().lower() == "viewport":
             self.viewport = True
+        if tag == "meta":
+            key = (a.get("name") or a.get("property") or "").strip().lower()
+            if key in ("description", "og:description", "og:site_name") and str(a.get("content") or "").strip():
+                self.about.setdefault(key, " ".join(str(a["content"]).split())[:1000])
         if tag in ("script", "iframe") and a.get("src") and len(self.embeds) < 60:
             self.embeds.append(str(a["src"]).strip()[:300])
         if tag == "form":
@@ -286,7 +293,9 @@ def parse(url: str, html: str) -> Page:
             continue
     return Page(url=url, title=p.title.strip(), blocks=blocks, links=p.links, emails=emails, mail_context=p.mail_context, mail_lines=p.mail_lines,
                 phones=p.tels[:10], jsonld=jsonld, viewport=p.viewport, embeds=p.embeds, has_form=p.has_form,
-                forms=[form_kind(r["types"], r["words"]) for r in p.form_records], data_emails=data_emails[:50])
+                forms=[form_kind(r["types"], r["words"]) for r in p.form_records], data_emails=data_emails[:50],
+                description=p.about.get("description") or p.about.get("og:description", ""),
+                site_name=p.about.get("og:site_name", ""))
 
 
 # 2026-12-13 (review): telling a contact or quote form from a newsletter signup or a search box, from the form's own

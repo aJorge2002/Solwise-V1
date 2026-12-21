@@ -22,7 +22,7 @@ from typing import Any
 
 from flask import abort, g, jsonify, make_response, redirect, render_template, request, session, url_for
 
-from gambit.discovery import local_places
+from gambit.discovery import business_list, local_places
 from gambit.outreach import cards as lead_cards
 from gambit.outreach import pipeline, runs
 from gambit.outreach.buyers import BUYER_KINDS, MAX_COUNT, MAX_RESEARCH_DOLLARS, RunInputs, guess_kind
@@ -33,13 +33,16 @@ from gambit.outreach.optout import make_token, read_token_rotated
 from gambit.outreach.render import render
 from gambit.outreach.sending import adapter_for, resolve_uncertain, send_accepted
 from gambit.outreach.openai_client import MAX_ANALYSIS_TOKENS
-from gambit.outreach.profile import DEFAULT_NEXT_STEP, ai_profile, offline_profile, read_own_site
+from gambit.outreach import site_reading
+from gambit.outreach.profile import DEFAULT_NEXT_STEP, best_profile, read_own_site
 from gambit.outreach.store import MAX_SENDER_FACTS, OutreachStore, RunActive
 from gambit.outreach.textrules import has_dash
 
 log = logging.getLogger(__name__)
 STATE_SECONDS = 600
 DEMO_SITE = "fixture://clearview.example/"
+# A website address typed as the answer to "What do you sell?" ("solwise.org", "https://www.solwise.org/pricing")
+WEBSITE_RE = re.compile(r"(?:https?://)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}(?:[/?#]\S*)?", re.I)
 MAX_FACTS = MAX_SENDER_FACTS
 from gambit.web.profile_routes import PROFILE_ENDPOINTS  # noqa: E402 - listed with the outreach endpoints
 UNDO_SECONDS = 60   # Stage 6: the page shows Undo for 10 seconds; the server allows a little longer
@@ -262,7 +265,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             has_profile=bool(services or profile_store().profile(owner)),
             active_services=[s for s in services if s["status"] == "active"],
             max_facts=MAX_FACTS,
-            coverage=local_places.coverage(local_places.configured_path(os.environ)),
+            coverage=business_list.coverage(business_list.configured_path(os.environ))
+            or local_places.coverage(local_places.configured_path(os.environ)),
             research_offered=runs.offers_research(deps_for(owner)), max_research=MAX_RESEARCH_DOLLARS)   # 2026-12-13: beside Nationwide
 
     # ------------------------------------------------------------------ proposal request preview (2026-12-17)
@@ -1152,9 +1156,15 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
     @app.post("/work/outreach/website", endpoint="work_outreach_website")
     def work_outreach_website() -> Any:
         """Read the user's own website (round 2): suggest the service, buyers, next step and facts. Facts wait for Save."""
-        from gambit.research.safe_fetch import FetchBlocked, check_url
         owner = post_guard()
-        url = " ".join(str(request.form.get("website") or "").split())[:300]
+        if read_site_profile(owner, str(request.form.get("website") or "")) is not None:
+            flash("Read your website. Review the details below. Suggestions only fill available fact slots.")
+        return redirect(url_for("work_outreach"))
+
+    def read_site_profile(owner: str, website: str, *, quick: bool = False) -> tuple[dict[str, Any], list[Any]] | None:
+        """The owner's website read and saved as suggestions: (profile, pages), or None with the reason flashed."""
+        from gambit.research.safe_fetch import FetchBlocked, check_url
+        url = " ".join(website.split())[:300]
         if url and "://" not in url:
             url = "https://" + url
         if config.demo and not url.startswith("fixture://"):
@@ -1164,29 +1174,68 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                 check_url(url)
             except FetchBlocked as blocked:
                 flash(f"That website address cannot be read: {blocked.message}")
-                return redirect(url_for("work_outreach"))
+                return None
         deps = deps_for(owner)
         try:
             pages = read_own_site(url, deps.fetcher_factory)
         except FetchBlocked as blocked:
             flash(f"Your website could not be read: {blocked.message}")
-            return redirect(url_for("work_outreach"))
-        prof = None
-        if deps.assessor is not None:
-            try:
-                prof = ai_profile(pages, lambda text: runs._Meter(owner, deps).call(
-                    runs.PURPOSE_PROFILE, len(text) // 3 + 600, MAX_ANALYSIS_TOKENS, lambda: deps.assessor.analyze_site(text)))
-            except Exception as error:   # budget or provider trouble: fall back to the plain reading
-                log.warning("Outreach site reading by AI failed (%s)", getattr(error, "code", type(error).__name__))
-        prof = prof or offline_profile(pages)
+            return None
+        ask = None if deps.assessor is None else lambda text: runs._Meter(owner, deps).call(
+            runs.PURPOSE_PROFILE, len(text) // 3 + 600, MAX_ANALYSIS_TOKENS, lambda: deps.assessor.analyze_site(text))
+        try:
+            prof = best_profile(pages, ask, quick=quick)
+        except Exception as error:   # budget or provider trouble: fall back to the plain reading
+            log.warning("Outreach site reading by AI failed (%s)", getattr(error, "code", type(error).__name__))
+            prof = best_profile(pages, None)
         facts = prof.pop("facts")
         store().save_profile(owner, website=url, profile=prof, business_name=prof.get("business_name", ""), facts=facts)
-        flash("Read your website. Review the details below. Suggestions only fill available fact slots.")
-        return redirect(url_for("work_outreach"))
+        return prof, pages
+
+    def find_from_site(owner: str, website: str) -> Any:
+        """2026-12-21 (owner): a website address in, clients out. The site says what it sells and to whom; the search
+        runs near the business when it gives an address, nationwide when it sells online. When the site leaves out
+        something a search needs, the form comes back filled in and says what is missing."""
+        got = read_site_profile(owner, website, quick=True)
+        if got is None:
+            session["outreach_form"] = {"service": " ".join(website.split())[:200]}
+            return redirect(url_for("work_outreach"))
+        prof, pages = got
+        sells, buyers = prof["service"], ", ".join(prof["extra_words"])
+        where = str(request.form.get("where") or "").strip()
+        nationwide = request.form.get("scope") == "nationwide"
+        if not where and not nationwide:
+            where = "" if site_reading.sold_online(sells) else site_reading.home_place(pages)
+            nationwide = not where and not site_reading.needs_a_place(sells)
+        form = {"service": sells, "extra_words": buyers, "buyer_kind": prof["buyer_kind"] or guess_kind(sells, buyers),
+                "next_step": prof.get("next_step") or DEFAULT_NEXT_STEP, "where": where,
+                "scope": "nationwide" if nationwide else "", "count": request.form.get("count") or "10"}
+        missing = ("what you sell" if not sells else "who buys from you" if not form["buyer_kind"] else
+                   "where your buyers are" if not where and not nationwide else "")
+        inputs = None
+        if not missing:
+            try:
+                inputs = searchable(RunInputs.parse(form))
+            except ValueError as error:
+                flash(str(error))
+        else:
+            flash(f"Read your website, but it does not say {missing}. Add that below, then press Find buyers.")
+        run_id = launch_run(owner, inputs) if inputs is not None else None
+        if run_id is None:
+            session["outreach_form"] = {k: str(v or "")[:200] for k, v in form.items()}
+            return redirect(url_for("work_outreach"))
+        who = inputs.kind.label[:1].lower() + inputs.kind.label[1:]
+        why = "" if prof["buyers_from"] == "named" else " (your website does not name its buyers, so these are likely ones)"
+        flash(f"From your website: you sell {sells}. Looking for {who}{why}, "
+              f"{'nationwide' if nationwide else 'around ' + where}. Not right? Change it under Leads and search again.")
+        return redirect(url_for("work_outreach_run", run_id=run_id))
 
     @app.post("/work/outreach/runs", endpoint="work_outreach_run_start")
     def work_outreach_run_start() -> Any:
         owner = post_guard()
+        typed = str(request.form.get("service") or "").strip()
+        if WEBSITE_RE.fullmatch(typed):   # 2026-12-21: a website address is enough
+            return find_from_site(owner, typed)
         # 2026-12-13 (Leads first run): finding buyers needs no sender details; Write email asks for them when needed
         sender = store().sender(owner) or {}
         prof = sender.get("profile") or {}

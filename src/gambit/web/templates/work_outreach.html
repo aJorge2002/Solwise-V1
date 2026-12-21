@@ -35,11 +35,11 @@
     <p class="ui-note">Search local business websites for potential buyers and contact details. Searching is free and sends nothing.</p>
     <form method="post" action="{{ url_for('work_outreach_run_start') }}" class="ui-form ui-fields" data-busy-form>
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
-      <label class="ui-label ui-buyers-q" for="or-service">What do you sell?</label>
+      <label class="ui-label ui-buyers-q" for="or-service">What do you sell? Or just your website</label>
       <input class="ui-field ui-buyers-field" id="or-service" name="service" maxlength="200" required autocomplete="off"
-             placeholder="Bookkeeping for restaurants"
+             placeholder="yourbusiness.com or bookkeeping for restaurants"
              aria-describedby="or-service-help" value="{{ form.service or profile.service or '' }}">
-      <p class="ui-note" id="or-service-help">{% if profile.service and not form.service %}Filled in from your website. Change it if it is not quite right. {% endif %}Include the product or service and who it helps.</p>
+      <p class="ui-note" id="or-service-help">{% if profile.service and not form.service %}Filled in from your website. Change it if it is not quite right. {% endif %}With a website address, Solwise reads what you sell and who buys it, then searches.</p>
       {#- 2026-12-13 (review): Nationwide needs no place, so the Where field is hidden while it is ticked #}
       <div class="or-where">
       <label class="ui-label ui-buyers-q" for="or-where">Where are your buyers?</label>
@@ -49,7 +49,7 @@
       </div>
       {#- 2026-12-13 (owner): Nationwide reads Solwise's whole business list; what it covers is shown before the run #}
       <label class="or-scope"><input type="checkbox" name="scope" value="nationwide" aria-describedby="or-scope-help"{% if not coverage %} disabled{% elif form.scope == 'nationwide' %} checked{% endif %}> Nationwide instead</label>
-      <p class="ui-note" id="or-scope-help">{% if coverage %}Searches Solwise's whole business list, which covers only {{ coverage.states|join(", ") }}: {{ "{:,}".format(coverage.places) }} places from {{ coverage.source }} (extract {{ coverage.extract_date }}). Businesses in other states are not in it yet.{% else %}Nationwide search is unavailable. Enter a city or ZIP code above.{% endif %}</p>
+      <p class="ui-note" id="or-scope-help">{% if coverage and coverage.region == 'United States' %}Searches {{ "{:,}".format(coverage.places) }} US businesses with a website, from {{ coverage.source }}{% if coverage.extract_date %} (release {{ coverage.extract_date }}){% endif %}.{% elif coverage %}Searches Solwise's whole business list, which covers only {{ coverage.states|join(", ") }}: {{ "{:,}".format(coverage.places) }} places from {{ coverage.source }} (extract {{ coverage.extract_date }}). Businesses in other states are not in it yet.{% else %}Nationwide search is unavailable. Enter a city or ZIP code above.{% endif %}</p>
       {#- 2026-12-13 (owner): the count is businesses ready to email, said before the search; calls are listed apart #}
       <div class="lead-count">
       <label class="ui-label ui-buyers-q" for="or-count">How many businesses ready to email?</label>

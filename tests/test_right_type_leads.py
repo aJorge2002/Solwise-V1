@@ -143,3 +143,19 @@ def test_a_page_footer_is_not_an_invitation_to_vendors():
 
 def test_a_slogan_about_your_brand_is_not_an_agency():
     assert buyer_type.confirm("Cal Signs Inc.", page("Your Brand. Built to Be Seen"), ("marketing_agencies",))["ok"] is False
+
+
+# 2026-12-21, first searches of the US list
+@pytest.mark.parametrize("name,title,heading,key,ok", [
+    ("Crown Royalty Property Services", "Crown Royalty", "We help property managers keep commercial assets clean", "property_managers", False),
+    ("Acme Cloud", "Acme Cloud", "Software for dental offices", "dental_offices", False),
+    ("Acme", "Acme | Supplies for busy restaurants and cafes", "Welcome", "restaurants", False),
+    ("Rockwell", "Rockwell Property Management | Serving Utah Since 2009", "", "property_managers", True),
+    ("Bright Smiles", "Bright Smiles", "Gentle dentistry for families", "dental_offices", True),
+    ("Burly", "Burly Products", "Proudly USA made since 1983", "manufacturers", True),
+])
+def test_serving_a_kind_of_business_is_not_being_one(name, title, heading, key, ok):
+    from gambit.outreach import buyer_type
+    from gambit.outreach.htmlparse import parse
+    page = parse("https://x.example/", f"<title>{title}</title><h1>{heading}</h1>")
+    assert buyer_type.confirm(name, [page], (key,))["ok"] is ok

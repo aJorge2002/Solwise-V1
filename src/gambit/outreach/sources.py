@@ -35,7 +35,7 @@ log = logging.getLogger(__name__)
 class Candidate:
     name: str
     website: str
-    source: str   # openstreetmap | openai_search | claude_search | fixture
+    source: str   # openstreetmap | overture | openai_search | claude_search | fixture
     phone: str = ""     # from the map listing, when it has one (2026-11-23, prospect details)
     address: str = ""
     listing_url: str = ""   # 2026-11-25: the listing page a web search found it on (used when it has no website)
@@ -303,6 +303,87 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
                 out.append(Candidate(r["name"], r.get("website") or "", "openstreetmap",
                                      phone=phones.get(r["external_id"], ""), address=r.get("location") or "",
                                      categories=tuple(why), lat=r.get("lat"), lon=r.get("lon")))
+    return out
+
+
+# 2026-12-21: the older preset kinds of buyer, as the customer types of Solwise's own list
+_PRESET_TYPES = {"property_managers": ("property_managers",), "restaurants": ("restaurants", "cafes"),
+                 "medical_offices": ("dental_offices", "medical_practices"), "retail": ("independent_retailers",),
+                 "professional_offices": ("law_firms", "accounting_firms", "insurance_agencies", "financial_advisors"),
+                 "trades": ("plumbing_companies", "electricians", "hvac_contractors", "roofers", "builders", "landscapers",
+                            "specialty_trades"),
+                 "gyms": ("fitness_studios",), "schools": ("schools", "childcare")}
+
+
+def _centre(place: str, inputs: RunInputs, geocoder: Any, radius: int) -> tuple[float, float, float] | None:
+    """A place's latitude, longitude and how many miles around it to look. None when it cannot be found."""
+    try:
+        if place in inputs.zips:
+            point = geocoder.resolve_zip(place)
+            return point.lat, point.lon, radius
+        found = geocoder.candidates_for(place)
+    except Exception:
+        return None
+    if not found:
+        return None
+    box = found[0].area
+    return ((box.south + box.north) / 2, (box.west + box.east) / 2, max(radius, (box.north - box.south) * 69 / 2)
+            if radius < PRO_RADIUS_MILES else radius)
+
+
+def listed_candidates(inputs: RunInputs, *, geocoder: Any, businesses: Path | None, radius: int = ZIP_RADIUS_MILES,
+                      page: int = 0, only: tuple[str, ...] | None = None) -> Found:
+    """Businesses for a Leads search (2026-12-21): Solwise's own US list first, the ones most likely to publish an email
+    ahead, then the map for what the list does not hold: searches by business name, and nearby businesses with no website.
+    Without the list this is the map search, unchanged."""
+    from gambit.discovery import business_list
+
+    map_only = lambda: osm_candidates(inputs, geocoder=geocoder, radius=radius, page=page, only=only)  # noqa: E731
+    if not business_list.ready(businesses):
+        return map_only()
+    assert businesses is not None
+    out = Found()
+    limit = (max(0, page) + 1) * MAP_PAGE_SIZE
+    chosen = bool(inputs.plan or inputs.categories)
+    listed, seen = False, set()
+    for place in (*inputs.cities, *inputs.zips):
+        keys = inputs.plan_for(place)[0] if chosen else _PRESET_TYPES.get(inputs.buyer_kind, ())
+        keys = tuple(k for k in keys if k in business_list.KINDS)
+        if not keys or (only is not None and place not in only):
+            continue
+        near = None if inputs.nationwide else _centre(place, inputs, geocoder, radius)
+        if near is None and not inputs.nationwide:
+            continue   # the map search below names a place it cannot find
+        try:
+            rows = business_list.find(businesses, keys, limit=limit, near=near)
+        except LookupError:
+            log.warning("Solwise's business list could not be read")
+            return map_only()
+        listed = True
+        if len(rows) >= limit:
+            out.more.append(place)
+        for r in rows:
+            site = domain_of(r["website"])
+            if excluded_org(r["name"], inputs.exclude_orgs) or (place, site) in seen:   # one place of a chain is enough
+                continue
+            seen.add((place, site))
+            why = ((r["kind"],) + ((f"place:{place}",) if inputs.plan else ())) if chosen else ()
+            out.append(Candidate(r["name"], r["website"], "overture", phone=r["phone"], address=r["address"],
+                                 categories=why, lat=r["lat"], lon=r["lon"]))
+    rest = inputs
+    if listed and inputs.nationwide:   # the list holds far more than the map: only business names are left to look for
+        if not inputs.name_terms:
+            return out
+        rest = replace(inputs, categories=(), plan=tuple((where, (), terms) for where, _, terms in inputs.plan))
+    if not rest.kind.osm_filters and not rest.name_terms and listed:
+        return out
+    more = osm_candidates(rest, geocoder=geocoder, radius=radius, page=page, only=only)
+    out.extend(more)
+    out.more += [x for x in more.more if x not in out.more]
+    if listed:   # the map stops at the western states; the list does not
+        out.problems = [x for x in more.problems if not any(x.startswith(f"{u} is outside") for u in more.uncovered)]
+    else:
+        out.problems, out.uncovered = more.problems, more.uncovered
     return out
 
 

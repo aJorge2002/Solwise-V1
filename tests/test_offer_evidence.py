@@ -41,3 +41,12 @@ def test_junk_is_not_proof(service, line):
 ])
 def test_their_own_words_about_the_offer_are_proof(service, line):
     assert match(service, line)["quote"] == line
+
+
+def test_a_word_many_businesses_use_is_not_proof_by_itself():
+    """2026-12-21: "software for agencies" found "proof" in any sentence with the word software."""
+    from gambit.outreach.htmlparse import parse
+    from gambit.outreach.needs import offer_match
+    page = parse("https://x.example/", "<p>Enterprise software testing is the cornerstone of Nolij.</p><p>Our forklift needs replacing.</p>")
+    assert offer_match([page], "software for agencies and consultants") == {}
+    assert offer_match([page], "forklifts")["quote"] == "Our forklift needs replacing."
