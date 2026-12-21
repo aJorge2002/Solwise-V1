@@ -120,17 +120,23 @@ class RunDeps:
 FIRST_LIST_PAGE = 3   # Nationwide starts with this many pages more than one (240 listings)
 
 
+# 2026-12-21: websites being read at once by every search together. The server has 2 GB of memory: two searches run at full
+# speed, more share it and take longer.
+READING = threading.BoundedSemaphore(40)
+
+
 class _ReadAhead:
     """Reads several businesses' websites side by side (2026-12-21) and hands each over as soon as it is read, so one
     slow site never holds up the rest. Each business has its own reader: one site is never asked for two pages at once.
     ``read_ahead`` 0 reads them one at a time, in the listed order."""
 
     def __init__(self, deps: RunDeps, cands: list[Candidate]) -> None:
-        self.deps, self.cands, self.size = deps, cands, max(0, deps.read_ahead)
+        self.deps, self.cands, self.size, self.closed = deps, cands, max(0, deps.read_ahead), False
         self.pool = ThreadPoolExecutor(self.size, thread_name_prefix="outreach-read") if self.size else None
 
     def _read(self, cand: Candidate) -> list:
-        return read_site(self.deps.fetcher_factory, cand.website, self.deps.pages)
+        with READING:
+            return [] if self.closed else read_site(self.deps.fetcher_factory, cand.website, self.deps.pages)
 
     def each(self, stop: Callable[[], bool]) -> Iterator[tuple[Candidate, Callable[[], list]]]:
         """(business, a call that returns its pages or raises what reading raised), until all are read or ``stop``."""
@@ -152,6 +158,7 @@ class _ReadAhead:
                 yield waiting.pop(future), future.result
 
     def close(self) -> None:
+        self.closed = True   # a read still waiting for its turn is dropped
         if self.pool is not None:   # reads already under way end on their own time limit; nothing waits for them
             self.pool.shutdown(wait=False, cancel_futures=True)
 

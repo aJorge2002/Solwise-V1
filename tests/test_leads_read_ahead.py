@@ -148,3 +148,16 @@ def test_the_page_cache_is_left_out_of_backups(tmp_path):
     OutreachStore(data / "outreach.db")
     with tarfile.open(create_backup(data, tmp_path / "out")) as tar:
         assert tar.getnames() == ["outreach.db"]
+
+
+def test_searches_running_at_once_share_one_limit_on_sites_being_read(tmp_path, monkeypatch):
+    monkeypatch.setattr(runs, "READING", threading.BoundedSemaphore(5))
+    web, results = Web(), {}
+    each = [threading.Thread(target=lambda n=n: results.update({n: search(tmp_path / str(n), web, 4)[1]})) for n in range(3)]
+    for n in range(3):
+        (tmp_path / str(n)).mkdir()
+    for t in each:
+        t.start()
+    for t in each:
+        t.join(30)
+    assert web.most <= 5 and [len(results[n]) for n in range(3)] == [12, 12, 12]
