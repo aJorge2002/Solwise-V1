@@ -19,7 +19,8 @@ from gambit.crm.access import Actor
 def give(env, uid, tier_id, status="active", sub_id=None):
     sub_id = sub_id or f"sub_{uid}"
     customer = env.billing.store.customer_id(uid) or env.billing.store.save_customer(uid, f"cus_{uid}")
-    price = {"leads": "price_leads", "agency": "price_agency", "agency_pro": "price_agency_pro"}[tier_id]
+    price = {"solwise": "price_solwise", "leads": "price_leads", "agency": "price_agency",
+             "agency_pro": "price_agency_pro"}[tier_id]   # the last three: retired plans, still recognised
     env.gateway().subscriptions[sub_id] = stripe_sub(sub_id, customer, status=status, price=price,
                                                      start=time.time() - 5, end=time.time() + 30 * 86400)
     reconcile(env.billing.store, env.gateway(), sub_id)
@@ -48,37 +49,29 @@ def test_no_plan_shows_choose_a_plan_but_keeps_reading(env):
     assert names == ["Valley Plumbing"]
 
 
-def test_leads_tier_locks_agents_and_names_agency(env):
+def test_an_old_leads_subscription_now_opens_everything(env):
+    """2026-12-21 (owner): one plan. Someone still on the retired Leads Price has every feature."""
     client, _agency, uid = owner_of_new_agency(env)
     give(env, uid, "leads")
-    page = client.get("/agency/money")
-    body = page.get_data(as_text=True)
-    assert page.status_code == 403
-    assert "Agency opens payments." in body and "/agency/tiers" in body
+    assert env.billing.store.subscription(uid).plan_id == "leads"
+    for url in ("/agency/money", "/agency/brand", "/agency/agents"):
+        assert client.get(url).status_code == 200, url
 
 
-def test_leads_tier_refuses_a_locked_post_and_says_which_plan(env):
-    client, agency, uid = owner_of_new_agency(env)
-    give(env, uid, "leads")
-    response = post(env, client, "/agency/brand", op="save")
-    assert response.status_code == 302 and "/agency/tiers" in response.headers["Location"]
-    with client.session_transaction() as sess:
-        assert "Agency Pro opens your brand." in sess.get("agency_notice", "")
-
-
-def test_agency_pro_opens_everything(env):
+@pytest.mark.parametrize("tier_id", ["solwise", "agency_pro"])
+def test_the_plan_opens_everything(env, tier_id):
     client, _agency, uid = owner_of_new_agency(env)
-    give(env, uid, "agency_pro")
+    give(env, uid, tier_id)
     for url in ("/agency/templates", "/agency/brand", "/agency/activity", "/agency/approvals", "/agency/money"):
         assert client.get(url).status_code == 200, url
 
 
 def test_owner_grant_opens_everything_without_stripe(tmp_path, capsys):
-    env = tier_env(tmp_path, {"STRIPE_SECRET_KEY": "", "STRIPE_PRICE_AGENCY_PRO_MONTHLY": ""})
+    env = tier_env(tmp_path, {"STRIPE_SECRET_KEY": "", "STRIPE_PRICE_SOLWISE_MONTHLY": ""})
     assert env.billing.config is None   # Stripe is not set up at all
     client, _agency, uid = owner_of_new_agency(env)
-    admin_main(["--db", str(env.billing.store.path), "grant", "--user-id", uid, "--plan", "agency_pro", "--forever"])
-    assert "agency_pro" in capsys.readouterr().out
+    admin_main(["--db", str(env.billing.store.path), "grant", "--user-id", uid, "--plan", "solwise", "--forever"])
+    assert "solwise" in capsys.readouterr().out
     for url in ("/agency/templates", "/agency/brand", "/agency/activity", "/agency/money"):
         assert client.get(url).status_code == 200, url
     assert post(env, client, "/agency/clients/new", name="Second Co").status_code == 302

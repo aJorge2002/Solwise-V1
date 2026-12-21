@@ -1217,6 +1217,11 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         flashed, when it cannot start. ``before_start`` runs with the new run's id before its work begins."""
         lead_check = app.extensions.get("agency_lead_check")   # 2026-11-27: agency tiers (None without the paywall)
         refusal = lead_check(owner, inputs.count, store()) if lead_check is not None else None
+        research_check = app.extensions.get("agency_research_check")   # 2026-12-21: the plan's monthly paid research
+        if not refusal and research_check is not None and inputs.research_budget > 0:
+            allowed, refusal = research_check(owner, inputs.research_budget, store())
+            if not refusal:
+                inputs = replace(inputs, research_budget=allowed)
         if refusal:
             flash(refusal)
             return None
@@ -1818,7 +1823,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                 opened = app.extensions.get("agency_feature_open")   # review I5: payments follow the agency's plan
                 money_plan = opened is None or opened(agency_id, "money")
                 if price and same is None and not money_plan:
-                    price_note = " Payments open on the Agency plan, so no price was set."
+                    price_note = " Payments open with the Solwise plan, so no price was set."
                 elif price and same is None and "billing.manage" in ctx["can"] and app.config.get("MONEY") is not None:
                     from gambit.money import billing   # value lift: their first month, paid on the agency's Stripe
                     service = str((store().run(owner, prospect["run_id"]) or {}).get("inputs", {}).get("service") or "Monthly")

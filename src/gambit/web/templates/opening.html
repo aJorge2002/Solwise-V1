@@ -402,7 +402,7 @@
         <p class="fx-eyebrow">For your own numbers</p>
         <h3 id="brief-title" class="fx-h3">Own a small business yourself?</h3>
         <p class="fx-sub">Upload your reports and see where your money goes, with the number behind every finding. Start with a free brief: five quick questions, no card needed.</p>
-        <p class="fx-fine">{% if sales_open %}Plans from $9.99 a month for your own reports{% else %}Paid plans opening soon{% endif %}</p>
+        <p class="fx-fine">{% if sales_open %}Included in the one $49.99 a month plan{% else %}Paid plan opening soon{% endif %}</p>
       </div>
       <div class="fx-ctas">
         <a class="fx-btn fx-btn--ghost" href="{{ url_for('onboarding_quiz') }}">Get my free brief</a>
@@ -424,7 +424,7 @@
     <h2 id="close-title" class="fx-h2 fx-h2--xl">Build your business.<br> Move with intelligence.</h2>
     <p class="fx-sub">Start with one service, one market and one approved message. Solwise keeps the prospect, the conversation, the client and the invoice connected.</p>
     <div class="fx-ctas"><a class="fx-btn fx-btn--primary" href="{{ get_started }}">Get started</a><a class="fx-btn fx-btn--ghost" href="{{ url_for('plans') }}">See pricing</a></div>
-    <p class="fx-fine">{% if sales_open %}Agency plans from $49 a month. {% if tiers_open %}Agency plans start with a 3 day free trial.{% else %}Agency plans open soon.{% endif %}{% else %}Paid plans opening soon.{% endif %} Phone, text and AI usage billed as used.</p>
+    <p class="fx-fine">{% if sales_open %}One plan, $49.99 a month. {% if tiers_open %}It starts with a 3 day free trial.{% else %}It opens soon.{% endif %}{% else %}The paid plan opens soon.{% endif %} Phone, text and AI usage billed as used.</p>
   </div>
 </section>
 </div>

@@ -1,5 +1,5 @@
 {% extends "agency/_layout.html" %}
-{# Agency tiers (plan 2026-11-27): the agency's own plan, then the three plans with Start trial or Choose. #}
+{# Agency plan (2026-11-27; one plan since 2026-12-21): the agency's own plan, then the one plan, monthly or yearly. #}
 {% block title %}Your plan &middot; Solwise{% endblock %}
 {% block heading %}Your plan{% endblock %}
 {% block body %}
@@ -17,30 +17,32 @@
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
       <button class="ui-button" type="submit"><span>Manage or cancel plan</span></button>
       <p class="ui-note">Cancel any time. During the free trial you won't be charged; after that, your plan runs to the end of the
-        month you paid for. Here you can also update your card and see invoices. To switch plans, write to us{% if support_contact %}
+        period you paid for. Here you can also update your card and see invoices. To change your billing, write to us{% if support_contact %}
         at <a href="mailto:{{ support_contact }}">{{ support_contact }}</a>{% endif %}.</p>
     </form>
     {% endif %}
     {% if not on_sale %}<div class="ui-notice" role="status"><p>Plans are not on sale here yet.</p></div>{% endif %}
   </section>
   <section class="ui-card" aria-labelledby="tp-list">
-    <h2 id="tp-list">Plans for agencies</h2>
+    <h2 id="tp-list">The Solwise plan</h2>
     <ul class="ui-list">
     {% for c in cards %}
     <li class="ui-row"><div class="ui-row-text">
-      <h3 id="tp-{{ c.tier.id }}">{{ c.tier.name }} <span class="ui-note">{{ c.price }} a month</span></h3>
-      <p class="ui-note">Room for {{ c.tier.clients }} {{ "client" if c.tier.clients == 1 else "clients" }}, about {{ "{:,}".format(c.tier.leads_per_month) }} leads a month.</p>
+      <h3 id="tp-{{ c.tier.id }}">{{ c.tier.name }} <span class="ui-note">{{ plan.price_label }} a month, or {{ plan.yearly_label }} a year</span></h3>
+      <p class="ui-note">Every feature. Room for {{ c.tier.clients }} clients, about {{ "{:,}".format(c.tier.leads_per_month) }} leads a month with paid research for about {{ c.tier.research_leads }} of them, and {{ plan.analyses }} analyses and {{ "{:,}".format(plan.ai_replies) }} AI replies a month for your own numbers.</p>
       {% if current and current.tier.id == c.tier.id %}
         <span class="ui-pill ui-pill--good">Your plan</span>
       {% elif not c.buyable %}
         <p class="ui-note">{{ c.tier.name }} opens soon.</p>
       {% elif subscribed %}
-        <p class="ui-note">To move to {{ c.tier.name }}, write to us{% if support_contact %} at {{ support_contact }}{% endif %}.</p>
+        <p class="ui-note">You already have a plan. To change it, write to us{% if support_contact %} at {{ support_contact }}{% endif %}.</p>
       {% elif is_owner %}
+        {% for iv in ('month', 'year') %}{% if iv == 'month' or yearly_open %}
         <form method="post" action="{{ url_for('agency_checkout', tier_id=c.tier.id) }}">
-          <input type="hidden" name="csrf" value="{{ csrf_token }}">
-          <button class="ui-button{% if c.tier.id == 'agency' %} ui-button--primary{% endif %}" type="submit"><span>{% if trial %}Start {{ trial_days }} day free trial{% else %}Choose {{ c.tier.name }}{% endif %}</span></button>
+          <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="interval" value="{{ iv }}">
+          <button class="ui-button{% if iv == picked %} ui-button--primary{% endif %}" type="submit"><span>{% if trial %}Start {{ trial_days }} day free trial{% else %}Choose {{ c.tier.name }}{% endif %}, {{ plan.price_label + " a month" if iv == 'month' else plan.yearly_label + " a year" }}</span></button>
         </form>
+        {% endif %}{% endfor %}
       {% else %}
         <p class="ui-note">The agency's owner chooses the plan.</p>
       {% endif %}

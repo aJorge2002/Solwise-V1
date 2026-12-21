@@ -300,7 +300,7 @@ def test_the_opening_screen_states_price_and_availability(env):
     # owner 2026-11-26 (home page revamp, R20 ledger): the free brief is now the second offer; words changed only
     assert "Own a small business yourself?" in page and "Get my free brief" in page
     assert "P&amp;L" not in page and "five quick questions" in page
-    assert "free brief" in page and "no card needed" in page and "Plans from $9.99 a month" in page
+    assert "free brief" in page and "no card needed" in page and "Included in the one $49.99 a month plan" in page
     assert "For agencies, consultants and the local businesses they serve" in page   # 2026-12-09 flagship hero
     assert "/get-started/example" in page and "/pricing" in page and 'id="demo"' in page
 
@@ -314,7 +314,7 @@ def test_the_opening_demos_are_labelled_fictional(env):
 
 def test_without_stripe_the_opening_says_paid_plans_are_opening_soon(tmp_path):
     env = FinEnv(tmp_path, extra_env={"GAMBIT_PAYWALL": "1"})
-    assert "Paid plans opening soon" in text(env.app.test_client().get("/"))
+    assert "Paid plan opening soon" in text(env.app.test_client().get("/"))
 
 
 def test_the_example_is_a_labelled_fictional_brief(env):
@@ -423,9 +423,9 @@ def test_signing_in_claims_the_brief_for_that_account_only(env):
 
 
 def test_the_suggestion_follows_the_stated_frequency_only():
-    assert suggested_plan({"review_frequency": "monthly"})[0] == "starter"
-    assert suggested_plan({"review_frequency": "frequent"})[0] == "operator"
-    assert suggested_plan({"review_frequency": "unsure"}) == ("starter", "Start small; choose more capacity when you need it")
+    assert suggested_plan({"review_frequency": "monthly"})[0] == "solwise"   # 2026-12-21: one plan for every answer
+    assert suggested_plan({"review_frequency": "frequent"})[0] == "solwise"
+    assert suggested_plan({"review_frequency": "unsure"}) == ("solwise", "One plan covers every review schedule")
     assert suggested_plan({}) == (None, "")
 
 

@@ -176,6 +176,7 @@ body.ob-page { background: var(--ob-bg); color: var(--ob-text); }
 .ob-pricing-head h1 { margin: 0; font-size: clamp(2rem, 1.3rem + 2.4vw, 3rem); line-height: 1.1; letter-spacing: -0.03em; font-weight: 600; }
 .ob-pricing-goal { margin: 12px 0 0; color: var(--ob-muted); font-size: 1.15rem; }
 .ob-plans { list-style: none; margin: 24px 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
+.ob-plans-one { grid-template-columns: minmax(0, 1fr); max-width: 32rem; margin-inline: auto; }   /* 2026-12-21: one plan */
 .ob-plan { display: flex; flex-direction: column; padding: 28px; background: var(--ob-surface); border: 1px solid var(--ob-border); border-radius: 18px; box-shadow: var(--ob-shadow); }
 .ob-plan-accent { border: 2px solid var(--ob-primary); background: color-mix(in srgb, var(--ob-primary-soft) 60%, var(--ob-surface)); }
 .ob-plan-chosen { outline: 3px solid var(--ob-primary); outline-offset: 3px; }

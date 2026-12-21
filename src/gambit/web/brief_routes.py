@@ -38,9 +38,9 @@ DAILY_ENV = "GAMBIT_ONBOARDING_DAILY_AI_CALLS"
 DEFAULT_DAILY = 300
 ENDPOINTS = frozenset({"first_task_page"})   # private: needs sign-in and paid or test access
 
-FREQUENCY_PLAN = {"monthly": plans.STARTER.id, "weekly": plans.GROWTH.id, "frequent": plans.OPERATOR.id, "unsure": plans.STARTER.id}
+FREQUENCY_PLAN = {"monthly": plans.SOLWISE.id, "weekly": plans.SOLWISE.id, "frequent": plans.SOLWISE.id, "unsure": plans.SOLWISE.id}   # one plan (2026-12-21)
 FREQUENCY_BADGE = {"monthly": "Suggested for monthly reviews", "weekly": "Suggested for weekly reviews",
-                   "frequent": "Suggested for frequent reviews", "unsure": "Start small; choose more capacity when you need it"}
+                   "frequent": "Suggested for frequent reviews", "unsure": "One plan covers every review schedule"}
 
 
 class AddressLimit:

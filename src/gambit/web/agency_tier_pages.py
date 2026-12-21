@@ -53,13 +53,25 @@ def lead_refusal(tier: agency_tiers.Tier | None, *, used: int, wanted: int, toda
             f"{ask} until {first:%B} {first.day}.")
 
 
+def research_left(tier: agency_tiers.Tier | None, *, spent: int, wanted: int, today: date) -> tuple[int, str | None]:
+    """(the paid research budget a search may use, the refusal when none is left) under the plan's monthly cap."""
+    if tier is None or wanted <= 0 or tier.research_micro_per_month <= 0:
+        return wanted, None
+    left = max(0, tier.research_micro_per_month - spent)
+    if left <= 0:
+        first = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
+        return 0, (f"Your {tier.name} plan's paid research for this month (about {tier.research_leads} leads) is used. "
+                   f"Run a free search, or wait until {first:%B} {first.day}.")
+    return min(wanted, left), None
+
+
 def account_tier(store: Any, user_id: str, now: float | None = None) -> agency_tiers.Tier | None:
     """The tier one account holds: its subscription when that is a tier and grants access now, else its active grant."""
     moment = time.time() if now is None else now
     sub = store.subscription(user_id)
     if sub is not None and agency_tiers.get(sub.plan_id) and entitlement.subscription_grants_access(sub, moment):
         return agency_tiers.get(sub.plan_id)
-    grant = store.active_grant(user_id, moment, plan_ids=agency_tiers.BY_ID)   # tier grants only (review I1)
+    grant = store.active_grant(user_id, moment, plan_ids=agency_tiers.GRANT_IDS)   # tier grants only (review I1), old tiers included
     return agency_tiers.get(grant.plan_id) if grant is not None else None
 
 
@@ -196,6 +208,21 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
             used = store.leads_since(members, today.replace(day=1).isoformat())
         return lead_refusal(tier, used=used, wanted=wanted, today=today)
 
+    def research_check(owner_id: str, wanted: int, store: Any) -> tuple[int, str | None]:
+        """Before a paid search starts (2026-12-21): what is left of the plan's monthly paid research, across the agency."""
+        if billing() is None or wanted <= 0:
+            return wanted, None
+        agency_id = current_agency(g.get("user"))
+        if agency_id is None:
+            return wanted, None
+        tier = tier_of(agency_id)
+        today = datetime.now(timezone.utc).date()
+        with closing(service().store.connect()) as conn:
+            members = [r[0] for r in conn.execute(
+                "SELECT user_id FROM members WHERE agency_id = ? AND role <> 'client' AND user_id <> ''", (agency_id,))]
+        spent = store.research_spend_since(members or [owner_id], today.replace(day=1).isoformat())
+        return research_left(tier, spent=spent, wanted=wanted, today=today)
+
     def tier_pass(user: Any) -> bool:
         """Lead searches follow the agency's plan: any agency plan opens them for its members."""
         return any(tier_of(r["agency_id"]) is not None for r in staff_rows(user))
@@ -220,6 +247,7 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
     app.extensions["agency_locked_tier"] = locked_tier
     app.extensions["agency_client_room"] = client_room
     app.extensions["agency_lead_check"] = lead_check
+    app.extensions["agency_research_check"] = research_check
     app.extensions["agency_tier_pass"] = tier_pass
 
     @app.get("/agency/tiers", endpoint="agency_tiers")
@@ -236,10 +264,14 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
         sub = found.store.subscription(g.user.id) if found is not None else None
         subscribed = bool(sub is not None and agency_tiers.get(sub.plan_id)
                           and entitlement.subscription_grants_access(sub, time.time()))
-        if subscribed and tier is not None and sub.plan_id == tier.id:
+        if subscribed and tier is not None and agency_tiers.get(sub.plan_id) is tier:   # an old plan id is the one plan
             from gambit.web.billing_routes import _when
             current.update(status=sub.status, ends_label=_when(sub.period_end))
-        return pages.render("tiers.html", cards=tier_cards(found, environ), current=current,
+        from gambit.billing import plans
+        yearly_open = bool(found is not None and found.config is not None and found.config.yearly_open)
+        return pages.render("tiers.html", cards=tier_cards(found, environ), current=current, plan=plans.SOLWISE,
+                            yearly_open=yearly_open, picked=plans.YEAR if request.args.get("billing") == plans.YEAR
+                            and yearly_open else plans.MONTH,
                             is_owner=row["role"] == "owner", on_sale=found is not None and found.config is not None,
                             trial=found is not None and not found.store.trial_used(g.user.id),
                             trial_days=agency_tiers.TRIAL_DAYS, subscribed=subscribed)
@@ -275,7 +307,13 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
                          "Manage or cancel plan.")
             return redirect(back)
         gateway = found.gateway()
-        action, current = found.store.claim_checkout(user.id, f"tier:{tier.id}")
+        from gambit.billing import plans
+        interval = plans.YEAR if request.form.get("interval") == plans.YEAR and found.config.yearly_open else plans.MONTH
+        plan = plans.get(tier.id)
+        if plan is not None and not gateway.price_ok(plan, interval):   # 2026-12-21: never charge a Price that differs
+            pages.notice(f"{tier.name} opens soon. Nothing was charged.")
+            return redirect(back)
+        action, current = found.store.claim_checkout(user.id, f"tier:{tier.id}:{interval}")
         if action == "reuse" and current and current.url:
             return redirect(current.url, 303)
         if action == "wait":
@@ -292,7 +330,7 @@ def register_agency_tier_pages(app: Any, *, pages: AgencyPages, billing: Callabl
                 customer = found.store.save_customer(user.id, gateway.create_customer(user.id, user.email))
             trial = 0 if found.store.trial_used(user.id) else agency_tiers.TRIAL_DAYS
             made = gateway.create_tier_checkout(user_id=user.id, customer_id=customer, tier=tier, nonce=current.nonce,
-                                                trial_days=trial)
+                                                trial_days=trial, interval=interval)
         except Exception as error:  # noqa: BLE001 - any Stripe failure: nothing charged, the owner may try again
             log.error("Stripe tier checkout could not start (%s)", type(error).__name__)
             found.store.drop_checkout(user.id, current.nonce)

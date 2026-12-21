@@ -22,18 +22,19 @@ def test_hero_says_what_it_is_and_has_two_ways_in(env):
     assert re.search(r"<h1[^>]*>From first contact(<br[^>]*>)? to your next customer\.</h1>", page)
     hero = page[page.index('class="fx-hero'):page.index('id="find"')]
     assert 'href="/signup"' in hero and 'href="#demo"' in hero and 'href="#report"' in hero
-    assert "Plans from $9.99 a month" in page or "Paid plans opening soon" in page
+    assert "Included in the one $49.99 a month plan" in page or "Paid plan opening soon" in page
 
 
-def test_agency_price_is_the_agency_tier_not_the_owner_plan(env):
-    """Owner 2026-11-26: agency tiers $49, $97, $197 against the market; the $9.99 plans are for the owner's reports."""
+def test_the_home_page_names_the_one_plan(env):
+    """Owner 2026-12-21: one $49.99 plan; the $49 to $197 tiers and $9.99 report plans are gone."""
     page = home(env)
     hero = page[page.index('class="fx-hero'):page.index('id="find"')]
     assert "$9.99" not in hero
     closing = page[page.index('class="fx-close"'):]
-    assert "Agency plans from $49 a month" in closing or "Paid plans opening soon" in closing
+    assert "One plan, $49.99 a month." in closing or "The paid plan opens soon." in closing
     owner = page[page.index('id="brief-title"'):]
-    assert "Plans from $9.99 a month for your own reports" in owner or "Paid plans opening soon" in owner
+    assert "Included in the one $49.99 a month plan" in owner or "Paid plan opening soon" in owner
+    assert "$9.99" not in page and "$97" not in page and "$197" not in page
 
 
 def test_main_features_come_first_then_everything_else(env):
@@ -84,10 +85,15 @@ def test_home_demo_has_controls_and_a_spoken_status(env):
     assert demo.count('aria-label="Step ') == 6
 
 
-def test_pricing_page_shows_the_agency_tiers_as_opening_soon(env):
+def test_pricing_page_shows_the_one_plan(env):
     page = text(env.app.test_client().get("/pricing"))
-    agency = page[page.index('id="agency-plans"'):]
-    for words in ("Leads", "$49", "Agency", "$97", "Agency Pro", "$197", "1 client", "Up to 3 clients",
-                  "Up to 10 clients", "Phone, text and AI usage billed as used", "Opening soon"):
-        assert words in agency, words
-    assert "<form" not in agency[:agency.index("</section>")] and "checkout" not in agency[:agency.index("</section>")]
+    plan = page[page.index('class="ob-plans ob-plans-one"'):]
+    plan = plan[:plan.index("</ul>\n  <p")]
+    for words in ("Solwise", "$49.99", "$34.99", "$419.88 billed yearly", "Up to 3 clients", "About 250 leads a month",
+                  "paid research for about 50"):
+        assert words in plan, words
+    assert "Opening soon" in plan or "Start 3 day free trial" in plan
+    assert "Phone, text and AI usage billed as used" in page
+    for gone in ("Agency Pro", "$97", "$197", "1 client.", "Up to 10 clients"):
+        assert gone not in page, gone
+    assert "<form" not in plan and "checkout" not in plan

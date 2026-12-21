@@ -1,4 +1,4 @@
-"""The three plans (launch 2026-11-08): the one source of truth for the pricing cards, server entitlements, the usage page
+"""The plan (launch 2026-11-08 with three; one since 2026-12-21): the one source of truth for the pricing cards, server entitlements, the usage page
 and the Stripe Price each plan checks out with.
 
 Pure data, no I/O. Prices are integer cents in USD. Each plan is billed monthly, or yearly at about 30% off (owner,
@@ -46,22 +46,29 @@ def money(cents: int) -> str:
     return f"${cents // 100:,}.{cents % 100:02d}"
 
 
-STARTER = Plan("starter", "Starter", 999, 8388, 5, 100, 1,
-               "Understand your numbers and choose your next step.",
-               "For an owner reviewing how the business is doing now and then.",
-               "STRIPE_PRICE_STARTER_MONTHLY", "STRIPE_PRICE_STARTER_YEARLY")
-GROWTH = Plan("growth", "Growth", 1499, 12588, 20, 300, 5,
-              "Turn regular reviews into a plan you can follow.",
-              "For an owner running a weekly review and following through.",
-              "STRIPE_PRICE_GROWTH_MONTHLY", "STRIPE_PRICE_GROWTH_YEARLY")
-OPERATOR = Plan("operator", "Operator", 2499, 20988, 60, 800, 20,
-                "Keep more of your business moving in one place.",
-                "For an owner making frequent decisions across several priorities.",
-                "STRIPE_PRICE_OPERATOR_MONTHLY", "STRIPE_PRICE_OPERATOR_YEARLY")
+# 2026-12-21 (owner: "only one 49.99 plan", caps approved): one plan, Solwise, $49.99 a month or $419.88 a year
+# ($34.99 a month, the 30% off rule above). It opens everything: these are its owner report allowances, and the same id
+# is its agency tier (agency_tiers.SOLWISE), so one subscription covers both. Allowances keep a margin at this price.
+SOLWISE = Plan("solwise", "Solwise", 4999, 41988, 20, 300, 5,
+               "Find, win and run local clients, and understand your own numbers.",
+               "For agencies and consultants who serve local businesses.",
+               "STRIPE_PRICE_SOLWISE_MONTHLY", "STRIPE_PRICE_SOLWISE_YEARLY")
 
-PLANS: tuple[Plan, ...] = (STARTER, GROWTH, OPERATOR)
+PLANS: tuple[Plan, ...] = (SOLWISE,)
 BY_ID: dict[str, Plan] = {plan.id: plan for plan in PLANS}
-RECOMMENDED = GROWTH.id
+# Plans no longer sold. Anyone still subscribed to one, or holding a grant for one, keeps access as the one plan.
+# The agency ones (leads, agency, agency_pro) also open every agency feature (agency_tiers.LEGACY).
+LEGACY: dict[str, Plan] = {old: SOLWISE for old in ("starter", "growth", "operator", "leads", "agency", "agency_pro")}
+GRANT_IDS: tuple[str, ...] = (*BY_ID, *LEGACY)   # every id a stored grant may carry that counts as this plan
+# Stripe Price variables of the retired plans: still read, so a live subscription on an old Price is still recognised.
+LEGACY_PRICE_ENVS: dict[str, str] = {
+    "STRIPE_PRICE_STARTER_MONTHLY": "starter", "STRIPE_PRICE_STARTER_YEARLY": "starter",
+    "STRIPE_PRICE_GROWTH_MONTHLY": "growth", "STRIPE_PRICE_GROWTH_YEARLY": "growth",
+    "STRIPE_PRICE_OPERATOR_MONTHLY": "operator", "STRIPE_PRICE_OPERATOR_YEARLY": "operator",
+    "STRIPE_PRICE_LEADS_MONTHLY": "leads", "STRIPE_PRICE_AGENCY_MONTHLY": "agency",
+    "STRIPE_PRICE_AGENCY_PRO_MONTHLY": "agency_pro",
+}
+RECOMMENDED = SOLWISE.id
 CURRENCY = "usd"
 MONTH, YEAR = "month", "year"
 INTERVALS = (MONTH, YEAR)
@@ -87,17 +94,17 @@ USAGE_RULES = (
 
 def get(plan_id: object) -> Plan | None:
     """The plan for a known id, else None (anything from a form or query string goes through here)."""
-    return BY_ID.get(plan_id) if isinstance(plan_id, str) else None
+    if not isinstance(plan_id, str):
+        return None
+    return BY_ID.get(plan_id) or LEGACY.get(plan_id)
 
 
 def suggested_for(frequency: str | None) -> str:
-    """The plan the questionnaire suggests for how often the owner wants a check-in. Only a suggestion."""
-    return {"monthly": STARTER.id, "weekly": GROWTH.id, "several": OPERATOR.id}.get(frequency or "", GROWTH.id)
+    """The plan the questionnaire suggests. There is one plan now, whatever the answer."""
+    return SOLWISE.id
 
 
-# Agency tiers (owner, 2026-11-26): priced against the market; shown on the pricing page as opening soon. Not buyable
-# yet: no Stripe Price, no entitlement, no gate (docs/handoff/2026-11-27-agency-tiers-prompt.md). Lead counts are
-# starting figures, to be set from real per search costs.
+# The one plan's pricing card (2026-12-21). AgencyTier keeps the shape the pricing pages already render.
 @dataclass(frozen=True, slots=True)
 class AgencyTier:
     id: str
@@ -109,20 +116,19 @@ class AgencyTier:
 
     @property
     def price_label(self) -> str:
-        return f"${self.price_cents // 100}"
+        return money(self.price_cents)
 
 
 from gambit.billing import agency_tiers as _tiers  # noqa: E402  (prices and limits live there; these are the card rows)
 
 AGENCY_TIERS: tuple[AgencyTier, ...] = (
-    AgencyTier("leads", "Leads", _tiers.LEADS.price_cents, "1 client", "For finding and winning your first clients.",
-               ("About 100 leads a month with research briefs and sources", "An email, a call opener and a text per lead",
-                "Follow ups and sending from your Gmail", "Won, make them a client")),
-    AgencyTier("agency", "Agency", _tiers.AGENCY.price_cents,"Up to 3 clients", "For running clients day to day.",
-               ("Everything in Leads, about 300 leads a month", "AI answering: replies, missed call text back, AI receptionist",
-                "AI agents, booking, forms and website chat", "Payments, results reports and the owner's phone app")),
-    AgencyTier("agency_pro", "Agency Pro", _tiers.AGENCY_PRO.price_cents,"Up to 10 clients", "For a growing agency with a team.",
-               ("Everything in Agency, about 1,000 leads a month", "Your brand and your own domain",
-                "Rebilling with your markup, client templates", "Team roles, approvals and an activity record")),
+    AgencyTier(_tiers.SOLWISE.id, _tiers.SOLWISE.name, _tiers.SOLWISE.price_cents,
+               f"Up to {_tiers.SOLWISE.clients} clients", "Everything Solwise does, in one plan.",
+               (f"About {_tiers.SOLWISE.leads_per_month} leads a month, with paid research for about "
+                f"{_tiers.SOLWISE.research_leads} of them",
+                "An email, a call opener and a text per lead; follow ups and sending from your Gmail",
+                "AI answering, AI agents, booking, forms, website chat and the owner's phone app",
+                "Payments, rebilling, results reports, your brand and domain, team roles and approvals",
+                f"Reports on your own numbers: {SOLWISE.analyses} analyses and {SOLWISE.ai_replies} AI replies a month")),
 )
 AGENCY_USAGE_NOTE = "Phone, text and AI usage billed as used. Calls and texts need a Twilio account."

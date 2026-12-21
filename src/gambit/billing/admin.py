@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
 
     new = sub.add_parser("new-code", help="make a test access code and print it once")
     new.add_argument("--email", action="append", required=True, help="tester email allowed to redeem (repeatable)")
-    new.add_argument("--plan", default=plans.GROWTH.id, choices=sorted(plans.BY_ID))
+    new.add_argument("--plan", default=plans.SOLWISE.id, choices=sorted(plans.BY_ID))
     new.add_argument("--days", type=int, default=7, help="length of the test access (1-90, default 7)")
     new.add_argument("--uses", type=int, default=1, help="how many accounts may redeem it (default 1)")
     new.add_argument("--valid-hours", type=float, default=24, help="hours before the unused code expires (default 24)")
@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
     grant.add_argument("--user-id", required=True, help="the account id (Supabase user id)")
     grant.add_argument("--days", type=float)
     grant.add_argument("--forever", action="store_true", help="no end (the Solwise owner's own agency)")
-    grant.add_argument("--plan", default=plans.GROWTH.id, choices=sorted({*plans.BY_ID, *agency_tiers.BY_ID}))
+    grant.add_argument("--plan", default=plans.SOLWISE.id, choices=sorted({*plans.BY_ID, *agency_tiers.BY_ID}))
     grant.add_argument("--email", default="")
     grants = sub.add_parser("list-grants", help="test and beta grants")
     grants.add_argument("--user-id")
