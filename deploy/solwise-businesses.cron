@@ -1,0 +1,3 @@
+# Monthly rebuild of the US business list (Overture Maps places with a website) on the 3rd at 11:30 server time (UTC), the day
+# after the website index. Copy to /etc/cron.d/solwise-businesses (owner root, mode 644) only after the list is in place.
+30 11 3 * * root /bin/sh /opt/solwise/deploy/build-businesses.sh >> /var/log/solwise-businesses.log 2>&1

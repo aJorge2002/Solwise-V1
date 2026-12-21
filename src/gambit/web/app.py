@@ -1576,7 +1576,7 @@ def create_app(
         sources=report_sources, inline=lambda: app.testing or outreach_config.demo,
         sales_open=lambda: state.billing is not None and state.billing.sales_open, funnel=_funnel)
 
-    from gambit.discovery import website_index
+    from gambit.discovery import business_list, website_index
 
     def outreach_deps(owner: str) -> outreach_runs.RunDeps:
         """What one outreach run uses: fixtures in demo mode; OpenStreetMap, the safe fetcher and (when set up) OpenAI live."""
@@ -1590,15 +1590,18 @@ def create_app(
             from gambit.outreach.openai_client import OpenAIClient
             openai = OpenAIClient(cfg.openai)
         if cfg.demo:
+            businesses = None
             candidates = lambda inputs: outreach_sources.fixture_candidates(cfg.fixtures_dir, inputs)  # noqa: E731
             fetcher = outreach_sources.fixture_fetcher(cfg.fixtures_dir)
             more_candidates = None
         else:
             radius = (outreach_sources.PRO_RADIUS_MILES if cfg.openai is not None and cfg.openai.provider == "claude"
                       else outreach_sources.ZIP_RADIUS_MILES)   # review I6: classic runs keep 5 miles
-            candidates = lambda inputs: outreach_sources.osm_candidates(inputs, geocoder=state.geocoder, radius=radius)  # noqa: E731
-            more_candidates = lambda inputs, page, only: outreach_sources.osm_candidates(  # noqa: E731
-                inputs, geocoder=state.geocoder, radius=radius, page=page, only=only)
+            businesses = business_list.configured_path(state.environ if state.environ is not None else os.environ)
+            candidates = lambda inputs: outreach_sources.listed_candidates(  # noqa: E731
+                inputs, geocoder=state.geocoder, businesses=businesses, radius=radius)
+            more_candidates = lambda inputs, page, only: outreach_sources.listed_candidates(  # noqa: E731
+                inputs, geocoder=state.geocoder, businesses=businesses, radius=radius, page=page, only=only)
             fetcher = outreach_sources.live_fetcher()
         # 2026-11-26 (Outreach Pro): live Claude runs research each lead, measure 25 miles, and (with the owner's key)
         # read Google listings first
@@ -1617,7 +1620,8 @@ def create_app(
                                      more_candidates=more_candidates, read_ahead=0 if cfg.demo else READ_AHEAD,
                                      pages=None if cfg.demo else page_cache(),
                                      assessor=openai, detailer=detailer, fit_min=outreach_fit_min(),
-                                     source_label="demo businesses" if cfg.demo else "OpenStreetMap",
+                                     source_label="demo businesses" if cfg.demo else "Solwise's business list" if business_list.ready(businesses)
+                                     else "OpenStreetMap",
                                      cache=None if cfg.demo else research_cache(),
                                      sites_db=website_index.configured_path(
                                          state.environ if state.environ is not None else os.environ),

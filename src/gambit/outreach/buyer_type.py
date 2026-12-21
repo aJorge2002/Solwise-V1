@@ -57,6 +57,10 @@ _WORDS: dict[str, str] = {
     "grocery_stores": "grocer. grocery groceries supermarket market. foods. convenience mart. deli.",
     "self_storage": "storage",
     "funeral_homes": "funeral mortuar cremat memorial",
+    "hotels": "hotel motel inn. inns. resort lodge suites. bed.and.breakfast hospitality",
+    "warehouses": "warehous distribution fulfillment storage logistic",
+    "manufacturers": "manufactur fabricat factory machining industries. mfg. made.in. maker usa.made american.made "
+                     "stamping injection.mold metalwork ironwork",
     "nonprofits": "nonprofit non.profit charit foundation. association ngo. donate. volunteer mission. society. council. alliance.",
     "places_of_worship": "church ministr congregation temple mosque synagogue chapel parish worship cathedral islamic masjid",
     "schools": "school. schools. academy elementary isd. prep. montessori",
@@ -88,13 +92,16 @@ _WORDS: dict[str, str] = {
     "arts_venues": "theater theatre cinema movie arts. performing playhouse",
     "electronics_stores": "electronic phone computer mobile. wireless cell. repair.",
     "home_stores": "garden hardware nursery home.improvement lumber plants.",
-    "specialty_trades": "carpent paint tile. tiles. tiling handyman locksmith plaster glass drywall woodwork cabinet trades",
+    "specialty_trades": "carpent paint tile. tiles. tiling handyman locksmith plaster glass drywall woodwork cabinet trades "
+                        "clean pest. fence fencing garage.door window pool. pools. pressure.wash insulation masonry concrete floor "
+                        "carpet restoration appliance excavat demolition weld chimney siding paving foundation.repair",
     "logistics_companies": "logistic courier delivery freight moving. movers. mover. trucking transport shipping",
     "car_rentals": "rental rent.a rent. rentals.",
     "photo_studios": "photo portrait",
     "telecom_companies": "telecom internet. broadband fiber wireless communications.",
     "media_publishers": "news publish press. magazine times. gazette tribune herald media.",
     "research_institutes": "research institute",
+    "apartment_communities": "apartment condo residences. lofts. living. townhom homeowners.association villas.",
     "retail_chains": "mall. shopping department.store outlet",
 }
 
@@ -107,6 +114,15 @@ def _pattern(words: str) -> re.Pattern[str]:
 
 
 _PATTERNS = {key: _pattern(words) for key, words in _WORDS.items()}
+
+
+# "We help property managers", "software for dental offices": the business serves that kind, it is not one (2026-12-21)
+_SERVES = re.compile(r"\b(?:for|helps?|helping|serves?|serving|supports?|supporting|partners? (?:with|to|of)|supplier to|work with)\s+"
+                     r"(?:[\w&'-]+,?\s+){0,3}$", re.I)
+
+
+def _is_one(key: str, text: str) -> bool:
+    return any(not _SERVES.search(text[:m.start()]) for m in _PATTERNS[key].finditer(text or ""))
 
 
 def _says(pages: list[Any]) -> list[tuple[str, str]]:
@@ -125,7 +141,7 @@ def confirm(name: str, pages: list[Any], keys: tuple[str, ...]) -> dict[str, Any
         return {}
     for text, url in [*_says(pages), (name, "")]:   # their page first: it can be linked to; a name is the map's record
         for key in known:
-            if _PATTERNS[key].search(text or ""):
+            if _is_one(key, text):
                 return {"ok": True, "label": categories()[key].label, "text": " ".join(text.split())[:TEXT_LIMIT], "url": url}
     return {"ok": False, "label": categories()[known[0]].label}
 

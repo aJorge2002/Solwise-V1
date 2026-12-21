@@ -76,7 +76,7 @@ def read(words: Iterable[str]) -> Reading:
     for word in words:
         plain = " ".join(word.lower().replace("-", " ").split())
         named = rec.named_customers(word) or rec.named_customers(plain)   # Solwise's own names first
-        keys = [k for k, _, _ in named if rec.osm_filters((k,))] or _everyday(plain)
+        keys = [k for k, _, _ in named if rec.categories()[k].searchable] or _everyday(plain)
         if keys:
             cats += [k for k in keys if k not in cats]
             continue

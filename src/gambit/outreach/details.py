@@ -29,7 +29,7 @@ _ADDRESS_RE = re.compile(
     r"(?:,?\s*(?:Suite|Ste|Unit|#)\s*[\w-]+)?,\s*[A-Z][A-Za-z .'-]+,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?")
 _FAX_RE = re.compile(r"\b(?:fax|fx|facsimile)\b", re.I)
 _LINE_RE = re.compile(r"^\s*(PHONE|ADDRESS)\s*:\s*(.+?)\s*(?:\|\s*LABEL\s*:\s*(.+?)\s*)?(?:\|\s*SOURCE\s*:\s*(\S+)\s*)?$", re.I)
-_ALLOWED_HOSTS = ("yelp.com", "bbb.org", "openstreetmap.org")
+_ALLOWED_HOSTS = ("yelp.com", "bbb.org", "openstreetmap.org", "overturemaps.org")
 _SUFFIX_RE = re.compile(r"[,.]?\s+\b(?:inc|llc|l\.l\.c|co|corp|corporation|company|ltd)\b\.?$", re.I)
 
 
@@ -163,6 +163,7 @@ def free_details(pages: list[Page], cand: Candidate) -> Details:
     # the candidate's own listing: the map, or (2026-11-25) a listing page web search cited for a business with no website
     listing, how = ((cand.listing_url, "web search") if cand.source.endswith("_search")
                     else (cand.listing_url, "Google listing") if cand.source == "google"   # 2026-11-26: Places add on
+                    else ("https://overturemaps.org", "Overture Maps") if cand.source == "overture"   # 2026-12-21
                     else ("https://www.openstreetmap.org", "OpenStreetMap"))
     if cand.phone and normalize_phone(cand.phone) and listing:
         digits = normalize_phone(cand.phone)

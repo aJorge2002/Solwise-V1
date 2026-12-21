@@ -149,6 +149,10 @@ service services home business businesses company companies setup help helps hel
 best quality professional customer customers client clients office offices front team work works working online
 support system systems make making provide provides providing offer offers offering plus more other from with your
 their that this they them free easy fast simple management manage managing based full complete custom""".split())
+# Real words of an offer that so many businesses use that one of them alone ties nothing to it (2026-12-21)
+COMMON_ALONE = frozenset("""software platform technology marketing design designs website websites consulting consultant
+training digital apps data coaching cleaning repair repairs maintenance supplies equipment delivery insurance video
+photography printing security staffing""".split())
 _WORD_RE = re.compile(r"[a-z][a-z0-9]{3,}")
 _FORM_PAGE_RE = re.compile(r"contact|quote|estimate|request|reach|get in touch|book|schedul|appointment", re.I)
 MATCH_QUOTE_LIMIT = 220
@@ -175,7 +179,7 @@ def offer_match(pages: list[Page], service: str) -> dict[str, object]:
     """{quote, url, terms}: the sentence on their own pages that is about the offer, or {} when none is. An offer named
     by several words needs two of them in one sentence: "website" alone, or "design" alone, says nothing (2026-12-21)."""
     wanted = _offer_terms(service)
-    if not wanted:
+    if not wanted or (len(wanted) == 1 and set(wanted) <= COMMON_ALONE):
         return {}
     enough = min(2, len(wanted))
     best: tuple[int, str, str, list[str]] | None = None

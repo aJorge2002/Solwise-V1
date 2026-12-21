@@ -674,7 +674,7 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
         if (profile or {}).get("customers", {}).get("opportunities") == "posted":
             out.append("Your profile says posted projects only. Change it under Ideal customers to search for businesses.")
         own = [s for c in configs for s in custom_searches(c)]
-        if not any(rec.osm_filters(c["categories"]) for c in configs) and not any(s.searchable for s in own):
+        if not any(k in rec.categories() and rec.categories()[k].searchable for c in configs for k in c["categories"]) and not any(s.searchable for s in own):
             line = ("None of the chosen customer types can be searched in Solwise's business list yet. Choose a "
                     "searchable customer type (marked Searchable) or search posted projects.")
             for s in own[:3]:

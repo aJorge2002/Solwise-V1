@@ -12,6 +12,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from gambit.outreach import site_reading
 from gambit.outreach.buyers import BUYER_KINDS
 from gambit.outreach.htmlparse import EMAIL_RE, INJECTION_RE, Page, sentences
 from gambit.outreach.sources import collect_pages
@@ -82,10 +83,11 @@ def _facts(candidates: list[str]) -> list[dict[str, Any]]:
 
 
 def offline_profile(pages: list[Page]) -> dict[str, Any]:
-    """No AI: the business name from the page title, and the site's own plain sentences about itself as facts."""
-    title = pages[0].title if pages else ""
-    name, _, tagline = title.partition("|")
-    name = name.strip() or (pages[0].blocks[0].heading if pages and pages[0].blocks else "")
+    """No AI: the name, service and buyers the site states about itself (``site_reading``), and its own plain sentences
+    as facts. ``buyers_from`` says whether the site named its buyers ("named") or they are who usually buys this."""
+    name = site_reading.name(pages)
+    service = site_reading.service(pages, name)
+    buyers, how = site_reading.buyers(pages, name, service)
     picks = []
     for page in pages:
         for s in page_sentences(page):
@@ -93,9 +95,8 @@ def offline_profile(pages: list[Page]) -> dict[str, Any]:
             if 6 <= words <= 30 and "?" not in s and not re.search(r"\b\d{5}\b", s) and s not in picks:
                 picks.append(s)
     picks.sort(key=lambda s: (not re.search(r"\d", s), not s.lower().startswith(("we ", "our "))))
-    tag = tagline.strip()
-    return {"business_name": name[:120], "service": (tag[:1].lower() + tag[1:])[:120] if tag else "", "buyer_kind": "",
-            "extra_words": [], "next_step": DEFAULT_NEXT_STEP, "summary": "", "facts": _facts(picks)}
+    return {"business_name": name[:120], "service": service, "buyer_kind": "other" if buyers else "",
+            "extra_words": buyers, "buyers_from": how, "next_step": DEFAULT_NEXT_STEP, "summary": "", "facts": _facts(picks)}
 
 
 def ai_profile(pages: list[Page], ask: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
@@ -122,3 +123,16 @@ def ai_profile(pages: list[Page], ask: Callable[[str], dict[str, Any]]) -> dict[
             "buyer_kind": kind if kind in BUYER_KINDS else "other", "extra_words": words,
             "next_step": next_step,
             "summary": " ".join(str(raw.get("summary") or "").split())[:300], "facts": _facts(facts)}
+
+
+def best_profile(pages: list[Page], ask: Callable[[str], dict[str, Any]] | None, *, quick: bool = False) -> dict[str, Any]:
+    """The site read without AI, improved by one AI reading when there is one (2026-12-21). Buyers the site names itself
+    always win. ``quick``: no AI reading when the site already says what it sells and to whom."""
+    plain = offline_profile(pages)
+    named = plain["buyers_from"] == "named"
+    if ask is None or (quick and named and plain["service"]):
+        return plain
+    got = {**ai_profile(pages, ask), "buyers_from": "ai"}
+    if named or not (got["extra_words"] or got["buyer_kind"] != "other"):
+        got.update({k: plain[k] for k in ("buyer_kind", "extra_words", "buyers_from")})
+    return {**got, **{k: plain[k] for k in ("business_name", "service") if not got[k]}, "facts": got["facts"] or plain["facts"]}
