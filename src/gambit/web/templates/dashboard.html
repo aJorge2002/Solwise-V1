@@ -28,7 +28,7 @@
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    {{ nav.crumbs(chosen_report if chosen_report and chosen_report.report_id == report_arg else None, [], "Explore") }}
+    {{ nav.crumbs(chosen_report if chosen_report and chosen_report.report_id == report_arg else None, [], "Explore", not (auth_on and nav_user)) }}
     {% if chosen_upload and sales_arg and sales_arg != 'none' and not (chosen_report and chosen_report.report_id == report_arg) %}<p class="crumbs-back"><a class="btn btn-secondary btn-small" href="{{ url_for('sales_overview', sales_id=chosen_upload.upload_id) }}">&larr; Back to your sales overview</a></p>{% endif %}
     <p class="eyebrow">Explore &middot; private to your account</p>
     <h1>Explore your numbers</h1>

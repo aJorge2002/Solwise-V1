@@ -281,7 +281,7 @@
   .ui-topbar .ui-picker{flex:1 1 0}
   .ui-brand{font-size:20px}
 }
-/* One product with solwise.org (2026-12-09): the site's easing and timings, quieter type, hairline lists */
+/* Shared motion and compact lists */
 :root{--ui-ease:cubic-bezier(.16, 1, .3, 1);--ui-t-hover:120ms;--ui-t-menu:180ms;--ui-t-dialog:220ms}
 .ui-agency .ui-h1{font-size:24px;font-weight:650;letter-spacing:-0.02em;line-height:1.25}
 .ui-agency .ui-page h2{font-size:17px;font-weight:650;letter-spacing:-0.01em;line-height:1.3;margin:0 0 var(--ui-space-3)}
@@ -349,3 +349,4 @@
 @media (max-width: 959.98px){.ui-list--dense .ui-meta{display:grid}.ui-list--dense .ui-meta > * + *::before{content:none}}
 @media (max-width: 399.98px){.ui-find-open > span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}}
 .ui-card-head{flex-wrap:wrap}
+.ui-app-title{margin:0;font-size:inherit;overflow-wrap:anywhere}

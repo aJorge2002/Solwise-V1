@@ -52,15 +52,15 @@
   {% endif %}
 
   <section class="ui-card" aria-labelledby="today-clients">
-    <h2 id="today-clients">Your clients</h2>
+    <h2 id="today-clients">{% if request.args.get("customers") == "1" %}Choose a client to see customers{% else %}Your clients{% endif %}</h2>
     {% if client_list %}
     <ul class="ui-list">
       {% for c in client_list %}{{ client_row(c, c.counts, c.shortcuts) }}
       {% endfor %}
     </ul>
-    {% if "client.create" in can %}{{ button("Add a client", "i-plus", href=url_for('agency_client_new')) }}{% endif %}
+    {% if "client.create" in can %}{{ button("Add a client", "i-plus", href=url_for('agency_client_new'), kind="soft" if get_started else "primary") }}{% endif %}
     {% elif "client.create" in can %}
-    {{ empty("i-clients", "Add your first client.", {"word": "Add a client", "icon": "i-plus", "href": url_for('agency_client_new')}) }}
+    {{ empty("i-clients", "Add your first client.", {"word": "Add a client", "icon": "i-plus", "href": url_for('agency_client_new'), "kind": "soft" if get_started else "primary"}) }}
     {% else %}
     {{ empty("i-clients", "No clients yet. Ask an owner to add one.") }}
     {% endif %}

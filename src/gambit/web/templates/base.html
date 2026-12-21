@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='product.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='trail.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
   {% block head_last %}{% endblock %}
 </head>
@@ -44,37 +45,37 @@
   {% elif shell_ep in ('billing_home', 'billing_return') %}{% set shell_nav_here = 'billing' %}
   {% elif page == 'account' %}{% set shell_nav_here = 'account' %}
   {% else %}{% set shell_nav_here = '' %}{% endif %}
-  {% set shell_results = {"key": "results", "word": "Your results" if auth_on else "Home", "icon": "i-overview", "href": mode_url('workspace'), "current": shell_nav_here == 'results', "count": none} %}
-  {% set shell_help = {"key": "help", "word": "Help", "icon": "i-question", "href": url_for('help_page'), "current": shell_nav_here == 'help', "count": none} %}
-  {% set shell_billing = [{"key": "billing", "word": "Billing", "icon": "i-calc", "href": url_for('billing_home'), "current": shell_nav_here == 'billing', "count": none}] if paywall_on and nav_user else [] %}
+  {% set shell_results = {"key": "results", "word": "Home", "icon": "i-overview", "href": mode_url('workspace'), "endpoint": "workspace", "current": shell_nav_here == 'results', "count": none} %}
+  {% set shell_help = {"key": "help", "word": "Help", "icon": "i-question", "href": url_for('help_page'), "endpoint": "help_page", "current": shell_nav_here == 'help', "count": none} %}
+  {% set shell_billing = [{"key": "billing", "word": "Billing", "icon": "i-calc", "href": url_for('billing_home'), "endpoint": "billing_home", "current": shell_nav_here == 'billing', "count": none}] if paywall_on and nav_user else [] %}
   {% if not auth_on %}{% set shell_me = [] %}
-  {% elif nav_user %}{% set shell_me = [{"key": "account", "word": "Account", "icon": "i-user", "href": url_for('account'), "current": shell_nav_here == 'account', "count": none}] %}
+  {% elif nav_user %}{% set shell_me = [{"key": "account", "word": "Account", "icon": "i-user", "href": url_for('account'), "endpoint": "account", "current": shell_nav_here == 'account', "count": none}] %}
   {% else %}{% set shell_me = [{"key": "login", "word": "Log in", "icon": "i-login", "href": url_for('login'), "current": shell_nav_here == 'account', "count": none}] %}{% endif %}
   {% set shell_foot = {"word": "Help and account", "items": [shell_help] + shell_billing + shell_me} %}
   {% if auth_on and nav_user %}
-  {% set shell_leads = {"key": "leads", "word": "Leads", "icon": "i-find", "href": url_for('work_outreach'), "current": shell_nav_here == 'leads', "count": none} %}
-  {% set shell_profile = {"key": "profile", "word": "Business profile", "icon": "i-store", "href": url_for('work_outreach_profile'), "current": shell_nav_here == 'profile', "count": none} %}
-  {% set shell_resume = {"key": "resume", "word": "Résumé", "icon": "i-file", "href": url_for('work_outreach_resume'), "current": shell_nav_here == 'resume', "count": none} %}
-  {% set shell_assistant = {"key": "assistant", "word": "Assistant", "icon": "i-chat", "href": url_for('work_chat'), "current": shell_nav_here == 'assistant', "count": none} %}
-  {% set shell_reports = {"key": "reports", "word": "Reports", "icon": "i-data", "href": url_for('financials'), "current": shell_nav_here == 'reports', "count": none} %}
-  {% set shell_plans = {"key": "plans", "word": "Plans", "icon": "i-compass", "href": url_for('work_plans'), "current": shell_nav_here == 'plans', "count": none} %}
-  {% set shell_agency_group = [{"word": "Your agency", "items": [{"key": "clients", "word": "Clients", "icon": "i-clients", "href": url_for('agency'), "current": false, "count": none}, shell_leads, shell_profile, shell_resume]}] if agency_nav else [] %}
-  {% set shell_side = shell_agency_group + [
-       {"word": "Your numbers", "items": [shell_results, shell_reports,
-         {"key": "explore", "word": "Explore", "icon": "i-explore", "href": url_for('dashboard'), "current": shell_nav_here == 'explore', "count": none}]},
-       {"word": "Plan and act", "items": [shell_assistant, shell_plans,
-         {"key": "tasks", "word": "Tasks", "icon": "i-tasks", "href": url_for('work_plans', tab='tasks'), "current": shell_nav_here == 'tasks', "count": none},
-         {"key": "calendar", "word": "Calendar", "icon": "i-calendar", "href": url_for('work_calendar'), "current": shell_nav_here == 'calendar', "count": none}]
-         + ([] if agency_nav else [shell_leads, shell_profile, shell_resume])},
-       shell_foot] %}
-  {#- 2026-12-19: phones see only these tabs (the sidebar is hidden), so the résumé page has its own #}
-  {% set shell_items = [shell_results, shell_reports, shell_assistant, shell_plans, shell_resume] %}
+  {% set shell_leads = {"key": "leads", "word": "Leads", "icon": "i-find", "href": url_for('work_outreach'), "endpoint": "work_outreach", "current": shell_nav_here == 'leads', "count": none} %}
+  {% set shell_profile = {"key": "profile", "word": "Business profile", "icon": "i-store", "href": url_for('work_outreach_profile'), "endpoint": "work_outreach_profile", "current": shell_nav_here == 'profile', "count": none} %}
+  {% set shell_resume = {"key": "resume", "word": "Résumé", "icon": "i-file", "href": url_for('work_outreach_resume'), "endpoint": "work_outreach_resume", "current": shell_nav_here == 'resume', "count": none} %}
+  {% set shell_assistant = {"key": "assistant", "word": "Assistant", "icon": "i-chat", "href": url_for('work_chat'), "endpoint": "work_chat", "current": shell_nav_here == 'assistant', "count": none} %}
+  {% set shell_reports = {"key": "reports", "word": "Reports", "icon": "i-data", "href": url_for('financials'), "endpoint": "financials", "current": shell_nav_here == 'reports', "count": none} %}
+  {% set shell_plans = {"key": "plans", "word": "Plans", "icon": "i-compass", "href": url_for('work_plans'), "endpoint": "work_plans", "current": shell_nav_here == 'plans', "count": none} %}
+  {% set shell_calendar = {"key": "calendar", "word": "Calendar", "icon": "i-calendar", "href": url_for('work_calendar'), "endpoint": "work_calendar", "current": shell_nav_here == 'calendar', "count": none} %}
+  {% set shell_side = [
+       {"word": "Workspace", "items": [shell_results, shell_leads, shell_calendar]},
+       {"word": "Workspace", "items": [
+         {"word": "Explore", "href": url_for('dashboard'), "endpoint": "dashboard", "current": shell_nav_here == 'explore'},
+         shell_reports, shell_assistant, shell_plans,
+         {"word": "Tasks", "href": url_for('work_plans', tab='tasks'), "current": shell_nav_here == 'tasks'}]},
+       {"word": "You", "items": [shell_profile, shell_resume]
+          + ([{"word": "Clients", "href": url_for('agency'), "current": false}] if agency_nav else [])
+          + shell_foot["items"]}] %}
+  {% set shell_items = shell_side[0]["items"] + [{"key": "more"}] %}
   {% else %}
   {% set shell_side, shell_items = [{"word": "Your numbers", "items": [shell_results]}, shell_foot], [shell_results] %}
   {% endif %}
   {% set shell_picker, shell_home = none, mode_url('workspace') %}
   {% endif %}
-  {{ ui.topbar(shell_picker, shell_items, unread=messaging_unread, unread_ids=messaging_unread_clients or (), brand_href=shell_home) }}
+  {{ ui.topbar(shell_picker, shell_items, unread=messaging_unread, unread_ids=messaging_unread_clients or (), brand_href=shell_home, side=shell_side if auth_on and nav_user else none) }}
 
   {% if mode == 'demo' %}
   <div class="demo-banner" role="note">
@@ -89,8 +90,10 @@
   {% endif %}
 
   <div class="ui-shell">
-    {{ ui.sidebar(shell_side) }}
-    <main id="main" class="ui-shell-main">{% block content %}{% endblock %}</main>
+    {{ ui.sidebar(shell_side, disclosure=auth_on and nav_user) }}
+    <main id="main" class="ui-shell-main">{% set trail_title = (self.title()|striptags).split('·')[0]|trim %}
+    {% include "_breadcrumbs.html" %}
+    {% block content %}{% endblock %}</main>
   </div>
 
   <footer class="ui-foot ui-frame site-footer">

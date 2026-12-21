@@ -10,7 +10,7 @@
 <ul class="ui-list">
 {% for p in pending %}{% set agent_id = p.actor.split(':')[1] %}
   <li class="ui-row" aria-labelledby="ap{{ p.id }}"><div class="ui-row-text">
-    <div class="ui-card-head"><h3 id="ap{{ p.id }}">{{ agent_names.get(agent_id, p.actor) }} asks: {{ p.action }}</h3><span class="ui-pill ui-pill--warn">{{ p.count }} {{ 'item' if p.count == 1 else 'items' }}</span></div>
+    <div class="ui-card-head"><h3 id="ap{{ p.id }}">{{ agent_names.get(agent_id, p.actor) }} asks: {{ p.action|permission_words }}</h3><span class="ui-pill ui-pill--warn">{{ p.count }} {{ 'item' if p.count == 1 else 'items' }}</span></div>
     <p class="ui-note">{% if p.client_name %}Client: {{ p.client_name }}. {% endif %}Asked {{ p.created_at|day }}. Waits up to 7 days.</p>
     <p class="ui-label">What will change</p>
     <ul>{% for line in p.changes %}<li>{{ line }}</li>{% endfor %}</ul>

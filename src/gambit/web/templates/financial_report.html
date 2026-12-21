@@ -3,6 +3,8 @@
 {% block title %}Profit and loss{% if d.business_label not in ("Unnamed business", "", None) %} &middot; {{ d.business_label }}{% endif %} &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
 {% import "_glossary.html" as gl %}
+{# 2026-12-20: the breadcrumb's Reports keeps this business's filter #}
+{% set trail_hrefs = {'financials': url_for('financials', business_id=business.business_id)} if business else {} %}
 
 {% macro delete_form(scope, label, help) %}
 <form class="fin-delete" method="post" action="{{ url_for('financial_delete', report_id=report_id) }}">
@@ -47,7 +49,7 @@
 {% block content %}
 <section class="page-head report-head">
   <div class="wrap">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('workspace') }}">Overview</a> <span aria-hidden="true">/</span> <a href="{{ url_for('financials') }}">Reports</a> <span aria-hidden="true">/</span> <span aria-current="page">Profit and loss</span></nav>
+{% if not (auth_on and nav_user) %}    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('workspace') }}">Overview</a> <span aria-hidden="true">/</span> <a href="{{ url_for('financials') }}">Reports</a> <span aria-hidden="true">/</span> <span aria-current="page">Profit and loss</span></nav>{% endif %}
     <h1>{{ 'Profit and loss' if d.business_label in ('Unnamed business', '', None) else 'Profit and loss · ' ~ d.business_label }}</h1>
     <p class="lead">{% if d.span %}{{ d.span[:1]|upper }}{{ d.span[1:]|plain }}{% else %}Reporting period not available{% endif %} &middot; Source: the profit and loss you uploaded &middot;
       <span class="badge {{ 'badge-ok' if d.status == 'complete' else 'badge-warn' }}">{{ 'Calculated, not audited' if d.status == 'complete' else 'Partial: some figures missing' }}</span></p>
@@ -63,7 +65,7 @@
 </section>
 
 <div class="wrap fin-page report-page">
-  {% if business %}<p class="quiet"><a class="plain-link" href="{{ url_for('financials', business_id=business.business_id) }}">&larr; Financial analyses for {{ business.name|plain }}</a></p>{% endif %}
+  {% if business and not (auth_on and nav_user) %}<p class="quiet"><a class="plain-link" href="{{ url_for('financials', business_id=business.business_id) }}">&larr; Financial analyses for {{ business.name|plain }}</a></p>{% endif %}
   {% if notice and notice.kind == 'info' %}<div class="alert alert-ok" role="status"><div>{{ notice.message|plain }}</div></div>{% endif %}
   {% if read_strip and read_strip.confirm %}{% include "_read_strip.html" %}{% endif %}
 

@@ -589,3 +589,55 @@ document.addEventListener('submit', function (e) {
     field.removeAttribute('aria-activedescendant');
   });
 })();
+
+// Native summary activation covers click, Enter and Space, even without this enhancement.
+document.querySelectorAll('[data-places]').forEach(function (menu) {
+  const button = menu.querySelector('summary');
+  const panel = menu.querySelector('.ui-places-panel');
+  let animation;
+
+  function showCurrent() {
+    const link = panel.querySelector('[aria-current="page"]');
+    if (!link || !menu.offsetWidth) return;
+    const scroller = panel;
+    const bounds = scroller.getBoundingClientRect();
+    const item = link.getBoundingClientRect();
+    if (item.bottom > bounds.bottom || item.top < bounds.top) {
+      scroller.scrollTop += item.top - bounds.top - bounds.height / 2;
+    }
+  }
+
+  function toggle(open) {
+    if (animation) animation.cancel();
+    button.setAttribute('aria-expanded', String(open));
+    if (open) menu.open = true;
+    else button.focus();
+    const duration = parseFloat(getComputedStyle(menu).getPropertyValue('--places-duration'));
+    if (!duration || !panel.animate) {
+      menu.open = open;
+      if (open) showCurrent();
+      return;
+    }
+    animation = panel.animate([
+      {height: '0px', opacity: 0, transform: 'translateY(-5px)', overflow: 'hidden'},
+      {height: getComputedStyle(panel).height, opacity: 1, transform: 'translateY(0)', overflow: 'hidden'}
+    ], {duration, easing: 'ease-out', direction: open ? 'normal' : 'reverse'});
+    animation.onfinish = function () {
+      animation = null;
+      menu.open = open;
+      if (open) showCurrent();
+    };
+  }
+
+  button.addEventListener('click', function (event) {
+    event.preventDefault();
+    toggle(button.getAttribute('aria-expanded') !== 'true');
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && menu.open && menu.offsetWidth) toggle(false);
+  });
+  document.addEventListener('click', function (event) {
+    if (menu.open && menu.offsetWidth && !menu.contains(event.target)) toggle(false);
+  });
+  if (menu.open) showCurrent();
+});

@@ -1,7 +1,7 @@
 {% extends "app/_layout.html" %}
 {# Phone app Home (UI revamp 4, spec 4.7 and 8.13): Okay to send?, New messages, Today. #}
 {% block title %}{{ client.name }}{% endblock %}
-{% block bar %}<strong>{{ client.name }}</strong>{% endblock %}
+{% block bar %}<h1 class="ui-app-title">{{ client.name }}</h1>{% endblock %}
 {% block body %}
 <section class="ui-card" aria-labelledby="ok">
   <h2 id="ok">Okay to send?</h2>

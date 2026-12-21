@@ -21,7 +21,6 @@
   <header class="wk-head"><div class="wk-head-title"><h1>Outreach</h1></div></header>
   {% if notice %}<div class="wk-notice" role="status">{{ notice }}</div>{% endif %}
   <div class="wk-page">
-    <p class="back-to-overview"><a href="{{ url_for('work_outreach') }}">&larr; Outreach</a></p>
     <header class="wk-detail-head"><div>
       <h2 class="wk-detail-title">{{ inputs.service }} &middot; {{ kind_label }} in {{ (inputs.cities + inputs.zips)|join(', ') }}</h2>
       <p class="wk-detail-meta" id="or-counts">

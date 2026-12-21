@@ -69,9 +69,8 @@ def test_the_add_reports_dialog_is_on_every_signed_in_page_except_the_first_visi
 def test_the_navigation_is_overview_and_reports_with_one_add_action(env, alice):
     nav = text(alice.get("/financials")).split('class="ui-side ui-frame"', 1)[1].split("</nav>", 1)[0]
     labels = re.findall(r'<a class="ui-side-link"[^>]*>.*?<span>([^<]+)</span>', nav)
-    # 2026-11-27 one shell: the agency frame's sidebar and order; every main task still one click away
-    assert labels == ["Your results", "Reports", "Explore", "Assistant", "Plans", "Tasks", "Calendar", "Leads",
-                      "Business profile", "Résumé", "Help", "Account"]   # 2026-12-19: Business profile and Résumé beside Leads
+    assert labels == ["Home", "Leads", "Calendar", "Explore", "Reports", "Assistant", "Plans", "Tasks",
+                      "Business profile", "Résumé", "Help", "Account"]
 
 
 # ---------------------------------------------------------------- upload, just added, partial failure

@@ -7,7 +7,7 @@
 {% block content %}
 <section class="page-head">
   <div class="wrap">
-    <p class="back-to-overview"><a href="{{ url_for('workspace') }}">&larr; Overview</a></p>
+    {% if not (auth_on and nav_user) %}<p class="back-to-overview"><a href="{{ url_for('workspace') }}">&larr; Overview</a></p>{% endif %}
     <p class="kicker">Several files</p>
     <h1>{% if auto_save_on %}Your files{% else %}Check your files{% endif %}</h1>
     <p class="lead">{% if auto_save_on %}Each file has its own report. Open a saved report, or take a look at a file that still needs an answer.{% else %}Each file is checked by Python, then by an AI second check when you run it. You open each file to answer its questions and save it as its own report.{% endif %}</p>

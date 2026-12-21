@@ -50,7 +50,7 @@ def test_agency_frame_reaches_the_resume_page(tmp_path):
 def test_the_agency_menus_name_the_existing_route():
     features = ui_nav.Features(messaging=True, capture=True, money=True, ai_replies=True, ai_agents=True)
     side = [i for g in ui_nav.sidebar(frozenset(), features, None) for i in g.items if i.key == "resume"]
-    assert [(i.word, i.endpoint, dict(i.values)) for i in side] == [("Résumé", "work_outreach_resume", {})]
+    assert not side  # Under More on both screen sizes.
     more = [i for g in ui_nav.more_groups(frozenset(), features, None, False) for i in g.items if i.word == "Résumé"]
     assert [i.endpoint for i in more] == ["work_outreach_resume"]
     for endpoint in ("work_outreach_resume", "work_outreach_resume_save", "work_outreach_resume_upload"):

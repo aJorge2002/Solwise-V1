@@ -106,9 +106,6 @@ details.bp-more[open] > summary{margin-bottom:var(--ui-space-2)}
 .bp .bp-more > summary::after{margin-left:auto;content:"+";font-weight:700}
 .bp .bp-more[open] > summary::after{content:"−"}
 @media(max-width:639px){
-  body:has(.bp,#match-start,.ui-buyer) .ui-topbar{flex-wrap:wrap;position:relative;gap:4px}
-  body:has(.bp,#match-start,.ui-buyer) .ui-topbar .ui-tabbar{position:static;flex:1 0 100%;width:100%;box-sizing:border-box;padding:0}
-  body:has(.bp,#match-start,.ui-buyer) .ui-topbar .ui-tab{font-size:12px;line-height:1.2;padding:2px;text-align:center}
   .bp{gap:16px}
   .bp-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
   .bp-nav li:nth-child(4){grid-column:span 2}

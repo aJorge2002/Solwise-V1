@@ -260,7 +260,7 @@ def test_phase2_pages_read_well(menv, world):
             for svg in (n for n in body.descendants() if n.tag == "svg"):
                 assert any(n.attrs.get("aria-hidden") == "true" for n in [svg, *ancestors(svg)]), f"{where}: {svg.attrs}"
             assert any(n.tag == "a" and n.attrs.get("href") == "#main" for n in nodes), where
-            current = [n for n in nodes if n.tag == "a" and "ui-tab" in n.classes and n.attrs.get("aria-current") == "page"]
+            current = [n for n in nodes if n.tag in ("a", "summary") and "ui-tab" in n.classes and n.attrs.get("aria-current") == "page"]
             assert len(current) == (1 if name in CURRENT_TAB else 0), f"{where}: {len(current)} current tabs"
             for p in (n for n in find_main(parse(html)).descendants() if n.tag == "p"):   # F15(b)
                 assert len(plain_text(p).split()) <= 25, f"{where}: {plain_text(p)!r}"

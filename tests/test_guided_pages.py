@@ -52,7 +52,8 @@ def test_the_six_areas_page_explains_itself_and_points_home(tmp_path):
     client = env.signed_in("alice@test.co")
     page = text(client.get("/dashboard"))
     assert "You&#39;re looking at" in page or "You're looking at" in page   # the tab callout replaces the "What this page is" box (2026-10-16)
-    assert '<li><a href="/workspace">Overview</a></li>' in page.split('class="crumbs"', 1)[1]   # breadcrumb home (2026-10-15)
+    # breadcrumb home (2026-10-15); 2026-12-20: signed in, it is the frame's one breadcrumb, not the page's own
+    assert HOME_CRUMB in page and page.count('aria-label="Breadcrumb"') == 1 and 'class="crumbs"' not in page
 
 
 def test_the_about_page_no_longer_says_it_is_not_deployed(tmp_path):
@@ -61,12 +62,17 @@ def test_the_about_page_no_longer_says_it_is_not_deployed(tmp_path):
     assert "not deployed publicly" not in page and "runs on your own computer" not in page
 
 
+HOME_CRUMB = '<a href="/workspace" aria-label="Back to Home"><span>Home</span></a>'
+
+
 def test_signed_in_visitors_get_the_sidebar_and_a_way_home_on_the_info_pages(tmp_path):
     env = FinEnv(tmp_path)
     client = env.signed_in("alice@test.co")
     for path in ("/files", "/your-data", "/privacy"):
         page = text(client.get(path))
-        assert 'class="ui-side ui-frame"' in page and 'href="/workspace"' in page and "&larr; Overview" in page, path
+        assert 'class="ui-side ui-frame"' in page and 'href="/workspace"' in page, path
+        # 2026-12-20: the way home is the frame's breadcrumb (one control), not a page link
+        assert page.count('aria-label="Breadcrumb"') == 1 and HOME_CRUMB in page and "&larr; Overview" not in page, path
 
 
 def test_signed_out_visitors_keep_the_public_layout_on_those_pages(tmp_path):
@@ -74,7 +80,7 @@ def test_signed_out_visitors_keep_the_public_layout_on_those_pages(tmp_path):
     for path in ("/files", "/your-data", "/privacy"):
         page = text(env.app.test_client().get(path))
         assert 'class="ui-side ui-frame"' not in page and 'data-fx-nav' in page, path   # 2026-12-09: the flagship nav
-        assert "&larr; Overview" not in page, path
+        assert "&larr; Overview" not in page and 'aria-label="Breadcrumb"' not in page, path
 
 
 def test_stylesheet_links_change_when_the_file_changes_so_browsers_never_show_old_styles(tmp_path):
@@ -97,12 +103,14 @@ def test_the_help_page_has_the_faq_the_word_guide_and_sol_for_everyone(tmp_path)
     page = text(env.app.test_client().get("/help"))
     assert "Questions people ask" in page and "The word guide" in page and "Net revenue" in page and 'id="sol"' in page
     assert 'class="ui-side ui-frame"' not in page and "&larr; Overview" not in page      # signed out: the public layout
+    assert 'aria-label="Breadcrumb"' not in page
 
 
 def test_signed_in_the_help_page_sits_inside_the_app_with_a_way_home(tmp_path):
     env = FinEnv(tmp_path)
     page = text(env.signed_in("alice@test.co").get("/help"))
-    assert 'class="ui-side ui-frame"' in page and "&larr; Overview" in page and "Help &amp; FAQ" in page
+    assert 'class="ui-side ui-frame"' in page and HOME_CRUMB in page and "Help &amp; FAQ" in page
+    assert page.count('aria-label="Breadcrumb"') == 1 and "&larr; Overview" not in page
 
 
 def test_sol_is_on_the_six_areas_page_and_the_long_word_list_is_folded_away(tmp_path):

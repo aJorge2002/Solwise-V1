@@ -59,15 +59,15 @@ def count_h1(html: str) -> int:
 
 
 def tabs(html: str) -> list[Node]:
-    return [n for n in parse(html).descendants() if n.tag == "a" and "ui-tab" in n.classes]
+    return [n for n in parse(html).descendants() if n.tag in ("a", "summary") and "ui-tab" in n.classes]
 
 
 def tab_word(tab: Node) -> str:
     return plain_text(next(c for c in tab.elements() if c.tag == "span"))
 
 
-def frame_tabs(html: str) -> list[tuple[str, str]]:
-    return [(tab_word(t), t.attrs["href"]) for t in tabs(html)]
+def frame_tabs(html: str) -> list[tuple[str, str | None]]:
+    return [(tab_word(t), t.attrs.get("href")) for t in tabs(html)]
 
 
 def tab_name(html: str, word: str) -> str:
@@ -110,7 +110,7 @@ def test_agency_pages_use_the_new_frame_not_base(menv, world, path):
     assert html.lstrip().lower().startswith("<!doctype html>") and '<html lang="en" data-theme="dark" data-theme-lock>' in html   # 2026-12-09: dark like the home page
     assert html.index('class="ui-topbar ui-frame"') < html.index('<main id="main"')
     head = head_of(html)
-    assert sheets(head) == ["gambit.css", "theme.css", "ui.css"]   # 3f: old sheets gone; 2026-12-09: the home page theme
+    assert sheets(head) == ["gambit.css", "theme.css", "trail.css", "ui.css"]   # 3f: old sheets gone; 2026-12-09: the home page theme
     assert html.count('id="i-home"') == 1 and html.count('id="i-money"') == 1
     assert count_h1(html) == 1 and 'href="#main"' in html
     [body] = [n for n in parse(html).descendants() if n.tag == "body"]
@@ -134,7 +134,10 @@ def test_heading_and_body_sit_in_main(menv, world):
     assert get(client, "/agency/templates").count('class="ui-main"') == 1   # 3f: was wk
     # 2.14: the h1 sits in .wk, the column every agency page's body uses, not at the window's edge
     [wk] = [n for n in main.elements() if "ui-main" in n.classes]   # 3f: was wk
-    assert [n.tag for n in wk.elements()][:1] == ["h1"] and h1.parent is wk
+    # 2026-12-20: only the breadcrumb (on the h1's own column) may come before the h1
+    first = [n for n in wk.elements() if n.attrs.get("aria-label") != "Breadcrumb"]
+    assert [n.tag for n in first][:1] == ["h1"] and h1.parent is wk
+    assert [n.tag for n in wk.elements()][:2] == ["nav", "h1"]
 
 
 def test_top_bar_items_with_and_without_a_client(menv, world):
@@ -143,14 +146,14 @@ def test_top_bar_items_with_and_without_a_client(menv, world):
     assert frame_tabs(home) == [("Home", u(menv, "agency_client", client_id=c)),
                                 ("Set up", u(menv, "agency_setup", client_id=c)),
                                 ("Leads", "/work/outreach"),   # 2026-11-26 (one product): Leads joins the frame
-                                ("More", u(menv, "agency_client_more", client_id=c))]
+                                ("More", None)]
     assert re.fullmatch(r"Set up, \d+ left", tab_name(home, "Set up"))
     today_page = get(client, "/agency")
-    assert frame_tabs(today_page) == [("Home", "/agency"), ("Leads", "/work/outreach"), ("More", "/agency/more")]
+    assert frame_tabs(today_page) == [("Home", "/agency"), ("Leads", "/work/outreach"), ("More", None)]
     staff = staff_client(menv, agency)
     staff_home = get(staff, f"/agency/c/{c}")
     assert [w for w, _ in frame_tabs(staff_home)] == ["Home", "Leads", "More"]
-    # aria-current="page": Home on agency_client and agency, Set up on agency_setup, More on both More pages
+    # The disclosure itself is current on the two legacy directory pages.
     assert current_tabs(home) == ["Home"] and current_tabs(today_page) == ["Home"]
     assert current_tabs(get(client, f"/agency/c/{c}/setup")) == ["Set up"]
     assert current_tabs(get(client, f"/agency/c/{c}/more")) == ["More"]
@@ -174,7 +177,7 @@ def test_set_up_count_agrees_with_home_and_the_set_up_page(menv, world):
         assert name == about == f"Set up, {left} left"
 
 
-def test_set_up_count_reads_done_when_nothing_is_left(tmp_path, monkeypatch):
+def test_set_up_leaves_navigation_when_nothing_is_left(tmp_path, monkeypatch):
     env = AgencyEnv(tmp_path)
     for feature in ("MESSAGING_RUNTIME", "CAPTURE", "MONEY"):   # all off: only the brand step is left to show
         monkeypatch.setitem(env.app.config, feature, None)
@@ -187,9 +190,9 @@ def test_set_up_count_reads_done_when_nothing_is_left(tmp_path, monkeypatch):
         conn.execute("INSERT INTO agency_brand (agency_id, display_name, updated_at) VALUES (?, 'Solwise', 'now')",
                      (agency,))
     html = get(owner, f"/agency/c/{c}/about")
-    assert tab_name(html, "Set up") == "Set up, Done"
+    assert "Set up" not in [tab_word(t) for t in tabs(html)]
     count = [n for n in parse(html).descendants() if n.tag == "span" and "ui-tab-count" in n.classes]
-    assert [plain_text(n) for n in count] == ["Done"]
+    assert not count
 
 
 def test_set_up_count_failure_still_draws_the_page(menv, world, monkeypatch, caplog):
@@ -366,27 +369,31 @@ def test_notice_action_turn_back_on_renders(menv, world):
 # ---------------------------------------------------------------- the old menu is gone
 
 
+def daily_frame(html):
+    return re.sub(r'<details class="ui-places".*?</details>', "", html, flags=re.S)
+
+
 def test_old_menu_is_gone(menv, world):
     client, agency, actor, c, _rt = world
     menv.svc.create_client(actor, agency, name="Hill Dental")
     client_names = {"Hill Dental"}
-    allowed = {"Home", "Set up", "Leads", "More", "All clients", "Valley Plumbing", "Add a client", "Privacy", "Terms", "Search", "Inbox", "Client reports"} | client_names   # Stage 3: Search; Stage 5: Answer; Stage 7
+    allowed = {"Home", "Set up", "Leads", "More", "All clients", "Valley Plumbing", "Add a client", "Privacy", "Terms", "Search", "Inbox", "Customers"} | client_names   # Stage 3: Search; Stage 5: Answer; Stage 7
     # owner 2026-11-26 (one sidebar everywhere): the sidebar's places are frame links too; the old deep items stay gone
     allowed |= {"Today", "Clients", "Agents", "Money", "Your results", "Reports", "Explore", "Assistant", "Plans", "Tasks",
                 "Calendar", "Everything else", "Business profile", "Résumé", "Help", "Account", "More for this client", "solwise ."}   # 2026-11-27: the mark
     for path in ("/agency", f"/agency/c/{c}", f"/agency/c/{c}/about", f"/agency/c/{c}/contacts", "/agency/templates"):
         html = get(client, path)
-        words = {re.sub(r" (\d+ left|Done|New)$", "", w) for w, _ in frame_links(html)}   # F9b: the count and New marks
+        words = {re.sub(r" (\d+ left|Done|New)$", "", w) for w, _ in frame_links(daily_frame(html))}   # F9b: the count and New marks
         assert words <= allowed, words - allowed
         for old in ("Tags and fields", "Pipeline", "Automations", "Account templates", "Approvals", "Rebilling"):
-            assert old not in {w for w, _ in frame_links(html)}
+            assert old not in {w for w, _ in frame_links(daily_frame(html))}
 
 
 def test_topbar_order_is_the_same_on_every_width(menv, world):
     client, _agency, _actor, c, _rt = world
     html = get(client, f"/agency/c/{c}")
     navs = [n for n in parse(html).descendants() if n.tag == "nav"]
-    assert [n.attrs.get("aria-label") for n in navs] == ["Main", "Places"]   # owner 2026-11-26: the wide screen sidebar
+    assert [n.attrs.get("aria-label") for n in navs] == ["Main", "Places", "Breadcrumb"]   # owner 2026-11-26: the wide screen sidebar
     assert [tab_word(t) for t in tabs(html)] == ["Home", "Set up", "Leads", "More"]
     assert html.index('class="ui-picker"') < html.index('class="ui-tabbar"')
     assert html.count('class="ui-tab"') == 4   # Leads joins (one product); no second copy of the items for phones
@@ -407,7 +414,7 @@ def test_frame_links_are_not_text_links(menv, world):   # replaces test_old_agen
     client, _agency, _actor, c, _rt = world
     for path in ("/agency", "/agency/find", f"/agency/c/{c}", f"/agency/c/{c}/about", f"/agency/c/{c}/setup", "/agency/more"):
         html = get(client, path)
-        links = {href for _, href in frame_links(html)}
+        links = {href for _, href in frame_links(daily_frame(html))}
         assert links
         assert not links & set(text_links(html))
 
@@ -439,7 +446,7 @@ def test_archived_client_has_no_set_up_count(menv, world):
     menv.svc.archive_client(actor, agency, c, archived=True)
     for url in (f"/agency/c/{c}", f"/agency/c/{c}/about", f"/agency/c/{c}/more"):
         html = get(owner, url)
-        assert tab_name(html, "Set up") == "Set up", url
+        assert "Set up" not in [tab_word(t) for t in tabs(html)], url
         assert not [n for n in parse(html).descendants() if "ui-tab-count" in n.classes], url
 
 
@@ -465,3 +472,18 @@ def test_outreach_pages_show_their_body_inside_the_agency_frame(menv, world, pat
         assert plain_text(h1) == heading
     assert html.count('class="ui-main-body"') == 1
     assert len(ids_of(html)) == len(set(ids_of(html))), "an id is used twice"
+
+
+def test_breadcrumb_parent_links(menv, world):
+    owner, _, actor, c, _ = world
+    k = menv.svc.create_contact(actor, world[1], c, first_name="Sky")
+    assert 'aria-label="Breadcrumb"' not in get(owner, "/agency")
+    for path, parent in [(f"/agency/c/{c}/contacts/{k}", f"/agency/c/{c}/contacts"),
+                         ("/work/outreach/resume", "/work/outreach"),
+                         ("/work/calendar", "/agency")]:
+        html = get(owner, path)
+        assert html.count('aria-label="Breadcrumb"') == 1
+        trail = html.split('aria-label="Breadcrumb">')[1].split("</nav>")[0]
+        links = re.findall(r'href="([^"]+)"', trail)
+        assert links[-1] == parent
+        assert all(owner.get(url).status_code == 200 for url in links)

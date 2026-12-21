@@ -24,19 +24,28 @@ def test_the_report_names_both_ways_in_and_says_what_each_one_is(env, alice):
     assert "See your six areas" not in page                                 # the old, unexplained label is gone
 
 
+def trail(page: str) -> str:
+    """2026-12-20: signed in, the frame's one breadcrumb (Home first) replaces the page's own crumbs."""
+    assert page.count('aria-label="Breadcrumb"') == 1 and 'class="crumbs"' not in page
+    return page.split('aria-label="Breadcrumb">', 1)[1].split("</nav>", 1)[0]
+
+
+HOME = '<a href="/workspace" aria-label="Back to Home"><span>Home</span></a>'
+
+
 def test_six_areas_opened_from_a_report_leads_back_to_it(env, alice):
     rid = saved_report(env, alice)
     page = text(alice.get(f"/dashboard?report={rid}"))
-    crumbs = page.split('class="crumbs"', 1)[1].split("</nav>", 1)[0]
-    assert '<a href="/workspace">Overview</a>' in crumbs and f'/financials/reports/{rid}#report-actions' in crumbs
-    assert '<li aria-current="page">Explore</li>' in crumbs
+    crumbs = trail(page)
+    assert HOME in crumbs and re.search(r'<li class="ui-trail-here" aria-current="page">\s*Explore', crumbs)
+    # the way back to the report the page was opened from stays, and is the only link to it
     assert re.search(rf'href="/financials/reports/{rid}#report-actions">&larr; Back to your report</a>', page)
 
 
 def test_six_areas_opened_from_the_sidebar_has_no_report_to_go_back_to(env, alice):
     saved_report(env, alice)
     page = text(alice.get("/dashboard"))
-    assert "Back to your report" not in page and '<a href="/workspace">Overview</a>' in page
+    assert "Back to your report" not in page and HOME in trail(page)
 
 
 def test_another_owners_report_id_is_never_named_or_linked(env, alice):
@@ -62,6 +71,9 @@ def test_the_retention_and_pricing_pages_keep_the_way_back(env, alice):
             link_href = link.group(1).replace("&amp;", "&")
             assert f"report={rid}" in link_href
         page = text(alice.get(link_href))
-        crumbs = page.split('class="crumbs"', 1)[1].split("</nav>", 1)[0]
-        assert f"/financials/reports/{rid}#report-actions" in crumbs and "Dashboard" in crumbs
-        assert "&larr; Back to your report" in page
+        crumbs = trail(page)
+        # the trail's Explore keeps the chosen sales file and report; the report itself stays one button away
+        explore = re.search(r'<a href="(/dashboard\?[^"]+)" aria-label="Back to Explore">', crumbs)
+        assert explore and f"report={rid}" in explore.group(1) and f"sales={sales_id}" in explore.group(1)
+        assert alice.get(explore.group(1).replace("&amp;", "&")).status_code == 200
+        assert f'href="/financials/reports/{rid}#report-actions">&larr; Back to your report</a>' in page

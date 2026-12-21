@@ -21,10 +21,7 @@ def words(groups):
 
 def test_owner_sees_every_place_in_one_order():
     assert words(ui_nav.sidebar(OWNER, ALL, None)) == [
-        ["Your agency", ["Today", "Leads", "Business profile", "Résumé", "Clients", "Inbox", "Agents", "Money"]],   # Stage 5; 2026-11-27 labels; 2026-12-09: Inbox
-        ["Your numbers", ["Your results", "Reports", "Explore"]],
-        ["Plan and act", ["Assistant", "Plans", "Tasks", "Calendar"]],
-        ["Help and account", ["Everything else", "Help", "Account"]],
+        ["Your agency", ["Home", "Leads", "Inbox", "Calendar", "Customers", "Agents"]],
     ]
 
 
@@ -33,18 +30,46 @@ def test_places_follow_permissions_and_features():
     assert "Money" not in words(staff)[0][1] and "Agents" in words(staff)[0][1]
     off = Features(messaging=True, capture=True, money=False, ai_replies=False, ai_agents=False)
     first = words(ui_nav.sidebar(OWNER, off, None))[0][1]
-    assert first == ["Today", "Leads", "Business profile", "Résumé", "Clients", "Inbox"]   # Stage 5: the Inbox needs messaging only
+    assert first == ["Home", "Leads", "Inbox", "Calendar", "Customers"]
     no_read = words(ui_nav.sidebar(frozenset(), ALL, None))[0][1]
     assert "Inbox" not in no_read
 
 
 def test_inside_a_client_its_own_places_come_first():
     client = {"id": 7, "name": "Valley Plumbing"}
-    groups = ui_nav.sidebar(OWNER | {"messaging.setup"}, ALL, client)
-    assert groups[0].word == "Valley Plumbing"
-    assert [(i.word, i.endpoint, dict(i.values)) for i in groups[0].items] == [
-        ("Home", "agency_client", {"client_id": 7}), ("Set up", "agency_setup", {"client_id": 7}),
-        ("More for this client", "agency_client_more", {"client_id": 7})]
+    can = OWNER | {"messaging.setup"}
+    groups = ui_nav.sidebar(can, ALL, client, setup_left=True)
+    assert words(groups) == [["Valley Plumbing", ["Home", "Leads", "Inbox", "Calendar", "Customers", "Agents", "Set up"]]]
+    assert [i.endpoint for i in groups[0].items if i.values == {"client_id": 7}] == [
+        "agency_client", "agency_inbox", "agency_appointments", "agency_contacts", "agency_setup"]
+    assert "Set up" not in words(ui_nav.sidebar(can, ALL, client))[0][1]
+
+
+def test_daily_sidebar_for_each_role():
+    from gambit.crm.access import ROLE_ACTIONS
+    for role in ("owner", "admin", "staff", "client"):
+        can = ROLE_ACTIONS[role]
+        labels = words(ui_nav.sidebar(can, ALL, {"id": 1, "name": "Oak"}, setup_left=True))[0][1]
+        assert ("Agents" in labels) == ("Inbox" in labels) == ("message.read" in can)
+        assert ("Set up" in labels) == ui_nav.can_set_up(can)
+        assert {"Home", "Leads", "Calendar", "Customers"} <= set(labels)
+        assert not {"Money", "Reports", "Business profile"} & set(labels)
+
+
+def test_more_controls_and_motion(menv, world):
+    owner = world[0]
+    for path, expanded in [("/agency", "false"), ("/workspace", "true")]:
+        html = text(owner.get(path))
+        for mode in ("mobile", "desktop"):
+            assert f'aria-controls="places-{mode}" aria-expanded="{expanded}"' in html
+            assert html.count(f'id="places-{mode}"') == 1
+        assert html.count('data-places open') == (2 if expanded == "true" else 0)
+        side = side_of(html)
+        assert side.count('href="/work/calendar"') == 1
+        assert side.count('href="/agency/answer"') == 1
+        assert 'href="#i-more"' in side
+    css = CSS_PATH.with_name("theme.css").read_text(encoding="utf8")
+    assert re.search(r"prefers-reduced-motion: reduce\)\s*\{\s*\.ui-places\{--places-duration:0ms", css)
 
 
 def test_current_place_from_the_page():
@@ -93,7 +118,7 @@ def test_workspace_pages_show_the_agency_places_for_a_member(menv, world):
     owner, agency, actor, c, rt = world
     html = text(owner.get("/workspace"))
     nav = re.search(r'<nav class="ui-side ui-frame".*?</nav>', html, re.S).group(0)   # 2026-11-27 one shell: the same sidebar
-    for word in ("Today", "Leads", "Money", "Your results", "Assistant", "Calendar", "Everything else"):
+    for word in ("Home", "Leads", "Money", "Overview", "Assistant", "Calendar", "More"):
         assert f'<span>{word}</span>' in nav, word
     assert 'href="/workspace" aria-current="page"' in nav
     assert 'class="ui-topbar ui-frame"' in html and "data-find" in html and 'class="ui-picker"' in html
@@ -124,3 +149,20 @@ def test_a_broken_sidebar_never_breaks_the_page(menv, world, monkeypatch):
     response = owner.get("/agency")
     assert response.status_code == 200 and 'class="ui-tabbar"' in text(response)
     assert 'class="ui-side ui-frame"' not in text(response)
+
+
+def test_customer_chooser_uses_visible_clients(menv, world):
+    owner, _, _, client_id, _ = world
+    home = side_of(text(owner.get("/agency")))
+    assert 'href="/agency?customers=1#today-clients"' in home
+    chooser = text(owner.get("/agency?customers=1"))
+    assert 'href="/agency?customers=1#today-clients" aria-current="page"' in side_of(chooser)
+    assert f'href="/agency/c/{client_id}/contacts"' in chooser.split('<main')[1]
+
+
+def test_agent_permission_labels_cover_every_choice():
+    from gambit.crm.access import ACTIONS, AGENT_NEVER
+    from gambit.web.owner_text import AGENT_PERMISSIONS
+
+    assert AGENT_PERMISSIONS.keys() == ACTIONS - AGENT_NEVER
+    assert all("." not in label for label in AGENT_PERMISSIONS.values())

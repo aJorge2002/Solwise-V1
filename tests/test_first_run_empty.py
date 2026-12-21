@@ -39,7 +39,7 @@ def _texts(node):
 @pytest.mark.parametrize("page, says, goes", [
     ("contacts", "customers you add or import", "#add"),
     ("inbox", "Texts, emails and calls from customers land here", "/messaging"),
-    ("appointments", "Bookings from the booking page", "#cal-book"),
+    ("appointments", "Appointments you or your customers book", "#cal-book"),
 ])
 def test_client_page_empty_states_say_what_goes_there_and_offer_one_action(world, page, says, goes):
     _env, client, cid = world

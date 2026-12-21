@@ -12,7 +12,7 @@
     <form class="ui-form ui-search" method="post" role="search" action="{{ url_for('agency_contacts', client_id=client.id) }}">
       <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="op" value="search">
       <label class="ui-sr" for="find-q">Find</label>
-      <input class="ui-field" id="find-q" type="text" name="q" value="{{ q }}" placeholder="Name, email, phone or company">
+      <input class="ui-field" id="find-q" type="text" name="q" value="{{ q }}" placeholder="Name or contact info">
       <button class="ui-button ui-button--soft" type="submit"><span>Find</span></button>
       <details class="ui-more">
         <summary>More ways to find</summary>
@@ -63,7 +63,7 @@
       {% if page_no > 1 %}<a href="{{ url_for('agency_contacts', client_id=client.id, page=page_no - 1) }}">Previous</a>{% endif %}
       {% if page_no * page_size < total %}<a href="{{ url_for('agency_contacts', client_id=client.id, page=page_no + 1) }}">Next</a>{% endif %}
     </p>
-    {% elif filtered %}{{ empty("i-find", "No one matches.") }}
+    {% elif filtered %}{{ empty("i-find", "No one matches. Try another name or show everyone.") }}
     {% else %}{{ empty("i-clients", "No one yet. The customers you add or import show here.", {"word": "Add a customer", "icon": "i-plus", "href": "#add"}) }}
     {% endif %}
   </section>

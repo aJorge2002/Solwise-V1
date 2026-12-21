@@ -89,8 +89,8 @@ def test_review_mb_the_workspace_calendar_survives_far_dates(env, world):
 def test_review_mc_an_archived_client_has_no_book_a_time_link_or_page(env, world):
     client, agency, actor, c, _cap = world
     k = env.svc.create_contact(actor, agency, c, first_name="Ann", last_name="Lee", phone="+15595550101")
-    assert f"/agency/c/{c}/book" in text(client.get(f"/agency/c/{c}/contacts/{k}"))
+    assert f"/agency/c/{c}/book?contact={k}" in text(client.get(f"/agency/c/{c}/contacts/{k}"))
     env.svc.archive_client(actor, agency, c)
-    assert f"/agency/c/{c}/book" not in text(client.get(f"/agency/c/{c}/contacts/{k}"))
+    assert f"/agency/c/{c}/book?contact={k}" not in text(client.get(f"/agency/c/{c}/contacts/{k}"))
     response = client.get(f"/agency/c/{c}/book")
     assert response.status_code == 302 and response.headers["Location"].endswith(f"/agency/c/{c}/appointments")

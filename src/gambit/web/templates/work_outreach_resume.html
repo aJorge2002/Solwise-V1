@@ -12,7 +12,7 @@
 {% block body %}
 {% if not layout %}<div class="ui-main-body">
   <h1 class="ui-h1">Facts from your résumé</h1>{% endif %}
-  <p class="ui-note" role="note" id="resume-label"><strong>Private to you.</strong> Paste your résumé as text, or upload a PDF or Word .docx file. Solwise reads the file on this computer and shows you its text to check before anything is saved. Only the text you save is stored. It then marks short experience bullets and shows each one exactly as saved. Nothing is approved until you press Approve, and only approved excerpts can appear in an email. <a href="{{ url_for('work_outreach_proposal_request') }}">Your proposal request</a> &middot; <a href="{{ url_for('work_outreach') }}">Back to Leads</a></p>
+  <p class="ui-note" role="note" id="resume-label"><strong>Private to you.</strong> Paste your résumé as text, or upload a PDF or Word .docx file. Solwise reads the file on this computer and shows you its text to check before anything is saved. Only the text you save is stored. It then marks short experience bullets and shows each one exactly as saved. Nothing is approved until you press Approve, and only approved excerpts can appear in an email. <a href="{{ url_for('work_outreach_proposal_request') }}">Your proposal request</a></p>
   {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   {% if errors %}<div class="ui-notice" role="alert" id="resume-errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul><p>Nothing was saved.</p></div>{% endif %}
   {% if not has_sender %}<p class="ui-note" id="resume-sender">Save your sender details on <a href="{{ url_for('work_outreach') }}">Leads</a> before you approve an excerpt.</p>{% endif %}

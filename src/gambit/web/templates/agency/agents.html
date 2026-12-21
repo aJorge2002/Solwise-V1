@@ -11,7 +11,7 @@
   <li class="ui-row"><div class="ui-row-text">
     <div class="ui-card-head"><h3 id="ag{{ a.id }}"><a href="{{ url_for('agency_agent_edit', agent_id=a.id) }}">{{ a.name }}</a></h3><span class="ui-pill {{ 'ui-pill--good' if a.status == 'active' else 'ui-pill--quiet' }}">{{ a.status|capitalize }}</span></div>
     {% if a.purpose %}<p>{{ a.purpose }}</p>{% endif %}
-    <p class="ui-note">May: {{ a.allowed_actions|join(', ') or 'nothing yet' }}. Clients: {% if a.clients %}{{ a.clients|length }}{% else %}all{% endif %}.</p>
+    <p class="ui-note">May: {{ a.allowed_actions|map('permission_words')|join(', ') or 'nothing yet' }}. Clients: {% if a.clients %}{{ a.clients|length }}{% else %}all{% endif %}.</p>
     <form method="post" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="agent_id" value="{{ a.id }}">
       <button class="ui-button ui-button--soft" type="submit" name="op" value="{{ 'pause' if a.status == 'active' else 'resume' }}"><span>{{ 'Pause' if a.status == 'active' else 'Resume' }}</span></button></form>
     <p><a href="{{ url_for('agency_agent_edit', agent_id=a.id) }}">Change what it may do</a></p>
@@ -28,7 +28,7 @@
       <input class="ui-field" id="ag-name" type="text" name="name" maxlength="80" required>
       <label class="ui-label" for="ag-purpose">What it does</label>
       <input class="ui-field" id="ag-purpose" type="text" name="purpose" maxlength="200">
-      <fieldset class="ui-choice"><legend class="ui-label">It may</legend>{% for c in choices %}<label><input type="checkbox" name="actions" value="{{ c }}"> {{ c }}</label>{% endfor %}</fieldset>
+      <fieldset class="ui-choice"><legend class="ui-label">It may</legend>{% for c in choices %}<label><input type="checkbox" name="actions" value="{{ c }}"> {{ c|permission_words }}</label>{% endfor %}</fieldset>
       {% if clients %}<fieldset class="ui-choice"><legend class="ui-label">Only these clients (none ticked means all)</legend>{% for c in clients %}<label><input type="checkbox" name="clients" value="{{ c.id }}"> {{ c.name }}</label>{% endfor %}</fieldset>{% endif %}
       <p class="ui-note">Agents never delete or export. Imports, archiving, opt ins and changes to more than 25 contacts wait on the Approvals page.</p>
       <button class="ui-button ui-button--primary" type="submit"><span>Register</span></button>

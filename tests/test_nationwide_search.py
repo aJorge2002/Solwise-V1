@@ -82,7 +82,7 @@ def test_the_leads_form_shows_coverage_beside_nationwide_before_a_run(tmp_path, 
     alice = env.signed_in("alice@example.com")
     monkeypatch.delenv(local_places.DB_VAR, raising=False)
     html = text(alice.get("/work/outreach"))
-    assert "Nationwide instead" in html and "this server has no business list" in html
+    assert "Nationwide instead" in html and "Nationwide search is unavailable" in html
     assert 'value="nationwide" aria-describedby="or-scope-help" disabled' in html
     monkeypatch.setenv(local_places.DB_VAR, str(places))
     html = text(alice.get("/work/outreach"))

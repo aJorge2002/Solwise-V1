@@ -7,6 +7,7 @@
      workspace.css and agency.css are gone from it (no agency template uses their classes). #}
   {% block head_extra %}{% endblock %}
   <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='trail.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
 </head>
 {% from "_ui.html" import topbar, sidebar, alert, notice as notice_line %}
@@ -14,7 +15,7 @@
   <a class="skip" href="#main">Skip to content</a>
 {% include "_icons.html" %}
 {% include "_icons_app.html" %}
-  {{ topbar(frame["picker"], frame["items"], unread=messaging_unread, unread_ids=messaging_unread_clients or ()) }}
+  {{ topbar(frame["picker"], frame["items"], unread=messaging_unread, unread_ids=messaging_unread_clients or (), side=frame.side) }}
   {% if mode == 'demo' %}
   <div class="demo-banner" role="note">
     <div><strong>Sample data.</strong> Every business here is fictional, created by Solwise to show how the tools work. Sample businesses are kept in a separate database. <a href="{{ request.path }}">Use real data</a></div>
@@ -29,6 +30,9 @@
   {% if frame.side %}{{ sidebar(frame.side) }}{% endif %}
   <main id="main">
     <div class="ui-main">
+      {% set trail_title = (self.title()|striptags).split('·')[0]|trim %}
+      {% if not trail_title or trail_title == 'Solwise' %}{% set trail_title = self.heading()|striptags|trim %}{% endif %}
+      {% include "_breadcrumbs.html" %}
       <h1 class="ui-h1">{% block heading %}Today{% endblock %}</h1>
       {% if suspended_notice %}{{ alert(suspended_notice) }}{% endif %}
       {% if notice %}{{ notice_line(notice, notice_link, notice_action) }}{% endif %}

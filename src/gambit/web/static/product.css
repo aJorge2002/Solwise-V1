@@ -493,6 +493,9 @@ html[data-sidebar="collapsed"] body.app .nav-group { visibility: hidden; height:
 .ui-workspace .ui-shell-main { display: block; min-width: 0; }
 .ui-workspace main .wrap { width: min(1360px, 100% - 2 * clamp(16px, 2.5vw, 32px)); margin-inline: auto; }
 @media (max-width: 640px) { .ui-workspace main .wrap { width: auto; margin-inline: 16px; } }
+/* 2026-12-20: the Leads pages a member without an agency sees (their body is .ui-main-body) take the same column; they
+   started at the sidebar's edge */
+.ui-workspace .ui-shell-main > .ui-main-body { width: min(1360px, 100% - 2 * clamp(16px, 2.5vw, 32px)); margin-inline: auto; box-sizing: border-box; }
 .ui-workspace .site-footer { margin-top: 0; border-top: 1px solid var(--ui-line); }
 .ui-workspace .site-footer p { margin: 0 0 var(--ui-space-1); }
 body.ui-workspace .ui-brand, body.ui-workspace .ui-picker-list a, body.ui-workspace .ui-tab, body.ui-workspace .ui-find-open { color: var(--ui-ink); }

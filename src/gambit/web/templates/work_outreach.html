@@ -19,29 +19,29 @@
 <div class="ui-page">
   <section class="ui-card ui-buyers-find" aria-labelledby="or-find">
     <h2 id="or-find">Find buyers</h2>
-    <p class="ui-note">Tell Solwise what you sell and where. It checks local businesses' own websites for a reason they might need it, and how to reach them. Searching is free and sends nothing.</p>
-    <p class="ui-note" id="or-profile-link">Sell several services, or want to choose your ideal customers once? <a href="{{ url_for('work_outreach_profile') }}">Set up your business profile</a> and search from it for businesses and posted projects.</p>
+    <p class="ui-note">Solwise checks local business websites for signs they need what you sell and ways to reach them. Searching is free and sends nothing.</p>
+    <p class="ui-note" id="or-profile-link"><a href="{{ url_for('work_outreach_profile') }}">Set up your business profile</a> to reuse your services and customer preferences.</p>
     <form method="post" action="{{ url_for('work_outreach_run_start') }}" class="ui-form ui-fields" data-busy-form>
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
       <label class="ui-label ui-buyers-q" for="or-service">What do you sell?</label>
       <input class="ui-field ui-buyers-field" id="or-service" name="service" maxlength="200" required autocomplete="off"
-             placeholder="For example: bookkeeping for restaurants, or label printers for retail stores"
+             placeholder="Bookkeeping for restaurants"
              aria-describedby="or-service-help" value="{{ form.service or profile.service or '' }}">
-      <p class="ui-note" id="or-service-help">{% if profile.service and not form.service %}Filled in from your website. Change it if it is not quite right. {% endif %}A product or a service both work. Saying who it is for helps.</p>
+      <p class="ui-note" id="or-service-help">{% if profile.service and not form.service %}Filled in from your website. Change it if it is not quite right. {% endif %}Include the product or service and who it helps.</p>
       {#- 2026-12-13 (review): Nationwide needs no place, so the Where field is hidden while it is ticked #}
       <div class="or-where">
       <label class="ui-label ui-buyers-q" for="or-where">Where are your buyers?</label>
-      <input class="ui-field ui-buyers-field" id="or-where" name="where" maxlength="400" placeholder="A city or ZIP code, for example Fresno or 93721"
+      <input class="ui-field ui-buyers-field" id="or-where" name="where" maxlength="400" placeholder="City or ZIP code"
              aria-describedby="or-where-help" value="{{ form.where or '' }}">
       <p class="ui-note" id="or-where-help">Solwise looks 25 miles around each place. Separate several with commas.</p>
       </div>
       {#- 2026-12-13 (owner): Nationwide reads Solwise's whole business list; what it covers is shown before the run #}
       <label class="or-scope"><input type="checkbox" name="scope" value="nationwide" aria-describedby="or-scope-help"{% if not coverage %} disabled{% elif form.scope == 'nationwide' %} checked{% endif %}> Nationwide instead</label>
-      <p class="ui-note" id="or-scope-help">{% if coverage %}Searches Solwise's whole business list, which covers only {{ coverage.states|join(", ") }}: {{ "{:,}".format(coverage.places) }} places from {{ coverage.source }} (extract {{ coverage.extract_date }}). Businesses in other states are not in it yet.{% else %}Not available here: this server has no business list.{% endif %}</p>
+      <p class="ui-note" id="or-scope-help">{% if coverage %}Searches Solwise's whole business list, which covers only {{ coverage.states|join(", ") }}: {{ "{:,}".format(coverage.places) }} places from {{ coverage.source }} (extract {{ coverage.extract_date }}). Businesses in other states are not in it yet.{% else %}Nationwide search is unavailable. Enter a city or ZIP code above.{% endif %}</p>
       {#- 2026-12-13 (owner): the count is businesses ready to email, said before the search; calls are listed apart #}
       <label class="ui-label ui-buyers-q" for="or-count">How many businesses ready to email?</label>
       <input class="ui-field or-count" id="or-count" name="count" type="number" min="1" max="{{ max_count }}" required value="{{ form.count or 10 }}" aria-describedby="or-count-help">
-      <p class="ui-note" id="or-count-help">Solwise keeps looking until it has this many businesses with an email address you can use, or the list runs out. Businesses you can only call are listed apart, ready for your call list. Searching is free: the map and each business's own website, no paid AI.</p>
+      <p class="ui-note" id="or-count-help">You may get fewer results if the list runs out. Businesses you can only call are listed apart.</p>
       <details class="ui-more or-adjust"{% if form.buyer_kind or form.extra_words or form.research %} open{% endif %}><summary>Search options</summary>
         <label class="ui-label" for="or-kind">Kind of buyer</label>
         <select class="ui-field" id="or-kind" name="buyer_kind">{% set chosen = form.buyer_kind %}<option value="">Let Solwise pick from what you sell</option>{% for k in kinds %}<option value="{{ k.key }}"{% if chosen == k.key %} selected{% endif %}>{{ k.label }}</option>{% endfor %}</select>
@@ -150,7 +150,7 @@
     {% if gmail.mode == 'demo' %}
     <p class="ui-note">Demo mode: accepted emails are saved to a test outbox. Nothing is sent.</p>
     {% elif not gmail.offered %}
-    <p class="ui-note">Gmail sending is not set up on this server yet.</p>
+    <p class="ui-note">Sending through Gmail is unavailable.</p>
     {% elif gmail.connection and gmail.connection.status == 'ok' %}
     <p>{{ gmail.connection.account }}</p>
     <form method="post" action="{{ url_for('work_outreach_gmail_disconnect') }}" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="ui-button ui-button--soft" type="submit"><span>Disconnect</span></button></form>

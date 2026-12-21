@@ -2,7 +2,8 @@
 {# Phone app conversation (UI revamp 4, spec 4.7): the thread, one draft card at a time, the reply form, Call. #}
 {% set who = (contact.first_name ~ ' ' ~ contact.last_name).strip() or contact.company or contact.email or contact.phone|phone %}
 {% block title %}{{ who }}{% endblock %}
-{% block bar %}<a href="{{ url_for('client_app_inbox', client_id=client.id) }}" aria-label="Back">&larr;</a> <strong>{{ who }}</strong>
+{# 2026-12-20: the way back is the page's breadcrumb (Messages), so the bar no longer has its own arrow. #}
+{% block bar %}<h1 class="ui-app-title">{{ who }}</h1>
   {% if contact.phone %}<a class="ui-button ui-button--soft ui-app-call" href="tel:{{ contact.phone }}">Call</a>{% endif %}{% endblock %}
 {% block body %}
 <ol class="ui-thread ui-list">
