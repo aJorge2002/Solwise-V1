@@ -1198,10 +1198,10 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         form["extra_words"] = form["extra_words"] or ", ".join(prof.get("extra_words") or [])
         # 2026-12-13 (review): left empty, the kind of buyer comes from what they typed first, the saved profile second
         form["buyer_kind"] = form["buyer_kind"] or guess_kind(form["service"], form["extra_words"] or "") \
-            or prof.get("buyer_kind") or ""
+            or prof.get("buyer_kind") or ("other" if form["extra_words"] else "")
         form["next_step"] = form["next_step"] or prof.get("next_step") or DEFAULT_NEXT_STEP
         try:
-            inputs = RunInputs.parse(form)
+            inputs = searchable(RunInputs.parse(form))
         except ValueError as error:
             flash(str(error))
             session["outreach_form"] = {k: str(v or "")[:200] for k, v in form.items()}
@@ -1211,6 +1211,19 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             session["outreach_form"] = {k: str(v or "")[:200] for k, v in form.items()}
             return redirect(url_for("work_outreach"))
         return redirect(url_for("work_outreach_run", run_id=run_id))
+
+    def searchable(inputs: RunInputs) -> RunInputs:
+        """2026-12-21: buyers in the user's own words become a real search of the business list. A free search whose
+        words name no kind of business is refused here, instead of running and finding nothing."""
+        from gambit.outreach import own_words
+        if config.demo:   # the demo's fixed businesses answer any words
+            return inputs
+        inputs = own_words.resolve(inputs)
+        if inputs.buyer_kind == "other" and not inputs.plan and not inputs.anywhere and not inputs.research_budget:
+            raise ValueError("Solwise cannot tell which businesses to look for from "
+                             f"\"{', '.join(inputs.extra_words)}\". Name kinds of business under Search options, such as "
+                             "marketing agencies, dentists or plumbers.")
+        return inputs
 
     def launch_run(owner: str, inputs: RunInputs, *, before_start: Callable[[int], None] | None = None) -> int | None:
         """Start a Leads search (the Leads form and, since 2026-12-19, the business profile). None, with the reason
@@ -1509,7 +1522,11 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         run = own_run(owner, run_id)
         # 2026-12-13 (review): like a new search, no sender details needed. (owner): Run again is always free; paid
         # research is chosen again on the form, never repeated silently
-        inputs = replace(RunInputs.from_dict(run["inputs"]), research_budget=0)
+        try:
+            inputs = searchable(replace(RunInputs.from_dict(run["inputs"]), research_budget=0))
+        except ValueError as error:   # an earlier search whose words name no kind of business
+            flash(str(error))
+            return redirect(url_for("work_outreach"))
         lead_check = app.extensions.get("agency_lead_check")   # agency tiers (None without the paywall)
         refusal = lead_check(owner, inputs.count, store()) if lead_check is not None else None
         if refusal:

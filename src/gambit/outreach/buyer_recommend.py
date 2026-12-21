@@ -424,6 +424,8 @@ class CustomSearch:
 def _singular_word(w: str) -> str:
     if w.endswith("ies") and len(w) > 4:
         return w[:-3] + "y"
+    if w.endswith("ouses"):   # 2026-12-21: "warehouses" is "warehouse", so "Valley Warehouse" is found by name
+        return w[:-1]
     if w.endswith(("ses", "xes", "ches", "shes")):
         return w[:-2]
     return w[:-1] if w.endswith("s") and not w.endswith("ss") and len(w) > 3 else w

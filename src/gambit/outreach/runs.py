@@ -417,6 +417,12 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     first_place = (inputs.zips or inputs.cities or ("",))[0]
     who = inputs.kind.label.lower() if inputs.buyer_kind != "other" else ", ".join(inputs.extra_words)
     note("step", f"Looking for {inputs.count} {who} in {places} who need {inputs.service}.")
+    if inputs.buyer_kind == "other" and inputs.plan:   # 2026-12-21: how the user's own words were read (own_words)
+        from gambit.outreach import own_words
+        read = own_words.read(inputs.extra_words)
+        note("step", f"Searching for: {read.text}."
+             + (" Not searched: " + ", ".join(f'"{w}"' for w in read.left_out) + " (no kind of business named)."
+                if read.left_out else ""))
     ai = deps.config.openai
     ai_name = "Claude" if ai is not None and ai.provider == "claude" else "OpenAI"
     searches_done = 0

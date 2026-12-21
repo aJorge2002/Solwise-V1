@@ -208,7 +208,8 @@ def osm_candidates(inputs: RunInputs, *, geocoder: Any, opener: Callable[..., An
 
     kind: BuyerKind = inputs.kind
     out = Found()
-    if not kind.osm_filters and not inputs.name_terms:
+    if not kind.osm_filters and not inputs.name_terms:   # 2026-12-21: said, so it never reads as "searched, found none"
+        out.problems.append("The business list was not searched: these words name no kind of business it knows.")
         return out
     category = overpass.Category(key=f"outreach_{kind.key}", label=kind.label, industry=kind.label, filters=kind.osm_filters)
     limit = (max(0, page) + 1) * MAP_PAGE_SIZE
