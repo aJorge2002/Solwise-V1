@@ -31,6 +31,8 @@ SUFFIX = ".tar.gz"
 DEFAULT_KEEP = 14
 _SQLITE_SIDE_FILES = ("-wal", "-shm", "-journal")
 ENCRYPTED_MAGIC = b"SOLWISE-BACKUP-1\n"
+# 2026-12-21: public web pages kept for a week to make Leads searches quick; large, and rebuilt by searching
+_NOT_BACKED_UP = ("outreach_pages.db",)
 _NONCE_BYTES = 12
 _TAG_BYTES = 16
 _COPY_BYTES = 1024 * 1024
@@ -68,6 +70,8 @@ def _copy_database(source: Path, target: Path) -> None:
 def _stage(data_dir: Path, stage: Path, skip: Path | None) -> None:
     for item in sorted(data_dir.iterdir()):
         if skip is not None and item.resolve() == skip:
+            continue
+        if item.name.removesuffix("-wal").removesuffix("-shm") in _NOT_BACKED_UP:
             continue
         if item.is_dir():
             shutil.copytree(item, stage / item.name)

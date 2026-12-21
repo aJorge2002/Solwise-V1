@@ -154,27 +154,40 @@ _FORM_PAGE_RE = re.compile(r"contact|quote|estimate|request|reach|get in touch|b
 MATCH_QUOTE_LIMIT = 220
 
 
-def offer_words(service: str) -> list[str]:
-    """The offer's own words, as five letter stems ("printers" and "printing" both give "print"). The words after "for"
-    name the buyer ("label printers for retail stores"), not the offer, so they are left out."""
+# 2026-12-21: what a live search showed as "proof" and is not: site furniture, address lines, and the business selling the
+# same thing itself (a competitor or a partner, never evidence that it needs the offer).
+_FURNITURE_RE = re.compile(r"\b(?:cookies?|privacy|terms (?:of|and)|copyright|all rights reserved|accessibility|"
+                           r"(?:impaired|friendly|safe) (?:mode|profile)|skip to|log ?in|subscribe|newsletter)\b|@|"
+                           r"\d{3}\)?[ .-]\d{3}[ .-]\d{4}", re.I)
+_SELLS_RE = re.compile(r"\b(?:we|our (?:\w+ ){0,2}(?:team|company|agency|firm|studio|experts?|services?))\b(?:\W+\w+){0,3}?\W+"
+                       r"(?:offer|provide|speciali[sz]e|deliver|sell|create|build|develop|include|do)s?\b", re.I)
+
+
+def _offer_terms(service: str) -> dict[str, re.Pattern[str]]:
+    """Each of the offer's own words with the pattern of its other forms: "printers" is found in "prints", and
+    "workspace" is not found in "works" (up to three letters of ending may differ)."""
     offer = re.split(r"\bfor\b", (service or "").lower(), maxsplit=1)[0] or (service or "").lower()
     words = [w for w in _WORD_RE.findall(offer) if w not in GENERIC_OFFER_WORDS]
-    return list(dict.fromkeys(w[:5] for w in words))
+    return {w: re.compile(rf"\b{re.escape(w[:max(4, min(len(w), 5), len(w) - 3)])}", re.I) for w in dict.fromkeys(words)}
 
 
 def offer_match(pages: list[Page], service: str) -> dict[str, object]:
-    """{quote, url, terms}: the sentence on their own pages naming the most offer words, or {} when none does."""
-    stems = offer_words(service)
-    if not stems:
+    """{quote, url, terms}: the sentence on their own pages that is about the offer, or {} when none is. An offer named
+    by several words needs two of them in one sentence: "website" alone, or "design" alone, says nothing (2026-12-21)."""
+    wanted = _offer_terms(service)
+    if not wanted:
         return {}
+    enough = min(2, len(wanted))
     best: tuple[int, str, str, list[str]] | None = None
     for page in pages:
         for block in page.blocks:
             for sentence in sentences(block.text):
-                if len(sentence) > 400 or INJECTION_RE.search(sentence):
+                if len(sentence) > 400 or INJECTION_RE.search(sentence) or _FURNITURE_RE.search(sentence):
                     continue
-                found = [st for st in stems if re.search(rf"\b{re.escape(st)}", sentence, re.I)]
-                if found and (best is None or len(found) > best[0]):
+                found = [w[:5] for w, pattern in wanted.items() if pattern.search(sentence)]
+                if len(found) < enough or _SELLS_RE.search(sentence):
+                    continue
+                if best is None or len(found) > best[0]:
                     best = (len(found), sentence, page.url, found)
     if best is None:
         return {}

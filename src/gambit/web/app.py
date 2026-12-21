@@ -90,6 +90,7 @@ from gambit.research.deep_research import store as deep_store
 
 log = logging.getLogger(__name__)
 
+READ_AHEAD = 20   # 2026-12-21: different businesses' websites one Leads search reads at once
 COOLDOWN_SECONDS = 5  # minimum gap between live searches, to be polite to the free service
 DEFAULT_PORT = 5000
 # M5.2: business search is paused in the running app (owner decision, 2026-10-11). The panel says it is on the way, and
@@ -1362,6 +1363,15 @@ def create_app(
                     lazy["research_cache"] = None
             return lazy["research_cache"]
 
+    def page_cache() -> Any:
+        """2026-12-21: public pages read for Leads this week, beside outreach.db (``GAMBIT_PAGE_CACHE=off``: none)."""
+        from gambit.outreach.page_cache import DB_FILENAME as PAGES_DB, PageCache
+        path = outreach_store().path.with_name(PAGES_DB)
+        with lazy_lock:
+            if "page_cache" not in lazy:
+                lazy["page_cache"] = PageCache.from_env(state.environ if state.environ is not None else os.environ, path)
+            return lazy["page_cache"]
+
     def workspace_store() -> WorkspaceStore:
         with lazy_lock:
             if "workspace" not in lazy:
@@ -1604,7 +1614,8 @@ def create_app(
         return outreach_runs.RunDeps(config=cfg, ledger=ai_ledger(), limits=ai_limits, candidates=candidates,
                                      fetcher_factory=fetcher, writer=openai, searcher=openai if not cfg.demo else None,
                                      researcher=researcher, area_factory=area_factory, places=places,
-                                     more_candidates=more_candidates, read_ahead=0 if cfg.demo else 5,
+                                     more_candidates=more_candidates, read_ahead=0 if cfg.demo else READ_AHEAD,
+                                     pages=None if cfg.demo else page_cache(),
                                      assessor=openai, detailer=detailer, fit_min=outreach_fit_min(),
                                      source_label="demo businesses" if cfg.demo else "OpenStreetMap",
                                      cache=None if cfg.demo else research_cache(),

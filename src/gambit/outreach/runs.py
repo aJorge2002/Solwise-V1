@@ -14,9 +14,11 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import Callable, Iterator
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass, field, replace
+from functools import partial
+from itertools import islice
 from typing import Any
 
 from gambit.insights.ledger import AiLedger, BudgetExceeded, Limits
@@ -37,6 +39,7 @@ from gambit.outreach.cache import business_key
 from gambit.outreach.cards import email_group, ready_breakdown
 from gambit.outreach.htmlparse import parse as parse_html
 from gambit.outreach.details import Contact, format_phone, normalize_phone
+from gambit.outreach.page_cache import read_site
 from gambit.outreach.qualify import ADDR_RE, Decision, EvidenceItem, qualify
 from gambit.outreach.sources import (MAX_MAP_PAGES, Candidate, collect_pages, dedupe, domain_of, has_site, name_key, search_query,
                                      trade_words)
@@ -99,7 +102,7 @@ class RunDeps:
     known_clients: tuple[frozenset[str], frozenset[str]] = (frozenset(), frozenset())
     # 2026-12-12 (Leads): the next map page, (inputs, page, places with more) -> sources.Found, or None (no paging). A run
     # with no web search reads further down the map until it has its leads, the map has no more, or MAX_MAP_PAGES.
-    more_candidates: Callable[[RunInputs, int, tuple[str, ...]], Any] | None = None
+    more_candidates: Callable[[RunInputs, int, tuple[str, ...] | None], Any] | None = None
     # 2026-12-19 (business profiles): told which profile customer categories each map listing was found as, so the
     # results page can explain each business; None leaves runs exactly as before
     attribute: Callable[[str, int, list[Candidate]], None] | None = None
@@ -111,29 +114,42 @@ class RunDeps:
     # "service, service" or "". Ranks the people found during the search the way "Research further" does.
     service_for: Callable[[str, int, Candidate], str] | None = None
     read_ahead: int = 0   # 2026-12-21: how many businesses' websites a free search reads at once (0: one at a time)
+    pages: Any = None     # 2026-12-21: page_cache.PageCache, public pages read this week, or None (always read)
+
+
+FIRST_LIST_PAGE = 3   # Nationwide starts with this many pages more than one (240 listings)
 
 
 class _ReadAhead:
-    """Reads the next few businesses' websites side by side (2026-12-21); the caller takes them in the listed order.
-    Each business has its own reader, so one site is still never asked for two pages at once. ``size`` 0 reads each
-    site when it is asked for."""
+    """Reads several businesses' websites side by side (2026-12-21) and hands each over as soon as it is read, so one
+    slow site never holds up the rest. Each business has its own reader: one site is never asked for two pages at once.
+    ``read_ahead`` 0 reads them one at a time, in the listed order."""
 
     def __init__(self, deps: RunDeps, cands: list[Candidate]) -> None:
         self.deps, self.cands, self.size = deps, cands, max(0, deps.read_ahead)
         self.pool = ThreadPoolExecutor(self.size, thread_name_prefix="outreach-read") if self.size else None
-        self.waiting: dict[int, Future] = {}
 
     def _read(self, cand: Candidate) -> list:
-        return collect_pages(self.deps.fetcher_factory(cand.website), cand.website, outreach=True)
+        return read_site(self.deps.fetcher_factory, cand.website, self.deps.pages)
 
-    def pages(self, n: int) -> list:
-        """The pages of business ``n``; raises what reading it raised."""
+    def each(self, stop: Callable[[], bool]) -> Iterator[tuple[Candidate, Callable[[], list]]]:
+        """(business, a call that returns its pages or raises what reading raised), until all are read or ``stop``."""
         if self.pool is None:
-            return self._read(self.cands[n])
-        for i in range(n, min(n + self.size, len(self.cands))):
-            if i not in self.waiting:
-                self.waiting[i] = self.pool.submit(self._read, self.cands[i])
-        return self.waiting.pop(n).result()
+            for cand in self.cands:
+                yield cand, partial(self._read, cand)
+            return
+        waiting: dict[Future, Candidate] = {}
+        rest = iter(self.cands)
+        while True:
+            for cand in islice(rest, self.size - len(waiting)):
+                waiting[self.pool.submit(self._read, cand)] = cand
+            if not waiting:
+                return
+            done, _ = wait(waiting, timeout=0.5, return_when=FIRST_COMPLETED)
+            if not done and stop():
+                return
+            for future in done:
+                yield waiting.pop(future), future.result
 
     def close(self) -> None:
         if self.pool is not None:   # reads already under way end on their own time limit; nothing waits for them
@@ -632,7 +648,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
     def work_through(batch: list[Candidate], sited: list[Candidate], reading: _ReadAhead) -> None:
         nonlocal status, message
         call_list: list[tuple[Candidate, list, str]] = []
-        for n, cand in enumerate(sited, 1):
+        for n, (cand, read) in enumerate(reading.each(out_of_time), 1):
             if target_met():
                 return
             if out_of_time():
@@ -641,7 +657,7 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             domain = domain_of(cand.website)
             note("step", f"Reading {domain} ({n} of {len(sited)})...")
             try:
-                pages = reading.pages(n - 1)
+                pages = read()
             except FetchBlocked as blocked:
                 site_failures[id(cand)] = (blocked.code, getattr(blocked, "target", ""))
                 broken = lead_needs.broken_site_needs(cand.website, blocked.code, str(blocked), inputs.service)
@@ -692,6 +708,9 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             if key != "skipped":
                 count_lead(pid, fits, group)
             store.update_run(owner, run_id, **counts)
+        if out_of_time() and not target_met():   # the time ran out while only slow sites were left
+            status, message = "stopped", "This run reached its time limit. The leads so far are kept."
+            return
 
         # Businesses with no website: the clearest need there is, and nothing to read.
         call_list += [(c, lead_needs.no_website_needs(c.listing_url or "https://www.openstreetmap.org", inputs.service),
@@ -959,13 +978,19 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
                     counts["drafted"] += 1
             store.update_run(owner, run_id, **counts)
 
+    map_page = 0
     try:
         if inputs.anywhere:   # 2026-12-08: no map and no local listings; the web search finds them
             from gambit.outreach.sources import Found
             listed = Found()
         else:
             note("step", f"Searching {deps.source_label} in {places}...")
-            listed = deps.candidates(inputs)
+            if inputs.nationwide and deps.read_ahead and deps.more_candidates is not None:
+                # 2026-12-21: our own list costs nothing to read further, and a longer first page keeps every reader busy
+                map_page = FIRST_LIST_PAGE
+                listed = deps.more_candidates(inputs, map_page, None)
+            else:
+                listed = deps.candidates(inputs)
         if deps.places is not None and not inputs.anywhere:   # 2026-11-26: Google listings first when the owner's key is set
             try:
                 google = deps.places.find(inputs, owner)
@@ -1001,7 +1026,6 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             except Exception:
                 note("result", "Extra map listings unavailable. Continuing with existing results.")
         rounds, empty_rounds = 0, 0
-        map_page = 0
         if deps.searcher is not None and len(batch) < SEARCH_WHEN_FEWER_THAN * inputs.count:
             batch += search_round(0)
             rounds = 1
