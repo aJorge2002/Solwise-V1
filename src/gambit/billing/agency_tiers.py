@@ -19,6 +19,8 @@ class Tier:
     clients: int
     leads_per_month: int
     features: frozenset[str]
+    research_leads: int = 0          # leads a month the paid research allowance covers (shown on the card)
+    research_micro_per_month: int = 0   # paid research spend a month, micro dollars, across the agency (0 = no cap)
 
 
 # Feature key to the plain name a locked notice uses ("Agency opens AI agents.").
@@ -47,12 +49,18 @@ _LEADS = frozenset({"clients", "leads", "won"})
 _AGENCY = _LEADS | {"ai_answering", "agents", "booking", "forms", "chat", "money", "results", "phone_app"}
 _PRO = _AGENCY | {"brand", "domain", "rebilling", "templates", "team", "approvals", "activity"}
 
-LEADS = Tier("leads", "Leads", 4900, "STRIPE_PRICE_LEADS_MONTHLY", 1, 100, _LEADS)
-AGENCY = Tier("agency", "Agency", 9700, "STRIPE_PRICE_AGENCY_MONTHLY", 3, 300, frozenset(_AGENCY))
-AGENCY_PRO = Tier("agency_pro", "Agency Pro", 19700, "STRIPE_PRICE_AGENCY_PRO_MONTHLY", 10, 1000, frozenset(_PRO))
+# 2026-12-21 (owner: "only one 49.99 plan", caps approved): one plan with every feature, capped so it keeps a margin
+# at $49.99: 3 clients, about 250 leads a month (free searches cost nothing), paid research for about 50 of them
+# ($4.50 a month at the measured ~$0.09 a lead), and Google listings at 5 a day per owner (outreach/places.py).
+# The id is shared with plans.SOLWISE: the same subscription opens the owner reports too.
+SOLWISE = Tier("solwise", "Solwise", 4999, "STRIPE_PRICE_SOLWISE_MONTHLY", 3, 250, frozenset(_PRO),
+               research_leads=50, research_micro_per_month=4_500_000)
 
-TIERS: tuple[Tier, ...] = (LEADS, AGENCY, AGENCY_PRO)
+TIERS: tuple[Tier, ...] = (SOLWISE,)
 BY_ID: dict[str, Tier] = {t.id: t for t in TIERS}
+# Retired tiers (Leads $49, Agency $97, Agency Pro $197): a subscription or grant that still names one is the one plan.
+LEGACY: dict[str, Tier] = {old: SOLWISE for old in ("leads", "agency", "agency_pro")}
+GRANT_IDS: tuple[str, ...] = (*BY_ID, *LEGACY)
 TRIAL_DAYS = 3   # 2026-12-09 (owner): 3 day free trial (was 14)
 
 # Pages any member reaches whatever the plan, also without one: the agency's front door, moving between agencies,
@@ -114,7 +122,9 @@ def op_feature(endpoint: str, form: Mapping[str, str]) -> str | None:
 
 def get(tier_id: object) -> Tier | None:
     """The tier for a known id, else None (anything from a form, a URL or Stripe metadata goes through here)."""
-    return BY_ID.get(tier_id) if isinstance(tier_id, str) else None
+    if not isinstance(tier_id, str):
+        return None
+    return BY_ID.get(tier_id) or LEGACY.get(tier_id)
 
 
 def opens(tier: Tier | None, feature: str) -> bool:
@@ -134,4 +144,4 @@ def buyable(tier: Tier, environ: Mapping[str, str]) -> bool:
 
 
 def price_label(tier: Tier) -> str:
-    return f"${tier.price_cents // 100}"
+    return f"${tier.price_cents // 100:,}.{tier.price_cents % 100:02d}"

@@ -1,4 +1,4 @@
-"""Agency tiers (plan 2026-11-27, Task 2): buying a tier with a 14 day trial, once per account. Fake Stripe only."""
+"""Agency tiers (plan 2026-11-27, Task 2; one plan since 2026-12-21): buying it with a 3 day trial, once per account. Fake Stripe only."""
 
 from __future__ import annotations
 
@@ -13,14 +13,17 @@ from gambit.billing import agency_tiers
 from gambit.billing.store import BillingStore
 from gambit.billing.sync import reconcile
 
-TIER_ENV = {"STRIPE_PRICE_LEADS_MONTHLY": "price_leads", "STRIPE_PRICE_AGENCY_MONTHLY": "price_agency",
+# 2026-12-21: the one plan (same Price as the owner plan), plus retired plans' Prices, still recognised for live subscriptions
+TIER_ENV = {"STRIPE_PRICE_SOLWISE_MONTHLY": "price_solwise", "STRIPE_PRICE_GROWTH_MONTHLY": "price_growth",
+            "STRIPE_PRICE_LEADS_MONTHLY": "price_leads", "STRIPE_PRICE_AGENCY_MONTHLY": "price_agency",
             "STRIPE_PRICE_AGENCY_PRO_MONTHLY": "price_agency_pro"}
 
 
 class TierGateway(FakeGateway):
-    def create_tier_checkout(self, *, user_id, customer_id, tier, nonce, trial_days):
+    def create_tier_checkout(self, *, user_id, customer_id, tier, nonce, trial_days, interval="month"):
+        price = self.config.price_for(tier.id, "year") if interval == "year" else self.config.tier_prices[tier.id]
         params = {"mode": "subscription", "customer": customer_id, "client_reference_id": user_id,
-                  "line_items": [{"price": self.config.tier_prices[tier.id], "quantity": 1}],
+                  "line_items": [{"price": price, "quantity": 1}], "interval": interval,
                   "payment_method_collection": "always",
                   "metadata": {"solwise_user_id": user_id, "plan_id": tier.id},
                   "subscription_data": {"metadata": {"solwise_user_id": user_id, "plan_id": tier.id},
@@ -61,8 +64,8 @@ def owner_of_new_agency(env, email="owner@bright.example"):
     return client, agency, user_id(env, email)
 
 
-def buy(env, client, tier_id="agency"):
-    return client.post(f"/agency/plans/{tier_id}/checkout", data={"csrf": env.csrf(client)})
+def buy(env, client, tier_id="solwise", interval="month"):
+    return client.post(f"/agency/plans/{tier_id}/checkout", data={"csrf": env.csrf(client), "interval": interval})
 
 
 def tier_calls(env):
@@ -79,11 +82,27 @@ def test_first_checkout_has_a_3_day_trial_and_asks_for_a_card(env):
     response = buy(env, client)
     assert response.status_code == 303 and response.headers["Location"].startswith("https://checkout.stripe.test/")
     [(_, who, tier_id, params)] = tier_calls(env)
-    assert who == uid and tier_id == "agency"
+    assert who == uid and tier_id == "solwise"
     assert params["subscription_data"]["trial_period_days"] == 3   # 2026-12-09 (owner): 3 day trial
     assert params["payment_method_collection"] == "always"
-    assert params["metadata"]["plan_id"] == "agency"
-    assert params["line_items"][0]["price"] == "price_agency"
+    assert params["metadata"]["plan_id"] == "solwise"
+    assert params["line_items"][0]["price"] == "price_solwise"
+
+
+def test_yearly_checkout_uses_the_yearly_price_with_the_trial(env):
+    client, _agency, _uid = owner_of_new_agency(env)
+    response = buy(env, client, interval="year")
+    assert response.status_code == 303
+    [(_, _who, _tier, params)] = tier_calls(env)
+    assert params["interval"] == "year" and params["line_items"][0]["price"] == "price_solwise_y"
+    assert params["subscription_data"]["trial_period_days"] == 3
+
+
+def test_a_price_that_differs_from_the_plan_is_never_charged(env):
+    client, _agency, _uid = owner_of_new_agency(env)
+    env.gateway().price_good = False
+    response = buy(env, client)
+    assert response.status_code == 302 and "/agency/tiers" in response.headers["Location"] and tier_calls(env) == []
 
 
 def test_a_double_click_reuses_the_open_checkout(env):
@@ -104,7 +123,7 @@ def test_cancel_and_restart_gives_no_second_trial(env):
     client, _agency, uid = owner_of_new_agency(env)
     buy(env, client)
     customer = env.billing.store.customer_id(uid)
-    env.gateway().subscriptions["sub_t"] = stripe_sub("sub_t", customer, status="trialing", price="price_agency",
+    env.gateway().subscriptions["sub_t"] = stripe_sub("sub_t", customer, status="trialing", price="price_solwise",
                                                       start=time.time() - 5, end=time.time() + 14 * 86400)
     reconcile(env.billing.store, env.gateway(), "sub_t")
     assert env.billing.store.trial_used(uid)
@@ -148,11 +167,11 @@ def test_unknown_tier_is_not_found(env):
 
 
 def test_unbuyable_tier_is_refused(tmp_path):
-    env = tier_env(tmp_path, {"STRIPE_PRICE_AGENCY_PRO_MONTHLY": ""})
+    env = tier_env(tmp_path, {"STRIPE_PRICE_SOLWISE_MONTHLY": ""})
     client, _agency, _uid = owner_of_new_agency(env)
-    response = buy(env, client, "agency_pro")
+    response = buy(env, client)
     assert response.status_code == 302 and "/agency/tiers" in response.headers["Location"]
-    assert tier_calls(env) == []
+    assert not env.billing.sales_open and tier_calls(env) == []   # no plan Price: checkout is closed
     page = client.get("/agency/tiers").get_data(as_text=True)
     assert "opens soon" in page
 
@@ -192,7 +211,7 @@ def test_webhook_trialing_agency_sub_is_recorded(env):
     assert env.billing.store.trial_used(uid)
 
 
-def test_an_agency_subscription_opens_no_owner_report_plan(tmp_path):
+def test_an_old_agency_subscription_is_the_one_plan_and_opens_the_reports_too(tmp_path):
     from gambit.billing import entitlement
     store = BillingStore(tmp_path / "billing.db")
     from gambit.billing.store import Subscription
@@ -200,6 +219,24 @@ def test_an_agency_subscription_opens_no_owner_report_plan(tmp_path):
     store.apply_subscription(Subscription("u1", "sub_1", "cus_1", "agency", "active", now - 5, now + 86400, now + 86400,
                                           False, 0.0), grants_access=lambda s: True)
     ent = entitlement.resolve(store, "u1")
-    assert not ent.active and ent.plan is None
+    from gambit.billing import plans
+    assert ent.active and ent.plan is plans.SOLWISE   # 2026-12-21: one plan opens everything
     assert entitlement.subscription_grants_access(store.subscription("u1"), now)
-    assert agency_tiers.get(store.subscription("u1").plan_id).name == "Agency"
+    assert agency_tiers.get(store.subscription("u1").plan_id).name == "Solwise"
+
+
+def test_without_the_plan_price_the_webhook_still_syncs_an_old_subscription(tmp_path):
+    """Review of the one plan change (2026-12-21): deploying before STRIPE_PRICE_SOLWISE_MONTHLY is set must not stop
+    Stripe events reaching billing.db for customers on the retired Prices."""
+    env = tier_env(tmp_path, {"STRIPE_PRICE_SOLWISE_MONTHLY": ""})
+    assert not env.billing.sales_open
+    client, _agency, uid = owner_of_new_agency(env)
+    env.billing.store.save_customer(uid, "cus_old")
+    env.gateway().subscriptions["sub_old"] = stripe_sub("sub_old", "cus_old", status="canceled", price="price_agency_pro",
+                                                        start=time.time() - 5, end=time.time() + 30 * 86400)
+    body = json.dumps({"id": "evt_old", "type": "customer.subscription.deleted", "data": {"object": {"id": "sub_old"}}})
+    hook = env.app.test_client().post("/billing/webhook", data=body, headers={"Stripe-Signature": "good"})
+    assert hook.status_code == 200 and hook.get_json()["outcome"] == "handled"
+    sub = env.billing.store.subscription(uid)
+    assert sub.plan_id == "agency_pro" and sub.status == "canceled"
+    assert "Start 3 day free trial" not in client.get("/agency/tiers").get_data(as_text=True)

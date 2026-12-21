@@ -46,7 +46,7 @@ def test_i1_an_owner_plan_grant_and_a_tier_grant_both_count(env):
     env.billing.store.add_grant(uid, "growth", source="admin", days=30)
     env.billing.store.add_grant(uid, "agency_pro", source="admin", ends_at=4102444800)
     assert entitlement.resolve(env.billing.store, uid).active
-    assert account_tier(env.billing.store, uid).id == "agency_pro"
+    assert account_tier(env.billing.store, uid).id == "solwise"   # 2026-12-21: an old Agency Pro grant is the one plan
 
 
 def test_i1_a_later_owner_plan_grant_does_not_hide_the_tier(env):
@@ -54,7 +54,9 @@ def test_i1_a_later_owner_plan_grant_does_not_hide_the_tier(env):
     _client, _agency, uid = owner_of_new_agency(env)
     env.billing.store.add_grant(uid, "agency", source="admin", days=10)
     env.billing.store.add_grant(uid, "growth", source="admin", days=60)
-    assert account_tier(env.billing.store, uid).id == "agency"
+    assert account_tier(env.billing.store, uid).id == "solwise"
+    env.billing.store.add_grant("solo", "growth", source="admin", days=60)
+    assert account_tier(env.billing.store, "solo") is None   # an old owner report plan never opens the agency part
 
 
 def test_i2_checkout_from_a_second_owned_agency_is_refused_and_names_the_first(env):
@@ -73,24 +75,25 @@ def test_i2_plan_page_shows_the_agencys_tier_from_the_owner_grant(env):
     client, _agency, uid = owner_of_new_agency(env)
     env.billing.store.add_grant(uid, "agency_pro", source="admin", ends_at=4102444800)
     body = client.get("/agency/tiers").get_data(as_text=True)
-    assert "no plan yet" not in body and "<strong>Agency Pro</strong>" in body
+    assert "no plan yet" not in body and "<strong>Solwise</strong>" in body
 
 
 def test_i3_restoring_an_archived_client_respects_the_limit(env):
     client, agency, uid = owner_of_new_agency(env)
-    give(env, uid, "leads")
+    give(env, uid, "solwise")
     actor = Actor.user(uid)
     a = env.svc.create_client(actor, agency, name="Alpha")
     env.svc.archive_client(actor, agency, a)
-    post(env, client, "/agency/clients/new", name="Beta")
-    assert len(env.svc.visible_clients(actor, agency)) == 1
+    for name in ("Beta", "Gamma", "Delta"):
+        post(env, client, "/agency/clients/new", name=name)
+    assert len(env.svc.visible_clients(actor, agency)) == 3
     with client.session_transaction() as sess:
         sess.pop("agency_notice", None)
     response = post(env, client, f"/agency/c/{a}/archive", archived="0", restore="1")
     with client.session_transaction() as sess:
         notice = sess.get("agency_notice", "")
-    assert "room for 1 client" in notice, (response.status_code, notice)
-    assert len(env.svc.visible_clients(actor, agency)) == 1
+    assert "room for 3 clients" in notice, (response.status_code, notice)
+    assert len(env.svc.visible_clients(actor, agency)) == 3
 
 
 def test_i4_a_lapsed_agency_can_still_stop_and_record_an_opt_out(env):
@@ -104,35 +107,30 @@ def test_i4_a_lapsed_agency_can_still_stop_and_record_an_opt_out(env):
     assert "/agency/tiers" not in response.headers.get("Location", "")
 
 
-def test_i5_leads_tier_cannot_turn_on_the_ai_receptionist(env):
+def test_i5_an_old_leads_subscription_can_turn_on_the_ai_receptionist(env):
+    """2026-12-21 (owner): one plan opens everything, so the old Leads lock is gone."""
     client, agency, uid = owner_of_new_agency(env)
     give(env, uid, "leads")
     cid = env.svc.create_client(Actor.user(uid), agency, name="Valley Plumbing")
     response = post(env, client, f"/agency/c/{cid}/messaging", op="routing", number_id="1", mode="retell")
-    assert response.status_code == 302 and "/agency/tiers" in response.headers["Location"]
-    with client.session_transaction() as sess:
-        assert "Agency opens AI answering." in sess.get("agency_notice", "")
+    assert "/agency/tiers" not in response.headers.get("Location", "")
 
 
-def test_i5_leads_tier_cannot_invite_to_the_phone_app(env):
+def test_i5_without_a_plan_the_ai_receptionist_still_waits_for_one(env):
     client, agency, uid = owner_of_new_agency(env)
-    give(env, uid, "leads")
     cid = env.svc.create_client(Actor.user(uid), agency, name="Valley Plumbing")
-    response = post(env, client, f"/agency/c/{cid}", op="invite_app", email="boss@valley.example")
+    response = post(env, client, f"/agency/c/{cid}/messaging", op="routing", number_id="1", mode="retell")
     assert response.status_code == 302 and "/agency/tiers" in response.headers["Location"]
 
 
-def test_i5_leads_tier_won_with_a_price_makes_no_retainer(env):
+def test_i5_the_plan_opens_payments_for_won(env):
     _client, agency, uid = owner_of_new_agency(env)
+    with env.app.test_request_context():
+        assert env.app.extensions["agency_feature_open"](agency, "money") is False   # no plan yet
     give(env, uid, "leads")
     with env.app.test_request_context():
         opened = env.app.extensions["agency_feature_open"]
-        assert opened(agency, "money") is False and opened(agency, "leads") is True
-    other = env.svc.create_agency("Pro Shop", "pro@shop.example")
-    env.signed_in("pro@shop.example").get("/agency")
-    env.billing.store.add_grant(user_id(env, "pro@shop.example"), "agency_pro", source="admin", ends_at=4102444800)
-    with env.app.test_request_context():
-        assert env.app.extensions["agency_feature_open"](other, "money") is True
+        assert opened(agency, "money") is True and opened(agency, "leads") is True
 
 
 def test_i6_a_subscriber_changes_plan_through_billing_management(env):
@@ -150,7 +148,7 @@ def test_i6_a_subscriber_changes_plan_through_billing_management(env):
 def test_the_sample_client_takes_no_place_in_the_plan(env):
     from gambit.crm import onboarding
     client, agency, uid = owner_of_new_agency(env)
-    give(env, uid, "leads")
+    give(env, uid, "solwise")
     onboarding.add_sample(env.svc, agency)
     assert env.svc.active_client_count(agency) == 0
     post(env, client, "/agency/clients/new", name="Real One")

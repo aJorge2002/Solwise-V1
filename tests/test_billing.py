@@ -1,4 +1,4 @@
-"""Launch 2026-11-08: three monthly plans, the server-side paywall, Stripe checkout and webhooks, test access codes and
+"""Launch 2026-11-08 (one plan since 2026-12-21): the plan, the server-side paywall, Stripe checkout and webhooks, test access codes and
 plan allowances. Real Flask routes and SQLite; a fake Stripe gateway (no network); real Stripe signature checks."""
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ from gambit.billing.sync import handle_event, reconcile
 from gambit.insights.ledger import BudgetExceeded, Limits
 from gambit.workspace.store import PlanCapReached, WorkspaceStore
 
-PRICES = {"starter": "price_starter", "growth": "price_growth", "operator": "price_operator"}
-YEARLY = {"starter": "price_starter_y", "growth": "price_growth_y", "operator": "price_operator_y"}
+PRICES = {"solwise": "price_solwise"}   # 2026-12-21: one plan
+YEARLY = {"solwise": "price_solwise_y"}
 STRIPE_ENV = {"STRIPE_SECRET_KEY": "sk_test_x", "STRIPE_WEBHOOK_SECRET": "whsec_test", "GAMBIT_PUBLIC_URL": "http://127.0.0.1:5000",
               **{p.price_env: PRICES[p.id] for p in plans.PLANS}, **{p.yearly_env: YEARLY[p.id] for p in plans.PLANS}}
 NOW = 1_800_000_000.0
@@ -80,7 +80,7 @@ class FakeGateway:
         return json.loads(payload)
 
 
-def stripe_sub(sub_id, customer, *, status="active", price="price_growth", start=NOW - 10, end=NOW + 30 * 86400, cancel=False):
+def stripe_sub(sub_id, customer, *, status="active", price="price_solwise", start=NOW - 10, end=NOW + 30 * 86400, cancel=False):
     return {"id": sub_id, "customer": customer, "status": status, "cancel_at_period_end": cancel,
             "items": {"data": [{"price": {"id": price}, "current_period_start": start, "current_period_end": end}]}}
 
@@ -98,18 +98,24 @@ def store(tmp_path):
 
 # ============================================================== plans: one source of truth
 
-def test_plans_are_three_monthly_usd_prices_in_cents():
-    assert [(p.id, p.price_cents) for p in plans.PLANS] == [("starter", 999), ("growth", 1499), ("operator", 2499)]
-    assert [p.price_label for p in plans.PLANS] == ["$9.99", "$14.99", "$24.99"]
-    assert [(p.yearly_label, p.yearly_monthly_label) for p in plans.PLANS] == [("$83.88", "$6.99"), ("$125.88", "$10.49"), ("$209.88", "$17.49")]
+def test_one_plan_is_4999_a_month_in_usd_cents():
+    """2026-12-21 (owner): one plan, $49.99 a month or $419.88 a year (30% off)."""
+    assert [(p.id, p.price_cents) for p in plans.PLANS] == [("solwise", 4999)]
+    assert [p.price_label for p in plans.PLANS] == ["$49.99"]
+    assert [(p.yearly_label, p.yearly_monthly_label) for p in plans.PLANS] == [("$419.88", "$34.99")]
     assert all(0.295 <= 1 - p.yearly_cents / (p.price_cents * 12) <= 0.305 for p in plans.PLANS)   # 30% off
-    assert [(p.analyses, p.ai_replies, p.active_plans) for p in plans.PLANS] == [(5, 100, 1), (20, 300, 5), (60, 800, 20)]
+    assert [(p.analyses, p.ai_replies, p.active_plans) for p in plans.PLANS] == [(20, 300, 5)]
     assert plans.get("enterprise") is None and plans.get(None) is None and plans.get(["growth"]) is None
+    assert plans.get("growth") is plans.SOLWISE   # a retired plan's subscription or grant is the one plan
 
 
 def test_checkout_is_closed_until_every_stripe_setting_is_present():
-    made, missing = config_from_env({**STRIPE_ENV, "STRIPE_PRICE_GROWTH_MONTHLY": ""}, "https://solwise.org")
-    assert made is None and missing == ["STRIPE_PRICE_GROWTH_MONTHLY"]
+    made, missing = config_from_env({**STRIPE_ENV, "STRIPE_PRICE_SOLWISE_MONTHLY": ""}, "https://solwise.org")
+    # 2026-12-21: no plan Price closes checkout but keeps a config, so the webhook still syncs subscriptions
+    assert made is not None and not made.monthly_open and missing == ["STRIPE_PRICE_SOLWISE_MONTHLY"]
+    assert made.price_for("solwise", "month") is None and made.plan_for_price("") is None
+    made, missing = config_from_env({**STRIPE_ENV, "STRIPE_WEBHOOK_SECRET": ""}, "https://solwise.org")
+    assert made is None and missing == ["STRIPE_WEBHOOK_SECRET"]
     made, missing = config_from_env(STRIPE_ENV, None)
     assert made is None and missing == ["GAMBIT_PUBLIC_URL"]
     assert "sk_test_x" not in repr(config())   # secrets never appear in a repr or log line
@@ -120,7 +126,7 @@ def test_checkout_is_closed_until_every_stripe_setting_is_present():
 def test_codes_are_stored_only_as_hashes(store, tmp_path):
     code = new_code()
     assert re.fullmatch(r"[A-Z2-9]{4}(-[A-Z2-9]{4}){4}", code)
-    store.create_code(code, plan_id="growth", emails=["t@example.com"])
+    store.create_code(code, plan_id="solwise", emails=["t@example.com"])
     raw = (tmp_path / "billing.db").read_bytes()
     assert code.encode() not in raw and code.replace("-", "").encode() not in raw
     assert code_hash(code) == code_hash(code.lower().replace("-", " "))
@@ -128,17 +134,17 @@ def test_codes_are_stored_only_as_hashes(store, tmp_path):
 
 def test_a_valid_code_gives_seven_days_of_growth_test_access(store):
     code = new_code()
-    store.create_code(code, plan_id="growth", emails=["T@Example.com"])
+    store.create_code(code, plan_id="solwise", emails=["T@Example.com"])
     grant = store.redeem(code, user_id="u1", email="t@example.com")
-    assert grant.plan_id == "growth" and grant.ends_at - grant.starts_at == 7 * 86400
+    assert grant.plan_id == "solwise" and grant.ends_at - grant.starts_at == 7 * 86400
     ent = entitlement.resolve(store, "u1")
-    assert ent.kind == "tester" and ent.active and ent.plan is plans.GROWTH and ent.status == "test"
+    assert ent.kind == "tester" and ent.active and ent.plan is plans.SOLWISE and ent.status == "test"
 
 
 @pytest.mark.parametrize("case", ["invalid", "expired", "revoked", "wrong_account", "already_redeemed", "used_up"])
 def test_bad_codes_are_refused(store, case):
     code = new_code()
-    made = store.create_code(code, plan_id="growth", emails=["t@example.com", "u@example.com"])
+    made = store.create_code(code, plan_id="solwise", emails=["t@example.com", "u@example.com"])
     if case == "expired":
         store.clock.now += 25 * 3600
     if case == "revoked":
@@ -155,7 +161,7 @@ def test_bad_codes_are_refused(store, case):
 
 def test_reusing_a_code_never_extends_or_restarts_access(store):
     code = new_code()
-    store.create_code(code, plan_id="growth", emails=["t@example.com"], max_redemptions=5)
+    store.create_code(code, plan_id="solwise", emails=["t@example.com"], max_redemptions=5)
     first = store.redeem(code, user_id="u1", email="t@example.com")
     store.clock.now += 3 * 86400
     with pytest.raises(RedeemError):
@@ -166,7 +172,7 @@ def test_reusing_a_code_never_extends_or_restarts_access(store):
 def test_simultaneous_redemptions_cannot_exceed_the_limit(store):
     code = new_code()
     emails = [f"t{i}@example.com" for i in range(12)]
-    store.create_code(code, plan_id="growth", emails=emails, max_redemptions=3)
+    store.create_code(code, plan_id="solwise", emails=emails, max_redemptions=3)
     results: list[str] = []
 
     def go(i):
@@ -184,11 +190,11 @@ def test_simultaneous_redemptions_cannot_exceed_the_limit(store):
 
 def test_a_grant_ends_on_time_and_can_be_revoked(store):
     code = new_code()
-    made = store.create_code(code, plan_id="growth", emails=["t@example.com"])
+    made = store.create_code(code, plan_id="solwise", emails=["t@example.com"])
     store.redeem(code, user_id="u1", email="t@example.com")
     store.revoke_code(made.id, with_grants=True)
     assert entitlement.resolve(store, "u1").kind == "none"
-    grant = store.add_grant("u2", "starter", source="admin", days=1)
+    grant = store.add_grant("u2", "solwise", source="admin", days=1)
     store.clock.now += 86400 + 1
     ent = entitlement.resolve(store, "u2")
     assert ent.kind == "none" and ent.ever is True and grant is not None
@@ -196,7 +202,7 @@ def test_a_grant_ends_on_time_and_can_be_revoked(store):
 
 # ============================================================== entitlement from Stripe state
 
-def sub_row(status="active", plan_id="growth", paid_through=NOW + 100, sub_id="sub_1", user="u1"):
+def sub_row(status="active", plan_id="solwise", paid_through=NOW + 100, sub_id="sub_1", user="u1"):
     return Subscription(user, sub_id, "cus_1", plan_id, status, NOW - 10, NOW + 100, paid_through, False, 0.0)
 
 
@@ -220,10 +226,10 @@ def test_an_unknown_price_grants_nothing(store):
 
 
 def test_a_real_subscription_wins_over_a_test_grant(store):
-    store.add_grant("u1", "operator", source="admin", days=5)
-    store.apply_subscription(sub_row(plan_id="starter"), grants_access=lambda s: False)
+    store.add_grant("u1", "solwise", source="admin", days=5)
+    store.apply_subscription(sub_row(plan_id="solwise"), grants_access=lambda s: False)
     ent = entitlement.resolve(store, "u1")
-    assert ent.kind == "paid" and ent.plan is plans.STARTER
+    assert ent.kind == "paid" and ent.plan is plans.SOLWISE
 
 
 def test_a_stale_event_about_an_older_subscription_cannot_revoke_the_current_one(store):
@@ -264,11 +270,11 @@ def test_usage_is_per_owner_and_per_billing_period(store):
 
 
 def test_plan_switch_or_webhook_replay_does_not_reset_usage(store):
-    store.apply_subscription(sub_row(plan_id="growth"), grants_access=lambda s: False)
+    store.apply_subscription(sub_row(plan_id="solwise"), grants_access=lambda s: False)
     period = entitlement.resolve(store, "u1").period
     store.reserve("u1", period, "analysis", "a", 20)
     store.complete("u1", "analysis", "a")
-    store.apply_subscription(sub_row(plan_id="operator"), grants_access=lambda s: False)   # same period start
+    store.apply_subscription(sub_row(plan_id="solwise"), grants_access=lambda s: False)   # same period start
     ent = entitlement.resolve(store, "u1")
     assert ent.period == period and entitlement.usage(store, "u1", ent, "analysis").used == 1
 
@@ -287,10 +293,10 @@ def test_the_plan_cap_counts_unarchived_plans(tmp_path):
 
 
 def test_the_funnel_counts_each_step_once_per_subject_and_keeps_testers_apart(store):
-    assert store.record("checkout_started", "u1", plan_id="growth") is True
-    assert store.record("checkout_started", "u1", plan_id="growth") is False
-    store.record("subscription_activated", "u1", plan_id="growth")
-    store.record("test_access_started", "u2", plan_id="growth", tester=True)
+    assert store.record("checkout_started", "u1", plan_id="solwise") is True
+    assert store.record("checkout_started", "u1", plan_id="solwise") is False
+    store.record("subscription_activated", "u1", plan_id="solwise")
+    store.record("test_access_started", "u2", plan_id="solwise", tester=True)
     assert store.funnel_counts() == {"checkout_started": 1, "subscription_activated": 1}
 
 
@@ -299,11 +305,11 @@ def test_the_funnel_counts_each_step_once_per_subject_and_keeps_testers_apart(st
 def test_reconcile_stores_stripes_current_state_not_the_payload(store):
     gateway = FakeGateway(config())
     store.save_customer("u1", "cus_1")
-    gateway.subscriptions["sub_1"] = stripe_sub("sub_1", "cus_1", price="price_operator")
+    gateway.subscriptions["sub_1"] = stripe_sub("sub_1", "cus_1", price="price_solwise")
     event = {"id": "evt_1", "type": "customer.subscription.updated",
-             "data": {"object": {"id": "sub_1", "status": "active", "items": {"data": [{"price": {"id": "price_starter"}}]}}}}
+             "data": {"object": {"id": "sub_1", "status": "active", "items": {"data": [{"price": {"id": "price_solwise"}}]}}}}
     assert handle_event(store, gateway, event) == "handled"
-    assert store.subscription("u1").plan_id == "operator"
+    assert store.subscription("u1").plan_id == "solwise"
     assert handle_event(store, gateway, event) == "duplicate"
     assert [c for c in gateway.calls if c[0] == "get_subscription"] == [("get_subscription", "sub_1")]
 
@@ -380,7 +386,7 @@ def paid_env(tmp_path):
     return env
 
 
-def make_paid(env, email, plan_price="price_growth"):
+def make_paid(env, email, plan_price="price_solwise"):
     user = f"id-{email}"
     customer = env.billing.store.save_customer(user, "cus_" + user)
     env.gateway().subscriptions["sub_" + user] = stripe_sub("sub_" + user, customer, price=plan_price,
@@ -393,9 +399,11 @@ def test_signed_in_without_a_plan_goes_to_plan_choice(paid_env):
     response = client.get("/workspace")
     assert response.status_code == 302 and "/pricing?reason=plan_required" in response.headers["Location"]
     page = text(client.get(response.headers["Location"]))
-    for price in ("$9.99", "$14.99", "$24.99", "$6.99", "$83.88 billed yearly"):
+    for price in ("$49.99", "$34.99", "$419.88 billed yearly"):
         assert price in page
-    assert "Plans for your own business numbers" in page and "Have an access code?" in page
+    for gone in ("$9.99", "$14.99", "$24.99", "$97", "$197", "Agency Pro"):
+        assert gone not in page
+    assert "One plan with everything Solwise does" in page and "Have an access code?" in page
 
 
 def test_paid_routes_refuse_without_access_also_as_json(paid_env):
@@ -408,41 +416,41 @@ def test_paid_routes_refuse_without_access_also_as_json(paid_env):
 
 
 def test_signed_out_visitors_see_prices_without_the_quiz(paid_env):
-    page = text(paid_env.app.test_client().get("/pricing?plan=operator"))
-    assert "$24.99" in page and "/signup?next=" in page and "Continue with" not in page
+    page = text(paid_env.app.test_client().get("/pricing?plan=solwise"))
+    assert "$49.99" in page and "/signup?next=" in page and "Continue with" not in page
 
 
 def test_checkout_maps_the_plan_on_the_server_and_a_double_click_reuses_it(paid_env):
     client = paid_env.signed_in("buyer@test.co")
     csrf = paid_env.csrf(client)
-    first = client.post("/billing/checkout", data={"csrf": csrf, "plan": "growth", "price": "price_evil", "amount": "1"})
-    second = client.post("/billing/checkout", data={"csrf": csrf, "plan": "growth"})
+    first = client.post("/billing/checkout", data={"csrf": csrf, "plan": "solwise", "price": "price_evil", "amount": "1"})
+    second = client.post("/billing/checkout", data={"csrf": csrf, "plan": "solwise"})
     assert first.status_code == 303 and first.headers["Location"] == second.headers["Location"]
     checkouts = [c for c in paid_env.gateway().calls if c[0] == "checkout"]
-    assert len(checkouts) == 1 and checkouts[0][2] == "growth"
+    assert len(checkouts) == 1 and checkouts[0][2] == "solwise"
     assert client.post("/billing/checkout", data={"csrf": csrf, "plan": "platinum"}).status_code == 400
-    assert client.post("/billing/checkout", data={"plan": "growth"}).status_code in (400, 403)   # no CSRF token
+    assert client.post("/billing/checkout", data={"plan": "solwise"}).status_code in (400, 403)   # no CSRF token
 
 
 def test_yearly_checkout_uses_the_yearly_price_and_is_a_separate_click(paid_env):
     client = paid_env.signed_in("yearly@test.co")
     csrf = paid_env.csrf(client)
-    assert client.post("/billing/checkout", data={"csrf": csrf, "plan": "growth", "interval": "year"}).status_code == 303
-    assert client.post("/billing/checkout", data={"csrf": csrf, "plan": "growth", "interval": "month"}).status_code == 303
+    assert client.post("/billing/checkout", data={"csrf": csrf, "plan": "solwise", "interval": "year"}).status_code == 303
+    assert client.post("/billing/checkout", data={"csrf": csrf, "plan": "solwise", "interval": "month"}).status_code == 303
     intervals = [c[4] for c in paid_env.gateway().calls if c[0] == "checkout"]
     assert intervals == ["year", "month"]
-    assert client.post("/billing/checkout", data={"csrf": csrf, "plan": "growth", "interval": "week"}).status_code == 400
-    assert config().price_for("operator", "year") == "price_operator_y" and config().plan_for_price("price_growth_y") == "growth"
+    assert client.post("/billing/checkout", data={"csrf": csrf, "plan": "solwise", "interval": "week"}).status_code == 400
+    assert config().price_for("solwise", "year") == "price_solwise_y" and config().plan_for_price("price_solwise_y") == "solwise"
 
 
 def test_yearly_checkout_stays_closed_until_all_three_yearly_prices_exist():
-    made, _ = config_from_env({**STRIPE_ENV, "STRIPE_PRICE_GROWTH_YEARLY": ""}, "https://solwise.org")
-    assert made is not None and not made.yearly_open and made.price_for("starter", "year") is None
+    made, _ = config_from_env({**STRIPE_ENV, "STRIPE_PRICE_SOLWISE_YEARLY": ""}, "https://solwise.org")
+    assert made is not None and not made.yearly_open and made.price_for("solwise", "year") is None
 
 
 def test_a_yearly_plan_renews_its_allowance_every_month(store):
     year = 365 * 86400
-    store.apply_subscription(Subscription("u1", "sub_y", "cus_1", "starter", "active", NOW, NOW + year, NOW + year, False, 0.0),
+    store.apply_subscription(Subscription("u1", "sub_y", "cus_1", "solwise", "active", NOW, NOW + year, NOW + year, False, 0.0),
                              grants_access=lambda s: False)
     first = entitlement.resolve(store, "u1", now=NOW + 5 * 86400)
     later = entitlement.resolve(store, "u1", now=NOW + 40 * 86400)
@@ -457,15 +465,15 @@ def test_a_stripe_failure_charges_nothing_and_can_be_retried(paid_env):
     client = paid_env.signed_in("buyer@test.co")
     csrf = paid_env.csrf(client)
     paid_env.gateway().fail_checkout = True
-    response = client.post("/billing/checkout", data={"csrf": csrf, "plan": "starter"})
+    response = client.post("/billing/checkout", data={"csrf": csrf, "plan": "solwise"})
     assert "checkout=unavailable" in response.headers["Location"]
     paid_env.gateway().fail_checkout = False
-    assert client.post("/billing/checkout", data={"csrf": csrf, "plan": "starter"}).status_code == 303
+    assert client.post("/billing/checkout", data={"csrf": csrf, "plan": "solwise"}).status_code == 303
 
 
 def test_a_success_url_alone_never_unlocks(paid_env):
     client = paid_env.signed_in("buyer@test.co")
-    client.post("/billing/checkout", data={"csrf": paid_env.csrf(client), "plan": "growth"})
+    client.post("/billing/checkout", data={"csrf": paid_env.csrf(client), "plan": "solwise"})
     page = text(client.get("/billing/return?session_id=cs_test_1"))   # checkout not completed at Stripe
     assert "Confirming your subscription" in page
     assert client.get("/workspace").status_code == 302
@@ -477,15 +485,15 @@ def test_a_success_url_alone_never_unlocks(paid_env):
 def test_purchase_then_access_then_no_second_subscription(paid_env):
     client = paid_env.signed_in("buyer@test.co")
     csrf = paid_env.csrf(client)
-    client.post("/billing/checkout", data={"csrf": csrf, "plan": "growth"})
+    client.post("/billing/checkout", data={"csrf": csrf, "plan": "solwise"})
     session = paid_env.gateway().sessions["cs_test_1"]
     customer = session["customer"]
     paid_env.gateway().subscriptions["sub_1"] = stripe_sub("sub_1", customer, start=time.time() - 5, end=time.time() + 30 * 86400)
     session.update(status="complete", subscription="sub_1")
     page = text(client.get("/billing/return?session_id=cs_test_1"))
-    assert "all set on Growth" in page
+    assert "all set on Solwise" in page
     assert client.get("/workspace").status_code == 200
-    again = client.post("/billing/checkout", data={"csrf": csrf, "plan": "operator"})
+    again = client.post("/billing/checkout", data={"csrf": csrf, "plan": "solwise"})
     assert again.status_code == 302 and again.headers["Location"].endswith("/billing")
     assert len([c for c in paid_env.gateway().calls if c[0] == "checkout"]) == 1
     billing = text(client.get("/billing"))
@@ -513,7 +521,7 @@ def test_a_webhook_that_fails_is_not_marked_done_so_stripe_retries(paid_env):
 
 def test_an_access_code_unlocks_only_for_its_own_verified_tester(paid_env):
     code = new_code()
-    paid_env.billing.store.create_code(code, plan_id="growth", emails=["tester@test.co"])
+    paid_env.billing.store.create_code(code, plan_id="solwise", emails=["tester@test.co"])
     stranger = paid_env.signed_in("stranger@test.co")
     stranger.post("/billing/redeem", data={"csrf": paid_env.csrf(stranger), "code": code})
     assert stranger.get("/workspace").status_code == 302
@@ -535,7 +543,7 @@ def test_code_guessing_is_rate_limited(paid_env):
 
 def test_after_access_ends_saved_work_stays_readable_but_new_work_is_locked(paid_env):
     client = paid_env.signed_in("former@test.co")
-    paid_env.billing.store.add_grant("id-former@test.co", "growth", source="admin", days=1)
+    paid_env.billing.store.add_grant("id-former@test.co", "solwise", source="admin", days=1)
     report = paid_env.upload(client)
     assert "/financials/reports/" in report.headers.get("Location", ""), text(report)[:300]
     paid_env.billing.store.clock = lambda: time.time() + 2 * 86400
@@ -547,24 +555,24 @@ def test_after_access_ends_saved_work_stays_readable_but_new_work_is_locked(paid
 
 def test_completed_analyses_are_counted_and_the_limit_is_enforced(paid_env):
     client = paid_env.signed_in("counter@test.co")
-    paid_env.billing.store.add_grant("id-counter@test.co", "starter", source="admin", days=5)
+    paid_env.billing.store.add_grant("id-counter@test.co", "solwise", source="admin", days=5)
     assert "/financials/reports/" in paid_env.upload(client).headers.get("Location", "")
     ent = entitlement.resolve(paid_env.billing.store, "id-counter@test.co")
     assert entitlement.usage(paid_env.billing.store, "id-counter@test.co", ent, "analysis").used == 1
     paid_env.upload(client)   # the same file again: the saved report is shown, not a new analysis
     assert entitlement.usage(paid_env.billing.store, "id-counter@test.co", ent, "analysis").used == 1
-    for n in range(4):
-        paid_env.billing.store.reserve("id-counter@test.co", ent.period, "analysis", f"x{n}", 5)
+    for n in range(plans.SOLWISE.analyses - 1):
+        paid_env.billing.store.reserve("id-counter@test.co", ent.period, "analysis", f"x{n}", plans.SOLWISE.analyses)
         paid_env.billing.store.complete("id-counter@test.co", "analysis", f"x{n}")
     response = client.post("/financials/upload", data={"csrf": paid_env.csrf(client)})
     assert response.status_code == 302 and response.headers["Location"].endswith("/billing")
-    assert "5 analyses on Starter" in text(client.get("/billing"))
+    assert "20 analyses on Solwise" in text(client.get("/billing"))
 
 
 def test_ai_replies_count_once_per_answered_request(paid_env):
     app = paid_env.app
     billing = paid_env.billing
-    billing.store.add_grant("u9", "starter", source="admin", days=5)
+    billing.store.add_grant("u9", "solwise", source="admin", days=5)
     ledger = app.extensions["gambit"]  # the ledger is built lazily by the app
     from gambit.web.billing_routes import MeteredLedger
     metered = MeteredLedger(paid_env.tmp_path / "ai_meter.db", billing=billing)
@@ -586,8 +594,8 @@ def test_ai_replies_count_once_per_answered_request(paid_env):
     ask(["financial_chat"], fail_last=True)              # failed: not counted
     ask(["sales_column_suggestion"])                     # parsing help: not an assistant reply
     assert entitlement.usage(billing.store, "u9", ent, "reply").used == 1 and ledger is not None
-    for n in range(99):
-        billing.store.reserve("u9", ent.period, "reply", f"pad{n}", 100)
+    for n in range(plans.SOLWISE.ai_replies - 1):
+        billing.store.reserve("u9", ent.period, "reply", f"pad{n}", plans.SOLWISE.ai_replies)
     with app.test_request_context("/x", method="POST"):
         with pytest.raises(BudgetExceeded) as raised:
             metered.reserve("u9", provider="groq", model="m", purpose="workspace_chat", max_cost_micro=10, limits=limits)
@@ -604,7 +612,7 @@ def test_beta_accounts_get_one_thirty_day_growth_grant(paid_env, tmp_path):
     assert client.get("/workspace").status_code == 200
     grant = paid_env.billing.store.active_grant("id-beta@test.co")
     started = paid_env.billing.store.fixed_time("paywall_started_at")
-    assert grant.source == "beta" and grant.plan_id == "growth" and abs(grant.ends_at - (started + 30 * 86400)) < 1
+    assert grant.source == "beta" and grant.plan_id == "solwise" and abs(grant.ends_at - (started + 30 * 86400)) < 1
     assert paid_env.signed_in("brandnew@test.co").get("/workspace").status_code == 302
 
 
@@ -624,8 +632,8 @@ def test_checkout_stays_closed_without_stripe_settings_and_paid_routes_stay_lock
     env = FinEnv(tmp_path, extra_env={"GAMBIT_PAYWALL": "1"})
     client = env.signed_in("new@test.co")
     page = text(client.get("/pricing"))
-    assert "Paid plans are opening soon" in page and "Opening soon" in page
-    response = client.post("/billing/checkout", data={"csrf": env.csrf(client), "plan": "growth"})
+    assert "The plan is opening soon" in page and "Opening soon" in page
+    response = client.post("/billing/checkout", data={"csrf": env.csrf(client), "plan": "solwise"})
     assert "checkout=unavailable" in response.headers["Location"]
     assert client.get("/workspace").status_code == 302
     assert env.app.test_client().post("/billing/webhook", data="{}").status_code == 503
@@ -636,7 +644,7 @@ def test_without_the_paywall_the_app_is_unchanged(tmp_path):
     client = env.signed_in("free@test.co")
     assert client.get("/workspace").status_code == 200
     assert env.app.extensions["gambit"].billing is None
-    assert "$14.99" in text(env.app.test_client().get("/pricing"))
+    assert "$49.99" in text(env.app.test_client().get("/pricing"))
 
 
 # ============================================================== returning customers
@@ -663,10 +671,10 @@ def test_a_paying_owner_gets_a_report_from_a_real_excel_sample(paid_env):
     from pathlib import Path
     workbook = (Path(__file__).parent.parent / "samples" / "bakery_pl_monthly_2025_synthetic.xlsx").read_bytes()
     client = paid_env.signed_in("excel@test.co")
-    make_paid(paid_env, "excel@test.co", plan_price="price_starter")
+    make_paid(paid_env, "excel@test.co", plan_price="price_solwise")
     response = paid_env.upload(client, data=workbook, name="bakery.xlsx", label="Sample Bakery")
     location = response.headers.get("Location", "")
     assert "/financials/reports/" in location, text(response)[:400]
     assert client.get(location).status_code == 200
     ent = entitlement.resolve(paid_env.billing.store, "id-excel@test.co")
-    assert ent.plan is plans.STARTER and entitlement.usage(paid_env.billing.store, "id-excel@test.co", ent, "analysis").used == 1
+    assert ent.plan is plans.SOLWISE and entitlement.usage(paid_env.billing.store, "id-excel@test.co", ent, "analysis").used == 1

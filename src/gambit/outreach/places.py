@@ -2,7 +2,7 @@
 
 Off unless ``GAMBIT_GOOGLE_PLACES_KEY`` is set. Places API (New) Text Search at ``places.googleapis.com`` only, with the
 standard library, one request per trade word (or the buyer kind) per run place, up to 20 results each, the field mask
-for name, phone, website, address, rating, review count and the maps link. An in app daily limit (default 30 requests a
+for name, phone, website, address, rating, review count and the maps link. An in app daily limit (default 5 requests a
 day per owner, ``GAMBIT_GOOGLE_PLACES_DAILY``, and 150 a day for the whole server, ``GAMBIT_GOOGLE_PLACES_APP_DAILY``)
 sits on top of the owner's Google quota. Google's own data counts as a cited source for phone, website, address and
 rating (its maps link is the source). Called only during a run the user started. The key is never logged or shown."""
@@ -25,7 +25,7 @@ HOST = "places.googleapis.com"
 FIELDS = ("places.displayName,places.nationalPhoneNumber,places.websiteUri,places.formattedAddress,places.rating,"
           "places.userRatingCount,places.googleMapsUri")
 KEY_VAR, DAILY_VAR = "GAMBIT_GOOGLE_PLACES_KEY", "GAMBIT_GOOGLE_PLACES_DAILY"
-DEFAULT_DAILY = 30
+DEFAULT_DAILY = 5   # 2026-12-21 (owner, one $49.99 plan): was 30; at most ~$5 a month per owner
 # 2026-12-07 audit: a ceiling for the whole server as well. The field mask (phone, website, rating) is billed at Google's
 # Text Search Enterprise price ($35 per 1,000 after 1,000 free a month, checked 2026-12-07), so 150 a day is at most about
 # $5 a day. ``GAMBIT_GOOGLE_PLACES_APP_DAILY`` changes it (1 to 10000).

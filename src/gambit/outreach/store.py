@@ -605,6 +605,17 @@ class OutreachStore:
             return int(conn.execute(f"SELECT COUNT(*) FROM prospects WHERE owner_id IN ({marks}) AND created_at >= ? "
                                     "AND decision != 'skipped'", (*owners, since)).fetchone()[0])
 
+    def research_spend_since(self, owner_ids: list[str], since: str) -> int:
+        """Paid research spent (micro dollars) on searches these accounts started since ``since`` (ISO date): the plan's
+        monthly paid research allowance (2026-12-21). Free searches spend nothing, so they never count."""
+        owners = [_owner(o) for o in owner_ids if o]
+        if not owners:
+            return 0
+        with closing(self._open()) as conn:
+            marks = ",".join("?" * len(owners))
+            return int(conn.execute(f"SELECT COALESCE(SUM(cost_micro), 0) FROM runs WHERE owner_id IN ({marks}) "
+                                    "AND created_at >= ?", (*owners, since)).fetchone()[0])
+
     def prospects(self, owner_id: str, run_id: int) -> list[dict[str, Any]]:
         owner = _owner(owner_id)
         with closing(self._open()) as conn:

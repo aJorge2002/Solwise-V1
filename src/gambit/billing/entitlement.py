@@ -87,7 +87,7 @@ def resolve(store: BillingStore, user_id: str, now: float | None = None) -> Enti
         return Entitlement("paid", plans.get(sub.plan_id), period, resets, sub.status,
                            cancel_at_period_end=sub.cancel_at_period_end, ever=True,
                            interval=plans.YEAR if is_yearly(sub) else plans.MONTH, period_end=sub.period_end)
-    grant = store.active_grant(user_id, moment, plan_ids=plans.BY_ID)   # owner plans only (review I1)
+    grant = store.active_grant(user_id, moment, plan_ids=plans.GRANT_IDS)   # owner plan ids only (review I1), old ones included
     if grant is not None and plans.get(grant.plan_id) is not None:
         return Entitlement("tester", plans.get(grant.plan_id), f"g:{grant.id}", grant.ends_at, "test",
                            grant_source=grant.source, ever=True)

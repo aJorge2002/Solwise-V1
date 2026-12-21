@@ -31,11 +31,12 @@ def test_every_starter_finds_its_own_answer():
 
 
 def test_off_the_figure_pages_sol_gets_the_product_summary(ledger):
-    model = ScriptedSolModel(say("Leads is $49 a month.\nNEXT: Start the 3 day free trial."))
+    model = ScriptedSolModel(say("Solwise is $49.99 a month.\nNEXT: Start the 3 day free trial."))
     out = ask(ledger, model, question="How much is Solwise?", ctx=context(report=False, page="help", tab="", resolved=()))
-    assert out.state == "answered" and "$49" in out.text
+    assert out.state == "answered" and "$49.99" in out.text
     sent = json.loads(model.calls[0]["messages"][-1]["content"])
-    assert sent["solwise"] == sol.PRODUCT and any("$49" in g["a"] for g in sent["guide"])
+    assert sent["solwise"] == sol.PRODUCT and any("$49.99" in g["a"] for g in sent["guide"])
+    assert "$97" not in sol.PRODUCT and "$197" not in sol.PRODUCT
 
 
 def test_on_a_figure_page_the_summary_is_left_out_to_fit_the_request(ledger):

@@ -1,65 +1,36 @@
 {% extends layout_template %}
-{# 2026-11-08 pricing: three monthly plans from gambit/billing/plans.py (the one source of truth). The suggestion follows
-   the owner's stated check-in frequency only. Buttons post a plan id; the server maps it to the configured Stripe Price. #}
+{# 2026-12-21 pricing: one plan, Solwise, $49.99 a month or $419.88 a year (gambit/billing/plans.py, the one source of
+   truth). It opens everything; checkout runs from the agency's plan page with the 3 day free trial. #}
 {% block title %}Pricing &middot; Solwise{% endblock %}
-{% block description %}Agency plans for finding, winning and running local clients, plus separate plans for analysing your own business numbers.{% endblock %}
+{% block description %}One plan, $49.99 a month: find, win and run local clients, plus reports on your own business numbers.{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='onboarding.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='billing.css') }}"><script src="{{ url_for('static', filename='billing.js') }}" defer></script>{% endblock %}
 
 {% block content %}
 {% set ent = view.ent if view else none %}
 <div class="ob-page-wrap ob-pricing" data-billing="{{ interval }}">
   <header class="ob-pricing-head">
-    <h1>Plans for agencies that find, win and run local clients</h1>
-    <p class="ob-pricing-goal">Start with leads, then add the client workspace, AI answering, payments and results.</p>
-  </header>
-
-  <section class="ob-agency" id="agency-plans" aria-labelledby="agency-title">
-    <h2 id="agency-title" class="ob-agency-title">Agency plans</h2>
-    <p class="ob-pricing-goal">For agencies and consultants who serve local businesses.{% if tier_open is defined and tier_open.values()|select|list %} Start with a 3 day free trial; a card is asked for and nothing is charged until it ends.{% else %} Opening soon.{% endif %}</p>
-    <ul class="ob-plans" role="list">
-      {% for t in agency_tiers %}
-      <li class="ob-plan{% if t.id == 'agency' %} ob-plan-accent{% endif %}" aria-labelledby="tier-{{ t.id }}">
-        {% if t.id == 'agency' %}<p class="ob-plan-badge">Most agencies</p>{% endif %}
-        <h3 id="tier-{{ t.id }}" class="ob-plan-name">{{ t.name }}</h3>
-        <p class="ob-plan-price"><span>{{ t.price_label }}</span> / month</p>
-        <p class="ob-plan-for">{{ t.clients }}. {{ t.for_whom }}</p>
-        <ul class="ob-plan-rows">
-          {% for row in t.rows %}<li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{ row }}</li>{% endfor %}
-        </ul>
-        <div class="ob-plan-action">{% if tier_open is defined and tier_open.get(t.id) %}<a class="ob-btn {{ 'ob-btn-primary' if t.id == 'agency' else 'ob-btn-outline' }} ob-btn-wide" href="{{ tier_href }}">Start 3 day free trial</a>{% else %}<button class="ob-btn ob-btn-outline ob-btn-wide" type="button" disabled>Opening soon</button>{% endif %}</div>
-      </li>
-      {% endfor %}
-    </ul>
-    <p class="ob-pricing-fine">{{ agency_note }}</p>
-  </section>
-
-  <section class="ob-owner" id="owner-plans" aria-labelledby="owner-title">
-  <header class="ob-pricing-head">
-    <h2 id="owner-title" class="ob-agency-title">Plans for your own business numbers</h2>
-    {% if goal %}<p class="ob-pricing-goal">Your goal: {{ goal[0] | lower }}{{ goal[1:] }}.</p>
-    {% else %}<p class="ob-pricing-goal">For owners who want analysis, clear answers and a useful next step from their reports.</p>{% endif %}
+    <h1>One plan with everything Solwise does</h1>
+    {% if goal %}<p class="ob-pricing-goal">Your goal: {{ goal[0] | lower }}{{ goal[1:] }}.</p>{% endif %}
+    <p class="ob-pricing-goal">Find, win and run local clients, and understand your own numbers.{% if tier_open is defined and tier_open.values()|select|list %} Start with a 3 day free trial; a card is asked for and nothing is charged until it ends.{% else %} Opening soon.{% endif %}</p>
   </header>
 
   <div class="ob-toggle" role="group" aria-label="Billing period">
-    <a class="ob-toggle-opt" href="{{ request.path }}?billing=month{% if chosen %}&amp;plan={{ chosen.id }}{% endif %}" data-billing-choice="month" aria-pressed="{{ 'true' if interval == 'month' else 'false' }}">Monthly</a>
-    <a class="ob-toggle-opt" href="{{ request.path }}?billing=year{% if chosen %}&amp;plan={{ chosen.id }}{% endif %}" data-billing-choice="year" aria-pressed="{{ 'true' if interval == 'year' else 'false' }}">Yearly <span class="ob-toggle-save">{{ saving }}</span></a>
+    <a class="ob-toggle-opt" href="{{ request.path }}?billing=month" data-billing-choice="month" aria-pressed="{{ 'true' if interval == 'month' else 'false' }}">Monthly</a>
+    <a class="ob-toggle-opt" href="{{ request.path }}?billing=year" data-billing-choice="year" aria-pressed="{{ 'true' if interval == 'year' else 'false' }}">Yearly <span class="ob-toggle-save">{{ saving }}</span></a>
   </div>
 
-  {% if reason == 'plan_required' %}<div class="alert alert-info" role="status"><div>Choose a plan to add reports and ask the assistant. Anything you saved before stays yours to read and download.</div></div>{% endif %}
+  {% if reason == 'plan_required' %}<div class="alert alert-info" role="status"><div>Choose the plan to keep going. Anything you saved before stays yours to read and download.</div></div>{% endif %}
   {% if reason == 'payment_recovery' %}<div class="alert alert-warn" role="status"><div>Your last payment did not go through. <a href="{{ url_for('billing_home') }}">Update your payment method in Billing</a> to keep going.</div></div>{% endif %}
   {% if notice %}<div class="alert alert-info" role="status"><div>{{ notice }}</div></div>{% endif %}
-  {% if paywall and not sales_open %}<div class="alert alert-info" role="status"><div><strong>Paid plans are opening soon.</strong> These are the plans and prices that will be offered; nothing can be bought yet. Testers with an access code can start now below.</div></div>{% endif %}
+  {% if paywall and not sales_open %}<div class="alert alert-info" role="status"><div><strong>The plan is opening soon.</strong> This is the plan and price that will be offered; nothing can be bought yet. Testers with an access code can start now below.</div></div>{% endif %}
   {% if ent and ent.kind == 'paid' %}<div class="alert alert-success" role="status"><div>You are on <strong>{{ ent.plan.name }}</strong>. <a href="{{ url_for('billing_home') }}">See usage or manage billing</a>.</div></div>{% endif %}
-  {% if ent and ent.kind == 'tester' %}<div class="alert alert-info" role="status"><div>You have <strong>test access</strong> ({{ ent.plan.name }} allowances) until {{ view.resets }}. Choosing a plan replaces it with a real subscription.</div></div>{% endif %}
+  {% if ent and ent.kind == 'tester' %}<div class="alert alert-info" role="status"><div>You have <strong>test access</strong> until {{ view.resets }}. Choosing the plan replaces it with a real subscription.</div></div>{% endif %}
 
-  <ul class="ob-plans" role="list">
-    {% for p in plans %}
-    {% set is_suggested = suggested == p.id %}
-    {% set is_chosen = chosen and chosen.id == p.id %}
-    {% set accent = is_suggested or (not suggested and p.id == recommended) %}
-    <li class="ob-plan{% if accent %} ob-plan-accent{% endif %}{% if is_chosen %} ob-plan-chosen{% endif %}" aria-labelledby="plan-{{ p.id }}">
-      {% if is_suggested %}<p class="ob-plan-badge">{{ badge }}</p>{% elif not suggested and p.id == recommended %}<p class="ob-plan-badge">Recommended</p>{% endif %}
-      <h2 id="plan-{{ p.id }}" class="ob-plan-name">{{ p.name }}</h2>
+  <ul class="ob-plans ob-plans-one" role="list">
+    {% for t in agency_tiers %}
+    {% set p = plans[0] %}
+    <li class="ob-plan ob-plan-accent" aria-labelledby="tier-{{ t.id }}">
+      <h2 id="tier-{{ t.id }}" class="ob-plan-name">{{ t.name }}</h2>
       <div data-interval="month">
         <p class="ob-plan-price"><span>{{ p.price_label }}</span> / month</p>
       </div>
@@ -67,53 +38,39 @@
         <p class="ob-plan-price"><span>{{ p.yearly_monthly_label }}</span> / month</p>
         <p class="ob-plan-faint">{{ p.yearly_label }} billed yearly</p>
       </div>
-      <p class="ob-plan-for">{{ {'starter': 'For an occasional business review.', 'growth': 'For a weekly business check-in.', 'operator': 'For frequent business decisions.'}[p.id] }}</p>
-      <p class="ob-plan-promise">{{ {'starter': 'Understand your numbers and choose a useful next step.', 'growth': 'Review regularly, ask follow-up questions, and track several priorities.', 'operator': 'More room for regular analysis and ongoing work.'}[p.id] }}</p>
+      <p class="ob-plan-for">{{ t.clients }}. {{ t.for_whom }}</p>
       <ul class="ob-plan-rows">
-        <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{ p.analyses }} analyses per month</li>
-        <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{ p.ai_replies }} AI replies per month</li>
-        <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{ p.active_plans }} active action plan{{ 's' if p.active_plans != 1 }}</li>
+        {% for row in t.rows %}<li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{ row }}</li>{% endfor %}
+        <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{ p.active_plans }} active action plans</li>
       </ul>
       <div class="ob-plan-action">
         {% if not paywall %}
           <p class="ob-small">This local build of Solwise has no accounts or billing.</p>
         {% elif ent and ent.kind == 'paid' %}
-          {% if ent.plan.id == p.id %}<p class="ob-plan-current">Your plan</p>{% else %}<p class="ob-small">Changing plans online is not available yet.</p>{% endif %}
-        {% elif not sales_open %}
-          <button class="ob-btn ob-btn-outline ob-btn-wide" type="button" disabled>Opening soon</button>
-        {% elif not user %}
+          <p class="ob-plan-current">Your plan</p>
+        {% elif tier_open is defined and tier_open.get(t.id) %}
           {% for iv in ('month', 'year') %}
-          <a data-interval="{{ iv }}" class="ob-btn {{ 'ob-btn-primary' if accent or is_chosen else 'ob-btn-outline' }} ob-btn-wide" href="{{ url_for('signup', next=url_for('plans', plan=p.id, billing=iv)) }}">Choose {{ p.name }}{% if iv == 'year' %} yearly{% endif %}</a>
+          {% if iv == 'month' or yearly_open %}<a data-interval="{{ iv }}" class="ob-btn ob-btn-primary ob-btn-wide" href="{{ tier_href }}{{ '&' if '?' in tier_href else '?' }}billing={{ iv }}">Start 3 day free trial{% if iv == 'year' %}, yearly{% endif %}</a>
+          {% else %}<button data-interval="{{ iv }}" class="ob-btn ob-btn-outline ob-btn-wide" type="button" disabled>Yearly billing opening soon</button>{% endif %}
           {% endfor %}
         {% else %}
-          {% for iv in ('month', 'year') %}
-          <div data-interval="{{ iv }}">
-          {% if iv == 'year' and not yearly_open %}
-            <button class="ob-btn ob-btn-outline ob-btn-wide" type="button" disabled>Yearly billing opening soon</button>
-          {% else %}
-          <form method="post" action="{{ url_for('billing_checkout') }}" data-once>
-            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="plan" value="{{ p.id }}"><input type="hidden" name="interval" value="{{ iv }}">
-            <button class="ob-btn {{ 'ob-btn-primary' if accent or is_chosen else 'ob-btn-outline' }} ob-btn-wide" type="submit">{% if is_chosen %}Continue with {{ p.name }}{% else %}Choose {{ p.name }}{% endif %}{% if iv == 'year' %} yearly{% endif %}</button>
-          </form>
-          {% endif %}
-          </div>
-          {% endfor %}
+          <button class="ob-btn ob-btn-outline ob-btn-wide" type="button" disabled>Opening soon</button>
         {% endif %}
       </div>
     </li>
     {% endfor %}
   </ul>
-  </section>
-  <p class="ob-pricing-fine">Prices in USD. Renews until canceled. No overage charges on the owner plans.</p>
-  <p class="ob-pricing-fine">Allowances are monthly on every plan. Cancel any time; access lasts to the end of the period you paid for.</p>
+  <p class="ob-pricing-fine">{{ agency_note }}</p>
+  <p class="ob-pricing-fine">Prices in USD. Renews until canceled. Refunds within 7 days of a payment. No overage charges for the plan's allowances.</p>
+  <p class="ob-pricing-fine">Allowances renew every month, on yearly billing too. Cancel any time; access lasts to the end of the period you paid for.</p>
   {% if paywall and not user %}<p class="ob-pricing-fine">Already have an account? <a href="{{ login_url }}">Log in</a> and your choice comes with you.</p>{% endif %}
 
   <details class="ob-disclose" id="usage">
     <summary>How usage works</summary>
     <ul class="bp-list">{% for r in rules %}<li>{{ r }}</li>{% endfor %}</ul>
-    <p class="ob-small">Every plan includes:</p>
+    <p class="ob-small">The plan includes:</p>
     <ul class="bp-list">{% for line in every %}<li>{{ line }}</li>{% endfor %}</ul>
-    <p class="ob-small">Plans differ only in capacity. Accuracy, privacy and downloading or deleting your data are the same on every plan.</p>
+    <p class="ob-small">Lead searches are free; paid research is limited each month to what the plan includes, and a search never spends more than you approve.</p>
   </details>
 
   {% if paywall %}

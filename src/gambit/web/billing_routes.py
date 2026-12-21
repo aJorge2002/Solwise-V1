@@ -141,7 +141,7 @@ class Billing:
 
     @property
     def sales_open(self) -> bool:
-        return self.config is not None
+        return self.config is not None and self.config.monthly_open
 
     def gateway(self) -> Any:
         if self.config is None:
@@ -169,7 +169,7 @@ class Billing:
         if not eligible:
             return
         ends = self.store.fixed_time("paywall_started_at") + BETA_GRACE_DAYS * 86400
-        if self.store.add_grant(user_id, plans.GROWTH.id, source="beta", ends_at=ends, only_once=True) is not None:
+        if self.store.add_grant(user_id, plans.SOLWISE.id, source="beta", ends_at=ends, only_once=True) is not None:
             self.forget_cached(user_id)
 
     # ------------------------------------------------------------------ the gate

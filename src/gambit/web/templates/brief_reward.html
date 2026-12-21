@@ -81,7 +81,7 @@
       <a class="ob-btn ob-btn-primary ob-btn-pill" href="{{ next_url }}" data-ob-submit>Continue<svg class="ob-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
       <a class="ob-text-back" href="{{ url_for('onboarding_step', step=step) }}">Back</a>
     </div>
-    <p class="ob-foot">{% if sales_open %}Plans from $9.99/month.{% else %}Paid plans opening soon.{% endif %} <a href="{{ url_for('plans') }}">See pricing</a></p>
+    <p class="ob-foot">{% if sales_open %}One plan, $49.99/month.{% else %}Paid plan opening soon.{% endif %} <a href="{{ url_for('plans') }}">See pricing</a></p>
   </main>
 </div>
 {% endblock %}

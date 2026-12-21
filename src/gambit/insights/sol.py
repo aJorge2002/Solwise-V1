@@ -72,10 +72,10 @@ PRODUCT = (
     "Solwise (solwise.org): Leads finds local businesses within 25 miles of a city or ZIP that may need what you sell, 5 in "
     "about 2 to 3 minutes, each with a brief of sourced reasons and a fit score from 1 to 10. For each lead it writes a first "
     "email, a call opener, a text and two follow ups (day 3 and day 7); nothing is sent until you approve it; emails go from "
-    "your Gmail. Won makes a lead a client. Agency plans add one inbox (email, texts, website chat), Sol answers for "
+    "your Gmail. Won makes a lead a client. The plan also has one inbox (email, texts, website chat), Sol answers for "
     "customers, AI agents that follow up, booking, forms, invoices and pay links through the agency's Stripe, monthly "
-    "results reports and an owner phone app. Plans: Leads $49 a month (1 client, 100 leads), Agency $97 (3 clients, 300 "
-    "leads), Agency Pro $197 (10 clients, 1,000 leads; brand and domain, rebilling, templates, team roles). 3 day free trial, "
+    "results reports and an owner phone app. One plan, Solwise: $49.99 a month or $419.88 a year, every feature, up to 3 "
+    "clients, about 250 leads a month with paid research for about 50, 20 analyses and 300 AI replies a month. 3 day free trial, "
     "cancel any time, refunds within 7 days. Free report without sign up: solwise.org/report. AI: Claude by Anthropic, checked "
     "by code. Help: adrian@solwise.org. Financials: upload a profit and loss, sales export or balance sheet to see what it says."
 )
