@@ -947,6 +947,18 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
         if not inputs.anywhere:   # (Nationwide too: it reads the same list)
             note("result", f"{len(batch)} found on {deps.source_label}: {with_site} with a website, "
                            f"{len(batch) - with_site} without one.")
+        if inputs.research_budget and not deps.config.demo and with_site < inputs.count:
+            import os
+            from gambit.outreach.apish_places import supplement
+            try:
+                extra = supplement(inputs, with_site, os.environ.get("GAMBIT_APISH_API_KEY"),
+                                   store.path.with_name("apish_quota.db"))
+                if extra:
+                    added = fresh(extra)
+                    batch.extend(added)
+                    note("result", f"{len(added)} additional businesses from API.SH Maps.")
+            except Exception:
+                note("result", "Extra map listings unavailable. Continuing with existing results.")
         rounds, empty_rounds = 0, 0
         map_page = 0
         if deps.searcher is not None and len(batch) < SEARCH_WHEN_FEWER_THAN * inputs.count:
