@@ -181,7 +181,7 @@
   {"key": "fitness_studios", "label": "Gyms and fitness studios", "type": "business", "osm": [["leisure", "fitness_centre"], ["leisure", "sports_centre"]], "synonyms": ["fitness studios", "gyms", "yoga studios", "pilates studios", "fitness centers", "crossfit"]},
   {"key": "restaurants", "label": "Restaurants", "type": "business", "osm": [["amenity", "restaurant"], ["amenity", "fast_food"]], "synonyms": ["eateries", "diners"]},
   {"key": "cafes", "label": "Cafes and coffee shops", "type": "business", "osm": [["amenity", "cafe"]], "synonyms": ["cafes", "coffee shops", "coffeehouses"]},
-  {"key": "bars", "label": "Bars and pubs", "type": "business", "osm": [["amenity", "bar"], ["amenity", "pub"], ["amenity", "nightclub"]], "synonyms": ["bars", "breweries", "taprooms", "pubs"]},
+  {"key": "bars", "label": "Bars and pubs", "type": "business", "osm": [["amenity", "bar"], ["amenity", "pub"], ["amenity", "nightclub"]], "synonyms": ["bars", "pubs"]},
   {"key": "event_venues", "label": "Event venues", "type": "business", "osm": [["amenity", "events_venue"]], "synonyms": ["wedding venues", "banquet halls", "conference venues"]},
   {"key": "independent_retailers", "label": "Independent retailers", "type": "business", "osm": [["shop", "clothes"], ["shop", "gift"], ["shop", "furniture"], ["shop", "hardware"], ["shop", "jewelry"], ["shop", "books"], ["shop", "florist"]], "synonyms": ["retail stores", "boutiques", "shops", "stores"]},
   {"key": "grocery_stores", "label": "Grocery and convenience stores", "type": "business", "osm": [["shop", "supermarket"], ["shop", "convenience"]], "synonyms": ["grocery stores", "convenience stores", "supermarkets", "markets", "grocers"]},

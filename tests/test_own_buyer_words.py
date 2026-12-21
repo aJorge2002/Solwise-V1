@@ -122,3 +122,24 @@ def test_run_again_on_an_old_search_uses_the_words(live):
     store.update_run(owner, old, status="done")
     post(client, f"/work/outreach/runs/{old}/again")
     assert RunInputs.from_dict(store.run(owner, seen[-1][1])["inputs"]).plan
+
+
+@pytest.mark.parametrize("word, key", [
+    ("HVAC", "hvac_contractors"), ("plumbing", "plumbing_companies"), ("roofing", "roofers"), ("dental", "dental_offices"),
+    ("law offices", "law_firms"), ("SEO agencies", "marketing_agencies"), ("web-design agencies", "marketing_agencies"),
+    ("small digital agencies", "marketing_agencies"), ("SaaS companies", "it_companies"), ("real estate", "real_estate_agencies"),
+    ("construction", "builders"), ("photographers", "photo_studios"), ("breweries", "breweries_wineries"),
+    ("bars", "bars"), ("movers", "logistics_companies"), ("independent consultants", "consultancies")])
+def test_everyday_names_read_as_the_right_customer_type(word, key):
+    assert own_words.read((word,)).categories == (key,)
+
+
+def test_no_customer_word_belongs_to_two_types():
+    from collections import defaultdict
+
+    from gambit.outreach import buyer_recommend as rec
+    owners = defaultdict(set)
+    for c in rec.categories().values():
+        for name in (c.label, *c.synonyms):
+            owners[name.lower()].add(c.key)
+    assert {n: k for n, k in owners.items() if len(k) > 1} == {}
