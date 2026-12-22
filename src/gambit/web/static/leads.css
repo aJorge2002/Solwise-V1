@@ -197,3 +197,9 @@
   .lead-nav{gap:0 var(--ui-space-2)}
   .lead-capacity a{display:flex;align-items:center;min-height:44px;justify-content:center;margin:0}
 }
+
+/* 2026-12-21: the request form keeps each label with its own box. */
+#manual-form{display:grid;gap:var(--ui-space-4)}
+#manual-form p{margin:0;display:grid;gap:6px;min-width:0}
+#manual-form fieldset{border:1px solid var(--ui-line);border-radius:var(--ui-radius);padding:var(--ui-space-4);margin:0;min-width:0;display:grid;gap:var(--ui-space-3)}
+#manual-form > button{justify-self:start}

@@ -472,9 +472,11 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         """2026-11-26 (one product): the agency frame's values for a page outside this module (Leads), or None when
         the signed in user has no agency membership (that page keeps its own frame)."""
         try:
-            if not auth_on() or g.get("user") is None:
+            # 2026-12-21: Help and Account are open pages, so g.user is not set there and they showed another menu
+            user = (g.get("user") or current_user()) if auth_on() else None
+            if user is None:
                 return None
-            rows = memberships(g.user)
+            rows = memberships(user)
             chosen = session.get("agency_id")
             # 2026-11-26 small items: the chosen agency may be a client login (it opens the phone app); Leads then
             # shows in the frame of an agency where this user is staff, never a client login's agency.
@@ -484,7 +486,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                 return None
             if any(r["agency_id"] == chosen and r["role"] == "client" for r in rows):
                 session["agency_id"] = row["agency_id"]   # review I1: so context(), the frame links and Won agree
-            actor, agency_id = Actor.user(g.user.id), row["agency_id"]
+            actor, agency_id = Actor.user(user.id), row["agency_id"]
             svc = service()
             clients = svc.visible_clients(actor, agency_id)
             return {"frame": frame_values(actor, agency_id, row, rows, clients, None), "agency": row, "agencies": rows,
@@ -631,10 +633,11 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         from gambit.crm import inbox   # Stage 5: what happened since this member last looked (then remember now)
         hrefs = {"replies": "agency_answer", "bookings": "work_calendar", "payments": "agency_money",
                  "drafts": "agency_agents_hub"}
-        digest = [{**d, "href": url_for(hrefs[d["what"]])} for d in
+        choose = request.args.get("customers") == "1"   # the client chooser alone: it must not mark the note as read
+        digest = [] if choose else [{**d, "href": url_for(hrefs[d["what"]])} for d in
                   inbox.digest(svc, actor, agency_id, features, frozenset({sample}) if sample else frozenset())
                   if hrefs[d["what"]] in app.view_functions]
-        return render("index.html", digest=digest, rows=found["rows"], more=found["more"], needs_all=needs_all, archived=archived,
+        return render("index.html", choose=choose, digest=digest, rows=found["rows"], more=found["more"], needs_all=needs_all, archived=archived,
                       client_list=client_list, has_archived=has_archived, results=results,
                       get_started=get_started(svc, agency_id, can, str(actor.id)), sample=sample,
                       can_sample={"client.create", "client.delete"} <= can)

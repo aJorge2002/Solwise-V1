@@ -3,7 +3,7 @@
   {% for key, label, endpoint in [
     ('search', 'Find buyers', 'work_outreach'),
     ('calls', 'Call list', 'work_outreach_calls'),
-    ('proposal', 'Proposal request', 'work_outreach_proposal_request'),
+    ('proposal', 'Proposals', 'work_outreach_proposal_match'),
     ('resume', 'Résumé', 'work_outreach_resume'),
     ('profile', 'Business profile', 'work_outreach_profile')] %}
     <a href="{{ url_for(endpoint) }}"{% if key == current %} aria-current="page"{% endif %}>{{ label }}</a>

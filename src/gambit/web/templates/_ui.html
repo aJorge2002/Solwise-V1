@@ -185,21 +185,27 @@
 {# One sidebar everywhere (owner, 2026-11-26): every main place one press away on wide screens; phones keep the bottom
    tabs. groups: [{"word", "items": [{"key", "word", "icon", "href", "current", "count"}]}] from side_values. #}
 {% macro places_more(groups, mode, tabs=()) -%}
-{% set extra = groups[1:] %}
+{% set extra = groups[1:] %}{% set daily = [] %}
 {% if mode == "mobile" %}
   {% set daily = groups[0]["items"]|rejectattr("key", "in", tabs|map(attribute="key")|list + ["today", "client_home"])|list %}
-  {% if daily %}{% set extra = [{"word": groups[0].word, "items": daily}] + extra %}{% endif %}
 {% endif %}
 {# On phones the open panel obscures the destination. #}
 {% set active = mode == "desktop" and (groups[0].directory|default(false) or groups[1:]|map(attribute="items")|sum(start=[])|selectattr("current")|list) %}
 <details class="ui-places" data-places{% if active %} open{% endif %}>
   <summary class="{{ 'ui-tab' if mode == 'mobile' else 'ui-side-link' }}" {% if groups[0].directory|default(false) %}aria-current="page" {% endif %}aria-controls="places-{{ mode }}" aria-expanded="{{ 'true' if active else 'false' }}">{{ icon("i-more") }}<span>More</span></summary>
   <div id="places-{{ mode }}" class="ui-places-panel">
+    {% if daily %}<ul class="ui-side-list">
+      {% for item in daily %}<li><a class="ui-side-link" href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}><span>{{ item.word }}</span></a></li>{% endfor %}
+    </ul>{% endif %}
+    {# Owner, 2026-12-21 ("whole site is a mess"): up to 40 links in one scrolling box became group names. Only the
+       current group is open, and opening one closes the last (the shared name). #}
     {% for group in extra %}
-    <p class="ui-side-group">{{ group.word }}</p>
-    <ul class="ui-side-list">
-      {% for item in group["items"] %}<li><a class="ui-side-link" href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}><span>{{ item.word }}</span></a></li>{% endfor %}
-    </ul>
+    <details class="ui-places-group" name="places-{{ mode }}"{% if group["items"]|selectattr("current")|list %} open{% endif %}>
+      <summary class="ui-side-link"><span>{{ group.word }}</span></summary>
+      <ul class="ui-side-list">
+        {% for item in group["items"] %}<li><a class="ui-side-link" href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}><span>{{ item.word }}</span></a></li>{% endfor %}
+      </ul>
+    </details>
     {% endfor %}
   </div>
 </details>

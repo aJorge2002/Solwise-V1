@@ -136,7 +136,17 @@ details.bp-more[open] > summary{margin-bottom:var(--ui-space-2)}
 .profile-matches summary{cursor:pointer;padding-block:10px;font-weight:600;color:var(--ui-brand)}
 .profile-matches summary:focus-visible{outline:2px solid var(--ui-focus)}
 .profile-matches details{border-top:1px solid var(--ui-line)}
-.profile-matches .match-review,.profile-matches .match-blockers{border-inline-start:3px solid var(--ui-warn);padding-left:24px}
+.profile-matches .ui-card > details:last-child{margin-top:4px}
+.profile-matches details.ui-card{border:1px solid var(--ui-line);padding-block:6px}
+.profile-matches details ul{margin:0 0 12px;padding-left:20px;display:grid;gap:6px}
+.profile-matches h4{margin:12px 0 6px}
+.profile-matches #match-open{display:grid;gap:16px}
+.profile-matches .match-actions{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-block:12px}
+.profile-matches .match-actions form{margin:0}
+.profile-matches .match-aside > summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 16px;color:inherit}
+.profile-matches .match-title{text-decoration:underline;text-decoration-color:var(--ui-line);text-underline-offset:4px}
+.profile-matches .match-why{font-weight:400;color:var(--ui-muted)}
+@media(max-width:640px){.profile-matches .match-aside > summary{grid-template-columns:minmax(0,1fr)}}
 .profile-matches .ui-card{min-width:0}
 
 #site-form{display:grid;gap:var(--ui-space-5)}
