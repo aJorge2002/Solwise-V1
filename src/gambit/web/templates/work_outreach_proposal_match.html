@@ -1,7 +1,9 @@
 {% extends layout or "base.html" %}
 {# Search and match (2026-12-19). Private to the signed-in owner. Saved requests first, then curated sources, then the
    wider web when too few qualify. Only the buyer's own words are in quotation marks; the owner's approved facts are
-   shown exactly as approved, labelled as theirs. Nothing here drafts, sends, queues or schedules. #}
+   shown exactly as approved, labelled as theirs. Nothing here drafts, sends, queues or schedules.
+   2026-12-21 (owner, "whole site is a mess"): the answer first, usable requests open, the rest one line each; the
+   evidence, the search notes and the sources stay one press away. outreach/match_page.py arranges it. #}
 {% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
 {% block title %}Find proposal matches &middot; Solwise{% endblock %}
 {% block heading %}Find proposal matches{% endblock %}
@@ -9,96 +11,117 @@
 {# 2026-12-19: the agency frame shows the block named body (it adds the heading, the notice and the ui-main-body
    wrapper itself); other layouts show content. Before this the page was blank in the frame but for its heading. #}
 {% block content %}{{ self.body() }}{% endblock %}
-{% block body %}
-<div class="profile-matches">
-{% if not layout %}<h1 class="ui-h1">Find proposal matches</h1>{% endif %}
-<section class="ui-card" id="match-start">
-  {% if last %}<details><summary>Search again or review approved facts</summary>{% endif %}
-  <p>Private to you. Matches use only your approved sender facts{% if caps.service %} and your confirmed service ({{ caps.service }}){% endif %}. Saved requests are searched first, then curated sources, then the wider web while fewer than {{ target }} requests qualify. Nothing is sent. <a href="{{ url_for('work_outreach_proposal_request') }}">Your request in review</a> · <a href="{{ url_for('work_outreach_resume') }}">Your résumé facts</a></p>
-  <p id="match-capabilities">{{ caps.facts|length }} approved fact{{ '' if caps.facts|length == 1 else 's' }} will be used.{% if not caps %} Approve a résumé excerpt or add a sender fact on Leads first.{% endif %}</p>
-  <form method="post" action="{{ url_for('work_outreach_proposal_match_search') }}">{{ csrf() }}
-    <button class="ui-button" type="submit"{% if not caps %} disabled{% endif %}>Find matches</button>
-  </form>
-  {% if last %}</details>{% endif %}
-  {% if notice and not layout %}<p class="ui-notice" role="status">{{ notice }}</p>{% endif %}
-  {% if not web_ready %}<p class="ui-note" id="match-web-unavailable">The wider web search is not available: no web search provider is configured for the app.</p>{% endif %}
-</section>
-
-{% if last %}
-<section class="ui-card" id="match-stages" aria-label="Search stages">
-  <h2 class="ui-h2">{{ last.qualifying }} qualifying of the {{ last.target }} looked for.</h2>
-  <p class="ui-note">Last search, {{ last.checked_at }}</p>
-  {% if last.profile_search %}<div class="ui-note" id="match-profile-search"><p>Searched from your business profile. Each service was checked on its own, with the settings it had then:</p>
-    <ul>{% for s in last.profile_search.services %}<li><strong>{{ s.service }}</strong>: {{ (s.delivery or [])|labels({'onsite': 'On site', 'remote': 'Remote', 'hybrid': 'Hybrid'})|join(', ') or 'delivery not set' }}{% if s.areas %}; {{ s.areas|join(', ') }}{% if s.area_rule == 'required' %} (required){% endif %}{% endif %}{% if s.value_min is not none %}; projects from {{ '{:,}'.format(s.value_min) }} {{ s.currency }}{% if s.budget_rule == 'required' %} (required){% endif %}{% endif %}{% if s.exclude_words %}; leaving out {{ s.exclude_words|join(', ') }}{% endif %}{% if s.overrides %} <span class="ui-pill ui-pill--quiet">changed for this search</span>{% endif %}</li>{% endfor %}</ul>
-    <p><a href="{{ url_for('work_outreach_profile_find') }}">Search again from your profile</a></p></div>{% endif %}
-  <details><summary>Search stages and ranking</summary>
-  {% if last.ranking %}<p class="ui-note" id="match-ranking" data-method="{{ last.ranking.method }}">{{ last.ranking.note }} Ranking only orders results within Qualifies, Needs review and Blocked; it never changes a check.</p>{% endif %}
-  <ul>
-    {% for s in last.stages %}
-    <li data-stage="{{ s.name }}" data-status="{{ s.status }}"><strong>{{ s.label }}:</strong>
-      {% if s.status == 'ran' %}ran, {{ s.found }} found ({{ s.new }} new){% elif s.status == 'skipped' %}not needed{% elif s.status == 'unavailable' %}unavailable{% else %}failed{% endif %}{% if s.note %}. {{ s.note }}{% endif %}</li>
-    {% endfor %}
-  </ul>
-  </details>
-</section>
-
-<section id="match-results" aria-label="Matches">
-  {% if not last.matches %}<p id="match-none">No matches. Nothing in the searched requests shares a skill or deliverable with your approved facts.</p>{% endif %}
-  {% for m in last.matches %}
-  <article class="ui-card" id="match-{{ m.key }}" data-status="{{ m.status }}">
-    <h3 class="ui-h3">{{ m.buyer }}: {{ m.scope }}</h3>
-    <p><strong>{{ {'qualifying': 'Qualifies on the checks', 'needs_review': 'Needs review', 'blocked': 'Blocked'}[m.status] }}</strong> · found in {{ m.source_name or m.stage }} · <a href="{{ m.source_url }}" rel="noopener noreferrer" target="_blank">source</a></p>
-      {% if m.duplicates %}<p class="ui-note match-duplicates">This may be the same request listed elsewhere: {{ m.duplicates|join('; ') }}. Both are kept; check the postings.</p>{% endif %}
-    {% if m.services %}<div class="match-services" id="match-services-{{ m.key }}"><h4>By service</h4>
-      <ul>{% for s in m.services %}<li data-service="{{ s.id }}" data-status="{{ s.status }}"><strong>{{ s.name }}</strong>: {{ {'qualifying': 'Qualifies on the checks', 'needs_review': 'Needs review', 'blocked': 'Excluded'}[s.status] }}
-        {% if s.shared %}<br><span class="ui-note">Why this matches: the request and this service both say {{ s.shared|join(', ') }}.</span>{% else %}<br><span class="ui-note">This service shares no words with the request.</span>{% endif %}
-        {% for b in s.blockers %}<br><span class="ui-note">Why excluded: {{ b }}</span>{% endfor %}
-        {% for r in s.review %}<br><span class="ui-note">What needs checking: {{ r }}</span>{% endfor %}</li>{% endfor %}</ul>
-    </div>{% endif %}
-    <div class="match-eligibility"><h4>Eligibility (separate from fit)</h4>
-      {% if m.blockers %}<ul class="match-blockers">{% for b in m.blockers %}<li>Blocked: {{ b }}</li>{% endfor %}</ul>{% endif %}
-      {% if m.review %}<ul class="match-review">{% for r in m.review %}<li>To review: {{ r }}</li>{% endfor %}</ul>{% endif %}
-      {% if not m.blockers and not m.review %}<p>Nothing blocks it on the checks; you still confirm each detail against the posting.</p>{% endif %}
-      <ul class="match-evidence">
-        {% if m.deadline_text %}<li>Deadline, the posting says: <q>{{ m.deadline_text }}</q></li>{% endif %}
-        {% if m.subject %}<li class="match-subject">Required subject, {% if m.subject_spacing %}as the posting displays it (the same words and punctuation; spacing as shown on the page){% else %}used exactly as written{% endif %}: <strong>{{ m.subject }}</strong> (the posting says: <q>{{ m.subject_instruction }}</q>)</li>
-        {% elif m.subject_instruction %}<li class="match-subject">The posting asks for a specific subject that could not be read exactly, so this cannot be drafted until reviewed: <q>{{ m.subject_instruction }}</q></li>{% endif %}
-      </ul>
-      {% if m.evidence %}<details><summary>Source excerpts ({{ m.evidence|length }})</summary>
-      <ul>
-        {% for name, e in m.evidence.items() %}<li>{{ name }}, the posting says: <q>{{ e.text }}</q> <a class="ui-note" href="{{ e.source }}" rel="noopener noreferrer" target="_blank">source</a>{% if e.checked_at %} <span class="ui-note">read {{ e.checked_at }}</span>{% endif %}</li>{% endfor %}
-      </ul></details>{% endif %}
-    </div>
-    <details><summary>Why this matches · approved facts and scoring</summary>
-    <div class="match-fit"><h4>Skill fit</h4>
-      {% if not m.reasons and not m.service_terms %}<p class="ui-note">No approved fact shares words with this request.</p>{% endif %}
-      <ul>
-        {% for r in m.reasons %}<li>Your approved fact, exactly as approved: <span class="match-fact">{{ r.text }}</span> <span class="ui-note">(shared: {{ r.shared|join(', ') }})</span></li>{% endfor %}
-        {% if m.service_terms %}<li>Your confirmed service shares: {{ m.service_terms|join(', ') }}</li>{% endif %}
-      </ul>
-      {% if m.support %}<p class="match-meaning-head">Close in meaning (local model, a ranking signal only):</p>
-      <ul class="match-meaning">
-        {% for f in m.support %}<li>Your approved fact{% if f.source == 'resume' %} from your résumé{% endif %}, exactly as approved: <span class="match-fact">{{ f.text }}</span> <span class="ui-note">(similarity {{ '%.2f'|format(f.similarity) }})</span></li>{% endfor %}
-      </ul>{% endif %}
-    </div></details>
+{% macro take(m) %}
     {% if m.status != 'blocked' or m.origin == 'list' %}
     <form method="post" action="{{ url_for('work_outreach_proposal_match_take') }}">{{ csrf() }}
       <input type="hidden" name="key" value="{{ m.key }}"><input type="hidden" name="origin" value="{{ 'list' if m.origin == 'list' else 'found' }}"><input type="hidden" name="version" value="{{ m.version }}">
       <button class="ui-button" type="submit"{% if in_review %} disabled{% endif %}>Take into review</button>
-      <span class="ui-note">You then confirm each detail against the posting before any draft.</span>
+      <span class="ui-note">{% if in_review %}Finish the request you are reviewing first.{% else %}You check each detail before any draft.{% endif %}</span>
     </form>
     {% endif %}
+{% endmacro %}
+{# Everything read about one request, each line once. #}
+{% macro evidence(m) %}
+    {% if m.blockers or m.lines %}<ul class="match-checks">
+      {% for b in m.blockers %}<li>Blocked: {{ b }}</li>{% endfor %}
+      {% for r in m.lines %}<li>To check: {{ r }}</li>{% endfor %}
+    </ul>{% endif %}
+    <ul class="match-evidence">
+      {% if m.deadline_text %}<li>Deadline, the posting says: <q>{{ m.deadline_text }}</q></li>{% endif %}
+      {% if m.subject %}<li class="match-subject">Required subject, {% if m.subject_spacing %}as the posting displays it (the same words and punctuation; spacing as shown on the page){% else %}used exactly as written{% endif %}: <strong>{{ m.subject }}</strong> (the posting says: <q>{{ m.subject_instruction }}</q>)</li>
+      {% elif m.subject_instruction %}<li class="match-subject">The posting asks for a specific subject that could not be read exactly, so this cannot be drafted until reviewed: <q>{{ m.subject_instruction }}</q></li>{% endif %}
+      {% for name, e in m.evidence.items() %}<li>{{ name|capitalize }}, the posting says: <q>{{ e.text }}</q> <a class="ui-note" href="{{ e.source }}" rel="noopener noreferrer" target="_blank">source</a>{% if e.checked_at %} <span class="ui-note">read {{ e.checked_at }}</span>{% endif %}</li>{% endfor %}
+    </ul>
+    {% if m.services %}<div class="match-services" id="match-services-{{ m.key }}"><h4>Your services</h4>
+      <ul>{% for s in m.services %}<li data-service="{{ s.id }}" data-status="{{ s.status }}"><strong>{{ s.name }}</strong>: {{ {'qualifying': 'Qualifies on the checks', 'needs_review': 'Needs review', 'blocked': 'Excluded'}[s.status] }}. {% if s.shared %}Why this matches: both say {{ s.shared|join(', ') }}.{% else %}This service shares no words with the request.{% endif %}{% for x in s.extra %} {{ x }}{% endfor %}</li>{% endfor %}</ul>
+    </div>{% endif %}
+    <div class="match-fit"><h4>Your approved facts</h4>
+      {% if not m.reasons and not m.service_terms %}<p class="ui-note">No approved fact shares words with this request.</p>{% endif %}
+      <ul>
+        {% for r in m.reasons %}<li><span class="match-fact">{{ r.text }}</span> <span class="ui-note">(shared: {{ r.shared|join(', ') }})</span></li>{% endfor %}
+        {% if m.service_terms %}<li>Your confirmed service shares: {{ m.service_terms|join(', ') }}</li>{% endif %}
+      </ul>
+      {% if m.support %}<p class="match-meaning-head">Close in meaning (local model, a ranking signal only):</p>
+      <ul class="match-meaning">
+        {% for f in m.support %}<li><span class="match-fact">{{ f.text }}</span> <span class="ui-note">({% if f.source == 'resume' %}from your résumé, {% endif %}similarity {{ '%.2f'|format(f.similarity) }})</span></li>{% endfor %}
+      </ul>{% endif %}
+    </div>
+{% endmacro %}
+{% macro search_form(word, kind="") %}<form method="post" action="{{ url_for('work_outreach_proposal_match_search') }}">{{ csrf() }}
+    <button class="ui-button{{ kind }}" type="submit"{% if not caps %} disabled{% endif %}>{{ word }}</button>
+  </form>{% endmacro %}
+{% block body %}
+{% from "_lead_nav.html" import lead_nav %}
+<div class="ui-page lead-detail profile-matches">
+{% if not layout %}<h1 class="ui-h1">Find proposal matches</h1>{% endif %}
+{{ lead_nav("proposal") }}
+{% if notice and not layout %}<p class="ui-notice" role="status">{{ notice }}</p>{% endif %}
+<section class="ui-card" id="match-start">
+  {% if last %}
+  <div id="match-stages">
+    <h2 class="ui-h2">{{ view.answer }}</h2>
+    <p class="ui-note">Searched {{ last.checked_at }}. Nothing was sent.</p>
+    {% if not view.open %}<p>These sites mostly list UN and charity work. To find businesses that may buy what you sell, use <a href="{{ url_for('work_outreach') }}">Find buyers</a>.</p>{% endif %}
+  </div>
+  {% else %}
+  <p>Finds published requests for proposals that match what you do. Nothing is sent.</p>
+  {% endif %}
+  {% if not caps %}<p>Approve a résumé excerpt or add a sender fact on Leads first.</p>{% endif %}
+  <div class="match-actions">
+    {% if last and last.profile_search %}<a class="ui-button" href="{{ url_for('work_outreach_profile_find') }}">Search again</a>{% else %}{{ search_form('Search again' if last else 'Find matches') }}{% endif %}
+    {% if in_review %}<a href="{{ url_for('work_outreach_proposal_request') }}">Your request in review</a>{% else %}<a href="{{ url_for('work_outreach_proposal_request') }}">Add a request you found</a>{% endif %}
+  </div>
+  <details id="match-how"><summary>How this search works</summary>
+    <p id="match-capabilities">Uses your {{ caps.facts|length }} approved fact{{ '' if caps.facts|length == 1 else 's' }}{% if caps.service %} and your confirmed service ({{ caps.service }}){% endif %}. <a href="{{ url_for('work_outreach_resume') }}">Your résumé facts</a>. Saved requests are searched first, then the sites below, then the wider web, until {{ target }} qualify.</p>
+    {% if not web_ready %}<p id="match-web-unavailable">The wider web search is not available: no web search provider is configured for the app.</p>{% endif %}
+    {% if last %}
+    {% if last.profile_search %}<div id="match-profile-search"><p>Searched from your business profile. Each service was checked on its own, with the settings it had then:</p>
+      <ul>{% for s in last.profile_search.services %}<li><strong>{{ s.service }}</strong>: {{ (s.delivery or [])|labels({'onsite': 'On site', 'remote': 'Remote', 'hybrid': 'Hybrid'})|join(', ') or 'delivery not set' }}{% if s.areas %}; {{ s.areas|join(', ') }}{% if s.area_rule == 'required' %} (required){% endif %}{% endif %}{% if s.value_min is not none %}; projects from {{ '{:,}'.format(s.value_min) }} {{ s.currency }}{% if s.budget_rule == 'required' %} (required){% endif %}{% endif %}{% if s.exclude_words %}; leaving out {{ s.exclude_words|join(', ') }}{% endif %}{% if s.overrides %} <span class="ui-pill ui-pill--quiet">changed for this search</span>{% endif %}</li>{% endfor %}</ul>
+      {{ search_form('Search with all my facts instead', ' ui-button--soft') }}</div>{% endif %}
+    {% if last.ranking %}<p id="match-ranking" data-method="{{ last.ranking.method }}">{{ last.ranking.note }} Ranking only orders results within Qualifies, Needs review and Blocked; it never changes a check.</p>{% endif %}
+    <ul>
+      {% for s in last.stages %}
+      <li data-stage="{{ s.name }}" data-status="{{ s.status }}"><strong>{{ s.label }}:</strong>
+        {% if s.status == 'ran' %}ran, {{ s.found }} found ({{ s.new }} new){% elif s.status == 'skipped' %}not needed{% elif s.status == 'unavailable' %}unavailable{% else %}failed{% endif %}{% if s.note %}. {{ s.note }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </details>
+</section>
+
+{% if last %}
+<section id="match-results" aria-label="Matches">
+  {% if not last.matches %}<p id="match-none">Nothing in the searched requests shares a skill or deliverable with your approved facts.</p>{% endif %}
+  {% if view.open %}<div id="match-open">
+  {% for m in view.open %}
+  <article class="ui-card" id="match-{{ m.key }}" data-status="{{ m.status }}">
+    <h3 class="ui-h3">{{ m.scope }}</h3>
+    <p>{{ m.buyer }} · <a href="{{ m.source_url }}" rel="noopener noreferrer" target="_blank">Open the posting</a></p>
+    <p><strong>{{ {'qualifying': 'Qualifies on the checks', 'needs_review': 'Needs review'}[m.status] }}</strong>{% if m.best %} · fits {{ m.best }}{% endif %}{% if m.words %} · both say {{ m.words[:5]|join(', ') }}{% endif %}</p>
+    {% if m.duplicates %}<p class="ui-note match-duplicates">This may be the same request listed elsewhere: {{ m.duplicates|join('; ') }}. Both are kept; check the postings.</p>{% endif %}
+    {{ take(m) }}
+    <details><summary>{% if m.lines %}{{ m.lines|length }} thing{{ '' if m.lines|length == 1 else 's' }} to check, and the evidence{% else %}Evidence{% endif %}</summary>{{ evidence(m) }}</details>
   </article>
-  {% endfor %}
+  {% endfor %}</div>{% endif %}
+  {% if view.aside %}<section class="ui-card" id="match-aside" aria-label="Set aside">
+  <h2 class="ui-h2">Set aside ({{ view.aside|length }})</h2>
+  {% for m in view.aside %}
+  <article id="match-{{ m.key }}" data-status="{{ m.status }}">
+    <details class="match-aside"><summary><span class="match-title">{{ m.scope }}</span><span class="match-why">{{ m.why }}</span></summary>
+    <p>{{ m.buyer }} · <a href="{{ m.source_url }}" rel="noopener noreferrer" target="_blank">Open the posting</a>{% if m.closes %} · may close {{ m.closes }}{% endif %} · found in {{ m.source_name or m.stage }}</p>
+    {% if m.duplicates %}<p class="ui-note match-duplicates">This may be the same request listed elsewhere: {{ m.duplicates|join('; ') }}. Both are kept; check the postings.</p>{% endif %}
+    {{ evidence(m) }}
+    {{ take(m) }}</details>
+  </article>
+  {% endfor %}</section>{% endif %}
 </section>
 {% endif %}
 
-<section class="ui-card" id="match-sources" aria-label="Curated sources">
-  <h2 class="ui-h2">Curated sources</h2>
-  <p class="ui-note">Where Solwise looks. A source's categories only say where to look; every fact is read from the posting itself. Sources marked manual are never fetched.</p>
+{% set read = sources|selectattr('access', 'equalto', 'html_listing')|list %}
+<details class="ui-card" id="match-sources"><summary>Where Solwise looks ({{ read|length }} read for you, {{ sources|length - read|length }} to open yourself)</summary>
   <ul>{% for s in sources %}<li data-access="{{ s.access }}"><a href="{{ s.url }}" rel="noopener noreferrer" target="_blank">{{ s.name }}</a> ({{ s.categories|join(', ') }}; {{ 'read by Solwise' if s.access == 'html_listing' else 'manual: open it yourself' }}). {{ s.retrieval }}{% if s.note %} {{ s.note }}{% endif %}</li>{% endfor %}</ul>
   {% if proposed %}<h3 class="ui-h3">Proposed sources, waiting for review</h3>
   <ul id="match-proposed">{% for p in proposed %}<li>{{ p.host }}: {{ p.reason }} <a href="{{ p.example_url }}" rel="noopener noreferrer" target="_blank">example</a></li>{% endfor %}</ul>{% endif %}
-</section>
+</details>
 </div>
 {% endblock %}

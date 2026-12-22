@@ -370,7 +370,8 @@ def test_notice_action_turn_back_on_renders(menv, world):
 
 
 def daily_frame(html):
-    return re.sub(r'<details class="ui-places".*?</details>', "", html, flags=re.S)
+    # 2026-12-21: More holds one fold per group, so its own end is the one after its panel
+    return re.sub(r'<details class="ui-places" .*?</details>\s*</div>\s*</details>', "", html, flags=re.S)
 
 
 def test_old_menu_is_gone(menv, world):

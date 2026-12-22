@@ -167,3 +167,70 @@ def test_agent_permission_labels_cover_every_choice():
 
     assert AGENT_PERMISSIONS.keys() == ACTIONS - AGENT_NEVER
     assert all("." not in label for label in AGENT_PERMISSIONS.values())
+
+
+# ---- owner, 2026-12-21, "whole site is a mess": More is a few group names, not one long scrolling list ----
+
+
+def places_groups(side):
+    found = re.findall(r'<details class="ui-places-group"([^>]*)>\s*<summary class="ui-side-link">\s*<span>([^<]+)</span>', side)
+    return [(word, " open" in attrs) for attrs, word in found]
+
+
+def test_more_shows_group_names_with_only_the_current_one_open(menv, world):
+    owner, _agency, _actor, c, _rt = world
+    home = places_groups(side_of(text(owner.get("/agency"))))
+    assert [w for w, _ in home] == ["Clients", "Money", "Team", "Workspace", "You"]
+    assert not any(is_open for _, is_open in home)
+    assert [w for w, is_open in places_groups(side_of(text(owner.get("/workspace")))) if is_open] == ["Workspace"]
+    inside = places_groups(side_of(text(owner.get(f"/agency/c/{c}/contacts"))))
+    assert [w for w, _ in inside][:4] == ["Customers", "Messages", "This client", "Set up pages"]
+    assert [w for w, _ in inside][4:] == ["Clients", "Money", "Team", "Workspace", "You"]
+
+
+def test_only_one_group_is_open_at_a_time_in_each_menu(menv, world):
+    html = text(world[0].get("/agency"))
+    for mode in ("mobile", "desktop"):
+        panel = html[html.index(f'id="places-{mode}"'):]
+        names = re.findall(r'<details class="ui-places-group" name="([^"]+)"', panel)
+        assert names[:5] == [f"places-{mode}"] * 5
+
+
+def test_on_a_phone_the_daily_places_are_never_inside_a_fold(menv, world):
+    html = text(world[0].get("/agency"))
+    panel = html[html.index('id="places-mobile"'):]
+    first = panel[:panel.index('<details class="ui-places-group"')]
+    assert [w for w in ("Inbox", "Calendar", "Customers") if f"<span>{w}</span>" in first] == ["Inbox", "Calendar", "Customers"]
+
+
+def test_every_menu_link_opens_a_page_with_the_same_menu(menv, world):
+    """Account showed a different, shorter menu (live look, 2026-12-21): no page may swap the menu under the owner."""
+    owner = world[0]
+    side = side_of(text(owner.get("/agency")))
+    places = re.findall(r'href="([^"#]+)', side)
+    assert len(places) > 20
+    lost = []
+    for href in dict.fromkeys(places):
+        html = text(owner.get(href, follow_redirects=True))
+        found = re.search(r'<nav class="ui-side ui-frame" aria-label="Places">(.*?)</nav>', html, re.S)
+        if not found or not set(places) <= set(re.findall(r'href="([^"#]+)', found.group(1))):
+            lost.append(href)
+    assert lost == []
+
+
+def test_customers_opens_a_customers_page_not_today(menv, world):
+    html = text(world[0].get("/agency?customers=1"))
+    main = html.split("<main")[1]
+    assert re.search(r"<h1[^>]*>\s*Customers\s*</h1>", main) and "<title>Customers" in html
+    assert 'id="today-clients"' in main and 'id="today-find"' in main
+    assert 'id="today-month"' not in main and 'id="today-needs"' not in main and "Get started" not in main
+
+
+def test_opening_customers_does_not_use_up_the_since_you_last_looked_note(menv, world, monkeypatch):
+    from gambit.crm import inbox
+    asked = []
+    monkeypatch.setattr(inbox, "digest", lambda *a, **k: asked.append(1) or [])
+    world[0].get("/agency?customers=1")
+    assert asked == []
+    world[0].get("/agency")
+    assert asked == [1]

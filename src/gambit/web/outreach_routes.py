@@ -982,12 +982,13 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         return bp.capabilities_for(store().sender(owner), bp.configs_for(profile_store().profile(owner), services))
 
     def match_view(owner: str, status: int = 200) -> Any:
+        from gambit.outreach.match_page import arrange
         from gambit.outreach.proposal_match import Capabilities, target_count
         from gambit.outreach.proposal_sources import SOURCES
         ensure_csrf()
         caps = Capabilities.from_sender(store().sender(owner))
-        mine = manual_store().get(owner)
-        return framed("work_outreach_proposal_match.html", page="work", caps=caps, last=found_store().last(owner),
+        mine, last = manual_store().get(owner), found_store().last(owner)
+        return framed("work_outreach_proposal_match.html", page="work", caps=caps, last=last, view=arrange(last or {}),
                       sources=app.config.get("PROPOSAL_SOURCES") or SOURCES, proposed=found_store().proposed(owner),
                       target=target_count(),
                       web_ready=app.config.get("PROPOSAL_WEB_SEARCH") is not None,

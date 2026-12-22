@@ -142,7 +142,7 @@ def test_a_broken_trail_never_breaks_the_page(menv, world, monkeypatch):  # noqa
     ("/work/outreach/profile/edit", [("/agency", "Home"), ("/work/outreach", "Leads"), ("/work/outreach/profile", "Business profile")]),
     ("/work/calendar", [("/agency", "Home")]),
     ("/work/connections", [("/agency", "Home"), ("/work/calendar", "Calendar")]),
-    ("/help", [("/workspace", "Home")]),   # Help draws the workspace sidebar for everyone, so Home is the workspace's
+    ("/help", [("/agency", "Home")]),   # 2026-12-21: Help keeps the agency menu, as every signed in page does
 ])
 def test_parents_per_page(menv, world, path, expected):  # noqa: F811
     owner, agency, actor, c, _ = world

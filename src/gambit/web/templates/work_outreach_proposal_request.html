@@ -22,21 +22,21 @@
 
   {% if not entry %}
   <form class="ui-form" method="post" action="{{ url_for('work_outreach_proposal_request_save') }}" id="manual-form">{{ csrf() }}
-    <p><label for="m-buyer">Buyer name</label><br><input class="ui-input" id="m-buyer" name="buyer" required maxlength="200" value="{{ form.buyer or '' }}"></p>
-    <p><label for="m-source">Public link to the request</label><br><input class="ui-input" id="m-source" name="source_url" type="url" required maxlength="500" placeholder="https://" value="{{ form.source_url or '' }}"></p>
-    <p><label for="m-scope">What the buyer needs (scope)</label><br><input class="ui-input" id="m-scope" name="scope" required maxlength="300" value="{{ form.scope or '' }}"></p>
-    <p><label for="m-budget">Budget as posted <span class="ui-note">(leave blank if none is listed)</span></label><br><input class="ui-input" id="m-budget" name="budget" maxlength="120" value="{{ form.budget or '' }}"></p>
+    <p><label for="m-buyer">Buyer name</label><input class="ui-input" id="m-buyer" name="buyer" required maxlength="200" value="{{ form.buyer or '' }}"></p>
+    <p><label for="m-source">Public link to the request</label><input class="ui-input" id="m-source" name="source_url" type="url" required maxlength="500" placeholder="https://" value="{{ form.source_url or '' }}"></p>
+    <p><label for="m-scope">What the buyer needs (scope)</label><input class="ui-input" id="m-scope" name="scope" required maxlength="300" value="{{ form.scope or '' }}"></p>
+    <p><label for="m-budget">Budget as posted <span class="ui-note">(leave blank if none is listed)</span></label><input class="ui-input" id="m-budget" name="budget" maxlength="120" value="{{ form.budget or '' }}"></p>
     <fieldset>
       <legend>Deadline as published <span class="ui-note">(leave blank if none is listed)</span></legend>
       <p><label for="m-date">Date</label> <input class="ui-input" id="m-date" name="deadline_date" type="date" value="{{ form.deadline_date or '' }}">
          <label for="m-time">Time, if stated</label> <input class="ui-input" id="m-time" name="deadline_time" type="time" value="{{ form.deadline_time or '' }}">
          <label for="m-tz">Time zone, if stated</label> <select class="ui-input" id="m-tz" name="deadline_tz">{% for value, label in time_zones %}<option value="{{ value }}"{% if (form.deadline_tz or '') == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></p>
-      <p><label for="m-dtext">The deadline in the buyer's words <span class="ui-note">(optional)</span></label><br><input class="ui-input" id="m-dtext" name="deadline_text" maxlength="200" value="{{ form.deadline_text or '' }}"></p>
+      <p><label for="m-dtext">The deadline in the buyer's words <span class="ui-note">(optional)</span></label><input class="ui-input" id="m-dtext" name="deadline_text" maxlength="200" value="{{ form.deadline_text or '' }}"></p>
     </fieldset>
-    <p><label for="m-email">Public proposal email</label><br><input class="ui-input" id="m-email" name="email" type="email" maxlength="254" value="{{ form.email or '' }}"></p>
-    <p><label for="m-instruction">The buyer's exact submission instruction naming that email</label><br><textarea class="ui-input" id="m-instruction" name="instruction" rows="3" maxlength="600">{{ form.instruction or '' }}</textarea></p>
-    <p><label for="m-quote">Words from the posting to quote in the draft <span class="ui-note">(optional: one sentence exactly as posted, ending with its period, up to 170 characters)</span></label><br><textarea class="ui-input" id="m-quote" name="quote" rows="2" maxlength="2000">{{ form.quote or '' }}</textarea></p>
-    <p><label for="m-paid">If responding requires paying for another service (a tender portal, bid credits, a membership), paste the buyer's words <span class="ui-note">(optional)</span></label><br><input class="ui-input" id="m-paid" name="paid" maxlength="300" value="{{ form.paid or '' }}"></p>
+    <p><label for="m-email">Public proposal email</label><input class="ui-input" id="m-email" name="email" type="email" maxlength="254" value="{{ form.email or '' }}"></p>
+    <p><label for="m-instruction">The buyer's exact submission instruction naming that email</label><textarea class="ui-input" id="m-instruction" name="instruction" rows="3" maxlength="600">{{ form.instruction or '' }}</textarea></p>
+    <p><label for="m-quote">Words from the posting to quote in the draft <span class="ui-note">(optional: one sentence exactly as posted, ending with its period, up to 170 characters)</span></label><textarea class="ui-input" id="m-quote" name="quote" rows="2" maxlength="2000">{{ form.quote or '' }}</textarea></p>
+    <p><label for="m-paid">If responding requires paying for another service (a tender portal, bid credits, a membership), paste the buyer's words <span class="ui-note">(optional)</span></label><input class="ui-input" id="m-paid" name="paid" maxlength="300" value="{{ form.paid or '' }}"></p>
     <button class="ui-button ui-button--primary" type="submit">Save and review</button>
   </form>
   {% else %}{% set f = entry.fields %}{% set c = entry.confirmed %}

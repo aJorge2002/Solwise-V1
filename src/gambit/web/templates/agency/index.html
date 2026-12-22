@@ -1,10 +1,12 @@
 {% extends "agency/_layout.html" %}
 {% from "_ui.html" import row, client_row, empty, button, icon %}
 {# Today (UI revamp phase 2, spec 8.1): what needs you across every client, Find, and the client list. #}
-{% block title %}Today &middot; Solwise{% endblock %}
-{% block heading %}Today{% endblock %}
+{# 2026-12-21: the menu's Customers opens this page as the client chooser alone, not Today scrolled half way. #}
+{% block title %}{{ "Customers" if choose else "Today" }} &middot; Solwise{% endblock %}
+{% block heading %}{{ "Customers" if choose else "Today" }}{% endblock %}
 {% block body %}
 <div class="ui-page">
+  {% if not choose %}
   {% if digest %}<div class="ui-notice" role="status" id="today-digest"><p>Since you last looked: {% for d in digest %}<a href="{{ d.href }}">{{ d.n }} {{ d.word }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}</p></div>{% endif %}
   {# 2026-12-09 (owner: "what needs attention, what to do next"): attention first, then setup, then the month. #}
   {% set needs_n = rows|length + (more or 0) %}
@@ -38,6 +40,7 @@
   </section>
   {% endif %}
   {% if not rows %}{{ needs_card }}{% endif %}
+  {% endif %}
 
   {% if client_list %}
   <section class="ui-card" aria-labelledby="today-find">
@@ -52,7 +55,7 @@
   {% endif %}
 
   <section class="ui-card" aria-labelledby="today-clients">
-    <h2 id="today-clients">{% if request.args.get("customers") == "1" %}Choose a client to see customers{% else %}Your clients{% endif %}</h2>
+    <h2 id="today-clients">{% if choose %}Choose a client to see customers{% else %}Your clients{% endif %}</h2>
     {% if client_list %}
     <ul class="ui-list">
       {% for c in client_list %}{{ client_row(c, c.counts, c.shortcuts) }}
