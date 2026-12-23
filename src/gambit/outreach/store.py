@@ -572,9 +572,10 @@ class OutreachStore:
         return row
 
     def set_stage(self, owner_id: str, prospect_id: int, stage: str) -> bool:
-        """Stage 4: the stage the member chose for a lead. False when it is not this owner's prospect."""
+        """Stage 4: the stage the member chose for a lead ("": none, so it is worked out). False when it is not this
+        owner's prospect."""
         from gambit.outreach.pipeline import LABEL
-        if stage not in LABEL:
+        if stage and stage not in LABEL:
             raise ValueError("Unknown stage.")
         with closing(self._open()) as conn:
             return conn.execute("UPDATE prospects SET stage = ? WHERE owner_id = ? AND id = ?",
