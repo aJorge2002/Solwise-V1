@@ -188,20 +188,23 @@ def strong(prospect: dict[str, Any], fit_min: int) -> bool:
 
 
 READY_TO_EMAIL = ("review", "write")   # an email the user can review or have written now
+EMAILED = ("sent", "uncertain")
 
 
-def tally(good: list[dict], weaker: list[dict]) -> dict[str, int]:
+def tally(good: list[dict], weaker: list[dict], *, found: bool = False) -> dict[str, int]:
     """2026-12-13 (review): the one set of counts the summary line and the finished run's message both use. An address
     found is not the same as one the user can email: unsubscribed, already emailed or sent ones are not ready."""
     cards = good + weaker
-    ready = [c for c in cards if c["action"]["kind"] in READY_TO_EMAIL]
+    # 2026-12-22: ``found`` counts what the search found, so a lead you have emailed since still counts as one it found
+    ready = [c for c in cards if c["action"]["kind"] in READY_TO_EMAIL + (EMAILED if found else ())]
     typed = sum(1 for c in good if c.get("typed"))
     return {"good": len(good) - typed, "typed": typed, "weaker": len(weaker), "total": len(cards),
             "email_found": sum(1 for c in cards if c["prospect"].get("contact_email")),
             "ready_to_email": len(ready),
             "named": sum(1 for c in ready if address_group(c["prospect"]) == "named"),
             "business": sum(1 for c in ready if address_group(c["prospect"]) == "business"),
-            "to_call": sum(1 for c in cards if c["action"]["kind"] == "call")}
+            "to_call": sum(1 for c in cards if c["action"]["kind"] == "call"),
+            "emailed": sum(1 for c in cards if c["action"]["kind"] in EMAILED)}
 
 
 def typed_note(n: int) -> str:
@@ -229,6 +232,9 @@ def finish_message(t: dict[str, int], asked: int, anywhere: bool, *, ready_targe
             found += " " + ready_breakdown(t["named"], t["business"])
         if t.get("typed"):   # 2026-12-21 (owner): never let a right-type lead read as one with proof
             found += " " + typed_note(t["typed"])
+        if ready > asked:   # 2026-12-22: "Found 7 of the 3" read as a mistake
+            found = found.replace(f"{ready} of the {asked} businesses ready to email you asked for",
+                                  f"{ready} businesses ready to email (you asked for {asked})", 1)
         if ready >= asked:
             return f"Found {found}"
         why = re.search(r"the search stopped because [^.]+\.", run_message or "")
@@ -246,21 +252,31 @@ def finish_message(t: dict[str, int], asked: int, anywhere: bool, *, ready_targe
     return f"{found} {more}"
 
 
+def is_lead(prospect: dict[str, Any], draft: dict[str, Any] | None) -> bool:
+    """A lead is counted, drafted, or has an email to write to; a held business with nothing to act on is not. The one
+    rule for the results page and Your leads (2026-12-22)."""
+    return prospect.get("decision") != "skipped" and bool(
+        draft is not None or (prospect.get("details") or {}).get("lead")
+        or (prospect.get("decision") in ("qualified", "approved") and prospect.get("contact_email")))
+
+
+def card(prospect: dict[str, Any], draft: dict[str, Any] | None, fit_min: int = DEFAULT_FIT_MIN, *,
+         blocked: bool = False) -> dict[str, Any]:
+    """What one lead shows, on a results page or its own page (2026-12-22)."""
+    why, proof = reason(prospect), strong(prospect, fit_min)
+    return {"prospect": prospect, "draft": draft, "reason": why, "email_source": email_source(prospect),
+            "action": action(prospect, draft, blocked, fit_min), "strong": proof,
+            "typed": right_type(prospect) and not proof and why.get("kind") == "type"}
+
+
 def build(prospects: list[dict[str, Any]], drafts: list[dict[str, Any]], fit_min: int,
           blocked: set[int] | frozenset[int] = frozenset()) -> tuple[list[dict], list[dict]]:
     """(cards that count, weaker cards), each best first; right-type leads with no proof come after the strong ones and
     carry ``typed``. Order: evidence, then an email to write to, then a phone, then fit score.
     A card is a lead (counted, drafted, or with an email to write to); a held business with nothing to act on is not."""
     by_prospect = {d["prospect_id"]: d for d in drafts}
-    picked = [p for p in prospects if p.get("decision") != "skipped" and (
-        p["id"] in by_prospect or (p.get("details") or {}).get("lead")
-        or (p.get("decision") in ("qualified", "approved") and p.get("contact_email")))]
-    cards = []
-    for p in picked:
-        d = by_prospect.get(p["id"])
-        cards.append({"prospect": p, "draft": d, "reason": reason(p), "email_source": email_source(p),
-                      "action": action(p, d, p["id"] in blocked, fit_min), "strong": strong(p, fit_min),
-                      "typed": right_type(p) and not strong(p, fit_min) and reason(p).get("kind") == "type"})
+    cards = [card(p, by_prospect.get(p["id"]), fit_min, blocked=p["id"] in blocked)
+             for p in prospects if is_lead(p, by_prospect.get(p["id"]))]
     cards.sort(key=lambda c: (not c["strong"], not c["typed"], not c["prospect"].get("contact_email"),
                               not (c["prospect"].get("details") or {}).get("phones"),
                               -(c["prospect"].get("fit_score") or 0), c["prospect"]["id"]))

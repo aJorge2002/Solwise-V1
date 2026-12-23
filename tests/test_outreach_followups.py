@@ -48,13 +48,13 @@ def test_sending_the_email_schedules_day_3_and_day_7(env):
         rows = conn.execute("SELECT step, status FROM followups WHERE draft_id = ? ORDER BY step", (did,)).fetchall()
     assert rows == [(1, "waiting"), (2, "waiting")]
     assert store.due_followups(owner, store._clock()) == []   # not due yet
-    assert "Follow ups due" not in text(client.get("/work/outreach"))
+    assert "Follow ups due" not in text(client.get("/work/outreach/leads"))   # 2026-12-22: they wait in Your leads
 
 
 def test_a_due_follow_up_sends_as_a_reply_in_the_thread_then_the_next_one_shows(env):
     client, csrf, run_id, owner, store, did = sent_lead(env)
     make_due(store, owner)
-    page = text(client.get("/work/outreach"))
+    page = text(client.get("/work/outreach/leads"))
     assert "Follow ups due (1)" in page and "Your Yelp reviewers mention missed calls" in page   # step 2 waits for step 1
     [due] = store.due_followups(owner, store._clock())
     client.post("/work/outreach/followups", data={"csrf": csrf, "followup": due["id"], "op": "send"})
@@ -64,7 +64,8 @@ def test_a_due_follow_up_sends_as_a_reply_in_the_thread_then_the_next_one_shows(
     first = email.message_from_bytes(files[0].read_bytes(), policy=email.policy.default)
     assert reply["Subject"].startswith("Re: ") and reply["In-Reply-To"] == first["Message-ID"]
     assert "unsubscribe" in reply.get_content().lower()
-    assert "Follow ups due (1)" in text(client.get("/work/outreach")) and "my door is open" in text(client.get("/work/outreach"))
+    page = text(client.get("/work/outreach/leads"))
+    assert "Follow ups due (1)" in page and "my door is open" in page
 
 
 def test_they_replied_and_unsubscribe_stop_the_rest(env):
@@ -162,8 +163,8 @@ def test_review_5_a_restart_mid_send_asks_the_user(env):
     [due] = store.due_followups(owner, store._clock())
     assert store.claim_followup(owner, due["id"])
     store.release_submitting()
-    page = text(client.get("/work/outreach"))
-    assert "Did these follow ups go out?" in page
+    page = text(client.get("/work/outreach/leads"))
+    assert "Did the first follow up go out?" in page
     client.post("/work/outreach/followups", data={"csrf": csrf, "followup": due["id"], "op": "notwent"})
     assert store.followup(owner, due["id"])["status"] == "waiting"
 

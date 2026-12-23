@@ -118,7 +118,7 @@ def demo(tmp_path, monkeypatch):
 def test_the_results_page_labels_right_type_leads(demo):
     html = demo[3]()
     assert "Right type" in html and "No specific need seen." in html and "right type, no need seen" in html
-    assert html.index('id="or-typed"') < html.index("Cedar Court Apartments</h3>")
+    assert html.index('id="or-typed"') < html.index("Cedar Court Apartments</a></h3>")
 
 
 @pytest.mark.parametrize("how", ["one", "bulk"])

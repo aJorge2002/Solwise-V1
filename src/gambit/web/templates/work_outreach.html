@@ -20,47 +20,49 @@
 <div class="ui-page lead-home">
   {{ lead_nav('search') }}
   {% if sender_error %}<a class="ui-notice" href="#or-facts" role="alert">{{ sender_error }} Review your facts</a>{% endif %}
-  {% if open_followups or due %}
-  <div class="lead-attention">
-    {% if open_followups %}<a href="#or-open">Confirm delivery for {{ open_followups|length }} follow-up{{ 's' if open_followups|length != 1 }}</a>{% endif %}
-    {% if due %}<a href="#or-due">{{ due|length }} follow-up{{ 's' if due|length != 1 }} due</a>{% endif %}
-  </div>
+  {% if waiting %}
+  <section class="lead-waiting" aria-label="Waiting for you">
+    <p><strong>Waiting for you:</strong> {% for w in waiting %}<a href="{{ url_for('work_outreach_leads') }}#needs-{{ w.kind }}">{{ w.words }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+    <a class="ui-button ui-button--soft" href="{{ url_for('work_outreach_leads') }}">Open your leads</a>
+  </section>
   {% endif %}
   <div class="lead-grid">
   <section class="ui-card ui-buyers-find" aria-labelledby="or-find">
     <div class="ui-card-head">
       <h2 id="or-find">Find buyers</h2>
-      {% if runs %}<a href="#or-runs">Past searches ({{ runs|length }})</a>{% endif %}
     </div>
-    <p class="ui-note">Search local business websites for potential buyers and contact details. Searching is free and sends nothing.</p>
+    <p class="ui-note">Finds possible buyers. Searching is free and sends nothing.</p>
     <form method="post" action="{{ url_for('work_outreach_run_start') }}" class="ui-form ui-fields" data-busy-form>
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
       <label class="ui-label ui-buyers-q" for="or-service">What do you sell? Or just your website</label>
       <input class="ui-field ui-buyers-field" id="or-service" name="service" maxlength="200" required autocomplete="off"
              placeholder="yourbusiness.com or bookkeeping for restaurants"
              aria-describedby="or-service-help" value="{{ form.service or profile.service or '' }}">
-      <p class="ui-note" id="or-service-help">{% if profile.service and not form.service %}Filled in from your website. Change it if it is not quite right. {% endif %}With a website address, Solwise reads what you sell and who buys it, then searches.</p>
+      <p class="ui-note" id="or-service-help">{% if profile.service and not form.service %}Filled in from your website. Change it if it is not quite right. {% endif %}With a website address, Solwise reads what you sell and who buys it.</p>
       {#- 2026-12-13 (review): Nationwide needs no place, so the Where field is hidden while it is ticked #}
+      <div class="or-place">
       <div class="or-where">
       <label class="ui-label ui-buyers-q" for="or-where">Where are your buyers?</label>
       <input class="ui-field ui-buyers-field" id="or-where" name="where" maxlength="400" placeholder="City or ZIP code"
              aria-describedby="or-where-help" value="{{ form.where or '' }}">
-      <p class="ui-note" id="or-where-help">Solwise looks 25 miles around each place. Separate several with commas.</p>
+      <p class="ui-note" id="or-where-help">Within 25 miles of each place. Separate several with commas.</p>
       </div>
       {#- 2026-12-13 (owner): Nationwide reads Solwise's whole business list; what it covers is shown before the run #}
       <label class="or-scope"><input type="checkbox" name="scope" value="nationwide" aria-describedby="or-scope-help"{% if not coverage %} disabled{% elif form.scope == 'nationwide' %} checked{% endif %}> Nationwide instead</label>
       <p class="ui-note" id="or-scope-help">{% if coverage and coverage.region == 'United States' %}Searches {{ "{:,}".format(coverage.places) }} US businesses with a website, from {{ coverage.source }}{% if coverage.extract_date %} (release {{ coverage.extract_date }}){% endif %}.{% elif coverage %}Searches Solwise's whole business list, which covers only {{ coverage.states|join(", ") }}: {{ "{:,}".format(coverage.places) }} places from {{ coverage.source }} (extract {{ coverage.extract_date }}). Businesses in other states are not in it yet.{% else %}Nationwide search is unavailable. Enter a city or ZIP code above.{% endif %}</p>
+      </div>
       {#- 2026-12-13 (owner): the count is businesses ready to email, said before the search; calls are listed apart #}
       <div class="lead-count">
       <label class="ui-label ui-buyers-q" for="or-count">How many businesses ready to email?</label>
       <input class="ui-field or-count" id="or-count" name="count" type="number" min="1" max="{{ max_count }}" required value="{{ form.count or 10 }}" aria-describedby="or-count-help">
       </div>
-      <p class="ui-note" id="or-count-help">You may get fewer results if the list runs out. Businesses you can only call are listed apart.</p>
-      <details class="ui-more or-adjust"{% if form.buyer_kind or form.extra_words or form.research %} open{% endif %}><summary>Search options</summary>
+      <p class="ui-note" id="or-count-help">You may get fewer. Businesses you can only call are listed apart.</p>
+      <details class="ui-more or-adjust"{% if form.buyer_kind or form.extra_words or form.research or form.ask_buyers %} open{% endif %}><summary>Search options</summary>
         <label class="ui-label" for="or-kind">Kind of buyer</label>
         <select class="ui-field" id="or-kind" name="buyer_kind">{% set chosen = form.buyer_kind %}<option value="">Let Solwise pick from what you sell</option>{% for k in kinds %}<option value="{{ k.key }}"{% if chosen == k.key %} selected{% endif %}>{{ k.label }}</option>{% endfor %}</select>
         <label class="ui-label" for="or-words">Words that describe your buyers (optional)</label>
-        <input class="ui-field" id="or-words" name="extra_words" maxlength="400" placeholder="HVAC, plumbing, roofing" value="{{ form.extra_words or (profile.extra_words or [])|join(', ') }}">
+        <input class="ui-field" id="or-words" name="extra_words" maxlength="400"{% if form.ask_buyers %} autofocus aria-invalid="true" aria-describedby="or-words-help"{% endif %} placeholder="HVAC, plumbing, roofing" value="{{ form.extra_words or (profile.extra_words or [])|join(', ') }}">
+        {% if form.ask_buyers %}<p class="ui-note" id="or-words-help">Name the kinds of business that buy from you, such as dentists or plumbers.</p>{% endif %}
         <label class="ui-label" for="or-next">What you will offer them first</label>
         <input class="ui-field" id="or-next" name="next_step" maxlength="200" placeholder="a short call next week" value="{{ form.next_step or profile.next_step or '' }}">
         {% if research_offered %}{#- 2026-12-13 (owner): paid research is its own choice, with the most it may spend #}
@@ -75,89 +77,63 @@
     </form>
   </section>
 
-  <aside class="lead-rail" aria-label="Outreach setup">
-    <section class="ui-card lead-profile" id="or-profile-link">
+  <aside class="lead-rail" aria-label="Start from what you saved">
+    <section class="ui-card lead-profile" id="or-profile-link" aria-labelledby="or-profile-title">
       <div class="ui-card-head">
-        <h2>Business profile</h2>
+        <h2 id="or-profile-title">{{ 'Use your business profile' if starts else 'Business profile' }}</h2>
         {% if has_profile %}<a href="{{ url_for('work_outreach_profile') }}">Manage</a>{% endif %}
       </div>
-      {% if active_services %}
-      <p class="ui-note">Choose a service to review your saved customer preferences before searching.</p>
+      {% if starts %}
       <ul class="lead-services">
-        {% for service in active_services[:4] %}
-        <li><a href="{{ url_for('work_outreach_profile_find', services=service.id) }}">{{ service.name }} <span aria-hidden="true">›</span></a></li>
+        {% for s in starts[:4] %}
+        <li class="lead-service">
+          <a href="{{ url_for('work_outreach_profile_find', services=s.id) }}">{{ s.name }}</a>
+          <span class="ui-note">{{ s.customers[:3]|join(', ') or 'No customers chosen yet' }}{% if s.customers|length > 3 %} and {{ s.customers|length - 3 }} more{% endif %}{% if s.areas %} &middot; {{ s.areas|join(', ') }}{% endif %}</span>
+          {% if s.ready %}
+          <form method="post" action="{{ url_for('work_outreach_profile_find_prospects') }}" class="ui-form" data-busy-form>
+            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="profile" value="1"><input type="hidden" name="services" value="{{ s.id }}"><input type="hidden" name="count" value="10">
+            <button class="ui-button" type="submit" aria-label="Find buyers for {{ s.name }}">Find buyers</button>
+          </form>
+          {% elif not s.customers %}<a class="ui-button ui-button--soft" href="{{ url_for('work_outreach_profile_customers', service_id=s.id) }}" aria-label="Choose customers for {{ s.name }}">Choose customers</a>
+          {% else %}<a class="ui-button ui-button--soft" href="{{ url_for('work_outreach_profile_find', services=s.id) }}" aria-label="Finish the settings for {{ s.name }}">Finish settings</a>{% endif %}
+        </li>
         {% endfor %}
       </ul>
-      {% if active_services|length > 1 %}
-      <a class="ui-button ui-button--soft" href="{{ url_for('work_outreach_profile_find') }}">Search multiple services</a>
-      {% endif %}
+      {% if starts|length > 1 %}<a href="{{ url_for('work_outreach_profile_find') }}">Search several services at once</a>{% endif %}
       {% elif has_profile %}
       <p class="ui-note">Add or activate a service to search with your saved preferences.</p>
       <a href="{{ url_for('work_outreach_profile', _anchor='profile-services') }}">Manage services</a>
       {% else %}
-      <p class="ui-note">Save what you sell, where you work and who you want to reach for future searches.</p>
+      <p class="ui-note">Save what you sell, where you work and who you want to reach. Then a search is one press.</p>
       <a class="ui-button ui-button--soft" href="{{ url_for('work_outreach_profile') }}">Set up your business profile</a>
       {% endif %}
     </section>
-    <section class="ui-card lead-setup">
-      <h2>Email outreach</h2>
-      <p class="ui-note">You can search before setting up email.</p>
-      <a href="{{ url_for('work_outreach', edit='sender', _anchor='or-sender') }}">Sender details
-        <span class="ui-pill {{ 'ui-pill--good' if sender_ready else 'ui-pill--quiet' }}">{{ 'Ready' if sender_ready else 'Review' if sender else 'Set up' }}</span></a>
-      <a href="{{ url_for('work_outreach_profile_facts') }}">Supporting facts <span>{{ sender.facts|length if sender else 0 }} / {{ max_facts }}</span></a>
-      <a href="#or-send-from">Sending account <span>{{ 'Demo' if gmail.mode == 'demo' else 'Connected' if gmail.connection and gmail.connection.status == 'ok' else 'Connect' if gmail.offered else 'Unavailable' }}</span></a>
-    </section>
-  </aside>
-  </div>
-
-  {% if open_followups %}
-  <section class="ui-card" aria-labelledby="or-open">
-    <h2 id="or-open">Did these follow ups go out?</h2>
-    <p class="ui-note">Gmail did not answer in time. Check your Sent folder, then answer for each.</p>
-    <ul class="ui-list">{% for f in open_followups %}
-      <li class="ui-row"><div class="ui-row-text"><p class="ui-row-title">{{ f.organization }}: {{ 'first' if f.step == 1 else 'last' }} follow up</p>
-        <form method="post" action="{{ url_for('work_outreach_followup') }}" class="ui-form ui-choice"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="followup" value="{{ f.id }}">
-          <button class="ui-button ui-button--soft" type="submit" name="op" value="went"><span>It went out</span></button>
-          <button class="ui-button ui-button--soft" type="submit" name="op" value="notwent"><span>It did not</span></button></form></div></li>
-    {% endfor %}</ul>
-  </section>
-  {% endif %}
-  {% if due %}
-  <section class="ui-card" id="or-due" aria-labelledby="or-due-title">
-    <h2 id="or-due-title">Follow ups due ({{ due|length }})</h2>
-    <p class="ui-note">Each one goes as a reply in the same Gmail thread. Press They replied when they answer, and the rest stop.</p>
-    <ul class="ui-list">{% for f in due %}
-      <li class="ui-row"><div class="ui-row-text">
-        <p class="ui-row-title">{{ f.organization }}: {{ 'first' if f.step == 1 else 'last' }} follow up</p>
-        <pre class="ui-message">{{ f.text }}</pre>
-        <form method="post" action="{{ url_for('work_outreach_followup') }}" class="ui-form ui-choice" data-busy-form>
-          <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="followup" value="{{ f.id }}">
-          <button class="ui-sr" type="submit" name="op" value="send" disabled tabindex="-1" aria-hidden="true">Send</button>
-          <button class="ui-button ui-button--primary" type="submit" name="op" value="send"><span>Send</span></button>
-          <button class="ui-button ui-button--soft" type="submit" name="op" value="replied"><span>They replied</span></button>
-          <button class="ui-button ui-button--soft" type="submit" name="op" value="skip"><span>Skip</span></button>
-        </form>
-      </div></li>{% endfor %}</ul>
-  </section>
-  {% endif %}
   {% if runs %}
   <section class="ui-card" aria-labelledby="or-runs">
     <h2 id="or-runs">Past searches</h2>
-    <ul class="ui-list or-runs">{% for r in runs %}
+    {% macro past(r) %}
       <li class="ui-row"><div class="ui-row-text"><p class="ui-row-title"><a href="{{ url_for('work_outreach_run', run_id=r.id) }}">{{ r.inputs.service }}{% if r.inputs.nationwide %} nationwide{% elif r.inputs.cities or r.inputs.zips %} in {{ (r.inputs.cities + r.inputs.zips)|join(', ') }}{% endif %}</a></p>
-        <p class="ui-row-sub">{{ r.created_at[:10] }} &middot; {{ r.status }} &middot; {{ r.drafted }} draft{{ "s" if r.drafted != 1 }}</p>
+        <p class="ui-row-sub">{{ r.created_at|short_day }} &middot; {{ {'done': 'Finished', 'running': 'Searching now'}.get(r.status, r.status|capitalize) }} &middot; {{ r.drafted }} email{{ "s" if r.drafted != 1 }} written</p>
         {% if r.status != 'running' %}<form method="post" action="{{ url_for('work_outreach_again', run_id=r.id) }}" class="ui-form" data-busy-form><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="ui-button ui-button--soft ui-lead-copy" type="submit" title="Find businesses new since this search">Run again</button></form>{% endif %}
         </div>
         {% if r.status != 'running' %}<form method="post" action="{{ url_for('work_outreach_run_delete', run_id=r.id) }}" data-confirm="Delete this search and its drafts?" class="ui-form ui-past-delete"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="ui-button ui-button--soft ui-lead-copy" type="submit" aria-label="Delete this search"><span>Delete</span></button></form>{% endif %}</li>
-    {% endfor %}</ul>
-    <form method="post" action="{{ url_for('work_outreach_run_delete_all') }}" data-confirm="Delete all past searches and their drafts? Who you already emailed stays remembered." class="ui-form ui-past-delete-all"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="ui-button ui-button--danger ui-lead-copy" type="submit"><span>Delete all</span></button></form>
+    {% endmacro %}
+    <ul class="ui-list or-runs">{% for r in runs[:4] %}{{ past(r) }}{% endfor %}</ul>
+    <details class="ui-more"><summary>{% if runs|length > 4 %}Older searches ({{ runs|length - 4 }}){% else %}Clear past searches{% endif %}</summary>
+      {% if runs|length > 4 %}<ul class="ui-list or-runs">{% for r in runs[4:] %}{{ past(r) }}{% endfor %}</ul>{% endif %}
+      <form method="post" action="{{ url_for('work_outreach_run_delete_all') }}" data-confirm="Delete all past searches and their drafts? Who you already emailed stays remembered." class="ui-form ui-past-delete-all"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="ui-button ui-button--danger ui-lead-copy" type="submit"><span>Delete all</span></button></form>
+    </details>
   </section>
   {% endif %}
+  </aside>
+  </div>
 
-  <section class="ui-card" id="or-sender-card" aria-labelledby="or-sender">
-    <h2 id="or-sender">Your details for emails</h2>
-    <p class="ui-note">Needed only when you write an email. Every email carries your name and business address.</p>
-    <details class="ui-more"{% if setup or pending %} open{% endif %}><summary>{% if sender %}Your website, name, address and facts{% else %}Add your details{% endif %}</summary>
+  <section class="ui-card lead-email" aria-labelledby="or-email">
+    <h2 id="or-email">Email setup</h2>
+    <p class="ui-note">You can search first. Solwise asks for these when you write your first email.</p>
+  <div id="or-sender-card">
+    <details class="ui-more"{% if setup or pending %} open{% endif %}><summary id="or-sender">Your details for emails <span class="ui-pill {{ 'ui-pill--good' if sender_ready else 'ui-pill--quiet' }}">{{ 'Ready' if sender_ready else 'Review' if sender else 'Not set up' }}</span></summary>
+    <p class="ui-note">Every email carries your name and business address.</p>
     <form method="post" action="{{ url_for('work_outreach_website') }}" class="ui-form ui-fields" data-busy-form>
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
       <label class="ui-label" for="or-site">Your website</label>
@@ -190,10 +166,9 @@
       <button class="ui-button ui-button--primary" type="submit"><span>Save</span></button>
     </form>
     </details>
-  </section>
-
-  <section class="ui-card" id="or-send-from-card" aria-labelledby="or-send-from">
-    <div class="ui-card-head"><h2 id="or-send-from">Send from</h2>
+  </div>
+  <div id="or-send-from-card">
+    <div class="ui-card-head"><h3 id="or-send-from">Send from</h3>
     {% if gmail.mode == 'demo' %}<span class="ui-pill ui-pill--quiet">Demo</span>
     {% elif not gmail.offered %}<span class="ui-pill ui-pill--quiet">Not set up</span>
     {% elif gmail.connection and gmail.connection.status == 'ok' %}<span class="ui-pill ui-pill--good">Gmail connected</span>
@@ -209,6 +184,8 @@
     <form method="post" action="{{ url_for('work_outreach_gmail_connect') }}" class="ui-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="ui-button ui-button--primary" type="submit"><span>Connect Gmail</span></button></form>
     <p class="ui-note">Solwise asks Google only for permission to send. It sends only emails you accept, when you press Send.</p>
     {% endif %}
+  </div>
+  <p class="lead-email-facts"><a href="{{ url_for('work_outreach_profile_facts') }}">Supporting facts</a> <span class="ui-note">{{ sender.facts|length if sender else 0 }} of {{ max_facts }} saved</span></p>
   </section>
 </div>
 {% endblock %}

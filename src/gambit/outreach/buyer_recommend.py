@@ -96,7 +96,7 @@ class Suggestion:
             return "Not searchable: Solwise does not build lists of households to contact."
         if self.searchable:
             return "Searchable in Solwise's business list."
-        return "Not in Solwise's business list yet: posted projects only, or add businesses you know."
+        return "Not in Solwise's business list yet: proposal requests only, or add businesses you know."
 
 
 @dataclass

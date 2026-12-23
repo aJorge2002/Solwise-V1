@@ -443,7 +443,7 @@ def test_mixed_run_counts_match_in_summary_and_finish_message():
     good, weaker = cards.build(prospects, drafts, fit_min=6, blocked={2})
     t = cards.tally(good, weaker)
     assert t == {"good": 3, "typed": 0, "weaker": 1, "total": 4, "email_found": 3, "ready_to_email": 2, "named": 0,
-                 "business": 2, "to_call": 1}
+                 "business": 2, "to_call": 1, "emailed": 0}
     assert cards.finish_message(t, 10, False) == ("Found 4 of the 10 businesses you asked for: 3 good matches and 1 weaker. "
                                                   "Add nearby cities or ZIP codes to find more.")
     assert cards.finish_message({**t, "total": 10}, 10, False).startswith("Found 10 of the 10")
@@ -461,6 +461,7 @@ def test_finished_run_page_shows_one_set_of_counts(env):
     store.suppress(owner, p["contact_email"], "unsubscribed")
     html = text(alice.get(f"/work/outreach/runs/{run_id}"))
     summary = re.search(r'<p class="ui-leads-summary" id="or-counts">(.*?)</p>', html, re.S).group(1)
+    summary += re.search(r'id="or-breakdown">(.*?)</p>', html, re.S).group(1)   # 2026-12-22: the detail is in "How this search went"
     good = int(re.search(r"(\d+) good match", summary).group(1))
     weaker = int((re.search(r"(\d+) weaker", summary) or re.match("()", "0")).group(1) or 0)
     found = int(re.search(r"(\d+) email found", summary).group(1))

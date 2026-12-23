@@ -5,8 +5,8 @@
    2026-12-21 (owner, "whole site is a mess"): the answer first, usable requests open, the rest one line each; the
    evidence, the search notes and the sources stay one press away. outreach/match_page.py arranges it. #}
 {% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
-{% block title %}Find proposal matches &middot; Solwise{% endblock %}
-{% block heading %}Find proposal matches{% endblock %}
+{% block title %}Proposals &middot; Solwise{% endblock %}
+{% block heading %}Proposals{% endblock %}
 {% block head_last %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}">{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
 {# 2026-12-19: the agency frame shows the block named body (it adds the heading, the notice and the ui-main-body
    wrapper itself); other layouts show content. Before this the page was blank in the frame but for its heading. #}
@@ -47,13 +47,13 @@
       </ul>{% endif %}
     </div>
 {% endmacro %}
-{% macro search_form(word, kind="") %}<form method="post" action="{{ url_for('work_outreach_proposal_match_search') }}">{{ csrf() }}
+{% macro search_form(word, kind=" ui-button--primary") %}<form method="post" action="{{ url_for('work_outreach_proposal_match_search') }}">{{ csrf() }}
     <button class="ui-button{{ kind }}" type="submit"{% if not caps %} disabled{% endif %}>{{ word }}</button>
   </form>{% endmacro %}
 {% block body %}
 {% from "_lead_nav.html" import lead_nav %}
 <div class="ui-page lead-detail profile-matches">
-{% if not layout %}<h1 class="ui-h1">Find proposal matches</h1>{% endif %}
+{% if not layout %}<h1 class="ui-h1">Proposals</h1>{% endif %}
 {{ lead_nav("proposal") }}
 {% if notice and not layout %}<p class="ui-notice" role="status">{{ notice }}</p>{% endif %}
 <section class="ui-card" id="match-start">
@@ -64,11 +64,12 @@
     {% if not view.open %}<p>These sites mostly list UN and charity work. To find businesses that may buy what you sell, use <a href="{{ url_for('work_outreach') }}">Find buyers</a>.</p>{% endif %}
   </div>
   {% else %}
-  <p>Finds published requests for proposals that match what you do. Nothing is sent.</p>
+  <h2 class="ui-h2">Find buyers who are asking</h2>
+  <p>Some buyers publish a request and invite proposals. Solwise checks those requests against what you do. Nothing is sent.</p>
   {% endif %}
   {% if not caps %}<p>Approve a résumé excerpt or add a sender fact on Leads first.</p>{% endif %}
   <div class="match-actions">
-    {% if last and last.profile_search %}<a class="ui-button" href="{{ url_for('work_outreach_profile_find') }}">Search again</a>{% else %}{{ search_form('Search again' if last else 'Find matches') }}{% endif %}
+    {% if last and last.profile_search %}<a class="ui-button ui-button--primary" href="{{ url_for('work_outreach_profile_find') }}">Search again</a>{% else %}{{ search_form('Search again' if last else 'Find matches') }}{% endif %}
     {% if in_review %}<a href="{{ url_for('work_outreach_proposal_request') }}">Your request in review</a>{% else %}<a href="{{ url_for('work_outreach_proposal_request') }}">Add a request you found</a>{% endif %}
   </div>
   <details id="match-how"><summary>How this search works</summary>

@@ -14,7 +14,7 @@
   <h1 class="ui-h1">Facts from your résumé</h1>{% endif %}
 {% from "_lead_nav.html" import lead_nav %}
 <div class="ui-page lead-detail lead-resume">
-  {{ lead_nav("resume") }}
+  {{ lead_nav("profile", "resume") }}
   <p class="ui-note" role="note" id="resume-label"><strong>Private to you.</strong> Paste your résumé as text, or upload a PDF or Word .docx file. {% if not resume %}Solwise reads the file on this computer and shows you its text to check before anything is saved. Only the text you save is stored. {% endif %} Nothing is approved until you press Approve, and only approved excerpts can appear in an email. <a href="{{ url_for('work_outreach_proposal_request') }}">Your proposal request</a></p>
   {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   {% if errors %}<div class="ui-notice" role="alert" id="resume-errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul><p>Nothing was saved.</p></div>{% endif %}

@@ -1,0 +1,13 @@
+{# Leads on Home for someone with no agency (2026-12-22, product experience): what waits, or, before their first search, the way
+   in. An agency member's Today has the same line in Needs you. leads_waiting: outreach/worklist.summary; leads_new: no search yet. #}
+{% if leads_waiting %}
+<div class="ui-notice" id="home-leads">
+  <p><strong>Leads waiting for you:</strong> {{ leads_waiting|map(attribute='words')|join(', ') }}.</p>
+  <a class="ui-button ui-button--soft" href="{{ url_for('work_outreach_leads') }}">Open your leads</a>
+</div>
+{% elif leads_new|default(false) %}
+<div class="ui-notice" id="home-leads">
+  <p><strong>Looking for customers?</strong> Say what you sell and where, and Solwise finds businesses that may buy it.</p>
+  <a class="ui-button ui-button--soft" href="{{ url_for('work_outreach') }}">Find buyers</a>
+</div>
+{% endif %}

@@ -628,6 +628,73 @@ class OutreachStore:
                 r["reason"] = shown_reason(r.get("reason") or "")
         return rows
 
+    def leads(self, owner_id: str, *, in_hand: bool = False) -> list[dict[str, Any]]:
+        """2026-12-22 (Your leads): every business this owner's searches found and did not skip, across all searches,
+        each with its email (``draft``), its earliest open follow up (``follow``), its open call list entry (``call``) and
+        its search's settings (``inputs``). Read only, a fixed number of queries whatever the count; evidence holds only
+        the kinds a lead's reason can come from (``cards.reason``). ``in_hand``: only leads something could be waiting
+        on, and only the columns that decide it (no evidence, no search settings, two keys of ``details``): Home and Find
+        buyers count from these on every visit."""
+        owner = _owner(owner_id)
+        only = (" AND (stage = 'replied' OR id IN (SELECT prospect_id FROM drafts WHERE owner_id = :o AND status NOT IN "
+                "('rejected', 'sent')) OR id IN (SELECT d.prospect_id FROM followups f JOIN drafts d ON d.id = f.draft_id AND "
+                "d.owner_id = f.owner_id WHERE f.owner_id = :o AND f.status IN ('waiting', 'submitting', 'uncertain')) OR id IN "
+                "(SELECT prospect_id FROM call_queue WHERE owner_id = :o AND status = 'open'))") if in_hand else ""
+        columns = ("id, run_id, organization, contact_email, decision, stage, json_object('lead', json_extract(details, '$.lead'), "
+                   "'client_id', json_extract(details, '$.client_id')) AS details") if in_hand else "*"
+        with closing(self._open()) as conn:
+            rows = [dict(r) for r in conn.execute(
+                f"SELECT {columns} FROM prospects WHERE owner_id = :o AND decision != 'skipped'{only} ORDER BY id DESC", {"o": owner})]
+            drafts = {r["prospect_id"]: dict(r) for r in conn.execute(
+                "SELECT id, prospect_id, status, updated_at, call_opener FROM drafts WHERE owner_id = ? ORDER BY id", (owner,))}
+            follows: dict[int, dict[str, Any]] = {}
+            for r in conn.execute("SELECT f.*, d.prospect_id FROM followups f JOIN drafts d ON d.id = f.draft_id AND "
+                                  "d.owner_id = f.owner_id WHERE f.owner_id = ? AND f.status IN ('waiting', 'submitting', "
+                                  "'uncertain') ORDER BY f.step", (owner,)):
+                follows.setdefault(r["prospect_id"], dict(r))
+            queue = {r["prospect_id"]: dict(r) for r in conn.execute(
+                "SELECT q.*, (SELECT note FROM call_events e WHERE e.owner_id = q.owner_id AND e.queue_id = q.id AND e.note != '' "
+                "ORDER BY e.id DESC LIMIT 1) AS last_note FROM call_queue q WHERE q.owner_id = ? AND q.status = 'open'", (owner,))}
+            evidence: dict[int, list[dict[str, Any]]] = {}
+            for r in conn.execute("SELECT prospect_id, kind, url, excerpt FROM evidence WHERE owner_id = ? AND kind IN "
+                                  "('vendor_page', 'fit') ORDER BY prospect_id, evidence_id", (owner,)) if not in_hand else ():
+                evidence.setdefault(r["prospect_id"], []).append(dict(r))
+            inputs = {} if in_hand else {r["id"]: json.loads(r["inputs"]) for r in conn.execute(
+                "SELECT id, inputs FROM runs WHERE owner_id = ?", (owner,))}
+            closed = {r[0] for r in conn.execute("SELECT email FROM suppressions WHERE owner_id = ?", (owner,))}
+            closed |= {r[0] for r in conn.execute("SELECT recipient FROM sends WHERE owner_id = ? AND status IN "
+                                                  "('sent', 'submitting', 'uncertain')", (owner,))}
+        for r in rows:
+            r["details"] = _details(r.get("details"))
+            r["evidence"] = evidence.get(r["id"], [])
+            r["draft"], r["follow"], r["call"] = drafts.get(r["id"]), follows.get(r["id"]), queue.get(r["id"])
+            if r["call"] and r["call"]["organization"] != r["organization"][:200]:
+                r["call"] = None   # deleting a search frees its ids but keeps the call list: another business's entry
+            r["inputs"] = inputs.get(r["run_id"], {})
+            r["blocked"] = bool(r["contact_email"]) and r["contact_email"] in closed
+        return rows
+
+    def lead_history(self, owner_id: str, prospect_id: int) -> dict[str, Any]:
+        """2026-12-22 (a lead's page): what already happened with one lead: its send, every follow up, its open call list
+        entry and each logged call, oldest first. Read only. Sends and call list entries outlive a deleted search, whose ids
+        are then used again, so each is matched to this lead's own address or name as well."""
+        owner = _owner(owner_id)
+        with closing(self._open()) as conn:
+            send = _row(conn.execute("SELECT s.* FROM sends s JOIN drafts d ON d.id = s.draft_id AND d.owner_id = s.owner_id "
+                                     "JOIN prospects p ON p.id = d.prospect_id AND p.owner_id = d.owner_id AND p.contact_email = s.recipient "
+                                     "WHERE s.owner_id = ? AND d.prospect_id = ? AND d.status IN ('sent', 'submitting', "
+                                     "'uncertain') ORDER BY s.created_at DESC LIMIT 1",
+                                     (owner, prospect_id)).fetchone())
+            follows = [dict(r) for r in conn.execute(
+                "SELECT f.* FROM followups f JOIN drafts d ON d.id = f.draft_id AND d.owner_id = f.owner_id WHERE "
+                "f.owner_id = ? AND d.prospect_id = ? ORDER BY f.step", (owner, prospect_id))]
+            entry = _row(conn.execute("SELECT q.* FROM call_queue q JOIN prospects p ON p.id = q.prospect_id AND p.owner_id = "
+                                      "q.owner_id AND substr(p.organization, 1, 200) = q.organization WHERE q.owner_id = ? "
+                                      "AND q.prospect_id = ?", (owner, prospect_id)).fetchone())
+            calls = [dict(r) for r in conn.execute("SELECT outcome, note, callback_at, at FROM call_events WHERE owner_id = ? "
+                                                   "AND queue_id = ? ORDER BY id", (owner, entry["id"]))] if entry else []
+        return {"send": send, "follows": follows, "call": entry, "calls": calls}
+
     def set_prospect_details(self, owner_id: str, prospect_id: int, details_json: str) -> None:
         with closing(self._open()) as conn:
             conn.execute("UPDATE prospects SET details = ? WHERE owner_id = ? AND id = ?",
@@ -852,7 +919,7 @@ class OutreachStore:
         """Follow ups that may or may not have gone out (review 5): the user answers for each."""
         with closing(self._open()) as conn:
             return [dict(r) for r in conn.execute(
-                "SELECT f.id, f.step, f.note, p.organization FROM followups f JOIN drafts d ON d.id = f.draft_id AND "
+                "SELECT f.id, f.step, f.note, d.prospect_id, p.organization FROM followups f JOIN drafts d ON d.id = f.draft_id AND "
                 "d.owner_id = f.owner_id JOIN prospects p ON p.id = d.prospect_id AND p.owner_id = d.owner_id WHERE "
                 "f.owner_id = ? AND f.status = 'uncertain' ORDER BY f.id", (_owner(owner_id),))]
 
@@ -893,8 +960,9 @@ class OutreachStore:
         owner = _owner(owner_id)
         with closing(self._open()) as conn:
             if draft_id is not None:
-                return conn.execute("UPDATE followups SET status = 'stopped', note = ? WHERE owner_id = ? AND draft_id = ? AND "
-                                    "status = 'waiting'", (reason[:200], owner, draft_id)).rowcount
+                return conn.execute("UPDATE followups SET status = 'stopped', note = ?, finished_at = ? WHERE owner_id = ? AND "
+                                    "draft_id = ? AND status = 'waiting'",
+                                    (reason[:200], self._clock(), owner, draft_id)).rowcount
             return conn.execute("UPDATE followups SET status = 'stopped', note = ? WHERE owner_id = ? AND status = 'waiting' AND "
                                 "draft_id IN (SELECT d.id FROM drafts d JOIN prospects p ON p.id = d.prospect_id AND p.owner_id = "
                                 "d.owner_id WHERE d.owner_id = ? AND lower(p.contact_email) = ?)",

@@ -9,11 +9,11 @@
   {% if not choose %}
   {% if digest %}<div class="ui-notice" role="status" id="today-digest"><p>Since you last looked: {% for d in digest %}<a href="{{ d.href }}">{{ d.n }} {{ d.word }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}</p></div>{% endif %}
   {# 2026-12-09 (owner: "what needs attention, what to do next"): attention first, then setup, then the month. #}
-  {% set needs_n = rows|length + (more or 0) %}
-  <p class="ui-lede">{% if needs_n %}{{ needs_n }} {{ "thing needs" if needs_n == 1 else "things need" }} your attention across your clients.{% elif get_started %}Finish setting up, then this page shows what needs your attention.{% else %}Nothing needs your attention right now.{% endif %}</p>
+  {% set needs_n = rows|map(attribute='n', default=1)|sum + (more or 0) %}
+  <p class="ui-lede">{% if needs_n %}{{ needs_n }} {{ "thing needs" if needs_n == 1 else "things need" }} your attention.{% elif get_started %}Finish setting up, then this page shows what needs your attention.{% else %}Nothing needs your attention right now.{% endif %}</p>
   {% set needs_card %}
   <section class="ui-card" aria-labelledby="today-needs">
-    <div class="ui-card-head"><h2 id="today-needs">Needs you</h2>{% if rows or more %}<span class="ui-pill">{{ rows|length + more }}</span>{% endif %}</div>
+    <div class="ui-card-head"><h2 id="today-needs">Needs you</h2>{% if rows or more %}<span class="ui-pill">{{ needs_n }}</span>{% endif %}</div>
     {% if rows %}
     <ul class="ui-list">
       {% for r in rows %}

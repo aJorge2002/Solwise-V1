@@ -1,12 +1,23 @@
-{% macro lead_nav(current) %}
+{# The Leads area's one tab bar (2026-12-22, product experience): the same five places, in the same order, on every page of
+   the area. ``sub`` names the page inside a tab ('' or 'overview' is the tab's own page); Business profile shows its four.
+   Phones show each tab's short name, so all five fit without scrolling. #}
+{% macro lead_nav(current, sub='') %}
 <nav class="lead-nav" aria-label="Lead outreach">
-  {% for key, label, endpoint in [
-    ('search', 'Find buyers', 'work_outreach'),
-    ('calls', 'Call list', 'work_outreach_calls'),
-    ('proposal', 'Proposals', 'work_outreach_proposal_match'),
-    ('resume', 'Résumé', 'work_outreach_resume'),
-    ('profile', 'Business profile', 'work_outreach_profile')] %}
-    <a href="{{ url_for(endpoint) }}"{% if key == current %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% for key, label, short, endpoint in [
+    ('search', 'Find buyers', 'Find', 'work_outreach'),
+    ('leads', 'Your leads', 'Leads', 'work_outreach_leads'),
+    ('calls', 'Call list', 'Calls', 'work_outreach_calls'),
+    ('proposal', 'Proposals', 'Proposals', 'work_outreach_proposal_match'),
+    ('profile', 'Business profile', 'Profile', 'work_outreach_profile')] %}
+    <a href="{{ url_for(endpoint) }}" data-short="{{ short }}"{% if key == current %} aria-current="{{ 'page' if sub in ('', 'overview') else 'true' }}"{% endif %}><span>{{ label }}</span></a>
   {% endfor %}
 </nav>
+{% if current == 'profile' %}
+<nav class="lead-subnav" aria-label="Business profile">
+  {% for key, label, endpoint in [
+    ('overview', 'Overview', 'work_outreach_profile'), ('business', 'Your business', 'work_outreach_profile_edit'),
+    ('facts', 'Supporting facts', 'work_outreach_profile_facts'), ('resume', 'Résumé', 'work_outreach_resume')] %}<a href="{{ url_for(endpoint) }}"{% if key == sub %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
 {% endmacro %}

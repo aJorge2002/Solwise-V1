@@ -19,6 +19,7 @@
    D. up to three findings (repeats folded into a trend), E. one chart, F. a follow-up question; everything else behind
    "More detail". Every figure still comes from a saved calculation; nothing is calculated in this template. #}
 <div class="wrap ovx">
+  {% include "_leads_waiting.html" %}
   {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice|plain }}</div></div>{% endif %}
   {% include "_upload_problem.html" %}
 
@@ -248,6 +249,7 @@
 </div>
 {% else %}
 <div class="wrap start">
+  {% include "_leads_waiting.html" %}
   {% if notice %}<div class="alert alert-ok" role="status"><div>{{ notice|plain }}</div></div>{% endif %}
   {% include "_upload_problem.html" %}
   {% if not auth_on or not home %}

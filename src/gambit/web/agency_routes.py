@@ -349,7 +349,6 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         return today.setup_steps(service(), rt, actor, agency_id, client_id, features_now())
 
     _CURRENT = {"agency_setup": "setup", "agency_client_more": "more", "agency_more": "more",
-                "work_outreach": "leads", "work_outreach_run": "leads",   # 2026-11-26: Leads is in the frame
                 "agency_agents_hub": "agents", "agency_agent_page": "agents", "agency_outreach": "agents"}
 
     def frame_values(actor: Actor, agency_id: int, row: dict[str, Any], rows: list[dict[str, Any]],
@@ -360,7 +359,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         from gambit.web import ui_nav
         can = ROLE_ACTIONS.get(row["role"], frozenset())
         endpoint = request.endpoint or ""
-        here = _CURRENT.get(endpoint)
+        here = "leads" if endpoint.startswith("work_outreach") else _CURRENT.get(endpoint)   # 2026-12-22: the whole area
         if (endpoint == "agency_client" and client) or (endpoint == "agency" and not client):
             here = "home"
         items = []
@@ -422,7 +421,8 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
             word, href = nav_link(i.endpoint, i.values, anchor, label)
             locked = word != label   # nav_link renames a plan-locked page; breadcrumbs never use it as a parent
             current = i.key == here if main else (
-                not i.anchor and i.endpoint != "agency" and here != "tasks" and
+                not i.anchor and i.endpoint != "agency" and
+                here not in ("tasks", "leads") and   # 2026-12-22: one highlight; the whole area is Leads
                 (i.endpoint == endpoint or i.endpoint == parent))
             return {"key": i.key, "word": word, "icon": i.icon, "current": bool(current),
                     "href": href, "count": counts.get(i.key), "endpoint": "" if locked else i.endpoint}
@@ -611,6 +611,9 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         needs_all = request.args.get("needs") == "all"
         found = today.needs_you(svc, actor, agency_id, active, features, svc._now(), limit=100 if needs_all else 5)
         needs_hrefs(found["rows"])
+        lead_row = leads_need_you(str(actor.id)) if request.args.get("customers") != "1" else None
+        if lead_row:   # 2026-12-22: this member's own leads, after the clients' customers, who are waiting for an answer
+            found["rows"].append(lead_row)
         counts = today.client_counts(svc, None, actor, agency_id, active, features)
         can = ROLE_ACTIONS.get(member["role"], frozenset())
         short = ui_nav.row_shortcuts(can, features)
@@ -641,6 +644,22 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                       client_list=client_list, has_archived=has_archived, results=results,
                       get_started=get_started(svc, agency_id, can, str(actor.id)), sample=sample,
                       can_sample={"client.create", "client.delete"} <= can)
+
+    def leads_need_you(owner_id: str) -> dict[str, Any] | None:
+        """One Needs you row for this member's own leads (2026-12-22): what Your leads lists, in the same words. None when
+        nothing waits, or when Leads is not here."""
+        waiting = app.extensions.get("leads_waiting")
+        if waiting is None or not owner_id:
+            return None
+        try:
+            found = waiting(owner_id)
+        except Exception as error:   # noqa: BLE001 - Leads trouble never breaks Today
+            log.warning("Today could not read Leads (%s)", type(error).__name__)
+            return None
+        n = found["leads"]
+        return {"title": f"{n} lead{'' if n == 1 else 's'} need{'s' if n == 1 else ''} you", "client_name": "", "icon": "find",
+                "detail": ", ".join(w["words"] for w in found["work"]) + ".", "n": n, "button": "Open",
+                "href": url_for("work_outreach_leads")} if n else None
 
     def first_run_counts(owner_id: str) -> tuple[int, int, int | None]:
         """(leads saved, emails sent, the newest search) for this member on Leads; zeros when Leads is not here."""
@@ -758,7 +777,7 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                 log.warning("Search could not read Leads (%s)", type(error).__name__)
                 return []
             return [{"label": r["organization"], "sub": "Lead" + (f", {r['site_city']}" if r["site_city"] else ""),
-                     "url": url_for("work_outreach_run", run_id=r["run_id"]) + f"#prospect-{r['id']}"} for r in rows]
+                     "url": url_for("work_outreach_lead", prospect_id=r["id"])} for r in rows]   # 2026-12-22: its own page
         return read if "work_outreach_run" in app.view_functions else None
 
     @app.post("/agency/search", endpoint="agency_search")   # Stage 3 (2026-11-27): the search box behind Ctrl K

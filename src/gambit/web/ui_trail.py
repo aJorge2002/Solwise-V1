@@ -44,6 +44,9 @@ def build(groups: Any = None, home: Any = None, extra: Mapping[str, tuple[str, s
             links.setdefault("agency_more", ("More", url_for("agency_more")))
         if "work_plans" in links:   # saved ideas are a tab of Plans, open to whoever has Plans
             links.setdefault("work_ideas", ("Saved ideas", url_for("work_plans", tab="ideas")))
+        if "work_outreach" in links:   # the tabs of Leads, open to whoever has Leads (2026-12-22)
+            links.setdefault("work_outreach_leads", ("Your leads", url_for("work_outreach_leads")))
+            links.setdefault("work_outreach_proposal_match", ("Proposals", url_for("work_outreach_proposal_match")))
         links.update(extra or {})
         for endpoint, href in (hrefs or {}).items():
             if endpoint in links and href:

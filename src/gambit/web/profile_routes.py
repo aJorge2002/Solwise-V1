@@ -3,7 +3,7 @@ search set up from them. Registered by ``register_outreach_routes`` with its own
 Leads rule: a verified user, CSRF and same origin on every POST, no-store pages, owner-scoped reads and writes.
 
 No page load searches, fetches or loads a model. Suggestions by words are worked out on the page (pure, small);
-suggestions by meaning, a search for businesses and a search for posted projects each start only from a press."""
+suggestions by meaning, a search for businesses and a search for proposal requests each start only from a press."""
 
 from __future__ import annotations
 
@@ -132,14 +132,14 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
         if p.get("reach") in ("national", "international"):
             out.append("You can work " + ("anywhere in the country" if p["reach"] == "national" else "internationally") +
                        ". Searches for businesses use Solwise's business list, which covers the western United States "
-                       "for now; posted projects come from the sources listed on the search page.")
+                       "for now; proposal requests come from the sources listed on the search page.")
         if "household" in ((p.get("customers") or {}).get("types") or []):
-            out.append("Households: Solwise does not build lists of households to contact. Posted projects from "
+            out.append("Households: Solwise does not build lists of households to contact. Proposal requests from "
                        "households can still match when a source lists them.")
         cats = {k for s in active for k in s.get("categories") or []} | set((p.get("customers") or {}).get("categories") or [])
         unsearchable = sorted(rec.category_label(k) for k in cats if k in rec.categories() and not rec.categories()[k].searchable)
         if unsearchable:
-            out.append("Not in the business list yet, so found only through posted projects: " + ", ".join(unsearchable) + ".")
+            out.append("Not in the business list yet, so found only through proposal requests: " + ", ".join(unsearchable) + ".")
         return out
 
     # ------------------------------------------------------------------------------------------------ setup and editing
@@ -419,7 +419,7 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
                         return back
                     own.append(name)
                 status = own_type_search(name)["text"]
-                message = (f'Saved "{name}" as your own customer type for this service. {status} Posted projects are '
+                message = (f'Saved "{name}" as your own customer type for this service. {status} Proposal requests are '
                            "matched on your service's own words." + tentative)
         try:
             profile_store().update_service(owner, service_id, {**service, "categories": cats[:24], "custom_categories": own[:12]},
@@ -672,11 +672,11 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
         if not configs:
             return ["Add or restore a service first."]
         if (profile or {}).get("customers", {}).get("opportunities") == "posted":
-            out.append("Your profile says posted projects only. Change it under Ideal customers to search for businesses.")
+            out.append("Your profile says proposal requests only. Change it under Ideal customers to search for businesses.")
         own = [s for c in configs for s in custom_searches(c)]
         if not any(k in rec.categories() and rec.categories()[k].searchable for c in configs for k in c["categories"]) and not any(s.searchable for s in own):
             line = ("None of the chosen customer types can be searched in Solwise's business list yet. Choose a "
-                    "searchable customer type (marked Searchable) or search posted projects.")
+                    "searchable customer type (marked Searchable) or search proposal requests.")
             for s in own[:3]:
                 alt = ", ".join(rec.category_label(k) for k in s.alternatives)
                 line += f' "{s.name}" cannot be searched: {s.reason}.' + (f" Try {alt}." if alt else "")
@@ -686,8 +686,20 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
         if any(c["size_rule"] == "required_known" for c in configs):
             out.append("You require a known business size, and Solwise's business list does not publish employee counts, "
                        "so this search would find no one. Under Change for this search, choose Preferred to search "
-                       "with every business's size shown as unknown, or search posted projects.")
+                       "with every business's size shown as unknown, or search proposal requests.")
         return out
+
+    def starts(owner: str) -> list[dict[str, Any]]:
+        """2026-12-22 (product experience): each active service as a search Find buyers can start in one press: who it looks
+        for, where, and whether it can run yet. The same checks as the search page; reads saved settings only."""
+        profile = profile_store().profile(owner)
+        out = []
+        for c in bp.configs_for(profile, bp.selected(profile_store().services(owner), [])):
+            customers = [rec.category_label(k) for k in c["categories"]] + list(c.get("custom_categories") or [])
+            out.append({"id": c["service_id"], "name": c["service"], "customers": customers, "areas": list(c["areas"]),
+                        "ready": not prospect_blockers(profile, [c]) and not search_plan([c])[1]})
+        return out
+    app.extensions["profile_starts"] = starts
 
     @app.get("/work/outreach/profile/find", endpoint="work_outreach_profile_find")
     def work_outreach_profile_find() -> Any:
@@ -786,6 +798,8 @@ def register_profile_routes(app: Any, *, guard: Callable[[], str], post_guard: C
         values = common(owner)
         values.update(run=run, search=search, rows=rows, configs=configs,
                       changed=values["revision"] != search["revision"])
+        values["trail_extra"] = {"work_outreach_run": ("Buyers for " + ", ".join(c.get("service") or "" for c in configs),
+                                                       url_for("work_outreach_run", run_id=run_id))}
         return framed("work_outreach_profile_results.html", **values)
 
 

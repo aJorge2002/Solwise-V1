@@ -65,8 +65,8 @@ def test_the_current_page_is_never_its_own_parent():
 
 def test_prefixes_and_known_parents():
     assert ui_nav.trail_parent("work_outreach_profile_edit") == "work_outreach_profile"
-    assert ui_nav.trail_parent("work_outreach_resume") == "work_outreach"
-    assert ui_nav.trail_parent("work_outreach_proposal_request") == "work_outreach"
+    assert ui_nav.trail_parent("work_outreach_resume") == "work_outreach_profile"   # 2026-12-22: a tab of it
+    assert ui_nav.trail_parent("work_outreach_proposal_request") == "work_outreach_proposal_match"   # 2026-12-22
     assert ui_nav.trail_parent("financial_report") == "financials"
     assert ui_nav.trail_parent("financials") == ""
     assert ui_nav.trail_parent("financial_check") == "" and ui_nav.trail_parent("financial_batch") == ""   # back to Home
@@ -137,7 +137,8 @@ def test_a_broken_trail_never_breaks_the_page(menv, world, monkeypatch):  # noqa
     ("/agency/c/{c}/contacts/{k}", [("/agency", "Home"), ("/agency/c/{c}", "Valley Plumbing"), ("/agency/c/{c}/contacts", "Customers")]),
     ("/agency/c/{c}/settings", [("/agency", "Home"), ("/agency/c/{c}", "Valley Plumbing"), ("/agency/c/{c}/more", "More")]),
     ("/agency/templates", [("/agency", "Home"), ("/agency/more", "More")]),
-    ("/work/outreach/resume", [("/agency", "Home"), ("/work/outreach", "Leads")]),
+    ("/work/outreach/resume", [("/agency", "Home"), ("/work/outreach", "Leads"), ("/work/outreach/profile", "Business profile")]),
+    ("/work/outreach/proposal-request", [("/agency", "Home"), ("/work/outreach", "Leads"), ("/work/outreach/proposal-match", "Proposals")]),
     ("/work/outreach/profile", [("/agency", "Home"), ("/work/outreach", "Leads")]),
     ("/work/outreach/profile/edit", [("/agency", "Home"), ("/work/outreach", "Leads"), ("/work/outreach/profile", "Business profile")]),
     ("/work/calendar", [("/agency", "Home")]),

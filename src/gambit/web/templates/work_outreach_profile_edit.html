@@ -4,7 +4,7 @@
 {% from "_profile_ui.html" import csrf, rev, nav, errors_box with context %}
 {% block title %}Your business &middot; Solwise{% endblock %}
 {% block heading %}Your business{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
 {% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
 {% block content %}{{ self.body() }}{% endblock %}
 {% block body %}
@@ -48,13 +48,13 @@
       <legend>How and where you work</legend>
       <div class="bp-field"><span class="bp-label" id="p-delivery">Delivery</span>
         <div class="bp-checks" role="group" aria-labelledby="p-delivery">{% for k, v in bp.DELIVERY.items() %}<label><input type="checkbox" name="delivery" value="{{ k }}"{{ has('delivery', k, p.delivery) }}> {{ v }}</label>{% endfor %}</div>
-        <p class="bp-hint">Remote only: posted projects that ask for on-site work are excluded. On site only: remote projects are held for you to check.</p></div>
+        <p class="bp-hint">Remote only: proposal requests that ask for on-site work are excluded. On site only: remote projects are held for you to check.</p></div>
       <div class="bp-two">
         <div class="bp-field"><label for="p-areas">Cities or ZIP codes you serve</label><input class="ui-field" id="p-areas" name="areas" maxlength="400" value="{{ listed('areas', p.areas) }}" placeholder="Fresno, CA, Clovis, CA">
           <p class="bp-hint">Up to 10, separated by commas.</p></div>
         <div class="bp-field"><label for="p-arule">Service area is</label>
           <select class="ui-field" id="p-arule" name="area_rule" aria-describedby="p-arule-hint">{% for k, v in bp.RULES.items() %}<option value="{{ k }}"{{ picked('area_rule', k, p.area_rule) }}>{{ v }}</option>{% endfor %}</select>
-          <p class="bp-hint" id="p-arule-hint">Required: a posted project whose place cannot be matched to your area is held for review, and never drafted until you check it.</p></div>
+          <p class="bp-hint" id="p-arule-hint">Required: a proposal request whose place cannot be matched to your area is held for review, and never drafted until you check it.</p></div>
         <div class="bp-field"><label for="p-reach">How far you reach</label>
           <select class="ui-field" id="p-reach" name="reach"><option value="">Not given</option>{% for k, v in bp.REACH.items() %}<option value="{{ k }}"{{ picked('reach', k, p.reach) }}>{{ v }}</option>{% endfor %}</select></div>
         <div class="bp-field"><label for="p-travel">Travel</label><input class="ui-field" id="p-travel" name="travel" maxlength="200" value="{{ val('travel', p.travel) }}" placeholder="Up to 60 miles for maintenance contracts"></div>
@@ -75,7 +75,7 @@
         <p class="bp-hint" id="p-srule-hint">Most business listings do not publish employee counts. Solwise never guesses a size from reviews, websites or locations.</p></div>
       <div class="bp-field"><span class="bp-label" id="p-eng">Kinds of work</span>
         <div class="bp-checks" role="group" aria-labelledby="p-eng">{% for k, v in bp.ENGAGEMENTS.items() %}<label><input type="checkbox" name="engagements" value="{{ k }}"{{ has('engagements', k, c.engagements) }}> {{ v }}</label>{% endfor %}</div></div>
-      <div class="bp-field"><label for="p-opp">Opportunities</label>
+      <div class="bp-field"><label for="p-opp">What Solwise looks for</label>
         <select class="ui-field" id="p-opp" name="opportunities">{% for k, v in bp.OPPORTUNITIES.items() %}<option value="{{ k }}"{{ picked('opportunities', k, c.opportunities) }}>{{ v }}</option>{% endfor %}</select></div>
       <div class="bp-two">
         <div class="bp-field"><label for="p-vmin">Smallest project</label><input class="ui-field" id="p-vmin" name="value_min" inputmode="numeric" maxlength="12" value="{{ val('value_min', c.value_min) }}" placeholder="3000"></div>
@@ -89,7 +89,7 @@
 
     <fieldset id="sec-exclude">
       <legend>What to leave out</legend>
-      <div class="bp-field"><label for="p-xwords">Words that rule a posted project out</label><input class="ui-field" id="p-xwords" name="exclude_words" maxlength="400" value="{{ listed('exclude_words', c.exclude_words) }}" placeholder="residential, homeowner"></div>
+      <div class="bp-field"><label for="p-xwords">Words that rule a proposal request out</label><input class="ui-field" id="p-xwords" name="exclude_words" maxlength="400" value="{{ listed('exclude_words', c.exclude_words) }}" placeholder="residential, homeowner"></div>
       <div class="bp-field"><label for="p-xorgs">Organizations to leave out</label><input class="ui-field" id="p-xorgs" name="exclude_orgs" maxlength="600" value="{{ listed('exclude_orgs', c.exclude_orgs) }}" placeholder="Current clients, competitors"></div>
       <details class="bp-more"{% if c.exclude_categories %} open{% endif %}><summary>Customer types to exclude ({{ c.exclude_categories|length }})</summary>
         <input class="ui-field bp-filter" type="search" data-filter="x-catalog" placeholder="Filter customer types" aria-label="Filter customer types" hidden>

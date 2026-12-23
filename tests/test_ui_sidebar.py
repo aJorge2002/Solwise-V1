@@ -76,7 +76,7 @@ def test_more_controls_and_motion(menv, world):
 def test_current_place_from_the_page():
     assert ui_nav.side_current("agency", {}, None) == "today"
     assert ui_nav.side_current("work_outreach_run", {}, None) == "leads"
-    assert ui_nav.side_current("work_outreach_profile_find", {}, None) == "profile"   # 2026-12-19
+    assert ui_nav.side_current("work_outreach_profile_find", {}, None) == "leads"   # 2026-12-22: the whole area is Leads
     assert ui_nav.side_current("work_plans", {"tab": "tasks"}, None) == "tasks"
     assert ui_nav.side_current("work_plans", {}, None) == "plans"
     assert ui_nav.side_current("financials", {}, None) == "reports"

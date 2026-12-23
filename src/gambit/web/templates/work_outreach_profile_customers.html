@@ -4,7 +4,7 @@
 {% from "_profile_ui.html" import csrf, rev, nav, strength, searchable with context %}
 {% block title %}Customers for {{ service.name }} &middot; Solwise{% endblock %}
 {% block heading %}Customers for {{ service.name }}{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
 {% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
 {% block content %}{{ self.body() }}{% endblock %}
 {% block body %}
@@ -31,7 +31,7 @@
   <div class="bp-head">
     <p class="bp-small">A suggested customer type does not mean anyone has requested contact.</p>
     {% if count %}<a href="#chosen">{{ count }} chosen</a>
-    <a class="ui-button ui-button--primary" href="{{ url_for('work_outreach_profile_find', services=service.id) }}">Find opportunities</a>{% endif %}
+    <a class="ui-button ui-button--primary" href="{{ url_for('work_outreach_profile_find', services=service.id) }}">Find buyers</a>{% endif %}
   </div>
   {% if meaning_note %}<div class="bp-callout" role="status"><p>{{ meaning_note }}</p></div>{% endif %}
 
@@ -120,7 +120,7 @@
         <span class="bp-hint" id="catalog-count" aria-live="polite"></span>
         <div class="bp-checks" id="catalog" role="group" aria-label="All customer types">
         {% set have = service.categories or [] %}
-        {% for c in catalog if c.key not in have and c.key not in excluded_keys %}<label data-name="{{ (c.label ~ ' ' ~ c.synonyms|join(' '))|lower }}"><input type="checkbox" name="category" value="{{ c.key }}"> {{ c.label }}{% if not c.searchable %} <span class="bp-tag bp-tag--warn">{{ 'Not searchable' if c.type == 'household' else 'Posted projects only' }}</span>{% endif %}</label>{% endfor %}
+        {% for c in catalog if c.key not in have and c.key not in excluded_keys %}<label data-name="{{ (c.label ~ ' ' ~ c.synonyms|join(' '))|lower }}"><input type="checkbox" name="category" value="{{ c.key }}"> {{ c.label }}{% if not c.searchable %} <span class="bp-tag bp-tag--warn">{{ 'Not searchable' if c.type == 'household' else 'Proposal requests only' }}</span>{% endif %}</label>{% endfor %}
         </div>
         <div class="bp-submit"><button class="ui-button" type="submit" name="decision" value="accept">Add ticked to this service</button></div>
       </form>

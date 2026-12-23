@@ -1,0 +1,92 @@
+{% extends layout or "base.html" %}
+{# Your leads (2026-12-22, product experience): every lead from every search in one place, by what it needs or by stage.
+   Each row names one next step (outreach/worklist.py) and opens the lead's own page. Reads the store only; follow ups are
+   sent from here, each on its own press, as they were on Leads before. #}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
+{% block title %}Your leads &middot; Solwise{% endblock %}
+{% block heading %}Your leads{% endblock %}
+{% block head_extra %}{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_last %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
+{% block content %}
+<div class="ui-main-body">
+  <h1 class="ui-h1">Your leads</h1>
+  {% if notice %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+  {{ self.body() }}
+</div>
+{% endblock %}
+{% block body %}
+{% from "_lead_nav.html" import lead_nav %}
+<div class="ui-page lead-home lead-all">
+  {{ lead_nav('leads') }}
+  {% if not any_leads %}
+  <section class="ui-card lead-none">
+    <h2>No leads yet</h2>
+    <p>Say what you sell and where. Solwise finds businesses that may buy it, and they collect here.</p>
+    <p><a class="ui-button ui-button--primary" href="{{ url_for('work_outreach') }}">Find buyers</a></p>
+  </section>
+  {% else %}
+  <section aria-labelledby="leads-list-title">
+    <h2 class="ui-sr" id="leads-list-title">Leads: {{ views|selectattr('key', 'equalto', show)|map(attribute='label')|first }}</h2>
+    <nav class="lead-views" aria-label="Show">
+      {% for v in views if v.n or v.key in ('needs', 'all') or v.key == show %}<a href="{{ url_for('work_outreach_leads', show=v.key) }}"{% if v.key == show %} aria-current="page"{% endif %}>{{ v.label }} <span class="ui-num">{{ v.n }}</span></a>
+      {% endfor %}
+    </nav>
+    {% if not rows %}<p class="ui-note lead-summary">{% if show == 'needs' %}Nothing needs you right now. <a href="{{ url_for('work_outreach_leads', show='all') }}">See all your leads</a>{% else %}No leads at this stage.{% endif %}</p>{% endif %}
+    {% macro who(p) %}<div class="lead-row-who">
+          <a class="lead-row-name" id="lead-{{ p.id }}" href="{{ url_for('work_outreach_lead', prospect_id=p.id) }}">{{ p.organization }}</a>
+          <span class="ui-note">{{ [p.site_city, p.inputs.service]|select|join(' · ') }}</span>
+        </div>{% endmacro %}
+    {% macro go(r, kind='') %}<a class="ui-button{{ kind }}" href="{{ url_for('work_outreach_lead', prospect_id=r.p.id) }}" aria-describedby="lead-{{ r.p.id }}">{{ r.step.button }}</a>{% endmacro %}
+    {% for g in groups %}
+    <section class="lead-group" id="needs-{{ g.kind }}" aria-labelledby="needs-{{ g.kind }}-title">
+      <h3 id="needs-{{ g.kind }}-title">{{ g.title }} ({{ g.rows|length }})</h3>
+      <p class="ui-note">{{ g.about }}{% if g.kind == 'send' %}{% for t in together %} <a href="{{ url_for('work_outreach_run', run_id=t.run_id) }}">Send the {{ t.n }} from {{ t.service }} together</a>.{% endfor %}{% endif %}</p>
+      <ul class="lead-rows">
+        {% for r in g.rows %}{% set p = r.p %}{% set f = due.get(p.id) if g.kind == 'follow_up' else none %}{% set u = open_followups.get(p.id) if g.kind == 'check' else none %}
+        <li class="lead-row lead-row--needs{% if f or u %} lead-row--act{% endif %}">
+          {{ who(p) }}
+          {% if f %}
+          <div class="lead-row-do">
+            <p class="ui-note">{{ 'First' if f.step == 1 else 'Last' }} follow up</p>
+            <pre class="ui-message">{{ f.text }}</pre>
+            <form method="post" action="{{ url_for('work_outreach_followup') }}" class="ui-form ui-lead-actions" data-busy-form>
+              {{ csrf() }}<input type="hidden" name="followup" value="{{ f.id }}">
+              <button class="ui-sr" type="submit" name="op" value="send" disabled tabindex="-1" aria-hidden="true">Send</button>
+              <button class="ui-button ui-button--primary" type="submit" name="op" value="send" aria-describedby="lead-{{ p.id }}"><span>Send</span></button>
+              <button class="ui-button ui-button--soft" type="submit" name="op" value="replied" aria-describedby="lead-{{ p.id }}"><span>They replied</span></button>
+              <button class="ui-button ui-button--soft" type="submit" name="op" value="skip" aria-describedby="lead-{{ p.id }}"><span>Skip</span></button>
+            </form>
+          </div>
+          {% elif u %}
+          <div class="lead-row-do">
+            <p>Did the {{ 'first' if u.step == 1 else 'last' }} follow up go out?</p>
+            <form method="post" action="{{ url_for('work_outreach_followup') }}" class="ui-form ui-lead-actions">{{ csrf() }}<input type="hidden" name="followup" value="{{ u.id }}">
+              <button class="ui-button ui-button--soft" type="submit" name="op" value="went" aria-describedby="lead-{{ p.id }}"><span>It went out</span></button>
+              <button class="ui-button ui-button--soft" type="submit" name="op" value="notwent" aria-describedby="lead-{{ p.id }}"><span>It did not</span></button></form>
+          </div>
+          {% else %}
+          <span class="ui-note lead-row-next">{{ r.due_call if g.kind == 'call_back' else r.why }}</span>
+          {{ go(r) }}
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+    {% if not groups and rows %}
+    <ul class="lead-rows">
+      {% for r in rows %}
+      <li class="lead-row">
+        {{ who(r.p) }}
+        <div class="lead-row-next"><span>{{ r.step.words }}</span>{% if r.why %}<span class="ui-note lead-row-why">{{ r.why }}</span>{% endif %}</div>
+        <span class="ui-pill {{ 'ui-pill--warn' if show == 'held' else 'ui-pill--good' if r.stage in ('won', 'replied', 'call_booked') else 'ui-pill--quiet' }}">{{ 'Held' if show == 'held' else stages[r.stage] }}</span>
+        {{ go(r, '' if r.step.needs else ' ui-button--soft') }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if total > shown %}<p class="lead-summary"><a class="ui-button ui-button--soft" href="{{ url_for('work_outreach_leads', show=show, n=more) }}">Show more ({{ total - shown }} left)</a></p>{% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
