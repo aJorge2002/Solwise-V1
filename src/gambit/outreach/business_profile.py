@@ -52,7 +52,7 @@ CUSTOMER_TYPES = {"business": "Businesses", "nonprofit": "Nonprofits", "governme
 BUYER_SIZES = {"solo": "Solo business", "2-10": "2–10 employees", "11-50": "11–50", "51-200": "51–200", "201-500": "201–500",
                "501-1000": "501–1,000", "1001-5000": "1,001–5,000", "5001+": "5,001+"}
 ENGAGEMENTS = {"one_off": "One-off projects", "recurring": "Recurring work"}
-OPPORTUNITIES = {"both": "Posted projects and businesses to approach", "posted": "Posted projects only",
+OPPORTUNITIES = {"both": "Businesses to approach and proposal requests", "posted": "Proposal requests only",
                  "prospects": "Businesses to approach only"}
 CURRENCIES = ("USD", "CAD", "EUR", "GBP", "AUD")
 RULES = {"required": "Required", "preferred": "Preferred", "none": "No preference"}

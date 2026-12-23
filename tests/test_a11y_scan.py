@@ -65,7 +65,11 @@ def pages(tmp_path_factory):
         _csrf, run_id = setup_run(menv, owner)
         o, store = owner_of(menv, run_id)
         add_lead(store, o, run_id, email="mike@altec.example")
-        for url in ("/work/outreach", f"/work/outreach/runs/{run_id}", f"/work/outreach/runs/{run_id}?view=board"):
+        lead = store.prospects(o, run_id)[-1]["id"]   # 2026-12-22: the whole Leads area, not only its first page
+        for url in ("/work/outreach", f"/work/outreach/runs/{run_id}", f"/work/outreach/runs/{run_id}?view=board",
+                    "/work/outreach/leads", "/work/outreach/leads?show=all", f"/work/outreach/leads/{lead}",
+                    "/work/outreach/calls", "/work/outreach/profile", "/work/outreach/profile/find", "/work/outreach/resume",
+                    "/work/outreach/proposal-match", "/work/outreach/proposal-request"):
             out[url] = owner.get(url).get_data(as_text=True)
         return out
     finally:

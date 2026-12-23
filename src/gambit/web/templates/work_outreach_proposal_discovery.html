@@ -12,6 +12,9 @@
 {% block body %}
 {% if not layout %}<div class="ui-main-body">
   <h1 class="ui-h1">Verified proposal requests</h1>{% endif %}
+{% from "_lead_nav.html" import lead_nav %}
+<div class="ui-page lead-detail lead-proposal">
+  {{ lead_nav("proposal", "discovery") }}
   <p class="ui-note" role="note" id="discovery-label"><strong>Private to you.</strong> Public requests that were checked by hand against each buyer's own posting. Solwise does not open the links or check them live, so open the source before you rely on a detail. Taking one into review confirms nothing for you, it is not added to your Leads list, and nothing on this page is sent. <a href="{{ url_for('work_outreach_proposal_request') }}">Your request in review</a></p>
   {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
   {% if catalog.unreadable %}<div class="ui-notice" role="alert" id="discovery-unreadable"><p>The list of verified requests could not be read.</p></div>{% endif %}
@@ -53,5 +56,6 @@
     {% endif %}
   </section>
   {% endfor %}
+</div>
 {% if not layout %}</div>{% endif %}
 {% endblock %}

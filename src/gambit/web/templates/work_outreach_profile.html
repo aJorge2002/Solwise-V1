@@ -4,7 +4,7 @@
 {% from "_profile_ui.html" import csrf, rev, nav, errors_box with context %}
 {% block title %}Business profile &middot; Solwise{% endblock %}
 {% block heading %}Business profile{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
 {% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
 {% block content %}{{ self.body() }}{% endblock %}
 {% block body %}
@@ -20,7 +20,7 @@
   <section class="bp-section" id="profile-setup" aria-labelledby="setup-title">
     <h2 id="setup-title">Describe your business once</h2>
     <p class="bp-lede">Start with a service to see who might buy it. Everything else can wait.</p>
-    <p class="bp-hint">1. Describe what you do &nbsp; / &nbsp; 2. Choose customers &nbsp; / &nbsp; 3. Find opportunities</p>
+    <p class="bp-hint">1. Describe what you do &nbsp; / &nbsp; 2. Choose customers &nbsp; / &nbsp; 3. Find buyers</p>
     {% if legacy_service %}
     <div class="bp-callout" id="profile-legacy">
       <p>You already saved a service on Leads: <strong>{{ legacy_service }}</strong>.</p>
@@ -85,8 +85,8 @@
         </div>
       </fieldset>
       <fieldset>
-        <legend><span class="bp-step">What opportunities do you want?</span></legend>
-        <div class="bp-checks" role="radiogroup" aria-label="Opportunities">
+        <legend><span class="bp-step">What should Solwise look for?</span></legend>
+        <div class="bp-checks" role="radiogroup" aria-label="What Solwise looks for">
           {% for k, v in bp.OPPORTUNITIES.items() %}<label><input type="radio" name="opportunities" value="{{ k }}"{% if (f.opportunities or 'both') == k %} checked{% endif %}> {{ v }}</label>{% endfor %}
         </div>
       </fieldset>
@@ -98,10 +98,11 @@
 {% else %}
   {% set p = profile or bp.blank_profile() %}
   {% set c = p.customers %}
+  {% set can = namespace(find=false) %}{% for s in services if s.status == 'active' and (s.categories or s.custom_categories) %}{% set can.find = true %}{% endfor %}
   <section class="bp-section" aria-labelledby="who-title">
     <div class="bp-head"><h2 id="who-title">{{ sender.business_name or 'Your business' }}</h2>
       <div class="bp-actions"><a class="ui-button" href="{{ url_for('work_outreach_profile_edit') }}">Edit business</a>
-        <a class="ui-button ui-button--primary" href="{{ url_for('work_outreach_profile_find') }}">Find opportunities</a></div></div>
+        <a class="ui-button{{ ' ui-button--primary' if can.find }}" href="{{ url_for('work_outreach_profile_find') }}">Find buyers</a></div></div>
     {% if sender.website %}<form method="post" action="{{ url_for('work_outreach_profile_website_read') }}" class="bp-actions" id="site-read">{{ csrf() }}<button class="ui-button ui-button--soft" type="submit">Read my website</button><span class="bp-hint">Review services and facts from {{ sender.website }}. Only selected items are saved.</span></form>{% endif %}
     {% if p.about %}<p class="bp-lede">{{ p.about }}</p>{% else %}<p class="bp-hint">No description yet. <a href="{{ url_for('work_outreach_profile_edit') }}">Add one</a>.</p>{% endif %}
   </section>
@@ -119,7 +120,7 @@
         {% if s.status == 'archived' %}<span class="bp-tag">Archived</span>{% endif %}
         <div class="bp-actions">
           {% if s.status == 'active' %}
-          <a class="ui-button ui-button--primary" href="{{ url_for('work_outreach_profile_customers', service_id=s.id) }}">Customers</a>
+          <a class="ui-button{{ '' if s.categories or s.custom_categories else ' ui-button--primary' }}" href="{{ url_for('work_outreach_profile_customers', service_id=s.id) }}">{{ 'Customers' if s.categories or s.custom_categories else 'Choose customers' }}<span class="ui-sr"> for {{ s.name }}</span></a>
           <a class="ui-button" href="{{ url_for('work_outreach_profile_service', service_id=s.id) }}">Edit<span class="ui-sr"> {{ s.name }}</span></a>
           <form method="post" action="{{ url_for('work_outreach_profile_service_status', service_id=s.id) }}">{{ csrf() }}{{ rev(revision) }}<input type="hidden" name="action" value="archive"><button class="ui-button ui-button--soft" type="submit">Archive<span class="ui-sr"> {{ s.name }}</span></button></form>
           {% else %}
@@ -139,9 +140,9 @@
       <p class="bp-hint">Outreach only uses facts you approved, word for word. Nothing in your profile is approved for you.</p>
     </section>
     <section class="bp-section" aria-labelledby="next-title" id="profile-next">
-      <h2 id="next-title">What the next search uses</h2>
+      <div class="bp-head"><h2 id="next-title">What the next search uses</h2></div>
       {% set act = services|selectattr('status', 'equalto', 'active')|list %}
-      <p>{{ act|length }} active service{{ '' if act|length == 1 else 's' }}, {{ p.areas|join(', ') or 'no area yet' }}, and {{ bp.OPPORTUNITIES.get(c.opportunities, '')|lower }}.</p>
+      <p>{{ act|length }} active service{{ '' if act|length == 1 else 's' }}, {{ p.areas|join(', ') or 'no area yet' }}. Looks for {{ bp.OPPORTUNITIES.get(c.opportunities, '')|lower }}.</p>
       {% if last_prospects or last_posted %}<p class="bp-hint">Last searched {{ [last_prospects.created_at if last_prospects else '', last_posted.created_at if last_posted else '']|max|replace('T', ' ')|replace('Z', ' UTC') }}.</p>{% endif %}
     </section>
   </div>

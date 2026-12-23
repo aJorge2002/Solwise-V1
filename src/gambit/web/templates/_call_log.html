@@ -1,0 +1,12 @@
+{# Logging one call (2026-12-22): the same form on the call list and on the lead's own page. Import "with context". #}
+{% macro call_log(id, organization, outcomes, token, back=false) %}
+<form class="ui-form call-log" method="post" action="{{ url_for('work_outreach_calls_log', queue_id=id) }}"><input type="hidden" name="csrf" value="{{ token }}">{% if back %}<input type="hidden" name="back" value="lead">{% endif %}
+  <div class="ui-pair"><label class="ui-label" for="out-{{ id }}">What happened</label>
+  <select class="ui-field" id="out-{{ id }}" name="outcome" required><option value="">Pick one</option>{% for key, label in outcomes.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+  <div class="ui-pair"><label class="ui-label" for="note-{{ id }}">Note (optional)</label>
+  <input class="ui-field" id="note-{{ id }}" name="note" maxlength="500"></div>
+  <div class="ui-pair"><label class="ui-label" for="cb-{{ id }}">Call back (optional)</label>
+  <input class="ui-field" id="cb-{{ id }}" name="callback_at" type="datetime-local"></div>
+  <button class="ui-button" type="submit" aria-label="Log the call to {{ organization }}">Log the call</button>
+</form>
+{% endmacro %}

@@ -1,9 +1,12 @@
 {% extends layout or "base.html" %}
 {# Leads call list (2026-12-13). One entry per lead; callbacks due now first; every logged call stays in the entry's
-   history. Do not call is kept per phone number for the whole workspace and checked on the server. #}
+   history. Do not call is kept per phone number for the whole workspace and checked on the server.
+   2026-12-22 (product experience): each entry says why you are calling and what to open with, links to the lead's page, and
+   keeps logging the call on one line; moving a callback, Do not call and the history sit under More. #}
 {% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
 {% block title %}Call list &middot; Solwise{% endblock %}
 {% block heading %}Call list{% endblock %}
+{% block head_extra %}<script src="{{ url_for('static', filename='outreach.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
 {% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}">{% endblock %}
 {# 2026-12-19: the agency frame shows the block named body (it adds the heading, the notice and the ui-main-body
    wrapper itself); other layouts show content. Before this the page was blank in the frame but for its heading. #}
@@ -12,39 +15,50 @@
 {% if not layout %}<div class="ui-main-body">
   <h1 class="ui-h1">Call list</h1>{% endif %}
 {% from "_lead_nav.html" import lead_nav %}
+{% from "_call_log.html" import call_log %}
 <div class="ui-page lead-detail lead-calls">
   {{ lead_nav("calls") }}
   {% if notice and not layout %}<div class="ui-notice" role="status"><p>{{ notice }}</p></div>{% endif %}
-  <p class="ui-note" id="calls-summary">{{ entries|length }} to call{% if due %} &middot; <strong>{{ due }} callback{{ '' if due == 1 else 's' }} due now</strong>{% endif %}. Times are {{ zone }}.</p>
-  {% if not entries %}<p class="ui-note">Nothing to call yet. <a href="{{ url_for('work_outreach') }}">Find buyers</a> to build your list. On a search's results, use Add to call list on a lead with a phone number, or tick Pick for the call list on several and use Add picked to call list.</p>{% endif %}
+  {% if entries %}<p class="ui-note" id="calls-summary">{{ entries|length }} to call{% if due %} &middot; <strong>{{ due }} callback{{ '' if due == 1 else 's' }} due now</strong>{% endif %}. Times are {{ zone }}.</p>
+  {% else %}
+  <section class="ui-card lead-none" id="calls-summary">
+    <h2>Nothing to call yet</h2>
+    <p>{% if has_leads %}Press Add to call list on a lead with a phone number, in a search's results or on the lead's own page.{% else %}Find buyers first. Then add the ones you want to call.{% endif %}</p>
+    <p>{% if has_leads %}<a class="ui-button ui-button--primary" href="{{ url_for('work_outreach_leads', show='all') }}">Open your leads</a>{% else %}<a class="ui-button ui-button--primary" href="{{ url_for('work_outreach') }}">Find buyers</a>{% endif %}</p>
+  </section>
+  {% endif %}
   <ol class="ui-leads" id="calls-list">
   {% for e in entries %}
-    <li class="ui-lead" id="call-{{ e.id }}">
-      <h2 class="ui-h3">{{ e.organization }}{% if e.due %} <strong class="calls-due">Callback due</strong>{% elif e.callback_at %} <span class="ui-note">Callback {{ e.callback_shown }}</span>{% endif %}</h2>
-      <p><a class="ui-button ui-button--primary" href="tel:{{ e.phone }}">Call {{ e.phone_shown }}</a>{% if e.due %} <span class="ui-note">Due since {{ e.callback_shown }}</span>{% endif %}</p>
-      <form class="ui-form" method="post" action="{{ url_for('work_outreach_calls_log', queue_id=e.id) }}">{{ csrf() }}
-        <label class="ui-label" for="out-{{ e.id }}">What happened</label>
-        <select class="ui-field" id="out-{{ e.id }}" name="outcome" required><option value="">Pick one</option>{% for key, label in outcomes.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
-        <label class="ui-label" for="note-{{ e.id }}">Note (optional)</label>
-        <input class="ui-field" id="note-{{ e.id }}" name="note" maxlength="500">
-        <label class="ui-label" for="cb-{{ e.id }}">Call back (optional, {{ zone }})</label>
-        <input class="ui-field" id="cb-{{ e.id }}" name="callback_at" type="datetime-local">
-        <button class="ui-button" type="submit">Log the call</button>
-      </form>
+    <li class="ui-card call-entry" id="call-{{ e.id }}">
+      <div class="call-top">
+        <div class="call-who">
+          <h2 class="ui-h3">{% if e.lead %}<a href="{{ url_for('work_outreach_lead', prospect_id=e.lead.id) }}">{{ e.organization }}</a>{% else %}{{ e.organization }}{% endif %}{% if e.due %} <strong class="calls-due">Callback due</strong>{% elif e.callback_at %} <span class="ui-note">Callback {{ e.callback_shown }}</span>{% endif %}</h2>
+          {% if e.due %}<p class="ui-note">Due since {{ e.callback_shown }}</p>{% endif %}
+          {% if e.why %}<p>{{ e.why }}</p>{% endif %}
+          {% if e.history %}<p class="ui-note">Last call: {{ e.history[0].label }}, {{ e.history[0].at_shown }}{% if e.history[0].note %}. {{ e.history[0].note }}{% endif %}</p>{% endif %}
+        </div>
+        <a class="ui-button ui-button--primary" href="tel:{{ e.phone }}">Call {{ e.phone_shown }}</a>
+      </div>
+      {% if e.opener %}<details class="ui-lead-more"><summary>What to say</summary><p class="ui-lead-text" id="say-{{ e.id }}">{{ e.opener }}</p>
+        <button class="ui-button ui-button--soft ui-lead-copy" type="button" data-copy="say-{{ e.id }}">Copy</button></details>{% endif %}
+      {{ call_log(e.id, e.organization, outcomes, csrf_token) }}
+      <details class="ui-lead-more"><summary>More</summary>
       {% if e.callback_at %}<div class="ui-lead-actions">
-        <form class="ui-form" method="post" action="{{ url_for('work_outreach_calls_callback', queue_id=e.id) }}">{{ csrf() }}<label class="ui-label" for="move-{{ e.id }}">Move the callback</label><input class="ui-field" id="move-{{ e.id }}" name="callback_at" type="datetime-local" required value="{{ e.callback_value }}"><button class="ui-button ui-button--soft" type="submit">Reschedule</button></form>
+        <form class="ui-form ui-lead-add" method="post" action="{{ url_for('work_outreach_calls_callback', queue_id=e.id) }}">{{ csrf() }}<label class="ui-label" for="move-{{ e.id }}">Move the callback</label><input class="ui-field" id="move-{{ e.id }}" name="callback_at" type="datetime-local" required value="{{ e.callback_value }}"><button class="ui-button ui-button--soft" type="submit">Reschedule</button></form>
         <form class="ui-form" method="post" action="{{ url_for('work_outreach_calls_callback', queue_id=e.id) }}">{{ csrf() }}<input type="hidden" name="clear" value="1"><button class="ui-button ui-button--soft" type="submit">Clear callback</button></form>
       </div>{% endif %}
       <form class="ui-form" method="post" action="{{ url_for('work_outreach_calls_dnc') }}">{{ csrf() }}<input type="hidden" name="queue_id" value="{{ e.id }}"><button class="ui-button ui-button--soft" type="submit">Do not call {{ e.phone_shown }}</button></form>
-      {% if e.history %}<details class="ui-more"><summary>Call history ({{ e.history|length }})</summary><ul>{% for h in e.history %}<li>{{ h.at_shown }}: {{ h.label }}{% if h.callback_shown %}, call back {{ h.callback_shown }}{% endif %}{% if h.note %}. {{ h.note }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+      {% if e.history %}<p class="ui-label">Call history ({{ e.history|length }})</p><ul>{% for h in e.history %}<li>{{ h.at_shown }}: {{ h.label }}{% if h.callback_shown %}, call back {{ h.callback_shown }}{% endif %}{% if h.note %}. {{ h.note }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+      </details>
     </li>
   {% endfor %}
   </ol>
-  <form class="ui-form ui-card ui-fields" method="post" action="{{ url_for('work_outreach_calls_dnc') }}">{{ csrf() }}
-    <label class="ui-label" for="dnc-phone">Add a number to your Do not call list</label>
+  <details class="ui-card ui-lead-fold"><summary>Add a number to your Do not call list</summary>
+  <form class="ui-form ui-lead-add" method="post" action="{{ url_for('work_outreach_calls_dnc') }}">{{ csrf() }}
+    <label class="ui-label" for="dnc-phone">Phone number</label>
     <input class="ui-field" id="dnc-phone" name="phone" type="tel" maxlength="40" required placeholder="(559) 555-0101">
     <button class="ui-button ui-button--soft" type="submit">Do not call this number</button>
-  </form>
+  </form></details>
 </div>
 {% if not layout %}</div>{% endif %}
 {% endblock %}

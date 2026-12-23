@@ -31,8 +31,9 @@ def test_reject_acts_at_once_and_offers_undo(env):
     store.set_draft(owner, did, status="accepted")
     client.post(f"/work/outreach/drafts/{did}/reject", data={"csrf": csrf})
     assert store.draft(owner, did)["status"] == "rejected"
-    notice = undo_form(text(client.get(f"/work/outreach/runs/{run_id}")))
-    assert "Rejected Biz 0." in notice and f'action="/work/outreach/runs/{run_id}/undo"' in notice and ">Undo<" in notice
+    page = text(client.get(f"/work/outreach/runs/{run_id}"))
+    notice = page.split(f'id="draft-{did}"', 1)[1].split("</article>", 1)[0]   # 2026-12-22: Undo is on the card itself
+    assert "Rejected Biz 0." in page and f'action="/work/outreach/runs/{run_id}/undo"' in notice and ">Undo<" in notice
     assert "data-undo" in notice
     client.post(f"/work/outreach/runs/{run_id}/undo", data={"csrf": csrf})
     assert store.draft(owner, did)["status"] == "accepted"   # back where it was

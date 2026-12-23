@@ -4,7 +4,7 @@
 {% from "_profile_ui.html" import nav with context %}
 {% block title %}Why these businesses &middot; Solwise{% endblock %}
 {% block heading %}Why these businesses{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}">{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}">{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
 {% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
 {% block content %}{{ self.body() }}{% endblock %}
 {% block body %}
@@ -12,7 +12,7 @@
   <h1 class="ui-h1">Why these businesses</h1>{% endif %}
 <div class="bp">
   {{ nav('find') }}
-  <p class="bp-lede">Search of {{ search.created_at|profile_when }} for {{ configs|map(attribute='service')|join(', ') }}. <a href="{{ url_for('work_outreach_run', run_id=run.id) }}">Open the search in Leads</a> to review drafts.</p>
+  <p class="bp-lede">Search of {{ search.created_at|profile_when }} for {{ configs|map(attribute='service')|join(', ') }}. <a href="{{ url_for('work_outreach_run', run_id=run.id) }}">Open its results</a> to review emails.</p>
   {% if changed %}<div class="bp-callout bp-callout--warn" id="results-changed"><p>Your profile changed after this search. These reasons use the settings the search ran with; a new search uses your current profile.</p></div>{% endif %}
   {% if not rows %}
   <div class="bp-empty"><p>{% if run.status == 'running' %}The search is still running. This page shows each business once it is found.{% else %}This search found no businesses. Its live feed in Leads says why (for example a place outside the business list, or no more businesses of these types).{% endif %}</p></div>

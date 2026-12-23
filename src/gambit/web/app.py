@@ -1441,6 +1441,29 @@ def create_app(
                                  value_text=lambda v: _money_text(v, c.currency).removesuffix(".00"),
                                  labels=False)   # 2026-10-24: exact values are on hover and in the table, not over every bar
 
+    def leads_waiting_now() -> list[dict[str, Any]]:
+        """2026-12-22 (product experience): what waits in Leads, for Home of someone with no agency; a member's Today says it
+        in Needs you. Leads trouble never breaks Home."""
+        waiting, frame = app.extensions.get("leads_waiting"), app.extensions.get("agency_frame")
+        if not state.auth_on or g.get("user") is None or waiting is None or (frame is not None and frame() is not None):
+            return []
+        try:
+            return waiting(g.user.id)["work"]
+        except Exception as exc:   # noqa: BLE001 - type only, never the content
+            log.warning("Home could not read Leads (%s)", type(exc).__name__)
+            return []
+
+    def leads_new_now() -> bool:
+        """Whether this person, with no agency, has never searched for buyers (Home then says where that starts)."""
+        found, frame = app.config.get("OUTREACH_STORE"), app.extensions.get("agency_frame")
+        if not state.auth_on or g.get("user") is None or found is None or (frame is not None and frame() is not None):
+            return False
+        try:
+            return not found().runs(g.user.id)
+        except Exception as exc:   # noqa: BLE001 - type only, never the content
+            log.warning("Home could not read Leads (%s)", type(exc).__name__)
+            return False
+
     def dashboard_page(problem: dict[str, Any] | None, status: int) -> Any:
         """The dashboard (M5.2): the upload card, the latest five analyses and what is on the way. With accounts off the
         upload card says why it is not available. ``problem`` is an upload that was refused (nothing was held)."""
@@ -1474,7 +1497,7 @@ def create_app(
         html = render_template(
             "workspace.html", page="workspace", home=home, recent=recent, recent_sales=recent_sales, recent_balance=recent_balance, recent_docs=recent_docs, prefill=prefill, problem=problem,
             notice=session.pop("dash_notice", None) if state.auth_on else None,
-            max_mb=financials.UPLOAD_LIMIT // (1024 * 1024), money=_money_text,
+            max_mb=financials.UPLOAD_LIMIT // (1024 * 1024), money=_money_text, leads_waiting=leads_waiting_now(), leads_new=leads_new_now(),
             # 2026-10-24: Sol answers about the reports the Overview shows, not always the newest
             report_arg=(home or {}).get("page", {}).get("ask", {}).get("report_id", "") if home else "",
             sales_arg=(home or {}).get("page", {}).get("ask", {}).get("sales_id", "") if home else "",

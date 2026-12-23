@@ -112,5 +112,5 @@ def test_editing_approving_and_sending_stay_apart(env):  # noqa: F811
     p = panel(html, did)
     edit, approve = p.index("<summary>Edit</summary>"), p.index(">Approve</h4>")
     assert edit < approve and p.index(f"/drafts/{did}/accept") > approve
-    assert "Saving sends nothing" in p and "accepted emails go out only when you press Send above the leads" in p
+    assert "Saving sends nothing" in p and "accepted emails go out only when you press Send." in p   # 2026-12-22: Send follows the list
     assert "/send" not in p   # sending is never inside one email's review

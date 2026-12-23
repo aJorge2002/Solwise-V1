@@ -23,8 +23,9 @@ from typing import Any
 from flask import abort, g, jsonify, make_response, redirect, render_template, request, session, url_for
 
 from gambit.discovery import business_list, local_places
-from gambit.outreach import cards as lead_cards
-from gambit.outreach import pipeline, runs
+from gambit.outreach import calls, cards as lead_cards
+from gambit.outreach.details import format_phone
+from gambit.outreach import pipeline, runs, worklist
 from gambit.outreach.buyers import BUYER_KINDS, MAX_COUNT, MAX_RESEARCH_DOLLARS, RunInputs, guess_kind
 from gambit.outreach.checks import copy_problems
 from gambit.outreach.config import OutreachConfig
@@ -45,6 +46,7 @@ DEMO_SITE = "fixture://clearview.example/"
 WEBSITE_RE = re.compile(r"(?:https?://)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}(?:[/?#]\S*)?", re.I)
 MAX_FACTS = MAX_SENDER_FACTS
 from gambit.web.profile_routes import PROFILE_ENDPOINTS  # noqa: E402 - listed with the outreach endpoints
+LEADS_PAGE = 50   # 2026-12-22: Your leads shows this many, then "Show more"
 UNDO_SECONDS = 60   # Stage 6: the page shows Undo for 10 seconds; the server allows a little longer
 ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start", "work_outreach_run", "work_outreach_accept",
              "work_outreach_edit", "work_outreach_reject", "work_outreach_approve", "work_outreach_send", "work_outreach_resolve",
@@ -58,6 +60,7 @@ ENDPOINTS = ("work_outreach", "work_outreach_sender", "work_outreach_run_start",
              "work_outreach_followup",   # 2026-11-26: follow ups due, sent on the user's press
              "work_outreach_stage", "work_outreach_bulk", "work_outreach_again",   # 2026-11-27: Stage 4 leads pipeline
              "work_outreach_undo",   # 2026-11-27: Stage 6 Undo instead of confirm
+             "work_outreach_leads", "work_outreach_lead",   # 2026-12-22: every lead, and one lead's own page
              "work_outreach_calls", "work_outreach_calls_add", "work_outreach_calls_log",   # 2026-12-13: call list
              "work_outreach_calls_callback", "work_outreach_calls_dnc",
              "work_outreach_audit_choice",   # 2026-12-13 (Part 4): the link to what Solwise found is the user's choice
@@ -110,6 +113,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                              store: Callable[[], OutreachStore], config: OutreachConfig, deps_for: Callable[[str], runs.RunDeps],
                              runner: Callable[..., Any], calendars: Callable[[], Any], public_url: Callable[[], str | None],
                              secret: Callable[[], str], onboarding: Callable[[str], dict[str, Any]]) -> None:
+
+    app.add_template_filter(worklist.day, "short_day")
 
     def page_response(html: str) -> Any:
         response = make_response(html)
@@ -230,6 +235,13 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                 and site.startswith("fixture://" if config.demo else ("http://", "https://"))
                 and "portal" not in (prospect.get("next_action") or "").lower())
 
+    def lead_back(run_id: int, prospect_id: int, anchor: str = "") -> str:
+        """2026-12-22: a press returns to the page it was made on: the lead's own page (``back=lead``, set by its forms)
+        or its card in the search's results. Only these two, never an address from the form."""
+        if request.form.get("back") == "lead":
+            return url_for("work_outreach_lead", prospect_id=prospect_id)
+        return url_for("work_outreach_run", run_id=run_id) + f"#{anchor or f'prospect-{prospect_id}'}"
+
     def own_draft(owner: str, draft_id: int) -> dict[str, Any]:
         draft = store().draft(owner, draft_id)
         if draft is None:
@@ -252,9 +264,9 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             facts_text = request.form.get("facts", "")
         services = profile_store().services(owner)
         pending = bool(sender and sender.get("facts") and not all(f.get("approved") for f in sender["facts"]))
-        due = store().due_followups(owner, store()._clock())   # 2026-11-26: follow ups due now
+        starts = app.extensions.get("profile_starts")   # 2026-12-22: a search from a saved service, in one press
         return framed(
-            "work_outreach.html", page="work", sender=sender, due=due, open_followups=store().open_followups(owner), facts_text=facts_text, suggested=bool(suggested and not sender),
+            "work_outreach.html", page="work", sender=sender, waiting=waiting(owner)["work"], starts=starts(owner) if starts else [], facts_text=facts_text, suggested=bool(suggested and not sender),
             resume_facts=[f["text"] for f in (sender or {}).get("facts", []) if f.get("source") == "resume"],
             suggestions=any(f.get("suggested") for f in (sender or {}).get("facts", [])),
             pending=pending, profile=(sender or {}).get("profile") or {}, demo=config.demo, demo_site=DEMO_SITE, suggested_site=suggested_site,
@@ -1151,7 +1163,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if isinstance(back, dict) and str(back.get("prospect_id", "")).isdigit() and runs.sender_ready(store().sender(owner)) \
                 and 0 <= time.time() - float(back.get("at") or 0) <= SETUP_MAX_AGE_SECONDS \
                 and store().prospect(owner, int(back["prospect_id"])) is not None:
-            return work_outreach_approve(int(back["prospect_id"]))
+            pid = int(back["prospect_id"])
+            return work_outreach_approve(pid, url_for("work_outreach_lead", prospect_id=pid) if back.get("lead") else "")
         return redirect(url_for("work_outreach"))
 
     @app.post("/work/outreach/website", endpoint="work_outreach_website")
@@ -1255,6 +1268,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         except ValueError as error:
             flash(str(error))
             session["outreach_form"] = {k: str(v or "")[:200] for k, v in form.items()}
+            if not form["buyer_kind"] or "Search options" in str(error):   # 2026-12-22: open the field the message asks for
+                session["outreach_form"]["ask_buyers"] = "1"
             return redirect(url_for("work_outreach"))
         run_id = launch_run(owner, inputs)
         if run_id is None:
@@ -1345,28 +1360,25 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         flash(f"Deleted {n} search{'es' if n != 1 else ''}. Who you already emailed, and who unsubscribed, is still remembered.")
         return redirect(url_for("work_outreach"))
 
-    @app.get("/work/outreach/runs/<int:run_id>", endpoint="work_outreach_run")
-    def work_outreach_run(run_id: int) -> Any:
-        owner = guard()
-        ensure_csrf()
-        run = own_run(owner, run_id)
-        inputs = RunInputs.from_dict(run["inputs"])
-        sender = store().sender(owner) or {}
-        link = unsubscribe_url(owner)
-        drafts = store().drafts(owner, run_id)
-        audit = audit_link(owner)
-        details_of = {p["id"]: p for p in store().prospects(owner, run_id)}
+    def dress(owner: str, run: dict[str, Any], inputs: RunInputs, sender: dict[str, Any], prospects: list[dict[str, Any]],
+              drafts: list[dict[str, Any]]) -> dict[str, Any]:
+        """What the cards need beyond the stored rows, for a search's results and (2026-12-22) one lead's page: each email
+        as it will be received, what can still be researched, and research without unavailable addresses. Changes the
+        given rows in place and returns the research coverage counts."""
+        link, audit = unsubscribe_url(owner), audit_link(owner)
+        by_id = {p["id"]: p for p in prospects}
         for d in drafts:
-            d["audit_url"] = audit({**details_of.get(d["prospect_id"], {}), "id": d["prospect_id"]})
-            d["offers_audit"] = offers_audit(details_of.get(d["prospect_id"], {}))   # 2026-12-13 (Part 4): the choice
+            of = by_id.get(d["prospect_id"], {})
+            d["audit_url"] = audit({**of, "id": d["prospect_id"]})
+            d["offers_audit"] = offers_audit(of)   # 2026-12-13 (Part 4): the choice
             d["rendered"] = render(sender, inputs, d, d["subject"], d["body"], unsubscribe_url=link(d["contact_email"] or ""),
                                    audit_url=d["audit_url"])
-        prospects = store().prospects(owner, run_id)
+            d["details"] = of.get("details") or {}   # 2026-11-23: the lead's phone, address and background on its card
+            d["decision"] = of.get("decision") or ""
         for p in prospects:
             p["can_research_contacts"] = can_research_contacts(p, run)
             p["can_research_website"] = run["status"] != "running" and p["decision"] != "skipped"
-        research = [(p.get("details") or {}).get("contact_research") for p in prospects]
-        panels = [panel for panel in research if panel]
+        panels = [panel for p in prospects if (panel := (p.get("details") or {}).get("contact_research"))]
         if panels:
             unavailable = store().unavailable_contacts(owner, {row["email"] for panel in panels
                                                                for row in panel["contacts"] if row["email"]})
@@ -1374,16 +1386,127 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                 panel["contacts"] = [row for row in panel["contacts"] if row["email"] not in unavailable]
         # review (2026-12-19): counted after unavailable addresses are removed, and never from stale research
         from gambit.outreach.website_discovery import coverage as research_coverage
-        coverage = research_coverage(prospects)
-        by_id = {p["id"]: p for p in prospects}
-        for d in drafts:   # 2026-11-23: each lead's phone, address and background on its card
-            d["details"] = (by_id.get(d["prospect_id"]) or {}).get("details") or {}
-            d["decision"] = (by_id.get(d["prospect_id"]) or {}).get("decision") or ""
+        return research_coverage(prospects)
+
+    def blocked_ids(owner: str, prospects: list[dict[str, Any]]) -> set[int]:
+        """Review: never offer Write email to an address that unsubscribed or was already emailed."""
+        return {p["id"] for p in prospects if p.get("contact_email") and (
+            store().is_suppressed(owner, p["contact_email"]) or store().contacted(owner, p["contact_email"]))}
+
+    # ------------------------------------------------------------------ your leads (2026-12-22, product experience)
+    def lead_rows(owner: str, *, in_hand: bool = False) -> list[dict[str, Any]]:
+        """Every lead with its stage and its one next step (worklist.next_step). Reads the store only. ``in_hand``: only
+        leads with an email or call under way, enough to count what waits."""
+        rows = []
+        now, fit_min = store()._clock(), deps_for(owner).fit_min
+        for p in store().leads(owner, in_hand=in_hand):
+            if lead_cards.is_lead(p, p["draft"]):
+                steps = worklist.steps(p, p["draft"], follow=p["follow"], call=p["call"], now=now, blocked=p["blocked"], fit_min=fit_min)
+                rows.append({"p": p, "stage": pipeline.stage_of(p, p["draft"]), "step": steps[0], "steps": steps})
+        return rows
+
+    def waiting(owner: str) -> dict[str, Any]:
+        """What waits for this person, for Home and Find buyers: {leads: how many leads, work: worklist.summary}."""
+        rows = lead_rows(owner, in_hand=True)
+        return {"leads": sum(1 for r in rows if r["step"]["needs"]), "work": worklist.summary(rows)}
+    app.extensions["leads_waiting"] = waiting
+
+    def in_order(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return sorted(rows, key=lambda r: (r["step"]["rank"], r["step"]["at"], -r["p"]["id"]))
+
+    @app.get("/work/outreach/leads", endpoint="work_outreach_leads")
+    def work_outreach_leads() -> Any:
+        """Every lead from every search, by what it needs or by stage. Opens on what needs you, else on all of them."""
+        owner = guard()
+        ensure_csrf()
+        rows = lead_rows(owner)
+        needs = [r for r in rows if r["step"]["needs"]]
+        views = [{"key": "needs", "label": "Needs you", "n": len(needs)}, {"key": "all", "label": "All", "n": len(rows)},
+                 *pipeline.counts([r["stage"] for r in rows])]
+        held = [{"p": p, "stage": "new", "step": {"kind": "held", "needs": False, "button": "Open", "rank": 0, "at": "", "words":
+                 f"Held for you: {p['reason'].rstrip('.')}."}} for p in store().leads(owner)
+                if p["decision"] == "held" and not lead_cards.is_lead(p, p["draft"])]   # not leads until you approve them
+        views.append({"key": "held", "label": "Held for you", "n": len(held)})
+        show = request.args.get("show") or ""
+        if show not in {v["key"] for v in views}:
+            show = "needs" if needs else "all"
+        picked = in_order(needs if show == "needs" else held if show == "held" else rows if show == "all" else [r for r in rows if r["stage"] == show])
+        follow = {r["p"]["id"] for r in needs if any(x["kind"] == "follow_up" for x in r["steps"])}   # one you moved on is not chased
+        shown = max(LEADS_PAGE, min(request.args.get("n", LEADS_PAGE, type=int) or LEADS_PAGE, 5000))
+        for r in picked[:shown]:
+            why = lead_cards.reason(r["p"])
+            r["why"] = why.get("fit") or (f"The kind of buyer you asked for ({why['label']}). No clear need seen yet." if why.get("label")
+                                          else "No clear need seen yet.")
+            entry = r["p"]["call"] or {}
+            r["due_call"] = f"Due {calls.shown(entry['callback_at'])}." + (f" {entry['last_note']}" if entry.get("last_note") else "") \
+                if entry.get("callback_at") else ""
+        return framed("work_outreach_leads.html", page="work", rows=picked[:shown], total=len(picked), shown=shown,
+                      more=min(shown + LEADS_PAGE, len(picked)), any_leads=bool(rows or held), views=views, show=show,
+                      stages=pipeline.LABEL, groups=worklist.groups(picked[:shown]) if show == "needs" else [],
+                      together=worklist.together(needs),
+                      due={f["prospect_id"]: f for f in store().due_followups(owner, store()._clock()) if f["prospect_id"] in follow},
+                      open_followups={f["prospect_id"]: f for f in store().open_followups(owner)},
+                      notice=session.pop("outreach_notice", None))
+
+    @app.get("/work/outreach/leads/<int:prospect_id>", endpoint="work_outreach_lead")
+    def work_outreach_lead(prospect_id: int) -> Any:
+        """One lead's own page: what to do next, why it might fit, how to reach it and what already happened."""
+        owner = guard()
+        ensure_csrf()
+        prospect = store().prospect(owner, prospect_id)
+        if prospect is None or prospect["decision"] == "skipped":
+            abort(404)
+        run = own_run(owner, prospect["run_id"])
+        inputs, sender = RunInputs.from_dict(run["inputs"]), store().sender(owner) or {}
+        drafts = [d for d in store().drafts(owner, run["id"]) if d["prospect_id"] == prospect_id][-1:]
+        dress(owner, run, inputs, sender, [prospect], drafts)
+        fit_min, blocked = deps_for(owner).fit_min, prospect_id in blocked_ids(owner, [prospect])
+        c = lead_cards.card(prospect, drafts[0] if drafts else None, fit_min, blocked=blocked)
+        c["stage"] = pipeline.stage_of(prospect, c["draft"])
+        rows = in_order(lead_rows(owner, in_hand=True))
+        steps = next((r["steps"] for r in rows if r["p"]["id"] == prospect_id), [])
+        if not steps and lead_cards.is_lead(prospect, c["draft"]):   # nothing under way yet: what it offers
+            steps = worklist.steps(prospect, c["draft"], now=store()._clock(), blocked=blocked, fit_min=fit_min)
+        kinds = {x["kind"] for x in steps}
+        order = [r for r in rows if r["step"]["needs"] or r["p"]["id"] == prospect_id]
+        at = next((n for n, r in enumerate(order) if r["p"]["id"] == prospect_id), -1)
+        after = [r for r in order[at + 1:] + order[:max(at, 0)] if r["step"]["needs"]]   # the one after this, then round
+        history = store().lead_history(owner, prospect_id)
+        entry = history["call"] if history["call"] and history["call"]["status"] == "open" else None
+        if entry:
+            entry["last_note"] = next((e["note"] for e in reversed(history["calls"]) if e["note"]), "")
+        due = next((f for f in store().due_followups(owner, store()._clock()) if f["prospect_id"] == prospect_id
+                    and "follow_up" in kinds), None)
+        unsure = next((f for f in store().open_followups(owner) if f["prospect_id"] == prospect_id), None)
+        held = (prospect["decision"] == "held" and bool(prospect["contact_email"]) and prospect["email_status"] == "published"
+                and c["draft"] is None and c["action"]["kind"] not in ("write", "blocked"))   # as in Held for you
+        search = profile_store().search_for_run(owner, run["id"]) if inputs.categories or inputs.plan else None
+        explanations = {}
+        if search:
+            from gambit.outreach.business_profile import prospect_context
+            explanations = {prospect_id: prospect_context(search, prospect)}
+        return framed("work_outreach_lead.html", page="work", lead_page=True, c=c, p=prospect, run=run, inputs=inputs,
+                      steps=steps, kinds=kinds, stage_label=pipeline.LABEL[c["stage"]], stages=pipeline.STAGES,
+                      following=after[0] if after else None, waiting_after=len(after), due=due, unsure=unsure, held=held,
+                      listed=(prospect_id,) if entry else (), entry=entry,
+                      outcomes=calls.CALL_OUTCOMES, zone=calls.ZONE_LABEL, tel=lead_cards.tel, phone_shown=format_phone,
+                      timeline=worklist.timeline(prospect, run, c["draft"], history),
+                      gmail=gmail_state(owner),
+                      undo=undo_now(run["id"]), can_write=runs.sender_ready(sender), explanations=explanations,
+                      notice=session.pop("outreach_notice", None))
+
+    @app.get("/work/outreach/runs/<int:run_id>", endpoint="work_outreach_run")
+    def work_outreach_run(run_id: int) -> Any:
+        owner = guard()
+        ensure_csrf()
+        run = own_run(owner, run_id)
+        inputs = RunInputs.from_dict(run["inputs"])
+        sender = store().sender(owner) or {}
+        prospects, drafts = store().prospects(owner, run_id), store().drafts(owner, run_id)
+        coverage = dress(owner, run, inputs, sender, prospects, drafts)
         # 2026-12-13 (Leads first run): one results page for every search. Each card has one reason with its source, where
         # its contact came from and one primary action; cards with evidence tied to the offer first, weaker ones folded.
-        blocked = {p["id"] for p in prospects if p.get("contact_email") and (   # review: never offer Write email to these
-            store().is_suppressed(owner, p["contact_email"]) or store().contacted(owner, p["contact_email"]))}
-        good, weaker = lead_cards.build(prospects, drafts, deps_for(owner).fit_min, blocked=blocked)
+        good, weaker = lead_cards.build(prospects, drafts, deps_for(owner).fit_min, blocked=blocked_ids(owner, prospects))
         cards = good + weaker
         by_prospect = {d["prospect_id"]: d for d in drafts}
         for c in cards:
@@ -1391,6 +1514,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             c["label"] = pipeline.LABEL[c["stage"]]
         in_cards = {c["prospect"]["id"] for c in cards}
         tally = lead_cards.tally(good, weaker)
+        names = {p["id"]: p["organization"][:200] for p in prospects}   # 2026-12-22: already on the call list, said on the card
+        listed = {e["prospect_id"] for e in store().call_list(owner, store()._clock()) if names.get(e["prospect_id"]) == e["organization"]}
         stage_counts = pipeline.counts([c["stage"] for c in cards])   # Stage 4: the board and the counts line
         board = [{**s, "cards": [c for c in cards if c["stage"] == s["key"]]} for s in stage_counts]
         search = profile_store().search_for_run(owner, run_id) if inputs.categories or inputs.plan else None
@@ -1401,18 +1526,19 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         return framed(
             "work_outreach_run_pro.html", page="work", run=run, inputs=inputs, cards=good, weaker=weaker,
             kind_label=inputs.kind.label, view="board" if request.args.get("view") == "board" else "list",
-            undo=undo_now(run_id), stage_counts=stage_counts, board=board, stages=pipeline.STAGES,
+            undo=undo_now(run_id), undo_one=undo_one(run_id), stage_counts=stage_counts, board=board, stages=pipeline.STAGES,
             max_rewrite=pipeline.MAX_BULK_REWRITE, gmail=gmail_state(owner), notice=session.pop("outreach_notice", None),
-            events=store().events(owner, run_id), tally=tally,
+            events=store().events(owner, run_id), tally=tally, listed=listed,
+            to_add=sum(1 for c in cards if c["action"]["kind"] == "call" and c["prospect"]["id"] not in listed),
             coverage=coverage if any(((p.get("details") or {}).get("website_research") or (p.get("details") or {})
                                       .get("contact_research")) for p in prospects) else None,
             # review: once a run is done its message uses the same counts as the summary line
-            finish=(lead_cards.finish_message(tally, inputs.count, inputs.anywhere, nationwide=inputs.nationwide,
+            finish=(lead_cards.finish_message(lead_cards.tally(good, weaker, found=True), inputs.count, inputs.anywhere, nationwide=inputs.nationwide,
                                               ready_target=True, run_message=run.get("message") or "")
                     if run["status"] == "done" and run.get("found") else run.get("message") or ""),
             held=[p for p in prospects if p["id"] not in in_cards and p["decision"] != "skipped"],
             skipped=[p for p in prospects if p["id"] not in in_cards and p["decision"] == "skipped"],
-            accepted=sum(1 for d in drafts if d["status"] == "accepted" and pipeline.stage_of(by_id.get(d["prospect_id"]) or {}, d) not in pipeline.CLOSED), drafted=len(by_prospect),
+            accepted=sum(1 for c in cards if (c["draft"] or {}).get("status") == "accepted" and c["stage"] not in pipeline.CLOSED), drafted=len(by_prospect),
             can_write=runs.sender_ready(sender),
             # 2026-12-19: only a profile search (it has categories) opens the profile store; older runs never touch it
             profile_search=search, explanations=explanations)
@@ -1431,6 +1557,14 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if stage == "not_a_fit":
             store().set_stage(owner, draft["prospect_id"], "")
         return stage != "won"
+
+    def reject(owner: str, draft: dict[str, Any]) -> None:
+        """Not a fit, whatever stage was chosen before (Undo gives that back)."""
+        prospect = store().prospect(owner, draft["prospect_id"]) or {}
+        draft["stage_was"] = prospect.get("stage") or ""
+        store().set_draft(owner, draft["id"], status="rejected")
+        if draft["stage_was"] not in ("", "won"):
+            store().set_stage(owner, draft["prospect_id"], "")
 
     def approve_recipient(owner: str, draft: dict[str, Any]) -> None:
         """2026-12-21: accepting an email is the user's approval of the address shown on it. Before, a general inbox
@@ -1453,7 +1587,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             approve_recipient(owner, draft)
         elif draft["problems"]:
             flash("Fix the problems listed on this email (Edit), then it is accepted.")
-        return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
+        return redirect(lead_back(draft["run_id"], draft["prospect_id"], f"draft-{draft_id}"))
 
     @app.post("/work/outreach/drafts/<int:draft_id>/audit-link", endpoint="work_outreach_audit_choice")
     def work_outreach_audit_choice(draft_id: int) -> Any:
@@ -1469,17 +1603,17 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         store().set_prospect_details(owner, int(prospect["id"]), json.dumps(det))
         flash("The email now ends with a link to what Solwise found." if det["share_audit"]
               else "The link to what Solwise found is left out of the email.")
-        return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
+        return redirect(lead_back(draft["run_id"], draft["prospect_id"], f"draft-{draft_id}"))
 
     @app.post("/work/outreach/drafts/<int:draft_id>/reject", endpoint="work_outreach_reject")
     def work_outreach_reject(draft_id: int) -> Any:
         owner = post_guard()
         draft = own_draft(owner, draft_id)
         if draft["status"] in ("proposed", "accepted", "held", "failed"):
-            store().set_draft(owner, draft_id, status="rejected")
+            reject(owner, draft)
             flash(f"Rejected {draft.get('organization') or 'this lead'}.")
             remember_undo(draft["run_id"], [draft])   # Stage 6: Undo instead of confirm (after its notice)
-        return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
+        return redirect(lead_back(draft["run_id"], draft["prospect_id"], f"draft-{draft_id}"))
 
     def undo_now(run_id: int) -> bool:
         """Whether the page right after a Reject shows Undo (only for that run, only while it can still be done)."""
@@ -1488,10 +1622,15 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         undo = session.get("outreach_undo") or {}
         return undo.get("run_id") == run_id and time.time() - float(undo.get("at") or 0) <= 10
 
+    def undo_one(run_id: int) -> int:
+        """The email a single Reject took, whose Undo belongs on its own card (0: several, or none)."""
+        undo = session.get("outreach_undo") or {}
+        return undo["drafts"][0][0] if undo.get("run_id") == run_id and len(undo.get("drafts") or []) == 1 else 0
+
     def remember_undo(run_id: int, drafts: list[dict[str, Any]]) -> None:
         """Stage 6: what a reject can put back, kept in the session for UNDO_SECONDS (the page shows Undo for 10)."""
         session["outreach_undo"] = {"run_id": int(run_id), "at": time.time(),
-                                    "drafts": [[int(d["id"]), str(d["status"])] for d in drafts][:200]}
+                                    "drafts": [[int(d["id"]), str(d["status"]), str(d.get("stage_was") or "")] for d in drafts][:200]}
         session["outreach_undo_show"] = True
 
     @app.post("/work/outreach/runs/<int:run_id>/undo", endpoint="work_outreach_undo")
@@ -1500,7 +1639,11 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         owner = post_guard()
         own_run(owner, run_id)
         undo = session.pop("outreach_undo", None) or {}
-        back = url_for("work_outreach_run", run_id=run_id) + "#drafts"
+        one = undo.get("drafts") or []
+        back = url_for("work_outreach_run", run_id=run_id) + (f"#draft-{one[0][0]}" if len(one) == 1 else "#drafts")
+        lead = str(request.form.get("lead") or "")
+        if request.form.get("back") == "lead" and lead.isdigit() and store().prospect(owner, int(lead)) is not None:
+            back = lead_back(run_id, int(lead))
         if undo.get("run_id") != run_id or not undo.get("drafts"):
             flash("Nothing to put back.")   # review M2: pressed twice, or from an old page
             return redirect(back)
@@ -1508,12 +1651,15 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             flash("It is too late to undo. Accept the lead again if you want it.")
             return redirect(back)
         put_back = 0
-        for draft_id, was in undo["drafts"]:
+        for draft_id, was, *stage in undo["drafts"]:
             d = store().draft(owner, int(draft_id))
             if d is not None and d["run_id"] == run_id and d["status"] == "rejected" and \
                     was in ("proposed", "accepted", "held", "failed"):
-                closed = pipeline.stage_of(store().prospect(owner, d["prospect_id"]) or {}, None) in pipeline.CLOSED
-                store().set_draft(owner, d["id"], status="proposed" if closed and was == "accepted" else was)
+                now = (store().prospect(owner, d["prospect_id"]) or {}).get("stage") or ""
+                if stage and stage[0] and not now:
+                    store().set_stage(owner, d["prospect_id"], stage[0])
+                    now = stage[0]
+                store().set_draft(owner, d["id"], status="proposed" if was == "accepted" and now in pipeline.CLOSED else was)
                 put_back += 1
         flash("Nothing to put back. That lead changed since." if not put_back else
               "Put back." if put_back == 1 else f"Put back {put_back}.")
@@ -1534,6 +1680,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             flash(f"Moved {prospect['organization']} to {pipeline.LABEL[stage]}." + (" Its email will not be sent." if taken else ""))
         else:
             flash("Choose a stage first.")
+        if request.form.get("back") == "lead":
+            return redirect(lead_back(prospect["run_id"], prospect_id))
         board = request.form.get("view") == "board"
         return redirect(url_for("work_outreach_run", run_id=prospect["run_id"], **({"view": "board"} if board else {}))
                         + ("" if board else anchor(owner, prospect)))
@@ -1574,7 +1722,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         elif op == "reject":
             done = [d for d in found if d["status"] in ("proposed", "accepted", "held", "failed")]
             for d in done:
-                store().set_draft(owner, d["id"], status="rejected")
+                reject(owner, d)
             flash(f"Rejected {len(done)}.")
             if done:   # review M3: nothing rejected, nothing to undo
                 remember_undo(run_id, done)   # Stage 6: Undo puts them all back (after its notice)
@@ -1647,7 +1795,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             approve_recipient(owner, draft)
         if problems:
             flash("Your edit was saved but not accepted. Fix the problems listed on the email.")
-        return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
+        return redirect(lead_back(draft["run_id"], draft["prospect_id"], f"draft-{draft_id}"))
 
     @app.post("/work/outreach/prospects/<int:prospect_id>/contacts", endpoint="work_outreach_contacts")
     def work_outreach_contacts(prospect_id: int) -> Any:
@@ -1660,7 +1808,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if not prospect:
             abort(404)
         run = own_run(owner, prospect["run_id"])
-        back = url_for("work_outreach_run", run_id=run["id"]) + f"#prospect-{prospect_id}"
+        back = lead_back(run["id"], prospect_id)
         url = prospect["website"]
         if not can_research_contacts(prospect, run):
             abort(404)
@@ -1687,7 +1835,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         run = own_run(owner, prospect["run_id"])
         if run["status"] == "running":
             abort(404)
-        return owner, prospect, url_for("work_outreach_run", run_id=run["id"]) + f"#prospect-{prospect_id}"
+        return owner, prospect, lead_back(run["id"], prospect_id)
 
     @app.post("/work/outreach/prospects/<int:prospect_id>/website/find", endpoint="work_outreach_website_find")
     def work_outreach_website_find(prospect_id: int) -> Any:
@@ -1781,7 +1929,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         prospect = store().prospect(owner, prospect_id)
         if prospect is None:
             abort(404)
-        back = url_for("work_outreach_run", run_id=prospect["run_id"]) + f"#prospect-{prospect_id}"
+        back = lead_back(prospect["run_id"], prospect_id)
         email = "".join(str(request.form.get("email") or "").split()).lower()[:254]
         if prospect["contact_email"]:
             flash("This lead already has an address.")
@@ -1810,7 +1958,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         """2026-11-26 (Outreach Pro): Write it again with a one line instruction (one paid call on the press)."""
         owner = post_guard()
         draft = own_draft(owner, draft_id)
-        back = url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}"
+        back = lead_back(draft["run_id"], draft["prospect_id"], f"draft-{draft_id}")
         if draft["status"] in ("sent", "submitting", "uncertain"):
             abort(409)
         instruction = " ".join(str(request.form.get("instruction") or "").split())[:160]
@@ -1887,7 +2035,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if ctx is None or "client.create" not in ctx["can"]:
             abort(404)
         svc, actor, agency_id = ctx["service"], ctx["actor"], ctx["agency_id"]
-        back = url_for("work_outreach_run", run_id=prospect["run_id"]) + f"#prospect-{prospect_id}"
+        back = lead_back(prospect["run_id"], prospect_id)
         if det.get("client_id") and int(det.get("client_agency_id") or 0) == agency_id:   # review I4: same agency only
             try:
                 svc.get_client(actor, agency_id, int(det["client_id"]))
@@ -1948,15 +2096,17 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         return redirect(url_for("agency_client", client_id=client_id))
 
     @app.post("/work/outreach/prospects/<int:prospect_id>/approve", endpoint="work_outreach_approve")
-    def work_outreach_approve(prospect_id: int) -> Any:
+    def work_outreach_approve(prospect_id: int, back: str = "") -> Any:
         """A held prospect with a published address (for example info@): the user approves writing to it, then it is drafted."""
         owner = post_guard()
         prospect = store().prospect(owner, prospect_id)
         if prospect is None:
             abort(404)
         run = own_run(owner, prospect["run_id"])
+        to_lead = back or lead_back(run["id"], prospect_id)
         if not runs.sender_ready(store().sender(owner)):   # 2026-12-13: the details every email needs, asked for here
-            session["outreach_setup"] = {"run_id": run["id"], "prospect_id": prospect_id, "at": int(time.time())}
+            session["outreach_setup"] = {"run_id": run["id"], "prospect_id": prospect_id, "at": int(time.time()),
+                                         "lead": request.form.get("back") == "lead"}   # 2026-12-22: back to that page
             flash("Add your name, business address and one fact about your business, then press Save. "
                   "Solwise writes the email after that; nothing is sent until you press Send.")
             return redirect(url_for("work_outreach") + "#or-sender")
@@ -1964,7 +2114,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         address = prospect["contact_email"] or ""
         if not drafted and address and (store().is_suppressed(owner, address) or store().contacted(owner, address)):
             flash("This address has unsubscribed or you have already emailed it, so no email is written.")   # review
-            return redirect(url_for("work_outreach_run", run_id=run["id"]) + f"#prospect-{prospect_id}")
+            return redirect(to_lead)
         if prospect["decision"] == "qualified" and prospect["contact_email"] and not drafted:   # found before the details
             deps = runs.for_run(deps_for(owner), run)   # 2026-12-14 (owner): free search, free writer
             meter = runs.run_meter(owner, deps, store(), run)
@@ -1976,7 +2126,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             except Exception as error:   # noqa: BLE001 - the lead stays as it was
                 log.warning("Write email failed (%s)", type(error).__name__)
                 flash("The email could not be written this time. Try Write email again.")
-            return redirect(url_for("work_outreach_run", run_id=run["id"]) + f"#prospect-{prospect_id}")
+            return redirect(to_lead)
         if prospect["decision"] == "held" and prospect["contact_email"] and prospect["email_status"] == "published" \
                 and not drafted:
             store().set_prospect_decision(owner, prospect_id, "approved")
@@ -1997,24 +2147,30 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                 log.warning("Approve and draft failed (%s)", type(error).__name__)
                 store().set_prospect_decision(owner, prospect_id, "held")
                 flash("The email could not be written this time. The lead is still held; try Approve again.")
-        return redirect(url_for("work_outreach_run", run_id=run["id"]) + f"#prospect-{prospect_id}")
+        return redirect(to_lead)
 
     # ------------------------------------------------------------------ send
     @app.post("/work/outreach/runs/<int:run_id>/send", endpoint="work_outreach_send")
     def work_outreach_send(run_id: int) -> Any:
         owner = post_guard()
         run = own_run(owner, run_id)
+        back, only = url_for("work_outreach_run", run_id=run_id), None
+        if request.form.get("back") == "lead":   # 2026-12-22: pressed on a lead's page, so that lead's email and no other
+            only = request.form.get("lead", 0, type=int)
+            if (store().prospect(owner, only) or {}).get("run_id") != run_id:
+                abort(404)
+            back = lead_back(run_id, only)
         problem = live_url_problem()
         if problem:
             flash(problem)
-            return redirect(url_for("work_outreach_run", run_id=run_id))
+            return redirect(back)
         adapter = adapter_for(config, calendars(), owner)
         if adapter is None:
             flash("Connect your Gmail first. Nothing was sent.")
-            return redirect(url_for("work_outreach_run", run_id=run_id))
+            return redirect(back)
         summary = send_accepted(owner, run_id, store=store(), adapter=adapter, sender=store().sender(owner),
                                 audit_url=audit_link(owner),
-                                inputs=RunInputs.from_dict(run["inputs"]), unsubscribe_url=unsubscribe_url(owner))
+                                inputs=RunInputs.from_dict(run["inputs"]), unsubscribe_url=unsubscribe_url(owner), only=only)
         verb = "Saved {n} to the test outbox" if config.demo else "Sent {n} from {account}"
         parts = [verb.format(n=summary.sent, account=getattr(adapter, "from_addr", "your Gmail")) + "."]
         if summary.held:
@@ -2024,7 +2180,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if summary.failed:
             parts.append(f"{summary.failed} refused by Gmail; nothing was sent for those.")
         flash(" ".join(parts))
-        return redirect(url_for("work_outreach_run", run_id=run_id))
+        return redirect(back)
 
     @app.post("/work/outreach/followups", endpoint="work_outreach_followup")
     def work_outreach_followup() -> Any:
@@ -2036,10 +2192,15 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         found = store().followup(owner, fid)
         if found is None:
             abort(404)
-        back = url_for("work_outreach") + "#or-due"
+        of = store().draft(owner, int(found["draft_id"]))   # 2026-12-22: pressed on that lead's page, or in Your leads
+        back = (url_for("work_outreach_lead", prospect_id=of["prospect_id"]) if of and request.form.get("back") == "lead"
+                else url_for("work_outreach_leads") + "#needs-follow_up")
         if op == "replied":
             store().stop_followups(owner, draft_id=int(found["draft_id"]), reason="they replied")
-            flash("Good. No more follow ups to them.")
+            lead = store().prospect(owner, of["prospect_id"]) if of else None
+            if lead and pipeline.stage_of(lead, of) == "emailed":   # 2026-12-22: a reply is a stage, not only a stop
+                store().set_stage(owner, lead["id"], "replied")
+            flash("Good. No more follow ups to them. Answer them in your own inbox, then move them to the next stage.")
             return redirect(back)
         if op == "skip":
             if found["status"] == "waiting":
@@ -2073,7 +2234,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         owner = post_guard()
         draft = own_draft(owner, draft_id)
         resolve_uncertain(owner, draft_id, str(request.form.get("outcome") or ""), store=store())
-        return redirect(url_for("work_outreach_run", run_id=draft["run_id"]) + f"#draft-{draft_id}")
+        return redirect(lead_back(draft["run_id"], draft["prospect_id"], f"draft-{draft_id}"))
 
     # ------------------------------------------------------------------ Gmail
     def gmail_redirect_uri() -> str:

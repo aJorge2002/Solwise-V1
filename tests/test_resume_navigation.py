@@ -1,5 +1,6 @@
 """Résumé navigation (2026-12-19): the existing résumé page (/work/outreach/resume) is one press away in the desktop
-sidebar, the phone tabs and the agency frame (sidebar and the More page), and it is marked current there."""
+sidebar, the phone tabs and the agency frame (sidebar and the More page). 2026-12-22 (product experience): the page is a tab
+of Business profile inside Leads, so Leads is the one highlighted place in the menu, as the breadcrumb and the tabs say."""
 from __future__ import annotations
 
 import re
@@ -30,10 +31,11 @@ def test_desktop_sidebar_and_phone_tabs_reach_the_resume_page(owner):
     page = owner.get(RESUME)
     assert page.status_code == 200
     current = page.get_data(as_text=True)
-    assert all('aria-current="page"' in rest for _, rest in _link(current, "ui-side ui-frame") + _link(current, "ui-tabbar"))
-    # Leads is not marked current on the résumé page any more (the résumé has its own place)
+    assert [href for href, _ in _link(current, "ui-side ui-frame") + _link(current, "ui-tabbar")] == [RESUME, RESUME]
     nav = current.split('class="ui-side ui-frame"', 1)[1].split("</nav>", 1)[0]
-    assert not re.search(r'href="/work/outreach" aria-current="page"', nav)
+    assert re.search(r'href="/work/outreach" aria-current="page"', nav) and nav.count('aria-current="page"') == 1
+    tabs = current.split('class="lead-subnav"', 1)[1].split("</nav>", 1)[0]
+    assert re.search(r'href="/work/outreach/resume" aria-current="page">Résumé</a>', tabs)
 
 
 def test_agency_frame_reaches_the_resume_page(tmp_path):
@@ -54,6 +56,6 @@ def test_the_agency_menus_name_the_existing_route():
     more = [i for g in ui_nav.more_groups(frozenset(), features, None, False) for i in g.items if i.word == "Résumé"]
     assert [i.endpoint for i in more] == ["work_outreach_resume"]
     for endpoint in ("work_outreach_resume", "work_outreach_resume_save", "work_outreach_resume_upload"):
-        assert ui_nav.side_current(endpoint, {}, None) == "resume"
-    assert ui_nav.side_current("work_outreach_profile", {}, None) == "profile"
+        assert ui_nav.side_current(endpoint, {}, None) == "leads"
+    assert ui_nav.side_current("work_outreach_profile", {}, None) == "leads"
     assert ui_nav.side_current("work_outreach", {}, None) == "leads"

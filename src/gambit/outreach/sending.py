@@ -126,15 +126,15 @@ class SendSummary:
 
 def send_accepted(owner: str, run_id: int, *, store: OutreachStore, adapter: Any, sender: dict[str, Any] | None,
                   audit_url: Callable[[dict[str, Any]], str] | None = None,
-                  inputs: RunInputs, unsubscribe_url: Callable[[str], str]) -> SendSummary:
-    """Send this search's accepted emails. A lead marked Won or Not a fit is never emailed, even when its email was
-    accepted first (2026-12-23: the stage was not checked)."""
+                  inputs: RunInputs, unsubscribe_url: Callable[[str], str], only: int | None = None) -> SendSummary:
+    """Send this search's accepted emails; ``only``: just that lead's (2026-12-22). A lead marked Won or Not a fit is never
+    emailed, even when its email was accepted first (audit, 2026-12-22: the stage was not checked)."""
     summary = SendSummary()
     for draft in store.drafts(owner, run_id):
         if draft["status"] != "accepted":
             continue
         prospect = store.prospect(owner, draft["prospect_id"])
-        if prospect is None or stage_of(prospect, draft) in CLOSED:
+        if prospect is None or (only is not None and prospect["id"] != only) or stage_of(prospect, draft) in CLOSED:
             continue
         url = unsubscribe_url(prospect["contact_email"] or "")
         rendered = render(sender or {}, inputs, prospect, draft["subject"], draft["body"], unsubscribe_url=url,

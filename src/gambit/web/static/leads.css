@@ -58,7 +58,7 @@
 .ui-buyer-panel .ui-lead-text{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%}
 .ui-buyer-panel .ui-lead-v{overflow-wrap:anywhere}
 .ui-buyer-step{display:grid;gap:var(--ui-space-2)}
-.ui-buyer-step > h4{margin:0}
+.ui-buyer-step > :is(h3,h4){margin:0}
 .ui-buyer-preview{border-top:1px solid var(--ui-line);padding-top:var(--ui-space-3)}
 
 
@@ -75,13 +75,19 @@
   grid-template-columns:minmax(0,1fr);
   overflow-wrap:anywhere;
 }
-.lead-nav,.lead-actions,.lead-attention{
+.lead-nav,.lead-actions{
   display:flex;
   flex-wrap:wrap;
   align-items:center;
   gap:var(--ui-space-2) var(--ui-space-4);
 }
 .lead-nav{border-bottom:1px solid var(--ui-line);gap:0 var(--ui-space-5)}
+@media (max-width:640px){
+  .lead-nav{justify-content:space-between;gap:0 var(--ui-space-2)}
+  .lead-nav a > span{display:none}
+  .lead-nav a::before{content:attr(data-short)}
+}
+.lead-nav a:focus-visible,.lead-subnav a:focus-visible{outline-offset:-3px}
 .lead-nav a{
   display:inline-flex;
   align-items:center;
@@ -93,8 +99,8 @@
   color:var(--ui-muted);
   text-decoration:none;
 }
-.lead-nav a:hover,.lead-nav a[aria-current]{color:var(--ui-brand);border-bottom-color:currentColor}
-.lead-attention{border-left:3px solid var(--ui-warn);padding:var(--ui-space-2) var(--ui-space-3)}
+.ui-agency .lead-nav a{color:var(--ui-muted)}
+.ui-agency .lead-nav a:hover,.ui-agency .lead-nav a[aria-current]{color:var(--ui-brand);border-bottom-color:currentColor}
 .lead-grid,.lead-rail,.lead-rail .ui-card,.lead-detail .preview-review,.lead-results{
   display:grid;
   gap:var(--ui-space-4);
@@ -106,20 +112,6 @@
 .lead-home .lead-rail h2,.lead-home .ui-note,.lead-detail .lead-quote,.lead-results p,.lead-results .ui-leads-title{margin:0}
 .lead-profile{background:linear-gradient(130deg,color-mix(in srgb,var(--ui-brand) 8%, var(--ui-card)),var(--ui-card) 75%)}
 .lead-services{list-style:none;padding:0;margin:0}
-.lead-services a,.lead-setup a{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:var(--ui-space-2);
-  min-height:44px;
-  border-top:1px solid var(--ui-line);
-  font-weight:600;
-  text-decoration:none;
-}
-.lead-services a:hover,.lead-setup a:hover{text-decoration:underline}
-.lead-services span{font-size:1.35rem}
-.lead-setup a{font-size:.9rem;color:var(--ui-ink)}
-.lead-setup a span:not(.ui-pill){color:var(--ui-muted);font-weight:500}
 .lead-home .ui-buyers-find > .ui-note{margin-block:var(--ui-space-2) var(--ui-space-3)}
 .lead-home .ui-buyers-q{font-size:1rem;line-height:1.4}
 .lead-home .ui-buyers-field{min-height:var(--ui-touch);font-size:1rem}
@@ -158,10 +150,7 @@
 .lead-detail #resume-delete summary{color:var(--ui-bad)}
 .lead-detail #resume-delete:not([open]){padding-block:0}
 .lead-detail #calls-list:empty{display:none}
-.lead-detail #calls-list .ui-form{display:grid;gap:var(--ui-space-2);margin-top:var(--ui-space-3)}
-.lead-detail #calls-list button{justify-self:start}
 .lead-detail #calls-list .calls-due{color:var(--ui-warn)}
-.lead-results .ui-leads-summary{border-top:1px solid var(--ui-line);padding-top:var(--ui-space-3)}
 .lead-results .ui-leads-summary strong{color:var(--ui-brand)}
 .lead-conversation .lead-addresses{display:grid;gap:var(--ui-space-3);grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
 .lead-addresses dt{font-size:.875rem;color:var(--ui-muted)}
@@ -171,13 +160,10 @@
 .lead-conversation [data-direction="out"]{background:var(--ui-soft);margin-left:5%}
 @container (min-width:46rem){
   .lead-grid{grid-template-columns:minmax(0,1.7fr) minmax(17rem,1fr)}
-  .lead-home .or-runs .ui-row-text{display:grid;grid-template-columns:1fr auto;column-gap:var(--ui-space-3);align-items:center}
-  .lead-home .or-runs .ui-row-text form{grid-column:2;grid-row:1/3}
   .lead-detail #resume-facts li{grid-template-columns:1fr auto}
   .lead-detail #resume-facts li form{grid-column:2;grid-row:1/3}
 }
 @container (max-width:32rem){
-  .lead-nav{gap:0 var(--ui-space-3)}
   .lead-detail .lead-quote{flex-direction:column-reverse}
   .lead-detail .lead-actions form,.lead-detail .lead-actions button{flex:1;width:100%;justify-content:center}
   .lead-grid,.lead-rail{gap:var(--ui-space-3)}
@@ -193,8 +179,6 @@
 .lead-reason{margin:0;color:var(--ui-brand);font-size:.92rem}
 .lead-detail .ui-card-head h2{margin:0}
 @container (max-width:26rem){
-  .lead-nav a{font-size:.85rem}
-  .lead-nav{gap:0 var(--ui-space-2)}
   .lead-capacity a{display:flex;align-items:center;min-height:44px;justify-content:center;margin:0}
 }
 
@@ -203,3 +187,218 @@
 #manual-form p{margin:0;display:grid;gap:6px;min-width:0}
 #manual-form fieldset{border:1px solid var(--ui-line);border-radius:var(--ui-radius);padding:var(--ui-space-4);margin:0;min-width:0;display:grid;gap:var(--ui-space-3)}
 #manual-form > button{justify-self:start}
+
+/* 2026-12-22 (product experience). The area's second row of tabs: quieter than the first, same underline logic. */
+.lead-subnav{display:flex;flex-wrap:wrap;gap:0 var(--ui-space-4);margin-top:calc(-1 * var(--ui-space-2))}
+.ui-agency .lead-subnav a{display:inline-flex;align-items:center;min-height:44px;font-size:.875rem;font-weight:500;color:var(--ui-muted);text-decoration:none}
+.ui-agency .lead-subnav a:hover{color:var(--ui-ink);text-decoration:underline;text-underline-offset:6px}
+.ui-agency .lead-subnav a[aria-current]{color:var(--ui-ink);font-weight:650;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:8px;text-decoration-color:var(--ui-brand)}
+
+/* Without an agency the page draws its own h1: keep it on its content's left edge, as the agency frame does. */
+.ui-shell-main > .ui-main-body:has(> .ui-page) > :is(.ui-h1,.ui-notice){width:100%;max-width:960px;box-sizing:border-box;margin-inline:auto}
+.ui-shell-main > .ui-main-body:has(> .ui-page) > .ui-h1{padding-inline:var(--ui-space-4)}
+.ui-shell-main > .ui-main-body:has(> .ui-page) > .ui-notice{width:calc(100% - 2 * var(--ui-space-4));max-width:calc(960px - 2 * var(--ui-space-4))}
+.ui-shell-main:has(> .ui-main-body > .ui-page) > .ui-trail{width:min(960px,100%);padding-inline:var(--ui-space-4)}
+.ui-shell-main > .ui-main-body:has(> .ui-page){gap:0}
+@media (min-width:640px){
+  .ui-shell-main > .ui-main-body:has(> .ui-page) > .ui-h1,.ui-shell-main:has(> .ui-main-body > .ui-page) > .ui-trail{padding-inline:var(--ui-space-5)}
+  .ui-shell-main > .ui-main-body:has(> .ui-page) > .ui-notice{width:calc(100% - 2 * var(--ui-space-5));max-width:calc(960px - 2 * var(--ui-space-5))}
+}
+
+/* A lead as a row to compare, not a page to read: who and how to reach them, beside why; then one line of actions. An open
+   part takes the full width below its own button, so nothing the user pressed moves. */
+.ui-buyers .ui-leads-list{gap:var(--ui-space-3)}
+.ui-agency .ui-card.ui-buyer{padding:var(--ui-space-4) var(--ui-space-5) var(--ui-space-2);gap:var(--ui-space-2)}
+.ui-buyer-top{display:grid;gap:var(--ui-space-2);grid-template-columns:minmax(0,1fr)}
+.ui-buyer-who,.ui-buyer-fit{display:grid;gap:var(--ui-space-1);align-content:start;min-width:0}
+.ui-agency .ui-buyer .ui-lead-name{margin:0;font-size:16px}
+.ui-agency .ui-lead-name a{color:var(--ui-ink);text-decoration:none}
+.ui-agency .ui-lead-name a:hover{color:var(--ui-brand);text-decoration:underline;text-underline-offset:3px}
+.ui-buyer .ui-lead-meta{font-size:14px}
+.ui-buyer .ui-pill,.lead-row .ui-pill,.lead-record-head .ui-pill{font-size:13px;padding:1px var(--ui-space-2)}
+.ui-buyer-why{padding:0;background:none;border:0;border-radius:0;line-height:1.45}
+.ui-buyer-why .ui-label{display:inline;margin:0 var(--ui-space-1) 0 0;font-size:inherit}
+.ui-buyer-why .ui-label::after{content:":"}
+.ui-buyer-seen{margin:0}
+.ui-buyer-tools{display:flex;flex-wrap:wrap;align-items:flex-start;gap:0 var(--ui-space-4);border-top:1px solid var(--ui-line);padding-top:var(--ui-space-2)}
+.ui-buyer-tools > .ui-buyer-act{display:contents}
+.ui-buyer-act > form,.ui-buyer-review{width:auto}
+.ui-buyer-act > form.ui-lead-add{flex:1 1 20rem}
+.ui-buyer-tools details[open],.ui-buyer-act > details[open]{flex:1 0 100%;min-width:0;padding-bottom:var(--ui-space-3)}
+.ui-buyer-tools .ui-button{min-height:44px}
+.ui-buyer-tools > details > summary{min-height:44px;font-size:14px;font-weight:600}
+.ui-buyer-tools > .ui-buyer-more{margin-left:auto}
+.ui-buyer-tools > .ui-buyer-more[open]{margin-left:0}
+.ui-buyer-review{border:0;padding:0}
+.ui-buyer-pick{min-height:44px}
+.ui-buyer input[type=checkbox]{accent-color:var(--ui-brand)}
+@container (min-width:46rem){
+  .ui-buyer-top{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--ui-space-5)}
+}
+@media (max-width:640px){
+  .ui-agency .ui-card.ui-buyer{padding:var(--ui-space-3) var(--ui-space-3) var(--ui-space-1)}
+  .ui-buyer-tools .ui-buyer-act .ui-button{width:auto}
+  .ui-buyer-act > form.ui-buyer-side{width:auto}
+}
+
+/* Sending waits where approving happens: the bar follows the list. */
+.ui-agency .ui-leads-send{z-index:5;padding:var(--ui-space-3) var(--ui-space-5);border-color:var(--ui-brand)}
+@media (max-width:640px){.ui-agency .ui-leads-send{padding:var(--ui-space-2) var(--ui-space-3)}.ui-leads-send .ui-button{width:100%}}
+/* Only where there is room for it, and nothing you tab to or jump to may end up behind the bars (WCAG 2.4.11). */
+html:has(.lead-nav){scroll-padding-block:80px 24px}
+@media (max-width:640px){html:has(.lead-nav){scroll-padding-bottom:96px}}
+@media (min-width:641px) and (min-height:600px){
+  .ui-agency .ui-leads-send{position:sticky;top:72px}
+  html:has(.ui-leads-send){scroll-padding-top:164px}
+}
+
+/* Your leads */
+.lead-views{display:flex;flex-wrap:wrap;gap:0 var(--ui-space-4);border-bottom:1px solid var(--ui-line)}
+.ui-agency .lead-views a{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--ui-muted);font-size:14px;font-weight:600;text-decoration:none}
+.ui-agency .lead-views a:hover{color:var(--ui-ink)}
+.ui-agency .lead-views a[aria-current]{color:var(--ui-ink);box-shadow:inset 0 -2px 0 var(--ui-brand)}
+.lead-views .ui-num{color:var(--ui-muted);font-weight:500}
+.lead-home .lead-summary{margin-block:var(--ui-space-3)}
+.lead-rows{list-style:none;margin:0;padding:0}
+.lead-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--ui-space-1) var(--ui-space-4);align-items:center;padding:var(--ui-space-3) 0;border-bottom:1px solid var(--ui-line)}
+.lead-row-who,.lead-row-next{display:grid;gap:2px;min-width:0;font-size:14px}
+.lead-row-next{grid-column:1/-1;grid-row:2}
+.lead-row .ui-button{grid-column:1/-1;min-height:44px;justify-self:start}
+.ui-agency .lead-row-name{color:var(--ui-ink);font-size:15px;font-weight:650;text-decoration:none;overflow-wrap:anywhere;padding-block:2px}
+.ui-agency .lead-row-name:hover{color:var(--ui-brand);text-decoration:underline;text-underline-offset:3px}
+.lead-row-why{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lead-none p{margin:0 0 var(--ui-space-3)}
+@container (min-width:46rem){
+  .lead-row{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) 7rem 9rem}
+  .lead-row-next,.lead-row .ui-button{grid-column:auto;grid-row:auto}
+  .lead-row .ui-pill{justify-self:start}
+  .lead-row .ui-button{justify-self:stretch}
+}
+
+/* One lead's page */
+.lead-record-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--ui-space-2) var(--ui-space-3)}
+.lead-following{margin-left:auto;display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 var(--ui-space-1);min-height:44px;font-size:14px;font-weight:600}
+.lead-record-cols,.lead-record-main,.lead-record-side{display:grid;gap:var(--ui-space-4);grid-template-columns:minmax(0,1fr);align-content:start;min-width:0}
+.lead-record .ui-card{display:grid;gap:var(--ui-space-3);grid-template-columns:minmax(0,1fr);align-content:start}
+.lead-record .ui-card > *,.lead-record .ui-card h2{margin:0}
+.lead-record .ui-buyer-act{display:flex;flex-wrap:wrap}
+.lead-record .ui-lead-more{border-top:1px solid var(--ui-line)}
+.lead-record .ui-lead-more .ui-lead-more{border:0}
+.lead-timeline{list-style:none;margin:0;padding:0;display:grid;gap:var(--ui-space-2);font-size:14px}
+.lead-timeline li{display:grid;grid-template-columns:3.75rem minmax(0,1fr);gap:var(--ui-space-2);align-items:baseline}
+@container (min-width:52rem){.lead-record-cols{grid-template-columns:minmax(0,1.75fr) minmax(16rem,1fr)}}
+@media (max-width:640px){.lead-following{margin-left:0}}
+
+/* What is waiting, said on the page you land on */
+.lead-waiting{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--ui-space-2) var(--ui-space-4);border-left:3px solid var(--ui-warn);padding:var(--ui-space-1) 0 var(--ui-space-1) var(--ui-space-4)}
+.lead-waiting p{margin:0}
+
+/* Find buyers: the form, and beside it what you saved */
+.lead-service{display:grid;gap:var(--ui-space-1);padding-block:var(--ui-space-3);border-top:1px solid var(--ui-line)}
+.lead-service:first-child{border-top:0;padding-top:0}
+.lead-service > a:first-child{font-weight:650;justify-self:start;padding-block:2px}
+.lead-service .ui-button{min-height:44px;margin-top:var(--ui-space-2);justify-self:start}
+.ui-agency .lead-rail .or-runs .ui-row{padding:var(--ui-space-3) 0;gap:var(--ui-space-1) var(--ui-space-2);grid-template-columns:auto minmax(0,1fr)}
+.lead-rail .or-runs .ui-row-text{display:contents}
+.lead-rail .or-runs :is(.ui-row-title,.ui-row-sub){grid-column:1/-1}
+.lead-rail .or-runs .ui-row-sub{font-size:14px}
+.lead-rail .or-runs .ui-lead-copy{background:transparent;margin-top:var(--ui-space-1)}
+.lead-rail .or-runs .ui-past-delete{justify-self:start}
+.lead-rail .ui-more{margin:0;border-top:1px solid var(--ui-line)}
+.lead-email > div{border-top:1px solid var(--ui-line);padding-block:var(--ui-space-2)}
+.lead-email > .ui-note{margin-bottom:var(--ui-space-3)}
+.ui-agency .lead-email h3,.lead-email .ui-more{margin:0}
+.lead-email summary .ui-pill{margin-left:var(--ui-space-3);font-size:13px;padding:1px var(--ui-space-2)}
+.lead-email .ui-card-head{min-height:44px}
+.lead-email .ui-card-head .ui-pill{font-size:13px;padding:1px var(--ui-space-2)}
+.lead-email-facts{margin:0;padding-top:var(--ui-space-3);border-top:1px solid var(--ui-line)}
+
+/* A page's folds are one slim line each until opened */
+.ui-agency .ui-page > .ui-card:has(> .ui-lead-fold:only-child),.ui-agency .ui-page > .ui-card.ui-lead-fold,.ui-agency .ui-leads-list > .ui-card.ui-lead-fold{padding-block:var(--ui-space-1)}
+.ui-agency .ui-lead-fold[open]{padding-bottom:var(--ui-space-4)}
+.ui-lead-fold .ui-buyer{background:none;box-shadow:none;border-width:1px 0 0;border-radius:0}
+.ui-agency .ui-lead-fold .ui-card.ui-buyer{padding-inline:0}
+
+/* Results: the count that matters, then the rest */
+.ui-agency .lead-results.ui-card{background:none;border:0;box-shadow:none;padding:0;gap:var(--ui-space-2)}
+.lead-results .ui-leads-summary{font-size:16px}
+.ui-leads-send form{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--ui-space-2) var(--ui-space-4)}
+.ui-leads-send p{margin:0}
+@media (max-width:640px){
+  .ui-buyer .ui-lead-meta,.lead-record-head .ui-lead-meta{gap:0 var(--ui-space-3)}
+  .ui-lead-meta > * + *::before{content:none}
+  .ui-buyer-tools{gap:0 var(--ui-space-3)}
+  .ui-buyer-tools .ui-buyer-pick{padding:0}
+}
+
+/* Your leads, by what they need */
+.lead-group{margin-top:var(--ui-space-5)}
+.ui-agency .lead-group h3{margin:0;font-size:16px}
+.lead-group > .ui-note{margin:2px 0 var(--ui-space-1)}
+.lead-row-do{display:grid;gap:var(--ui-space-2);min-width:0}
+.lead-row-do p{margin:0}
+.lead-row-do .ui-message,.lead-record .ui-message{background:var(--ui-soft);border-radius:var(--ui-radius-button)}
+.lead-row .lead-row-do{grid-column:1/-1}
+.lead-row .lead-row-do .ui-button{grid-column:auto}
+@container (min-width:46rem){
+  .lead-row--needs{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 9rem}
+  .lead-row--act{align-items:start}
+  .lead-row .lead-row-do{grid-column:2/-1}
+}
+
+/* Call list: why, the number, and one line to log it */
+.lead-detail #calls-list{display:grid;gap:var(--ui-space-3)}
+.ui-agency .ui-card.call-entry{display:grid;gap:var(--ui-space-2);grid-template-columns:minmax(0,1fr);padding-bottom:var(--ui-space-2)}
+.call-top{display:flex;flex-wrap:wrap;align-items:start;justify-content:space-between;gap:var(--ui-space-2) var(--ui-space-4)}
+.call-who{flex:1 1 18rem;display:grid;gap:var(--ui-space-1);min-width:0}
+.call-who > *,.ui-agency .call-who h2{margin:0}
+.ui-agency .call-who h2 a{color:var(--ui-ink);text-decoration:none}
+.ui-agency .call-who h2 a:hover{color:var(--ui-brand);text-decoration:underline;text-underline-offset:3px}
+.call-log{display:grid;gap:var(--ui-space-2) var(--ui-space-3)}
+.call-log .ui-label{font-size:14px}
+.call-log .ui-field{width:100%}
+.call-log .ui-button{justify-self:start}
+.call-entry .ui-lead-more > summary{padding-block:0;min-height:44px;font-size:14px}
+.call-entry .ui-lead-text{margin:0 0 var(--ui-space-2)}
+@container (min-width:46rem){.call-log{grid-template-columns:1fr 1.4fr 1.1fr auto;align-items:end}}
+
+/* Résumé form: each label sits on its own box */
+.lead-resume .ui-form p > br{display:none}
+.lead-resume .ui-form label[for]{display:block;font-weight:600}
+
+/* The email you are about to send reads as text, not as a footnote */
+.lead-record .ui-lead-text,.ui-buyer-panel .ui-lead-text{color:var(--ui-ink)}
+.ui-buyer-listed{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:600}
+@media (max-width:640px){.lead-detail .ui-lead-fact,.ui-buyers .ui-lead-fact{grid-template-columns:5.5rem minmax(0,1fr)}}
+
+/* Links that stand alone are at least 32px tall */
+.ui-card-head > a,.ui-lead-name a,.lead-capacity > a,.match-actions > a,.bp-head > a:not(.ui-button),.bp-submit > a:not(.ui-button),.lead-services + a,.lead-email-facts a{display:inline-flex;align-items:center;min-height:32px}
+.ui-agency .ui-lead-name a{min-height:26px}
+
+/* Find buyers: short enough that its button is on the first screen */
+.ui-agency .lead-home .ui-buyers-find.ui-card{padding-block:var(--ui-space-4)}
+.lead-home .ui-buyers-find > .ui-note{margin-block:0 var(--ui-space-1)}
+.lead-home .ui-buyers-find .ui-fields{gap:var(--ui-space-1)}
+.lead-home .ui-buyers-find .ui-buyers-q{margin-top:var(--ui-space-2)}
+.lead-home .ui-buyers-find .lead-count{margin-top:var(--ui-space-1)}
+.lead-home .ui-buyers-find .or-adjust{margin-top:var(--ui-space-1)}
+.lead-home .ui-buyers-find summary{padding-block:0;min-height:44px}
+.or-place{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ui-space-1);align-items:center}
+@container (min-width:30rem){
+  .or-place{grid-template-columns:minmax(0,1fr) auto}
+  .or-place > .or-scope,.or-place .or-where > label{grid-row:1}
+  .or-place .or-where > :not(label),.or-place > .ui-note{grid-column:1/-1}
+  .or-place > .or-scope{margin-top:var(--ui-space-2);grid-column:2;min-height:28px}
+}
+
+/* F. what you jump to is never under the bars */
+.ui-buyer-act > .ui-note{align-self:center;margin:0}
+/* B. the board: stages side by side, scrolling sideways, not wrapping under each other */
+@container (min-width:46rem){.ui-buyers .ui-board{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(15rem,1fr);overflow-x:auto;padding-bottom:var(--ui-space-2)}}
+
+.lead-step{display:grid;gap:var(--ui-space-3);grid-template-columns:minmax(0,1fr)}
+.lead-step > *{margin:0}
+.lead-step + .lead-step{border-top:1px solid var(--ui-line);padding-top:var(--ui-space-3)}
+.lead-record .call-log{grid-template-columns:minmax(0,1fr)}
+@container (min-width:30rem){.lead-record .call-log{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}}
+@media (max-width:359.98px){.ui-agency .lead-nav a{font-size:.8rem}.lead-nav{gap:0}}

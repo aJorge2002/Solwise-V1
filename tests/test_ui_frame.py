@@ -480,7 +480,7 @@ def test_breadcrumb_parent_links(menv, world):
     k = menv.svc.create_contact(actor, world[1], c, first_name="Sky")
     assert 'aria-label="Breadcrumb"' not in get(owner, "/agency")
     for path, parent in [(f"/agency/c/{c}/contacts/{k}", f"/agency/c/{c}/contacts"),
-                         ("/work/outreach/resume", "/work/outreach"),
+                         ("/work/outreach/resume", "/work/outreach/profile"),   # 2026-12-22: a tab of Business profile
                          ("/work/calendar", "/agency")]:
         html = get(owner, path)
         assert html.count('aria-label="Breadcrumb"') == 1

@@ -5,7 +5,7 @@
 {% set s = service or {} %}
 {% block title %}{{ 'Edit ' ~ s.name if service else 'Add a service' }} &middot; Solwise{% endblock %}
 {% block heading %}{{ 'Edit service' if service else 'Add a service' }}{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='leads.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}"><script src="{{ url_for('static', filename='profile.js') }}" defer></script>{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}{% endblock %}
 {% block head_last %}{% if not layout %}<link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">{% endif %}{% endblock %}
 {% block content %}{{ self.body() }}{% endblock %}
 {% block body %}
@@ -76,7 +76,7 @@
       </fieldset>
       <fieldset>
         <legend>Leave out for this service</legend>
-        <div class="bp-field"><label for="v-xw">Extra words that rule a posted project out</label><input class="ui-field" id="v-xw" name="service_exclude_words" maxlength="400" value="{{ listed('service_exclude_words', s.exclude_words or []) }}"></div>
+        <div class="bp-field"><label for="v-xw">Extra words that rule a proposal request out</label><input class="ui-field" id="v-xw" name="service_exclude_words" maxlength="400" value="{{ listed('service_exclude_words', s.exclude_words or []) }}"></div>
         <div class="bp-field"><label for="v-cap">Capacity for this service (optional)</label><input class="ui-field" id="v-cap" name="service_capacity" maxlength="200" value="{{ val('service_capacity', s.capacity) }}"></div>
       </fieldset>
       </div>

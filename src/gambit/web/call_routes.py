@@ -8,7 +8,7 @@ from typing import Any
 
 from flask import abort, redirect, request, url_for
 
-from gambit.outreach import calls
+from gambit.outreach import calls, cards, pipeline
 from gambit.outreach.details import format_phone
 from gambit.outreach.store import OutreachStore
 
@@ -30,7 +30,9 @@ def register_call_routes(app: Any, *, guard: Callable[[], str], post_guard: Call
                          store: Callable[[], OutreachStore], framed: Callable[..., Any], flash: Callable[[str], None],
                          pop_notice: Callable[[], str | None]) -> None:
     def back(default: str) -> Any:
-        run_id = request.form.get("run_id", "")
+        run_id, lead = request.form.get("run_id", ""), request.form.get("prospect_id", "")
+        if request.form.get("back") == "lead" and lead.isdigit():   # 2026-12-22: pressed on the lead's own page
+            return redirect(url_for("work_outreach_lead", prospect_id=int(lead)))
         return redirect(url_for("work_outreach_run", run_id=int(run_id)) if run_id.isdigit() and request.form.get("from") == "run"
                         else default)
 
@@ -38,16 +40,22 @@ def register_call_routes(app: Any, *, guard: Callable[[], str], post_guard: Call
     def work_outreach_calls() -> Any:
         owner = guard()
         entries = store().call_list(owner, store()._clock())
+        leads = {p["call"]["id"]: p for p in store().leads(owner) if p["call"]} if entries else {}
+        entries = [e for e in entries if e["id"] not in leads   # 2026-12-22: a closed lead is not called; reopening brings it back
+                   or pipeline.stage_of(leads[e["id"]], leads[e["id"]]["draft"]) not in pipeline.CLOSED]
         for e in entries:
             e["phone_shown"] = format_phone(e["phone"])
             e["callback_shown"] = calls.shown(e["callback_at"])
             e["callback_value"] = calls.form_value(e["callback_at"])
+            lead = leads.get(e["id"])   # 2026-12-22: why you are calling, on the page you call from; none once it is deleted
+            e["lead"], e["why"] = lead, cards.reason(lead).get("fit", "") if lead else ""
+            e["opener"] = ((lead or {}).get("draft") or {}).get("call_opener") or ""
             for h in e["history"]:
                 h["label"] = calls.HISTORY_LABELS.get(h["outcome"], h["outcome"])
                 h["at_shown"] = calls.shown(h["at"])
                 h["callback_shown"] = calls.shown(h["callback_at"])
         return framed("work_outreach_calls.html", page="work", entries=entries, outcomes=calls.CALL_OUTCOMES,
-                      zone=calls.ZONE_LABEL, notice=pop_notice(), due=sum(1 for e in entries if e["due"]))
+                      zone=calls.ZONE_LABEL, notice=pop_notice(), has_leads=bool(entries or store().runs(owner)), due=sum(1 for e in entries if e["due"]))
 
     @app.post("/work/outreach/calls/add", endpoint="work_outreach_calls_add")
     def work_outreach_calls_add() -> Any:
@@ -88,6 +96,8 @@ def register_call_routes(app: Any, *, guard: Callable[[], str], post_guard: Call
     def work_outreach_calls_log(queue_id: int) -> Any:
         owner = post_guard()
         entry = entry_or_404(owner, queue_id)
+        here = (url_for("work_outreach_lead", prospect_id=entry["prospect_id"]) if request.form.get("back") == "lead"
+                else url_for("work_outreach_calls"))   # 2026-12-22: logged on the lead's own page
         outcome = str(request.form.get("outcome") or "")
         try:
             when = calls.callback_from_form(str(request.form.get("callback_at") or ""))
@@ -95,14 +105,14 @@ def register_call_routes(app: Any, *, guard: Callable[[], str], post_guard: Call
                 raise ValueError("Pick what happened on the call.")
         except ValueError as error:
             flash(str(error))
-            return redirect(url_for("work_outreach_calls"))
+            return redirect(here)
         if store().call_log(owner, queue_id, outcome, str(request.form.get("note") or "").strip(),
                             "" if outcome in calls.FINISHED else when):
             flash(f"Call to {entry['organization']} logged: {calls.CALL_OUTCOMES[outcome]}."
                   + (" That number is now on your Do not call list." if outcome == "do_not_call" else ""))
         else:
             flash(f"{entry['organization']} is no longer on your call list.")
-        return redirect(url_for("work_outreach_calls"))
+        return redirect(here)
 
     @app.post("/work/outreach/calls/<int:queue_id>/callback", endpoint="work_outreach_calls_callback")
     def work_outreach_calls_callback(queue_id: int) -> Any:

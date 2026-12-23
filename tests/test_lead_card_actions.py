@@ -44,7 +44,7 @@ def searched(tmp_path, places, monkeypatch):  # noqa: F811
 
 
 def card(html, name):
-    return re.search(rf'<article class="ui-card ui-lead ui-buyer"[^>]*>(?:(?!</article>).)*?>{name}</h3>.*?</article>',
+    return re.search(rf'<article class="ui-card ui-lead ui-buyer"[^>]*>(?:(?!</article>).)*?>{name}</a></h3>.*?</article>',
                      html, re.S).group(0)
 
 

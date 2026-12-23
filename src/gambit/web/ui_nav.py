@@ -220,7 +220,9 @@ def sidebar(can: Collection[str], features: Features, client: Mapping | None, *,
 
 
 # Prefixes, most specific first: the first one an endpoint starts with names its place (review: one ordered list)
-_SIDE_HERE = (("work_outreach_profile", "profile"), ("work_outreach_resume", "resume"), ("work_outreach", "leads"), ("work_calendar", "calendar"), ("work_event", "calendar"),
+# 2026-12-22 (product experience): Business profile and Résumé are tabs of Leads, as their breadcrumb says, so Leads stays
+# the highlighted place there; before, pressing a Leads tab moved the highlight to More > You.
+_SIDE_HERE = (("work_outreach", "leads"), ("work_calendar", "calendar"), ("work_event", "calendar"),
               ("work_connect", "calendar"), ("work_disconnect", "calendar"), ("work_task", "tasks"),
               ("work_plan", "plans"), ("work_build", "plans"), ("work_compare", "plans"), ("work_idea", "plans"),
               ("work_", "assistant"), ("agency_inbox", "answer"), ("agency_conversation", "answer"),
@@ -273,7 +275,14 @@ TRAIL_PARENT: dict[str, str] = {
     # a file being checked was added from Home and is listed there until it is saved: its way back is Home
     "financial_check": "", "financial_batch": "",
     "work_conversation": "work_chat",
-    "work_outreach_profile": "work_outreach", "work_outreach_resume": "work_outreach",
+    "work_outreach_profile": "work_outreach", "work_outreach_resume": "work_outreach_profile",
+    # 2026-12-22: inside Leads, by the tab each page belongs to (ui_trail adds the tabs the menu does not list)
+    "work_outreach_lead": "work_outreach_leads", "work_outreach_profile_find": "work_outreach",
+    "work_outreach_profile_find_preview": "work_outreach", "work_outreach_profile_find_prospects": "work_outreach",
+    "work_outreach_profile_results": "work_outreach_run",
+    **{e: "work_outreach_proposal_match" for e in (
+        "work_outreach_proposal_request", "work_outreach_proposal_request_save", "work_outreach_proposal_discovery",
+        "work_outreach_proposal_preview")},
     "client_app_conversation": "client_app_inbox",
 }
 # The phone app's own tabs are always on screen at the bottom, so they get no trail; their detail pages do.
@@ -311,8 +320,7 @@ def trail(endpoint: str, path: str, links: Mapping[str, tuple[str, str]], home: 
 
 def more_parent(endpoint: str, here: str) -> str:
     """Highlight the directory entry for a detail page, including workspace subpages."""
-    parents = {"profile": "work_outreach_profile", "resume": "work_outreach_resume",
-               "reports": "financials", "explore": "dashboard", "assistant": "work_chat",
+    parents = {"reports": "financials", "explore": "dashboard", "assistant": "work_chat",
                "plans": "work_plans", "account": "account"}
     return {"agency_agent_edit": "agency_agents", "agency_template_edit": "agency_templates",
             "agency_automation": "agency_automations",
