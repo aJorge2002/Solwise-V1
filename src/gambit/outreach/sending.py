@@ -21,6 +21,7 @@ from typing import Any
 from gambit.outreach.buyers import RunInputs
 from gambit.outreach.checks import send_key, send_problems
 from gambit.outreach.config import OutreachConfig
+from gambit.outreach.pipeline import CLOSED, LABEL, stage_of
 from gambit.outreach.render import Rendered, render
 from gambit.outreach.store import OutreachStore
 
@@ -126,12 +127,14 @@ class SendSummary:
 def send_accepted(owner: str, run_id: int, *, store: OutreachStore, adapter: Any, sender: dict[str, Any] | None,
                   audit_url: Callable[[dict[str, Any]], str] | None = None,
                   inputs: RunInputs, unsubscribe_url: Callable[[str], str]) -> SendSummary:
+    """Send this search's accepted emails. A lead marked Won or Not a fit is never emailed, even when its email was
+    accepted first (2026-12-23: the stage was not checked)."""
     summary = SendSummary()
     for draft in store.drafts(owner, run_id):
         if draft["status"] != "accepted":
             continue
         prospect = store.prospect(owner, draft["prospect_id"])
-        if prospect is None:
+        if prospect is None or stage_of(prospect, draft) in CLOSED:
             continue
         url = unsubscribe_url(prospect["contact_email"] or "")
         rendered = render(sender or {}, inputs, prospect, draft["subject"], draft["body"], unsubscribe_url=url,
@@ -174,6 +177,8 @@ def resolve_uncertain(owner: str, draft_id: int, outcome: str, *, store: Outreac
     if draft is None or draft["status"] != "uncertain" or outcome not in ("sent", "retry"):
         return False
     store.finish_send(owner, draft_id, status="sent" if outcome == "sent" else "accepted")
+    if outcome == "retry" and stage_of(store.prospect(owner, draft["prospect_id"]) or {}, None) in CLOSED:
+        store.set_draft(owner, draft_id, status="proposed")   # closed meanwhile, so no longer accepted
     return True
 
 
@@ -186,6 +191,9 @@ def send_followup(owner: str, followup_id: int, *, store: OutreachStore, adapter
     if due is None:
         return "held: this follow up is not waiting any more"
     prospect = store.prospect(owner, due["prospect_id"]) or {}
+    stage = stage_of(prospect, {"status": "sent"})
+    if stage != "emailed":   # 2026-12-23: they replied, or the lead is closed
+        return f"held: you moved this lead to {LABEL[stage]}"
     email = prospect.get("contact_email") or ""
     url = unsubscribe_url(email)
     subject = due["subject"] if due["subject"].lower().startswith("re:") else f"Re: {due['subject']}"

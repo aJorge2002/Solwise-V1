@@ -1412,12 +1412,26 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                     if run["status"] == "done" and run.get("found") else run.get("message") or ""),
             held=[p for p in prospects if p["id"] not in in_cards and p["decision"] != "skipped"],
             skipped=[p for p in prospects if p["id"] not in in_cards and p["decision"] == "skipped"],
-            accepted=sum(1 for d in drafts if d["status"] == "accepted"), drafted=len(by_prospect),
+            accepted=sum(1 for d in drafts if d["status"] == "accepted" and pipeline.stage_of(by_id.get(d["prospect_id"]) or {}, d) not in pipeline.CLOSED), drafted=len(by_prospect),
             can_write=runs.sender_ready(sender),
             # 2026-12-19: only a profile search (it has categories) opens the profile store; older runs never touch it
             profile_search=search, explanations=explanations)
 
     # ------------------------------------------------------------------ review
+    def unaccept(owner: str, prospect: dict[str, Any]) -> bool:
+        """2026-12-23: closing a lead takes back an accepted email, so it can never go out with the others."""
+        taken = [d for d in store().drafts(owner, prospect["run_id"]) if d["prospect_id"] == prospect["id"] and d["status"] == "accepted"]
+        for d in taken:
+            store().set_draft(owner, d["id"], status="proposed")
+        return bool(taken)
+
+    def reopened(owner: str, draft: dict[str, Any]) -> bool:
+        """Accepting an email on a lead marked Not a fit puts the lead back; one that is won is not emailed (False)."""
+        stage = pipeline.stage_of(store().prospect(owner, draft["prospect_id"]) or {}, None)
+        if stage == "not_a_fit":
+            store().set_stage(owner, draft["prospect_id"], "")
+        return stage != "won"
+
     def approve_recipient(owner: str, draft: dict[str, Any]) -> None:
         """2026-12-21: accepting an email is the user's approval of the address shown on it. Before, a general inbox
         (info@) got a draft that could be accepted and was then held at Send as "not approved". Only an address the one
@@ -1432,6 +1446,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         draft = own_draft(owner, draft_id)
         if not draft["contact_email"]:   # 2026-11-26: a lead with no address yet
             flash("Add their email first, then accept.")
+        elif draft["status"] in ("proposed", "rejected") and not draft["problems"] and not reopened(owner, draft):
+            flash("You marked this lead won, so its email is not sent. Move it to another stage first.")
         elif draft["status"] in ("proposed", "rejected") and not draft["problems"]:
             store().set_draft(owner, draft_id, status="accepted")
             approve_recipient(owner, draft)
@@ -1496,7 +1512,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             d = store().draft(owner, int(draft_id))
             if d is not None and d["run_id"] == run_id and d["status"] == "rejected" and \
                     was in ("proposed", "accepted", "held", "failed"):
-                store().set_draft(owner, d["id"], status=was)
+                closed = pipeline.stage_of(store().prospect(owner, d["prospect_id"]) or {}, None) in pipeline.CLOSED
+                store().set_draft(owner, d["id"], status="proposed" if closed and was == "accepted" else was)
                 put_back += 1
         flash("Nothing to put back. That lead changed since." if not put_back else
               "Put back." if put_back == 1 else f"Put back {put_back}.")
@@ -1513,7 +1530,8 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         stage = str(request.form.get("stage") or "")
         if stage in pipeline.LABEL:
             store().set_stage(owner, prospect_id, stage)
-            flash(f"Moved {prospect['organization']} to {pipeline.LABEL[stage]}.")
+            taken = stage in pipeline.CLOSED and unaccept(owner, prospect)
+            flash(f"Moved {prospect['organization']} to {pipeline.LABEL[stage]}." + (" Its email will not be sent." if taken else ""))
         else:
             flash("Choose a stage first.")
         board = request.form.get("view") == "board"
@@ -1543,13 +1561,15 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             flash("Tick one or more leads first.")
             return redirect(back)
         if op == "accept":
-            done = [d for d in found if d["contact_email"] and d["status"] in ("proposed", "rejected") and not d["problems"]]
+            able = [d for d in found if d["contact_email"] and d["status"] in ("proposed", "rejected") and not d["problems"]]
+            done = [d for d in able if reopened(owner, d)]
             for d in done:
                 store().set_draft(owner, d["id"], status="accepted")
                 approve_recipient(owner, d)
             already = sum(1 for d in found if d["status"] in ("accepted", "submitting", "sent", "uncertain"))   # review M5
-            rest = len(found) - len(done) - already
+            rest, won = len(found) - len(able) - already, len(able) - len(done)
             flash(f"Accepted {len(done)}." + (f" {already} already accepted or sent." if already else "")
+                  + (f" {won} left out: you marked {'it' if won == 1 else 'them'} won." if won else "")
                   + (f" {rest} need an email address or a fix first." if rest else ""))
         elif op == "reject":
             done = [d for d in found if d["status"] in ("proposed", "accepted", "held", "failed")]
@@ -1618,9 +1638,12 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         if draft.get("followup_1") or draft.get("followup_2"):   # follow ups review 2: they are checked on Edit too
             edited.update({"follow_up_1": draft.get("followup_1") or "", "follow_up_2": draft.get("followup_2") or ""})
         problems = copy_problems(build_packet(sender, inputs, prospect), edited, sender, prospect)
-        store().set_draft(owner, draft_id, status="held" if problems else "accepted", subject=subject, body=body,
+        won = not problems and not reopened(owner, draft)   # 2026-12-23: a won lead's email is saved, not accepted
+        store().set_draft(owner, draft_id, status="held" if problems else "proposed" if won else "accepted", subject=subject, body=body,
                           problems=problems, edited=True)
-        if not problems:
+        if won:
+            flash("Saved. You marked this lead won, so its email is not sent.")
+        elif not problems:
             approve_recipient(owner, draft)
         if problems:
             flash("Your edit was saved but not accepted. Fix the problems listed on the email.")
@@ -1920,6 +1943,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
             return redirect(back)
         det["client_id"], det["client_agency_id"] = client_id, agency_id
         store().set_prospect_details(owner, prospect_id, json.dumps(det))
+        unaccept(owner, prospect)
         session["agency_notice"] = f"{org} is now a client. Set them up next." + price_note
         return redirect(url_for("agency_client", client_id=client_id))
 

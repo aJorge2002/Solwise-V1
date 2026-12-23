@@ -16,6 +16,7 @@ STAGES: tuple[tuple[str, str], ...] = (
     ("not_a_fit", "Not a fit"),
 )
 LABEL: dict[str, str] = dict(STAGES)
+CLOSED = ("won", "not_a_fit")   # 2026-12-23: outreach to these leads is over; none of their emails is ever sent
 MAX_BULK_REWRITE = 5   # Write them again: each lead is one paid call in the request (review M10), so at most this many
 _ORDER = [key for key, _ in STAGES]
 
