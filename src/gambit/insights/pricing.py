@@ -17,6 +17,7 @@ from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal, getcontext
 
 from gambit.insights.patterns import money_text
+from gambit.insights.sales_lines import same_names
 from gambit.sales_import.contracts import SalesKind
 from gambit.sales_store.store import SavedUpload, StoredLine
 
@@ -35,10 +36,11 @@ ZERO = Decimal("0")
 @dataclass(frozen=True, slots=True)
 class MonthPrice:
     month: str
-    price: Decimal
+    price: Decimal          # as shown, to the cent
     quantity: Decimal
     sales: Decimal
     changed: bool
+    exact: Decimal = ZERO   # the unrounded price: every comparison uses this one
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,7 +143,7 @@ def _cents(value: Decimal) -> Decimal:
 
 
 def _pct1(fraction: Decimal) -> str:
-    return f"{(fraction * 100).quantize(Decimal('0.1'))}%"
+    return f"{(fraction * 100).quantize(Decimal('0.1')) + 0}%"
 
 
 def _rows_text(rows: Sequence[int]) -> str:
@@ -171,6 +173,7 @@ def build_pricing(upload: SavedUpload | None, lines: Sequence[StoredLine]) -> Pr
     if upload.kind is SalesKind.SUMMARY:
         return PricingView("This is a summary report (one row per period), so prices per item over time cannot be shown. "
                            "A detail export (one row per sale, with item and quantity) can.")
+    lines = same_names(lines)
     sales = [l for l in lines if l.item and l.sale_date and not l.refund]
     if not sales:
         return PricingView("This file has no item names with dated sales, so prices cannot be shown.")
@@ -200,25 +203,32 @@ def build_pricing(upload: SavedUpload | None, lines: Sequence[StoredLine]) -> Pr
             amount = sum((l.amount for l in months[m]), ZERO)
             listed = sum((l.amount + (l.discount or ZERO) for l in months[m]), ZERO)  # the price set, before discounts
             qty = sum((l.quantity for l in months[m]), ZERO)
-            price = _cents(_div(listed, qty))
-            changed = previous is not None and previous > 0 and abs(_div(price - previous, previous)) >= CHANGE
-            history.append(MonthPrice(m, price, qty, amount, changed))
-            previous = price
+            price = _div(listed, qty)
+            # Compared as whole products, not as divided prices: a move of exactly 5% must not be lost to a repeating decimal
+            changed = (previous is not None and previous[0] > 0
+                       and abs(listed * previous[1] - previous[0] * qty) >= CHANGE * previous[0] * qty)
+            history.append(MonthPrice(m, _cents(price), qty, amount, changed, price))
+            previous = (listed, qty)
         items.append(ItemHistory(item, sum((l.amount for l in rows), ZERO), tuple(history)))
     items.sort(key=lambda h: (-h.sales, h.item))
 
+    open_months = sorted({_month(l.sale_date) for l in lines if l.sale_date} & full)
     changes = []
     for h in items:
         for i, mp in enumerate(h.months):
             if not mp.changed:
                 continue
-            n = min(SIDE_MONTHS, i, len(h.months) - i)
-            before, after = h.months[i - n:i], h.months[i:i + n]
-            old = h.months[i - 1].price
-            changes.append(Change(h.item, mp.month, "up" if mp.price > old else "down",
-                                  _pct1(abs(_div(mp.price - old, old))), old, mp.price,
-                                  tuple(m.month for m in before), tuple(m.quantity for m in before),
-                                  tuple(m.month for m in after), tuple(m.quantity for m in after)))
+            # Whole months the file has sales in; a month without this item is a month it sold none, never skipped (2026-12-22)
+            sold = {m.month: m.quantity for m in h.months}
+            around = [m for m in open_months if m >= h.months[0].month]
+            n = min(SIDE_MONTHS, sum(1 for m in around if m < mp.month), sum(1 for m in around if m >= mp.month))
+            before = [m for m in around if m < mp.month][-n:] if n else []
+            after = [m for m in around if m >= mp.month][:n]
+            old = h.months[i - 1]
+            changes.append(Change(h.item, mp.month, "up" if mp.exact > old.exact else "down",
+                                  _pct1(abs(_div(mp.exact - old.exact, old.exact))), old.price, mp.price,
+                                  tuple(before), tuple(sold.get(m, ZERO) for m in before),
+                                  tuple(after), tuple(sold.get(m, ZERO) for m in after)))
 
     split, split_note = _split(priced, by_item, full)
     ideas = _rise_held(changes, priced) + _no_change(items, priced) + _often_discounted(by_item)
@@ -316,11 +326,11 @@ def _rise_held(changes: list[Change], priced: dict[str, list[StoredLine]]) -> li
 def _no_change(items: list[ItemHistory], priced: dict[str, list[StoredLine]]) -> list[Idea]:
     ideas = []
     for h in items[:TOP_ITEMS]:
-        first, last = h.months[0].price, h.months[-1].price
+        first, last = h.months[0].exact, h.months[-1].exact
         # Small monthly moves can add up (five 4% rises = +21.67%), so the whole span must stay within 5% as well.
         if len(h.months) >= NO_CHANGE_MONTHS and not any(m.changed for m in h.months) \
                 and first > 0 and abs(_div(last - first, first)) < CHANGE:
-            span = money_text(last) if first == last else f"{money_text(first)} to {money_text(last)}"
+            span = money_text(last) if _cents(first) == _cents(last) else f"{money_text(first)} to {money_text(last)}"
             ideas.append(Idea("no_change", h.item,
                               f"{h.item} is one of your top sellers and its average price before discounts stayed within 5% "
                               f"over {len(h.months)} months ({span}). Consider testing a small rise.",

@@ -126,6 +126,16 @@ def _money(value: Decimal) -> str:
     return f"{value:.2f}"
 
 
+def _cost(value: Decimal) -> str:
+    """A unit cost with every digit the file states (at least two): 0.005 a screw is not 0.00 (2026-12-22)."""
+    return f"{value:.2f}" if value == value.quantize(Decimal("0.01")) else format(value, "f")
+
+
+def _cents_apart(stated: Decimal, computed: Decimal) -> bool:
+    """A stated value is printed to the cent, so it differs only when it is not the calculated one rounded either way."""
+    return abs(stated - computed) > Decimal("0.005")
+
+
 def _table(data: bytes):
     grid = read_rows(data)
     if grid is None:
@@ -334,13 +344,14 @@ def analyze_stock(result: StockResult, today: date) -> dict[str, Any]:
             qty, cost, stated = _num(line.on_hand), _num(line.cost), _num(line.value)
             if stated is not None:
                 stated_values += stated
-            if qty is not None and cost is not None and stated is not None and qty * cost != stated:
+            if qty is not None and cost is not None and stated is not None and _cents_apart(stated, qty * cost):
                 value_differs.append({"row": line.row, "sku": line.sku, "stated": _money(stated), "calculated": _money(qty * cost)})
         for v in value_differs:
             flag("value_differs", f"Row {v['row']}: \"{v['sku']}\" states a value of {v['stated']} but quantity x unit cost is {v['calculated']}.", [v["row"]])
         if stated_total is not None and stated_total.get("stated_value") is not None:
             stated_total["computed_value"] = _money(total)
-            if Decimal(stated_total["stated_value"]) != total:
+            # the lines may each be rounded before the sheet adds them, so its total may also be the sum of the stated values
+            if _cents_apart(Decimal(stated_total["stated_value"]), total) and Decimal(stated_total["stated_value"]) != stated_values:
                 flag("total_value_differs", f"Row {stated_total['row']}: the sheet's total value is {stated_total['stated_value']} but the lines "
                      f"come to {_money(total)}.", [stated_total["row"]])
     analysis: dict[str, Any] = {
@@ -353,7 +364,7 @@ def analyze_stock(result: StockResult, today: date) -> dict[str, Any]:
     }
     # Each SKU with one known, non-negative unit cost, for joining to sales (a conflicting SKU or a blank cost is left out, never guessed).
     analysis["unit_costs"] = [
-        {"sku": l.sku, "description": l.description, "cost": _money(_num(l.cost))}
+        {"sku": l.sku, "description": l.description, "cost": _cost(_num(l.cost))}
         for l in effective if l.row not in in_group and _num(l.cost) is not None and _num(l.cost) >= 0][:UNIT_COST_CAP]
     analysis["findings"] = _findings(analysis)
     return analysis

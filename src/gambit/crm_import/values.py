@@ -11,7 +11,7 @@ from decimal import Decimal, InvalidOperation
 from gambit.books_import.values import parse_amount_cell, parse_date
 
 _UNKNOWN_WORDS = {"", "tbc", "tbd", "n/a", "na", "-", "?", "??", "???", "unknown", "none", "null", "nan", "pending"}
-_SHORTHAND = re.compile(r"^\(?\s*([$£€]?)\s*(-?\d[\d,]*(?:\.\d+)?)\s*([kKmM])\s*\)?$")
+_SHORTHAND = re.compile(r"^(\(|-)?\s*[$£€]?\s*(-?\d[\d,]*(?:\.\d+)?)\s*([kKmM])\s*(\))?$")
 _TWO_DIGIT_MONTH_NAME = re.compile(r"^(\d{1,2})[- ]([A-Za-z]{3,9})[- ](\d{2})$")
 _MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 
@@ -27,8 +27,12 @@ def read_amount(text: str) -> Amount:
     raw = (text or "").strip()
     if raw.casefold() in _UNKNOWN_WORDS:
         return Amount("unknown")
-    if m := _SHORTHAND.match(raw):
+    if (m := _SHORTHAND.match(raw)) and (m.group(1) == "(") == bool(m.group(4)):
         base = Decimal(m.group(2).replace(",", ""))
+        if m.group(1):              # "(25k)" and "-$25k" are negative; "(-25k)" says it twice, so it is not guessed
+            if base < 0:
+                return Amount("invalid")
+            base = -base
         scale = Decimal(1000) if m.group(3).lower() == "k" else Decimal(1_000_000)
         return Amount("number", base * scale, f"{raw} read as {base * scale:,.0f}")
     cell = parse_amount_cell(raw)

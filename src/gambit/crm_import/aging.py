@@ -261,6 +261,23 @@ def _as_of(title_rows: list[list[str]], order: str | None) -> tuple[date | None,
     return None, "", ""
 
 
+_SECTION_TOTAL = re.compile(r"^total\s+(?:for\b|current\b|not\b|over\b|past\b|due\b|overdue\b|[\d<>])", re.IGNORECASE)
+
+
+def _named_total(label: str, invoice: str, group: str, parties: set[str], stated: Amount, since: Decimal, items: list[AgingItem]) -> bool:
+    """True when "Total Wine" is a customer, not a total: it names no heading, bucket or customer above it, and its figure is not
+    what the rows above add up to (2026-12-22)."""
+    if _GRAND.match(label.strip()) or _SECTION_TOTAL.match(label) or label.strip().casefold().startswith("grand"):
+        return False
+    if invoice:
+        return True
+    of = name_key(re.sub(r"^totals?\s+", "", label.strip(), flags=re.IGNORECASE))
+    if of == name_key(group) or of in parties or stated.kind != "number":
+        return False
+    every = sum((i.balance.value for i in items if i.balance.kind == "number"), Decimal(0))
+    return stated.value not in (since, every) or not items
+
+
 def read_aging(data: bytes, options: AgingOptions = AgingOptions(), filename: str | None = None) -> AgingResult:
     grid = read_rows(data)
     if grid is None:
@@ -300,6 +317,8 @@ def read_aging(data: bytes, options: AgingOptions = AgingOptions(), filename: st
     heading_bucket: Bucket | None = None
     group_party = ""
     scope: list[int] = []
+    parties: set[str] = set()       # the names read so far, and what the rows since the last total add up to
+    since = Decimal(0)
     currencies: Counter[str] = Counter()
     party_col = cols.get("party")
     for number, row in enumerate(rows[layout.header + 1:], layout.header + 2):
@@ -310,13 +329,16 @@ def read_aging(data: bytes, options: AgingOptions = AgingOptions(), filename: st
                        if i is not None]
         has_money = any(_amount(row, i).kind == "number" for i in money_cells)
         first_text = next((c.strip() for c in row if c.strip()), "")
-        if _TOTAL.match(first_text) or _TOTAL.match(label):
+        if (_TOTAL.match(first_text) or _TOTAL.match(label)) and not _named_total(
+                first_text if _TOTAL.match(first_text) else label, _cell(row, cols.get("invoice")), group_party, parties,
+                _amount(row, cols.get("balance") if "balance" in cols else layout.row_total), since, result.items):
             total_label = first_text if _TOTAL.match(first_text) else label
             stated = _amount(row, cols.get("balance")) if "balance" in cols else _amount(row, layout.row_total)
             kind = "total" if _GRAND.match(total_label.strip()) else "subtotal"
             result.totals.append(TotalRow(number, total_label, kind, stated, buckets_of(row), tuple(scope)))
             if kind == "subtotal":
                 scope = []
+            since = Decimal(0)
             continue
         if not has_money:
             filled = [c.strip() for c in row if c.strip()]
@@ -366,6 +388,8 @@ def read_aging(data: bytes, options: AgingOptions = AgingOptions(), filename: st
                                       read_day(_cell(row, cols.get("due_date")), order), amount, paid, balance, how, buckets, row_total,
                                       past_due, currency, heading_bucket, problem))
         scope.append(number)
+        parties.add(name_key(party))
+        since += balance.value if balance.kind == "number" else Decimal(0)
     result.currency = currencies.most_common(1)[0][0] if currencies else None
     result.bucket_basis = "due" if says_due else None
     if not result.items:
@@ -412,12 +436,19 @@ def _overdue_of(item: AgingItem, result: AgingResult) -> tuple[Decimal | None, i
     return None, None, None
 
 
+def _across_90(b: Bucket) -> bool:
+    """A bucket such as 61-120 or "over 60" holds debts on both sides of 90 days, so how much is older is not known (2026-12-22)."""
+    return b.kind != "current" and b.low < 90 and (b.high is None or b.high > 90)
+
+
 def _over_90(item: AgingItem, result: AgingResult, days: int | None) -> Decimal | None:
     if days is not None:
         return item.balance.value if days > 90 else Decimal(0)
     if item.heading_bucket is not None and result.bucket_basis == "due":
-        return item.balance.value if item.heading_bucket.low >= 90 else Decimal(0)
+        return None if _across_90(item.heading_bucket) else item.balance.value if item.heading_bucket.low >= 90 else Decimal(0)
     if item.buckets and result.bucket_basis == "due":
+        if any(_across_90(b) and a.kind == "number" and a.value for (_h, a), b in zip(item.buckets, result.buckets)):
+            return None
         return sum((a.value for (h, a), b in zip(item.buckets, result.buckets) if b.low >= 90 and a.kind == "number"), Decimal(0))
     return None
 

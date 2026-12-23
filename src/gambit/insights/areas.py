@@ -13,9 +13,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal, getcontext
 
-from gambit.insights.patterns import _Index, currency_context, money_text, notable_patterns, percent_text, report_currency
+from gambit.insights.patterns import _dec, _Index, currency_context, money_text, notable_patterns, percent_text, report_currency
 from gambit.insights.pricing import build_pricing
 from gambit.insights.retention import build_retention
+from gambit.insights.sales_lines import same_names
 from gambit.insights.glossary import terms_in
 from gambit.insights.viewmodel import pattern_parts
 from gambit.insights.sales_overview import Figure, Ranked, build_overview
@@ -125,7 +126,7 @@ def _rank(findings: list[Finding]) -> list[Finding]:
 
 
 def _pct1(fraction: Decimal) -> str:
-    return f"{(fraction * 100).quantize(Decimal('0.1'))}%"
+    return f"{(fraction * 100).quantize(Decimal('0.1')) + 0}%"
 
 
 def _rows_text(rows: Sequence[int], total: int) -> str:
@@ -177,7 +178,7 @@ class _PL:
                      FORMULAS["net_revenue"], m["evidence_refs"])
         if self.previous and (m := self.ok("revenue_percentage_change", latest,
                                             cmp=self.previous["period_id"])) is not None:
-            change = Decimal(str(m["value"]))
+            change = _dec(m)
             word = "Up" if change >= 0 else "Down"
             self.add("revenue", f"Change from {self.previous['label']}", f"{word} {percent_text(abs(change))}",
                      FORMULAS["revenue_percentage_change"], m["evidence_refs"])
@@ -187,7 +188,7 @@ class _PL:
                               ("net_margin", "Net margin")):
             if (m := self.ok(formula, self.latest)) is not None:
                 self.add("operational_efficiency", f"{name} ({self.latest['label']})",
-                         percent_text(Decimal(str(m["value"]))), FORMULAS[formula], m["evidence_refs"])
+                         percent_text(_dec(m)), FORMULAS[formula], m["evidence_refs"])
 
     def _marketing(self) -> None:
         period = self.latest["period_id"]
@@ -214,11 +215,11 @@ class _PL:
         before = self.ok("gross_margin", self.previous) if self.previous else None
         if now is not None and before is not None:
             self.add("pricing", "Gross margin, previous period then latest",
-                     f"{percent_text(Decimal(str(before['value'])))} then {percent_text(Decimal(str(now['value'])))}",
+                     f"{percent_text(_dec(before))} then {percent_text(_dec(now))}",
                      f"gross profit / net revenue, in {self.previous['label']} and then in {self.latest['label']}",
                      list(before["evidence_refs"]) + list(now["evidence_refs"]))
         elif now is not None:
-            self.add("pricing", f"Gross margin ({self.latest['label']})", percent_text(Decimal(str(now["value"]))),
+            self.add("pricing", f"Gross margin ({self.latest['label']})", percent_text(_dec(now)),
                      FORMULAS["gross_margin"], now["evidence_refs"])
 
 
@@ -233,7 +234,7 @@ def _customer(l: StoredLine) -> str | None:
 
 class _Sales:
     def __init__(self, upload: SavedUpload, lines: Sequence[StoredLine]) -> None:
-        self.upload, self.lines = upload, lines
+        self.upload, self.lines = upload, (lines := same_names(lines))
         self.overview = build_overview(upload, lines)
         self.figures: dict[str, list[AreaFigure]] = defaultdict(list)
         self.cannot: dict[str, list[str]] = defaultdict(list)

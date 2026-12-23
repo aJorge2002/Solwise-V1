@@ -7,7 +7,8 @@ source on branch `feat/sol-everywhere-dashboard` (base `99709cb` plus this miles
 ## Rules for every document
 
 - **Money** is exact decimal to the cent; no float anywhere in a calculation (`test_insights_no_float_money.py`).
-- **Ratios** are stored to 6 decimal places and shown as a percentage with 2 decimals, rounded half-even.
+- **Ratios** are stored to 6 decimal places with their exact fraction, and shown as a percentage with 2 decimals rounded
+  half-even **once, from the exact fraction** (2026-12-22; rounding the 6-place value again was off by 0.01 about once in 300).
 - **Missing is not zero.** A blank amount is unknown. Anything that needs it is "not available", never filled in.
   An explicit `0.00` is a stated zero.
 - **One currency per file, never converted.** It is either stated in the file (a £ or € sign, a code, or, new in this
@@ -45,7 +46,7 @@ source on branch `feat/sol-everywhere-dashboard` (base `99709cb` plus this miles
 | Net sales | sum of row amounts (refunds are negative) |
 | Discounts, refunds | sum of the discount column; sum of refund rows (stored as signed amounts) |
 | Net sales by month | sum of row amounts in each calendar month |
-| Repeat customers | named customers who bought on two or more different days |
+| Repeat customers | named customers who bought on two or more different days (a refund is not a purchase) |
 | Average price (pricing) | (amount + discount) ÷ quantity, per item per month; only when every sale of the item has a quantity |
 | Volume / mix / price split | first vs last full month; adds up exactly to the change. **Assumes quantities of different items are comparable; open question S006, not certified.** |
 
@@ -57,6 +58,15 @@ source on branch `feat/sol-everywhere-dashboard` (base `99709cb` plus this miles
   under 5%. The "1% more" note states that item costs and sales-linked charges (card fees, commission) are assumed
   unchanged.
 - A row identical in every cell to an earlier row is asked about ("count it once" or "count each"), never added twice silently (benchmark S-P1; was a known limit until 2026-10-15). Several lines of one order are not copies.
+
+- **Rules added 2026-12-22** (found by the oracle, `scripts/accuracy_oracle.py`):
+  - Names that differ only in case or spacing are one customer or one item on every page, in the spelling used most.
+  - A printed total ("Total", "Grand total", "Subtotal" and the like) is never a sale. A longer name such as "Total Wine" is one,
+    unless the report groups its rows, or the row has no date and equals the sum of the rows above it.
+  - Two months are compared only when both are complete and next to each other. The first month is incomplete when the file starts
+    later in it than its longest quiet spell between sales.
+  - A price change is judged on the unrounded price. Quantity before and after counts a whole month without the item as 0.
+  - Discounts all under 1 are money when quantity x price proves it. When nothing can, they are left out **and the owner is told**.
 
 ## Balance sheet
 
@@ -73,6 +83,7 @@ source on branch `feat/sol-everywhere-dashboard` (base `99709cb` plus this miles
 
 - For each month, opening cash + movements = closing cash. Each month's opening must equal the previous month's closing.
 - A month that doesn't add up, or a broken chain, is reported as a finding, not as a read error.
+- A line is its section and its name: "Other" under operating and under investing are two lines (2026-12-22).
 - An exact repeated row is counted **once** here (unlike a profit and loss). A row in another currency, or with an
   impossible month, is left out and listed.
 
@@ -84,10 +95,16 @@ source on branch `feat/sol-everywhere-dashboard` (base `99709cb` plus this miles
 
 ## Targets and commission
 
-- Year-to-date target = annual target × (quarter columns ÷ 4). Attainment = actual ÷ YTD target.
+- Year-to-date target = annual target × (quarters ÷ 4). Later quarter columns that no rep has a figure for have not happened yet and
+  are not counted (2026-12-22). Attainment = actual ÷ YTD target.
 - A blank quarter is unknown. Actual YTD uses only the stated quarters, and the row is flagged.
 - Commission is recalculated as rate × actual and compared with the stated commission (and adjustment). Differences are
   flagged, never corrected.
+
+## Receivables, payables and stock (2026-12-22)
+
+- "Over 90 days" is unknown when money sits in a bucket that spans day 90 (61-120, "over 60").
+- Stock unit costs keep every digit the file states. A stated value is flagged only when it differs by more than rounding to the cent.
 
 ## Report chat (AI)
 

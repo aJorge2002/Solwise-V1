@@ -78,9 +78,25 @@ def _cell(row: tuple[str, ...], columns: Mapping[Field, int], f: Field) -> str:
     return row[index].strip() if index is not None and index < len(row) else ""
 
 
-def _is_subtotal(row: tuple[str, ...]) -> bool:
-    first = next((c.strip() for c in row if c.strip()), "")
-    return first.casefold().startswith("total")
+_TOTAL_ROW = re.compile(r"(?:grand |sub[ -]?|net |overall |report )?totals?(?: (?:net |gross )?(?:sales|revenue|amount))?\s*:?")
+
+
+def _is_subtotal(row: tuple[str, ...], columns: Mapping[Field, int], grouped: bool, group: list[Decimal], every: list[Decimal]) -> bool:
+    """A total the file printed, never a sale. "Total", "Grand total", "Subtotal" and the like always are. A longer name that starts
+    with "total" may be a customer or a product ("Total Wine"), so it is a total only when the report groups its rows under
+    headings, or when nothing dates it as a sale and its amount is the sum of the rows above (2026-12-22)."""
+    index, first = next(((i, c.strip().casefold()) for i, c in enumerate(row) if c.strip()), (0, ""))
+    if _TOTAL_ROW.fullmatch(first):
+        return True
+    if not first.startswith("total"):
+        return False
+    if grouped or first.startswith("total for "):
+        return True
+    dated = columns.get(Field.SALE_DATE)
+    if dated is not None:
+        return dated == index or not _cell(row, columns, Field.SALE_DATE)
+    stated = read_money(_cell(row, columns, Field.AMOUNT))
+    return stated.kind != "number" or stated.value in (sum(group, Decimal(0)), sum(every, Decimal(0)))
 
 
 def _rate_text(text: str, whole_percent: bool = False) -> Decimal | None:
@@ -106,6 +122,8 @@ def _rate_column(grid: Any, header_row: int | None, columns: Mapping[Field, int]
     rows = [row for row in grid.rows[header_row:] if col < len(row) and row[col].strip()]
     plain = [row for row in rows if _rate_text(row[col]) is None]
     whole = False
+    if not plain and _small_money(rows, columns):
+        return False, False
     if plain and {Field.QUANTITY, Field.UNIT_PRICE, Field.AMOUNT} <= set(columns):
         as_pct = as_money = 0
         for row in plain:
@@ -121,6 +139,25 @@ def _rate_column(grid: Any, header_row: int | None, columns: Mapping[Field, int]
         whole = as_pct > 0 and as_money == 0
     rates = [_rate_text(row[col], whole) for row in rows]
     return bool(rows) and all(r is not None for r in rates) and any(r for r in rates), whole
+
+
+def _small_money(rows: list[tuple[str, ...]], columns: Mapping[Field, int]) -> bool:
+    """Discounts all from 0 to 1 are money, not rates, when the rows prove it (2026-12-22): $0.50 off a $4.00 coffee that sold for $3.50.
+    Every row that can tell must agree, and at least one must."""
+    if not {Field.QUANTITY, Field.UNIT_PRICE, Field.AMOUNT} <= set(columns) or any(row[columns[Field.DISCOUNT]].strip().endswith("%") for row in rows):
+        return False
+    money = 0
+    for row in rows:
+        cells = [read_money(_cell(row, columns, f)) for f in (Field.DISCOUNT, Field.QUANTITY, Field.UNIT_PRICE, Field.AMOUNT)]
+        if any(c.kind != "number" for c in cells) or not cells[0].value:
+            continue
+        off, quantity, price, amount = (c.value for c in cells)
+        as_money = abs(quantity * price - off - amount) <= Decimal("0.01")
+        as_rate = abs(quantity * price * (1 - off) - amount) <= Decimal("0.01")
+        if as_rate and not as_money:
+            return False
+        money += as_money and not as_rate
+    return money > 0
 
 
 def _rate_discount(text: str, quantity: Decimal | None, unit_price: Decimal | None,
@@ -303,6 +340,8 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
     status_heading = (headings[columns[Field.STATUS]].strip().casefold()
                       if Field.STATUS in columns and columns[Field.STATUS] < len(headings) else "")
     group_customer: str | None = None
+    group_amounts: list[Decimal] = []   # the amounts since the last total row, and all of them: what a total row adds up
+    all_amounts: list[Decimal] = []
     # 2026-10-15: a summary with a Month column and no period end: each row covers its own whole month.
     month_periods = (kind is SalesKind.SUMMARY and period is None and Field.PERIOD_START in columns
                      and Field.PERIOD_END not in columns
@@ -328,8 +367,9 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
             if first and rest_blank and not first.casefold().startswith("total"):
                 group_customer = " ".join(first.split())
                 continue
-        if _is_subtotal(row):
+        if _is_subtotal(row, columns, layout is not None and layout.customer_from_groups, group_amounts, all_amounts):
             subtotal_rows.append(number)
+            group_amounts = []
             continue
         status = _cell(row, columns, Field.STATUS).casefold()
         normal_status = " ".join(re.sub(r"[_-]+", " ", status).split())
@@ -355,6 +395,8 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
         if money.kind != "number":
             (skipped_rows if filled < 2 else unreadable_rows).append(number)
             continue
+        group_amounts.append(money.value)
+        all_amounts.append(money.value)
         copy_key = tuple(c.strip() for c in row) + ((group_customer or ""),)
         if copy_key in first_seen and options.exact_copies != "each":
             copy_rows.append(number)
@@ -571,6 +613,13 @@ def import_sales(data: bytes, options: SalesOptions, limits: SalesLimits = Sales
                                 "quantity that is not a number, so the quantity was ignored on "
                                 f"{'that row' if one else 'those rows'}. The sale amount was still counted.",
                                 tuple(bad_quantity_rows[:50])))
+    rates_left_out = [l.source_row for l in lines if discount_rate and not l.refund and l.discount is None
+                      and (_rate_text(_cell(body[l.source_row - first_data - 1], columns, Field.DISCOUNT), whole_percent) or 0) > 0]
+    if rates_left_out:   # never silent: average prices then have the discount already taken off (2026-12-22)
+        one = len(rates_left_out) == 1
+        problems.append(Problem("discount_unclear", f"{len(rates_left_out)} row{' has a discount' if one else 's have discounts'} written as a "
+                                "rate (or as an amount under 1, which looks the same), and no quantity and unit price to work out the "
+                                "money. Those discounts are not shown, and average prices are after them, not before.", show(rates_left_out)))
     if copy_rows and options.exact_copies == "once":
         problems.append(Problem("exact_copies_left_out", f"{len(copy_rows)} rows that copy an earlier row exactly were "
                                 "counted once, as you chose.", show(copy_rows)))

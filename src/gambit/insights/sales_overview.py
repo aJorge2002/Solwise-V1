@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from decimal import Decimal, getcontext
 
 from gambit.insights.sales_basis import SalesBasis, basis_of
+from gambit.insights.sales_lines import same_names
 from gambit.sales_import.contracts import SalesKind
 from gambit.sales_store.store import SavedUpload, StoredLine
 
@@ -81,6 +82,7 @@ def _shipping_in_amount(sales: Sequence[StoredLine]) -> bool:
 
 
 def build_overview(upload: SavedUpload, lines: Sequence[StoredLine]) -> Overview:
+    lines = same_names(lines)
     sales = [l for l in lines if not l.refund]
     refunds = [l for l in lines if l.refund]
     basis = basis_of(upload)
@@ -151,9 +153,9 @@ def build_overview(upload: SavedUpload, lines: Sequence[StoredLine]) -> Overview
     repeat = None
     cannot: list[str] = []
     if upload.kind is SalesKind.DETAIL and customers:
-        repeaters = [group for group in customers.values() if len({l.sale_date for l in group if l.sale_date}) > 1]
+        repeaters = [group for group in customers.values() if len({l.sale_date for l in group if l.sale_date and not l.refund}) > 1]
         repeat = _figure("repeat_customers", "Customers who bought on more than one day", len(repeaters),
-                         "count of customers with purchases on 2 or more different dates; customers are matched on the name or "
+                         "count of customers with purchases on 2 or more different dates (a refund is not a purchase); customers are matched on the name or "
                          "code in the file, and names are not guaranteed to be unique customers",
                          [l for group in repeaters for l in group])
     elif upload.kind is SalesKind.SUMMARY:
@@ -168,7 +170,7 @@ def build_overview(upload: SavedUpload, lines: Sequence[StoredLine]) -> Overview
     if lines and net:
         # Decimal division through the context (the insights package allows no "/" operator: no float can slip in).
         percent = getcontext().divide(sum((l.amount for l in no_customer), ZERO) * 100, net)
-        share = _figure("no_customer_share", f"Share of {basis.sales_noun} with no customer", percent.quantize(Decimal("0.1")),
+        share = _figure("no_customer_share", f"Share of {basis.sales_noun} with no customer", percent.quantize(Decimal("0.1")) + 0,
                         f"{basis.sales_noun} on rows with no customer / {basis.sales_noun} x 100", no_customer)
     return Overview(tuple(totals), _ranked(months, None, by_label=True), _ranked(items, TOP), _ranked(customers, TOP),
                     repeat, share, tuple(cannot), basis)
