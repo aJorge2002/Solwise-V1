@@ -35,6 +35,7 @@ OPEN_WORDS = {"prospecting", "qualification", "qualified", "proposal", "proposal
 STAGE_ORDER = ["prospecting", "qualification", "qualified", "discovery", "proposal", "proposal sent", "negotiation", "on hold",
                "won", "closed won", "lost", "closed lost"]
 MAX_DEALS = 5000
+_TOTAL_ROW = re.compile(r"(?:grand |sub[ -]?)?totals?\s*:?", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +136,12 @@ def read_pipeline(data: bytes, options: PipelineOptions = PipelineOptions()) -> 
         index = cols.get(name)
         return row[index].strip() if index is not None and index < len(row) else ""
 
+    # The export's own total row is not a deal: it says "Total", has no stage and no company (2026-12-22)
+    totals = [n for n, r in body if not cell(r, "stage") and not cell(r, "company")
+              and _TOTAL_ROW.fullmatch(next((c.strip() for c in r if c.strip()), ""))]
+    if totals:
+        body = [(n, r) for n, r in body if n not in totals]
+        notes.append(f"Row {', '.join(map(str, totals))} is the file's own total row, so it was not counted as a deal.")
     owner_map, owner_notes = _merge_owners([cell(r, "owner") for _, r in body])
     notes += owner_notes
     deals: list[Deal] = []

@@ -7,7 +7,6 @@ against each other: a difference is shown, never hidden and never "fixed". Nothi
 
 from __future__ import annotations
 
-import calendar
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -17,6 +16,7 @@ from typing import Any
 
 from gambit.insights.chat import period_words
 from gambit.insights.patterns import _dec, _Index, currency_context, money_text, report_currency
+from gambit.insights.sales_lines import complete_months, last_two_months
 from gambit.sales_store.store import StoredLine
 
 ZERO = Decimal(0)
@@ -86,9 +86,10 @@ def _month(day: date) -> tuple[int, int]:
 
 
 def _trend(by_month: dict[tuple[int, int], Decimal], months: list[tuple[int, int]]) -> str | None:
-    if len(months) < 2:
+    pair = last_two_months(months)
+    if pair is None:
         return None
-    before, last = by_month.get(months[-2], ZERO), by_month.get(months[-1], ZERO)
+    before, last = (by_month.get(m, ZERO) for m in pair)
     if before <= 0:
         return None
     change = _div(last - before, before)
@@ -96,7 +97,7 @@ def _trend(by_month: dict[tuple[int, int], Decimal], months: list[tuple[int, int
 
 
 def _pct(fraction: Decimal) -> str:
-    return f"{(fraction * 100).quantize(Decimal('0.1'))}%"
+    return f"{(fraction * 100).quantize(Decimal('0.1')) + 0}%"
 
 
 def _advise(row: ProductRow, overall_margin: Decimal | None, has_discount_figures: bool) -> ProductRow:
@@ -115,7 +116,7 @@ def _advise(row: ProductRow, overall_margin: Decimal | None, has_discount_figure
     if row.discounts is None:
         limits.append("The sales file has no discount figures, so discounts were not considered.")
     if row.trend is None:
-        limits.append("There are fewer than two complete months of sales, so no trend was used.")
+        limits.append("There are not two complete months of sales in a row to compare, so no trend was used.")
     if row.basis == "none":
         return replace(row, action=None, reasons=("Not enough data to judge this product: its cost is missing.",), limits=tuple(limits))
     if row.sale_lines < MIN_SALE_LINES:
@@ -162,18 +163,6 @@ def _advise(row: ProductRow, overall_margin: Decimal | None, has_discount_figure
     if row.trend:
         reasons.append(trend_words[row.trend])
     return replace(row, action=action, reasons=tuple(reasons), limits=tuple(limits))
-
-
-def _complete_months(lines: Sequence[StoredLine]) -> list[tuple[int, int]]:
-    """The calendar months in the file, without the last one when the file stops before that month's last day."""
-    days = [l.sale_date for l in lines if l.sale_date is not None]
-    if not days:
-        return []
-    months = sorted({_month(d) for d in days})
-    last_day = max(days)
-    if last_day.day < calendar.monthrange(last_day.year, last_day.month)[1] and len(months) > 1:
-        months = months[:-1]
-    return months
 
 
 def _pl_window(report: dict[str, Any] | None, first: date | None, last: date | None):
@@ -226,7 +215,7 @@ def _build(lines: Sequence[StoredLine], report: dict[str, Any] | None, currency:
     groups: dict[str, list[StoredLine]] = {}
     for l in named:
         groups.setdefault(_key(l.item or ""), []).append(l)
-    months = _complete_months(lines)
+    months = complete_months(lines)
 
     prepared = []
     for members in groups.values():
@@ -332,6 +321,8 @@ def _build(lines: Sequence[StoredLine], report: dict[str, Any] | None, currency:
                         f"({', '.join(partial[:3])}{'…' if len(partial) > 3 else ''}).")
     if len(months) < 2:
         warnings.append("The sales file covers fewer than two complete months, so no sales trend is shown.")
+    elif last_two_months(months) is None:
+        warnings.append("The last two complete months with sales are not next to each other, so no sales trend is shown.")
 
     reconciliation = None
     if periods and pl_net is not None:

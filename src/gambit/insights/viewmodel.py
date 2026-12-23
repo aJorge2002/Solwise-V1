@@ -12,7 +12,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from gambit.insights.glossary import terms_in
-from gambit.insights.patterns import Pattern, currency_context, money_text, percent_text, report_currency
+from gambit.insights.patterns import Pattern, _dec, currency_context, money_text, percent_text, report_currency
 
 
 def _words(period: dict) -> str:
@@ -171,7 +171,7 @@ def _minor(value: str) -> int:
 def _display(metric: dict[str, object]) -> str:
     if metric["value_kind"] == "flag":
         return "Yes" if metric["value"] else "No"
-    value = Decimal(str(metric["value"]))
+    value = _dec(metric)
     return money_text(value) if metric["value_kind"] == "money" else percent_text(value)
 
 
@@ -191,7 +191,7 @@ def _kpis(report, metrics, periods, latest) -> list[dict[str, object]]:
             if formula == "net_revenue" and previous is not None:
                 pct = _metric(metrics, "revenue_percentage_change", latest["period_id"], previous["period_id"])
                 if pct is not None and pct["status"] == "ok":
-                    value = Decimal(str(pct["value"]))
+                    value = _dec(pct)
                     sign = "+" if value >= 0 else "-"
                     card["change"] = f"{sign}{percent_text(abs(value))} vs {_words(previous)}"
         elif metric is not None:

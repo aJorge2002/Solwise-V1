@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% set status_text = {'active': 'Active', 'at_risk': 'At risk', 'lapsed': 'Lapsed', 'one_visit': 'Bought once'} %}
+{% set status_text = {'active': 'Active', 'at_risk': 'At risk', 'lapsed': 'Lapsed', 'one_visit': 'Bought once', 'no_purchase': 'Refund only'} %}
 {% block title %}Customer retention &middot; Solwise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='financials.css') }}">{% endblock %}
 

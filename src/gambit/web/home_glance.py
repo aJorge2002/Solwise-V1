@@ -88,7 +88,7 @@ def balance_tile(report: dict[str, Any], url: str) -> dict[str, Any] | None:
     dates = [d for d in report.get("dates", []) if d.get("state") == "analysed"]
     if not dates:
         return None
-    latest = dates[-1]
+    latest = max(dates, key=lambda d: str(d["as_at"]))   # the file's columns may run newest first
     metric = latest.get("metrics", {}).get("equity") or {}
     if metric.get("status") != "ok" or metric.get("value") is None:
         return None

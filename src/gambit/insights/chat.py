@@ -36,7 +36,7 @@ from gambit.insights import analysis as analysis_tools
 from gambit.insights import glossary
 from gambit.insights.interpret import _CAUSAL, _CONTROL, _NUMBER, Ref, _grounded, _numbers, _percent_variants, _years, clean_label
 from gambit.insights.ledger import AiLedger, BudgetExceeded, Limits, Pricing
-from gambit.insights.patterns import Pattern, money_text, percent_text, report_currency
+from gambit.insights.patterns import Pattern, _dec, money_text, percent_text, report_currency
 from gambit.insights.sales_overview import Overview
 from gambit.research import groq
 
@@ -782,7 +782,7 @@ class _Selection:
         for mid in self.metrics:
             metric = book.metrics[mid]
             ref = f"m{len(metrics_out) + 1}"
-            value = Decimal(str(metric["value"]))
+            value = _dec(metric)
             money = metric["value_kind"] == "money"
             display = money_text(value, currency) if money else percent_text(value)
             entry: dict[str, Any] = {"r": ref, "l": clean_label(metric["label"]),

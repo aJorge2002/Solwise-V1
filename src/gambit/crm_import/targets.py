@@ -8,7 +8,7 @@ read and flagged."""
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -161,12 +161,24 @@ def read_targets(data: bytes, accelerators: bytes | None = None) -> TargetsResul
         reps.append(Rep(number, label, clean_name(cell(row, "territory")), read_amount(cell(row, "target")),
                         {q: read_amount(row[i] if i < len(row) else "") for q, i in sorted(quarters.items())},
                         _ratio(cell(row, "stated_attainment")), _rate(cell(row, "rate")), read_amount(cell(row, "earned")), override, override_text))
+    # A quarter column with no figure on any row has not happened yet: it is no part of the target to date (2026-12-22)
+    ahead = [q for q in sorted(quarters) if all(r.actuals[q].kind == "unknown" for r in reps)
+             and team.get(f"q{q}", Amount("unknown")).kind == "unknown"]
+    ahead = ahead if reps and len(ahead) < len(quarters) and min(ahead, default=0) > max((q for q in quarters if q not in ahead), default=0) else []
+    if ahead:
+        reps = [replace(r, actuals={q: a for q, a in r.actuals.items() if q not in ahead}) for r in reps]
+        quarters = {q: i for q, i in quarters.items() if q not in ahead}
+        for q in ahead:
+            team.pop(f"q{q}", None)
     if not reps:
         return TargetsResult("rejected", "No reps were found under the headings.")
     mapped = set(cols.values()) | set(quarters.values())
     unread = tuple(h.strip() for i, h in enumerate(headings) if i not in mapped and h.strip())
     not_read = tuple(h.strip() for h in headings if norm(h) in NOT_READ)
     notes = ["The Notes and Start date columns were not read at all (they can hold personal information); nothing from them appears in your report or goes to anyone."] if not_read else []
+    if ahead:
+        notes.append(f"No one has a figure for {' or '.join(f'Q{q}' for q in ahead)}, so the target to date does not include "
+                     f"{'them' if len(ahead) > 1 else 'it'}.")
     if any(r.override.note for r in reps):
         notes.append("Adjustments written as text (like \"manual adj -£450\") were read as the amount in the text.")
     tiers = read_tiers(accelerators) if accelerators else ()

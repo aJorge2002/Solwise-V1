@@ -19,6 +19,7 @@ from statistics import median
 
 from gambit.insights.patterns import money_text
 from gambit.insights.sales_basis import basis_of
+from gambit.insights.sales_lines import same_names
 from gambit.sales_import.contracts import SalesKind
 from gambit.sales_store.store import SavedUpload, StoredLine
 
@@ -55,7 +56,8 @@ class Finding:
 @dataclass(frozen=True, slots=True)
 class Customer:
     name: str
-    status: str  # "active" | "at_risk" | "lapsed" for repeat customers; "one_visit" for a single purchase day
+    status: str  # "active" | "at_risk" | "lapsed" for repeat customers; "one_visit" for a single purchase day;
+                 # "no_purchase" when the file only holds this customer's refunds (they are in no count of customers)
     first: date
     last: date
     days_since: int
@@ -103,7 +105,7 @@ def _div(a: Decimal, b: Decimal) -> Decimal:
 
 
 def _pct1(fraction: Decimal) -> str:
-    return f"{(fraction * 100).quantize(Decimal('0.1'))}%"
+    return f"{(fraction * 100).quantize(Decimal('0.1')) + 0}%"
 
 
 def _rows_text(rows: Sequence[int]) -> str:
@@ -129,6 +131,7 @@ def build_retention(upload: SavedUpload | None, lines: Sequence[StoredLine]) -> 
     if upload.kind is SalesKind.SUMMARY:
         return RetentionView("This is a summary report (one row per period), so it cannot show who came back. A detail "
                              "export (one row per sale, with customer names) can.")
+    lines = same_names(lines)
     dated = [l for l in lines if l.sale_date is not None]
     named = [l for l in dated if _name(l) is not None]
     if not named:
@@ -172,7 +175,7 @@ def build_retention(upload: SavedUpload | None, lines: Sequence[StoredLine]) -> 
         days = visit_dates[name] or sorted({l.sale_date for l in rows})
         since = (as_of - days[-1]).days
         if len(visit_dates[name]) < 2:
-            status = "one_visit"  # never had a habit to lose: counted in "do new customers come back", not lapsed
+            status = "one_visit" if visit_dates[name] else "no_purchase"  # never had a habit to lose: counted in "do new customers come back", not lapsed
         else:
             status = "active" if since <= active_days else "at_risk" if since <= at_risk_days else "lapsed"
         customers.append(Customer(name, status, days[0], days[-1], since, len(visit_dates[name]),
@@ -182,11 +185,12 @@ def build_retention(upload: SavedUpload | None, lines: Sequence[StoredLine]) -> 
     contact = tuple(slipping[:CONTACT_FIRST])
 
     counts = {s: [c for c in customers if c.status == s] for s in ("active", "at_risk", "lapsed", "one_visit")}
+    bought = sum(1 for c in customers if c.status != "no_purchase")
     figures = []
     for status, label in (("active", "Active customers"), ("at_risk", "At risk"), ("lapsed", "Lapsed"),
                           ("one_visit", "Bought once")):
         group = counts[status]
-        figures.append(Fig(label, f"{len(group)} of {len(customers)}",
+        figures.append(Fig(label, f"{len(group)} of {bought}",
                            "customers who bought on one day only" if status == "one_visit" else
                            f"repeat customers whose last purchase was {_window(status, active_days, at_risk_days)} "
                            f"before {as_of.isoformat()}", _rows_text([r for c in group for r in c.rows])))
@@ -204,7 +208,7 @@ def build_retention(upload: SavedUpload | None, lines: Sequence[StoredLine]) -> 
     # new customers: first seen more than one typical gap after the file starts (earlier ones may be old regulars),
     # and long enough ago (2 gaps) to have had the chance to come back
     window = 2 * gap
-    new = [c for c in customers if (c.first - start).days > gap and (as_of - c.first).days >= window]
+    new = [c for c in customers if c.visits and (c.first - start).days > gap and (as_of - c.first).days >= window]
     if len(new) >= MIN_NEW_CUSTOMERS:
         back = [c for c in new if any(0 < (d - c.first).days <= window for d in visit_dates[c.name])]
         share = _div(Decimal(len(back)), Decimal(len(new)))
@@ -230,15 +234,15 @@ def build_retention(upload: SavedUpload | None, lines: Sequence[StoredLine]) -> 
     if len(months_all) < MIN_GROUP_MONTHS:
         groups_note = f"Monthly groups need at least {MIN_GROUP_MONTHS} months of sales; this file has {len(months_all)}."
     else:
-        bought = {name: {_month(d) for d in days} for name, days in visit_dates.items()}
+        bought_in = {name: {_month(d) for d in days} for name, days in visit_dates.items()}
         built = []
         for m in months_all:
-            members = [c.name for c in customers if first_month[c.name] == m]
+            members = [c.name for c in customers if c.visits and first_month[c.name] == m]
             if not members:
                 continue
             later = [x for x in months_all if x > m]
             built.append(Group(m, len(members), tuple(
-                _pct1(_div(Decimal(sum(1 for n in members if x in bought[n])), Decimal(len(members)))) for x in later)))
+                _pct1(_div(Decimal(sum(1 for n in members if x in bought_in[n])), Decimal(len(members)))) for x in later)))
         groups = tuple(built)
 
     return RetentionView(None, as_of, gap, rhythm, note, active_days, at_risk_days, walk_in_share, tuple(figures),

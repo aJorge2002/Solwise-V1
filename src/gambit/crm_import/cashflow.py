@@ -354,11 +354,21 @@ def read_cashflow(data: bytes) -> CashFlowResult:
 
 
 def _fmt(value: Decimal | str | None) -> str:
-    return "unknown" if value is None else f"{Decimal(value):,.0f}"
+    """Whole units when that loses nothing, else to the cent: a difference of 0.50 is never said to be 0."""
+    if value is None:
+        return "unknown"
+    amount = Decimal(value)
+    return f"{amount:,.0f}" if amount == amount.to_integral_value() else f"{amount:,.2f}"
 
 
 def _money(value: Decimal) -> str:
     return f"{value:.2f}"
+
+
+def _line(r: CashRow) -> tuple[str, str, str]:
+    """What makes two rows the same line: period, section and name. "Other" under operating and under investing are two lines. Only a
+    section the statement itself shows (a heading or a subtotal) tells them apart, never a keyword (2026-12-22)."""
+    return r.period or "", r.role if r.placed_by else "", norm(r.account)
 
 
 def analyze_cashflow(result: CashFlowResult) -> dict[str, Any]:
@@ -378,11 +388,11 @@ def analyze_cashflow(result: CashFlowResult) -> dict[str, Any]:
             flag("other_currency", f"Row {r.row}: \"{r.account}\" is in {r.currency} but the file is in {result.currency}. Solwise never converts, so it was left out.", [r.row], r.period)
         else:
             usable.append(r)
-    seen: dict[tuple[str, str], CashRow] = {}
+    seen: dict[tuple[str, str, str], CashRow] = {}
     unique: list[CashRow] = []
-    conflicts: set[tuple[str, str]] = set()
+    conflicts: set[tuple[str, str, str]] = set()
     for r in usable:
-        key = (r.period or "", norm(r.account))
+        key = _line(r)
         if key in seen:
             first = seen[key]
             if first.amount == r.amount and first.scale == r.scale:
@@ -400,7 +410,7 @@ def analyze_cashflow(result: CashFlowResult) -> dict[str, Any]:
     out_months: list[dict[str, Any]] = []
     for period in sorted(by_month, key=period_key):
         for r in by_month[period]:
-            if (period, norm(r.account)) in conflicts:
+            if _line(r) in conflicts:
                 continue
             if r.amount.kind != "number" or r.amount.value is None:
                 if r.role != "subtotal":
@@ -434,12 +444,12 @@ def analyze_cashflow(result: CashFlowResult) -> dict[str, Any]:
     return analysis
 
 
-def _month(period: str, rows: list[CashRow], conflicts: set[tuple[str, str]], majority: int) -> dict[str, Any]:
+def _month(period: str, rows: list[CashRow], conflicts: set[tuple[str, str, str]], majority: int) -> dict[str, Any]:
     month: dict[str, Any] = {"period": period, "opening": None, "closing": None, "operating": None, "investing": None, "financing": None,
                              "fx": None, "other": None, "net_stated": None, "rows": [r.row for r in rows], "left_out": False, "subtotals": []}
 
     def value_of(r: CashRow) -> Decimal | None:
-        if (period, norm(r.account)) in conflicts or r.amount.kind != "number" or r.amount.value is None:
+        if _line(r) in conflicts or r.amount.kind != "number" or r.amount.value is None:
             return None
         return r.amount.value * (r.scale or majority)
 

@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 
 from gambit.insights.ledger import AiLedger, BudgetExceeded, Limits, Pricing
-from gambit.insights.patterns import Pattern, money_text, percent_text, report_currency
+from gambit.insights.patterns import Pattern, _dec, money_text, percent_text, report_currency
 from gambit.research import groq
 
 log = logging.getLogger(__name__)
@@ -165,7 +165,7 @@ def build_input(report: dict[str, object], patterns: list[Pattern]) -> tuple[dic
             continue  # per-group changes and shares follow from the group totals sent; only what a finding cites
         if metric["formula_id"].split(".")[0] in _SKIPPED_FORMULAS or len(metrics_out) >= MAX_METRICS:
             continue
-        value = Decimal(str(metric["value"]))
+        value = _dec(metric)
         ref = f"m{len(metrics_out) + 1}"
         money = metric["value_kind"] == "money"
         entry: dict[str, object] = {

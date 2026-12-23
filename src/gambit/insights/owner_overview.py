@@ -101,7 +101,7 @@ def _div(a: Decimal, b: Decimal) -> Decimal:
 
 
 def _pct(fraction: Decimal) -> str:
-    return f"{(fraction * 100).quantize(Decimal('0.1'))}%"
+    return f"{(fraction * 100).quantize(Decimal('0.1')) + 0}%"
 
 
 def _signed_pct(fraction: Decimal) -> str:
@@ -283,13 +283,16 @@ def _pl_priority(report: dict[str, Any], idx: _Index, source: str, report_url: s
         if revenue:
             inputs.append(("Net revenue", money_text(_dec(revenue))))
         if expenses:
-            inputs.append(("Total expenses (cost of goods sold, operating and other expenses, and tax)", money_text(_dec(expenses))))
+            inputs.append(("Total expenses (cost of goods sold, operating and other expenses, before tax)", money_text(_dec(expenses))))
+        for key, name in (("other_income", "Other income"), ("tax_expense", "Tax")):
+            if (held := idx.ok(key, pid)) is not None:
+                inputs.append((name, money_text(_dec(held))))
         return Priority(
             "Suggested starting point", f"You made a loss of {money_text(loss)} in {label}.",
             "Costs were higher than income in this period. Seeing which costs are largest is a practical first step.",
             "This shows that a loss happened, not why. A single period can include one-off costs.",
             "Review costs", report_url + "#where-money",
-            Evidence(source, label, "Net profit = net revenue - total expenses + other income", tuple(inputs), units,
+            Evidence(source, label, "Net profit = net revenue - total expenses + other income - tax", tuple(inputs), units,
                      ("Calculated from the figures in your file. It is not an audit.",)), (profit["id"],))
     groups = [(key, subject) for key, subject in idx.group_keys(pid)]
     totals = []

@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_HALF_EVEN, Decimal, getcontext
 
 from gambit.books.contracts import CURRENCY_SYMBOLS
 
@@ -68,7 +68,7 @@ def money_text(value: Decimal, currency: str | None = None) -> str:
 
 
 def percent_text(fraction: Decimal) -> str:
-    return f"{(fraction * 100).quantize(_CENT, rounding=ROUND_HALF_EVEN):.2f}%"
+    return f"{(fraction * 100).quantize(_CENT, rounding=ROUND_HALF_EVEN) + 0:.2f}%"   # + 0: never "-0.00%"
 
 
 def points_text(delta_fraction: Decimal) -> str:
@@ -98,6 +98,12 @@ class _Index:
 
 
 def _dec(metric) -> Decimal:
+    """A metric's value. A ratio comes from its exact fraction (``value_exact``): the 6-place value is already rounded, and rounding
+    it again for display is wrong by 0.01 about once in 300 percentages (2026-12-22). Reports without the fraction use the value."""
+    exact = metric.get("value_exact") if metric.get("value_kind") == "ratio" else None
+    if exact:
+        top, _, bottom = str(exact).partition("/")
+        return getcontext().divide(Decimal(top), Decimal(bottom))
     return Decimal(str(metric["value"]))
 
 

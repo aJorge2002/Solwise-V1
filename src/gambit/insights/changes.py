@@ -1,7 +1,8 @@
 """What changed since last month, and per-product warning signals (capability steps 2 and 4). Pure: no I/O, no float.
 
 ``build_changes``: the last two complete calendar months of one sales upload side by side: total, the biggest rises and falls by
-product, and refunds and discounts when the file has them. A month the file only partly covers is never compared. ``build_signals``:
+product, and refunds and discounts when the file has them. A month the file only partly covers is never compared, and neither are
+two months that are not next to each other. ``build_signals``:
 rules that say "look at this" about a product or the whole file (a refund or discount jump, a rising unit cost, sales piled on a few
 products, one month standing out). Wording states what the numbers show, never why. Every signal carries its formula and rows."""
 
@@ -14,6 +15,7 @@ from dataclasses import dataclass
 from decimal import Decimal, getcontext
 
 from gambit.insights.patterns import money_text
+from gambit.insights.sales_lines import complete_months, last_two_months
 from gambit.sales_store.store import StoredLine
 
 ZERO = Decimal(0)
@@ -69,7 +71,7 @@ def _div(a: Decimal, b: Decimal) -> Decimal:
 
 
 def _pct(fraction: Decimal) -> str:
-    return f"{(fraction * 100).quantize(Decimal('0.1'))}%"
+    return f"{(fraction * 100).quantize(Decimal('0.1')) + 0}%"
 
 
 def _key(item: str) -> str:
@@ -78,18 +80,6 @@ def _key(item: str) -> str:
 
 def _month_name(ym: tuple[int, int]) -> str:
     return f"{calendar.month_name[ym[1]]} {ym[0]}"
-
-
-def _complete_months(lines: Sequence[StoredLine]) -> list[tuple[int, int]]:
-    """The calendar months in the file, without the last one when the file stops before that month's last day."""
-    days = [l.sale_date for l in lines if l.sale_date is not None]
-    if not days:
-        return []
-    months = sorted({(d.year, d.month) for d in days})
-    last = max(days)
-    if last.day < calendar.monthrange(last.year, last.month)[1] and len(months) > 1:
-        months = months[:-1]
-    return months
 
 
 def _by_month(lines: Sequence[StoredLine]) -> dict[tuple[int, int], list[StoredLine]]:
@@ -113,11 +103,11 @@ def _gross(lines: Sequence[StoredLine]) -> Decimal:
 
 
 def build_changes(lines: Sequence[StoredLine]) -> ChangeView | None:
-    months = _complete_months(lines)
-    if len(months) < 2:
+    pair = last_two_months(complete_months(lines))
+    if pair is None:
         return None
     buckets = _by_month(lines)
-    before_ym, now_ym = months[-2], months[-1]
+    before_ym, now_ym = pair
     now, before = buckets[now_ym], buckets[before_ym]
     total_now, total_before = sum((l.amount for l in now), ZERO), sum((l.amount for l in before), ZERO)
 
@@ -145,14 +135,14 @@ def build_changes(lines: Sequence[StoredLine]) -> ChangeView | None:
 
     return ChangeView(
         _month_name(now_ym), _month_name(before_ym), total_now, total_before, total_now - total_before,
-        _div((total_now - total_before) * 100, total_before).quantize(Decimal("0.1")) if total_before > 0 else None, rises, falls,
+        _div((total_now - total_before) * 100, total_before).quantize(Decimal("0.1")) + 0 if total_before > 0 else None, rises, falls,
         _refunds(now) if has_refunds else None, _refunds(before) if has_refunds else None,
         discounts(now) if has_discounts else None, discounts(before) if has_discounts else None)
 
 
 def build_signals(lines: Sequence[StoredLine]) -> list[Signal]:
     signals: list[Signal] = []
-    months = _complete_months(lines)
+    months = complete_months(lines)
     buckets = _by_month(lines)
     named = [l for l in lines if l.item and l.item.strip()]
 
