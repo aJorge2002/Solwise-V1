@@ -1,5 +1,7 @@
 # Progress (read this first to continue)
 
+**DONE, 2026-12-23 about 23:00 PT. RELEASED:** PR #174, `3463fd9`, live; list built and refreshed daily; clean up done. State and rollback: the CURRENT line of `docs/brain/03 Status.md`. Everything below is history.
+
 **READ FIRST, 2026-12-23 about 20:15 PT. OWNER SAID YES to release**, in answer to: "If both test runs pass, do you want me to commit Discover, open and merge the pull request, release it to solwise.org, and set up the daily job list on the server?" Also: "if 5 hour usage runs out, continue when it resets".
 Re-test 7 (`reviews/retest-7.md`): search box **yes** as a first version; its two reversed wordings are fixed. First full suite is running. Then: `.disc-top` space under the title after a search (12 px; `discover.css` line 27), retake `screens/2-search.jpg`, second full run with `--record`, fill `@@SPEED` and `@@TESTS` in `report.md` and `@@SUITE` in `03 Status.md`, commit, PR, CI, merge, `python scripts/release.py --commit <sha> --skip-tests --yes`, on the server `sync` once by hand, live check, install `deploy/solwise-opportunities.cron`, clean up, release note.
 

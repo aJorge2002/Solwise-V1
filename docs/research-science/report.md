@@ -1,7 +1,7 @@
 # Research & Science on Solwise: completion report (2026-12-23)
 
-For the owner. Built on branch `feat/research-science` (worktree `.worktrees/research-science`), now level with main `4796340`. **Nothing is committed,
-pushed, deployed, paid for or sent.** Counts are from the list of 2026-12-23, read from 65 sources with none failing. Requirement by requirement: `traceability.md`.
+For the owner. Built on branch `feat/research-science` (worktree `.worktrees/research-science`), now level with main `4796340`. **Released on 2026-12-23
+(PR #174, `3463fd9`) with your yes; nothing was paid for or sent.** Counts are from the list of 2026-12-23, read from 65 sources with none failing. Requirement by requirement: `traceability.md`.
 Words used for state: *implemented, tested, independently verified, partial, proposed, deferred, blocked, unverified*.
 
 ## 1. Summary
@@ -11,8 +11,8 @@ and why it may suit them, with the posting's own sentence beside every requireme
 put in order by fit. They can save, set a stage, write a note, keep a search and see what is new. The **Business** side uses
 the same page for leads, requests and small-business funding.
 
-**Is it finished?** The product is implemented and tested, and independent testers looked at it eleven times. The last one says yes to the search box as a first version and no to "Toward my goals", which is switched off. It is **not live**, no real person has
-used it, and three things decide its worth to scientists: university jobs (there are none), interviews (none held), and a yes from you to release.
+**Is it finished?** The product is implemented and tested, and independent testers looked at it eleven times. The last one says yes to the search box as a first version and no to "Toward my goals", which is switched off. It is live. No real person has
+used it yet, and two things decide its worth to scientists: university jobs (there are none) and interviews (none held).
 
 ## 2. Where the code stood (deliverables 2, 3, 4)
 `plan.md` §1. Reused: the résumé reader, Leads and its page, requests found, accounts, CSRF, owner isolation, Delete all data, the design tokens and page
