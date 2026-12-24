@@ -107,6 +107,101 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip().lower())
 
 
+# 2026-12-23 (independent test): "No solicitations. Please do not send us sales emails" and "We are not accepting proposals from
+# vendors" are a no, wherever they stand. Not "do not email us medical information": that is no refusal of an offer.
+_NT = r"n['\u2019]?t"
+# People and mail that a small business names on its website only to turn them away: the word itself is enough. Its own sales team, a promise to
+# its customers ("no pushy salespeople") and a job advert use the same words, and are told apart below.
+_NAMED_TO_REFUSE = re.compile(
+    r"\b(?:solicit(?:ors?|ing|ations?|ed)?|sales(?:people|persons?|m[ae]n|women)|sales (?:people|persons?|reps?|representatives?|agents?|calls?|callers?|pitch\w*|visits?|visitors?|e-?mails?|messages?|inquiries|enquiries|lists?|solicitations?)|"
+    r"(?:drug|pharma\w*|vendor|product|company|outside|supplier) (?:reps?|representatives?)|marketing (?:calls?|e-?mails?|messages?|pitch\w*)|pitch us|do not call list|door[- ]to[- ]door|cold[- ](?:call\w*|e-?mail\w*|pitch\w*|outreach|messages?)|unsolicited(?! (?:reviews?|testimonials?|feedback|praise|letters?|comments?|recommendations?))|telemarket\w*|robo-?calls?|marketers?|peddlers?|"
+    r"promotional (?:e-?mails?|materials?|messages?|offers?|mail)|junk (?:e-?)?mail|spammers?|business development|commercial (?:messages?|offers?|e-?mails?|mail)|(?:trying|want\w*|here|like|hoping|looking|going) to (?:sell|pitch)(?: \w+)? (?:us|something|anything|to us)|"
+    r"(?:are|be) selling (?:something|anything|a|your|to us|us)|sell (?:us|to us)|here to sell|vendedor(?:es|as)?|publicidad|vender(?:nos|me)?|correos de ventas|llamadas de ventas|ofertas comerciales|propuestas comerciales)\b", re.I)
+_PROMISE = re.compile(r"\b(?:pushy|commission\w*|high[- ]pressure|hard|slick|sleazy|annoying|aggressive|gimmick\w*|obligation|pressure|hassle)\b|\bno sales pitch(?:es)?\b(?=[,.]? ?(?:just|only|no|and no|$))|\b(?:hiring|careers?|apply|resume|position|join (?:us|our)|we help|our (?:clients|customers))\b|"
+                      r"\bwe(?:['\u2019]re| are) not (?:sales|here to sell|trying to sell)|\bwithout (?:a|the|any) sales\b", re.I)
+# Words that are about business as often as about being sold to: these need "we do not want it" beside them
+_COULD_BE_SOLD = re.compile(r"\b(?:(?<!street )vendors?|suppliers?|agents?|brokers?|sellers?|proposals?|bids?|pitch(?:es|ing)?|(?:business|service|services|sales|marketing|design|loan|commercial|unwanted) offers?|offers? (?:of|for|from)|offer (?:us|their|your)|marketing|advertising|advertisers?|"
+                            r"advertisements?|ads|seo|web ?(?:site )?design\w*|mailing lists?|newsletters?|contractors?|reps|representatives|flyers|brochures|(?:new|better) website|(?:vendor|supplier|business) inquiries|(?:outside|other|outsourced|additional|new|any) (?:companies|businesses|firms|services|help|providers?|partners?)|companies|agencies|firms|services|loans?|"
+                            r"ventas?|proveedores|propuestas|ofertas|servicios)\b", re.I)
+_DO = rf"(?:do not|don['\u2019]?t|does not|doesn['\u2019]?t|are not|aren['\u2019]?t|is not|isn['\u2019]?t|will not|won['\u2019]?t|cannot|can['\u2019]?t|never|no longer|not currently|not presently)"
+_NOT_WANTED = re.compile(
+    rf"\b(?:we|i|our (?:\w+ )?(?:office|staff|team|owner|company|practice|manager)|this (?:office|inbox|address|e-?mail|mailbox)|the owner)(?:['\u2019]re|['\u2019]m)? (?:\w+ )?(?:{_DO}|not)(?: \w+){{0,2}} (?:need|want|work with|working with|buy|buying|use|take|taking|tak\w+|accept\w*|read\w*|repl\w+|respond\w*|"
+    r"answer\w*|return\w*|consent|consider\w*|review\w*|interested|looking|seeking|adding|hiring|in the market|open to|meet\w*|see\b|for)\b|"
+    r"\bnot (?:looking for|interested in|in the market|accepting|taking|seeking|adding|open to|welcome|wanted|needed at)\b|\b(?:politely )?declin\w+\b|\bnot (?:be )?(?:forwarded|seen)\b|\bnot be (?:read|answered|returned|accepted|opened|considered|reviewed)\b|"
+    r"\b(?:please|kindly|do|and|to|must|should|may|ask that \w+|ask \w+)(?: \w+){0,2} (?:not|never) (?:to )?(?:e-?mail|call|contact|write|send|add (?:us|this|me|our)|pitch|approach|visit|drop|stop by|ask|solicit|message|phone|use this)\b|\brefrain\b|\bkeep out\b|\bstay away\b|\bturned away\b|\basked to leave\b|"
+    r"\b(?:roster|list|calendar|schedule)\b.{0,20}\bfull\b|\bfull (?:roster|list)\b|\bin[- ]house\b.{0,40}\b(?:not|no|never|don)|\bthrough (?:our |the )?(?:\w+ )?(?:corporate|purchasing|procurement|head office|headquarters)\b|\bno,? (?:e-?mails?|calls?|messages?|more)\b(?! fees?)|"
+    r"\b(?:trash|recycling bin|deleted|discarded|ignored|unread|blocked|unwelcome|prohibited|forbidden|not allowed|reported as (?:spam|junk)|marked as (?:spam|junk)|read none)\b|\bwrong (?:address|place|inbox|number|e-?mail|door)\b|\b(?:take|remove|leave) (?:us|this address|me) (?:off|from|out)\b|"
+    r"\b(?:no|ni|sin) (?:nos |me |se )?(?:acept\w+|env[i\u00ed]\w*|llam\w+|escrib\w+|recib\w+|mand\w+|queremos|necesitamos|atend\w+)|\bprohibid[ao]s?\b", re.I)
+_OTHER_MAIL = re.compile(r"\b(?:stop|quit) (?:asking|calling|e-?mailing|contacting|sending|writing|messaging)\b|\balready (?:have|work with|use) (?:an? |our (?:own )?)[^.!?]{0,40}\b(?:company|person|provider|vendor|service|team|agency|contractor|guy|firm)\b|"
+                         r"^\W*(?:sorry,? )?no (?:vendors?|agents?|brokers?|suppliers?|agencies|marketing|ads)\W*$|\bnot looking to (?:switch|change)\b|\b(?:other|any (?:e-?mails?|messages?|calls?)|anything else|everything else|all else)\b.{0,60}\b(?:discard\w*|delet\w*|ignor\w*|trash\w*|not (?:be )?(?:read|answered|returned|seen))\b", re.I)
+_OWNED = re.compile(r"\b(?:our|my|your)(?: [\w-]+)?\s$", re.I)
+# A privacy notice, how to cancel, what an offer is worth: nobody is turned away
+_ELSEWHERE_SAID = re.compile(rf"\bshar(?:e|es|ing)\b|\b(?:we|will|not|never|{_NT}) (?:sell|rent|trade|disclose)\b(?! (?:to us|us))|\bdisclos\w*|\bprivacy\b|\bpersonal (?:information|data)\b|\byour (?:information|data|e-?mail address|details|card|name)\b|\bcookies\b|\bthird[- ]part(?:y|ies)\b|"
+                             rf"\byou(?:['\u2019]ll| will) (?:never|not) (?:get|receive|hear|see)\b|\bwe(?:['\u2019]ll| will)? (?:never|do not|don['\u2019]t|won['\u2019]t|will not) (?:send|call|spam|e-?mail|pressure|charge)\b|{_NT} just\b|\bnot (?:just|only|valid)\b|^\W*to (?:cancel|change|reschedule|book)\b|"
+                             r"\bno \w+ (?:is )?too (?:big|small)\b|\b(?:medicare|medicaid|hmo|ppo|insurance (?:plans?|companies|providers?|networks?))\b", re.I)
+
+
+class _Refusal:
+    """A sentence that turns sellers away. Two ways: it names people or mail that a business names only to refuse them, or it says "we do not
+    want this" about something that could be sold to it. It only ever holds a lead for its owner, who sees the sentence and can approve the
+    lead, so being careful costs a press and never a customer (three independent tests, 2026-12-23: lists of phrases missed most of them)."""
+
+    def turns_away(self, part: str) -> bool:
+        if not part.strip() or len(part) >= 400 or _ELSEWHERE_SAID.search(part):
+            return False
+        theirs = lambda m: not _OWNED.search(part[:m.start()]) or re.match(r" lists?\b", part[m.end():], re.I) is not None or re.search(r"\byour (?:sales|mailing)", part, re.I) is not None  # noqa: E731
+        if not _PROMISE.search(part) and any(theirs(m) for m in _NAMED_TO_REFUSE.finditer(part)):
+            return True
+        if _OTHER_MAIL.search(part):
+            return True
+        return _NOT_WANTED.search(part) is not None and any(theirs(m) for m in _COULD_BE_SOLD.finditer(part))
+
+    def search(self, text: str) -> re.Match[str] | None:
+        for part in re.split(r"(?<=[.!?])\s+|\n+", text or ""):
+            if self.turns_away(part):
+                return re.search(re.escape(part.strip()), text)
+        return None
+
+
+NO_PITCH_RE = _Refusal()
+_GONE_RE = re.compile(
+    r"\b(?:permanently closed|closed permanently|closed (?:our|its|their) doors|out of business|no longer (?:in business|open|operating)|going out of business)\b|"
+    r"\b(?:we|have|has|are|is) (?:now |have |has |are |is )?(?:closing|closed) (?:for good|forever|permanently|our doors|down)\b|\bour (?:last|final) day (?:is|was|of business)\b|\bstore closing\b|\bretired and closed\b|"
+    r"\b(?:practice|office|clinic|shop|store|restaurant|bakery|studio|business|company) (?:is|has) (?:now )?(?:closed|closing)\b(?! (?:on|for (?:lunch|the)|sundays?|mondays?|weekends?|today|between|from|until|at))|\bserved our last \w+(?! at\b)\b", re.I)
+_FOR_SALE_RE = re.compile(r"\b(?:this |the )?domain(?: name)? (?:\S+ )?(?:is|may be) (?:for sale|available|parked)\b|\bbuy this (?:\w+ )?domain\b|\b(?:web ?)?page is parked\b|\bparked (?:free|domain)\b|\bdomain for sale\b", re.I)
+
+
+_STOPPED = re.compile(r"\b(?:will not|won['\u2019]t|not|never) (?:be )?re-?open\w*|\bno longer (?:see|seeing|serv\w+|accept\w*|tak\w+|offer\w*|treat\w*)\b[^.!?]{0,30}\b(?:patients|customers|clients|guests|orders|students|members|here)\b|\bmerged with\b|\bclosed until further notice\b|"
+                      r"(?<!are )(?<!be )(?<!is )(?<!'re )\bclosed on (?:january|february|march|april|may|june|july|august|september|october|november|december) \d|\bthis location is (?:now )?closed\b(?! (?:on|for|\w+days?))|\b(?:have|has) (?:now )?(?:shut down|closed (?:our|its|their) (?:\w+ )?(?:office|store|shop|location|studio|clinic))\b|"
+                      r"\b(?:our|the) (?:final|last) (?:service|day|show|class|meal|shift|order|sale|night|performance)s? (?:was|is|will be)\b|\bhung up (?:his|her|their|our)\b|\b(?:has|have|is|are) (?:now )?retir(?:ed|ing)\b|\bafter \d+ \w*\s?years,? (?:we|i)(?: are| have|['\u2019]re|['\u2019]ve)? (?:clos|retir|say)\w*", re.I)
+_MOVED = re.compile(r"\b(?:relocated|moved|moving|relocating) to ([A-Z][a-z]+(?: [A-Z][a-z]+)?),? ([A-Z]{2})\b")
+_LONG_AGO = re.compile(r"\b(?:next door|the old|former(?:ly)?|across the street|used to|back in|summer hours|winter hours|holiday hours|early)\b|\b(?:1[89]\d\d|200\d|201\d)\b", re.I)
+
+
+def not_trading(pages: list[Page]) -> str:
+    """Why there is no business here to write to, or "": the web address is for sale."""
+    home = pages[0] if pages else None
+    said = "\n".join([home.title or "", home.text])[:20_000] if home else ""
+    return "this web address is for sale, so there is no business behind it" if _FOR_SALE_RE.search(said) else ""
+
+
+def says_closed(pages: list[Page], names_city: Callable[[str, str], bool] | None = None) -> str:
+    """The sentence on their home page that says they have closed, retired or moved away, or "". The lead is held with that sentence
+    shown, never dropped: a sentence about the theater next door reads much the same."""
+    home = pages[0] if pages else None
+    if home is None:
+        return ""
+    said = "\n".join([home.title or "", home.text])[:20_000]
+    went_on = re.search(r"\bnew (?:location|address|shop|store|home)\b|\b(?:find|visit|see) us (?:now )?(?:at|on)\b|\bnow at \d|(?<!not )(?<!n['\u2019]t )(?<!not be )\bre-?open(?:ed|ing|s)\b|\b(?:we|have|has|we['\u2019]ve) (?:\w+ )?(?:moved|relocated)\b", said, re.I)
+    for s in re.split(r"(?<=[.!?])\s+|\n+", said):
+        away = _MOVED.search(s)
+        if away and names_city is not None and not names_city(away[1], away[2]):
+            return " ".join(s.split())[:200]
+        if (_STOPPED.search(s) or _GONE_RE.search(s) and not went_on) and not _LONG_AGO.search(s) and len(s) < 400:
+            return " ".join(s.split())[:200]
+    return ""
+
+
 _REFUSAL = re.compile(r"\b(?:no (?:unsolicited|solicitations?|cold (?:calls|emails))|"
                       r"do not (?:contact|solicit|email|send unsolicited)|portal only|no sales (?:calls|emails))\b", re.I)
 _CUSTOMER_PORTAL = re.compile(
@@ -115,7 +210,7 @@ _CUSTOMER_PORTAL = re.compile(
 
 def review_restricted(text: str) -> bool:
     text = " ".join(text.split())
-    if NO_EMAIL_RE.search(text) or _REFUSAL.search(text):
+    if NO_EMAIL_RE.search(text) or _REFUSAL.search(text) or NO_PITCH_RE.search(text):
         return True
     if not PORTAL_RE.search(text):
         return False
@@ -197,6 +292,59 @@ def _name_title(text: str) -> tuple[str | None, str | None]:
     return None, None
 
 
+# Words that stand where a name would and are none: "Locally Owned, Owner operated", "Property Manager: Valley Oak Apartments"
+_NOT_NAMES = frozenset("""best top great dentist dentists doctor plumber plumbers roofer roofers bakery baker cafe coffee lawyer attorney attorneys electrician stylist chef locally family woman women veteran minority owned operated owner general property project office front main senior junior assistant regional
+district our your the meet about contact call email team staff customer client vendor vendors guest sales service services business company apartments apartment homes
+properties property realty group center centre management llc inc partners associates church school clinic dental medical law firm shop store restaurant street avenue road
+north south east west new san santa los las el la fort saint mount valley oak elm park hill hills lake river county city state monday tuesday wednesday thursday friday
+saturday sunday january february march april may june july august september october november december""".split())
+_REVIEW_LINE = re.compile(r"[\u201c\u201d\"\u2605]|\b(?:testimonials?|reviews?|reviewed|stars?|happy customers?|clients? say|customers? say|says|wrote|loved?|thank(?:s|ful)?|late|passed away|in memory|memorial|retired|emeritus|former(?:ly)?|founded by|"
+                          r"(?:18|19)\d\d\s*(?:-|\u2013|to)\s*(?:19|20)\d\d)\b", re.I)
+
+
+def _is_person(name: str, org: str) -> bool:
+    words = name.lower().replace("'", " ").split()
+    own = set(re.findall(r"[a-z]+", (org or "").lower()))
+    return 2 <= len(words) <= 4 and words[0] not in _NOT_NAMES and words[-1] not in _NOT_NAMES and not set(words) <= own
+
+
+def _fits_mailbox(name: str, local: str) -> bool:
+    """bill@ is Bill; druiz@, dana.ruiz@ and drsmith@ carry the name; bill@ is never Sue."""
+    words = [w for w in re.split(r"[ ']", name.lower()) if w]
+    first, last, bare = words[0], words[-1], re.sub(r"[^a-z]", "", local.lower())
+    return bare in (first, last, first[0] + last, first + last[0], last + first[0]) or len(first) > 2 and bare.startswith(first) or len(last) > 3 and last in bare \
+        or len(bare) > 2 and first.startswith(bare)
+
+
+def _person_at(email: str, pages: list[Page], org: str, role_inboxes: set[str]) -> tuple[str | None, str | None]:
+    """(name, title) of the person an address belongs to, or nobody (independent test, 2026-12-23). A greeting with the wrong name is
+    worse than none, so a name counts only when the address carries it, or when the address is a role's (office@, manager@) and exactly
+    one person is named beside it. A review's author and words that are no name never count."""
+    local = email.split("@")[0]
+    beside: dict[str, str] = {}
+    for page in pages:
+        for block in page.blocks:
+            at = [n for n, line in enumerate(block.lines) if email.lower() in line.lower()]
+            if not at and email.lower() not in block.text.lower():
+                continue
+            lines = [block.heading, *block.lines]
+            near = range(max(0, at[0]), min(len(lines), at[-1] + 3)) if at else range(len(lines))
+            for n, line in enumerate(lines):
+                if _REVIEW_LINE.search(line):
+                    continue
+                found = [(m.group(1), m.group(2).strip(), line[m.end():]) for m in NAME_TITLE_RE.finditer(line)] + [(m.group(2), m.group(1).strip(), line[m.end():]) for m in TITLE_NAME_RE.finditer(line)]
+                for name, title, after in found:
+                    if not _is_person(name, org) or re.match(r"\s*(?:of|at)\s+[A-Z]", after) or re.match(r"\s+(?:Apartments?|Homes|Properties|Realty|Group|Center|LLC|Inc)\b", after):
+                        continue
+                    if _fits_mailbox(name, local):
+                        return name, title
+                    if n in near:
+                        beside.setdefault(name, title)
+    if local.lower() in role_inboxes and len(beside) == 1:
+        return next(iter(beside.items()))
+    return None, None
+
+
 def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retrieved_at: str,
             area_confirmed: tuple[str, str, str] | None = None,
             near: Callable[[str, str, str], tuple[float, str] | None] | None = None) -> Decision:
@@ -209,6 +357,10 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
     anywhere = inputs.no_area   # 2026-12-08: no area to check (2026-12-13: nor for Nationwide)
     buying_local = set(inputs.kind.role_words) | EXTRA_BUYING_LOCAL
     d = Decision(decision="held", reason="")
+    gone = not_trading(pages)
+    if gone:   # 2026-12-23: a web address for sale is nobody's customer
+        d.decision, d.reason = "skipped", gone
+        return d
 
     def evidence(kind: str, url: str, text: str, **data: object) -> None:
         d.evidence.append(EvidenceItem(f"R{len(d.evidence) + 1}", kind, url, clean_excerpt(text), retrieved_at,
@@ -219,6 +371,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
     in_area: list[tuple[str, str | None, str, str]] = []
     out_area: list[tuple[str, str | None, str, str]] = []
     hq: list[str] = []
+    main_office: list[tuple[str, str | None, str, str, str]] = []   # a small business often calls its only address its main office
     for pg in pages:
         for block in pg.blocks:
             for line in block.lines:
@@ -230,6 +383,8 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
                         continue
                     if HQ_RE.search(s) or HQ_RE.search(block.heading):
                         hq += [c or z or "" for c, z, _ in places]
+                        if re.search(r"\bmain office\b", s, re.I):
+                            main_office += [(c, z, s, pg.url, st) for c, z, st in places]
                         continue
                     for city, z, state in places:
                         hit = anywhere or (z is not None and z in zips) or (bool(city) and inputs.names_city(city, state))
@@ -240,17 +395,26 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
                                 hit = True
                         (in_area if hit else out_area).append((city, z, s, pg.url))
 
+    if not in_area and not out_area and len({(c, z) for c, z, *_ in main_office}) == 1:
+        city, z, s, url, state = main_office[0]
+        far = near(city, state, z or "") if near is not None else None
+        if far is not None:
+            distances[(city, z)] = far
+        (in_area if anywhere or far is not None or (z is not None and z in zips) or (bool(city) and inputs.names_city(city, state)) else out_area).append((city, z, s, url))
+
     # ---- observations about how they buy and what they sell (never a request to the user) ----
     vendor_page: tuple[str, str] | None = None
     offer: tuple[str, str] | None = None
     for pg in pages:
         for block in pg.blocks:
+            if INJECTION_RE.search(block.text):   # words aimed at software spoil everything beside them
+                continue
             for s in sentences(block.text):
-                if INJECTION_RE.search(s) or len(s) > SENTENCE_LIMIT:
+                if len(s) > SENTENCE_LIMIT:
                     continue
                 if CALL_TO_ACTION_RE.search(s):   # a seller's own button wins: it is about their customers
                     offer = offer or (s, pg.url)
-                elif VENDOR_PAGE_RE.search(s):
+                elif VENDOR_PAGE_RE.search(s) and not NO_PITCH_RE.search(s):
                     vendor_page = vendor_page or (s, pg.url)
 
     def observations() -> None:
@@ -290,6 +454,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
 
     portal = any(PORTAL_RE.search(b.heading + " " + b.text) for pg in pages for b in pg.blocks)
     email_refused = any(NO_EMAIL_RE.search(b.text) for pg in pages for b in pg.blocks)
+    no_pitch = next((" ".join(s.split())[:200] for pg in pages for b in pg.blocks for s in sentences(b.heading + ". " + b.text) if NO_PITCH_RE.search(s) and not INJECTION_RE.search(s)), "")
     form_only = any(FORM_RE.search(pg.text) for pg in pages)
 
     if area_confirmed is not None and not in_area:   # the AI quoted an in-area address the patterns above missed, checked by fit.py
@@ -310,9 +475,21 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
 
     if in_area:
         city, z, s, url = in_area[0]
+        theirs = next((a for a in out_area if a[1]), None)
+        if theirs and not any(a[1] for a in in_area):   # they only mention the town ("our van visits Fresno"); their address is elsewhere
+            city, z, s, url = theirs
         d.site_city, d.site_zip = city or None, z
         d.distance = distances.get((city, z))
         evidence("site", url, s, city=city, zip=z)
+
+    closed = says_closed(pages, None if anywhere else inputs.names_city)
+    look = f"their site may ask not to be sent offers: \u201c{no_pitch}\u201d" if no_pitch else f"their site may say they have closed or moved: \u201c{closed}\u201d" if closed else ""
+
+    def held_to_read() -> Decision:
+        """Held with the sentence shown and the address kept, so its owner can approve it when the sentence means something else."""
+        if look:
+            d.decision, d.reason, d.next_action, d.no_email = "held", look, "Read that sentence first. Approve them only if it does not mean you", bool(no_pitch)
+        return d
 
     if email_refused or (portal and not buying):
         d.no_email = True
@@ -331,7 +508,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
                                    not SENIOR_RE.search(_name_title(b[2])[1] or "")))
         email, eurl, context = buying[0]
         d.contact_email, d.email_status = email.lower(), "published"
-        d.contact_name, d.role = _name_title(context)
+        d.contact_name, d.role = _person_at(email, pages, org, buying_local | UNCERTAIN_LOCAL | UNSUITABLE_LOCAL | {"office", "manager", "owner", "admin"})
         d.role = d.role or "published business contact"
         evidence("role", eurl, context, email=d.contact_email, contact_name=d.contact_name, title=d.role,
                  cross_domain=d.contact_email in crossed)
@@ -341,7 +518,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
                     "their site" if vendor_page else "in your area and a fit, contact published on their site")
         d.decision = "qualified"
         d.next_action = inputs.next_step
-        return d
+        return held_to_read()
 
     if unsuitable and not uncertain:
         email, eurl, context = unsuitable[0]
@@ -356,7 +533,7 @@ def qualify(org: str, domain: str, pages: list[Page], inputs: RunInputs, retriev
         observations()
         d.reason = f"{GENERAL_INBOX_REASON} {d.contact_email} may not reach the right person"
         d.next_action = "Approve it if you are happy to write to this inbox"
-        return d
+        return held_to_read()
     d.reason = "no published email (contact form or phone only)" if form_only else "no published email on their site"
     d.next_action = "Find the right contact yourself"
-    return d
+    return held_to_read()

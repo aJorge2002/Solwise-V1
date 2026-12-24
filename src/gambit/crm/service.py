@@ -531,6 +531,26 @@ class CrmService:
                                  "ON a.id = m.agency_id WHERE m.user_id = ? ORDER BY m.agency_id", (user_id,)).fetchall()
         return [dict(r) for r in found]
 
+    def agencies_and_people(self) -> list[tuple[str, tuple[str, ...]]]:
+        """Every agency as "agency:<id>" with the user ids of its own people (not its clients)."""
+        with self._reading() as conn:
+            rows = conn.execute("SELECT agency_id, user_id FROM members WHERE role <> 'client' AND user_id <> '' ORDER BY agency_id, id").fetchall()
+        out: dict[str, list[str]] = {}
+        for r in rows:
+            out.setdefault(f"agency:{r['agency_id']}", []).append(r["user_id"])
+        return [(a, tuple(p)) for a, p in out.items()]
+
+    def same_business(self, user_id: str) -> tuple[str, ...]:
+        """Who else sends for this person's agency: the other members' user ids, then "agency:<id>". An agency's clients are other
+        businesses, so they are never among them (2026-12-23, for opt outs in Leads)."""
+        if not user_id:
+            return ()
+        with self._reading() as conn:
+            agencies = [r[0] for r in conn.execute("SELECT agency_id FROM members WHERE user_id = ? AND role <> 'client'", (user_id,))]
+            others = [r[0] for a in agencies for r in conn.execute("SELECT user_id FROM members WHERE agency_id = ? AND role <> 'client' AND "
+                                                                   "user_id NOT IN ('', ?)", (a, user_id))]
+        return (*dict.fromkeys(others), *(f"agency:{a}" for a in agencies))
+
     # ------------------------------------------------------------------ agency messaging settings (admin command)
     _MESSAGING_SECRET = ("twilio_token", "aws_key_id", "aws_secret")
     _MESSAGING_FIELDS = {"twilio_sid": "twilio_sid", "twilio_token": "twilio_token", "aws_key": "aws_key_id",

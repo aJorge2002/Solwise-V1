@@ -12,6 +12,7 @@ from typing import Any
 
 from gambit.outreach.buyers import BUYER_KINDS
 from gambit.outreach.qualify import EXTRA_BUYING_LOCAL, GENERAL_INBOX_REASON, UNCERTAIN_LOCAL, UNSUITABLE_LOCAL
+from gambit.outreach.textrules import WANTS_RE
 
 REVIEWABLE = ("proposed", "accepted", "held", "rejected", "failed")
 
@@ -137,7 +138,8 @@ def email_group(prospect: dict[str, Any], fit_min: int = DEFAULT_FIT_MIN, blocke
     decision = prospect.get("decision")
     proof = strong(prospect, fit_min)
     seen = (prospect.get("details") or {}).get("buyer_type") or {}
-    if seen.get("ok") is False and not proof and prospect.get("fit_score") is None and decision != "approved":
+    why = reason(prospect)
+    if seen.get("ok") is False and why.get("kind") not in ("signal", "vendor_page") and not (why.get("kind") == "match" and not seen.get("seller") and WANTS_RE.search(why["text"])) and prospect.get("fit_score") is None and decision != "approved":
         return ""   # 2026-12-21: the map calls it that kind of buyer, its own site does not
     general = str(prospect.get("reason") or "").startswith(GENERAL_INBOX_REASON)
     if decision in ("qualified", "approved") or (decision == "held" and general and (proof or right_type(prospect))):
@@ -250,6 +252,12 @@ def finish_message(t: dict[str, int], asked: int, anywhere: bool, *, ready_targe
         return found
     more = "Describe your buyers more broadly to find more." if anywhere else "Add nearby cities or ZIP codes to find more."
     return f"{found} {more}"
+
+
+def held_to_read(prospect: dict[str, Any]) -> bool:
+    """Held with a reason and an address: its owner reads the reason, then approves it or leaves it."""
+    return bool(prospect.get("decision") == "held" and prospect.get("reason") and prospect.get("contact_email")
+                and prospect.get("email_status") == "published")
 
 
 def is_lead(prospect: dict[str, Any], draft: dict[str, Any] | None) -> bool:

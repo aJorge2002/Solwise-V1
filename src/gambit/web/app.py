@@ -1342,10 +1342,29 @@ def create_app(
                 lazy["crm"] = CrmService(CrmStore((state.environ or {}).get("GAMBIT_CRM_DB_PATH") or None))   # 2026-11-22: crm.db
             return lazy["crm"]
 
+    covered: set[Any] = set()
+
+    def same_business(owner: str) -> tuple[str, ...]:
+        """Who else sends for this person's agency. The first time a set of people is seen, what each of them recorded is kept for the
+        agency as well, so it still holds when one of them leaves (2026-12-23)."""
+        service, store = crm_service(), lazy["outreach"]
+        if "every agency" not in covered:
+            covered.add("every agency")
+            for agency, people in service.agencies_and_people():
+                store.cover(people, (agency,))
+                covered.add((agency, frozenset(people)))
+        found = service.same_business(owner)
+        agencies, people = tuple(s for s in found if s.startswith("agency:")), (owner, *(s for s in found if not s.startswith("agency:")))
+        if agencies and (agencies, frozenset(people)) not in covered:
+            covered.add((agencies, frozenset(people)))
+            store.cover(people, agencies)
+        return found
+
     def outreach_store() -> OutreachStore:
         with lazy_lock:
             if "outreach" not in lazy:
                 lazy["outreach"] = OutreachStore()   # 2026-11-21: outreach.db (GAMBIT_OUTREACH_DB_PATH)
+                lazy["outreach"].same_business = same_business   # an opt out covers the whole agency
                 outreach_runs.recover(lazy["outreach"])   # a run cut off by a restart is marked interrupted
             return lazy["outreach"]
 

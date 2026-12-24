@@ -25,7 +25,7 @@ def test_bare_site_shows_every_gap_and_what_fits_first():
     assert set(keys) == {"not_secure", "not_mobile", "no_booking", "no_chat", "no_contact_online"}
     assert keys[:3] == ["no_booking", "no_chat", "no_contact_online"]   # what an AI receptionist answers comes first
     assert all(n.fits for n in found[:3]) and not found[-1].fits
-    assert needs.pitch(found, SERVICE).startswith(f"Offer {SERVICE}: nobody can book online")
+    assert needs.pitch(found, SERVICE).startswith(f"Offer {SERVICE}: we found no online booking (check first)")
 
 
 def test_a_site_with_booking_chat_and_a_form_has_no_gaps():

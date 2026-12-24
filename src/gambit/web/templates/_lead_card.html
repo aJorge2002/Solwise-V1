@@ -210,7 +210,7 @@
   {% elif act.kind == 'blocked' %}
     <p class="ui-note">This address has unsubscribed or you have already emailed it, so Solwise will not write to it.</p>
   {% elif act.kind == 'sent' %}
-    <p class="ui-note">Email sent. Follow ups wait in Your leads when they are due.</p>
+    <p class="ui-note">Email sent. If it has follow ups, they wait in Your leads until they are due.</p>
   {% else %}
     <form method="post" action="{{ url_for('work_outreach_recipient', prospect_id=p.id) }}" class="ui-form ui-lead-add">{{ csrf() }}
       <label class="ui-label" for="to-{{ p.id }}">No email or phone was published. Add their email if you have it</label>

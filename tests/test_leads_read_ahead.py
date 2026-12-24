@@ -54,7 +54,7 @@ def search(tmp_path, web, ahead, count=25, sites=12, pages=None, name=""):
     deps = runs.RunDeps(config=OutreachConfig.from_env({"GAMBIT_OUTREACH_MODE": "demo"}), ledger=AiLedger(tmp_path / "ai.db"),
                         limits=LIMITS, candidates=lambda i: cands, fetcher_factory=web, read_ahead=ahead, pages=pages)
     store = OutreachStore(tmp_path / f"o{ahead}{name}.db")
-    inputs = RunInputs.parse({"service": "bookkeeping", "where": "Fresno", "buyer_kind": "trades", "next_step": "a call",
+    inputs = RunInputs.parse({"service": "bookkeeping", "where": "Fresno", "buyer_kind": "retail", "next_step": "a call",
                               "count": str(count)})
     run_id = store.create_run("alice", inputs)
     runs.execute("alice", run_id, store=store, deps=deps)
@@ -134,7 +134,7 @@ def test_a_decision_makers_inbox_is_not_a_general_inbox(local):
     from gambit.outreach.htmlparse import parse
     from gambit.outreach.qualify import qualify
     page = parse("https://a.example/", f"<h1>A Studio</h1><p>1 Main St, Fresno, CA 93721.</p><p>{local}@a.example</p>")
-    inputs = RunInputs.parse({"service": "bookkeeping", "where": "Fresno", "buyer_kind": "trades", "next_step": "a call", "count": "1"})
+    inputs = RunInputs.parse({"service": "bookkeeping", "where": "Fresno", "buyer_kind": "retail", "next_step": "a call", "count": "1"})
     d = qualify("A Studio", "a.example", [page], inputs, "2026-12-21T00:00:00Z")
     assert d.decision == "qualified" and d.contact_email == f"{local}@a.example"
 

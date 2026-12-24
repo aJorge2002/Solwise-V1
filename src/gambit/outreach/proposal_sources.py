@@ -203,6 +203,8 @@ _SUBMIT_STRONG = re.compile(r"\b(submit|send|e-?mail|deliver)\w*\s+(your\s+|the\
 # only virtual work counts.
 _REMOTE = re.compile(r"\b(remote(ly)?|work(ed|ing|s)? virtually|virtual (position|role|assignment|consultancy|engagement|"
                      r"contract)|from anywhere|home-based|work from home)\b", re.I)
+# "This is not a remote position" names the word and says the opposite (independent test, 2026-12-23)
+_NOT_REMOTE = re.compile(r"\b(?:not|no|never|cannot|can't|isn't)\b[^.;]{0,40}\b(?:remote(?:ly)?|virtual(?:ly)?|from home|from anywhere|home-based)\b|\bremote(?: \w+){0,3} (?:is|are) (?:not|un)\w*", re.I)
 _ONSITE = re.compile(r"\b(on[- ]?site|in-person|in person|relocat\w*|must travel|travel (is )?required)\b", re.I)
 _SOLO = re.compile(r"\b(individual consultants?|independent consultants?|individuals? (or|and) (firms?|organi[sz]ations?)"
                    r"|(firms?|organi[sz]ations?) (or|and) individuals?|sole proprietors?|individuals? may apply)\b", re.I)
@@ -690,7 +692,7 @@ def extract_posting(page: Page, url: str, checked_at: str, *, origin: str, sourc
     conflicts += deadline_conflicts
     if not deadline.get("deadline_date") or not deadline.get("deadline_time") or not deadline.get("deadline_tz"):
         missing.append("deadline")
-    if remote := first(_REMOTE):
+    if remote := next((s[:400] for s in sentences if _REMOTE.search(s) and not _NOT_REMOTE.search(s)), ""):
         facts["remote"] = Fact(remote, url, checked_at)
         if onsite := first(_ONSITE):
             conflicts.append(f'remote work, but also "{onsite[:160]}"')
@@ -735,8 +737,9 @@ def extract_posting(page: Page, url: str, checked_at: str, *, origin: str, sourc
               "deadline_date": "", "deadline_time": "", "deadline_tz": "", "deadline_text": "", **deadline}
     key = "f-" + hashlib.sha256(f"{buyer.lower()}|{url}".encode()).hexdigest()[:14]
     payload = {"fields": fields, "evidence": {k: asdict(v) for k, v in facts.items()}}
-    return Candidate(key, origin, fields, facts, version_of({**payload, "checked_at": None, "evidence": {
-        k: v["text"] for k, v in payload["evidence"].items()}}), EMPTY, tuple(dict.fromkeys(missing)),
+    version = version_of({**payload, "checked_at": None, "evidence": {k: v["text"] for k, v in payload["evidence"].items()}})
+    # all its words, for the words a profile excludes: "must stay on WordPress" can stand in any sentence (2026-12-23)
+    return Candidate(key, origin, {**fields, "full_text": " ".join(sentences)[:12_000]}, facts, version, EMPTY, tuple(dict.fromkeys(missing)),
                      tuple(conflicts), source_name, tuple(notes))
 
 

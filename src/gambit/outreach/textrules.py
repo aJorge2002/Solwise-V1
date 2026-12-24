@@ -112,6 +112,41 @@ NEED_CLAIM_RE = re.compile(
     r"would (?:really )?benefit)\b", re.I)
 
 
+# 2026-12-23 (independent test): what an edited email must not say to a stranger. A meeting, a call or an earlier email that never
+# was; a bill, a violation or a threat; and that the email is no advertisement.
+FALSE_CONTACT_RE = re.compile(
+    r"\b(?:as (?:we )?(?:discussed|agreed|promised|talked about)|we (?:spoke|talked|met) (?:last|on|at|about|with|earlier|before|yesterday)|we (?:spoke|talked|met)(?=[.,])|"
+    r"(?:it was |was )(?:\w+ )?(?:great|good|nice|lovely|a pleasure) (?:to (?:meet|talk|speak)|meeting|talking|speaking|chatting)(?: (?:to|with))? you|"
+    r"(?:your|the) (?:\w+ )?(?:manager|colleague|assistant|boss|receptionist|owner|partner|coworker) (?:told|asked|said|gave|suggested|recommended)|(?:thanks|thank you) for (?:the|your|our) (?:\w+ )?(?:call|meeting|chat|time|visit)|you (?:signed up|subscribed|opted in|agreed to)|"
+    r"(?:my|our) (?:last|previous|earlier|recent) (?:e ?mails?|calls?|messages?|conversations?|meetings?|letters?)|following up on (?:my|our|the)|per our (?:call|conversation|discussion|meeting)|"
+    r"(?:referred|recommended) (?:me|us) to you|i(?:'m| am) (?:one of )?your (?:\w+ )?(?:customers?|tenants?|clients?|patients?|neighbou?rs?|members?)|i am one of your)\b", re.I)
+ALARM_RE = re.compile(
+    r"\b(?:overdue|past due|(?:second|third|last|final) notice|(?:legal|court) action|lawsuits?|in violation|violat(?:e|es|ed|ing) (?:the |a )?(?:\w+ ){0,2}(?:codes?|laws?|ordinances?|rules?|regulations?)|code violations?|"
+    r"the (?:city|county|state|law|government) requires|you (?:are|will be) (?:required|fined)|your (?:account|license|listing) (?:will be|has been|is) (?:closed|suspended|cancell?ed|terminated)|"
+    r"invoices? (?:attached|due|enclosed|for)|payment (?:due|required))\b", re.I)
+NOT_AN_AD_RE = re.compile(r"\b(?:not|isn't|never) (?:an? )?(?:advertisement|advertising|ad|sales (?:e ?mail|pitch)|solicitation|marketing)\b|\bno need to unsubscribe\b|\bdo not unsubscribe\b", re.I)
+RUDE_RE = re.compile(r"\b(?:your|the) (?:\w+ ){1,3}(?:is|are|looks?|seems?) (?:\w+ )?(?:filthy|dirty|disgusting|terrible|awful|ugly|embarrassing|a mess|unsafe|dangerous)\b|\bcomplain(?:s|ed|ing)? about\b", re.I)
+WANTS_RE = re.compile(r"\b(?:we|they|our \w+) (?:\w+ )?(?:need|want|seek|require|are looking|are seeking|are hiring|would like)\b|\b(?:looking for|seeking|request for|requesting|wanted|bids? (?:for|due|open)|now accepting)\b", re.I)   # they ask for it, and do not only name it
+SAVES_RE = re.compile(r"\bsave (?:your|the) (?:\w+ )?(?:company|business|team|office|shop|money)\b|\bsaves? (?:you )?(?:a lot of |lots of )?money\b|\b(?:a lot|lots) of money\b", re.I)
+UNBACKED_RE = re.compile(r"\b(?:licensed|insured|bonded|certified|accredited|award winning|awards?|the best \w+ (?:in|around|near)|number one|top rated|five stars?)\b", re.I)
+
+
+def service_name(service: str) -> str:
+    """The service as a thing that can be named in a sentence, or "" when it was typed as one: "I help cafes with their books"."""
+    text = " ".join(str(service or "").split()).rstrip(".!")
+    return "" if re.match(r"(?:i|i'm|i’m|we|we're|we’re|my|our)\b", text, re.I) else text
+
+
+def offer_line(service: str) -> str:
+    """One true sentence of what the sender offers, however they typed it."""
+    text = " ".join(str(service or "").split()).rstrip(".!")
+    if service_name(text):
+        return f"We offer {text}."
+    if re.match(r"(?:i'm|i’m|i am)\b", text, re.I):
+        return "I am" + re.sub(r"^(?:i'm|i’m|i am)", "", text, flags=re.I) + "."
+    return re.sub(r"^(?:we're|we’re|we are)\b", "We are", re.sub(r"^i\b(?!')", "We", text, flags=re.I), flags=re.I)[:1].upper() + re.sub(r"^i\b(?!')", "We", text, flags=re.I)[1:] + "."
+
+
 def need_claims(text: str) -> list[str]:
     """The need claims in ``text``, each once, in order."""
     found = [m.group(0).lower() for m in NEED_CLAIM_RE.finditer((text or "").replace("’", "'"))]
