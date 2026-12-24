@@ -1,0 +1,70 @@
+{% extends layout or "base.html" %}
+{# Business on Discover (2026-12-23): the same three panels as Research & Science, for a business's own leads, requests buyers
+   published and research funding for small companies. It reads what is already there; finding new buyers, writing, calling and
+   sending stay on their own pages with their own checks. Same parts, styles and script as work_discover.html. #}
+{% block title %}Discover &middot; Solwise{% endblock %}
+{% block heading %}Discover opportunities{% endblock %}
+{% block head_extra %}{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}<script src="{{ url_for('static', filename='discover.js') }}" defer></script>{% endblock %}
+{% block head_last %}<link rel="stylesheet" href="{{ url_for('static', filename='discover.css') }}">{% endblock %}
+{% block content %}<div class="ui-main-body"><h1 class="ui-h1">Discover opportunities</h1>{{ self.body() }}</div>{% endblock %}
+{% block body %}
+{% from "_discover_parts.html" import icon, switch, search_box, filter_panel, sort_form, count_words, chip_list, facts, result, known, status_line %}
+{% set url = url_for('work_discover') %}
+<div class="ui-page ui-page--wide disc{% if picked %} has-pick{% endif %}" data-discover="{{ url }}">
+  <div class="disc-top" id="disc-top" data-part>
+    <p class="disc-sub">Your leads, requests buyers published, and research funding for small companies.</p>
+    <div class="disc-bar">
+      {{ switch('business', url, other_side) }}
+      {{ search_box(url, look.q, 'Search your leads and requests', hidden, 'Search your leads and requests') }}
+      <a class="ui-button ui-button--soft disc-find" href="{{ url_for('work_outreach') }}">Find new buyers</a>
+    </div>
+    <section class="disc-me" aria-label="Your business">
+      {% if services %}<p class="disc-me-head"><strong>What you sell</strong></p>
+      <ul class="disc-me-skills">{% for s in services[:4] %}<li class="disc-tagline">{{ s }}</li>{% endfor %}{% if services|length > 4 %}<li><a class="disc-more" href="{{ url_for('work_outreach_profile') }}">All {{ services|length }}</a></li>{% endif %}</ul>
+      <p class="disc-me-act"><a href="{{ url_for('work_outreach_profile') }}">Edit</a></p>
+      {% else %}<p class="disc-me-head"><strong>Say what you sell</strong></p><p class="disc-me-say">Solwise then finds businesses that may need it, and says why.</p>
+      <p class="disc-me-act"><a class="ui-button ui-button--soft" href="{{ url_for('work_outreach_profile') }}">Set up your profile</a></p>{% endif %}
+    </section>
+  </div>
+  <div class="disc-cols{% if not any_items %} is-plain{% endif %}">
+    {% if any_items %}{{ filter_panel(url, filters, kept_for_filters, total, url ~ '?for=business' if chips else '') }}{% else %}<section id="disc-filters" data-part hidden></section>{% endif %}
+    <section class="disc-list" id="disc-list" data-part aria-labelledby="disc-count">
+      <div class="disc-panel-head">
+        <h2 id="disc-count" tabindex="-1" {% if any_items or total %} data-say="{{ total }} {{ 'result' if total == 1 else 'results' }}">{{ count_words(total) }}{% else %} data-say="No leads yet">Your leads{% endif %}</h2>
+        {% if any_items %}<a class="ui-button ui-button--soft disc-open-filters" href="#disc-filters" data-open-filters>Filters{% if chips %} ({{ chips|length }}){% endif %}</a>
+        {{ sort_form(url, sorts, look.sort, sort_kept) }}{% endif %}
+      </div>
+      {{ chip_list(url, chips) }}
+      {% if funding_n %}<p class="disc-unstated">{{ funding_n }} federal research {{ 'grant' if funding_n == 1 else 'grants' }} for small companies. <a href="{{ url }}?for=business&amp;kind=funding" data-swap>Show {{ 'it' if funding_n == 1 else 'them' }}</a></p>{% endif %}
+      {% if rows %}<ol class="disc-rows" data-rows>{% for o in rows %}{{ result(o, url ~ '?' ~ o.href, saveable=False) }}{% endfor %}</ol>
+      {% if more_query %}<p class="disc-moreline"><a class="ui-button ui-button--soft" id="disc-more" href="{{ url }}?{{ more_query }}" data-swap="stay">Show more ({{ '{:,}'.format(total - rows|length) }} left)</a></p>{% endif %}
+      {% elif any_items %}<div class="disc-none"><h3>Nothing you have matches that</h3><p>This searches what Solwise already found for you.</p><p><a class="ui-button ui-button--primary" href="{{ url_for('work_outreach') }}">Find new buyers</a></p></div>
+      {% else %}<div class="disc-none"><h3>No leads yet</h3><p>Say what you sell and where. Solwise finds businesses that may buy it, with a reason for each, and they collect here.</p><p><a class="ui-button ui-button--primary" href="{{ url_for('work_outreach') }}">Find buyers</a></p></div>{% endif %}
+    </section>
+    <section class="disc-open" id="disc-open" data-part aria-label="{{ detail.title if detail else 'Opportunity' }}"{% if not detail %} hidden{% endif %}>
+    {% if detail %}{% set o = detail %}
+      <p class="disc-back"><a href="{{ url }}?{{ list_query }}#o-{{ o.id }}">{{ icon('i-back') }}Back to results</a></p>
+      <header class="disc-open-head"><h2 id="disc-open-h" tabindex="-1">{{ o.title }}</h2>{% if o.org %}<p class="disc-row-org">{{ o.org }}</p>{% endif %}
+        {{ facts(o) }}</header>
+      <div class="disc-act">
+        <a class="ui-button ui-button--primary" href="{{ o.main.href }}"{% if o.main.out %} target="_blank" rel="noopener noreferrer"{% endif %}><span>{{ o.main.words }}</span>{% if o.main.out %}{{ icon('i-external') }}<span class="ui-sr">(opens in a new tab)</span>{% endif %}</a>
+        {% if o.other %}<a class="ui-button" href="{{ o.other.href }}"{% if o.other.out %} target="_blank" rel="noopener noreferrer"{% endif %}><span>{{ o.other.words }}</span></a>{% endif %}
+      </div>
+      <div class="disc-open-body disc-open-body--plain">
+        <section class="disc-tab">
+          {% if o.step %}<div class="disc-next"><h3>Next</h3><p>{{ o.step.words }}</p></div>{% endif %}
+          {% if o.fit %}<div class="disc-fit is-{{ o.fit.tone }}"><div class="disc-fit-say"><h3>{{ o.fit.label }}</h3><p>{{ o.fit.words }}</p></div>
+            {% if o.fit.say or o.fit.quote %}<div class="disc-fit-why">{% if o.fit.say %}<p>{{ o.fit.say }}</p>{% endif %}{% if o.fit.quote %}<blockquote class="disc-quote">{{ o.fit.quote }}</blockquote>{% endif %}
+              <p class="disc-silent">{{ o.fit.basis }}{% if o.fit.url %} on <a href="{{ o.fit.url }}" target="_blank" rel="noopener noreferrer">their site</a>{% endif %}.</p></div>{% endif %}</div>{% endif %}
+          {% for q in o.quotes %}<div class="disc-need"><p><strong>{{ q.head }}</strong></p><blockquote class="disc-quote">{{ q.quote }}</blockquote></div>{% endfor %}
+          {% if o.known %}{{ known(o.known) }}{% endif %}
+          {% if o.silent %}<p class="disc-silent">{{ 'Not published' if o.kind == 'lead' else 'Not stated in the posting' }}: {{ o.silent|join(', ') }}.</p>{% endif %}
+          {% if o.source.url %}<h3>Where this comes from</h3><p class="disc-from"><a href="{{ o.source.url }}" target="_blank" rel="noopener noreferrer">{{ o.source.host }}</a>{% if o.from_words %}<span>{{ o.from_words }}</span>{% endif %}</p>{% endif %}
+        </section>
+      </div>
+    {% endif %}
+    </section>
+  </div>
+  {{ status_line() }}
+</div>
+{% endblock %}

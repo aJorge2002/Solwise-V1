@@ -16,6 +16,7 @@
   {% set crumbs = ui_trail(shell_side|default([]), shell_home|default(none), trail_more, trail_keep) %}
 {% else %}{% set crumbs = [] %}{% endif %}
 {% set trail_name = trail_title if trail_title|default('') and trail_title != 'Solwise' else '' %}
+{% if trail_ep == 'work_discover' %}{% set trail_name = 'Discover' %}{% endif %}{# the page swaps what is open without a reload, so its trail names the page, not the item #}
 {% if crumbs and trail_name %}
 <nav class="ui-trail ui-frame" aria-label="Breadcrumb">
   <ol>

@@ -93,3 +93,16 @@ def test_m3_results_are_grouped_and_m4_reset_on_close():
     block = script[script.index("Stage 3 (2026-11-27): Find anything"):]
     assert "'role', 'group'" in block and "'presentation'" not in block
     assert "addEventListener('close'" in block
+
+
+def test_saved_opportunities_are_found_by_their_owner_only(env, owner):
+    """2026-12-23: what a person saved on Discover, by title or organization."""
+    client, *_ = owner
+    store = env.app.extensions["discover_store"]()
+    row = lambda i, title, org: {"id": i, "title": title, "org": org, "url": "https://x.example/1"}  # noqa: E731
+    store.save("id-owner@agency.com", row("aa11", "Genomics Fellowship 100%", "Westbridge Test Bio"))
+    store.save("id-someone@else.com", row("bb22", "Genomics Secret", "Other Lab"))
+    found = [r for r in ask(env, client, "genomics").get_json()["results"] if r["group"] == "Saved on Discover"]
+    assert found == [{"group": "Saved on Discover", "label": "Genomics Fellowship 100%", "sub": "Westbridge Test Bio", "url": "/work/discover?saved=1&id=aa11"}]
+    assert [r["label"] for r in ask(env, client, "westbridge").get_json()["results"] if r["group"] == "Saved on Discover"] == ["Genomics Fellowship 100%"]
+    assert not [r for r in ask(env, client, "%").get_json()["results"] if r["group"] == "Saved on Discover"]

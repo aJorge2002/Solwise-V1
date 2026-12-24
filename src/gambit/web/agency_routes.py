@@ -614,6 +614,9 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         lead_row = leads_need_you(str(actor.id)) if request.args.get("customers") != "1" else None
         if lead_row:   # 2026-12-22: this member's own leads, after the clients' customers, who are waiting for an answer
             found["rows"].append(lead_row)
+        new_row = discover_needs_you(str(actor.id)) if request.args.get("customers") != "1" else None
+        if new_row:   # 2026-12-23: last, because nobody is waiting for an answer there
+            found["rows"].append(new_row)
         counts = today.client_counts(svc, None, actor, agency_id, active, features)
         can = ROLE_ACTIONS.get(member["role"], frozenset())
         short = ui_nav.row_shortcuts(can, features)
@@ -660,6 +663,19 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         return {"title": f"{n} lead{'' if n == 1 else 's'} need{'s' if n == 1 else ''} you", "client_name": "", "icon": "find",
                 "detail": ", ".join(w["words"] for w in found["work"]) + ".", "n": n, "button": "Open",
                 "href": url_for("work_outreach_leads")} if n else None
+
+    def discover_needs_you(owner_id: str) -> dict[str, Any] | None:
+        """One Needs you row for Discover (2026-12-23): new results in searches this member keeps, saved ones about to close."""
+        waiting = app.extensions.get("discover_waiting")
+        if waiting is None or not owner_id:
+            return None
+        try:
+            found = waiting(owner_id)
+        except Exception as error:   # noqa: BLE001 - Discover trouble never breaks Today
+            log.warning("Today could not read Discover (%s)", type(error).__name__)
+            return None
+        return {"title": "New on Discover", "client_name": "", "icon": "compass", "detail": ", ".join(x["words"] for x in found["lines"]) + ".", "n": found["n"], "button": "Open",
+                "href": found["href"]} if found else None
 
     def first_run_counts(owner_id: str) -> tuple[int, int, int | None]:
         """(leads saved, emails sent, the newest search) for this member on Leads; zeros when Leads is not here."""
@@ -780,6 +796,21 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
                      "url": url_for("work_outreach_lead", prospect_id=r["id"])} for r in rows]   # 2026-12-22: its own page
         return read if "work_outreach_run" in app.view_functions else None
 
+    def saved_reader(owner_id: str) -> Callable[[str, int], list[dict[str, Any]]] | None:
+        """The member's own saved opportunities on Discover (2026-12-23); None when Discover is not here."""
+        store = app.extensions.get("discover_store")
+        if store is None or not owner_id:
+            return None
+
+        def read(words: str, limit: int) -> list[dict[str, Any]]:
+            try:
+                rows = store().find_saved(owner_id, words, limit)
+            except Exception as error:   # noqa: BLE001 - Discover trouble never breaks the search
+                log.warning("Search could not read Discover (%s)", type(error).__name__)
+                return []
+            return [{"label": r["title"], "sub": r["org"], "url": url_for("work_discover", saved=1, id=r["opportunity_id"])} for r in rows]
+        return read if "work_discover" in app.view_functions else None
+
     @app.post("/agency/search", endpoint="agency_search")   # Stage 3 (2026-11-27): the search box behind Ctrl K
     @guarded
     def agency_search() -> Any:
@@ -792,12 +823,12 @@ def register_agency_routes(app: Any, *, auth_on: Callable[[], bool], ensure_csrf
         can = ROLE_ACTIONS.get(member["role"], frozenset())
         offered = {"Today", "Add a client", "Find a customer", "Account"}
         offered |= {label for label, endpoint, on in (
-            ("Leads", "work_outreach", True), ("Calendar", "work_calendar", True),
+            ("Leads", "work_outreach", True), ("Calendar", "work_calendar", True), ("Discover", "work_discover", features.discover),
             ("Money", "agency_money", features.money),
             ("Agents", "agency_agents_hub", features.ai_agents and features.messaging and "message.read" in can))
             if on and endpoint in app.view_functions}
         response = jsonify({"results": search.search(service(), actor, agency_id, words,
-                                                     leads=lead_reader(str(actor.id)), offered=frozenset(offered))})
+                                                     leads=lead_reader(str(actor.id)), saved=saved_reader(str(actor.id)), offered=frozenset(offered))})
         response.headers["Cache-Control"] = "no-store"
         return response
 

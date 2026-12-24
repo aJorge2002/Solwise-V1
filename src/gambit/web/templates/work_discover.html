@@ -1,0 +1,197 @@
+{% extends layout or "base.html" %}
+{# Discover, the Research & Science side (2026-12-23): three panels, one address. Left: narrow the list. Middle: what matched. Right:
+   one opportunity, whether you may apply, what lines up, and the words it rests on. Links and forms carry the whole search, so it
+   works without the script; with it (discover.js) a press swaps the parts marked data-part in place. #}
+{% block title %}{% if picked and detail %}{{ detail.title }}{% else %}Discover{% endif %} &middot; Solwise{% endblock %}
+{% block heading %}Discover opportunities{% endblock %}
+{% block head_extra %}{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}<script src="{{ url_for('static', filename='discover.js') }}" defer></script>{% endblock %}
+{% block head_last %}<link rel="stylesheet" href="{{ url_for('static', filename='discover.css') }}">{% endblock %}
+{% block content %}<div class="ui-main-body"><h1 class="ui-h1">Discover opportunities</h1>{{ self.body() }}</div>{% endblock %}
+{% block body %}
+{% from "_discover_parts.html" import icon, switch, search_box, filter_panel, sort_form, count_words, chip_list, facts, result, save, known, lines, status_line %}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{% endmacro %}
+{% macro post(action, op, extra={}) %}<form class="ui-form" method="post" action="{{ action }}" data-swap>{{ csrf() }}<input type="hidden" name="back" value="{{ here_query }}"><input type="hidden" name="op" value="{{ op }}">{% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{{ caller() }}</form>{% endmacro %}
+{% set url = url_for('work_discover') %}
+{% macro add_skills(items) %}<span class="disc-adds">{% for x in items[:6] %}{% call post(url_for('work_discover_matching'), 'add', {'key': x.key}) %}<button class="disc-add" id="add-{{ x.key }}" type="submit" aria-label="I have this: {{ x.label }}">{{ icon('i-check') }}I know {{ x.label }}</button>{% endcall %}{% endfor %}</span>{% endmacro %}
+<div class="ui-page ui-page--wide disc{% if ready and picked %} has-pick{% endif %}" data-discover="{{ url }}">
+{% if not ready %}
+  {{ switch('research', url) }}
+  <section class="disc-none"><h2>We cannot load research and science opportunities right now</h2>
+    <p>{% if kept %}What you saved is below, with links to where each one was posted. {% endif %}Leads work as usual.</p>
+    <p><a class="ui-button ui-button--primary" href="{{ url_for('work_outreach') }}">Find buyers</a></p></section>
+  {% if kept %}<section class="disc-list" aria-label="Saved"><h2>Saved</h2><ol class="disc-rows">{% for o in kept %}<li class="disc-row"><div class="disc-row-main"><h3 class="disc-row-head"><a class="disc-row-title" href="{{ o.url }}" target="_blank" rel="noopener noreferrer">{{ o.title }}</a></h3><p class="disc-row-org">{{ o.org }}</p></div></li>{% endfor %}</ol></section>{% endif %}
+{% else %}
+  <div class="disc-top" id="disc-top" data-part>
+    {% if not narrowed and not here.saved %}<p class="disc-sub">{{ '{:,}'.format(jobs_n) }} science jobs from {{ coverage.employers }} employers, and {{ '{:,}'.format(open_n - jobs_n) }} federal funding notices. Most university jobs are not here yet.</p>{% endif %}
+    <a class="disc-skip" href="#disc-count">Skip to results</a>
+    <div class="disc-bar">
+      {{ switch('research', url, other_side) }}
+      {{ search_box(url, here.q, example, hidden, 'Say what you are looking for') }}
+      <a class="disc-saved{% if here.saved %} is-on{% endif %}" href="{{ url }}{{ '' if here.saved else '?saved=1' }}"{% if here.saved %} aria-current="true"{% endif %}>{{ icon('i-saved') }}<span class="disc-saved-word">Saved</span> <span class="disc-n">{{ saved_n }}</span></a>
+    </div>
+    {% if notice %}<div class="disc-toast" role="status" data-toast data-say="{{ notice.words }}"><p>{{ notice.words }}</p>{% if notice.undo %}{% call post(url_for(notice.to), notice.fields.op, dict(notice.fields)) %}<button class="disc-link" id="disc-undo" type="submit">Undo</button>{% endcall %}{% endif %}</div>{% endif %}
+    <div class="disc-line{% if narrowed %} is-narrowed{% endif %}">
+    {% if narrowed and not here.saved %}<div class="disc-asked">{{ chip_list(url, chips) }}
+      {% if kept_now %}<span class="disc-silent">{% if fresh %}{{ fresh }} new since you last looked{% else %}Search saved{% endif %}</span>{% elif chips %}{% call post(url_for('work_discover_searches'), 'keep') %}<button class="disc-link" id="disc-keep" type="submit">Save this search</button>{% endcall %}{% endif %}</div>{% endif %}
+    <section class="disc-me{% if narrowed %} is-small{% endif %}" aria-label="Résumé matching">
+      {% if matching %}
+      <p class="disc-me-head"><strong>Résumé matching</strong><span class="disc-on">On</span></p>
+      <ul class="disc-me-skills">
+        {% for k, w in my_skills[:5] %}<li class="disc-skill"><span>{{ w }}</span>{% call post(url_for('work_discover_matching'), 'remove', {'key': k}) %}<button type="submit" id="skill-{{ loop.index }}" aria-label="Remove {{ w }} from your skills">{{ icon('i-close') }}</button>{% endcall %}</li>{% endfor %}
+        {% if goals %}<li class="disc-goal">Toward {{ goals[:2]|join(' and ') }}</li>{% endif %}
+      </ul>
+      {% elif not me.empty %}
+      <p class="disc-me-head"><strong>Résumé matching</strong><span class="disc-off">Off</span></p>
+      <p class="disc-me-say">Turn it on to see which skills match and what each posting asks for. It never leaves Solwise.</p>
+      {% elif has_resume %}
+      <p class="disc-me-head"><strong>Résumé matching</strong><span class="disc-off">Off</span></p>
+      <p class="disc-me-say">We could not find your skills in this résumé. Pick them from a list.</p>
+      {% else %}
+      <p class="disc-me-head"><strong>See what fits you</strong></p>
+      <p class="disc-me-say">Use your résumé, or tick your skills. It stays private on Solwise.</p>
+      {% endif %}
+      <div class="disc-me-act">
+        {% if me.empty %}<a class="ui-button ui-button--soft" href="{{ url_for('work_discover_you') }}">{{ 'Pick your skills' if has_resume else 'Start here' }}</a>
+        {% else %}<a href="{{ url_for('work_discover_you') }}">Edit{% if my_skills|length > 5 %} all {{ my_skills|length }}{% endif %}</a>
+        {% call post(url_for('work_discover_matching'), 'off' if matching else 'on') %}<button class="disc-switchbox{% if matching %} is-on{% endif %}" id="disc-match" type="submit" role="switch" aria-checked="{{ 'true' if matching else 'false' }}" aria-label="Résumé matching"><span></span></button>{% endcall %}{% endif %}
+      </div>
+    </section>
+    </div>
+    {% if level %}<div class="disc-level" role="group" aria-label="Your level">
+      {% if level.words %}<p>Your résumé {{ 'now ' if level.changed }}reads as <strong>{{ level.words }}</strong>. Is that right?</p>
+      <div>{% call post(url_for('work_discover_matching'), 'level_ok', {'reading': level.reading}) %}<button class="ui-button ui-button--soft" id="disc-level-yes" type="submit">Yes</button>{% endcall %}<a href="{{ url_for('work_discover_you') }}#you-level">No, change it</a></div>
+      {% else %}<p>We could not tell your level{{ ' from your résumé' if has_resume }}. It decides which postings you can apply for.</p><div><a class="ui-button ui-button--soft" href="{{ url_for('work_discover_you') }}#you-level">Choose your level</a></div>{% endif %}</div>{% endif %}
+    {% if notes or not_covered or lost or ((unstated or here.ask.unstated or any_field) and not here.saved) or elsewhere %}<p class="disc-note" id="disc-told">{% if lost %}That opportunity is no longer in the list. {% endif %}{{ notes|join(' ') }}
+      {% if not_covered %}No source here lists {{ not_covered|join(' or ') }} yet. {% endif %}
+      {% if here.ask.unstated %}Those that do not state {{ unstated_words }} come last. <a href="{{ url }}?{{ unstated_query }}" data-swap>Hide them</a>{% elif unstated and not here.saved %}{{ '{:,}'.format(unstated) }} more {{ 'does' if unstated == 1 else 'do' }} not state {{ unstated_words }}. <a href="{{ url }}?{{ unstated_query }}" data-swap>Show {{ 'it' if unstated == 1 else 'them' }}</a>{% endif %}
+      {% if any_field and here.ask.first != 'sbir' %}{% if any_field_on %}NIH grants for any health topic come last. <a href="{{ url }}?{{ any_field_query }}" data-swap>Hide them</a>{% else %}{{ any_field }} more NIH {{ 'grant accepts' if any_field == 1 else 'grants accept' }} any health topic. <a href="{{ url }}?{{ any_field_query }}" data-swap>Show {{ 'it' if any_field == 1 else 'them' }}</a>{% endif %}{% endif %}
+      {% if elsewhere %}Paid summer research at universities is in <a href="https://www.nsf.gov/funding/initiatives/reu/search" target="_blank" rel="noopener noreferrer">NSF's own directory</a>.{% endif %}</p>{% endif %}
+    {% if news %}<p class="disc-news">{{ icon('i-spark') }}<span>{% for s in news %}<a href="{{ url }}?{{ s.query }}">{{ s.new }} new in {{ s.name }}</a>{{ ', ' if not loop.last }}{% endfor %}{% for c in closing %}{{ ', ' if news and loop.first }}<a href="{{ url }}?saved=1&amp;id={{ c.id }}">{{ c.title }} closes {{ c['when'] }}</a>{{ ', ' if not loop.last }}{% endfor %}</span></p>
+    {% elif closing %}<p class="disc-news">{{ icon('i-calendar') }}<span>{% for c in closing %}<a href="{{ url }}?saved=1&amp;id={{ c.id }}">{{ c.title }} closes {{ c['when'] }}</a>{{ ', ' if not loop.last }}{% endfor %}</span></p>{% endif %}
+  </div>
+
+  <div class="disc-cols{% if here.saved %} is-plain{% endif %}">
+    {% if not here.saved %}
+    {% set more_filters %}<div class="disc-group disc-switches">
+        <label class="disc-check"><input type="checkbox" name="paid" value="1" id="f-paid"{% if here.ask.paid %} checked{% endif %}><span>States pay or award</span></label>
+        <label class="disc-check"><input type="checkbox" name="no_phd" value="1" id="f-no_phd"{% if here.ask.no_phd %} checked{% endif %}><span>Does not ask for a PhD</span></label>
+        <label class="disc-check"><input type="checkbox" name="visa" value="1" id="f-visa"{% if here.ask.visa %} checked{% endif %}><span>Can sponsor a visa</span></label>
+        <label class="disc-pick" for="f-within"><span>Closing</span><select class="ui-field" id="f-within" name="within"><option value="">Any time</option>{% for d, w in within.items() %}<option value="{{ d }}"{% if here.ask.within == d %} selected{% endif %}>{{ w }}</option>{% endfor %}</select></label>
+      </div>{% endset %}
+    {{ filter_panel(url, filters, kept_for_filters, total, url if chips else '', more_filters) }}
+    {% else %}<section id="disc-filters" data-part hidden></section>{% endif %}
+
+    <section class="disc-list" id="disc-list" data-part aria-labelledby="disc-count">
+      <div class="disc-panel-head">
+        <h2 id="disc-count"{% if not total and close %} class="is-words"{% endif %} tabindex="-1" data-say="{{ total }} {{ 'saved' if here.saved else 'result' if total == 1 else 'results' }}{% if close %}, and {{ close|length }} close{% endif %}{% if not here.saved and notes %}. {{ notes|join(' ') }}{% endif %}">{% if here.saved %}{{ total }} saved{% elif not total and close %}No exact match{% else %}{{ count_words(total) }}{% endif %}</h2>
+        {% if not here.saved %}
+        <a class="ui-button ui-button--soft disc-open-filters" href="#disc-filters" data-open-filters>Filters{% if chips %} ({{ chips|length }}){% endif %}</a>
+        {{ sort_form(url, sorts, sort, sort_kept) }}
+        {% endif %}
+      </div>
+      {% if here.saved and searches %}<div class="disc-kept"><h3>Saved searches</h3><ul>{% for s in searches %}<li><a href="{{ url }}?{{ s.query }}">{{ s.name }}</a><span class="disc-n">{{ '{:,}'.format(s.total) }}</span>{% if s.new %}<span class="disc-new">{{ s.new }} new</span>{% endif %}
+        {% call post(url_for('work_discover_searches'), 'drop', {'search': s.id}) %}<button class="disc-icon" id="kept-{{ s.id }}" type="submit" aria-label="Remove the search {{ s.name }}">{{ icon('i-close') }}</button>{% endcall %}</li>{% endfor %}</ul></div>{% endif %}
+      {% if org %}<section class="disc-org" aria-labelledby="disc-org-h">
+        <h3 id="disc-org-h">{{ org.name }}</h3>
+        {% if org.known %}<p class="disc-silent">{{ org.known.about }} &middot; <a href="{{ org.known.site }}" target="_blank" rel="noopener noreferrer">{{ org.known.host }}</a></p>{% endif %}
+        <p>{{ org.open }}{% if org.new %} {{ org.new }} posted in the last 30 days.{% endif %}</p>
+        {% for head, items in (('Works in', org.fields), ('Asks for most', org.asks)) if items %}<p><strong>{{ head }}</strong> {% for x in items %}<a href="{{ url }}?{{ x.href }}" data-swap>{{ x.label }}</a> <span class="disc-n">{{ x.n }}</span>{{ ', ' if not loop.last }}{% endfor %}</p>{% endfor %}
+        <p class="disc-silent">Counted from its openings here.{% if org.known %} Kind and place: <a href="{{ org.known.ror }}" target="_blank" rel="noopener noreferrer" title="The public registry of research organizations">ROR registry</a>.{% endif %}</p>
+      </section>{% endif %}
+      {% if rows %}
+      {% for g in groups %}{% if g.label %}<h3 class="disc-stage">{{ g.label }} <span class="disc-n">{{ '{:,}'.format(g.n if g.n is defined else g.rows|length) }}</span></h3>{% endif %}{% if g.note %}<p class="disc-silent disc-stage-note">{{ g.note }}</p>{% endif %}
+      <ol class="disc-rows"{% if loop.first %} data-rows{% endif %}>
+        {% for o in g.rows %}{% if o.gone %}
+        <li class="disc-row"><div class="disc-row-main"><h3 class="disc-row-head"><a class="disc-row-title" href="{{ o.url }}" target="_blank" rel="noopener noreferrer">{{ o.title }}</a></h3><p class="disc-row-org">{{ o.org }}</p><p class="disc-row-fit is-warn">No longer in the list. The link goes to where it was posted.</p></div>
+          <form class="ui-form disc-save" method="post" action="{{ url_for('work_discover_save') }}" data-swap>{{ csrf() }}<input type="hidden" name="back" value="{{ here_query }}"><input type="hidden" name="id" value="{{ o.opportunity_id }}"><button class="disc-icon is-on" type="submit" name="op" value="unsave" aria-label="Remove from saved: {{ o.title }}">{{ icon('i-saved') }}</button></form></li>
+        {% else %}{{ result(o, url ~ '?' ~ o.href, csrf=csrf_token, back=here_query) }}{% endif %}{% endfor %}
+      </ol>{% endfor %}
+      {% if more_query %}<p class="disc-moreline"><a class="ui-button ui-button--soft" id="disc-more" href="{{ url }}?{{ more_query }}" data-swap="stay">Show more ({{ '{:,}'.format(total - rows|length) }} left)</a></p>{% elif not here.saved and total > rows|length %}<p class="disc-unstated">Showing the first {{ rows|length }}. Add a filter to see fewer, closer ones.</p>{% endif %}
+      {% elif here.saved %}
+      <div class="disc-none"><h3>Nothing saved yet</h3><p>Press the bookmark on a result to save it here. It stays, marked closed, after the posting comes down.</p><p><a class="ui-button ui-button--primary" href="{{ url }}">See opportunities</a></p></div>
+      {% else %}
+      {% if not close %}<div class="disc-none"><h3>Nothing matches all of that</h3>
+        {% if wider %}<p>Here is what each change would show:</p>
+        <ul class="disc-wider">{% for words, n, href in wider %}<li><a href="{{ url }}?{{ href }}" data-swap>{{ words }}</a> <span class="disc-n">{{ '{:,}'.format(n) }}</span></li>{% endfor %}</ul>
+        {% else %}<p>Try fewer words or another field.</p>{% endif %}</div>{% endif %}
+      {% endif %}
+      {% if close %}<div class="disc-close"><h3 id="disc-close-h">{{ 'Close, but not all of it' if rows else close|length ~ (' close one' if close|length == 1 else ' close ones') }}</h3>
+        <p class="disc-silent">Each one says what it is missing.</p>
+        <ol class="disc-rows" aria-labelledby="disc-close-h">{% for o in close %}{{ result(o, url ~ '?' ~ o.href, csrf=csrf_token, back=here_query) }}{% endfor %}</ol></div>{% endif %}
+      {% if near %}<p class="disc-unstated">Nearby fields: {% for w, href in near %}<a href="{{ url }}?{{ href }}" data-swap>{{ w }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+    </section>
+
+    <section class="disc-open" id="disc-open" data-part aria-label="{{ detail.title if detail else 'Opportunity' }}"{% if not detail %} hidden{% endif %}>
+    {% if detail %}{% set o = detail %}
+      <p class="disc-back"><a href="{{ url }}?{{ list_query }}#o-{{ o.id }}">{{ icon('i-back') }}Back to results</a></p>
+      <header class="disc-open-head">
+        <h2 id="disc-open-h" tabindex="-1">{{ o.title }}</h2>
+        <p class="disc-row-org"><a href="{{ url }}?{{ o.org_query }}" data-swap>{{ o.org }}</a></p>
+        {{ facts(o) }}
+        {% if o.status != 'open' %}<p class="disc-warn">{{ icon('i-alert') }}<span>{{ o.seen }}</span></p>{% endif %}
+      </header>
+      <div class="disc-act">
+        <a class="ui-button ui-button--primary" href="{{ o.source.url }}" target="_blank" rel="noopener noreferrer"><span>{{ 'Official notice' if o.funding else 'Official posting' }}</span>{{ icon('i-external') }}<span class="ui-sr">(opens in a new tab)</span></a>
+        {{ save(o, csrf_token, here_query) }}
+        <button class="ui-button disc-copy" type="button" data-copy="{{ o.source.url }}" aria-label="Copy link to the posting" title="Copy link" hidden>{{ icon('i-link') }}</button>
+      </div>
+      {% if o.saved %}<form class="disc-progress" method="post" action="{{ url_for('work_discover_progress') }}" data-swap data-auto>{{ csrf() }}<input type="hidden" name="back" value="{{ here_query }}"><input type="hidden" name="id" value="{{ o.id }}">
+        <label class="ui-sr" for="disc-stage">How far you are</label><select class="ui-field" id="disc-stage" name="stage">{% for k, w in stages.items() %}<option value="{{ k }}"{% if o.stage == k %} selected{% endif %}>{{ w }}</option>{% endfor %}</select>
+        <label class="ui-sr" for="disc-own-note">Your note</label><input class="ui-field" id="disc-own-note" type="text" name="note" value="{{ o.note }}" maxlength="1000" autocomplete="off" placeholder="Add a note. It saves as you leave it."><button class="ui-button ui-button--soft disc-apply" type="submit">Save</button></form>{% endif %}
+      <div class="disc-tabs" data-tabs>
+        <a href="#open-overview">Overview</a><a href="#open-needs">Requirements</a><a href="#open-ready">Get ready</a>{% if o.related %}<a href="#open-more">Similar</a>{% endif %}
+      </div>
+      <div class="disc-open-body">
+        <section class="disc-tab" id="open-overview" aria-label="Overview">
+          {% if o.who %}<div class="disc-who is-{{ o.who.tone }}">{{ icon(o.who.icon) }}<div><p><strong>{{ o.who.words }}</strong></p>{% if o.who.quote %}<p class="disc-lines-quote">&ldquo;{{ o.who.quote }}&rdquo;</p>{% endif %}{% if o.who.link %}<p><a href="{{ o.who.link }}" target="_blank" rel="noopener noreferrer">Find a site to apply to</a></p>{% endif %}</div></div>{% endif %}
+          {% if o.fit and (o.fit.named or o.fit_lines) %}
+          <div class="disc-fit is-{{ o.fit.tone }}">
+            {% if o.fit.named %}<div class="disc-ring" role="img" aria-label="{{ o.fit.have }} of {{ o.fit.named }} skills we found in it"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" pathLength="100"/>{% if o.fit.ring %}<circle class="disc-ring-on" cx="32" cy="32" r="28" pathLength="100" stroke-dasharray="{{ o.fit.ring }} 100"/>{% endif %}</svg><span>{{ o.fit.have }}<small> of {{ o.fit.named }}</small></span></div>{% endif %}
+            <div class="disc-fit-say"><h3>{{ o.fit.head }}</h3>{% if o.fit.words %}<p>{{ o.fit.words }}</p>{% endif %}</div>
+            {{ lines(o.fit_lines, add_skills if not me.empty else None) }}
+          </div>
+          {% endif %}
+          {% if o.summary %}<h3>In the posting's words</h3><blockquote class="disc-quote">{{ o.summary }}</blockquote>{% endif %}
+          {% if o.known %}{{ known(o.known) }}{% endif %}
+          {% if o.silent %}<p class="disc-silent">We did not find: {{ o.silent|join(', ') }}. The posting may still say.</p>{% endif %}
+          <h3>Where this comes from</h3>
+          <p class="disc-from"><a href="{{ o.source.url }}" target="_blank" rel="noopener noreferrer">{{ o.source.host }}</a><span>{{ o.source.name }}. {{ o.seen }}</span></p>
+          {% for c in o.changes %}<p class="disc-silent">{{ c }}</p>{% endfor %}
+          {% if o.also %}<p class="disc-silent">Also posted for {% for a in o.also %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer">{{ a.place or 'another place' }}</a>{% if a.pay %} at {{ a.pay }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+        </section>
+        <section class="disc-tab" id="open-needs" aria-label="Requirements">
+          <h3 class="disc-tab-h">Requirements</h3>
+          {% for n in o.needs %}<div class="disc-need"><p><strong>{{ n.head }}</strong>{% if n.words %} {{ n.words }}{% endif %}</p>{% if n.quote %}<blockquote class="disc-quote">{{ n.quote }}</blockquote>{% endif %}</div>{% else %}<p class="disc-silent">We could not read a degree or experience requirement. Read the posting before you apply.</p>{% endfor %}
+          {% for name, items in o.skills.items() %}<h4>{{ name }}</h4><ul class="disc-skills">{% for s in items %}<li{% if s.mine %} class="is-mine"{% endif %}><details><summary>{% if s.mine %}{{ icon('i-check') }}{% endif %}<span>{{ s.label }}</span>{% if s.mine %}<span class="ui-sr">, on your résumé</span>{% endif %}</summary><blockquote class="disc-quote">{{ s.quote }}</blockquote></details></li>{% endfor %}</ul>{% endfor %}
+          {% if o.skills %}<p class="disc-silent">Press a skill to read the posting's own words.</p>{% endif %}
+        </section>
+        <section class="disc-tab" id="open-ready" aria-label="Get ready">
+          <h3 class="disc-tab-h">Get ready</h3>
+          <ol class="disc-steps">{% for s in o.steps %}<li><p>{{ s.words }}</p>{% if s.quote %}<blockquote class="disc-quote">{{ s.quote }}</blockquote>{% endif %}</li>{% endfor %}</ol>
+          {% if o.deadline %}<form class="ui-form" method="post" action="{{ url_for('work_event_new') }}" data-add="Added to your calendar.">{{ csrf() }}<input type="hidden" name="title" value="Closes: {{ o.title|truncate(90, true) }}"><input type="hidden" name="date" value="{{ o.deadline }}"><input type="hidden" name="all_day" value="1"><input type="hidden" name="notes" value="{{ o.source.url }}"><input type="hidden" name="request_key" value="discover-{{ o.id }}-{{ o.deadline }}">
+            <button class="ui-button ui-button--soft" type="submit">{{ icon('i-calendar') }}<span>Add the closing date to my calendar</span></button></form>{% endif %}
+          {% if o.letter %}<div class="disc-letter"><h3>A note to start from</h3><p class="disc-silent">Everything it says about you is copied from your résumé. Nothing is sent. Change it, then use it where the posting tells you to apply.</p>
+            <label class="ui-sr" for="disc-letter">Your note</label><textarea class="ui-field" id="disc-letter" rows="12" spellcheck="true">{{ o.letter }}</textarea><button class="ui-button ui-button--soft" type="button" data-copy-from="disc-letter" hidden>{{ icon('i-link') }}<span>Copy the note</span></button></div>
+          {% elif not matching %}<p class="disc-silent">Turn on résumé matching to get a short note made only from your own résumé lines.</p>{% endif %}
+        </section>
+        {% if o.related %}<section class="disc-tab" id="open-more" aria-label="Similar">
+          <h3 class="disc-tab-h">Similar</h3><ul class="disc-rows disc-rows--small">{% for s in o.related %}{{ result(s, url ~ '?' ~ s.href, saveable=False, level=4, prefix='r') }}{% endfor %}</ul>
+          {% if o.same_org_n > 1 %}<p><a href="{{ url }}?{{ o.org_query }}" data-swap>See all {{ '{:,}'.format(o.same_org_n) }} from {{ o.org }}</a></p>{% endif %}
+        </section>{% endif %}
+      </div>
+    {% endif %}
+    </section>
+  </div>
+
+  <footer class="disc-foot" id="disc-foot" data-part>
+    <details><summary>What this list covers</summary>
+      <p>{{ '{:,}'.format(open_n) }} open or announced opportunities: {{ coverage.employers }} science employers' own job boards, and research notices on Grants.gov.{% if coverage.last %} Last read {{ day(coverage.last) }}.{% endif %}{% if coverage.failed %} {{ coverage.failed }} {{ 'source' if coverage.failed == 1 else 'sources' }} could not be read last time, so {{ 'its' if coverage.failed == 1 else 'their' }} postings may be older.{% endif %}</p>
+      <p>Not covered yet: most university jobs, federal jobs on USAJOBS, contracts on SAM.gov, private foundations, and the research notices of CDC, EPA, USDA and the Department of Education. Business and office roles are left out.</p>
+      {{ known(coverage_rows) }}
+    </details>
+    {% for s in sources if s.notice %}<p>{{ s.notice }}</p>{% endfor %}
+  </footer>
+  {{ status_line() }}
+{% endif %}
+</div>
+{% endblock %}

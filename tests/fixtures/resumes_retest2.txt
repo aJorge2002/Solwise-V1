@@ -1,0 +1,1070 @@
+### A01 school+date above, tabbed right dates | bachelors | | Microbiology
+MARISOL TREVINO
+San Antonio, TX | (210) 555-0147 | marisol.trevino@example.test
+PROFILE
+Detail-oriented laboratory professional with hands-on experience in food safety testing.
+EXPERIENCE
+Alamo Food Labs, San Antonio, TX	Jan 2021 – Present
+Microbiology Analyst II
+• Perform Salmonella and Listeria detection by PCR on 80+ samples per day
+• Maintain ISO 17025 documentation and calibrations
+• Trained 4 new analysts in aseptic technique
+Hill Country Dairy, Boerne, TX	Jun 2019 – Dec 2020
+Quality Technician
+• Ran coliform counts and antibiotic residue tests
+EDUCATION
+Texas State University, San Marcos, TX	Aug 2015 – May 2019
+Bachelor of Science in Microbiology, Minor in Chemistry
+Dean's List, Fall 2017, Spring 2018
+Relevant Coursework: Immunology, Virology, Biochemistry I & II
+SKILLS
+PCR, ELISA, plating, gram staining, LIMS, Microsoft Office
+AWARDS
+Employee of the Quarter, Q3 2022
+### A02 harvard style phd then ms then bs, school above | phd | | Materials
+Wen-Li Hsu
+Cambridge, MA • wlhsu@example.test • 617-555-0199
+Education
+Massachusetts Institute of Technology	Cambridge, MA
+Ph.D. in Materials Science and Engineering	Sep 2016 – Jun 2022
+Thesis: Solid electrolytes for lithium metal batteries
+National Taiwan University	Taipei, Taiwan
+M.S. in Chemical Engineering	Sep 2013 – Jun 2015
+B.S. in Chemical Engineering	Sep 2009 – Jun 2013
+Experience
+Voltara Energy	Woburn, MA
+Senior Scientist, Cell Development	Aug 2022 – Present
+• Lead a team of three on sulfide electrolyte scale-up
+• Designed impedance spectroscopy workflow in Python
+MIT Department of Materials Science	Cambridge, MA
+Graduate Research Assistant	Sep 2016 – Jun 2022
+• Synthesized garnet-type oxides; XRD, SEM, XPS, ToF-SIMS
+Publications
+Hsu W-L, et al. Grain boundary transport in LLZO. J. Test Mater. 2021.
+Honors
+MRS Graduate Student Award, 2020
+Languages: Mandarin (native), English (fluent)
+### A03 school and date line then degree, masters recent, pipe | masters | | Biostatistics
+Jerome Atkinson
+Atlanta, GA | jerome.atkinson@example.test | linkedin.com/in/jeromeatkinson-example
+EDUCATION
+Emory University, Rollins School of Public Health | Atlanta, GA | May 2024
+Master of Science in Public Health, Biostatistics
+GPA: 3.8/4.0
+Morehouse College | Atlanta, GA | May 2021
+Bachelor of Arts, Mathematics
+Phi Beta Kappa
+PROFESSIONAL EXPERIENCE
+Peachtree Clinical Research | Atlanta, GA | July 2024 – Present
+Biostatistician I
+- Program tables, listings and figures in SAS for phase II trials
+- Draft statistical analysis plans with senior statisticians
+Emory School of Medicine | Atlanta, GA | Sept 2022 – May 2024
+Graduate Research Assistant
+- Fit mixed models to longitudinal cohort data in R
+TECHNICAL SKILLS
+SAS, R, SQL, Python, REDCap
+CERTIFICATIONS
+SAS Certified Specialist: Base Programming, 2023
+### A04 date on its own line above school? date-school-degree | bachelors | | Chemical Engineering
+OWEN GALLAGHER
+Process Engineer
+Philadelphia, PA
+owen.gallagher@example.test
+WORK EXPERIENCE
+March 2018 - Present
+Liberty Biologics, King of Prussia, PA
+Process Engineer II
+Supported tech transfer of two monoclonal antibodies to a 2,000 L facility.
+Authored 30+ deviations and CAPAs.
+August 2014 - February 2018
+Keystone Chemical, Marcus Hook, PA
+Associate Process Engineer
+Optimized distillation column operation, saving $400K a year.
+EDUCATION
+September 2010 - June 2014
+Drexel University, Philadelphia, PA
+Bachelor of Science, Chemical Engineering
+Co-op: Merck, Johnson Matthey
+SKILLS
+Aspen Plus, JMP, DeltaV, GMP, single-use bioreactors, chromatography
+### A05 university CAPS then degree italic, phd 2011 | phd | | Entomology
+Bettina Kowalczyk, Ph.D.
+Research Entomologist
+Gainesville, Florida
+SUMMARY OF QUALIFICATIONS
+Fourteen years of field and laboratory research on vector mosquitoes.
+PROFESSIONAL APPOINTMENTS
+Research Entomologist, Florida Vector Institute, 2015–present
+Postdoctoral Associate, University of Florida, 2011–2015
+EDUCATION
+UNIVERSITY OF CALIFORNIA, RIVERSIDE, 2011
+Ph.D., Entomology
+Dissertation: Larval ecology of Culex quinquefasciatus
+UNIVERSITY OF WISCONSIN–MADISON, 2005
+B.S., Zoology, with distinction
+GRANTS
+USDA NIFA, Co-PI, $480,000, 2019–2022
+Florida Department of Health contract, PI, $120,000, 2023
+TEACHING
+Guest lecturer, Medical Entomology, 2016, 2018, 2020
+STUDENTS SUPERVISED
+R. Okafor (MS, 2018); T. Lindgren (PhD, 2021)
+SOCIETY MEMBERSHIP
+Entomological Society of America, 2006–present
+### A06 community college above degree, associate | associate | | Biotechnology
+Tyrell Watkins
+Durham, NC 27703
+tyrell.watkins@example.test | 919.555.0110
+Objective: Manufacturing associate role in cell and gene therapy
+Education
+Durham Technical Community College, Durham, NC	May 2022
+Associate in Applied Science, Biotechnology
+Certificate: BioWork Process Technician, December 2020
+Hillside High School	June 2019
+Experience
+Triangle Gene Therapies, Morrisville, NC	July 2022 – Present
+Manufacturing Associate I
+- Operate WAVE and iCELLis bioreactors following batch records
+- Prepare media and buffers up to 500 L
+Food Lion, Durham, NC	2018 – 2022
+Cashier / Shift Lead
+Skills
+Aseptic technique, gowning qualification (Grade B), cGMP, SAP
+### A07 school date above, BA psychology, long job list | bachelors | | Psychology
+Hannah Lindqvist-Moore
+Clinical Research Coordinator
+Portland, OR • 503-555-0122
+Experience
+Oregon Health & Science University — Portland, OR
+Clinical Research Coordinator 2 — 04/2022 to Present
+Coordinate 6 NIH-funded trials in depression and PTSD.
+Clinical Research Assistant — 07/2020 to 04/2022
+Consented 200+ participants; maintained regulatory binders.
+Cascade Behavioral Health — Portland, OR
+Mental Health Technician — 08/2018 to 06/2020
+Education
+Reed College — Portland, OR — 05/2018
+Bachelor of Arts — Psychology
+Senior thesis: Sleep and emotion regulation in adolescents
+Certifications
+CCRC, Association of Clinical Research Professionals — 2023
+CITI Good Clinical Practice — 2020, renewed 2023
+Tools
+REDCap, Epic, OnCore, SPSS, Qualtrics
+### A08 school above, dates below degree, two masters | masters | | Bioinformatics
+Farhan Siddiqui
+Bioinformatics Analyst II
+farhan.siddiqui@example.test
+github.com/fsiddiqui-example
+EMPLOYMENT
+St. Jude Children's Research Hospital, Memphis, TN
+Bioinformatics Analyst II
+2021 – Present
+Built Nextflow pipelines for WGS, WES and RNA-seq
+Washington University in St. Louis
+Research Technician
+2016 – 2018
+EDUCATION
+Johns Hopkins University
+Master of Science, Bioinformatics
+2018 – 2020
+Saint Louis University
+Bachelor of Science, Biology
+2012 – 2016
+SKILLS
+Python, R, Nextflow, Docker, AWS, GATK, DESeq2, Seurat, SLURM
+POSTERS
+"Fusion detection in pediatric AML", ASH Annual Meeting, 2023
+### A09 school date line above with "Class of"? grad date comma | masters | | Environmental
+Naomi Castellanos
+Tucson, Arizona
+QUALIFICATIONS SUMMARY
+Environmental scientist, 9 years in groundwater monitoring and remediation
+RELEVANT EXPERIENCE
+Sonoran Environmental Consulting, Tucson, AZ, 2017–present
+Project Scientist
+Manage well sampling for 14 Superfund sites
+Pima County Water Quality, Tucson, AZ, 2015–2017
+Environmental Technician
+EDUCATION AND TRAINING
+University of Arizona, Tucson, AZ, December 2017
+Master of Science, Environmental Science
+Thesis: Arsenic mobility in semi-arid aquifers
+Northern Arizona University, Flagstaff, AZ, May 2014
+Bachelor of Science, Geology
+40-hour HAZWOPER, 2015; 8-hour refresher, 2025
+SOFTWARE
+ArcGIS Pro, MODFLOW, R, EQuIS
+### A10 school with parentheses date above degree, phd in caps | phd | | Computational Biology
+RAJESH VENKATARAMAN
+Principal Scientist, Computational Biology
+Redwood City, CA
+Experience
+Helixor Therapeutics (2019 – present)
+Principal Scientist, Computational Biology
+• Built target discovery platform integrating single-cell and GWAS data
+• Managed 4 PhD-level scientists
+Broad Institute (2014 – 2019)
+Computational Scientist
+Education
+Carnegie Mellon University (2008 – 2014)
+PhD, Computational Biology
+Indian Institute of Technology Madras (2004 – 2008)
+B.Tech, Biotechnology
+Patents
+US 11,000,000 B2, Methods for perturbation inference, 2022
+Selected Publications
+Venkataraman R, et al. Nat Test Biotechnol 2020
+Venkataraman R, et al. Cell Test Syst 2017
+### A11 university of X, city, month year right; two BS | bachelors | | Biochemistry
+Kayla Brennan
+kayla.brennan@example.test
+EDUCATION
+University of Minnesota, Twin Cities                                        May 2023
+Bachelor of Science in Biochemistry                                     GPA: 3.61
+Minor: Computer Science
+RESEARCH EXPERIENCE
+Department of Biochemistry, University of Minnesota        Jan 2021 – May 2023
+Undergraduate Research Assistant, PI: Dr. Samuel Osei
+   • Expressed and purified recombinant kinases (Ni-NTA, SEC)
+   • Presented poster at Undergraduate Research Symposium, April 2023
+WORK EXPERIENCE
+Medtronic, Fridley, MN                                                     June 2023 – Present
+Associate Scientist, Biocompatibility
+   • Cytotoxicity and hemolysis assays under ISO 10993
+SKILLS
+AKTA, SDS-PAGE, Western blot, Python, GraphPad Prism
+VOLUNTEERING
+Science Olympiad judge, 2022 – 2025
+### A12 school above degree, MBA + BS nurse admin? physicist masters | masters | | Physics
+Curtis Yamamoto
+Data Scientist | Honolulu, HI
+WORK HISTORY
+Pacific Ocean Analytics, Honolulu, HI
+Data Scientist, 2020 - Present
+Built forecasting models for reef temperature
+Hawaiian Electric, Honolulu, HI
+Analyst, 2017 - 2020
+EDUCATIONAL BACKGROUND
+University of Hawaii at Manoa, 2015 - 2017
+MS Physics
+Thesis advisor: Prof. Leilani Kahale, PhD
+Oregon State University, 2011 - 2015
+BS Physics, cum laude
+PROGRAMMING
+Python, PyTorch, SQL, Julia
+CERTIFICATES
+AWS Certified Machine Learning – Specialty, 2022
+### B01 community college current student | | undergraduate | Biology
+Jasmine Orozco
+Fresno, CA | jasmine.orozco@example.test
+OBJECTIVE
+Seeking a summer research internship in microbiology
+EDUCATION
+Fresno City College, Fresno, CA
+Associate of Science in Biology, expected May 2027
+GPA 3.7, President's List Fall 2025, Spring 2026
+Sanger High School, Sanger, CA, Diploma, June 2025
+RELEVANT COURSEWORK
+General Chemistry, Cell Biology, Statistics
+EXPERIENCE
+STEM Center Tutor, Fresno City College, Jan 2026 – Present
+Barista, Starbucks, June 2024 – Present
+SKILLS
+Light microscopy, Excel, bilingual English/Spanish
+ACTIVITIES
+MESA Program member, 2025 – Present
+### B02 freshman, only class of | | undergraduate | Bioengineering
+Theo Marchetti
+theo.marchetti@example.test
+Education
+University of Pennsylvania, Philadelphia, PA	Class of 2030
+Candidate for Bachelor of Science in Engineering, Bioengineering
+Relevant Courses: MATH 1410, CHEM 1012, BE 1000
+Bronx High School of Science, Bronx, NY	June 2026
+SAT 1560; National Merit Finalist 2026
+Experience
+Mount Sinai Icahn School of Medicine, New York, NY	Summer 2025
+High School Research Intern
+• Segmented zebrafish images in ImageJ
+Leadership
+Captain, FIRST Robotics Team 1155, 2024 – 2026
+Skills
+Python, SolidWorks, Arduino
+### B03 junior with date above degree | | undergraduate | Neuroscience
+AALIYAH JOHNSON
+Ann Arbor, MI | (734) 555-0181
+EDUCATION
+University of Michigan, Ann Arbor, MI                                Expected Apr 2028
+Bachelor of Science, Neuroscience                                       GPA 3.55/4.00
+EXPERIENCE
+Kresge Hearing Research Institute, Ann Arbor, MI                 Sep 2025 – Present
+Undergraduate Research Assistant
+Section and stain mouse cochlea; count hair cells in Fiji
+Michigan Medicine, Ann Arbor, MI                                  May 2025 – Aug 2025
+Patient Transport Intern
+HONORS
+James B. Angell Scholar, 2025
+SKILLS
+Immunohistochemistry, cryosectioning, Fiji/ImageJ, R
+### B04 senior graduating with BS/MS combined | | undergraduate/graduate | Computer Science
+Kevin Truong
+kevin.truong@example.test | San Jose, CA
+Education
+Santa Clara University
+Combined BS/MS in Computer Science and Engineering
+Expected June 2027
+Coursework: Machine Learning, Databases, Computational Genomics
+Work Experience
+Illumina, San Diego, CA
+Software Engineering Intern, June 2026 – September 2026
+• Rewrote VCF parser in Rust, 6x faster
+Santa Clara University
+Teaching Assistant, Data Structures, 2025 – Present
+Projects
+Protein contact map predictor (PyTorch), 2025
+Skills
+Python, Rust, C++, SQL, Docker
+### B05 masters student school date above | bachelors | graduate | Public Health
+Imani Goldberg
+New York, NY • imani.goldberg@example.test
+EDUCATION
+Columbia University Mailman School of Public Health, New York, NY	Sept 2025 – May 2027
+Master of Public Health, Epidemiology
+Certificate in Applied Biostatistics
+Spelman College, Atlanta, GA	Aug 2019 – May 2023
+Bachelor of Science, Health Science
+PROFESSIONAL EXPERIENCE
+NYC Department of Health and Mental Hygiene, Queens, NY	June 2023 – Aug 2025
+Public Health Associate
+• Case investigation for 300+ tuberculosis contacts
+SKILLS
+SAS, R, ArcGIS, REDCap, Spanish (conversational)
+### B06 phd student 3rd year | masters | graduate | Chemistry
+Anders Holm
+Third-year PhD Student, Department of Chemistry, University of Chicago
+EDUCATION
+PhD, Chemistry, University of Chicago, Chicago, IL, 2024–present
+Advisor: Prof. Miriam Adeyemi
+MS, Chemistry, University of Chicago, 2025
+BA, Chemistry, St. Olaf College, Northfield, MN, 2023
+RESEARCH
+Photoredox catalysis for late-stage functionalization, 2024–present
+Asymmetric synthesis of spirocycles (undergraduate), 2021–2023
+AWARDS
+NSF Graduate Research Fellowship, 2025
+Goldwater Scholarship, 2022
+TEACHING
+Organic Chemistry Lab, TA, Fall 2024, Winter 2025
+SKILLS
+NMR (1H, 13C, 2D), LC-MS, HRMS, air-free technique, Gaussian
+### B07 MS3 medical student | bachelors | graduate | 
+Gabriela Fontaine
+Third-Year Medical Student
+gabriela.fontaine@example.test
+EDUCATION
+Tulane University School of Medicine, New Orleans, LA
+Doctor of Medicine Candidate, Anticipated May 2028
+Louisiana State University, Baton Rouge, LA
+Bachelor of Science in Biological Sciences, magna cum laude, May 2023
+USMLE
+Step 1: Pass, 2026
+RESEARCH EXPERIENCE
+Department of Surgery, Tulane, 2025 – Present
+Retrospective chart review of 412 trauma patients
+PUBLICATIONS
+Fontaine G, Batiste R, MD. Outcomes after splenic embolization. J Test Surg. 2026.
+VOLUNTEER
+Student-run clinic coordinator, 2024 – Present
+### B08 PharmD student P4 | bachelors | graduate | 
+Derek Nakashima
+PharmD Candidate, Class of 2027
+Seattle, WA
+EDUCATION
+University of Washington School of Pharmacy, Seattle, WA
+Doctor of Pharmacy (PharmD)	Aug 2023 – Jun 2027 (expected)
+University of Washington, Seattle, WA
+BS, Biochemistry	Sep 2019 – Jun 2023
+ROTATIONS
+Fred Hutchinson Cancer Center, Oncology, Oct 2026
+Kaiser Permanente, Ambulatory Care, Sept 2026
+WORK EXPERIENCE
+Pharmacy Intern, Walgreens, Seattle, WA, 2023 – Present
+LICENSURE
+Washington State Pharmacy Intern License, 2023
+LEADERSHIP
+President, AMCP Student Chapter, 2025 – 2026
+### B09 MD PhD student | bachelors | graduate | 
+Samuel Whitcombe
+MD/PhD Student (G3), Medical Scientist Training Program
+Education
+Vanderbilt University School of Medicine, Nashville, TN
+MD/PhD, 2021 – present (expected 2029)
+PhD program: Molecular Physiology and Biophysics
+Williams College, Williamstown, MA
+BA in Chemistry, summa cum laude, 2019
+Research Experience
+Graduate Research, Lab of Dr. Ines Alvarado, 2023 – present
+Post-baccalaureate IRTA Fellow, NIH/NIDDK, Bethesda, MD, 2019 – 2021
+Fellowships
+NIH F30, NIDDK, 2025 – 2029
+Skills
+Islet isolation, calcium imaging, MATLAB, mouse surgery
+### B10 vet student with prior MS | masters | graduate | 
+Courtney Abernathy
+DVM Candidate, Class of 2028
+Raleigh, NC
+EDUCATION
+North Carolina State University College of Veterinary Medicine
+Doctor of Veterinary Medicine, expected May 2028
+North Carolina State University
+Master of Science, Animal Science, 2023
+Virginia Tech
+Bachelor of Science, Animal and Poultry Sciences, 2021
+EXPERIENCE
+Veterinary Assistant, Triangle Emergency Animal Hospital, 2021 – 2024
+Summer Research Scholar, NCSU, 2025
+Studied antimicrobial resistance in swine E. coli isolates
+AFFILIATIONS
+SAVMA, 2024 – present
+### C01 bootcamp grad english major | bachelors | | English
+Marcus Delacroix
+Junior Data Analyst (career change from publishing)
+Brooklyn, NY
+SUMMARY
+Former editor moving into biomedical data. Completed 24-week data science program in 2025.
+EXPERIENCE
+Freelance Data Analyst, 2025 – Present
+Cleaned survey data for two nonprofits (Python, pandas)
+Associate Editor, Harbor House Books, New York, NY, 2017 – 2024
+Managed 22 titles from manuscript to print
+Editorial Assistant, 2014 – 2017
+TRAINING
+Data Science Immersive, General Assembly, 2025
+EDUCATION
+Oberlin College, Oberlin, OH
+BA, English Literature, 2013
+TOOLS
+Python, SQL, Tableau, Git
+### C02 no degree, warehouse to lab | none | | 
+Dwayne Pickett
+Indianapolis, IN
+SUMMARY
+Reliable warehouse lead with 8 years of cold-chain logistics experience, seeking entry into lab operations.
+EXPERIENCE
+Eli Lilly (contract via Kelly Services), Indianapolis, IN
+Material Handler, March 2022 – Present
+- Receive and store GMP raw materials at -20C and 2-8C
+FedEx Ground, Plainfield, IN
+Package Handler / Shift Lead, 2017 – 2022
+EDUCATION
+Arsenal Technical High School, Indianapolis, IN — Diploma, 2016
+CERTIFICATIONS
+Forklift operator, 2017 (renewed 2023)
+OSHA 10-Hour General Industry, 2022
+SKILLS
+SAP, inventory control, cold chain, Excel
+### C03 GED veteran | none | | 
+Shawna Rutledge
+Tacoma, WA | shawna.rutledge@example.test
+MILITARY SERVICE
+U.S. Army, 68K Medical Laboratory Specialist, 2015 – 2021
+• Hematology, urinalysis and blood bank testing in a field hospital
+• Supervised 5 junior specialists
+CIVILIAN EXPERIENCE
+Phlebotomist, MultiCare, Tacoma, WA, 2021 – Present
+EDUCATION
+GED, State of Washington, 2014
+Medical Laboratory Specialist Course, METC, Fort Sam Houston, TX, 2016 (52 weeks)
+CERTIFICATIONS
+MLT(ASCP), 2017
+Certified Phlebotomy Technician, 2021
+### C04 some college no degree | none | | 
+Elliot Sandoval
+Greenhouse and Growth Chamber Technician
+Davis, CA
+Experience
+UC Davis Core Greenhouses, Davis, CA
+Greenhouse Technician, 2019 – Present
+Irrigation, pest scouting, tomato and rice husbandry
+Sunrise Nursery, Woodland, CA
+Grower Assistant, 2015 – 2019
+Education
+Sacramento City College, 2013 – 2015
+45 units completed toward Horticulture (no degree)
+Rosemont High School, Sacramento, CA, 2013
+Licenses
+Qualified Applicator Certificate, California DPR, 2020
+### C05 teacher to science writing, MEd | masters | | 
+Rosalind Archuleta
+Science teacher transitioning to medical writing
+Albuquerque, NM
+TEACHING EXPERIENCE
+Biology Teacher, Volcano Vista High School, Albuquerque, NM, Aug 2012 – Present
+Teach AP Biology and Anatomy to 150 students a year
+Adjunct Instructor, Central New Mexico Community College, 2018 – 2022
+EDUCATION
+M.Ed., Curriculum and Instruction, University of New Mexico, 2016
+B.S., Biology, New Mexico Institute of Mining and Technology, 2011
+LICENSURE
+New Mexico Level III Teaching License, Secondary Science, exp. 2029
+PROFESSIONAL DEVELOPMENT
+AMWA Essential Skills Certificate, 2025
+AP Biology Reader, College Board, 2019 – 2024
+### C06 chef no education section | asked/none | | 
+Paulina Ferreira
+Kitchen manager looking for a first job in a food science lab
+Providence, RI
+Work
+Executive Sous Chef, The Dorrance Table, 2019 – Present
+HACCP plan owner; manage 12 cooks, allergen control
+Line Cook, Hemenway's, 2013 – 2019
+Skills
+HACCP, ServSafe Manager (2024), sous vide, inventory, scheduling
+Languages
+Portuguese, Spanish
+Volunteer
+Rhode Island Community Food Bank, 2020 – Present
+### C07 accountant to bio with postbacc in progress no degree | bachelors | | Accounting
+Trevor Blankenship
+Columbus, Ohio
+Career Summary
+CPA with 11 years in audit, now completing science prerequisites to move into clinical research finance.
+Professional Experience
+Senior Manager, Buckeye Audit Group LLP, 2019 – Present
+Staff to Senior Accountant, 2013 – 2019
+Education
+The Ohio State University, Columbus, OH
+Bachelor of Science in Business Administration, Accounting, 2013
+Post-baccalaureate science coursework (Biology, Chemistry, Statistics), Columbus State Community College, 2025 – present
+Licenses
+CPA, State of Ohio, 2015
+Skills
+Budgeting, clinical trial budgets, NetSuite, Excel
+### C08 trade school welding + associate | associate | | 
+Rodrigo Quintanilla
+Instrument Technician, El Paso, TX
+EXPERIENCE
+Instrument Technician, Franklin Mountain Diagnostics, 2020 – Present
+Preventive maintenance on Hamilton STAR and Tecan liquid handlers
+Maintenance Mechanic, Border Foods, 2014 – 2020
+EDUCATION
+El Paso Community College, El Paso, TX
+A.A.S. Electronics Technology, 2014
+Lincoln Tech, Welding Certificate, 2010
+SKILLS
+PLC troubleshooting, pneumatics, Hamilton Venus, soldering
+SAFETY
+Lockout/tagout, OSHA 30, 2021
+### D01 physician MPH | md | | 
+Oluwaseun Adebayo, MD, MPH
+Medical Director, Clinical Development
+Raleigh, NC
+PROFESSIONAL EXPERIENCE
+Medical Director, Piedmont CRO, 2020 – Present
+Medical monitor for five phase II/III infectious disease trials
+Attending Physician, Infectious Diseases, Duke Regional Hospital, 2014 – 2020
+POSTGRADUATE TRAINING
+Fellowship, Infectious Diseases, Emory University, 2012 – 2014
+Residency, Internal Medicine, Grady Memorial Hospital, 2009 – 2012
+EDUCATION
+MPH, Global Epidemiology, Emory University, 2014
+MD, Meharry Medical College, 2009
+BS, Biology, Howard University, 2005
+BOARD CERTIFICATION
+Internal Medicine, 2012; Infectious Diseases, 2014 (recertified 2024)
+LICENSURE
+North Carolina, active
+### D02 DO sports med | md | | 
+Rebecca Stahl, DO
+Family Medicine Physician
+Grand Rapids, Michigan
+Clinical Experience
+Corewell Health, Family Medicine Physician, Aug 2019 – Present
+Sub-investigator on two vaccine trials
+Education & Training
+Residency in Family Medicine, Spectrum Health, 2016 – 2019
+Michigan State University College of Osteopathic Medicine, East Lansing, MI, 2016
+Doctor of Osteopathic Medicine
+Calvin University, Grand Rapids, MI, 2012
+Bachelor of Arts in Spanish
+Certifications
+American Board of Family Medicine, 2019
+ACLS, BLS, PALS
+### D03 PharmD PhD | md/phd | | 
+Yusuf Karimi, PharmD, PhD
+Clinical Pharmacologist
+South San Francisco, CA
+EXPERIENCE
+Associate Director, Clinical Pharmacology, Bayview Oncology, 2021 – present
+Senior Scientist, 2017 – 2021
+EDUCATION
+PhD, Pharmaceutical Sciences, University of Michigan, Ann Arbor, MI, 2017
+PharmD, University of Illinois Chicago, 2012
+TRAINING
+PGY-1 Pharmacy Residency, Rush University Medical Center, 2012 – 2013
+SKILLS
+NONMEM, Phoenix WinNonlin, R, population PK/PD, exposure-response
+PUBLICATIONS
+Karimi Y, et al. Clin Pharmacol Test 2023.
+### D04 nurse BSN and ADN | bachelors | | Nursing
+Colleen Fitzpatrick, RN, BSN, CCRP
+Research Nurse
+Boston, Massachusetts
+Experience
+Dana-Farber Cancer Institute, Research Nurse, 2018 – Present
+Infusion and PK draws for phase I oncology trials
+Brigham and Women's Hospital, Staff Nurse, Medical Oncology, 2012 – 2018
+Education
+University of Massachusetts Boston, Bachelor of Science in Nursing, 2015
+Bunker Hill Community College, Associate Degree in Nursing, 2012
+Licenses and Certifications
+Registered Nurse, Massachusetts, 2012 – present
+CCRP (SOCRA), 2020
+Oncology Certified Nurse, 2016
+### D05 NP DNP | md/phd | | 
+Latoya Simmons, DNP, FNP-BC
+Nurse Practitioner and Sub-Investigator
+Houston, TX
+EDUCATION
+Doctor of Nursing Practice, Texas Woman's University, Houston, 2020
+Master of Science in Nursing, Family Nurse Practitioner, UTHealth Houston, 2014
+Bachelor of Science in Nursing, Prairie View A&M University, 2009
+EXPERIENCE
+Nurse Practitioner, Houston Methodist Cardiology, 2014 – Present
+Staff Nurse, Memorial Hermann, 2009 – 2014
+CERTIFICATION
+FNP-BC, ANCC, 2014, renewed 2024
+### D06 dentist with MS perio | md | | 
+Arjun Pillai
+Periodontist and Clinical Assistant Professor
+CURRICULUM VITAE
+Academic Degrees
+2011 D.M.D., University of Pittsburgh School of Dental Medicine
+2014 M.S. in Oral Biology, University at Buffalo
+2007 B.S. in Biology, Penn State University
+Specialty Training
+2011 – 2014 Certificate in Periodontics, University at Buffalo
+Appointments
+2014 – present Clinical Assistant Professor, University at Buffalo
+2014 – present Private practice, Amherst, NY
+Research Support
+Osteology Foundation, 2018, $50,000
+Licensure
+New York State, 2014
+### D07 physical therapist DPT | md | | 
+Grace Oyelaran, PT, DPT
+Physical Therapist
+Denver, CO
+EXPERIENCE
+Physical Therapist, UCHealth, Aurora, CO, 2019 – Present
+Outcome measures lead for a stroke rehabilitation trial
+EDUCATION
+University of Colorado Anschutz Medical Campus, Aurora, CO
+Doctor of Physical Therapy, 2019
+Colorado State University, Fort Collins, CO
+Bachelor of Science in Health and Exercise Science, 2016
+LICENSE
+Physical Therapist, State of Colorado, 2019 – present
+CERTIFICATIONS
+Neurologic Clinical Specialist, 2023
+### D08 MD PhD oncologist | md/phd | | 
+JULIAN BERGSTROM, M.D., Ph.D.
+Assistant Professor of Medicine
+Education
+1. B.S. (Molecular Biophysics and Biochemistry), Yale University, 2004
+2. M.D., Ph.D. (Immunology), Weill Cornell/Rockefeller/Sloan Kettering Tri-Institutional Program, 2013
+Postdoctoral Training
+1. Resident, Internal Medicine, Massachusetts General Hospital, 2013-2015
+2. Fellow, Medical Oncology, Dana-Farber, 2015-2018
+Academic Appointments
+2018-present Assistant Professor, UCSF
+Grants
+K08 CA000000, PI, 2019-2024
+R01 CA000001, PI, 2024-2029
+Board Certifications
+Internal Medicine 2016; Medical Oncology 2018
+### E01 UK school date above | masters | | Pharmacology
+Charlotte Pemberton-Hayes
+London, UK | c.pemberton@example.test
+Personal Statement
+Motivated drug discovery scientist with 3 years' experience in assay development.
+Education
+University College London	Sept 2021 – Sept 2022
+MSc Drug Discovery and Pharma Management (Merit)
+University of Bristol	Sept 2018 – June 2021
+BSc (Hons) Pharmacology, 2:1
+Colston's Girls' School, Bristol	2011 – 2018
+A-levels: Biology (A), Chemistry (A), Psychology (B)
+Employment History
+Charles River Laboratories, Harlow	Jan 2023 – present
+Scientist, In Vitro Pharmacology
+References available on request
+### E02 India PhD pursuing with MSc | masters | graduate | Biotechnology
+Ananya Mukherjee
+Senior Research Fellow, CSIR-IICB, Kolkata
+ACADEMIC QUALIFICATIONS
+Ph.D. (Biotechnology) — Jadavpur University — pursuing since 2022
+M.Sc. (Biotechnology) — University of Calcutta — 2021 — 82.4%
+B.Sc. (Hons.) Microbiology — St. Xavier's College, Kolkata — 2019 — 79%
+Higher Secondary (XII) — WBCHSE — 2016 — 91%
+Secondary (X) — WBBSE — 2014 — 90%
+FELLOWSHIPS
+CSIR-UGC NET JRF, Dec 2021, AIR 87
+GATE Biotechnology, 2021
+RESEARCH EXPERIENCE
+Role of lncRNA in oral squamous cell carcinoma, 2022 – till date
+TECHNIQUES
+qRT-PCR, Western blot, flow cytometry, siRNA knockdown
+### E03 Germany Diplom + Dr rer nat | phd | | Physik
+Dr. Matthias Oberhuber
+München, Deutschland
+Berufserfahrung
+seit 04/2012 Senior Scientist, Halbleiterwerk Süd GmbH, München
+01/2009 – 03/2012 Wissenschaftlicher Mitarbeiter, TU München
+Ausbildung
+10/2005 – 12/2008 Promotion zum Dr. rer. nat. in Physik, TU München
+10/2000 – 09/2005 Diplom in Physik, Universität Regensburg
+1999 Abitur, Goethe-Gymnasium Regensburg
+Sprachen
+Deutsch (Muttersprache), Englisch (fließend)
+Kenntnisse
+Python, LabVIEW, Ellipsometrie, REM, AFM
+### E04 Brazil bacharelado + mestrado english | masters | | Genetics
+Thiago Albuquerque
+Ribeirão Preto, Brazil
+EDUCATION
+2017–2019 Master's degree in Genetics, Universidade de São Paulo (USP), Ribeirão Preto
+2012–2016 Bachelor's degree in Biological Sciences, Universidade Federal de Minas Gerais
+PROFESSIONAL EXPERIENCE
+2019–present Laboratory Specialist, Hemocentro de Ribeirão Preto
+CRISPR editing of primary T cells; vector production
+LANGUAGES
+Portuguese (native), English (C1), Spanish (B2)
+COMPLEMENTARY TRAINING
+2022 Flow Cytometry Advanced Course, 40 h
+2020 Good Laboratory Practice, 16 h
+### E05 Philippines BS MedTech RMT | bachelors | | Medical Technology
+MARIA CRISTINA VILLANUEVA, RMT
+Quezon City, Philippines
+CAREER OBJECTIVE
+To work as a medical technologist in a hospital laboratory in the United States.
+WORK EXPERIENCE
+St. Luke's Medical Center, Quezon City
+Medical Technologist, July 2017 – Present
+EDUCATION
+Tertiary: University of Santo Tomas, Manila
+Bachelor of Science in Medical Technology, 2012 – 2016
+Secondary: Quezon City Science High School, 2008 – 2012
+LICENSURE
+Medical Technologist Licensure Examination, March 2017, 86.2%
+SEMINARS ATTENDED
+PAMET Annual Convention, 2018, 2019, 2023
+### E06 Egypt MBBCh | md | | 
+Ahmed Farouk Soliman
+Cairo, Egypt
+Personal data
+Date of birth: 12/03/1992
+Education
+Faculty of Medicine, Ain Shams University, Cairo
+MBBCh, Grade: Very Good with Honors, 2016
+Clinical experience
+Resident, Internal Medicine, Ain Shams University Hospitals, 2018 – 2021
+House officer, 2017 – 2018
+Specialist, Dar Al Fouad Hospital, 2021 – present
+Examinations
+USMLE Step 1, 2023: Pass; Step 2 CK, 2024: 251
+Research
+Hepatitis C elimination cohort, data collection, 2019 – 2020
+### E07 Mexico ingeniero bioquimico | bachelors | | 
+Itzel Navarrete Domínguez
+Monterrey, México
+Resumen
+Analista de control de calidad con 6 años de experiencia en la industria farmacéutica.
+Experiencia
+Laboratorios Regiomontanos, Analista QC, 2019 – actualidad
+HPLC, disolución, Karl Fischer
+Formación académica
+Universidad Autónoma de Nuevo León, 2014 – 2018
+Licenciatura en Química Farmacéutica Bióloga
+Cursos
+Validación de métodos analíticos, 2021
+Idiomas
+Español nativo, inglés avanzado
+### E08 Canada current PhD, honours BSc | bachelors | graduate | 
+Priya Dhaliwal
+Vancouver, British Columbia
+Education
+Doctor of Philosophy (Microbiology and Immunology)
+University of British Columbia, September 2023 – present
+Transferred from MSc program without completing the master's, January 2025
+Honours Bachelor of Science (Biology)
+McMaster University, Hamilton, Ontario, 2018 – 2022
+Scholarships
+NSERC CGS-D, 2025 – 2028
+NSERC CGS-M, 2023 – 2024
+Research Experience
+Graduate Researcher, UBC Life Sciences Institute, 2023 – present
+Phage display and nanobody engineering
+Skills
+Phage display, BLI, cryo-EM sample prep, Python
+### F01 pdf broken lines, degree wraps | masters | | Molecular
+Simone
+Beaumont
+Research Associate III
+CONTACT
+San Diego, CA
+simone.beaumont@example.test
+SKILLS
+Cell culture
+Flow cytometry
+(FACSAria, Fortessa)
+Lentiviral
+production
+EDUCATION
+Master of Science in
+Molecular and Cellular
+Biology
+San Diego State
+University
+2016 - 2018
+Bachelor of Science in
+Biology
+UC Santa Cruz
+2010 - 2014
+PROFILE
+Research associate with 7 years of industry experience in
+immuno-oncology.
+EXPERIENCE
+Research Associate III
+Lumen Immune, San Diego, CA
+2021 - Present
+Run primary T cell killing assays; own the lentivirus
+production schedule.
+### F02 sidebar interleaved with experience | bachelors | | Chemistry
+Hector Salcedo
+Analytical Chemist
+Experience                                   Education
+Analytical Chemist                           B.S. Chemistry
+Solvane Labs, Newark, NJ                     Rutgers University
+2020 - Present                               2016
+HPLC and GC method validation                Skills
+QC Chemist                                   HPLC, GC-MS, Karl Fischer
+Garden State Pharma                          Empower, ChemStation
+2016 - 2020                                  Languages
+Release testing of tablets                   Spanish
+Awards
+Solvane Safety Award 2022
+### F03 hard wrapped mid word, date orphan | phd | | Neuroscience
+Page 1 of 2
+NATHANIEL OSTROWSKI
+Scientist II, Neurobiology
+Cambridge, MA | nathaniel.o@example.test
+Education
+Ph.D., Neuro-
+science
+Brandeis University, Waltham, MA
+August 2013 – February
+2019
+B.A., Biology and Psychology
+Bowdoin College, Brunswick, ME
+May 2012
+Page 2 of 2
+Experience
+Scientist II, Synapse Bio, Cambridge, MA
+March 2019 – Present
+Patch clamp and calcium im-
+aging of iPSC-derived neurons
+Mentored one co-op student, 2023
+### F04 canva two column; dates first column lumps | bachelors | | Biomedical Engineering
+TIFFANY
+LEBLANC
+BIOMEDICAL ENGINEER
+2022 - Present
+2020 - 2022
+2016 - 2020
+Verification Engineer
+Cardiovex Medical, Irvine, CA
+R&D Technician
+Pacific Catheter, Tustin, CA
+Bachelor of Science, Biomedical Engineering
+University of California, Irvine
+WORK HISTORY
+EDUCATION
+SKILLS
+SolidWorks
+Minitab
+ISO 13485, 21 CFR 820
+CERTIFICATES
+Six Sigma Green Belt, 2023
+### F05 bullets split, unicode, student | | undergraduate | Biology
+Zoe Papadakis
+zoe.papadakis@example.test
+555-010-7788
+
+EDUCATION
+
+University of Connecticut, Storrs,
+CT
+B.S. in Biological Sciences (Honors
+Program)
+Expected graduation: May
+2027
+GPA: 3.8
+
+EXPERIENCE
+
+Undergraduate Researcher, Plant
+Ecology Lab
+September 2024 –
+Present
+●
+Measured leaf traits on 300 oak
+seedlings
+●
+Entered data in R
+
+Lifeguard, Town of Mansfield
+Summers 2022 – 2024
+### F06 ocr single spaced everything on long lines | masters | | Statistics
+LEONARD FITCH Statistician Rockville MD 20850 leonard.fitch@example.test
+SUMMARY Statistician with 12 years of experience in clinical trials and observational studies at contract research organizations.
+EXPERIENCE Senior Biostatistician, Emmaus Research, Rockville, MD 2016-Present Lead statistician for vaccine trials; wrote SAPs; SAS and R programming. Biostatistician, Westline, Durham, NC 2013-2016
+EDUCATION M.S. Statistics, North Carolina State University, 2013. B.S. Mathematics, University of Richmond, 2011.
+SKILLS SAS, R, EAST, nQuery, CDISC ADaM and SDTM
+AFFILIATIONS American Statistical Association since 2013
+### G01 narrative bio style academic CV with degrees sentence | phd | | Ecology
+Dr. Fiona Mackenzie-Reyes
+Associate Professor of Ecology
+University of Montana
+BIOGRAPHY
+Fiona received her PhD in Ecology from Colorado State University in 2009 and her BS in Wildlife Biology from the University of Montana in 2002.
+APPOINTMENTS
+Associate Professor, University of Montana, 2016 – present
+Assistant Professor, University of Montana, 2010 – 2016
+FUNDING
+NSF DEB, 2021 – 2026, Snowpack and ungulate migration, $890,000
+GRADUATE STUDENTS
+Tom Birch (MS 2015), Kelly Whitehorse (PhD 2020), Ana Ruiz (PhD expected 2027)
+SELECTED PUBLICATIONS
+Mackenzie-Reyes F. 2022. Migration timing in elk. Test Ecology 103:1-14.
+SERVICE
+Associate Editor, Test Journal of Wildlife, 2018 – present
+### G02 abbreviations and dash, phd with month | phd | | Chemical Biology
+Graham Whitlock
+Medicinal chemist • San Francisco Bay Area
+EXPERIENCE
+Terrapin Therapeutics — Senior Scientist II — Oct 2020–present
+Genentech — Scientist — Jul 2016–Sep 2020
+Scripps Research — Postdoc (Advisor: P. Lindholm) — 2013–2016
+EDUCATION
+UC Berkeley — PhD Chemical Biology — 2013
+Harvey Mudd College — BS Chemistry — 2007
+PATENTS
+WO 2021/000000; WO 2023/000000
+SKILLS
+Parallel synthesis, SFC, covalent inhibitors, PROTACs, structure-based design
+INTERESTS
+Trail running, sourdough
+### G03 skills first functional resume, degree no date | asked/bachelors | | Biology
+Denise Kowalski
+Laboratory Manager
+Milwaukee, WI
+CORE COMPETENCIES
+Budget management • Vendor negotiation • Biosafety • Animal protocol writing
+KEY ACCOMPLISHMENTS
+Cut supply spend 18% in 2023 by consolidating vendors
+Passed three consecutive EH&S inspections
+EMPLOYMENT
+Medical College of Wisconsin, Laboratory Manager
+Marquette University, Research Technician
+EDUCATION
+Bachelor of Science in Biology, University of Wisconsin–Milwaukee
+CERTIFICATIONS
+AALAS LATG, 2014
+IATA Dangerous Goods, 2024
+### G04 postdoc current with training headings | phd | | Immunology
+Chiamaka Eze
+Postdoctoral Scholar
+chiamaka.eze@example.test
+RESEARCH AND PROFESSIONAL EXPERIENCE
+2023–present	Postdoctoral Scholar, La Jolla Institute for Immunology (Mentor: Dr. H. Vance)
+2017–2023	Graduate Student, University of Alabama at Birmingham
+2015–2017	Research Technician, Emory Vaccine Center
+EDUCATION
+2023	PhD	Immunology	University of Alabama at Birmingham
+2015	BS	Biology	Fisk University
+AWARDS
+2024	T32 Postdoctoral Fellowship
+2021	F31 Predoctoral Fellowship, NIAID
+INVITED TALKS
+2025	Midwinter Conference of Immunologists
+TECHNIQUES
+Spectral flow cytometry, scRNA-seq, tetramer staining, mouse infection models
+### G05 executive MBA + BS engineering, bottom | masters | | Business
+VIKRAM CHAUDHARY
+VP, Laboratory Operations
+Chicago, IL | 312-555-0166
+EXECUTIVE SUMMARY
+Operations leader with 20+ years in diagnostics; scaled CLIA lab from 5 to 220 staff.
+CAREER HISTORY
+Great Lakes Genomics, VP Laboratory Operations, 2018–Present
+Abbott Laboratories, Director of Operations, 2009–2018
+Abbott Laboratories, Manufacturing Engineer to Manager, 2002–2009
+ACADEMIC CREDENTIALS
+Executive MBA, Northwestern University Kellogg School of Management, 2012
+B.S. Industrial Engineering, Purdue University, 2002
+BOARD SERVICE
+Illinois Biotechnology Association, 2020–Present
+RECOGNITION
+Crain's 40 Under 40, 2016
+### G06 recent grad december 2025, honors thesis | bachelors | | Marine Biology
+Lucas Amundsen
+La Jolla, California
+lucas.amundsen@example.test
+EDUCATION
+UC San Diego, Revelle College	September 2021 - December 2025
+B.S. Marine Biology, Minor: Data Science
+Study abroad: University of Queensland, Brisbane, Spring 2024
+RESEARCH
+Scripps Institution of Oceanography, Honors Thesis, 2024 - 2025
+Kelp microbiome 16S sequencing across six sites
+Volunteer Research Assistant, Birch Aquarium, 2023
+WORK
+Scuba Instructor, Ocean Enterprises, 2022 - Present
+CERTIFICATIONS
+AAUS Scientific Diver, 2023; PADI OWSI, 2022
+SKILLS
+QIIME2, R, Python, DNA extraction, small boat handling
+### G07 phd + earlier certificates + associate chain | masters | | Clinical Research
+Beatriz Montenegro
+Senior Clinical Trial Manager, Miami, FL
+WORK EXPERIENCE
+Sr. Clinical Trial Manager, Coral Pharma Services, 11/2019 to date
+CRA II, Tropic CRO, 05/2013 to 11/2019
+Study Coordinator, University of Miami, 01/2008 to 05/2013
+EDUCATION
+M.S. Clinical Research Administration, George Washington University (online), 2014
+B.S. Health Services Administration, Florida International University, 2007
+A.A. Pre-Nursing, Miami Dade College, 2004
+CERTIFICATIONS
+ACRP-CP, 2015
+PMP, 2021
+LANGUAGES
+Spanish, English, Portuguese
+### G08 software engineer no lab, degree top | bachelors | | Computer Science
+Ingrid Solheim
+Software engineer • Minneapolis • ingrid.solheim@example.test
+B.A. Computer Science, Carleton College, 2017
+Work
+Senior Software Engineer, Tundra Health, 2021 – now
+Backend services for lab ordering (Go, Postgres, HL7/FHIR)
+Software Engineer, Target, 2017 – 2021
+Inventory services in Kotlin
+Side projects
+Open source maintainer of a FASTA index library, 2020 – now
+Talks
+"Boring databases", MinneTest Conf 2023
+Skills
+Go, Kotlin, Python, Postgres, AWS, Terraform

@@ -1,7 +1,7 @@
 """Find anything (Stage 3, 2026-11-27; plan docs/superpowers/plans/2026-11-27-find-anything.md).
 
-One search over the member's visible clients, customers (name, email, phone), conversations and invoices, their own leads
-(read by the caller from Leads) and the pages they may open. At most ``LIMIT`` results, each ``{"group", "label", "sub",
+One search over the member's visible clients, customers (name, email, phone), conversations and invoices, their own leads and
+saved opportunities (read by the caller from Leads and Discover) and the pages they may open. At most ``LIMIT`` results, each ``{"group", "label", "sub",
 "url"}``. Runs inside ``CrmService._read``, so the principal decides what is visible: another agency, a hidden client and
 archived customers never appear. A fixed number of statements however many clients there are. Under 2 characters only
 pages come back. Read only; nothing here leaves crm.db."""
@@ -18,6 +18,7 @@ PER_GROUP = 8
 PAGES: tuple[tuple[str, str, str | None, str], ...] = (
     ("Today", "/agency", None, "home start needs"),
     ("Leads", "/work/outreach", None, "find leads search prospects"),
+    ("Discover", "/work/discover", None, "research science grants fellowships internships jobs funding opportunities"),
     ("Add a client", "/agency/clients/new", "client.create", "new client business"),
     ("Money", "/agency/money", "billing.manage", "billing invoices payments paid"),
     ("Agents", "/agency/agents-hub", None, "ai agent automations"),
@@ -56,6 +57,7 @@ def pages(allowed: frozenset[str], words: str, offered: frozenset[str] | None = 
 
 def search(svc: Any, actor: Any, agency_id: int, words: str, *,
            leads: Callable[[str, int], list[dict[str, Any]]] | None = None,
+           saved: Callable[[str, int], list[dict[str, Any]]] | None = None,
            offered: frozenset[str] | None = None) -> list[dict[str, Any]]:
     text = " ".join(str(words or "").split())[:200]
 
@@ -104,5 +106,7 @@ def search(svc: Any, actor: Any, agency_id: int, words: str, *,
     if len(text) >= 2:
         if leads is not None:
             found += [{"group": "Leads", **lead} for lead in leads(text, PER_GROUP)][:PER_GROUP]
+        if saved is not None:
+            found += [{"group": "Saved on Discover", **one} for one in saved(text, PER_GROUP)][:PER_GROUP]
         found += pages(allowed, text, offered)   # review M1: one read, not two
     return found[:LIMIT]

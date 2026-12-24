@@ -28,7 +28,8 @@ _TILES = (
 
 def features_from(config: Mapping[str, Any], *, ai_replies: bool, ai_agents: bool) -> Features:
     return Features(messaging=config.get("MESSAGING_RUNTIME") is not None, capture=config.get("CAPTURE") is not None,
-                    money=config.get("MONEY") is not None, ai_replies=bool(ai_replies), ai_agents=bool(ai_agents))
+                    money=config.get("MONEY") is not None, ai_replies=bool(ai_replies), ai_agents=bool(ai_agents),
+                    discover=bool((config.get("DISCOVER_READY") or (lambda: False))()))
 
 
 def tiles_shown(can: Collection[str], features: Features) -> list[Tile]:
@@ -65,6 +66,8 @@ def top_bar(can: Collection[str], features: Features, client: Mapping | None) ->
     items.append(NavItem("leads", "Leads", "i-find", "work_outreach", {}))   # 2026-11-26 (one product): find, then win
     if not client and features.ai_agents and features.messaging and "message.read" in can:   # 2026-11-26: Agents
         items.append(NavItem("agents", "Agents", "i-spark", "agency_agents_hub", {}))
+    if features.discover and len(items) < 4:   # 2026-12-23: at most five, More included
+        items.insert(1, NavItem("discover", "Discover", "i-compass", "work_discover", {}))
     items.append(NavItem("more", "More", "i-more", "agency_client_more" if client else "agency_more", values()))
     return items
 
@@ -201,6 +204,8 @@ def sidebar(can: Collection[str], features: Features, client: Mapping | None, *,
     items = [NavItem("client_home", "Home", "i-home", "agency_client", cid) if client else
              NavItem("today", "Home", "i-home", "agency", {}),
              NavItem("leads", "Leads", "i-find", "work_outreach", {})]
+    if features.discover:   # 2026-12-23: opportunities to apply for, above the businesses you approach
+        items.insert(1, NavItem("discover", "Discover", "i-compass", "work_discover", {}))
     inbox = features.messaging and "message.read" in can
     if inbox:
         items.append(NavItem("answer", "Inbox", "i-chat", "agency_inbox" if client else "agency_answer", cid))
@@ -222,7 +227,7 @@ def sidebar(can: Collection[str], features: Features, client: Mapping | None, *,
 # Prefixes, most specific first: the first one an endpoint starts with names its place (review: one ordered list)
 # 2026-12-22 (product experience): Business profile and Résumé are tabs of Leads, as their breadcrumb says, so Leads stays
 # the highlighted place there; before, pressing a Leads tab moved the highlight to More > You.
-_SIDE_HERE = (("work_outreach", "leads"), ("work_calendar", "calendar"), ("work_event", "calendar"),
+_SIDE_HERE = (("work_discover", "discover"), ("work_outreach", "leads"), ("work_calendar", "calendar"), ("work_event", "calendar"),
               ("work_connect", "calendar"), ("work_disconnect", "calendar"), ("work_task", "tasks"),
               ("work_plan", "plans"), ("work_build", "plans"), ("work_compare", "plans"), ("work_idea", "plans"),
               ("work_", "assistant"), ("agency_inbox", "answer"), ("agency_conversation", "answer"),
@@ -268,6 +273,7 @@ TRAIL_PARENT: dict[str, str] = {
     "agency_unmatched_email": "agency_health",
     "agency_agent_page": "agency_agents_hub", "agency_agent_new": "agency_agents_hub",
     "agency_outreach": "agency_agent_page",   # the agent's own page comes from the outreach page (trail_extra)
+    "work_discover_you": "work_discover",
     "work_event": "work_calendar", "work_connections": "work_calendar",
     "work_plan": "work_plans", "work_build": "work_plans", "work_build_kits": "work_plans",
     "work_compare": "work_plans", "work_idea": "work_ideas", "work_ideas": "work_plans",

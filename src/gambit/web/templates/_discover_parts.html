@@ -1,0 +1,90 @@
+{# Discover's shared pieces (2026-12-23), used by both sides: Research & Science (work_discover.html) and Business
+   (work_discover_business.html). Every one takes plain values from web/discover_view.py or web/discover_business.py. #}
+{% macro icon(name) %}<svg class="ui-icon" aria-hidden="true"><use href="#{{ name }}"/></svg>{% endmacro %}
+
+{% macro switch(side, url, other='') %}
+<nav class="disc-switch" aria-label="What to look for">
+  <a href="{{ url }}?for=business{% if side != 'business' and other %}&amp;{{ other }}{% endif %}"{% if side == 'business' %} aria-current="page"{% endif %}>{{ icon('i-store') }}<span>Business</span></a>
+  <a href="{{ url }}?for=research{% if side != 'research' and other %}&amp;{{ other }}{% endif %}"{% if side == 'research' %} aria-current="page"{% endif %}>{{ icon('i-lab') }}<span>Research &amp; Science</span></a>
+</nav>
+{% endmacro %}
+
+{% macro search_box(url, q, example, hidden, label) %}
+<form class="disc-search" method="get" action="{{ url }}" role="search" data-go>
+  {% for k, v in hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="go" value="1">
+  <label class="ui-sr" for="disc-q">{{ label }}</label>
+  <span class="disc-q">{{ icon('i-find') }}<input id="disc-q" type="search" name="q" value="{{ q }}" maxlength="300" placeholder="{{ example }}" autocomplete="off" enterkeyhint="search"></span>
+  <button class="ui-button ui-button--primary" type="submit"><span>Search</span></button>
+</form>
+{% endmacro %}
+
+{# Narrowing: the whole left panel. On a page too narrow for it, the same panel opens over the page (discover.js). #}
+{% macro filter_panel(url, filters, kept, total, clear, extra='') %}
+<section class="disc-filters" id="disc-filters" data-part aria-labelledby="disc-filters-h">
+  <form method="get" action="{{ url }}" data-filters>
+    {% for k, v in kept %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <div class="disc-panel-head"><h2 id="disc-filters-h" tabindex="-1">Filters</h2>
+      {% if clear %}<a href="{{ clear }}" data-swap>Clear all</a>{% endif %}
+      <button class="disc-icon disc-done" type="button" data-done aria-label="Close filters">{{ icon('i-close') }}</button></div>
+    {% for f in filters %}<details class="disc-group"{% if f.open %} open{% endif %} data-group="{{ f.key }}">
+      <summary><span>{{ f.label }}</span></summary>
+      <ul class="disc-checks" role="group" aria-label="{{ f.label }}">{{ boxes(f, f.first) }}</ul>
+      {% if f.rest %}<details class="disc-rest" data-group="{{ f.key }}-rest"><summary>Show {{ f.rest|length }} more</summary><ul class="disc-checks" role="group" aria-label="More: {{ f.label }}">{{ boxes(f, f.rest) }}</ul></details>{% endif %}
+    </details>{% endfor %}
+    {{ extra }}
+    <button class="ui-button ui-button--soft disc-apply" type="submit">Show results</button>
+    <button class="ui-button ui-button--primary disc-done disc-showall" type="button" data-done>{% if total %}Show {{ '{:,}'.format(total) }} {{ 'result' if total == 1 else 'results' }}{% else %}Back to the list{% endif %}</button>
+  </form>
+</section>
+{% endmacro %}
+
+{% macro boxes(f, options) %}
+{% for o in options %}<li><label class="disc-check"><input type="checkbox" name="{{ f.key }}" value="{{ o.value }}" id="f-{{ f.key }}-{{ loop.index }}-{{ o.value|replace(' ', '-') }}"{% if o.chosen %} checked{% endif %}><span>{{ o.label }}</span><span class="disc-n">{{ '{:,}'.format(o.count) }}</span></label></li>
+{% endfor %}
+{% endmacro %}
+
+{% macro sort_form(url, sorts, chosen, kept) %}
+<form class="disc-sort" method="get" action="{{ url }}" data-filters>
+  {% for k, v in kept if k != 'sort' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <label for="disc-sort">Sort</label><select class="ui-field" id="disc-sort" name="sort">{% for k, w in sorts %}<option value="{{ k }}"{% if chosen == k %} selected{% endif %}>{{ w }}</option>{% endfor %}</select>
+  <button class="ui-button ui-button--soft disc-apply" type="submit">Sort</button>
+</form>
+{% endmacro %}
+
+{% macro count_words(total) %}{{ '{:,}'.format(total) }} {{ 'result' if total == 1 else 'results' }}{% endmacro %}
+
+{% macro chip_list(url, chips) %}{% if chips %}<ul class="disc-chips" aria-label="Your search">{% for c in chips %}<li><a class="disc-chip" id="chip-{{ loop.index }}" href="{{ url }}?{{ c.href }}" data-swap aria-label="Remove {{ c.words }}"><span>{{ c.words }}</span>{{ icon('i-close') }}</a></li>{% endfor %}</ul>{% endif %}{% endmacro %}
+
+{# One result: what it is, who runs it, the facts that decide it, then the reason. The whole row opens it. #}
+{% macro facts(o, org='') %}<p class="disc-row-facts">{% if org %}<span class="disc-type">{{ org }}</span>{% endif %}<span class="{{ '' if org else 'disc-type' }}">{{ o.type }}</span>{% if o.who %}<span{% if o.who.tone == 'warn' %} class="is-strong"{% endif %}>{{ o.who.short }}</span>{% endif %}{% for f in [o.where, o.work, o.pay] if f %}<span>{{ f }}</span>{% endfor %}{% if o.closes %}<span{% if o.soon %} class="is-soon"{% endif %}>{{ o.closes }}</span>{% endif %}{% if o.age %}<span>{{ o.age }}</span>{% endif %}</p>{% endmacro %}
+
+{% macro result(o, href, saveable=True, csrf='', back='', level=3, prefix='o') %}
+<li class="disc-row{% if o.picked and prefix == 'o' %} is-picked{% endif %}">
+  <div class="disc-row-main">
+    <h{{ level }} class="disc-row-head"><a class="disc-row-title" id="{{ prefix }}-{{ o.id }}" href="{{ href }}" data-pick{% if o.picked and prefix == 'o' %} aria-current="true"{% endif %}>{{ o.title }}</a>{% if o.is_new %} <span class="disc-new">New</span>{% endif %}</h{{ level }}>
+    {{ facts(o, o.org) }}
+    {% set said = [o.status_line, o.takes_any, o.language, o.unstated]|select|join('. ') %}
+    {% if said %}<p class="disc-row-fit{% if o.status_line %} is-warn{% endif %}">{{ said }}</p>{% endif %}
+    {% if o.visa %}<p class="disc-row-asks">{{ o.visa }}</p>{% endif %}
+    {% if o.misses %}<p class="disc-row-miss">{{ o.misses }}</p>{% endif %}
+    {% if o.fit %}<p class="disc-row-fit is-{{ o.fit.tone }}">{{ o.fit.label }}</p>{% elif o.asks and prefix == 'o' %}<p class="disc-row-asks">{{ o.asks }}</p>{% endif %}
+    {% if o.note %}<p class="disc-row-asks">Your note: {{ o.note }}</p>{% endif %}
+  </div>
+  {% if saveable %}{{ save(o, csrf, back, icon_only=True) }}{% endif %}
+</li>
+{% endmacro %}
+
+{% macro save(o, csrf, back, icon_only=False) %}
+<form class="ui-form disc-save" method="post" action="{{ url_for('work_discover_save') }}" data-swap>
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="id" value="{{ o.id }}">
+  <button class="{{ 'disc-icon' if icon_only else 'ui-button' }}{% if o.saved %} is-on{% endif %}" id="save-{{ 'row' if icon_only else 'open' }}-{{ o.id }}" type="submit" name="op" value="{{ 'unsave' if o.saved else 'save' }}"
+    {% if icon_only %}aria-label="{{ 'Remove from saved' if o.saved else 'Save' }}: {{ o.title }}" title="{{ 'Remove from saved' if o.saved else 'Save' }}"{% endif %}>{{ icon('i-saved') }}{% if not icon_only %}<span>{{ 'Saved' if o.saved else 'Save' }}</span>{% endif %}</button>
+</form>
+{% endmacro %}
+
+{% macro known(rows) %}<dl class="disc-known">{% for k, v in rows %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>{% endmacro %}
+
+{% macro lines(rows, adding=None) %}<ul class="disc-lines">{% for l in rows %}<li class="is-{{ l.tone }}">{{ icon(l.icon) }}<span>{% if l.head %}<strong>{{ l.head }}:</strong> {% endif %}{{ l.words }}{% if l.add and adding %}{{ adding(l.add) }}{% endif %}{% if l.quote %}<span class="disc-lines-quote">&ldquo;{{ l.quote }}&rdquo;</span>{% endif %}</span></li>{% endfor %}</ul>{% endmacro %}
+
+{% macro status_line() %}<p class="ui-sr" id="disc-status" role="status" aria-live="polite"></p>
+<div class="disc-failed" id="disc-failed" role="alert" tabindex="-1" hidden><p>That did not load. Check your connection.</p><button class="ui-button" type="button" data-retry>Try again</button><a class="ui-button" data-where hidden>See how</a></div>{% endmacro %}

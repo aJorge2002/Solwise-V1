@@ -1410,6 +1410,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
         rows = lead_rows(owner, in_hand=True)
         return {"leads": sum(1 for r in rows if r["step"]["needs"]), "work": worklist.summary(rows)}
     app.extensions["leads_waiting"] = waiting
+    app.extensions["lead_rows"] = lead_rows   # 2026-12-23: Discover's Business side shows the same leads with the same next step
 
     def in_order(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return sorted(rows, key=lambda r: (r["step"]["rank"], r["step"]["at"], -r["p"]["id"]))

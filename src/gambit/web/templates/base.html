@@ -34,6 +34,7 @@
   {% if shell_ep == 'work_plans' and request.args.get('tab') == 'tasks' or shell_ep.startswith('work_task') %}{% set shell_nav_here = 'tasks' %}
   {% elif shell_ep.startswith(('work_plan', 'work_build', 'work_compare', 'work_idea')) %}{% set shell_nav_here = 'plans' %}
   {% elif shell_ep.startswith(('work_calendar', 'work_event', 'work_connect', 'work_disconnect')) %}{% set shell_nav_here = 'calendar' %}
+  {% elif shell_ep.startswith('work_discover') %}{% set shell_nav_here = 'discover' %}
   {% elif shell_ep.startswith('work_outreach') %}{% set shell_nav_here = 'leads' %}
   {% elif shell_ep.startswith('work_') %}{% set shell_nav_here = 'assistant' %}
   {% elif page == 'workspace' %}{% set shell_nav_here = 'results' %}
@@ -58,8 +59,9 @@
   {% set shell_reports = {"key": "reports", "word": "Reports", "icon": "i-data", "href": url_for('financials'), "endpoint": "financials", "current": shell_nav_here == 'reports', "count": none} %}
   {% set shell_plans = {"key": "plans", "word": "Plans", "icon": "i-compass", "href": url_for('work_plans'), "endpoint": "work_plans", "current": shell_nav_here == 'plans', "count": none} %}
   {% set shell_calendar = {"key": "calendar", "word": "Calendar", "icon": "i-calendar", "href": url_for('work_calendar'), "endpoint": "work_calendar", "current": shell_nav_here == 'calendar', "count": none} %}
+  {% set shell_discover = [{"key": "discover", "word": "Discover", "icon": "i-compass", "href": url_for('work_discover'), "endpoint": "work_discover", "current": shell_nav_here == 'discover', "count": none}] if discover_ready is defined and discover_ready() else [] %}
   {% set shell_side = [
-       {"word": "Workspace", "items": [shell_results, shell_leads, shell_calendar]},
+       {"word": "Workspace", "items": [shell_results] + shell_discover + [shell_leads, shell_calendar]},
        {"word": "Workspace", "items": [
          {"word": "Explore", "href": url_for('dashboard'), "endpoint": "dashboard", "current": shell_nav_here == 'explore'},
          shell_reports, shell_assistant, shell_plans,

@@ -1,0 +1,4 @@
+# Daily refresh of Discover's list (science jobs and federal notices, free public sources, no keys) at 09:10 server time (UTC), after the
+# 03:15 backup and the 03:45 off-site copy and before the Sunday list builds. Copy to /etc/cron.d/solwise-opportunities (owner root, mode 644)
+# only after one run by hand has succeeded. A source that fails or answers oddly closes nothing; the pages keep the last good list.
+10 9 * * * root /bin/sh -c 'docker compose -f /opt/solwise/deploy/compose.yml exec -T app python -m gambit.opportunities.sync /data/Gambit/opportunities.db' >> /var/log/solwise-opportunities.log 2>&1

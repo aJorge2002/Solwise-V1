@@ -128,6 +128,7 @@ from gambit.outreach import sources as outreach_sources
 from gambit.outreach.config import OutreachConfig, OutreachConfigError
 from gambit.outreach.store import OutreachStore
 from gambit.web.outreach_routes import ENDPOINTS as OUTREACH_ENDPOINTS, delete_preview_owner, register_outreach_routes
+from gambit.web.discover_routes import ENDPOINTS as DISCOVER_ENDPOINTS, catalog_opener, register_discover_routes
 from gambit.web.agency_routes import ENDPOINTS as AGENCY_ENDPOINTS, register_agency_routes
 from gambit.web.hooks_routes import register_hook_routes
 from gambit.web.messaging_routes import ENDPOINTS as MESSAGING_PAGE_ENDPOINTS, register_messaging_routes
@@ -165,6 +166,7 @@ PRIVATE_ENDPOINTS = frozenset({
     *BILLING_ENDPOINTS,     # 2026-11-08: billing, checkout return and access codes (signed in, never behind the paywall)
     *BRIEF_ENDPOINTS,       # 2026-11-08: the first paid task after the free brief
     *OUTREACH_ENDPOINTS,    # 2026-11-21: the Outreach tab (drafts reviewed by the owner, sent from their own Gmail)
+    *DISCOVER_ENDPOINTS,    # 2026-12-23: Discover (research and science opportunities, matching choices, saved ones)
     *AGENCY_ENDPOINTS,      # 2026-11-22: the Agency area (agency members only; agency-scoped; never behind the paywall)
     *MESSAGING_PAGE_ENDPOINTS,   # 2026-11-22 (project 2): inbox, calls, messaging setup, usage, health (Agency area)
     *CAPTURE_PAGE_ENDPOINTS,     # 2026-11-23 (project 4): booking, appointments, forms, chat setup (Agency area)
@@ -191,6 +193,7 @@ _RETURN_AFTER_LOGIN = {
     **{endpoint: "/work/chat" for endpoint in WORKSPACE_ENDPOINTS},   # a Workspace POST returns to the Workspace after sign-in
     **{endpoint: "/work/connections" for endpoint in CALENDAR_ENDPOINTS},
     **{endpoint: "/work/outreach" for endpoint in OUTREACH_ENDPOINTS},
+    **{endpoint: "/work/discover" for endpoint in DISCOVER_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in AGENCY_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in MESSAGING_PAGE_ENDPOINTS},
     **{endpoint: "/agency" for endpoint in CAPTURE_PAGE_ENDPOINTS},
@@ -1368,6 +1371,15 @@ def create_app(
                 outreach_runs.recover(lazy["outreach"])   # a run cut off by a restart is marked interrupted
             return lazy["outreach"]
 
+    def discover_store() -> Any:
+        """2026-12-23: what each person saved and chose on Discover (discover.db, beside outreach.db)."""
+        from gambit.opportunities import own
+        path = outreach_store().path.with_name(own.FILENAME)
+        with lazy_lock:
+            if "discover" not in lazy:
+                lazy["discover"] = own.DiscoverStore(path)
+            return lazy["discover"]
+
     def research_cache() -> Any:
         """2026-12-08: shared research cache, beside outreach.db (``GAMBIT_OUTREACH_CACHE=off`` turns it off)."""
         from gambit.outreach.cache import DB_FILENAME as CACHE_DB, ResearchCache
@@ -1472,6 +1484,18 @@ def create_app(
             log.warning("Home could not read Leads (%s)", type(exc).__name__)
             return []
 
+    def discover_now() -> dict[str, Any] | None:
+        """2026-12-23: what is new in the searches this person keeps on Discover and what they saved that closes soon, for Home of
+        someone with no agency; a member's Today says it in Needs you. Discover trouble never breaks Home."""
+        waiting, frame = app.extensions.get("discover_waiting"), app.extensions.get("agency_frame")
+        if not state.auth_on or g.get("user") is None or waiting is None or (frame is not None and frame() is not None):
+            return None
+        try:
+            return waiting(g.user.id)
+        except Exception as exc:   # noqa: BLE001 - type only, never the content
+            log.warning("Home could not read Discover (%s)", type(exc).__name__)
+            return None
+
     def leads_new_now() -> bool:
         """Whether this person, with no agency, has never searched for buyers (Home then says where that starts)."""
         found, frame = app.config.get("OUTREACH_STORE"), app.extensions.get("agency_frame")
@@ -1516,7 +1540,7 @@ def create_app(
         html = render_template(
             "workspace.html", page="workspace", home=home, recent=recent, recent_sales=recent_sales, recent_balance=recent_balance, recent_docs=recent_docs, prefill=prefill, problem=problem,
             notice=session.pop("dash_notice", None) if state.auth_on else None,
-            max_mb=financials.UPLOAD_LIMIT // (1024 * 1024), money=_money_text, leads_waiting=leads_waiting_now(), leads_new=leads_new_now(),
+            max_mb=financials.UPLOAD_LIMIT // (1024 * 1024), money=_money_text, leads_waiting=leads_waiting_now(), discover_waiting=discover_now(), leads_new=leads_new_now(),
             # 2026-10-24: Sol answers about the reports the Overview shows, not always the newest
             report_arg=(home or {}).get("page", {}).get("ask", {}).get("report_id", "") if home else "",
             sales_arg=(home or {}).get("page", {}).get("ask", {}).get("sales_id", "") if home else "",
@@ -1547,6 +1571,7 @@ def create_app(
                                      lambda owner: app.extensions["report_store"]().delete_owner(owner),
                                      lambda owner: outreach_store().delete_owner(owner),
                                      lambda owner: delete_preview_owner(outreach_store(), owner),   # 2026-12-17
+                                     lambda owner: discover_store().delete_owner(owner),   # 2026-12-23: saved opportunities, matching choices
                                      *([state.billing.store.forget_user] if state.billing is not None else [])]
         + ([lambda owner: calendars().delete_owner(owner)] if integrations.key else []),
     )
@@ -1692,6 +1717,46 @@ def create_app(
         require_same_origin=_require_same_origin, store=outreach_store, config=outreach_config, deps_for=outreach_deps,
         runner=outreach_runner or outreach_start, calendars=calendars, public_url=lambda: state.public_url,
         secret=outreach_secret, onboarding=outreach_onboarding)
+    # 2026-12-23: Discover reads a catalogue file built by ``python -m gambit.opportunities.sync``. Without the file the menu does
+    # not offer it. The file is looked for on each request, so building one needs no restart.
+    from gambit.opportunities.catalog import configured_path as opportunities_path
+    opportunities = catalog_opener(lambda: opportunities_path(state.environ if state.environ is not None else os.environ, outreach_store().path))
+
+    def discover_ready() -> bool:
+        try:   # every page's menu asks: a damaged leads file must not take them all down
+            where = opportunities_path(state.environ if state.environ is not None else os.environ, outreach_store().path)
+            return where is not None and where.is_file()
+        except (sqlite3.Error, OSError):
+            return False
+
+    def saved_resume_text(owner: str) -> str:
+        from gambit.outreach.resume_reader import RESUME_DB_FILENAME, ResumeStore
+        path = outreach_store().path.with_name(RESUME_DB_FILENAME)
+        saved = ResumeStore(path).get(owner) if path.exists() else None
+        return str(saved["text"]) if saved else ""
+
+    def add_resume(owner: str, text: str) -> bool:
+        from gambit.outreach.resume_reader import RESUME_DB_FILENAME, ResumeStore
+        return ResumeStore(outreach_store().path.with_name(RESUME_DB_FILENAME)).add(owner, text)
+
+    def business_side(owner: str) -> dict[str, Any]:
+        """What Discover's Business side shows: this person's leads with their next step, requests found, and what they sell. Read only."""
+        from gambit.outreach.business_profile import DB_FILENAME as PROFILE_DB, BusinessProfileStore
+        from gambit.outreach.proposal_sources import FOUND_DB_FILENAME, FoundStore
+        folder, rows = outreach_store().path, app.extensions.get("lead_rows")
+        found, sells = folder.with_name(FOUND_DB_FILENAME), folder.with_name(PROFILE_DB)
+        services = [x["name"] for x in BusinessProfileStore(sells).services(owner) if x.get("status") == "active"] if sells.exists() else []
+        service = ((outreach_store().sender(owner) or {}).get("profile") or {}).get("service")
+        leads = rows(owner) if rows is not None else []
+        searched = [x for x in dict.fromkeys(str((r["p"].get("inputs") or {}).get("service") or "") for r in leads) if x]
+        return {"leads": leads, "requests": FoundStore(found).saved(owner) if found.exists() else [], "services": services or ([service] if service else searched)}
+
+    app.config["DISCOVER_READY"] = discover_ready
+    app.jinja_env.globals["discover_ready"] = discover_ready
+    app.extensions["discover_store"] = discover_store
+    register_discover_routes(app, auth_on=lambda: state.auth_on, ensure_csrf=_ensure_csrf, check_csrf=_check_csrf_or_403, require_same_origin=_require_same_origin,
+                             catalog=opportunities, store=discover_store, resume_text=saved_resume_text, add_resume=add_resume, business=business_side)
+
     def brand_link(agency_id: int | None) -> str:
         """Links sent from the worker (no request): the agency's connected domain, else GAMBIT_PUBLIC_URL (2026-11-24)."""
         from gambit.crm import brand as crm_brand
