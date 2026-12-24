@@ -11,8 +11,9 @@ import re
 from typing import Any, Protocol
 
 from gambit.outreach.buyers import RunInputs
+from gambit.outreach.needs import question_for
 from gambit.outreach.profile import DEFAULT_NEXT_STEP
-from gambit.outreach.textrules import content_tokens, rewrite_prose_dashes, word_count
+from gambit.outreach.textrules import content_tokens, offer_line, rewrite_prose_dashes, service_name, word_count
 
 QUOTE_LIMIT = 170
 
@@ -213,10 +214,13 @@ def _lead_fact(prospect: dict[str, Any], facts: list[dict[str, Any]]) -> tuple[s
     quote = _norm(why.get("text") or "")
     if why["kind"] == "need":
         excerpt, kind = _your(re.split(r"(?<=[.!?])\s+", why["fit"].strip())[0]), "gap"
+        if question_for(excerpt):   # only not seen: a writer may ask about it and never state it
+            excerpt, strength = f"{excerpt} It may still be there. Ask how it works today and never say or suggest that it is missing.", "weak"
     elif why["kind"] == "match":
         excerpt, kind = (prospect.get("details") or {}).get("match", {}).get("quote", ""), "match"
     else:
-        found = next((f for f in facts if quote and _norm(f["excerpt"]).startswith(quote[:60])), None)
+        same = [f for f in facts if quote and _norm(f["excerpt"]).startswith(quote[:60])]
+        found = next((f for f in same if f["kind"] == why["kind"]), same[0] if same else None)   # one sentence can be two facts
         if found:
             return found["evidence_id"], strength
         excerpt, kind = (why.get("text") or "").strip("“”"), "signal"
@@ -242,8 +246,11 @@ def _lead(packet: dict) -> dict | None:
         found = next((f for f in packet["recipient_facts"] if f["evidence_id"] == packet["lead_fact"]), None)
         if found:
             return found
+    offer = _fact(packet, "offer")   # "Book online." says nothing worth quoting back to them
+    if offer and word_count(offer["excerpt"]) < 5 and not re.search(r"quote|estimate", offer["excerpt"], re.I) or offer and re.search(r"\b\d{5}\b", offer["excerpt"]):   # nor does their own address
+        offer = None
     return (_fact(packet, "request") or _fact(packet, "vendor_page") or _fact(packet, "fit") or _fact(packet, "signal")
-            or _fact(packet, "offer")
+            or offer
             or _fact(packet, "observed") or _fact(packet, "about") or _fact(packet, "site") or _fact(packet, "review"))
 
 
@@ -266,12 +273,30 @@ def _ask(next_step: str) -> str:
     return f"Would {step} work for you?"
 
 
+_SEEN = ((r"your website is not built for phones", "it did not look built for phones"), (r"your website (?:is not secure|opened without https).*", "it opened without https"))
+
+
+def _noticed(org: str, gap: str) -> str:
+    """What Solwise saw on their site, said as one person's look at it and never as a fact about their business (2026-12-23)."""
+    gap = gap.strip().rstrip(".")
+    if re.match(r"your website would not open", gap, re.I):
+        return f"I tried the {org} website and it would not open for me."
+    if re.match(r"no website of", gap, re.I):
+        return f"I looked for a website for {org} and did not find one."
+    for rule, words in _SEEN:
+        m = re.fullmatch(rule, gap, re.I)
+        if m:
+            return f"When I looked at the {org} website, " + words.format(**m.groupdict()) + "."
+    return f"When I looked at the {org} website, I noticed {gap[:1].lower() + gap[1:]}."
+
+
 def offline_write(packet: dict) -> dict:
     """Build a first contact and, for a researched lead, follow ups from the packet's evidence."""
     used: list[str] = []
     org = packet["recipient"].get("organization") or "your team"
     sender, service = packet["sender"]["business_name"], packet["sender"]["service"]
     lead = _lead(packet)
+    asks = question_for(lead["excerpt"]) if lead and lead["kind"] == "gap" else ""
     if lead:
         used.append(lead["evidence_id"])
         detail = _quote(lead["excerpt"])
@@ -282,14 +307,19 @@ def offline_write(packet: dict) -> dict:
             opening = f'One review of {org} said, "{detail}."'
         elif lead["kind"] == "about":
             opening = _sentence(detail)
+        elif asks:
+            opening = f"I am writing to {org} about {service_name(service) or 'something that may be useful to you'}."
         elif lead["kind"] == "gap":   # Solwise's own check of their site, said as such, never quoted as their words
-            opening = f"When I looked at the {org} website, I noticed {detail[:1].lower() + detail[1:]}."
+            opening = _noticed(org, detail)
+        elif lead["kind"] == "site":   # only where they are: their own street address is no opening line (2026-12-23)
+            place = (lead.get("city") or "") if lead.get("zip") or re.search(r"\d+ [\w .]+(?:,|\s)+" + re.escape(lead.get("city") or "-") + r"\b", lead["excerpt"], re.I) else ""   # a town they only mention serving is not where they are
+            opening = f"I am writing to {org}{' in ' + place if place and place.lower() not in org.lower() else ''} about {service_name(service) or 'something that may be useful to you'}."
         elif lead["kind"] in ("fit", "vendor_page", "offer", "observed", "match"):
             opening = f'Your website says, "{detail}."'
         else:
             opening = f'I saw this about {org}: "{detail}."'
     else:
-        opening = f"I am writing to {org} about {service}."
+        opening = f"I am writing to {org} about {service_name(service) or 'something that may be useful to you'}."
     connect = f"I am with {sender}."
     service_terms = content_tokens(service)
     fact = max(packet["sender"]["facts"], default=None,
@@ -297,8 +327,9 @@ def offline_write(packet: dict) -> dict:
     proof = _sentence(fact["text"]) if fact else ""
     if fact:
         used.append(fact["id"])
-    if not fact or not service_terms or not service_terms <= content_tokens(proof):
-        connect += f" We offer {service}."
+    named = service_name(service).lower()
+    if not (named and named in opening.lower()) and (not fact or not service_terms or not service_terms <= content_tokens(proof)):   # said once is enough
+        connect += f" {offer_line(service)}"
     estimate_followup = (re.search(r"\b(?:quote|estimate)s?\b", service, re.I)
                          and re.search(r"\bfollow[ -]?ups?\b", service, re.I)
                          and lead and re.search(r"\b(?:quote|estimate)s?\b", lead["excerpt"], re.I))
@@ -311,19 +342,23 @@ def offline_write(packet: dict) -> dict:
         if estimate_followup:
             ask = "How does your team decide whether to follow up after someone receives an estimate?"
         else:
-            ask = f"Would it be useful to talk through {service} by email?"
+            ask = f"Would it be useful to talk through {service_name(service) or 'this'} by email?"
+    ask = asks or ask
     body = " ".join(x for x in (opening, connect, proof, context) if x)
     minimum = (packet.get("length") or [40])[0]
     if word_count(body + " " + ask) < minimum:
         body += " If you already have this covered, I am happy to leave it there."
     body += "\n\n" + ask
-    title = service[:1].upper() + service[1:]
-    subject = f"{title} for {org}"
+    title = service[:1].upper() + service[1:] if service_name(service) else ""
+    subject = f"{title} for {org}" if title else f"A question for {org}"
     if len(subject) > 60:
-        subject = title if len(title) <= 60 else title[:60].rsplit(" ", 1)[0]
+        short = title if len(title) <= 60 else re.split(r"\s+(?:for|and|with|in|to|at|including)\s+|,", title)[0]   # never cut in the middle of a phrase
+        subject = short if short and len(short) <= 60 else "A question for your team"
     out = {"subject": subject, "body": body, "facts_used": used}
     if packet.get("pro"):
         step = packet["next_step"].strip().rstrip(".?")
+        does = f"We do {service} for businesses like" if service_name(service) else offer_line(service)
+        service = service_name(service) or "this"
         hook = ("" if not lead else f"{opening} " if lead["kind"] == "gap"
                 else f"I saw this about {org}: {_quote(lead['excerpt'])}. ")
         if packet["next_step"] == DEFAULT_NEXT_STEP:   # an email exchange is no ask for a call or a text
@@ -331,8 +366,8 @@ def offline_write(packet: dict) -> dict:
             text_ask = "Would it help if I sent a few details by email?"
         else:
             call_ask, text_ask = f"Would {step} work for you?", f"Open to {step}?"
-        out["call_opener"] = (f"Hi, this is {sender}. {hook}We do {service} for businesses like yours. {call_ask}")
-        out["text_message"] = (f"Hi, {sender} here. We do {service} for businesses like {org}. {text_ask}")[:299]
+        out["call_opener"] = (f"Hi, this is {sender}. {hook}{does + ' yours.' if service != 'this' else does} {call_ask}")
+        out["text_message"] = (f"Hi, {sender} here. {f'{does} {org}.' if service != 'this' else does} {text_ask}")[:299]
         extra = next((item for item in packet["sender"]["facts"] if item != fact
                       and service_terms & content_tokens(item["text"]) and word_count(item["text"]) <= 22), None)
         if extra:

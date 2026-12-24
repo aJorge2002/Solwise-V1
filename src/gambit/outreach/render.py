@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from gambit.outreach.buyers import RunInputs
-from gambit.outreach.textrules import has_dash
+from gambit.outreach.textrules import has_dash, service_name
 
 
 @dataclass
@@ -44,7 +44,7 @@ def render(sender: dict[str, Any], inputs: RunInputs, prospect: dict[str, Any], 
     who = org if org and not has_dash(org) else "your business"   # review I1: a dashed name never reaches the footer
     found = [f"What we found about {who}: {audit_url}", ""] if audit_url else []   # value lift
     parts = [greeting(prospect.get("contact_name")), "", body.strip(), "", *found, name, business, address, "",
-             f"This email is an advertisement from {business} about {service}.",
+             f"This email is an advertisement from {business} about {service_name(service) or 'what we offer'}.",
              f"To stop receiving email from {business}, reply unsubscribe or use this link: {unsubscribe_url}"]
     return Rendered(subject=subject.strip(), text="\n".join(p for p in parts if p is not None).strip() + "\n", from_name=name,
                     reply_to=sender.get("reply_to") or "", to=prospect.get("contact_email") or "",

@@ -104,14 +104,14 @@ def test_the_email_and_call_opener_lead_with_the_cards_own_evidence():
         p = pro(p)
         assert cards.reason(p)["kind"] == kind
         packet = build_packet(SENDER, INPUTS, p)
-        assert packet["match"] == "strong" and packet["lead_fact"], kind
+        assert packet["match"] == ("weak" if kind == "need" else "strong") and packet["lead_fact"], kind   # not found is no proof (2026-12-23)
         draft = offline_write(packet)
         assert opened_with(packet, draft) == packet["lead_fact"], kind
         assert copy_problems(packet, draft, SENDER, p) == [], (kind, copy_problems(packet, draft, SENDER, p))
     need = build_packet(SENDER, INPUTS, pro(cases["need"]))
     draft = offline_write(need)
-    assert "I noticed no way to book a job online" in draft["body"] and "phone call" not in draft["body"]
-    assert "no way to book a job online" in draft["call_opener"] and '"' not in draft["call_opener"]
+    assert "Do people book with you online today, or mostly by phone?" in draft["body"] and "did not" not in draft["body"]   # 2026-12-23: what was not found is asked about
+    assert "way to book" not in draft["call_opener"] and '"' not in draft["call_opener"]
 
 
 def test_a_draft_that_leaves_out_the_cards_evidence_is_held():

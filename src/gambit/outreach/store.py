@@ -7,6 +7,7 @@ another owner's record reads as missing. ``secure_delete`` is on. Version 1."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -215,6 +216,19 @@ CREATE TABLE do_not_call (
 """
 _SCHEMA = _SCHEMA_V1.replace("PRAGMA user_version = 1;", _V2_CHANGES + _V3_CHANGES + _V4_CHANGES + _V5_CHANGES + _V6_CHANGES
                              + _V7_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};")
+# 2026-12-23: who must never be emailed (again), as codes that hold no address. It belongs to the people written to, not to the
+# account, so "Delete all my data" leaves it, and it covers everyone at the sender's agency. Added without a new version number:
+# the code before it ignores the table, so going back to it is safe.
+_KEPT = """
+CREATE TABLE do_not_email (
+    code TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('opted_out', 'emailed')),
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (code, kind)
+);
+INSERT OR IGNORE INTO do_not_email SELECT code_of(owner_id, email), 'opted_out', created_at FROM suppressions;
+INSERT OR IGNORE INTO do_not_email SELECT code_of(owner_id, recipient), 'emailed', created_at FROM sends WHERE status IN ('sent', 'uncertain');
+"""
 _V6_TABLES = ("sender_profiles", "runs", "prospects", "evidence", "drafts", "sends", "suppressions", "run_events",
               "places_usage", "followups")
 _TABLES = (*_V6_TABLES, "call_queue", "call_events", "do_not_call")
@@ -249,7 +263,15 @@ def _row(row: sqlite3.Row | None) -> dict[str, Any] | None:
     return dict(row) if row is not None else None
 
 
+def _code(scope: str, email: str) -> str:
+    """One address for one sender, as a code: it can be checked and never read back as an address."""
+    return hashlib.sha256(f"do_not_email|{scope}|{email.strip().lower()}".encode()).hexdigest()
+
+
 class OutreachStore:
+    # Who else sends for the same business (set by the app): the user ids of an agency's other members, and "agency:<id>"
+    same_business: Callable[[str], tuple[str, ...]] = staticmethod(lambda owner: ())
+
     def __init__(self, path: str | os.PathLike[str] | None = None, *, clock: Callable[[], str] = utc_now_text) -> None:
         chosen = path or os.environ.get(DB_PATH_ENV_VAR)
         self.path = resolve_db_path(chosen) if chosen else resolve_db_path(default_db_path().with_name(DB_FILENAME))
@@ -276,6 +298,14 @@ class OutreachStore:
                 conn.executescript("BEGIN IMMEDIATE;\n" + _V7_CHANGES + f"PRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;")
             elif version != SCHEMA_VERSION or not set(_TABLES) <= tables:
                 raise OutreachStoreError(f"This file is not a Solwise outreach store (version {version}). It was not changed.")
+            if "do_not_email" not in tables:
+                conn.create_function("code_of", 2, _code, deterministic=True)
+                conn.execute("BEGIN IMMEDIATE")
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'do_not_email'").fetchone() is None:   # another worker may be first
+                    for statement in _KEPT.strip().split(";\n"):
+                        if statement.strip():
+                            conn.execute(statement)
+                conn.execute("COMMIT")
 
     def _open(self) -> sqlite3.Connection:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -328,6 +358,8 @@ class OutreachStore:
     def save_sender(self, owner_id: str, *, business_name: str, sender_name: str, postal_address: str, reply_to: str,
                     facts: list[dict[str, Any]], alternatives: dict[str, str]) -> None:
         with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            self._recheck_accepted(conn, _owner(owner_id), facts)
             conn.execute(
                 "INSERT INTO sender_profiles (owner_id, business_name, sender_name, postal_address, reply_to, facts, alternatives, "
                 "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id) DO UPDATE SET business_name = excluded.business_name, "
@@ -335,6 +367,7 @@ class OutreachStore:
                 "facts = excluded.facts, alternatives = excluded.alternatives, updated_at = excluded.updated_at",
                 (_owner(owner_id), business_name, sender_name, postal_address, reply_to, json.dumps(facts), json.dumps(alternatives),
                  self._clock()))
+            conn.execute("COMMIT")
 
     def save_website(self, owner_id: str, website: str) -> None:
         """2026-12-19 (business profiles): the owner's own website, the one place it is kept. Every other sender field
@@ -362,6 +395,7 @@ class OutreachStore:
                 conn.execute("ROLLBACK")
                 return None
             facts = change(json.loads(row[0] or "[]"))
+            self._recheck_accepted(conn, owner, facts)
             conn.execute("UPDATE sender_profiles SET facts = ?, updated_at = ? WHERE owner_id = ?",
                          (json.dumps(facts), self._clock(), owner))
             conn.execute("COMMIT")
@@ -661,9 +695,7 @@ class OutreachStore:
                 evidence.setdefault(r["prospect_id"], []).append(dict(r))
             inputs = {} if in_hand else {r["id"]: json.loads(r["inputs"]) for r in conn.execute(
                 "SELECT id, inputs FROM runs WHERE owner_id = ?", (owner,))}
-            closed = {r[0] for r in conn.execute("SELECT email FROM suppressions WHERE owner_id = ?", (owner,))}
-            closed |= {r[0] for r in conn.execute("SELECT recipient FROM sends WHERE owner_id = ? AND status IN "
-                                                  "('sent', 'submitting', 'uncertain')", (owner,))}
+            closed = self._closed(conn, owner, {r["contact_email"] for r in rows if r["contact_email"]})
         for r in rows:
             r["details"] = _details(r.get("details"))
             r["evidence"] = evidence.get(r["id"], [])
@@ -741,13 +773,26 @@ class OutreachStore:
             return set()
         owner = _owner(owner_id)
         with closing(self._open()) as conn:
-            return {r[0] for r in conn.execute(
-                "WITH candidates(email) AS (SELECT value FROM json_each(?)) "
-                "SELECT email FROM suppressions WHERE owner_id = ? AND email IN candidates "
-                "UNION SELECT recipient FROM sends WHERE owner_id = ? AND recipient IN candidates "
-                "AND status IN ('sent', 'uncertain', 'submitting') "
-                "UNION SELECT contact_email FROM prospects WHERE owner_id = ? AND contact_email IN candidates",
-                (json.dumps(list(addresses)), owner, owner, owner))}
+            return self._closed(conn, owner, addresses) | {r[0] for r in conn.execute(
+                "SELECT contact_email FROM prospects WHERE owner_id = ? AND contact_email IN (SELECT value FROM json_each(?))",
+                (owner, json.dumps(list(addresses))))}
+
+    def _closed(self, conn: sqlite3.Connection, owner: str, addresses: set[str], scopes: tuple[str, ...] | None = None) -> set[str]:
+        """Of these addresses, the ones this business may not write a first email to: opted out, or already emailed, by anyone in it."""
+        scopes = scopes or (owner, *self.same_business(owner))
+        codes = {_code(s, a): a for a in addresses for s in scopes}
+        held = {codes[r[0]] for r in conn.execute("SELECT code FROM do_not_email WHERE code IN (SELECT value FROM json_each(?))", (json.dumps(list(codes)),))}
+        return held | {r[0] for r in conn.execute(
+            "WITH candidates(email) AS (SELECT value FROM json_each(:a)), senders(id) AS (SELECT value FROM json_each(:s)) "
+            "SELECT email FROM suppressions WHERE owner_id IN senders AND email IN candidates UNION SELECT recipient FROM sends WHERE "
+            "owner_id IN senders AND recipient IN candidates AND status IN ('sent', 'uncertain', 'submitting')",
+            {"a": json.dumps(list(addresses)), "s": json.dumps(list(scopes))})}
+
+    def _keep(self, conn: sqlite3.Connection, scopes: tuple[str, ...], email: str, kind: str) -> None:
+        """``scopes``: the sender first, then who else sends for the business. They are asked for before the transaction opens, because
+        asking may itself write (``cover``)."""
+        for scope in (scopes[0], *(s for s in scopes[1:] if s.startswith("agency:"))):
+            conn.execute("INSERT OR IGNORE INTO do_not_email (code, kind, created_at) VALUES (?, ?, ?)", (_code(scope, email), kind, self._clock()))
 
     def set_recipient(self, owner_id: str, prospect_id: int, email: str) -> bool:
         """2026-11-26: the address the user typed for a lead with none (checked by the caller). False when this owner
@@ -831,6 +876,16 @@ class OutreachStore:
             rows = conn.execute(self._DRAFT_SELECT + "WHERE d.owner_id = ? AND d.run_id = ? ORDER BY d.id", (owner, run_id)).fetchall()
             return [self._draft_dict(conn, owner, r) for r in rows]
 
+    def _recheck_accepted(self, conn: sqlite3.Connection, owner: str, facts: list[dict[str, Any]]) -> None:
+        """An accepted email that rests on a fact the person has since changed or taken out waits for them to read it again."""
+        row = conn.execute("SELECT facts FROM sender_profiles WHERE owner_id = ?", (owner,)).fetchone()
+        now = {str(f.get("text") or "").strip().casefold() for f in facts if f.get("approved")}
+        gone = {str(f.get("id")) for f in (json.loads(row["facts"]) if row else []) if f.get("approved") and str(f.get("text") or "").strip().casefold() not in now}
+        for r in conn.execute("SELECT id, facts_used FROM drafts WHERE owner_id = ? AND status = 'accepted'", (owner,)).fetchall() if gone else ():
+            if gone & {str(x) for x in json.loads(r["facts_used"] or "[]")}:
+                conn.execute("UPDATE drafts SET status = 'held', problems = ?, updated_at = ? WHERE owner_id = ? AND id = ?",
+                             (json.dumps(["You changed a fact about you that this email uses. Read it again before you accept it."]), self._clock(), owner, r["id"]))
+
     def set_draft(self, owner_id: str, draft_id: int, *, status: str, subject: str | None = None, body: str | None = None,
                   problems: list[str] | None = None, edited: bool | None = None, facts_used: list[str] | None = None,
                   call_opener: str | None = None, text_message: str | None = None, instruction: str | None = None,
@@ -861,11 +916,13 @@ class OutreachStore:
     def claim_send(self, owner_id: str, draft_id: int, send_key: str) -> bool:
         """Atomically move one accepted draft to submitting and record its unique send key. False if not claimable."""
         owner, now = _owner(owner_id), self._clock()
+        scopes = (owner, *self.same_business(owner))
         with closing(self._open()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute("SELECT d.status, p.contact_email FROM drafts d JOIN prospects p ON p.id = d.prospect_id "
                                "WHERE d.owner_id = ? AND d.id = ?", (owner, draft_id)).fetchone()
-            if row is None or row["status"] != "accepted" or not row["contact_email"]:
+            # an opt out, or a colleague's email, that landed after the last check still stops this one (2026-12-23)
+            if row is None or row["status"] != "accepted" or not row["contact_email"] or self._closed(conn, owner, {row["contact_email"].lower()}, scopes):
                 conn.execute("ROLLBACK")
                 return False
             try:
@@ -882,10 +939,16 @@ class OutreachStore:
                     provider: str | None = None) -> None:
         """status: sent | uncertain | failed | accepted (released for another try)."""
         owner, now = _owner(owner_id), self._clock()
+        scopes = (owner, *self.same_business(owner))
         with closing(self._open()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             conn.execute("UPDATE drafts SET status = ?, updated_at = ? WHERE owner_id = ? AND id = ?", (status, now, owner, draft_id))
+            to = conn.execute("SELECT recipient FROM sends WHERE owner_id = ? AND draft_id = ?", (owner, draft_id)).fetchone()
+            if to and status in ("sent", "uncertain"):
+                self._keep(conn, scopes, to[0], "emailed")
             if status in ("failed", "accepted"):
+                for scope in scopes if to else ():   # it did not go out, so it may be tried again
+                    conn.execute("DELETE FROM do_not_email WHERE code = ? AND kind = 'emailed'", (_code(scope, to[0]),))
                 conn.execute("DELETE FROM sends WHERE owner_id = ? AND draft_id = ?", (owner, draft_id))
             else:
                 conn.execute("UPDATE sends SET status = ?, message_id = COALESCE(?, message_id), provider = COALESCE(?, provider), "
@@ -972,21 +1035,51 @@ class OutreachStore:
         with closing(self._open()) as conn:
             return _row(conn.execute("SELECT * FROM sends WHERE owner_id = ? AND draft_id = ?", (_owner(owner_id), draft_id)).fetchone())
 
-    def contacted(self, owner_id: str, email: str) -> bool:
+    def contacted(self, owner_id: str, email: str, *, by_me: bool = False) -> bool:
+        """Whether this business already emailed the address: this person, or (unless ``by_me``) anyone at their agency."""
+        owner = _owner(owner_id)
+        scopes = (owner,) if by_me else (owner, *self.same_business(owner))
         with closing(self._open()) as conn:
-            return conn.execute("SELECT 1 FROM sends WHERE owner_id = ? AND recipient = ? AND status IN ('sent', 'uncertain', "
-                                "'submitting')", (_owner(owner_id), email.lower())).fetchone() is not None
+            return conn.execute("SELECT 1 FROM sends WHERE owner_id IN (SELECT value FROM json_each(?)) AND recipient = ? AND status IN "
+                                "('sent', 'uncertain', 'submitting')", (json.dumps(scopes), email.strip().lower())).fetchone() is not None \
+                or self._has_code(conn, scopes, email, "emailed")
+
+    @staticmethod
+    def _has_code(conn: sqlite3.Connection, scopes: tuple[str, ...], email: str, kind: str) -> bool:
+        return conn.execute("SELECT 1 FROM do_not_email WHERE kind = ? AND code IN (SELECT value FROM json_each(?))",
+                            (kind, json.dumps([_code(s, email) for s in scopes]))).fetchone() is not None
 
     def suppress(self, owner_id: str, email: str, reason: str) -> None:
+        """An opt out: for this sender, everyone at their agency, and for good (it outlives "Delete all my data")."""
+        owner = _owner(owner_id)
+        scopes = (owner, *self.same_business(owner))
         with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
             conn.execute("INSERT OR IGNORE INTO suppressions (owner_id, email, reason, created_at) VALUES (?, ?, ?, ?)",
-                         (_owner(owner_id), email.strip().lower(), reason[:60], self._clock()))
-        self.stop_followups(owner_id, email=email, reason="unsubscribed")   # 2026-11-26: no follow up after an opt out
+                         (owner, email.strip().lower(), reason[:60], self._clock()))
+            self._keep(conn, scopes, email, "opted_out")
+            conn.execute("COMMIT")
+        for sender in (s for s in scopes if not s.startswith("agency:")):
+            self.stop_followups(sender, email=email, reason="unsubscribed")   # 2026-11-26: no follow up after an opt out
+
+    def cover(self, people: tuple[str, ...], agencies: tuple[str, ...]) -> None:
+        """What these people's own records say of opt outs and first emails, kept for their agency too. It holds when one of them leaves,
+        and for what was recorded before the agency was there."""
+        with closing(self._open()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            for table, column, kind, extra in (("suppressions", "email", "opted_out", ""), ("sends", "recipient", "emailed", " AND status IN ('sent', 'uncertain')")):
+                for (email,) in conn.execute(f"SELECT DISTINCT {column} FROM {table} WHERE owner_id IN (SELECT value FROM json_each(?)){extra}", (json.dumps(people),)).fetchall():
+                    for scope in agencies:
+                        conn.execute("INSERT OR IGNORE INTO do_not_email (code, kind, created_at) VALUES (?, ?, ?)", (_code(scope, email), kind, self._clock()))
+            conn.execute("COMMIT")
 
     def is_suppressed(self, owner_id: str, email: str) -> bool:
+        owner = _owner(owner_id)
+        scopes = (owner, *self.same_business(owner))
         with closing(self._open()) as conn:
-            return conn.execute("SELECT 1 FROM suppressions WHERE owner_id = ? AND email = ?",
-                                (_owner(owner_id), email.strip().lower())).fetchone() is not None
+            return conn.execute("SELECT 1 FROM suppressions WHERE owner_id IN (SELECT value FROM json_each(?)) AND email = ?",
+                                (json.dumps(scopes), email.strip().lower())).fetchone() is not None \
+                or self._has_code(conn, scopes, email, "opted_out")
 
     # ------------------------------------------------------------------ call list (2026-12-13, schema 7)
     def _lead_phones(self, conn: sqlite3.Connection, owner: str, prospect_id: int) -> tuple[str, list[str]] | None:
@@ -1110,6 +1203,8 @@ class OutreachStore:
         return rows
 
     def delete_owner(self, owner_id: str) -> None:
+        """Everything this person has here. ``do_not_email`` stays: it holds codes, no addresses, and it is what keeps the promise made
+        to the people who opted out (2026-12-23)."""
         owner = _owner(owner_id)
         with closing(self._open()) as conn:
             conn.execute("BEGIN IMMEDIATE")

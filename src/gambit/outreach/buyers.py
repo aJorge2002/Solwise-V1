@@ -77,21 +77,43 @@ def profile_kind(keys: tuple[str, ...], terms: tuple[str, ...] = ()) -> BuyerKin
 # Search options alone. Words, not a model: no cost, and "" when nothing clearly names one kind.
 _KIND_WORDS: dict[str, str] = {
     "property_managers": r"propert(?:y|ies)|apartment|landlord|hoa\b|leasing|building managers?",
-    "restaurants": r"restaurants?|cafes?|caf\u00e9s?|coffee shops?|diners?|bakery|bakeries|bars?\b|food service",
-    "medical_offices": r"dent(?:al|ists?)|doctors?|clinics?|medical|chiropract\w*|physical therap\w*|optometr\w*|patients",
-    "retail": r"retail|stores?\b|shops?\b|boutiques?",
+    "restaurants": r"restaurants?|cafes?|caf\u00e9s?|coffee shops?|diners?|bakery|bakeries|bars?\b(?! (?:soap|codes?|stools?|charts?|exam))|food service",
+    "medical_offices": r"dent(?:al|ists?)(?! labs?\b)|doctors?|clinics?|medical|chiropract\w*|physical therap\w*|optometr\w*|patients",
+    "retail": r"retail|stores?\b|shops?\b(?! drawings?)|boutiques?",
     "professional_offices": r"law firms?|lawyers?|attorneys?|accountants?|accounting firms?|cpas?\b|insurance agen\w*|"
                             r"financial advisors?",
     "trades": r"trades?\b|contractors?|plumb\w*|hvac|electric(?:al|ians?)|roof\w*|landscap\w*|handyman|home services?|"
               r"garage doors?|pest control|pool service",
-    "gyms": r"gyms?\b|fitness|studios?\b|yoga|pilates|martial arts",
+    "gyms": r"gyms?\b|fitness|(?<!photography )(?<!photo )(?<!recording )(?<!design )(?<!art )(?<!music )studios?\b|yoga|pilates|martial arts",
     "schools": r"schools?\b|preschools?|childcare|daycares?|tutoring centers?",
 }
 
 
+# "roofing", "i'm a plumber", "roof repair": the seller's own trade, never who they sell to (independent test, 2026-12-23: a roofer's
+# search drafted emails to other roofers). A trade is the buyer after "for" or "serving", or when what is sold is for running one.
+_TRADE_WORDS = _KIND_WORDS["trades"]
+_FOR_THEM = re.compile(r"\b(?:for|serv(?:e|es|ing)|help(?:s|ing)?|sell(?:s|ing)? to|work(?:s|ing)? with|support(?:s|ing)?)\b(.*)$", re.I)
+_RUN_ONE = r"(?:\s+\w+)?\s+(?:compan(?:y|ies)|business(?:es)?|contractors?|firms?|shops?|owners?|crews?|marketing|leads?|software|websites?|web design|seo|ads|advertising|bookkeeping|accounting|insurance|uniforms?|supplies|training|scheduling|answering|receptionist)\b"
+_SELF = re.compile(r"^\W*(?:(?:i|we)(?:'m|\u2019m|'re|\u2019re| am| are| run| own| have)?|my|our)\s+(?:an?\s+|the\s+)?", re.I)
+_FILLER = frozenset("a an the and or of in my our we i am are is run own local best affordable quality professional residential commercial small service services business company work works working shop studio firm inc llc co".split())
+
+
+def _their_words(service: str) -> str:
+    """The words of an offer that can say who buys it: those after "for", else all of them but the seller's own trade."""
+    text = str(service or "")
+    after = _FOR_THEM.search(text)
+    if after and any(re.search(rf"\b(?:{words})", after.group(1), re.I) for words in _KIND_WORDS.values()):
+        return after.group(1)
+    if _SELF.match(text) and not after:   # "we run a yoga studio" is who they are
+        text = re.sub(rf"\b(?:{'|'.join(_KIND_WORDS.values())})", " ", _SELF.sub("", text), count=1, flags=re.I)
+    text = re.sub(rf"\b(?:{_TRADE_WORDS})\b(?!{_RUN_ONE})", " ", text, flags=re.I)
+    rest = re.sub(rf"\b(?:{'|'.join(_KIND_WORDS.values())})\w*", " ", text, flags=re.I)
+    return text if [w for w in re.findall(r"[a-z]+", rest.lower()) if w not in _FILLER] else ""   # a trade alone ("daycare", "law firm") is the seller
+
+
 def guess_kind(service: str, extra: str = "") -> str:
     """The one kind of buyer the words name, or "" when they name none or several equally."""
-    text = f"{service} {extra}"
+    text = f"{_their_words(service)} {extra}"
     hits = {k: len(re.findall(rf"\b(?:{words})", text, re.I)) for k, words in _KIND_WORDS.items()}
     best = max(hits.values(), default=0)
     winners = [k for k, n in hits.items() if n == best and n]

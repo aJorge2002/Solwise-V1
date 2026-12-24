@@ -11,7 +11,8 @@ from typing import Any
 
 from gambit.outreach.htmlparse import SINGLE_EMAIL_RE, sentences
 from gambit.outreach.render import Rendered
-from gambit.outreach.textrules import BANNED_PHRASES, NEED_IMPLYING, content_tokens, find_dashes, intent_claims, need_claims, word_count
+from gambit.outreach.textrules import (ALARM_RE, BANNED_PHRASES, FALSE_CONTACT_RE, NEED_IMPLYING, NOT_AN_AD_RE, RUDE_RE, SAVES_RE,
+                                      UNBACKED_RE, content_tokens, find_dashes, intent_claims, need_claims, word_count)
 
 NUMBER_WORDS = {"two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "dozen", "hundred", "thousand"}
 SENDABLE_DECISIONS = ("qualified", "approved")
@@ -99,6 +100,17 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
         p.append(INTENT_PROBLEM.format(phrase=phrase))
     for phrase in need_claims(subject + " " + body + spoken_extra):
         p.append(NEED_PROBLEM.format(phrase=phrase))
+    said = (subject + "\n" + body + spoken_extra).replace("’", "'")
+    quoted = json.dumps(packet).replace("’", "'").lower()   # their own words, and the sender's approved facts, may be repeated
+    for rule, problem in ((FALSE_CONTACT_RE, "You have not been in touch before, so do not say or suggest you have ({phrase!r})."),
+                          (ALARM_RE, "Do not alarm them with a bill, a rule or a threat ({phrase!r})."),
+                          (NOT_AN_AD_RE, "This email is an advertisement, so do not say otherwise ({phrase!r})."),
+                          (RUDE_RE, "Do not criticize them ({phrase!r}). Say what you saw and ask."),
+                          (SAVES_RE, "Do not promise savings ({phrase!r})."),
+                          (UNBACKED_RE, "None of your approved facts says {phrase!r}. Add it to your facts first, or take it out.")):
+        for phrase in dict.fromkeys(m.group(0).lower() for m in rule.finditer(said)):
+            if phrase not in quoted:
+                p.append(problem.format(phrase=phrase))
     lead_fact = packet.get("lead_fact")   # 2026-12-13: the card's evidence is the reason the email gives
     if lead_fact and lead_fact not in [str(u) for u in draft.get("facts_used", [])]:
         p.append(f"Open with the detail the lead was chosen for ({lead_fact}).")
@@ -117,7 +129,7 @@ def copy_problems(packet: dict, draft: dict, sender: dict[str, Any], prospect: d
     allowed_caps = set(re.findall(r"\b[A-Z]{5,}\b", json.dumps(packet)))
     if set(re.findall(r"\b[A-Z]{5,}\b", subject + " " + body)) - allowed_caps:
         p.append("Avoid all capital words.")
-    if re.search(r"\b[RS]\d+\b|evidence|excerpt|https?://|fixture://", body):
+    if re.search(r"\b[RS]\d+\b|evidence|excerpt|https?://|fixture://|\bwww\.", body):
         p.append("Research notes or ids leaked into the email.")
     ids = {f["evidence_id"] for f in packet["recipient_facts"]} | {f["id"] for f in packet["sender"]["facts"]}
     used = [str(u) for u in draft.get("facts_used", [])]
@@ -160,9 +172,14 @@ def send_problems(store: Any, owner_id: str, prospect: dict[str, Any], sender: d
         p.append(f"Your {field} contains a dash. Add a version without dashes in your sender details.")
     if not rendered.identity_dash_fields and find_dashes(rendered.subject + "\n" + rendered.text):
         p.append("The final email contains a dash character.")
-    for key, label in (("business_name", "business name"), ("sender_name", "your name"), ("postal_address", "postal address")):
+    for key, label in (("business_name", "business name"), ("sender_name", "name"), ("postal_address", "postal address")):
         if not str(sender.get(key) or "").strip():
             p.append(f"Add your {label} in your sender details (required in every email).")
+    address = str(sender.get("postal_address") or "").strip()
+    if address and (not re.search(r"\d", address) or len(re.findall(r"\w+", address)) < 3):   # "asdf" is no address (2026-12-23)
+        p.append("Your postal address looks incomplete. Add the street or PO box, the city, the state and the ZIP code.")
+    if str(sender.get("reply_to") or "").strip() and not SINGLE_EMAIL_RE.fullmatch(str(sender["reply_to"]).strip()):
+        p.append("Your reply address is not an email address. Fix it in your sender details.")
     email = (prospect.get("contact_email") or "").lower()
     decision = prospect.get("decision") or prospect.get("prospect_decision")
     if decision not in SENDABLE_DECISIONS:
@@ -183,5 +200,6 @@ def send_problems(store: Any, owner_id: str, prospect: dict[str, Any], sender: d
     if email and store.is_suppressed(owner_id, email):
         p.append("This address has unsubscribed.")
     if email and store.contacted(owner_id, email):
-        p.append("You have already emailed this address.")
+        p.append("You have already emailed this address." if store.contacted(owner_id, email, by_me=True) else
+                 "Someone at your agency has already emailed this address.")
     return p

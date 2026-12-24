@@ -17,12 +17,16 @@ from gambit.outreach.htmlparse import INJECTION_RE, Page, sentences
 # addresses this app refuses on principle say nothing about the business, so they are not a need.
 BROKEN_SITE_CODES = {"dns_failed", "timeout", "network_error", "http_error", "too_many_redirects", "deadline"}
 
-BOOKING_TEXT_RE = re.compile(r"\bbook\b|booking|schedul|appointment|request (?:a |an )?(?:quote|estimate|service|appointment)|"
+BOOKING_TEXT_RE = re.compile(r"\bbook\b|booking|schedul|appointment|\breserv(?:e|ations?)\b|order online|request (?:a |an )?(?:quote|estimate|service|appointment)|"
                              r"get (?:a |an |your )?(?:free )?(?:quote|estimate)|free (?:quote|estimate)", re.I)
 BOOKING_HOSTS = ("calendly.com", "acuityscheduling.com", "housecallpro.com", "getjobber.com", "jobber.com", "servicetitan.com",
                  "setmore.com", "vagaro.com", "mindbodyonline.com", "booksy.com", "zocdoc.com", "opentable.com", "resy.com",
                  "squareup.com/appointments", "square.site", "schedulicity.com", "simplybook", "youcanbook.me", "fieldedge.com",
                  "workiz.com", "leadconnectorhq.com", "msgsndr.com")
+# "Call to book": the page itself says the phone is the way, so these words are no online booking (independent test, 2026-12-23)
+BY_PHONE_RE = re.compile(r"\b(?:call|phone|ring|dial)\b[^.!?\n]{0,60}", re.I)
+CHAT_TEXT_RE = re.compile(r"\btext (?:us|me|our|the office|now|or call)\b|\b(?:call|phone) or text\b|\blive chat\b|\bchat (?:with us|now|live|online)\b|\bmessage us\b|whatsapp|\bsms\b", re.I)
+CHAT_LINKS = ("sms:", "wa.me", "whatsapp.com", "m.me/", "messenger.com")
 CHAT_HOSTS = ("tawk.to", "intercom", "drift.com", "driftt.com", "livechatinc.com", "tidio", "crisp.chat", "zopim", "zdassets.com",
               "podium.com", "birdeye.com", "olark.com", "smartsupp", "userlike", "freshchat", "gorgias", "leadconnectorhq.com",
               "customerchat", "hs-scripts.com", "chatra", "jivosite", "liveperson", "ngage", "apexchat", "smith.ai", "ruby.com")
@@ -40,29 +44,37 @@ class Need:
 # key -> (gap, offer, words in the user's service that make this need theirs to sell). 2026-12-13: "text follow up and
 # reminders" is not website chat, so a bare "text" no longer makes the chat or contact gaps theirs to sell; "text us",
 # "text back" and "texting" still do.
+# 2026-12-23: whole words only. "bookkeeping" is not booking, "lead paint" is no lead, a "job site cleanup" is no website, "security
+# cameras" have nothing to do with https and "mobile detailing" is no phone friendly site.
+_WEB = (r"\bweb(?:sites?|pages?|masters?| ?design\w*| ?dev\w*)?\b|(?<!job )(?<!job)(?<!on )(?<!on-)(?<!off )(?<!work )(?<!building )(?<!construction )\bsites?\b(?! (?:clean|prep|work|safety|survey|secur|plan|inspect))|"
+        r"\bseo\b|\bgoogle\b|\bonline (?:presence|marketing|reputation|listings?)\b|\b(?:digital|local|search|internet) marketing\b")
+_MARKET = r"(?<!event )(?<!text )(?<!message )(?<!field )\bmarketing\b"
+_CALLS = r"\breceptionists?\b|\b(?:missed|phone|inbound|after hours) calls?\b|\bcall (?:answering|handling|cent(?:er|re)s?|tracking|back)\b|\banswer(?:s|ing)? (?:service|calls?|phones?|the phone|their phones?|their calls?)\b|\banswering\b"
+_BOOKS = r"\bbookings?\b|\bbooks? (?:jobs?|appointments?|online|more|customers?)\b|\b(?:online|appointment|job|automated) schedul\w*|\bschedul\w* (?:software|tools?|systems?|apps?|setup)\b|\bappointments?\b|\bonline quot\w*|\bquote (?:forms?|requests?|tools?|software)\b"
+_LEADS = r"\blead (?:gen\w*|capture|follow|manage\w*|response|nurtur\w*)|\b(?:more|new|get|web|online|sales|qualified|capture|missed) leads?\b|\bleads? for\b|^leads?$"
+_CHATS = r"\bchat(?:bots?|s)?\b|\btext (?:us|back|chat|messag\w*|marketing)\b|\btexting\b|\bsms\b"
 CATALOG: dict[str, tuple[str, str, str]] = {
     "no_website": ("No website of their own. Customers can only find a listing and a phone number.",
                    "A website that shows up on Google, with tap to call and a way to book or ask for a quote",
-                   r"web|site|seo|google|online (?:presence|marketing|reputation|listing)|receptionist|call|answer|book|lead|market"),
+                   _WEB + "|" + _MARKET + "|" + _CALLS + "|" + _BOOKS + "|" + _LEADS),
     "site_down": ("Their website would not open ({why}). Customers who look them up hit a dead end.",
                   "Fix or rebuild the website so customers can reach them",
-                  r"web|site|seo|google|online (?:presence|marketing|reputation|listing)|receptionist|call|answer|book|lead|market"),
-    "not_secure": ("Their website is not secure (no https), so browsers warn visitors away.",
-                   "Move the website to https", r"web|site|seo|google|online (?:presence|marketing|reputation|listing)|secur"),
-    "not_mobile": ("Their website is not built for phones.", "A phone friendly website", r"web|site|seo|google|online (?:presence|marketing|reputation|listing)|mobile"),
-    "no_booking": ("No way to book a job, an appointment or a quote online. Every booking needs a phone call.",
-                   "Online booking, or an AI receptionist that answers calls and books jobs",
-                   r"book|schedul|appointment|receptionist|call|answer|job|quote|lead"),
-    "no_chat": ("No chat or text us on the website. Visitors after hours have no one to ask.",
+                  _WEB + "|" + _MARKET + "|" + _CALLS + "|" + _BOOKS + "|" + _LEADS),
+    "not_secure": ("Their website opened without https, so a browser may warn visitors.",
+                   "Move the website to https", _WEB + r"|cyber ?secur\w*|\bssl\b"),
+    "not_mobile": ("Their website is not built for phones.", "A phone friendly website", _WEB + r"|\bmobile (?:apps?|web\w*|sites?|friendly)\b"),
+    "no_booking": ("We did not find a way to book online on the pages we read. Check before you mention it.",
+                   "Online booking, or an AI receptionist that answers calls and books jobs", _BOOKS + "|" + _CALLS + "|" + _LEADS),
+    "no_chat": ("We did not find a chat or a text us option on the pages we read. Check before you mention it.",
                 "Website chat and text replies that answer leads day and night",
-                r"chat|text (?:us|back|chat)|texting|sms|receptionist|answer|lead|message|call"),
-    "no_contact_online": ("No email or contact form published. The only way in is a phone call.",
+                _CHATS + "|" + _CALLS + "|" + _LEADS),
+    "no_contact_online": ("We did not find an email address or a contact form on the pages we read. Check before you mention it.",
                           "A contact form and texting, so leads are not lost to voicemail",
-                          r"form|lead|text (?:us|back)|texting|sms|chat|receptionist|answer|call|email"),
+                          r"\b(?:contact|web|online|lead) forms?\b|\bemail (?:marketing|setup|service)\b|" + _CHATS + "|" + _CALLS + "|" + _LEADS),
 }
 
 
-WEB_SERVICE_RE = re.compile(r"web|site|seo|google|online (?:presence|marketing|reputation|listing)", re.I)
+WEB_SERVICE_RE = re.compile(_WEB, re.I)
 
 
 def no_site_first(service: str) -> bool:
@@ -74,6 +86,20 @@ def screenable(service: str) -> bool:
     """2026-11-28: the free site checks can tell whether a business needs this service (at least one need could match
     it). Only then may a business whose site shows no such need be passed over without a paid brief."""
     return any(re.search(words, service or "", re.I) for _, _, words in CATALOG.values())
+
+
+# What a page does not show is never proof that it is not there (second independent test, 2026-12-23: 0 of 15 differently worded booking
+# and chat pages were read right). Such a gap is a reason to look and to ask, and no email says it.
+ASK_INSTEAD = {"no_booking": "Do people book with you online today, or mostly by phone?", "no_chat": "When someone visits your website after hours, how do they reach you today?",
+               "no_contact_online": "How do new customers usually reach you first today?"}
+
+
+def question_for(gap: str) -> str:
+    """The question to ask about a gap that was only not seen, or "" for one that was measured (no phone layout, no https, a dead site)."""
+    low = (gap or "").lower()
+    if not re.match(r"(?:we|i) did not (?:find|see)|no way to|no chat or|no email or", low):
+        return ""
+    return ASK_INSTEAD["no_chat" if "chat" in low else "no_contact_online" if "contact form" in low else "no_booking"]
 
 
 def _need(key: str, url: str, service: str, **fmt: str) -> Need:
@@ -109,9 +135,11 @@ def site_needs(pages: list[Page], service: str, published_email: bool = False) -
     booking = any(_host_has(e, BOOKING_HOSTS) for p in pages for e in p.embeds) \
         or any(_host_has(link.href, BOOKING_HOSTS) or BOOKING_TEXT_RE.search(link.text) for p in pages for link in p.links) \
         or any(p.has_form and BOOKING_TEXT_RE.search(p.text) for p in pages)
-    if not booking:
+    # anything on the page that speaks of booking, a reservation or a quote, except by phone, leaves it open: then nothing is claimed
+    if not booking and not any(BOOKING_TEXT_RE.search(BY_PHONE_RE.sub(" ", p.text)) for p in pages):
         found.append(_need("no_booking", home.url, service))
-    if not any(_host_has(e, CHAT_HOSTS) for p in pages for e in p.embeds):
+    if not any(_host_has(e, CHAT_HOSTS) for p in pages for e in p.embeds) and not any(CHAT_TEXT_RE.search(p.text) for p in pages) \
+            and not any(link.href.lower().startswith("sms:") or _host_has(link.href, CHAT_LINKS) or CHAT_TEXT_RE.search(link.text) for p in pages for link in p.links):
         found.append(_need("no_chat", home.url, service))
     if not published_email and not any(p.emails for p in pages) and not any(p.has_form for p in pages):
         found.append(_need("no_contact_online", home.url, service))
@@ -129,9 +157,9 @@ def pitch(needs: list[Need], service: str) -> str:
     fitting = [n for n in needs if n.fits]
     if not fitting:
         return ""
-    why = {"no_website": "they have no website", "site_down": "their website is down", "not_secure": "their site is not secure",
-           "not_mobile": "their site is not built for phones", "no_booking": "nobody can book online",
-           "no_chat": "nobody answers the website after hours", "no_contact_online": "the only way in is a phone call"}
+    why = {"no_website": "they have no website", "site_down": "their website is down", "not_secure": "their site opened without https",
+           "not_mobile": "their site is not built for phones", "no_booking": "we found no online booking (check first)",
+           "no_chat": "we found no chat or text us option (check first)", "no_contact_online": "we found no email address or contact form (check first)"}
     reasons = [why[n.key] for n in fitting[:3]]
     joined = reasons[0] if len(reasons) == 1 else ", ".join(reasons[:-1]) + " and " + reasons[-1]
     return f"Offer {service}: {joined}."
@@ -153,6 +181,7 @@ their that this they them free easy fast simple management manage managing based
 COMMON_ALONE = frozenset("""software platform technology marketing design designs website websites consulting consultant
 training digital apps data coaching cleaning repair repairs maintenance supplies equipment delivery insurance video
 photography printing security staffing""".split())
+_OWN_TEAM_RE = re.compile(r"\b(?:our (?:\w+ ){0,2}(?:team|staff|department|translators?|technicians?|crew))\b", re.I)   # they have it already
 _WORD_RE = re.compile(r"[a-z][a-z0-9]{3,}")
 _FORM_PAGE_RE = re.compile(r"contact|quote|estimate|request|reach|get in touch|book|schedul|appointment", re.I)
 MATCH_QUOTE_LIMIT = 220
@@ -178,6 +207,7 @@ def _offer_terms(service: str) -> dict[str, re.Pattern[str]]:
 def offer_match(pages: list[Page], service: str) -> dict[str, object]:
     """{quote, url, terms}: the sentence on their own pages that is about the offer, or {} when none is. An offer named
     by several words needs two of them in one sentence: "website" alone, or "design" alone, says nothing (2026-12-21)."""
+    from gambit.outreach.qualify import NO_PITCH_RE   # qualify reads this module's rules too
     wanted = _offer_terms(service)
     if not wanted or (len(wanted) == 1 and set(wanted) <= COMMON_ALONE):
         return {}
@@ -189,7 +219,7 @@ def offer_match(pages: list[Page], service: str) -> dict[str, object]:
                 if len(sentence) > 400 or INJECTION_RE.search(sentence) or _FURNITURE_RE.search(sentence):
                     continue
                 found = [w[:5] for w, pattern in wanted.items() if pattern.search(sentence)]
-                if len(found) < enough or _SELLS_RE.search(sentence):
+                if len(found) < enough or NO_PITCH_RE.turns_away(sentence) or _SELLS_RE.search(sentence) or _OWN_TEAM_RE.search(sentence):
                     continue
                 if best is None or len(found) > best[0]:
                     best = (len(found), sentence, page.url, found)

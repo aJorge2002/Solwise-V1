@@ -94,6 +94,8 @@ def steps(prospect: dict[str, Any], draft: dict[str, Any] | None, *, follow: dic
         return [_step("waiting", "Emailed. No follow up is planned.")]
     kind = cards.action(prospect, draft, blocked, fit_min)["kind"]
     button, words = _OFFERS.get(kind, ("Open", "Look at this lead."))
+    if cards.held_to_read(prospect) and kind not in ("write", "blocked"):   # why it is held comes first: it may be a refusal (fourth test)
+        words = f"Solwise held this one for you: {prospect['reason'].rstrip('.')}."
     return [_step(kind, words, button)]
 
 

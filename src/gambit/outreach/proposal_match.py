@@ -355,7 +355,8 @@ _SCALE = {"k": 1_000, "thousand": 1_000, "million": 1_000_000, "mil": 1_000_000,
 # a sentence that states what the work is worth; one about a fee, bond or deposit never does
 _BUDGET_WORDS = re.compile(r"\b(budget|not to exceed|nte|contract (?:value|amount)|compensation|award(?:ed)? amount|"
                            r"funding (?:available|amount)|up to|maximum|ceiling|price range|fixed price|total cost)\b", re.I)
-_NOT_BUDGET = re.compile(r"\b(fee|fees|bond|deposit|insurance|penalty|liability|per hour|hourly|/hr)\b", re.I)
+_NOT_BUDGET = re.compile(r"\b(fee|fees|bond|deposit|insurance|penalty|liability|per hour|hourly|/hr|an hour|(?:annual|yearly|operating|organi[sz]ation(?:al|'s)?|overall|total agency) (?:\w+ )?budget|"
+                         r"annual (?:revenue|income)|fundrais\w*|endowment|(?:last|previous|current|old|existing) \w+ (?:cost|budget)|(?:spent|paid|cost us))\b", re.I)
 
 
 def _whole(m: re.Match[str]) -> int:
@@ -391,7 +392,7 @@ def budget_amounts(c: Candidate) -> tuple[list[tuple[str, int]], bool]:
     deposit ("$25 submission fee" is not a budget)."""
     field = str(c.fields.get("budget") or "").strip()
     if field and field.lower() not in ("not listed", "none", "n/a"):
-        got = published_amounts(field)
+        got = [x for part in re.split(r"(?<=[.;!?])\s+|\n+", field) if not _NOT_BUDGET.search(part) for x in published_amounts(part)]   # "$45 per hour" is no budget
         if got:
             return got, True
     out: list[tuple[str, int]] = []
@@ -406,11 +407,11 @@ def profile_checks(c: Candidate, rules: Any) -> tuple[list[str], list[str]]:
     failure blocks; what the request does not say is held for review, never assumed either way."""
     blockers: list[str] = []
     review: list[str] = []
-    text = request_text(c) + " " + " ".join(str(c.fields.get(k) or "") for k in ("instruction", "budget"))
+    text = " ".join(str(x) for x in (*c.fields.values(), *(getattr(f, "text", "") for f in c.evidence.values()), getattr(c, "context", "") or "") if x)   # everything kept of it, not only its summary
     low = " " + " ".join(re.findall(r"[a-z0-9]+", text.lower())) + " "
     for word in rules.exclude_words:
         w = " ".join(re.findall(r"[a-z0-9]+", word.lower()))
-        if w and f" {w} " in low:
+        if w and (f" {w} " in low or len(w) > 5 and w.replace(" ", "") in low.replace(" ", "")):   # "Word Press"
             blockers.append(f'Excluded by your profile: the request mentions "{word}".')
     onsite = bool(_ONSITE.search(text))
     remote = "remote" in c.evidence

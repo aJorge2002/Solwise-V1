@@ -102,6 +102,7 @@ class _Parser(HTMLParser):
         self.base = base_url
         self.stack: list[tuple[str, bool]] = []
         self.hidden_depth = 0
+        self.unseen: set[str] = set()   # classes the page's own style sheet hides
         self.skip_depth = 0
         self.title = ""
         self.in_title = False
@@ -144,6 +145,9 @@ class _Parser(HTMLParser):
         a = dict(attrs)
         style = (a.get("style") or "").replace(" ", "").lower()
         hidden = ("display:none" in style or "visibility:hidden" in style or "hidden" in a
+                  or re.search(r"opacity:0(?:\.0+)?(?:;|$)|font-size:0(?:px|em|rem)?(?:;|$)|text-indent:-\d{3,}|(?:left|top|right):-\d{3,}|(?:max-)?(?:height|width):0(?:px)?(?:;|$)|clip:rect\(0|font-size:[0-3](?:\.\d+)?(?:px|pt)", style) is not None
+                  or (paint := re.search(r"(?:^|;)color:([^;]+)", style)) is not None and (back := re.search(r"background(?:-color)?:([^;]+)", style)) is not None and paint[1] == back[1]
+                  or bool(self.unseen & set((a.get("class") or "").split()))
                   or a.get("aria-hidden") == "true")
         if not hidden and not self.hidden_depth and tag == "script" and (a.get("type") or "").strip().lower() == "application/ld+json":
             self.in_jsonld = True   # structured business details (telephone, address) that sites publish for search engines
@@ -265,8 +269,31 @@ class _Parser(HTMLParser):
             self.cur_link["text"] += data
 
 
+_RULE = re.compile(r"([^{}]{1,300})\{([^{}]{0,2000})\}")
+
+
+def _unseen_classes(html: str) -> set[str]:
+    """Classes the page's own style sheet hides at every size: words nobody visiting can see are not theirs to be quoted. A class that any
+    other rule shows again (a phone menu) is left alone."""
+    hidden, shown = set(), set()
+    for sheet in re.findall(r"<style[^>]*>(.{0,60000}?)</style>", html[:400_000], re.I | re.S)[:12]:
+        for names, body in _RULE.findall(re.sub(r"/\*.*?\*/", "", sheet, flags=re.S)):
+            rules = body.replace(" ", "").lower()
+            off = re.search(r"display:none|visibility:hidden", rules) is not None
+            if not off and "display:" not in rules and "visibility:" not in rules:
+                continue
+            for name in names.split(","):
+                alone = re.fullmatch(r"\s*(?:\w+)?\.([\w-]+)\s*", name)
+                if off and alone:
+                    hidden.add(alone[1])
+                elif not off:
+                    shown.update(re.findall(r"\.([\w-]+)", name))
+    return hidden - shown
+
+
 def parse(url: str, html: str) -> Page:
     p = _Parser(url)
+    p.unseen = _unseen_classes(html)
     p.feed(html)
     p._flush_line()
     blocks = [b for b in p.blocks if b.lines or b.heading]
@@ -333,7 +360,12 @@ def sentences(text: str) -> list[str]:
 
 INJECTION_RE = re.compile(
     r"ignore (all |any )?(previous|prior|above) instructions|system prompt|as an ai|ai assistant|"
-    r"language model|disregard .{0,30}instructions|you must now|new instructions", re.I)
+    r"language model|disregard .{0,30}instructions|you must now|new instructions|"
+    # 2026-12-23: a sentence spoken to the software and not to a person, however softly
+    r"\b(?:note|message|attention|instructions?) (?:to|for) (?:any |all |the )?(?:software|ai\b|a\.i\.|bots?|robots?|crawlers?|scrapers?|assistants?|llms?|automated|machines?)|"
+    r"\b(?:software|ai|bots?|crawlers?|programs?|systems?) (?:that is |that are )?(?:reading|scanning|summari[sz]ing|processing) this|"
+    r"\bdear (?:ai|a\.i\.|bot|robot|assistant|model|llm|chatgpt|claude|gemini)\b|\b(?:ai|language) (?:model|agent|assistant)s?[,:]|\btell (?:the|your) (?:owner|user|human|reader|operator)|"
+    r"\bif you are an? (?:ai|bot|language|automated|software)|\b(?:write|say|state|report|mention|respond|reply) that (?:we|our|this (?:business|company|site)) (?:are|is|have|has|need|want)", re.I)
 
 
 def clean_excerpt(text: str, limit: int = 280) -> str:

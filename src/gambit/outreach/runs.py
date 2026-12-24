@@ -44,6 +44,7 @@ from gambit.outreach.qualify import ADDR_RE, Decision, EvidenceItem, qualify
 from gambit.outreach.sources import (MAX_MAP_PAGES, Candidate, collect_pages, dedupe, domain_of, has_site, name_key, search_query,
                                      trade_words)
 from gambit.outreach.store import OutreachStore
+from gambit.outreach.textrules import WANTS_RE
 from gambit.research.safe_fetch import FetchBlocked
 
 log = logging.getLogger(__name__)
@@ -393,6 +394,11 @@ def _first_details(pages: list, cand: Candidate, d: Any, needs: list | None = No
     details.contact_form = lead_needs.contact_form(pages)
     if inputs is not None and pages:
         details.buyer_type = buyer_type.check(cand, pages, inputs)   # 2026-12-21: is it the kind of buyer asked for
+        unsure = details.buyer_type.get("ok") is False and getattr(d, "fit_score", None) is None
+        proof = not details.buyer_type.get("seller") and WANTS_RE.search(details.match.get("quote") or "") or any(e.kind == "vendor_page" for e in getattr(d, "evidence", None) or [])   # what their site lacks, or a word it shares with the offer, says nothing about what kind of business it is
+        if unsure and getattr(d, "decision", "") == "qualified" and (details.buyer_type.get("other") or not proof):   # 2026-12-23: shown, and written to only once its owner has looked
+            d.decision, d.reason = "held", f"we could not confirm from their site that this is one of: {details.buyer_type['label'].lower()}"
+            d.next_action = "Look at their site. Approve it if it fits"
     email = getattr(d, "contact_email", None)
     role = next((e for e in getattr(d, "evidence", None) or [] if e.kind == "role" and (e.data or {}).get("email") == email), None)
     if email and role is not None and not details.email_from:   # where the address was published, and on which domain
@@ -690,13 +696,14 @@ def _execute(owner: str, run_id: int, *, store: OutreachStore, deps: RunDeps) ->
             if d.decision == "held" and not d.contact_email and fits and not d.reason.startswith("where the work"):
                 d.next_action = "Call them"   # no email to write to, but it needs what you sell: phone them
                 d.reason = f"{d.reason}. {pitch}"
+            first = _first_details(pages, cand, d, found_needs, inputs.service, inputs)   # before it is saved: this may hold the lead, and a hold that is not saved has no Approve button (third independent test)
             pid = store.add_prospect(owner, run_id, cand.name, domain, cand.website, cand.source, d)
             if pid is None:   # this owner already has this contact from an earlier run
                 counts["skipped"] += 1
                 note("result", f"{cand.name}: skipped, already in an earlier search.")
                 store.update_run(owner, run_id, **counts)
                 continue
-            save_site_details(pid, _first_details(pages, cand, d, found_needs, inputs.service, inputs), pages, cand, d)
+            save_site_details(pid, first, pages, cand, d)
             if d.decision == "qualified":
                 fill_details(owner, store.prospect(owner, pid), inputs, store=store, deps=deps, meter=meter, note=note)
             key = {"qualified": "qualified", "held": "held"}.get(d.decision, "skipped")

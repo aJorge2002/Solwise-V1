@@ -1425,7 +1425,7 @@ def register_outreach_routes(app: Any, *, auth_on: Callable[[], bool], ensure_cs
                  *pipeline.counts([r["stage"] for r in rows])]
         held = [{"p": p, "stage": "new", "step": {"kind": "held", "needs": False, "button": "Open", "rank": 0, "at": "", "words":
                  f"Held for you: {p['reason'].rstrip('.')}."}} for p in store().leads(owner)
-                if p["decision"] == "held" and not lead_cards.is_lead(p, p["draft"])]   # not leads until you approve them
+                if p["decision"] == "held" and (not lead_cards.is_lead(p, p["draft"]) or p["draft"] is None and lead_cards.held_to_read(p) and not lead_cards.email_group(p))]   # not leads until you approve them
         views.append({"key": "held", "label": "Held for you", "n": len(held)})
         show = request.args.get("show") or ""
         if show not in {v["key"] for v in views}:
