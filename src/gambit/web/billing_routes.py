@@ -68,6 +68,13 @@ FREE_POSTS = frozenset({
     "work_plan_delete", "work_task_delete", "work_idea_delete", "work_event_delete", "work_conversation_delete",
     "work_archive", "work_disconnect", "work_event_google_remove",
 })
+
+
+def _only_removes(endpoint: str) -> bool:
+    """Discover's forms share an address between keeping and removing: the removing ones stay free (2026-12-23)."""
+    return endpoint.startswith("work_discover") and request.form.get("op") in ("unsave", "off", "drop")
+
+
 # POSTs that can finish and save a new report: each request that saves at least one counts as one analysis.
 ANALYSIS_POSTS = frozenset({
     "financials_upload", "financial_check_answers", "financial_check_analyse", "financial_check_sheet", "financial_check_kind",
@@ -179,7 +186,7 @@ class Billing:
         Reading saved work stays open to an account that ever had access; making new work needs access now."""
         if endpoint in EXEMPT_ENDPOINTS:
             return None
-        if endpoint.startswith("work_outreach"):   # 2026-11-27: lead searches also open with the agency's plan
+        if endpoint.startswith(("work_outreach", "work_discover")):   # 2026-11-27: lead searches also open with the agency's plan (Discover too, 2026-12-23)
             tier_pass = current_app.extensions.get("agency_tier_pass")
             if tier_pass is not None and tier_pass(user):
                 return None
@@ -189,7 +196,7 @@ class Billing:
                 return self._blocked("analyses", back, ent)
             return None
         if request.method == "POST":
-            return None if endpoint in FREE_POSTS else self._blocked(ent.reason, back, ent)
+            return None if endpoint in FREE_POSTS or _only_removes(endpoint) else self._blocked(ent.reason, back, ent)
         return None if ent.ever else self._blocked(ent.reason, back, ent)
 
     def _blocked(self, reason: str, back: str, ent: Entitlement) -> Any:

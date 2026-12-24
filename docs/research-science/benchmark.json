@@ -1,0 +1,1718 @@
+{
+ "about": "2 answers the question, 1 partly, 0 wrong. Judged 2026-12-23 by the model that built the search, from each posting's own words. Not independent validation.",
+ "people": {
+  "alex": {
+   "resume": "ALEX RIVERA (fictional)\nB.S. in Business Administration, minor in Mathematics, Fresno Test University, expected May 2028\nCoursework: linear algebra, probability, statistics\n- Built machine learning models in Python and PyTorch to classify microscopy images for a class project.\n- Cleaned survey data with pandas and SQL.\nSkills: Python, SQL, PyTorch, Git, data analysis",
+   "goals": [
+    "computational_biology",
+    "neuroscience"
+   ]
+  },
+  "sam": {
+   "resume": "SAM OKAFOR (fictional)\nM.S. in Computer Science, Test State University, 2019\n- Senior software engineer, 5 years. Python, C++, AWS, Docker, SQL.\n- Built data pipelines and deep learning services in PyTorch.\n",
+   "goals": [
+    "computational_biology",
+    "bioinformatics"
+   ]
+  },
+  "jo": {
+   "resume": "JO LINDQVIST (fictional)\nPh.D. candidate in Molecular Biology, Test Institute, expected 2028\nB.S. in Biology, 2022\n- CRISPR screens, cell culture, flow cytometry, qPCR and RNA-seq library preparation.\n- Analysis in R with Seurat.\n",
+   "goals": [
+    "genomics"
+   ]
+  }
+ },
+ "questions": [
+  {
+   "id": "cb-socal",
+   "text": "Find computational biology research positions in Southern California",
+   "reads": {
+    "about": [
+     "computational_biology"
+    ],
+    "filters": {
+     "type": [
+      "internship",
+      "postdoc",
+      "research_position"
+     ]
+    },
+    "place": "Southern California"
+   }
+  },
+  {
+   "id": "ug-python",
+   "text": "Find paid research projects suitable for an undergraduate with Python experience",
+   "reads": {
+    "about": [
+     "python"
+    ],
+    "filters": {
+     "career": [
+      "undergraduate"
+     ]
+    },
+    "paid": true
+   }
+  },
+  {
+   "id": "ml-genomics",
+   "text": "machine learning and genomics",
+   "reads": {
+    "about": [
+     "machine_learning",
+     "genomics"
+    ]
+   }
+  },
+  {
+   "id": "neuro-fellow",
+   "text": "Find neuroscience fellowships for graduate students",
+   "reads": {
+    "about": [
+     "neuroscience"
+    ],
+    "filters": {
+     "career": [
+      "graduate"
+     ],
+     "type": [
+      "fellowship"
+     ]
+    }
+   }
+  },
+  {
+   "id": "bioinf-remote",
+   "text": "bioinformatics scientist remote",
+   "reads": {
+    "about": [
+     "bioinformatics"
+    ],
+    "filters": {
+     "work": [
+      "remote"
+     ],
+     "type": [
+      "internship",
+      "postdoc",
+      "research_position"
+     ]
+    }
+   }
+  },
+  {
+   "id": "drug-fund",
+   "text": "research funding involving computational drug discovery",
+   "reads": {
+    "about": [
+     "pharmacology"
+    ],
+    "filters": {
+     "type": [
+      "career_award",
+      "challenge",
+      "contract",
+      "fellowship",
+      "grant",
+      "training"
+     ]
+    }
+   }
+  },
+  {
+   "id": "ai-neuro",
+   "text": "interdisciplinary opportunities involving AI and neuroscience",
+   "reads": {
+    "about": [
+     "machine_learning",
+     "neuroscience"
+    ]
+   }
+  },
+  {
+   "id": "ra-boston",
+   "text": "research associate cell culture Boston",
+   "reads": {
+    "about": [
+     "cell_culture"
+    ],
+    "filters": {
+     "type": [
+      "internship",
+      "postdoc",
+      "research_position"
+     ]
+    },
+    "place": "Boston"
+   }
+  },
+  {
+   "id": "postdoc-ml",
+   "text": "postdoc in protein design and machine learning",
+   "reads": {
+    "about": [
+     "structural_biology",
+     "machine_learning"
+    ],
+    "filters": {
+     "career": [
+      "postdoctoral"
+     ]
+    }
+   }
+  },
+  {
+   "id": "bio-intern",
+   "text": "biology internships for undergraduates",
+   "reads": {
+    "filters": {
+     "career": [
+      "undergraduate"
+     ],
+     "type": [
+      "internship"
+     ]
+    },
+    "words": "biology"
+   }
+  },
+  {
+   "id": "crispr",
+   "text": "CRISPR scientist",
+   "reads": {
+    "about": [
+     "crispr"
+    ],
+    "filters": {
+     "type": [
+      "internship",
+      "postdoc",
+      "research_position"
+     ]
+    }
+   }
+  },
+  {
+   "id": "biostat",
+   "text": "biostatistician clinical trials",
+   "reads": {
+    "about": [
+     "statistics",
+     "clinical_research"
+    ],
+    "filters": {
+     "type": [
+      "internship",
+      "postdoc",
+      "research_position"
+     ]
+    }
+   }
+  },
+  {
+   "id": "massspec",
+   "text": "mass spectrometry proteomics scientist",
+   "reads": {
+    "about": [
+     "mass_spec",
+     "proteomics"
+    ],
+    "filters": {
+     "type": [
+      "internship",
+      "postdoc",
+      "research_position"
+     ]
+    }
+   }
+  },
+  {
+   "id": "cancer-fund",
+   "text": "cancer genomics grants",
+   "reads": {
+    "about": [
+     "cancer",
+     "genomics"
+    ],
+    "filters": {
+     "type": [
+      "grant",
+      "training"
+     ]
+    }
+   }
+  },
+  {
+   "id": "lab-robots",
+   "text": "lab automation robotics engineer",
+   "reads": {
+    "about": [
+     "lab_automation",
+     "robotics"
+    ],
+    "filters": {
+     "type": [
+      "internship",
+      "postdoc",
+      "research_position"
+     ]
+    }
+   }
+  },
+  {
+   "id": "materials-ai",
+   "text": "materials science and AI",
+   "reads": {
+    "about": [
+     "materials_science",
+     "machine_learning"
+    ]
+   }
+  },
+  {
+   "id": "f31",
+   "text": "predoctoral fellowship",
+   "reads": {
+    "filters": {
+     "career": [
+      "graduate"
+     ],
+     "type": [
+      "fellowship"
+     ]
+    }
+   }
+  },
+  {
+   "id": "mental-early",
+   "text": "mental health research funding",
+   "reads": {
+    "about": [
+     "behavioral_science"
+    ],
+    "filters": {
+     "type": [
+      "career_award",
+      "challenge",
+      "contract",
+      "fellowship",
+      "grant",
+      "training"
+     ]
+    }
+   }
+  },
+  {
+   "id": "cryoem",
+   "text": "cryo-EM structural biology",
+   "reads": {
+    "about": [
+     "microscopy",
+     "structural_biology"
+    ]
+   }
+  },
+  {
+   "id": "entry-sd",
+   "text": "entry level lab jobs in San Diego",
+   "reads": {
+    "filters": {
+     "career": [
+      "entry"
+     ],
+     "type": [
+      "internship",
+      "postdoc",
+      "research_position"
+     ]
+    },
+    "place": "San Diego"
+   }
+  },
+  {
+   "id": "alex-fit",
+   "text": "",
+   "person": "alex",
+   "sort": "fit"
+  },
+  {
+   "id": "alex-goals",
+   "text": "",
+   "person": "alex",
+   "sort": "goals"
+  },
+  {
+   "id": "sam-goals",
+   "text": "",
+   "person": "sam",
+   "sort": "goals"
+  },
+  {
+   "id": "jo-fit",
+   "text": "",
+   "person": "jo",
+   "sort": "fit"
+  }
+ ],
+ "judgments": {
+  "cb-socal": {
+   "5f64f3f4fa6b12": 0,
+   "9be83d5078669a": 0,
+   "d22154ffc3cef0": 0,
+   "dc2531f457446d": 0,
+   "2208a1a445bd7c": 0,
+   "e7f63b00821dfc": 2,
+   "37e71238a194fa": 1,
+   "9a3d9f95df8428": 0,
+   "c5ebc502034dcc": 0,
+   "3024f8ffa6d93e": 0,
+   "995b0382092954": 1,
+   "eb94483d43cdf6": 1,
+   "f3e377bd31a7ce": 1
+  },
+  "ug-python": {
+   "4441bc150687d3": 0,
+   "c5a1b2bfdd3951": 2,
+   "2a7bbc1cc0aec2": 0,
+   "c0aebf1d37a100": 0,
+   "d54e4730d423d0": 0,
+   "04dbb0e885c662": 2,
+   "86b6ae0ca1288d": 2,
+   "ce4f81f91c3ad1": 1,
+   "9dce2cce5224f3": 1,
+   "4ff8bb6e99f56f": 0,
+   "9b67d281b8a32d": 0,
+   "31e571221913b2": 2,
+   "588e00bed434ce": 1,
+   "2ff0e9d54462d3": 0,
+   "c312ba33a61675": 0,
+   "1f41ba13eceb9e": 0,
+   "d29559260b5f22": 0
+  },
+  "ml-genomics": {
+   "c693f66b487835": 1,
+   "87cbf6e78d9f61": 2,
+   "1f0f59e7c0c90b": 2,
+   "c26dd528bdfdab": 2,
+   "995b0382092954": 2,
+   "3db50eca10d042": 1,
+   "b95427a2158f5d": 2,
+   "1949c2504ef604": 2,
+   "2f04c12dd4b996": 1,
+   "f6298e747261cf": 1,
+   "af60572fb09712": 2,
+   "17c45c4f076b38": 2,
+   "1c13a63dbf2d4b": 2,
+   "e7c3e08b77d22a": 2
+  },
+  "bioinf-remote": {
+   "10355976fb4381": 0,
+   "fffa89ecb12dc1": 0,
+   "b95427a2158f5d": 0,
+   "9abc84fd7c9bca": 2,
+   "d86b8f3fe73203": 2,
+   "c26dd528bdfdab": 2,
+   "2ab72dbf9869f4": 2,
+   "7af97bab6054ca": 2,
+   "7da323f65723e8": 2,
+   "07caaf528b5ac5": 0,
+   "1f0f59e7c0c90b": 1,
+   "d1b83393671214": 2,
+   "82078b34b7a3e1": 0,
+   "46d37ad8dbf1ec": 0
+  },
+  "drug-fund": {
+   "7c1aa7efcdb4c1": 0,
+   "01a1f57dc5f253": 0,
+   "b51540b37031b8": 0,
+   "4441bc150687d3": 0,
+   "cd664cf79e63eb": 0,
+   "21512c283487fc": 1,
+   "0feae9418c62db": 2,
+   "4146e682bc78fb": 1,
+   "08d67ae8e095de": 0,
+   "2b40e8c223c646": 1,
+   "d0c367b3db5dc5": 0,
+   "3327cac0b9cdd5": 0,
+   "0769032262b6e6": 1,
+   "ee568ab5889b72": 1,
+   "1261a89f7c9198": 0,
+   "46ec395a67e0a6": 1,
+   "57769481d5750f": 1,
+   "e06874ad8aeb55": 0,
+   "1a4758a1ccbf2c": 1
+  },
+  "ai-neuro": {
+   "83c750c70693dc": 0,
+   "f79fedda9aeb9a": 2,
+   "28ebb76f052201": 1,
+   "1d36f59d4a3d86": 2,
+   "89fd6fb6e43581": 2,
+   "9dce2cce5224f3": 2,
+   "9a6bc6f5df698a": 1,
+   "8b863b84d06716": 1,
+   "d557edd1a8a213": 1,
+   "c693f66b487835": 1,
+   "396cf70a7ed8e1": 1,
+   "c5ebc502034dcc": 0,
+   "c358b0be913b3e": 2,
+   "3eeea2b4724129": 1,
+   "1b66ba6d24e0e5": 2,
+   "6191b5a1f4502c": 0,
+   "cfd39b961cce1a": 1,
+   "5999a318808f7e": 2
+  },
+  "ra-boston": {
+   "6c41cc658fa2e2": 1,
+   "eae1255e572eca": 0,
+   "a491fd5f52c521": 0,
+   "080854d04a3209": 0,
+   "8a8e02d43e7595": 2,
+   "4888554ffe9e7e": 2,
+   "10f609c1aaab95": 1,
+   "5ce5b0309d804f": 1,
+   "3353e5c8e336c2": 1,
+   "3db50eca10d042": 0
+  },
+  "bio-intern": {
+   "b0cafb920c98a2": 0,
+   "6edc613fa76f26": 0,
+   "2208a1a445bd7c": 0,
+   "547d00df6a662d": 0,
+   "13fa57a70c31f4": 0,
+   "e40db5d821afec": 2,
+   "a74ed12e527c5a": 2,
+   "04dbb0e885c662": 2,
+   "253d1f3f121e92": 2,
+   "ebf28b3f15d658": 2,
+   "304e82d22386ff": 2,
+   "c312ba33a61675": 0,
+   "2ff0e9d54462d3": 0,
+   "1f41ba13eceb9e": 0,
+   "4ff8bb6e99f56f": 0,
+   "70330eab746bf5": 1,
+   "9b67d281b8a32d": 0
+  },
+  "crispr": {
+   "69f20cc515c0ae": 1,
+   "e3637f411a1a40": 1,
+   "2cafbc61926aee": 2,
+   "fbb5e407e1ed3d": 2,
+   "237d15b039c440": 2,
+   "84b6b50caa3ac4": 2,
+   "b717c1cc4721ce": 1,
+   "34a5730c01427a": 1,
+   "7230283d2e9bd4": 2,
+   "3dea3eca3dda21": 1,
+   "d0c4c4fa3458e6": 2,
+   "7aa0c4b43027ac": 2,
+   "6558903e82f6fc": 1,
+   "045c371d3ba060": 1,
+   "a650776c51539c": 1,
+   "848aae59ef2fca": 1
+  },
+  "cancer-fund": {
+   "66c3065d1a782d": 0,
+   "c26dd528bdfdab": 0,
+   "10f6482235b2c9": 0,
+   "d86b8f3fe73203": 0,
+   "3db50eca10d042": 0,
+   "31a7788c6a86ba": 2,
+   "13d6c85fb9f46b": 2,
+   "21a17180e6a51f": 1,
+   "706004d3321fd9": 2,
+   "f359a6accd6978": 2,
+   "5b619c58898bc5": 1,
+   "dfc466cb7ab228": 0,
+   "6065f041d7123d": 0,
+   "8c186c6356a0ad": 0,
+   "4ee48a36d6d25a": 0
+  },
+  "lab-robots": {
+   "ad01aeb0a4df58": 1,
+   "80ee8e5beb252c": 2,
+   "fd867e31d3579b": 2,
+   "e992e676fe486c": 2,
+   "cff63c610c3eca": 2,
+   "ee5968161130bb": 2,
+   "1a20bb5772b322": 2,
+   "d3c42c9dfc51ba": 2,
+   "8885e16e5feb5d": 1,
+   "cd751211add712": 2,
+   "a36b41bc01e6b3": 1,
+   "ca39dc952f2b41": 2,
+   "fa0044d71a85c5": 2,
+   "f4def4341522a3": 1
+  },
+  "f31": {
+   "391adad9cd3a99": 1,
+   "75a35f1e8a69d6": 2,
+   "d664e40f7e325d": 2,
+   "789bbc6c25f670": 2,
+   "36fcb03e1d982b": 2,
+   "2a63210fe7b809": 2,
+   "1605698344da2a": 1,
+   "e577e98ccb65a7": 1,
+   "cc8eae826ddaba": 2,
+   "f8314964848ab5": 1,
+   "c3c87c3fa11c34": 1
+  },
+  "sam-goals": {
+   "dc2531f457446d": 2,
+   "d22154ffc3cef0": 2,
+   "1f0f59e7c0c90b": 2,
+   "9abc84fd7c9bca": 1,
+   "f3e377bd31a7ce": 1,
+   "7da323f65723e8": 2,
+   "10355976fb4381": 2,
+   "dafdfa4284c189": 2,
+   "37e71238a194fa": 2,
+   "e211b9a11263f0": 2,
+   "ebb65d4d33f7f9": 2,
+   "bb5762e6eef62e": 0,
+   "d86b8f3fe73203": 0,
+   "2ab72dbf9869f4": 0,
+   "c26dd528bdfdab": 0,
+   "fffa89ecb12dc1": 2
+  },
+  "jo-fit": {
+   "d937acc8968d29": 1,
+   "0a65e36332e0fc": 2,
+   "272c834d88421e": 1,
+   "a491fd5f52c521": 2,
+   "3db50eca10d042": 1,
+   "96805b80862505": 2,
+   "2dd23ccf9cf828": 1,
+   "93fdb6f335493a": 2,
+   "eae1255e572eca": 1,
+   "87cbf6e78d9f61": 2,
+   "a17f058e104ae2": 2,
+   "98c901baeb1566": 1,
+   "87eabc076fb31a": 1,
+   "f1b036cfd9b4a7": 2,
+   "aeb9d805e63fea": 0,
+   "c7a5ebeab03f0f": 1,
+   "4ed8adba7786fa": 1,
+   "1c13a63dbf2d4b": 1,
+   "1bea10add2d981": 0,
+   "46e8da6f5d08de": 0,
+   "848aae59ef2fca": 0,
+   "5e7b5c4d1a7f30": 0,
+   "c8b9cae22af449": 0,
+   "304e82d22386ff": 1
+  },
+  "biostat": {
+   "85a09094f65be9": 1,
+   "bae45bac9aa158": 1,
+   "f06005c15717a1": 2,
+   "e6a8083fe554f9": 2,
+   "f293a32c331e77": 2,
+   "53d9717983c069": 2,
+   "9cf5fd21098e76": 2,
+   "99f0910978dc0a": 2,
+   "74daa4af5483ca": 2,
+   "c264ffb9ed72be": 2,
+   "cbab03c38423f2": 0,
+   "b935094c595cfa": 0
+  },
+  "massspec": {
+   "253d1f3f121e92": 2,
+   "b4757154b30faf": 2,
+   "5622d76a602cdc": 2,
+   "3da5ee444069ca": 2,
+   "54353cc8239ac1": 1,
+   "b6e5e34e2b0ce5": 1,
+   "e222e6d34b0504": 1,
+   "04dbb0e885c662": 1,
+   "6333ab698bb3b7": 1,
+   "bec9cd3948a690": 1,
+   "b0e9ce8fd67f8a": 1,
+   "2295f608516351": 2,
+   "4fdb41268375bb": 2,
+   "dc2531f457446d": 1,
+   "87fcbfae07a172": 2,
+   "9ef22942d2f955": 1
+  },
+  "materials-ai": {
+   "45fc8cf699be8d": 2,
+   "9dcd72435c2ea4": 2,
+   "e5a7c701e9e86d": 2,
+   "e7006634b341f1": 2,
+   "83996100610a69": 2,
+   "b52a13013f328a": 2,
+   "0210e6a0f525fa": 1,
+   "d4e9a527d5e845": 1,
+   "5dbafa2c9f4dcb": 2,
+   "f53d651c170308": 2,
+   "40bad5c71b7855": 1,
+   "46fe218e7631d9": 2
+  },
+  "mental-early": {
+   "efb9a5a23513e4": 2,
+   "fa1c82c241dc76": 2,
+   "7083493a5eb2da": 2,
+   "0b167e38ea0e7b": 2,
+   "2b81a293655bef": 2,
+   "39e3d3d3f15c29": 2,
+   "ccbe2651e5af3b": 2,
+   "9236162e6f9036": 2,
+   "5cbb0321f910a4": 2,
+   "e1603edea4126a": 2
+  },
+  "cryoem": {
+   "252737f1a84c79": 1,
+   "b0cafb920c98a2": 1,
+   "547d00df6a662d": 1,
+   "a74ed12e527c5a": 2,
+   "b51540b37031b8": 0,
+   "7fa69ec3a7220a": 2,
+   "3965d0cb680f57": 0,
+   "0231f2076fdb0a": 1,
+   "d218d746dc88e8": 1,
+   "4f11f09fd996ec": 1,
+   "1e822a137d4243": 0
+  },
+  "entry-sd": {
+   "c7a5ebeab03f0f": 1,
+   "55a3dcc05f2e4f": 0,
+   "aa287b8ef83616": 2,
+   "4d1bd2eb4f0a2c": 2,
+   "c8f30c79bf65d3": 2,
+   "ce3dacf29757c0": 2,
+   "9691483df22e0e": 2,
+   "2bf2aa61e12856": 1,
+   "d11c0b1b5ad6db": 0,
+   "a5989b2e906185": 0,
+   "ea031f28dfb43a": 0
+  },
+  "alex-fit": {
+   "9dce2cce5224f3": 2,
+   "86b6ae0ca1288d": 2,
+   "94cab41d93860e": 0,
+   "032f7d889da0ff": 2,
+   "588e00bed434ce": 0,
+   "253d1f3f121e92": 1,
+   "74a5eb3448771f": 1,
+   "cfe930bb0d2672": 1,
+   "719139db6612fd": 0,
+   "7ee19f46717985": 0,
+   "5f7c1ae824b6cb": 0,
+   "8d710a0a4ff691": 0,
+   "b2fd62c700a968": 0,
+   "679c31ac0d24cc": 0,
+   "ce4f81f91c3ad1": 1,
+   "a7399b8f414017": 0,
+   "30d5877fb4ba71": 1,
+   "3278539f666995": 0,
+   "75056ae572437b": 0,
+   "770006b65e2622": 0,
+   "fcf6c489b567e3": 0,
+   "905e0c4b66d1f7": 1
+  },
+  "alex-goals": {
+   "9dce2cce5224f3": 2,
+   "243cf1916bd17e": 1,
+   "b593db990a4879": 2,
+   "89fd6fb6e43581": 1,
+   "ea88a180a05826": 1,
+   "aa74ba934def2d": 0,
+   "d22154ffc3cef0": 1,
+   "57298a21047ecd": 0,
+   "28907f9b12f2f6": 0,
+   "db3c7cc0616778": 0,
+   "cfe930bb0d2672": 1,
+   "d54e4730d423d0": 0,
+   "21ec9f5a7f916e": 1,
+   "ff42c78d6a9d0c": 0,
+   "669e580f18333e": 1,
+   "3024f8ffa6d93e": 0,
+   "cfd39b961cce1a": 0,
+   "1a8db872ebec06": 0,
+   "1b66ba6d24e0e5": 0,
+   "6191b5a1f4502c": 0
+  },
+  "neuro-fellow": {
+   "c51e831049f8cc": 0,
+   "7d081e10a76e56": 0,
+   "7c5a05fbb92a8f": 0,
+   "6c5ab0e4ac18fe": 0,
+   "b2c90eb40dc05b": 0,
+   "cc8eae826ddaba": 2,
+   "c312ba33a61675": 0,
+   "6333ab698bb3b7": 1,
+   "d664e40f7e325d": 2,
+   "789bbc6c25f670": 1,
+   "8fefe534db7429": 0,
+   "1b66ba6d24e0e5": 1,
+   "75a35f1e8a69d6": 2,
+   "36fcb03e1d982b": 1
+  },
+  "postdoc-ml": {
+   "9ff7c7f6032101": 0,
+   "70869f0dfee476": 2,
+   "3024f8ffa6d93e": 2,
+   "af60572fb09712": 2,
+   "f40375b950f9a3": 1,
+   "066aa117f7ea53": 1,
+   "3b33493fe96701": 1,
+   "d22154ffc3cef0": 0,
+   "719139db6612fd": 0,
+   "68b6212969b5d8": 1,
+   "b1cf1caab88940": 1,
+   "5a70e4f7f78c34": 0,
+   "babdb98912565a": 0,
+   "cfd39b961cce1a": 1,
+   "1168a532d56880": 0,
+   "f67c3e0956a09e": 0,
+   "315b67b37a68aa": 1
+  }
+ },
+ "auditor": {
+  "about": "20 other questions, written and graded on 2026-12-23 by a separate reviewer who did not write the search. Only the first ten results the search gave that day were graded. The other results, and the first five of a plain text search, were graded by the second reviewer. On 2026-12-23 a third separate reviewer graded what was left, without knowing which search had found it.",
+  "questions": [
+   {
+    "text": "postdoc in neuroscience",
+    "judged": {
+     "1c94d4b1584237": 0,
+     "c51e831049f8cc": 0,
+     "f5fcc8f5c641c9": 2,
+     "cf031bd6741c50": 1,
+     "df62304d790161": 2,
+     "cc8eae826ddaba": 1,
+     "7d081e10a76e56": 0,
+     "352d2e699b4613": 0,
+     "7c5a05fbb92a8f": 0,
+     "cfd39b961cce1a": 1,
+     "6c5ab0e4ac18fe": 0,
+     "2f7002e6436eaf": 0
+    }
+   },
+   {
+    "text": "immunology grants for early stage investigators",
+    "judged": {
+     "1f2d3d5a3370aa": 1,
+     "154618b35b8cb1": 1,
+     "2ad1dc14280062": 1,
+     "a87c045d6f961b": 1,
+     "433e564104d317": 0,
+     "8fd5119aae8f5d": 1,
+     "98dadce3c859e1": 1,
+     "3a0222b99ad2f7": 0,
+     "933a8bbed4ec4e": 0,
+     "69ce37a07a93d1": 1,
+     "1bca91fe16289e": 1,
+     "3080cc9b3dce2d": 0,
+     "4bb722f271bd51": 0,
+     "ecb2b2fdd0b605": 1,
+     "373b9a55796374": 0,
+     "1fd1429ceb5f04": 0,
+     "f5534c2b4e591d": 0,
+     "cd6e3a95d74e3f": 0
+    }
+   },
+   {
+    "text": "K99 pathway to independence award",
+    "judged": {
+     "ece2d91a45eed4": 2,
+     "1b06a3f3e7bc5b": 2,
+     "fe0bc19e114206": 2,
+     "6119a0521d91cd": 2,
+     "7f10b371908cb2": 2,
+     "e2ebbfa314c89a": 1,
+     "ce96fb023e2d27": 0,
+     "1a4cb7234b4c7f": 0,
+     "d81712a034f458": 1,
+     "499d440b2d5042": 0
+    }
+   },
+   {
+    "text": "SBIR phase I funding for medical devices",
+    "judged": {
+     "179effd9391868": 1,
+     "eacdd98d19738e": 1,
+     "0b69cd57655c84": 1,
+     "58af08132291f4": 1,
+     "24a580216ed50b": 1,
+     "e5e99e9cfddcf9": 1,
+     "da074819b4182f": 0,
+     "fb7978d28ab376": 1,
+     "3f7a48ecd25d34": 0,
+     "8a08299eb02c7f": 0,
+     "84fa2b1916affa": 0,
+     "6b6845731785d3": 2,
+     "2f9e1a26eb1302": 1
+    }
+   },
+   {
+    "text": "flow cytometry research associate in the Bay Area",
+    "judged": {
+     "ad9c508304dad6": 1,
+     "4888554ffe9e7e": 0,
+     "357695c8ca1af2": 1,
+     "a17f058e104ae2": 0,
+     "b717c1cc4721ce": 2,
+     "7d593f2425270e": 2,
+     "432c14cc658809": 1,
+     "2f9651fd12a200": 1,
+     "2cafbc61926aee": 2,
+     "fbb5e407e1ed3d": 1,
+     "eae1255e572eca": 2,
+     "ec5bd134e5bdb5": 2,
+     "a491fd5f52c521": 2,
+     "e781c2b28198f0": 0
+    }
+   },
+   {
+    "text": "summer internship microbiology undergraduate",
+    "judged": {
+     "1c1e94f649205b": 0,
+     "f990571958eb83": 0,
+     "6fb15a4384698f": 0,
+     "e716aeda66ebf7": 0,
+     "5e1dc7f53fcbab": 0,
+     "905e0c4b66d1f7": 0,
+     "ce4f81f91c3ad1": 0,
+     "ebf28b3f15d658": 1,
+     "9b67d281b8a32d": 0,
+     "8bee5aa778eb2b": 0,
+     "2ff0e9d54462d3": 0,
+     "c312ba33a61675": 0,
+     "253d1f3f121e92": 1,
+     "304e82d22386ff": 1,
+     "30d5877fb4ba71": 0,
+     "04dbb0e885c662": 1,
+     "db576307c7613b": 0,
+     "a74ed12e527c5a": 1,
+     "e40db5d821afec": 1
+    }
+   },
+   {
+    "text": "funding for climate change and ocean research",
+    "judged": {
+     "599632308dc8e6": 2,
+     "08594b6c284d23": 0,
+     "aacfd38120ea81": 1,
+     "3c07c266585525": 1,
+     "ed87c8ad190d35": 2,
+     "cd64d7a7803737": 1,
+     "5423b96f9e6817": 1,
+     "9064bf658628d2": 0,
+     "e0f6b1fadd4bc1": 1,
+     "6c477249451fc0": 0,
+     "66b006745b541c": 1,
+     "9f238c95d077d2": 0,
+     "c72797c778cf1f": 0,
+     "41af277382c690": 0,
+     "ec2ee77d3e2ed3": 0,
+     "abc2a40ffd8e08": 0,
+     "1168a532d56880": 0
+    }
+   },
+   {
+    "text": "toxicologist, in vitro safety assays",
+    "judged": {
+     "49af1370c5e1eb": 1,
+     "b717c1cc4721ce": 0,
+     "f0a7499916f6b2": 0,
+     "14ac4d303794c1": 0,
+     "03a59bcec21ba5": 2,
+     "87eabc076fb31a": 1,
+     "e7406ada6b8ff2": 1,
+     "f88e928dd5c5fe": 0,
+     "4ed8adba7786fa": 1,
+     "463fbf1d8ce607": 1,
+     "e17d8bc30d304b": 0,
+     "5866e94c77c8e9": 1,
+     "2bf18b18ffcf1a": 2
+    }
+   },
+   {
+    "text": "Alzheimer's disease clinical trial grants",
+    "judged": {
+     "65aa0bf527fd35": 0,
+     "2e9fb35ca5cae9": 0,
+     "9e4948a9c18f0a": 0,
+     "96ae8f31dd603e": 0,
+     "2b40e8c223c646": 2,
+     "bef069b45d0b37": 2,
+     "4f8a1632660939": 2,
+     "5574e900575625": 0,
+     "8eb27225687d6d": 0,
+     "4e21529eb5243a": 1,
+     "1c1e94f649205b": 0,
+     "57769481d5750f": 2,
+     "397710234b159b": 0,
+     "46ec395a67e0a6": 1,
+     "0feae9418c62db": 0,
+     "9695bae18e3635": 2,
+     "c9920d64c13034": 0
+    }
+   },
+   {
+    "text": "quantum computing research funding",
+    "judged": {
+     "9dcd72435c2ea4": 1,
+     "e5a7c701e9e86d": 0,
+     "f6bfd540076f66": 2,
+     "152da970740557": 2,
+     "e2e2af3b97d84b": 2,
+     "5ac72ab2312fae": 0,
+     "3c65a4b2fea25c": 0,
+     "f4f0b2499d6aa3": 1,
+     "4b7ac804df6f4e": 0,
+     "e9946b8209943a": 2,
+     "80078665e61a3e": 0,
+     "373a0e1630bab5": 1
+    }
+   },
+   {
+    "text": "patch clamp electrophysiology job",
+    "judged": {
+     "55cced7daa18ea": 2,
+     "a814ea623de850": 1,
+     "7230283d2e9bd4": 1,
+     "87d3ca21bba39f": 0,
+     "9dce2cce5224f3": 1,
+     "7f8482260c9b97": 1,
+     "a36b41bc01e6b3": 1,
+     "f5fcc8f5c641c9": 2,
+     "ea88a180a05826": 1,
+     "15a2c49e63240b": 1,
+     "cb83d32c33ac7b": 1,
+     "84fceec35fc9a3": 0,
+     "7f10daab7799a3": 0,
+     "70ba0898ad8f93": 1
+    }
+   },
+   {
+    "text": "histology technician",
+    "judged": {
+     "6a24c1f90f4ef3": 1,
+     "0c3590aaec56cd": 2,
+     "3070c30dc46471": 2,
+     "4888554ffe9e7e": 0,
+     "b3cb2059019b8f": 0,
+     "080854d04a3209": 0,
+     "27d9e690cff7d8": 2,
+     "eca460bfa24ab2": 1,
+     "cc8c29d3b46556": 2,
+     "f27107387072ac": 1,
+     "9c0209826b49b6": 1,
+     "836d5acd4b3676": 0,
+     "b30577aedca0e7": 0,
+     "28907f9b12f2f6": 0,
+     "db8519b6494b70": 0,
+     "bf450ba8482f34": 0,
+     "e10c1fb3d702bc": 0
+    }
+   },
+   {
+    "text": "medicinal chemist small molecule drug discovery",
+    "judged": {
+     "5a70e4f7f78c34": 1,
+     "e8931538d62e60": 0,
+     "7f2ce31c4dfcf2": 0,
+     "ee568ab5889b72": 0,
+     "c7052d45ae02e9": 2,
+     "95f342d25d0489": 2,
+     "f0a7499916f6b2": 0,
+     "b11b9211916029": 2,
+     "1e822a137d4243": 2,
+     "4c839421df276e": 0,
+     "2b40e8c223c646": 0,
+     "47fac7762df849": 1,
+     "0769032262b6e6": 0,
+     "a4020098f003f0": 0,
+     "5b0275613419e4": 0,
+     "61592aad2298cc": 2,
+     "3965d0cb680f57": 1,
+     "930824fa227a35": 2
+    }
+   },
+   {
+    "text": "single cell RNA-seq analysis in R",
+    "judged": {
+     "bec9cd3948a690": 1,
+     "f79fedda9aeb9a": 0,
+     "3db50eca10d042": 0,
+     "bb5762e6eef62e": 2,
+     "e7c3e08b77d22a": 2,
+     "1c13a63dbf2d4b": 1,
+     "aeb9d805e63fea": 1,
+     "357695c8ca1af2": 1,
+     "caa4f2f3ce2034": 1,
+     "87cbf6e78d9f61": 1
+    }
+   },
+   {
+    "text": "NSF postdoctoral fellowship in biology",
+    "judged": {
+     "ab51c9d9675ded": 0,
+     "91d846a6495cfd": 0,
+     "884fff2a2d9ca8": 0,
+     "3024f8ffa6d93e": 0,
+     "f40375b950f9a3": 2
+    }
+   },
+   {
+    "text": "vaccine research",
+    "judged": {
+     "c293171b005928": 0,
+     "05cc2f319ae5f1": 1,
+     "f5534c2b4e591d": 0,
+     "350dbec800e087": 1,
+     "69ce37a07a93d1": 2,
+     "1fd1429ceb5f04": 0,
+     "b7f96733357303": 0,
+     "2e9fb35ca5cae9": 1,
+     "65aa0bf527fd35": 0,
+     "96ae8f31dd603e": 1,
+     "9e4948a9c18f0a": 1,
+     "7858ca0324c5b4": 0,
+     "f7cb2f324a9a65": 0,
+     "198e808d7e1247": 0,
+     "519f6a1eb39085": 0,
+     "076026987aa29a": 0,
+     "07aadb4d7f5b50": 0,
+     "09b685e030edf7": 0,
+     "46e8da6f5d08de": 1
+    }
+   },
+   {
+    "text": "thin film deposition or X-ray diffraction scientist",
+    "judged": {
+     "b0b11f027e009a": 2,
+     "b9e784afa369da": 2,
+     "d159e9d951d882": 2,
+     "ce6c8cc1e21b3d": 1,
+     "c23f69e4d649d5": 0,
+     "16b81a4d433ef6": 0,
+     "813cd3d8f251c8": 0,
+     "a2d283f0a8fed2": 1,
+     "a4058b881c3ce0": 1,
+     "ea18bf074f8961": 1,
+     "4cb1c660152be7": 2,
+     "f53d651c170308": 1,
+     "ec99f2a02224fe": 0,
+     "45fc8cf699be8d": 0
+    }
+   },
+   {
+    "text": "research training programs for undergraduates",
+    "judged": {
+     "5f2e34f3f42289": 0,
+     "1a0d92d010c7c8": 0,
+     "3fae9d62211071": 0,
+     "7e8cfb4b5655a6": 0,
+     "a1f23ca8405451": 0,
+     "67674803d6bd46": 0,
+     "3da6534c56e229": 0,
+     "05c33caa985ca1": 0,
+     "9b67d281b8a32d": 0,
+     "4ff8bb6e99f56f": 2,
+     "1f41ba13eceb9e": 2,
+     "c2f5d15a2ac6e0": 0,
+     "d121948eb8aa1d": 0,
+     "e2c71171300af1": 0,
+     "a74ed12e527c5a": 1,
+     "2ff0e9d54462d3": 0,
+     "c312ba33a61675": 1,
+     "8ac82a4c993fc1": 2
+    }
+   },
+   {
+    "text": "pharmacokinetics DMPK scientist",
+    "judged": {
+     "5b45e7eb3e1bac": 2,
+     "dbc3f4f508223b": 2,
+     "87a3f494956d5d": 2,
+     "d23b479a93d315": 2,
+     "03921e357cb883": 2,
+     "af21e6476f0580": 2,
+     "2d0a980b75ba23": 2,
+     "079bfdab1243ba": 2,
+     "01a90cb3fe2de5": 2,
+     "9b7cb04ba1ed73": 1,
+     "1e822a137d4243": 0,
+     "01a1f57dc5f253": 0,
+     "328326f93eee31": 2,
+     "cc8746508d7361": 2,
+     "c81b62c66b201d": 1
+    }
+   },
+   {
+    "text": "medical director oncology physician",
+    "judged": {
+     "09e1b17a7b7361": 2,
+     "1d8cab3f202caf": 2,
+     "a9f9e2a2e2138b": 2,
+     "a3d0c98b303e32": 2,
+     "836d5acd4b3676": 2,
+     "b30577aedca0e7": 2,
+     "6509381cc6bb90": 2,
+     "66c3065d1a782d": 2,
+     "5f04d8c6b6c2b8": 1,
+     "02d3ac02c8fad7": 0,
+     "8c862c6d36587f": 2,
+     "154a1260c617d0": 0,
+     "af424dcc753442": 0,
+     "09bfad801cf1c4": 0,
+     "02076db9056db4": 0
+    }
+   }
+  ]
+ },
+ "reviewer2": {
+  "about": "15 more questions, written and graded on 2026-12-23 by a second separate reviewer after the first fixes. The first five results of the page and of a plain text search were graded. On 2026-12-23 a third separate reviewer graded what was left, without knowing which search had found it.",
+  "questions": [
+   {
+    "text": "summer research internship for a biology undergraduate",
+    "judged": {
+     "e40db5d821afec": 2,
+     "a74ed12e527c5a": 2,
+     "04dbb0e885c662": 2,
+     "253d1f3f121e92": 2,
+     "ebf28b3f15d658": 2,
+     "1c1e94f649205b": 0,
+     "6333ab698bb3b7": 0,
+     "905e0c4b66d1f7": 0,
+     "30d5877fb4ba71": 0,
+     "304e82d22386ff": 2,
+     "9b67d281b8a32d": 0,
+     "c312ba33a61675": 0,
+     "8bee5aa778eb2b": 0,
+     "70330eab746bf5": 1,
+     "2ff0e9d54462d3": 0,
+     "db576307c7613b": 0
+    }
+   },
+   {
+    "text": "machine learning internship in drug discovery for PhD students",
+    "judged": {
+     "5e7b5c4d1a7f30": 1,
+     "ca6f7f15e45f19": 2,
+     "46fe218e7631d9": 0,
+     "3b33493fe96701": 0,
+     "e9d19caf796640": 0,
+     "0f0f0df29aecb3": 2,
+     "304e82d22386ff": 0,
+     "9ed28cf7bb4110": 1,
+     "a814ea623de850": 0,
+     "1c13a63dbf2d4b": 1,
+     "eedb9782011b7c": 1,
+     "87cbf6e78d9f61": 1,
+     "4eab731d39e628": 0
+    }
+   },
+   {
+    "text": "fellowship for a PhD student in cancer biology",
+    "judged": {
+     "fb5fee5ed5eaf7": 0,
+     "ec61afa2921668": 0,
+     "dc2531f457446d": 0,
+     "fb3aea0b680dae": 0,
+     "1e3d513833e7c9": 0,
+     "d664e40f7e325d": 2,
+     "75a35f1e8a69d6": 2,
+     "789bbc6c25f670": 1,
+     "36fcb03e1d982b": 1
+    }
+   },
+   {
+    "text": "postdoctoral fellowship I can apply for myself",
+    "judged": {
+     "884fff2a2d9ca8": 2,
+     "f40375b950f9a3": 2,
+     "91d846a6495cfd": 2,
+     "ab51c9d9675ded": 2,
+     "ad059e3ca4917e": 1,
+     "779ce934edb432": 1,
+     "70869f0dfee476": 1,
+     "df62304d790161": 1
+    }
+   },
+   {
+    "text": "protein scientist with cryo-EM experience in Boston",
+    "judged": {
+     "4888554ffe9e7e": 0,
+     "a74ed12e527c5a": 0,
+     "252737f1a84c79": 0,
+     "b51540b37031b8": 1,
+     "0231f2076fdb0a": 0,
+     "432c14cc658809": 0,
+     "9f28c54512162e": 0,
+     "d218d746dc88e8": 0,
+     "3965d0cb680f57": 0
+    }
+   },
+   {
+    "text": "career award for postdocs moving to a faculty position",
+    "judged": {
+     "9624e5880e05aa": 0,
+     "df62304d790161": 0,
+     "f5fcc8f5c641c9": 0,
+     "af60572fb09712": 0,
+     "cf031bd6741c50": 0,
+     "779ce934edb432": 0,
+     "ffeeadb0713acf": 0,
+     "8ff677b7565545": 0,
+     "8ceadff3212f28": 0,
+     "4ab12db7f31cef": 0,
+     "576f38c7d996fb": 2,
+     "1a4cb7234b4c7f": 0,
+     "6119a0521d91cd": 2,
+     "e2ebbfa314c89a": 2,
+     "499d440b2d5042": 0,
+     "ece2d91a45eed4": 2,
+     "fe0bc19e114206": 2,
+     "7e9bb2a0ea04fa": 1,
+     "12fe8e277b56e0": 0,
+     "1b06a3f3e7bc5b": 2
+    }
+   },
+   {
+    "text": "R01 funding for neurodegeneration",
+    "judged": {
+     "0feae9418c62db": 2,
+     "9236162e6f9036": 0,
+     "5c4d6b74c0ae17": 0,
+     "61f8de9fa93c43": 1,
+     "60f33d8285b15c": 0,
+     "bf47c8fd8350a6": 0,
+     "4ea4a37347cfb1": 1,
+     "e1603edea4126a": 0,
+     "50490e2b7cef36": 0,
+     "91c88f7b00ff25": 0,
+     "c9920d64c13034": 1,
+     "28907f9b12f2f6": 0,
+     "a56f978cd2219d": 0,
+     "25d01e090e763b": 0,
+     "3ab4f5e223b997": 0
+    }
+   },
+   {
+    "text": "NSF grants for materials chemistry",
+    "judged": {
+     "c8cb188219c21b": 2,
+     "2c7505435caf1f": 1,
+     "b7fecc12a71d87": 0,
+     "d159e9d951d882": 0,
+     "3c65a4b2fea25c": 1,
+     "fe59fa4f72904b": 0,
+     "0a691e8d261d98": 0,
+     "872880c7bb20f1": 0
+    }
+   },
+   {
+    "text": "shared instrumentation grant for a mass spectrometer",
+    "judged": {
+     "507692c2556f04": 2,
+     "80ee8e5beb252c": 0,
+     "2295f608516351": 0,
+     "4fdb41268375bb": 0,
+     "dbc3f4f508223b": 0,
+     "fac526693dac66": 2,
+     "7bad7e0cc6e16a": 1,
+     "152da970740557": 0,
+     "9064bf658628d2": 0,
+     "7d4f0d666ee0f4": 0,
+     "911ab97237b0f5": 0,
+     "3088da1d9c4bef": 0
+    }
+   },
+   {
+    "text": "entry level microbiology lab technician, no degree",
+    "judged": {
+     "f990571958eb83": 1,
+     "2b1f42ab12dc2b": 1,
+     "ca2692ccddfc41": 1,
+     "aeccd2ee3e18d5": 1,
+     "2614b6f1be1066": 1,
+     "e716aeda66ebf7": 1,
+     "56400c881fa223": 0,
+     "803e0c87e79f1e": 1,
+     "d83caef0149bf7": 1,
+     "b4fbf3e76ba8bc": 0,
+     "23035b2ea8f7cf": 1,
+     "09b685e030edf7": 0,
+     "4e4bfa4b716c2f": 0,
+     "850951624f5ee9": 2,
+     "e960811f9004cc": 1
+    }
+   },
+   {
+    "text": "HPLC analytical chemist GMP New Jersey",
+    "judged": {
+     "3cdfb6559e8e6a": 1,
+     "8f82aeebc1f076": 0,
+     "7b34ed0506550e": 0,
+     "d3731be34db10c": 0,
+     "1b4e9c23811c71": 0,
+     "c956353b180d05": 0,
+     "e9062c2659e409": 0,
+     "be4ca685e5b1cb": 0,
+     "36831616ed442d": 0,
+     "1b8205e83f5439": 0,
+     "099278c74e2fa5": 0,
+     "02c48e6584fc92": 0,
+     "2295f608516351": 0,
+     "06c8886aaf030a": 0
+    }
+   },
+   {
+    "text": "SBIR for a diagnostic test company",
+    "judged": {
+     "1fd1429ceb5f04": 1,
+     "8f687e4129c087": 0,
+     "c92f31d13e549f": 0,
+     "24a580216ed50b": 1,
+     "e5e99e9cfddcf9": 1,
+     "bc91e254211804": 0,
+     "327e3a48747f3e": 0,
+     "7ae97903d39b3d": 0,
+     "4b0f7189de422c": 1,
+     "b13b8c90902411": 2,
+     "78d37ebc99d2ad": 0,
+     "6b6845731785d3": 2,
+     "179effd9391868": 1,
+     "84fa2b1916affa": 1,
+     "58af08132291f4": 0,
+     "2f9e1a26eb1302": 1
+    }
+   },
+   {
+    "text": "funding for a startup developing a malaria or HIV vaccine",
+    "judged": {
+     "69ce37a07a93d1": 2,
+     "1fd1429ceb5f04": 0,
+     "2e9fb35ca5cae9": 0,
+     "65aa0bf527fd35": 0,
+     "5eab3b23b2a32c": 0,
+     "9e4948a9c18f0a": 0,
+     "179effd9391868": 0,
+     "96ae8f31dd603e": 0,
+     "6b6845731785d3": 2,
+     "2f9e1a26eb1302": 2,
+     "84fa2b1916affa": 0
+    }
+   },
+   {
+    "text": "software engineer in genomics, no biology background needed",
+    "judged": {
+     "137aad68e9414b": 1,
+     "f395f410f594e0": 0,
+     "ac7c634d3ab6f9": 0,
+     "4e2e96eee10031": 1,
+     "f2b6d2121359f8": 1,
+     "5308bda964dc1c": 1,
+     "dacf128ee20eb1": 2,
+     "7da323f65723e8": 1,
+     "0105a9e4c7c155": 1,
+     "fffa89ecb12dc1": 0,
+     "8127f0c975970b": 1,
+     "271577be099e52": 2
+    }
+   },
+   {
+    "text": "biostatistics jobs for a statistician from another industry, remote",
+    "judged": {
+     "9cf5fd21098e76": 0,
+     "99f0910978dc0a": 0,
+     "74daa4af5483ca": 0,
+     "c264ffb9ed72be": 0,
+     "2d01b8a365b33c": 0,
+     "85a09094f65be9": 2,
+     "d1b83393671214": 1,
+     "cf1d78b89eaf44": 1,
+     "9abc84fd7c9bca": 0,
+     "f06005c15717a1": 1,
+     "bae45bac9aa158": 1,
+     "e6a8083fe554f9": 2,
+     "cbab03c38423f2": 0,
+     "53d9717983c069": 0,
+     "f293a32c331e77": 2
+    }
+   }
+  ]
+ },
+ "matching": {
+  "about": "Six fictional people, and the first ten under Fits me now and Toward my goals, graded by the second reviewer: 2 sound, 1 worth a look, 0 wrong.",
+  "judged": {
+   "1_undergrad": {
+    "fit": {
+     "e40db5d821afec": 2,
+     "588e00bed434ce": 0,
+     "04dbb0e885c662": 2,
+     "b2fd62c700a968": 0,
+     "ebf28b3f15d658": 2,
+     "cfe930bb0d2672": 0,
+     "ce4f81f91c3ad1": 0,
+     "423e95986a785a": 0,
+     "b21d2afc77d5c7": 0,
+     "d2a04f6b75a27b": 1,
+     "253d1f3f121e92": 2,
+     "304e82d22386ff": 2,
+     "a74ed12e527c5a": 2,
+     "c8b9cae22af449": 2,
+     "31e571221913b2": 1
+    },
+    "goals": {
+     "67dacf15db38d0": 1,
+     "850951624f5ee9": 2,
+     "e960811f9004cc": 0,
+     "f990571958eb83": 0,
+     "5e7b5c4d1a7f30": 0,
+     "9a162acfa237e6": 0,
+     "f7632c99a1c5ad": 0,
+     "8f82aeebc1f076": 0,
+     "92f11d52e1ef0b": 0,
+     "2e9fb35ca5cae9": 0,
+     "803e0c87e79f1e": 0,
+     "57259b9605682e": 0,
+     "d83caef0149bf7": 0,
+     "ca2692ccddfc41": 0,
+     "e716aeda66ebf7": 0
+    }
+   },
+   "2_phd_student": {
+    "fit": {
+     "6333ab698bb3b7": 2,
+     "588e00bed434ce": 0,
+     "cfe930bb0d2672": 0,
+     "9ed28cf7bb4110": 0,
+     "bbd6c45a1d552b": 0,
+     "b2fd62c700a968": 0,
+     "9dce2cce5224f3": 2,
+     "036d7e071e4279": 0,
+     "5e7b5c4d1a7f30": 1,
+     "5f69e770059d23": 0,
+     "304e82d22386ff": 0,
+     "f1b036cfd9b4a7": 0,
+     "b498db61560f85": 0,
+     "98c901baeb1566": 0,
+     "1b66ba6d24e0e5": 2,
+     "87eabc076fb31a": 0,
+     "ca97456fbaad5c": 0,
+     "d664e40f7e325d": 2
+    },
+    "goals": {
+     "9dce2cce5224f3": 2,
+     "d54e4730d423d0": 0,
+     "a8c058894bba82": 0,
+     "7f8482260c9b97": 1,
+     "89fd6fb6e43581": 0,
+     "d031ca3b34d5b8": 0,
+     "185074357f2ea7": 0,
+     "6333ab698bb3b7": 2,
+     "588e00bed434ce": 0,
+     "9ed28cf7bb4110": 0,
+     "d664e40f7e325d": 2,
+     "1b66ba6d24e0e5": 2,
+     "1a4cb7234b4c7f": 0,
+     "2e76ff8ad913f9": 0,
+     "36fcb03e1d982b": 0,
+     "75a35f1e8a69d6": 2,
+     "3eeea2b4724129": 0
+    }
+   },
+   "3_postdoc": {
+    "fit": {
+     "d159e9d951d882": 0,
+     "4cb1c660152be7": 0,
+     "f58ad6832fec4c": 1,
+     "4f11f09fd996ec": 0,
+     "609ec6b5d0e040": 0,
+     "252737f1a84c79": 2,
+     "16b81a4d433ef6": 0,
+     "e9ac1b72c72d25": 2,
+     "951362828023e8": 0,
+     "f68494866ede3f": 0,
+     "70869f0dfee476": 1,
+     "eab3223c0deb42": 1,
+     "884fff2a2d9ca8": 0,
+     "c7342bea99e94c": 1,
+     "471f25c9a6bbf8": 1,
+     "3965d0cb680f57": 1
+    },
+    "goals": {
+     "9ff7c7f6032101": 0,
+     "609ec6b5d0e040": 0,
+     "5e8f7353f85c72": 0,
+     "a29ac841ff1c2c": 1,
+     "10f609c1aaab95": 2,
+     "3996ac7451857b": 0,
+     "c7342bea99e94c": 1,
+     "e17d8bc30d304b": 0,
+     "066aa117f7ea53": 0,
+     "951362828023e8": 0,
+     "1fdc18e29b4bdf": 0,
+     "930824fa227a35": 0,
+     "14ac4d303794c1": 0,
+     "45605103c951d8": 0,
+     "fd1f7695db5ccc": 1,
+     "5a70e4f7f78c34": 0
+    }
+   },
+   "4_physician": {
+    "fit": {
+     "340cd4ac7a6bd2": 2,
+     "44271d5cb772f3": 1,
+     "74fe5720cf6a84": 1,
+     "ec84caa7843a2f": 1,
+     "323dc5aa301cbe": 1,
+     "d8dded9fd41236": 2,
+     "f4b57d620a9a1f": 2,
+     "090219ca8fb2d7": 2,
+     "c94eac35178b27": 0,
+     "8e2fcba58c5df9": 0,
+     "905535e98206bc": 0,
+     "8c862c6d36587f": 0,
+     "d32e79cee3c253": 0,
+     "ee37b8e921d065": 1,
+     "09e1b17a7b7361": 0
+    },
+    "goals": {
+     "8e2fcba58c5df9": 0,
+     "340cd4ac7a6bd2": 2,
+     "44271d5cb772f3": 1,
+     "74fe5720cf6a84": 1,
+     "d32e79cee3c253": 0,
+     "905535e98206bc": 0,
+     "729c59a7a3fea0": 0,
+     "ec84caa7843a2f": 1,
+     "df62304d790161": 0,
+     "f5fcc8f5c641c9": 0,
+     "8c862c6d36587f": 0,
+     "090219ca8fb2d7": 2,
+     "09e1b17a7b7361": 0,
+     "ee37b8e921d065": 1,
+     "323dc5aa301cbe": 0
+    }
+   },
+   "5_technician": {
+    "fit": {
+     "4d1bd2eb4f0a2c": 0,
+     "9bcbd84da15329": 0,
+     "8d1b5d905fdb93": 0,
+     "07f9fe1286fcf6": 0,
+     "4559092eb252e9": 1,
+     "c8f30c79bf65d3": 0,
+     "1b4e9c23811c71": 2,
+     "a808238fed6f0b": 0,
+     "87b75d5dc6bb06": 0,
+     "9691483df22e0e": 0,
+     "d83caef0149bf7": 2,
+     "803e0c87e79f1e": 2,
+     "e960811f9004cc": 0,
+     "2b1f42ab12dc2b": 2,
+     "e716aeda66ebf7": 2,
+     "850951624f5ee9": 1,
+     "f990571958eb83": 0,
+     "ca2692ccddfc41": 2,
+     "2614b6f1be1066": 1,
+     "8f82aeebc1f076": 2
+    },
+    "goals": {
+     "aeccd2ee3e18d5": 0,
+     "2614b6f1be1066": 2,
+     "4e4bfa4b716c2f": 0,
+     "53ac3f84c92f83": 0,
+     "56400c881fa223": 0,
+     "e960811f9004cc": 0,
+     "f990571958eb83": 0,
+     "b6e5e34e2b0ce5": 0,
+     "56fe7a420ea3db": 0,
+     "04dbb0e885c662": 0,
+     "ca2692ccddfc41": 2,
+     "d83caef0149bf7": 2,
+     "803e0c87e79f1e": 2,
+     "67dacf15db38d0": 1,
+     "850951624f5ee9": 1,
+     "2b1f42ab12dc2b": 2,
+     "e716aeda66ebf7": 2
+    }
+   },
+   "6_statistician": {
+    "fit": {
+     "f293a32c331e77": 2,
+     "53d9717983c069": 0,
+     "85a09094f65be9": 2,
+     "bae45bac9aa158": 2,
+     "058f50b2c21866": 1,
+     "3996ac7451857b": 1,
+     "58a4c2f564b0e2": 1,
+     "b935094c595cfa": 0,
+     "70f9434ff98e31": 2,
+     "7db49b69e42081": 1,
+     "f06005c15717a1": 0,
+     "efa976b0648795": 1,
+     "9cf5fd21098e76": 0,
+     "9d66bf81a1421b": 2,
+     "99f0910978dc0a": 0,
+     "e6a8083fe554f9": 2
+    },
+    "goals": {
+     "84311de04a23c3": 1,
+     "53d9717983c069": 0,
+     "f293a32c331e77": 2,
+     "58a4c2f564b0e2": 1,
+     "294ffbdb5673b1": 1,
+     "47a0a3a33c0afe": 1,
+     "5f84739ca780bf": 1,
+     "c8d8b5a89c6a15": 1,
+     "b935094c595cfa": 0,
+     "98b7b64c0eddb2": 0,
+     "99f0910978dc0a": 0,
+     "9cf5fd21098e76": 0,
+     "82c51b6015f9cd": 0,
+     "cf1d78b89eaf44": 0,
+     "29dd588436fce4": 0
+    }
+   }
+  },
+  "people": {
+   "1_undergrad": {
+    "resume": "MAYA CHEN (fictional)\nTestville, CA | maya@example.test\n\nEDUCATION\nUniversity of Testville, Testville, CA\nBachelor of Science in Biology\nExpected Graduation: June 2028\nGPA: 3.71/4.00\nRelevant Coursework: Genetics, Organic Chemistry, Biostatistics, Intro to Python\n\nRESEARCH EXPERIENCE\nUndergraduate Research Assistant, Plant Stress Lab\nSeptember 2026 – Present\n• Run PCR and gel electrophoresis on Arabidopsis samples\n• Maintain cell culture and prepare media\n• Count and plot data in R\n\nWORK EXPERIENCE\nBarista, Test Coffee, 2025 – 2026\n\nSKILLS\nPCR, cell culture, microscopy, R, Excel\n",
+    "goals": [
+     "genetics",
+     "microbiology"
+    ]
+   },
+   "2_phd_student": {
+    "resume": "Curriculum Vitae\nDaniel Osei (fictional)\n\nEducation\n2023-present    PhD candidate in Neuroscience, Example University (advisor: Dr. A. Test)\n2019-2023       B.A. in Psychology, minor in Statistics, Sample College\n\nResearch\n2023-present    Graduate researcher. Two-photon calcium imaging and electrophysiology in mouse visual cortex. Analysis in Python and MATLAB.\n2021-2023       Honors thesis on working memory (EEG).\n\nTeaching\n2024            Teaching assistant, Introduction to Neurobiology. Mentored two undergraduate students.\n\nAwards\n2025            Department travel award\n\nSkills          Python, MATLAB, patch clamp, two-photon microscopy, statistical analysis\n",
+    "goals": [
+     "computational_neuroscience"
+    ]
+   },
+   "3_postdoc": {
+    "resume": "Dr. Anika Rao (fictional), Ph.D.\nStructural biologist\n\nPosition | Place | Dates\nPostdoctoral Fellow | Test Institute of Structural Biology | Aug 2024 - Present\nGraduate Research Assistant | Example University | 2019 - 2024\n\nDegree | Subject | Place | Year\nPh.D. | Biophysics | Example University | 2024\nM.Sc. | Biochemistry | University of Sample, India | 2018\nB.Sc. | Chemistry | University of Sample, India | 2016\n\nMethods: cryo-EM, X-ray crystallography, protein expression and purification, SEC, ITC, Python, molecular dynamics\nPublications: 7 papers, 3 first author.\nVisa: J-1, needs sponsorship.\n",
+    "goals": [
+     "pharmacology",
+     "structural_biology"
+    ]
+   },
+   "4_physician": {
+    "resume": "LUCIA MARTEN, MD, MPH (fictional)\nNeurologist\n\nPROFILE\nBoard certified neurologist with 9 years of clinical practice and six years as a sub-investigator on Alzheimer's disease clinical trials.\n\nEDUCATION AND TRAINING\nDoctor of Medicine, Test School of Medicine, 2013\nMaster of Public Health (Epidemiology), Example University, 2011\nB.S. Biology, Sample College, 2009\nResidency in Neurology, Test Hospital, 2013-2017\nFellowship in Behavioral Neurology, Test Hospital, 2017-2018\n\nEXPERIENCE\nAttending Neurologist, Test Hospital, 2018-present\nSub-investigator, Phase II and III trials in Alzheimer's disease. ICH-GCP certified.\nSupervised residents and medical students.\n",
+    "goals": [
+     "clinical_research",
+     "neuroscience"
+    ]
+   },
+   "5_technician": {
+    "resume": "ROSA DELGADO (fictional)\n\nWork history\nTest Diagnostics, Austin TX\nLaboratory Technician\nMarch 2021 to present\nPrepare samples and run high-resolution MS instruments and HPLC.\nKeep GMP records and calibrate balances.\nPlate and read microbiology samples.\n\nSchool\nAssociate of Applied Science\nBiotechnology\nTest Community College\nMay 2020\n\nTest High School, diploma 2018\n\nSkills\nHPLC, LC-MS, aseptic technique, pipetting, MS Office, GMP\n",
+    "goals": [
+     "microbiology",
+     "molecular_biology"
+    ]
+   },
+   "6_statistician": {
+    "resume": "Tom Whitfield (fictional) - Senior statistician, 12 years experience in insurance\n\nM.S., Statistics - Example State University - 2013      B.S., Mathematics - Sample College - 2011\n\nSenior Statistician, Test Insurance Co., 2018-2026\nBuilt survival models and Bayesian hierarchical models in R and SAS.\nWrote SQL pipelines and reviewed study designs.\nStatistical Analyst, Test Insurance Co., 2013-2018\n\nTools: R, SAS, SQL, Python, Git\nInterests: moving into biostatistics and public health\n",
+    "goals": [
+     "epidemiology",
+     "clinical_research"
+    ]
+   }
+  }
+ }
+}

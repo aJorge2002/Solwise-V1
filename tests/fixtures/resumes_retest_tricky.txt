@@ -1,0 +1,135 @@
+### a01 | bachelors
+@Reporting to Dr. Helen Park (PhD, Stanford Example)
+### a02 | bachelors
+@References available: Helen Park, PhD, 555-010-3344
+### a03 | bachelors
+@References
+@Helen Park, PhD
+@Professor of Biology, Test University, 2015-present
+### a04 | bachelors
+@Prepared figures for a PhD dissertation in Genetics, 2023
+### a05 | bachelors
+@Mentored two PhD students and one Master's student, 2023
+### a06 | bachelors
+@Supported PhD in Genetics lab rotations at Test University, 2022
+### a07 | bachelors
+@Accepted to PhD program in Genetics, Test University, declined 2023
+### a08 | bachelors
+@Withdrew from PhD program in Chemistry, Test University, 2020
+### a09 | bachelors
+@PhD in Chemistry, Test University, 2017-2019 (did not complete)
+### a10 | bachelors
+@PhD studies in Chemistry, Test University, 2017-2019, left without degree
+### a11 | bachelors
+@Requirements: PhD in Biology preferred, 5+ years of experience
+### a12 | bachelors
+@PhD preferred; MS with 3 years considered
+### a13 | bachelors
+@Married to Dr. Karl Benn, PhD in Physics, Test University, 2010; two children
+### a14 | bachelors
+@Father: PhD in Chemistry, Test University, 1985
+### a15 | bachelors
+@Honorary Doctorate, Test College, 2019
+### a16 | bachelors
+@Teaching assistant for Master's in Public Health course, 2023
+### a17 | bachelors
+@Park H, Lee S, "PhD training in the age of AI", J Test Educ, 2024
+### a18 | bachelors
+@Master's certificate in Project Management, Test Online, 2023
+### a19 | bachelors
+@Graduate Certificate, Master of Science level, Regulatory Affairs, 2023
+### a20 | bachelors
+@Certified ScrumMaster, 2022
+@Master Gardener, Test County, 2021
+### a21 | bachelors
+@Administrative Coordinator, PhD Program in Neuroscience, Test University, 2022-2024
+### a22 | bachelors
+@Admissions Officer, Doctor of Pharmacy Program, Test University, 2022-2024
+### a23 | bachelors
+@Scribe for Alan Reed, MD, and Joan Ives, DO, Test Clinic, 2022-2024
+### a24 | bachelors
+@Medical Assistant, Office of Alan Reed, M.D., 2022-2024
+### a25 | bachelors
+@Dental Assistant, Smile Test (Joan Ives, DDS), 2022-2023
+### a26 | bachelors
+@Committee member: Joan Ives, PhD, 2022
+### a27 | bachelors
+@My goal is to complete a PhD in Immunology by 2032
+### a28 | bachelors
+@Planning to start a PhD in fall 2027
+### a29 | bachelors
+@Worked with MD, PhD and nursing staff to enroll patients
+### a30 | bachelors
+@Attended: Master of Science in Biology, Test University, 2023 (12 units, not completed)
+### a31 | bachelors
+@Senior thesis advised by Prof. Joan Ives (Ph.D., Test Tech, 1998)
+### a32 | bachelors
+@Visiting student, laboratory of Joan Ives, Ph.D., Test University, 2021
+### a33 | bachelors
+@Edited PhD theses in Biology, freelance, 2020-2024
+### a34 | bachelors
+@MS analysis of proteins, 2023
+@MS, LC and NMR operation, 2022
+### a35 | bachelors
+@Operated MS (Thermo Q Exactive), 2023
+### a36 | bachelors
+@Do not contact current employer
+@DO meter calibration, 2023
+### a37 full | phd
+KIM SOTO
+EDUCATION
+PhD in Genetics, Test University, 2018. Advisor: Joan Ives, PhD. Committee: Alan Reed, MD
+BS Biology, Test College, 2012
+### a38 full | phd
+KIM SOTO
+EDUCATION
+Doctor of Philosophy
+Molecular Genetics
+Test University
+2018
+### a39 full | phd
+KIM SOTO, B.S., Ph.D.
+Scientist
+Test Bio, 2018-present
+### a40 full | phd
+KIM SOTO
+Education: PhD (Genetics) 2018, MS (Biology) 2013, BS (Biology) 2011, all from Test University
+### a41 full | phd
+KIM SOTO
+I completed my PhD in Genetics at Test University in 2018 under Joan Ives, PhD, and then worked at Test Bio.
+### a42 full | phd
+KIM SOTO
+Education
+PhD in Genetics, Test University (withdrew from MD program), 2018
+BS Biology, Test College, 2012
+### a43 full | phd
+KIM SOTO
+Education
+PhD, Coursework and thesis in Genetics, Test University, 2018
+### a44 full | masters
+KIM SOTO
+Education
+MS in Biology (transferred from PhD program), Test University, 2018
+BS Biology, Test College, 2012
+### a45 full | masters
+KIM SOTO
+Education
+Master's degree, Regulatory Science, Test University, 2019
+Bachelor's degree, Biology, Test University, 2015
+### a46 full | md
+KIM SOTO
+Education
+MD, Test University, 2015 (thesis supervised by Joan Ives, PhD)
+### a47 full | phd
+Kim Soto Ph.D.
+kim@example.test
+Experience
+Scientist, Test Bio, 2018-present
+Education
+Test University, 2018
+### a48 full | phd
+Curriculum Vitae
+Kim Soto, PhD
+Education
+2018 Doctorate, Genetics, Test University
+2012 Bachelor's, Biology, Test University

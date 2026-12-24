@@ -1,0 +1,276 @@
+### T01 in-edu: withdrew from MD | bachelors | | Biology
+Noah Castleberry
+Education
+Medical College of Georgia, MD program, 2019 – 2021 (withdrew in good standing)
+University of Georgia, BS in Biology, 2018
+Experience
+Clinical Data Coordinator, Augusta Trials Group, 2021 – Present
+Entered data for 11 oncology studies in Medidata Rave
+Skills
+Medidata Rave, GCP, Excel
+### T02 in-edu: left PhD with a masters | masters | | Physics
+Mei-Ling Zhou
+EDUCATION
+University of Colorado Boulder, 2015 – 2018
+M.S. in Physics (left the PhD program with a terminal master's)
+Fudan University, 2011 – 2015
+B.S. in Physics
+EXPERIENCE
+Optical Engineer, Front Range Photonics, 2018 – Present
+Aligned femtosecond laser systems; wrote Python control code
+### T03 out-edu: supervisor line in job | bachelors | | Chemistry
+Patrick Dunleavy
+WORK EXPERIENCE
+Research Specialist, University of Iowa, 2017 – Present
+Supervisor: Karen Holloway, Ph.D.
+Kept a colony of 400 mice and ran weekly genotyping
+EDUCATION
+B.S. Chemistry, Grinnell College, 2016
+SKILLS
+Genotyping, colony management, PCR
+### T04 out-edu: job title in PhD office | bachelors | | Sociology
+Adriana Vega
+Graduate Program Coordinator
+EXPERIENCE
+Graduate Program Coordinator, PhD in Biomedical Sciences, University of Utah, 2020 – Present
+Schedule qualifying exams for 85 doctoral students
+Front Desk Associate, Marriott, 2016 – 2020
+EDUCATION
+University of Utah, BA Sociology, 2016
+### T05 in-edu: planned master's start | bachelors | | Biochemistry
+Liam Achterberg
+EDUCATION
+BS Biochemistry, Iowa State University, May 2024
+Will begin MS in Biotechnology at Northwestern University in September 2027
+EXPERIENCE
+Lab Technician, Corteva, Johnston, IA, June 2024 – Present
+DNA extraction from maize leaf punches
+### T06 in-edu: admitted, deferred | bachelors | | Nutrition
+Farah Haidari
+Education
+Admitted to PhD program in Nutritional Sciences, Cornell University (deferred to Fall 2027)
+Bachelor of Science, Nutrition and Dietetics, University of Houston, 2023
+Experience
+Dietetic Technician, Harris Health, 2023 – Present
+Diet histories and tray audits
+### T07 in-edu: honorary doctorate | masters | | Public Administration
+Gerald Whitcomb
+Executive Director, Lakeshore Health Foundation
+Education
+Honorary Doctor of Humane Letters, Alma College, 2018
+Master of Public Administration, Western Michigan University, 1994
+Bachelor of Arts, Political Science, Alma College, 1989
+Experience
+Executive Director, Lakeshore Health Foundation, 2003 – Present
+Raised $42M for community clinics
+### T08 out-edu: honorary in awards | bachelors | | Journalism
+Yvette Broussard
+Science Communicator
+EXPERIENCE
+Host, Bayou Science Hour, WWNO, 2009 – Present
+EDUCATION
+B.A. Journalism, Loyola University New Orleans, 1998
+AWARDS
+Doctor of Science (honoris causa), Xavier University of Louisiana, 2022
+AAAS Kavli Science Journalism Award, 2015
+### T09 in-edu: graduate certificate | bachelors | | Biology
+Stephen Mbeki-Ross
+EDUCATION
+Graduate Certificate in Bioinformatics, Northeastern University, 2024
+Bachelor of Science in Biology, Clark University, 2019
+EXPERIENCE
+Research Associate, Ginkgo Test Foundry, 2019 – Present
+High-throughput cloning; Benchling administration
+SKILLS
+Benchling, Python, Gibson assembly
+### T10 in-edu: MicroMasters + extension | bachelors | | Statistics
+Olga Rudenko
+Education
+MITx MicroMasters in Statistics and Data Science, 2023
+UC Berkeley Extension, Professional Certificate in Clinical Trials, 2022
+BS Statistics, UC Davis, 2020
+Experience
+Data Analyst, Sutter Health, 2020 – Present
+SQL reports for quality measures
+### T11 out-edu: references with doctorates | associate | | 
+Caleb Ostrander
+EXPERIENCE
+Animal Care Technician, Jackson Laboratory, Bar Harbor, ME, 2020 – Present
+Cage changes, health checks, breeding records
+EDUCATION
+Eastern Maine Community College, Associate of Science in Biology, 2020
+REFERENCES
+Dr. Susan Thibodeau, DVM, Attending Veterinarian, 207-555-0133
+Robert Lamontagne, PhD, Principal Investigator, 207-555-0144
+### T12 out-edu: spouse and family note in cover paragraph | bachelors | | Zoology
+Amber Sinclair
+ABOUT ME
+I moved to Boston in 2024 when my husband started his PhD at Tufts University.
+EXPERIENCE
+Aquarist, New England Aquarium, 2024 – Present
+Aquarist, Shedd Aquarium, 2018 – 2024
+EDUCATION
+BS Zoology, Miami University, Oxford, OH, 2017
+SKILLS
+Water chemistry, SCUBA, record keeping
+### T13 in-edu: ABD left | masters | | Anthropology
+Winston Achebe
+EDUCATION
+University of Florida, PhD coursework completed in Anthropology, all but dissertation, 2008 – 2013, degree not conferred
+University of Florida, MA Anthropology, 2008
+Florida A&M University, BA History, 2005
+EXPERIENCE
+UX Researcher, Citrix, 2014 – Present
+Interview studies with IT administrators
+### T14 in-edu: credits toward MBA | bachelors | | Industrial Engineering
+Jorge Palomino
+EDUCATION
+24 credits toward an MBA, University of Texas at Dallas, 2019 – 2020
+BS Industrial Engineering, University of Texas at El Paso, 2012
+EXPERIENCE
+Supply Chain Manager, Alcon, Fort Worth, TX, 2015 – Present
+Demand planning for surgical consumables
+Buyer, Raytheon, 2012 – 2015
+### T15 out-edu: taught Master's class | bachelors | | Computer Science
+Neha Raghunathan
+Machine Learning Engineer
+EXPERIENCE
+Machine Learning Engineer, Tempus Test Labs, 2020 – Present
+Guest instructor, Master of Science in Analytics capstone, University of Chicago, Spring 2024
+Built slide-level classifiers for pathology images
+EDUCATION
+BS Computer Science, University of Illinois Urbana-Champaign, 2018
+### T16 out-edu: thesis helped | bachelors | | Geology
+Cody Hallgren
+EXPERIENCE
+Core Lab Technician, Utah Geological Survey, 2019 – Present
+Logged core for two master's theses and one PhD dissertation (Univ. of Utah, 2021)
+EDUCATION
+BS Geology, Weber State University, 2019
+SKILLS
+XRF, core description, ArcGIS
+### T17 in-edu: thesis committee chair names | masters | | Marine Science
+Pilar Etxeberria
+Education
+MS in Marine Science, Moss Landing Marine Laboratories, San Jose State University, 2020
+Thesis committee: Dr. Hal Brenneman (chair), Joyce Tanaka, PhD, Lowell Pruitt, DVM, PhD
+BS in Marine Biology, UC Santa Barbara, 2016
+Experience
+Fisheries Biologist, PSMFC, Monterey, CA, 2020 – Present
+### T18 in-edu: high school with college classes, no degree | none | | 
+Dustin McElroy
+Manufacturing Operator
+EDUCATION
+Bakersfield College, coursework in Biology, 2018 – 2019, did not finish
+Foothill High School, Bakersfield, CA, diploma 2018
+EXPERIENCE
+Manufacturing Operator, Grimmway Farms, 2019 – Present
+Runs CIP cycles, records temperatures
+CERTIFICATIONS
+HACCP, 2021
+### T19 out-edu: scribing for doctors, pre-med | bachelors | | Kinesiology
+Serena Whitfield
+Pre-medical applicant (applying to MD programs for 2027 entry)
+EXPERIENCE
+Medical Scribe for J. Pruett, MD and A. Lindgren, DO, ScribeAmerica, 2024 – Present
+EDUCATION
+University of Kansas, BS Kinesiology, May 2024
+VOLUNTEER
+Hospice volunteer, 2022 – Present
+### T20 in-edu: certificate from Harvard Medical School | bachelors | | Economics
+Brandon Kessler
+EDUCATION
+Harvard Medical School, HMX Fundamentals: Immunology and Genetics, certificate, 2025
+Villanova University, B.S. Economics, 2015
+EXPERIENCE
+Business Development Manager, Vela Diagnostics, 2019 – Present
+Licensing deals in infectious disease diagnostics
+### T21 out-edu: "PhD-level" summary | bachelors | | Molecular Biology
+Erin Vandermeer
+SUMMARY
+Research associate with 9 years of experience, performing at PhD level and leading a team that includes two PhDs and an MD.
+EXPERIENCE
+Principal Research Associate, Orchard Bio, 2017 – Present
+EDUCATION
+BS Molecular Biology, University of Wyoming, 2016
+### T22 in-edu: paused PhD, on leave | bachelors | graduate/ | Genetics
+Hugo Marchand
+EDUCATION
+University of Washington, PhD in Genome Sciences, started September 2023, on leave of absence since June 2026
+Colby College, BA Biology, 2022
+EXPERIENCE
+Bioinformatics Contractor, 2026 – Present
+Variant calling pipelines in Snakemake
+### T23 in-edu: postdoc certificate and staff degree | phd | | Toxicology
+Leticia Campos
+EDUCATION
+Certificate in Regulatory Science, University of Southern California, 2022
+PhD in Toxicology, University of Kentucky, 2016
+MBA offer from Vanderbilt University declined, 2021
+BS Biology, University of Louisville, 2010
+EXPERIENCE
+Toxicologist, FDA contractor, 2016 – Present
+### T24 out-edu: award for master's thesis of a mentee, patents with MD | bachelors | | Electrical Engineering
+Raymond Tsosie
+EXPERIENCE
+Hardware Engineer, NeuroPace-like Devices, Flagstaff, AZ, 2014 – Present
+Mentored intern Dana Yazzie, who won Best Master's Thesis at NAU, 2023
+EDUCATION
+Northern Arizona University, B.S.E. Electrical Engineering, 2014
+PATENTS
+US 10,000,001: Tsosie R; Halvorsen E, MD. Electrode array, 2020
+### T25 out-edu: job posting text, target | bachelors | | Biotechnology
+Kiara Dempsey
+TARGET ROLE
+Scientist I (requires MS in Biology with 2 years, or BS with 5 years)
+EXPERIENCE
+Research Associate II, Novelty Bio, Gaithersburg, MD, 2020 – Present
+Hybridoma screening, Octet, ELISA
+EDUCATION
+BS Biotechnology, University of Maryland Global Campus, 2020
+### T26 in-edu: second bachelor's unfinished + associate done | associate | | 
+Tomas Villareal
+EDUCATION
+University of Arizona, BS Biology, 2015 – 2017, incomplete
+Pima Community College, AS in Biology, 2015
+EXPERIENCE
+Pharmacy Technician, CVS, Tucson, AZ, 2017 – Present
+CERTIFICATIONS
+CPhT, PTCB, 2017, renewed 2025
+### T27 in-edu: rescinded / rejected degree equivalence | md | | 
+Zainab Al-Rashid
+Clinical Research Coordinator
+EDUCATION
+MBBS, University of Khartoum, Sudan, 2013 (ECFMG certified 2020)
+Planning to apply for MPH, 2028
+EXPERIENCE
+Clinical Research Coordinator, University of Minnesota, 2021 – Present
+General Practitioner, Khartoum Teaching Hospital, 2014 – 2019
+### T28 out-edu: volunteer for doctoral study participant | none | | 
+Marlene Petrosky
+Office assistant seeking lab support work
+EXPERIENCE
+Office Assistant, Department of Psychology PhD Program, Temple University, 2016 – Present
+Receptionist, Dr. Alan Weiss, DMD, 2010 – 2016
+EDUCATION
+Northeast High School, Philadelphia, PA, 2008
+SKILLS
+Scheduling, filing, Outlook, Banner
+### T29 in-edu: joint line with sibling?? exchange at PhD school | bachelors | | Physics
+Declan Rourke
+EDUCATION
+Trinity College Dublin, BA (Mod) Physics, 2019
+Visiting undergraduate, Institute for Doctoral Studies, ETH Zürich, Summer 2018
+Attended the Princeton PhD Summer School on Plasma Physics, 2019
+EXPERIENCE
+Data Engineer, Stripe Test, Dublin, 2019 – Present
+### T30 out-edu: past job as PhD recruiter with master done, MS disease | masters | | Epidemiology
+Josephine Tran
+EXPERIENCE
+Epidemiologist, MS Registry (multiple sclerosis), University of Buffalo, 2018 – Present
+Recruiter, PhD and MD fellowships, Buffalo Research Fund, 2014 – 2016
+EDUCATION
+MPH, Epidemiology, University at Buffalo, 2018
+BA, Sociology, SUNY Geneseo, 2014
+PUBLICATIONS
+Tran J, Oduya K, MD, PhD. MS relapse and vitamin D. Test Neurol. 2022

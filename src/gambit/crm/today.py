@@ -22,6 +22,7 @@ class Features:
     money: bool
     ai_replies: bool
     ai_agents: bool
+    discover: bool = False   # 2026-12-23: a catalogue of research and science opportunities is on this server
 
 
 def today_for(client: dict[str, Any], now: str) -> date:

@@ -1,0 +1,52 @@
+{% extends layout or "base.html" %}
+{# What matching uses (2026-12-23): first the person's level, then the skills read from their résumé, each with the line it came from,
+   then what they add, then where they want to go. Someone with no résumé here can give one on this page. One form, one Save. #}
+{% block title %}What you can do &middot; Solwise{% endblock %}
+{% block heading %}What you can do{% endblock %}
+{% block head_extra %}{% if layout %}<script src="{{ url_for('static', filename='product.js') }}" defer></script>{% endif %}<script src="{{ url_for('static', filename='discover.js') }}" defer></script>{% endblock %}
+{% block head_last %}<link rel="stylesheet" href="{{ url_for('static', filename='discover.css') }}">{% endblock %}
+{% block content %}<div class="ui-main-body"><h1 class="ui-h1">What you can do</h1>{{ self.body() }}</div>{% endblock %}
+{% block body %}
+<div class="ui-page disc-you">
+  <p class="disc-sub">Solwise uses this to explain what fits you and to put it first. It never hides a result, and nothing here leaves Solwise.</p>
+  {% if notice %}<p class="disc-note" role="status">{{ notice.words }}</p>{% endif %}
+  <form method="post" action="{{ url_for('work_discover_you_save') }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    {% if not has_resume %}
+    <section class="disc-you-resume" aria-labelledby="you-resume"><h2 id="you-resume">Start with your résumé</h2>
+      <p class="disc-silent">Solwise reads your skills and level from it, on this server. No AI is used and it is not sent anywhere.</p>
+      {% if error %}<p class="disc-warn" role="alert">{{ error }}</p>{% endif %}
+      <label for="you-file">A PDF or Word file, up to 5 MB</label><input id="you-file" type="file" name="file" accept=".pdf,.docx">
+      <label for="you-text">Or paste the text</label><textarea class="ui-field" id="you-text" name="resume" rows="6" maxlength="{{ max_chars }}">{{ typed }}</textarea>
+      <p><button class="ui-button ui-button--primary" type="submit">See matches</button></p>
+    </section>
+    <p class="disc-you-or">No résumé at hand? Tick what you can do below.</p>
+    {% endif %}
+    <section aria-labelledby="you-level"><h2 id="you-level">Your level</h2>
+      {% if level_words %}<p class="disc-silent">Your résumé reads as {{ level_words }}{% if level_quote %}: &ldquo;{{ level_quote }}&rdquo;{% endif %}. Change it here if that is wrong.</p>{% elif level_quote %}<p class="disc-warn"><span>We found &ldquo;{{ level_quote }}&rdquo; and could not tell your level from it. Choose it here.</span></p>{% else %}<p class="disc-silent">This decides more than any skill: it is what most postings check first.</p>{% endif %}
+      <p class="disc-silent">Many postings name the subject they want, so check that yours is right too.</p>
+      <div class="disc-you-level">
+        <label for="you-degree"><span>Highest finished degree</span><select class="ui-field" id="you-degree" name="degree">{% for k, w in degrees %}<option value="{{ k }}"{% if prefs.degree == k %} selected{% endif %}>{{ w }}</option>{% endfor %}</select></label>
+        <label for="you-subject"><span>What your degree is in</span><input class="ui-field" id="you-subject" name="subject" maxlength="80" autocomplete="off" value="{{ subject }}" placeholder="For example, Biology"></label>
+        <label for="you-student"><span>Studying now</span><select class="ui-field" id="you-student" name="student">{% for k, w in levels %}<option value="{{ k }}"{% if prefs.student == k %} selected{% endif %}>{{ w }}</option>{% endfor %}</select></label>
+        <label for="you-study"><span>What you are studying now</span><input class="ui-field" id="you-study" name="study" maxlength="80" autocomplete="off" value="{{ study }}" placeholder="Empty if you are not"></label>
+      </div>
+    </section>
+    {% if found %}
+    <section aria-labelledby="you-have"><h2 id="you-have">Your skills and fields</h2><p class="disc-silent">Each with the line of <a href="{{ url_for('work_outreach_resume') }}">your résumé</a> it came from. Untick anything that is wrong.</p>
+      <ul class="disc-you-found">{% for g in groups %}{% for i in g['items'] if i.key in found %}<li><label class="disc-check"><input type="checkbox" name="skill" value="{{ i.key }}"{% if i.on %} checked{% endif %}><span><strong>{{ i.label }}</strong><span class="disc-you-quote">{{ i.quote }}</span></span></label></li>{% endfor %}{% endfor %}</ul>
+    </section>
+    {% elif has_resume %}<p class="disc-note">We could not find your skills in this résumé. Tick them below.</p>{% endif %}
+    <section aria-labelledby="you-add"><h2 id="you-add">{{ 'Add more' if found else 'Your skills' }}</h2>
+      <p class="disc-you-find" hidden><label for="you-find">Find a skill</label><input class="ui-field" id="you-find" type="search" autocomplete="off" data-find><span class="disc-silent" role="status" data-found></span></p>
+      {% for g in groups %}{% set left = g['items']|rejectattr('key', 'in', found)|list %}{% if left %}<details class="disc-group"{% if not found and loop.first %} open{% endif %}><summary><span>{{ g.label }}</span></summary>
+        <ul class="disc-you-add">{% for i in left %}<li><label class="disc-check"><input type="checkbox" name="skill" value="{{ i.key }}"><span>{{ i.label }}</span></label></li>{% endfor %}</ul></details>{% endif %}{% endfor %}
+    </section>
+    {% if goals_on %}<section aria-labelledby="you-goals"><h2 id="you-goals">Where you want to go</h2>
+      <p class="disc-silent">Pick a field you want to move into. You can then sort by &ldquo;Toward my goals&rdquo; to see the openings there that look like a sound next step, apart from the rest.</p>
+      <ul class="disc-you-add">{% for k, w, on in fields %}<li><label class="disc-check"><input type="checkbox" name="goal" value="{{ k }}"{% if on %} checked{% endif %}><span>{{ w }}</span></label></li>{% endfor %}</ul>
+    </section>{% endif %}
+    <p class="disc-you-save"><button class="ui-button ui-button--primary" type="submit">Save and see matches</button> <a href="{{ url_for('work_discover') }}">Cancel</a></p>
+  </form>
+</div>
+{% endblock %}

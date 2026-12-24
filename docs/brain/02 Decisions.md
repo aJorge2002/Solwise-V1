@@ -1,5 +1,8 @@
 # Decisions (date: decision, why)
 
+- 2026-12-23 (Claude's call on the owner's rule "if they can't be made reliable, recommend hiding them"): **Discover's "Toward my goals" is switched off** (`app.config["DISCOVER_GOALS"]`; choices are kept). Why: 0 wrong on the six people it was built with, but 14 wrong of 40 on twelve new ones. It comes back only after passing on people it was not built with.
+- 2026-12-23 (owner's directive "Scientific opportunity intelligence", built overnight; Claude's calls, for the owner to confirm): **Discover holds research jobs and funding in a catalogue built by a command; a match shows counts and quoted reasons, never a percentage or odds; order never depends on who pays; "a person can apply" is said only when the notice or the programme itself says so; university job feeds whose robots.txt refuses tools are not used; alerts are inside the app only.** Why: evidence or nothing, and a scientist who finds one wrong fact stops trusting the rest. Details and the traceability table: `docs/research-science/report.md`.
+
 - 2026-12-19 (#155) Keep meaning-only buyer suggestions tentative and preserve custom buyer wording. Require owner approval before using imported facts. Missing employee counts cannot satisfy a required size. Fresh services scored 52% relevance, so keep owner review in the workflow.
 
 - 2026-12-11 (owner: "Phone push app (ntfy)"): **hand-over alerts go by email plus a free ntfy phone push (first name only, no reason); the Twilio text alert is built but off.** Why: the Twilio trial cannot verify a phone or buy a number without a paid upgrade, and the owner needed alerts that day.
